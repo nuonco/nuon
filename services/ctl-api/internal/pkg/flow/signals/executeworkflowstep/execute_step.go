@@ -21,6 +21,13 @@ import (
 	activities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/workflow/activities"
 )
 
+func (s *Signal) updateFlowStatus(ctx workflow.Context, req statusactivities.UpdateStatusRequest) error {
+	if s.DependencyScheduled {
+		return nil
+	}
+	return statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, req)
+}
+
 // Execute runs the full workflow step lifecycle. This replicates the logic from
 // WorkflowConductor.executeFlowStep but as a self-contained signal that fetches
 // its own state from the database.
@@ -98,7 +105,7 @@ func (s *Signal) Execute(ctx workflow.Context) (err error) {
 	}()
 
 	// Update flow status to in-progress
-	if err := statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
+	if err := s.updateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
 		ID: flw.ID,
 		Status: app.CompositeStatus{
 			Status:                 app.StatusInProgress,
@@ -172,7 +179,7 @@ func (s *Signal) Execute(ctx workflow.Context) (err error) {
 			}
 		}
 
-		if err := statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
+		if err := s.updateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
 			ID: flw.ID,
 			Status: app.CompositeStatus{
 				Status:                 app.StatusInProgress,

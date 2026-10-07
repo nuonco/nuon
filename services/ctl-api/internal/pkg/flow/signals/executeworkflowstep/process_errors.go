@@ -214,7 +214,7 @@ func (s *Signal) handleStepError(ctx workflow.Context, l *zap.Logger, step *app.
 		// Park the workflow as failed-pending-retry: the dashboard, cancel
 		// guards, and completion gates all key off this status. The
 		// awaiting_retry flag marks the row as manually recoverable.
-		_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
+		_ = s.updateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
 			ID: flw.ID,
 			Status: app.CompositeStatus{
 				Status:                 app.StatusFailedPendingRetry,

@@ -20,6 +20,7 @@ import (
 // Check implements directive.ApprovalCreateCheck for auto-approval.
 // Skipped in plan-only mode so planonly.Check owns the approval semantics.
 type Check struct {
+	dependencyScheduled bool
 	// StepSignalFn returns the inner signal from a step for interface assertions.
 	StepSignalFn func(step *app.WorkflowStep) signal.Signal
 
@@ -27,8 +28,8 @@ type Check struct {
 	SetResultDirective func(ctx workflow.Context, stepID string, d directive.Step) error
 }
 
-func New(stepSignalFn func(*app.WorkflowStep) signal.Signal, setDirective func(workflow.Context, string, directive.Step) error) directive.ApprovalCreateCheck {
-	return &Check{StepSignalFn: stepSignalFn, SetResultDirective: setDirective}
+func New(stepSignalFn func(*app.WorkflowStep) signal.Signal, setDirective func(workflow.Context, string, directive.Step) error, dependencyScheduled bool) directive.ApprovalCreateCheck {
+	return &Check{StepSignalFn: stepSignalFn, SetResultDirective: setDirective, dependencyScheduled: dependencyScheduled}
 }
 
 func (c *Check) Name() string { return "auto-approval" }
@@ -204,19 +205,21 @@ func (c *Check) approve(ctx workflow.Context, step *app.WorkflowStep, flw *app.W
 		return directive.Pass(), errors.Wrap(err, "unable to update step status for auto-approval")
 	}
 
-	if err := statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
-		ID: flw.ID,
-		Status: app.CompositeStatus{
-			Status:                 app.StatusInProgress,
-			StatusHumanDescription: "auto-approved step " + step.Name,
-			Metadata: map[string]any{
-				"step_idx":      step.Idx,
-				"status":        "auto-approved",
-				"approval_type": approvalType,
+	if !c.dependencyScheduled {
+		if err := statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
+			ID: flw.ID,
+			Status: app.CompositeStatus{
+				Status:                 app.StatusInProgress,
+				StatusHumanDescription: "auto-approved step " + step.Name,
+				Metadata: map[string]any{
+					"step_idx":      step.Idx,
+					"status":        "auto-approved",
+					"approval_type": approvalType,
+				},
 			},
-		},
-	}); err != nil {
-		return directive.Pass(), errors.Wrap(err, "unable to update flow status for auto-approval")
+		}); err != nil {
+			return directive.Pass(), errors.Wrap(err, "unable to update flow status for auto-approval")
+		}
 	}
 
 	if sig := c.StepSignalFn(step); sig != nil {

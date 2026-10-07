@@ -4,7 +4,6 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 	workflowactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/workflow/activities"
 )
@@ -28,11 +27,17 @@ func (s *Signal) cancelGroupHandler(ctx workflow.Context, req CancelGroupRequest
 	defer s.beginUpdate()()
 
 	s.intent = cancelIntent
-
-	// Cancel the active group signal.
-	if s.activeGroupQueueSignalID != "" {
-		client.AwaitCancelSignal(ctx, s.activeGroupQueueSignalID)
+	if s.Resident {
+		handled, err := s.cancelResidentDependencies(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if handled {
+			return &CancelGroupResponse{WorkflowID: s.WorkflowID}, nil
+		}
 	}
+
+	s.cancelActiveGroups(ctx)
 
 	// Mark the workflow as cancelled.
 	_ = workflowactivities.AwaitPkgWorkflowsFlowUpdateFlowFinishedAtByID(ctx, s.WorkflowID)

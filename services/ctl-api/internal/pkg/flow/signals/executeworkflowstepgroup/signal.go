@@ -75,7 +75,8 @@ type Signal struct {
 	// When non-zero, Timeout() returns this instead of the hardcoded fallback.
 	DerivedTimeout time.Duration `json:"derived_timeout,omitempty"`
 
-	ResidentFlow bool `json:"resident_flow,omitempty"`
+	ResidentFlow        bool `json:"resident_flow,omitempty"`
+	DependencyScheduled bool `json:"dependency_scheduled,omitempty"`
 
 	// stepSignalIDs tracks in-flight step signal IDs for cancellation propagation.
 	stepSignalIDs []string

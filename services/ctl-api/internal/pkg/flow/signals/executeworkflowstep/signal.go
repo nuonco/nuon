@@ -79,7 +79,8 @@ type Signal struct {
 	// When non-zero, Timeout() returns this instead of the hardcoded fallback.
 	DerivedTimeout time.Duration `json:"derived_timeout,omitempty"`
 
-	ResidentFlow bool `json:"resident_flow,omitempty"`
+	ResidentFlow        bool `json:"resident_flow,omitempty"`
+	DependencyScheduled bool `json:"dependency_scheduled,omitempty"`
 
 	// ResumeApproval marks a dispatch of a step that parked in
 	// awaiting-approval and now has a persisted response: Execute skips the

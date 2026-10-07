@@ -1,6 +1,7 @@
 package appconfiggraph
 
 import (
+	"fmt"
 	"sort"
 
 	"github.com/nuonco/nuon/pkg/config/refs"
@@ -161,4 +162,44 @@ func (g *Graph) ReverseTopoSort(ids []string) []string {
 		order[i], order[j] = order[j], order[i]
 	}
 	return order
+}
+
+func (g *Graph) Layers(ids []string) ([][]string, error) {
+	remaining := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if _, ok := g.depEdges[id]; !ok {
+			return nil, fmt.Errorf("component %s is missing from the pinned dependency graph", id)
+		}
+		if remaining[id] {
+			return nil, fmt.Errorf("duplicate component %s", id)
+		}
+		remaining[id] = true
+	}
+	var layers [][]string
+	for len(remaining) > 0 {
+		var layer []string
+		for _, id := range ids {
+			if !remaining[id] {
+				continue
+			}
+			ready := true
+			for dep := range g.depEdges[id] {
+				if remaining[dep] {
+					ready = false
+					break
+				}
+			}
+			if ready {
+				layer = append(layer, id)
+			}
+		}
+		if len(layer) == 0 {
+			return nil, fmt.Errorf("component dependency graph contains a cycle")
+		}
+		for _, id := range layer {
+			delete(remaining, id)
+		}
+		layers = append(layers, layer)
+	}
+	return layers, nil
 }

@@ -2,11 +2,13 @@ package executeflow
 
 import (
 	"fmt"
+	"sort"
 
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/signals/executeworkflowstepgroup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
 	signaldb "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal/db"
@@ -35,6 +37,22 @@ func (s *Signal) cloneGroupForRetry(ctx workflow.Context, groupIdx int) error {
 	if len(groupSteps) == 0 {
 		return fmt.Errorf("no steps found in group %d", groupIdx)
 	}
+	var source app.WorkflowStepGroup
+	if workflow.GetVersion(ctx, "preserve-retry-group-wave-v1", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		latest := groupSteps[0]
+		for _, step := range groupSteps {
+			if step.GroupRetryIdx > latest.GroupRetryIdx {
+				latest = step
+			}
+		}
+		if latest.WorkflowStepGroupID != "" {
+			group, err := workflowactivities.AwaitPkgWorkflowsFlowGetFlowStepGroupByID(ctx, latest.WorkflowStepGroupID)
+			if err != nil {
+				return err
+			}
+			source = *group
+		}
+	}
 
 	maxIdx := 0
 	newGroupRetryIdx := 0
@@ -45,6 +63,19 @@ func (s *Signal) cloneGroupForRetry(ctx workflow.Context, groupIdx int) error {
 		if step.GroupRetryIdx >= newGroupRetryIdx {
 			newGroupRetryIdx = step.GroupRetryIdx + 1
 		}
+	}
+	latestGroupRetryIdx := newGroupRetryIdx - 1
+	var primarySteps []app.WorkflowStep
+	for _, step := range groupSteps {
+		if step.GroupRetryIdx == latestGroupRetryIdx && step.RetryIndex == 0 {
+			primarySteps = append(primarySteps, step)
+		}
+	}
+	groupMaxRetries := executeworkflowstepgroup.GroupMaxRetriesForSteps(primarySteps)
+	if source.DependsOn != nil && newGroupRetryIdx > groupMaxRetries {
+		stop := flow.NewFlowStoppedErr("", fmt.Sprintf("group retry %d exceeds max retries %d", newGroupRetryIdx, groupMaxRetries))
+		stop.RetriesExhausted = true
+		return stop
 	}
 
 	// If steps have a WorkflowStepGroupID, create a new group and mark ALL old ones as discarded.
@@ -60,7 +91,14 @@ func (s *Signal) cloneGroupForRetry(ctx workflow.Context, groupIdx int) error {
 
 	if len(groupIDs) > 0 {
 		// Mark all old groups as discarded (idempotent — already-discarded is harmless).
+		oldGroupIDs := make([]string, 0, len(groupIDs))
 		for gid := range groupIDs {
+			oldGroupIDs = append(oldGroupIDs, gid)
+		}
+		if source.DependsOn != nil {
+			sort.Strings(oldGroupIDs)
+		}
+		for _, gid := range oldGroupIDs {
 			_ = statusactivities.AwaitPkgStatusUpdateFlowStepGroupStatus(ctx, statusactivities.UpdateStatusRequest{
 				ID: gid,
 				Status: app.CompositeStatus{
@@ -73,7 +111,15 @@ func (s *Signal) cloneGroupForRetry(ctx workflow.Context, groupIdx int) error {
 		}
 
 		// Create a new group for the retry.
-		newGroupID = domains.NewWorkflowStepGroupID()
+		if source.DependsOn != nil {
+			if err := workflow.SideEffect(ctx, func(workflow.Context) interface{} {
+				return domains.NewWorkflowStepGroupID()
+			}).Get(&newGroupID); err != nil {
+				return err
+			}
+		} else {
+			newGroupID = domains.NewWorkflowStepGroupID()
+		}
 		if _, err := workflowactivities.AwaitPkgWorkflowsFlowCreateFlowStepGroups(ctx, workflowactivities.CreateFlowStepGroupsRequest{
 			Groups: []workflowactivities.CreateFlowStepGroup{
 				{
@@ -81,6 +127,9 @@ func (s *Signal) cloneGroupForRetry(ctx workflow.Context, groupIdx int) error {
 					WorkflowID: s.WorkflowID,
 					GroupIdx:   groupIdx,
 					Parallel:   groupSteps[0].GroupParallel,
+					DependsOn:  source.DependsOn,
+					Name:       source.Name,
+					Timeout:    source.Timeout,
 					Status:     app.NewCompositeTemporalStatus(ctx, app.StatusPending),
 				},
 			},
@@ -100,21 +149,6 @@ func (s *Signal) cloneGroupForRetry(ctx workflow.Context, groupIdx int) error {
 		})
 	}
 
-	// Clone from the latest group retry generation (not always gen 0).
-	// On retry-of-retry the latest generation's signals carry the most
-	// current state. Within a generation, skip individual retries
-	// (RetryIndex > 0) to avoid duplicates.
-	latestGroupRetryIdx := newGroupRetryIdx - 1
-	var primarySteps []app.WorkflowStep
-	for _, step := range groupSteps {
-		if step.GroupRetryIdx != latestGroupRetryIdx || step.RetryIndex > 0 {
-			continue
-		}
-		primarySteps = append(primarySteps, step)
-	}
-
-	// Enforce group retry limit, matching the guard in retryGroup().
-	groupMaxRetries := executeworkflowstepgroup.GroupMaxRetriesForSteps(primarySteps)
 	if newGroupRetryIdx > groupMaxRetries {
 		return fmt.Errorf("group retry %d exceeds max retries %d", newGroupRetryIdx, groupMaxRetries)
 	}

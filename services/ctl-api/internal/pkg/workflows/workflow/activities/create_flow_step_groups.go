@@ -14,6 +14,7 @@ type CreateFlowStepGroup struct {
 	WorkflowID string              `json:"workflow_id" validate:"required"`
 	GroupIdx   int                 `json:"group_idx"`
 	Parallel   bool                `json:"parallel"`
+	DependsOn  []int               `json:"depends_on" temporaljson:"depends_on"`
 	Name       string              `json:"name"`
 	Status     app.CompositeStatus `json:"status"`
 	Timeout    time.Duration       `json:"timeout"`
@@ -36,6 +37,7 @@ func (a *Activities) PkgWorkflowsFlowCreateFlowStepGroups(ctx context.Context, r
 			WorkflowID: req.WorkflowID,
 			GroupIdx:   req.GroupIdx,
 			Parallel:   req.Parallel,
+			DependsOn:  req.DependsOn,
 			Name:       req.Name,
 			Status:     req.Status,
 			Timeout:    req.Timeout,

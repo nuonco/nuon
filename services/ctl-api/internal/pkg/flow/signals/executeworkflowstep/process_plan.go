@@ -145,7 +145,7 @@ func (s *Signal) approvalCreateChecks(ctx workflow.Context, sig qsignal.Signal, 
 		noop.New(sig, checkCtx, orgAutoSkipNoop, setResultDirective),
 		planonly.New(s.OwnerID, checkCtx),
 		policy.New(sig, s.tmw, checkCtx),
-		autoapproval.New(stepSignal, setResultDirective),
+		autoapproval.New(stepSignal, setResultDirective, s.DependencyScheduled),
 	}
 }
 
@@ -192,7 +192,7 @@ func (s *Signal) applyCheckResult(ctx workflow.Context, step *app.WorkflowStep, 
 		return errors.Wrap(err, "unable to set result directive from check")
 	}
 
-	_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
+	_ = s.updateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
 		ID: flw.ID,
 		Status: app.CompositeStatus{
 			Status:                 app.StatusInProgress,

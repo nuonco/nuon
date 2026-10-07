@@ -319,6 +319,7 @@ func persistGenerateResult(ctx workflow.Context, flw *app.Workflow, result *app.
 				WorkflowID: flw.ID,
 				GroupIdx:   g.GroupIdx,
 				Parallel:   g.Parallel,
+				DependsOn:  g.DependsOn,
 				Name:       g.Name,
 				Status:     g.Status,
 				Timeout:    g.Timeout,

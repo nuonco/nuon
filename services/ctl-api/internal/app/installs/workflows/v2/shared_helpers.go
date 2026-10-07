@@ -63,6 +63,7 @@ type genCtx struct {
 	// sync step prepended in this workflow. Multiple non-image components
 	// may share the same image dep; we only sync it once per workflow.
 	addedImageDepSyncs map[string]struct{}
+	deployDAG          *componentDeployDAG
 }
 
 func newGenCtx(sg *stepGroup, flw *app.Workflow, installID string, appCfg *app.AppConfig, awData []*app.InstallActionWorkflow, opts ...genCtxOption) *genCtx {
@@ -432,6 +433,9 @@ func getComponentDeploySteps(ctx workflow.Context, dg *genCtx, componentIDs []st
 		}
 
 		if unsupportedComponentType(comp) {
+			if dg.deployDAG != nil {
+				dg.nextDeployGroup(compID)
+			}
 			skipStep, err := unsupportedComponentTypeSkipStep(ctx, dg.sg, dg.installID, comp, "skipped deploy "+comp.Name)
 			if err != nil {
 				return nil, err
@@ -477,7 +481,7 @@ func getComponentDeploySteps(ctx workflow.Context, dg *genCtx, componentIDs []st
 		}
 		steps = append(steps, actionDepSyncSteps...)
 
-		dg.sg.nextGroup()
+		dg.nextDeployGroup(compID)
 
 		var installComponentID string
 		if installComp, ok := installComps[compID]; ok && installComp != nil {
@@ -525,6 +529,9 @@ func getComponentDeploySteps(ctx workflow.Context, dg *genCtx, componentIDs []st
 				}
 
 				steps = append(steps, deployStep)
+				if dg.deployDAG != nil {
+					dg.addedImageDepSyncs[compID] = struct{}{}
+				}
 			}
 		} else {
 			if dg.flw.PlanOnly && comp.Type == app.ComponentTypeExternalImage {
@@ -781,8 +788,8 @@ func getImageDepSyncStepsForIDs(
 			continue
 		}
 
-		if !groupStarted {
-			dg.sg.nextGroup()
+		if !groupStarted || dg.deployDAG != nil {
+			dg.nextDeployGroup(depID)
 			groupStarted = true
 		}
 

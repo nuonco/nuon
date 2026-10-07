@@ -22,7 +22,7 @@ func (s *Signal) handleApproveResponse(ctx workflow.Context, l *zap.Logger, step
 	}
 
 	// Workflow resumes from approval-awaiting.
-	_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
+	_ = s.updateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
 		ID: flw.ID,
 		Status: app.CompositeStatus{
 			Status:                 app.StatusInProgress,

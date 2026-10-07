@@ -30,6 +30,15 @@ func (s *Signal) cancelStepHandler(ctx workflow.Context, req CancelStepRequest) 
 	defer s.beginUpdate()()
 
 	s.intent = cancelIntent
+	if s.Resident {
+		handled, err := s.cancelResidentDependencies(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if handled {
+			return &CancelStepResponse{WorkflowID: s.WorkflowID}, nil
+		}
+	}
 
 	l, _ := log.WorkflowLogger(ctx)
 
@@ -62,10 +71,21 @@ func (s *Signal) cancelStepHandler(ctx workflow.Context, req CancelStepRequest) 
 		}
 	}
 
+	if len(s.activeComponentGroups) > 0 {
+		s.cancelActiveGroups(ctx)
+	}
+
 	return &CancelStepResponse{WorkflowID: s.WorkflowID}, nil
 }
 
 func (s *Signal) cancelResidentStep(ctx workflow.Context, step *app.WorkflowStep) error {
+	if err := s.cancelTarget(ctx, step); err != nil {
+		return err
+	}
+	return s.settleCancellation(ctx, map[string]*app.WorkflowStep{step.WorkflowStepGroupID: step}, step)
+}
+
+func (s *Signal) cancelTarget(ctx workflow.Context, step *app.WorkflowStep) error {
 	if err := workflowactivities.AwaitPkgWorkflowsFlowUpdateFlowStepResultDirective(ctx, workflowactivities.UpdateFlowStepResultDirectiveRequest{
 		StepID:    step.ID,
 		Directive: string(directive.StepStop),
@@ -90,7 +110,10 @@ func (s *Signal) cancelResidentStep(ctx workflow.Context, step *app.WorkflowStep
 	}); err != nil {
 		return fmt.Errorf("unable to mark target for step %s cancelled: %w", step.ID, err)
 	}
+	return nil
+}
 
+func (s *Signal) settleCancellation(ctx workflow.Context, selected map[string]*app.WorkflowStep, serial *app.WorkflowStep) error {
 	steps, err := workflowactivities.AwaitPkgWorkflowsFlowGetFlowSteps(ctx, workflowactivities.GetFlowStepsRequest{
 		FlowID: s.WorkflowID,
 	})
@@ -98,20 +121,21 @@ func (s *Signal) cancelResidentStep(ctx workflow.Context, step *app.WorkflowStep
 		return fmt.Errorf("unable to load steps during resident cancellation: %w", err)
 	}
 	for _, candidate := range steps {
-		if candidate.ID == step.ID || isStepTerminal(candidate.Status.Status) {
+		step := selected[candidate.WorkflowStepGroupID]
+		if candidate.Retried || (step != nil && candidate.ID == step.ID) || isStepTerminal(candidate.Status.Status) {
 			continue
 		}
 
 		status := app.StatusNotAttempted
 		description := "Step was not attempted because the workflow was cancelled."
-		sameGroup := candidate.GroupIdx == step.GroupIdx
-		if step.WorkflowStepGroupID != "" {
-			sameGroup = candidate.WorkflowStepGroupID == step.WorkflowStepGroupID
+		sameGroup := step != nil
+		if serial != nil && serial.WorkflowStepGroupID == "" {
+			sameGroup = candidate.GroupIdx == serial.GroupIdx
 		}
 		if sameGroup {
 			status = app.StatusCancelled
 			description = "Step was cancelled with its group."
-		} else if candidate.GroupIdx < step.GroupIdx {
+		} else if serial != nil && candidate.GroupIdx < serial.GroupIdx {
 			continue
 		}
 
@@ -131,11 +155,11 @@ func (s *Signal) cancelResidentStep(ctx workflow.Context, step *app.WorkflowStep
 		return fmt.Errorf("unable to load groups during resident cancellation: %w", err)
 	}
 	for _, group := range groups {
-		if group.GroupIdx < step.GroupIdx {
+		if serial != nil && group.GroupIdx < serial.GroupIdx {
 			continue
 		}
 
-		targetGroup := group.ID == step.WorkflowStepGroupID || (step.WorkflowStepGroupID == "" && group.GroupIdx == step.GroupIdx)
+		targetGroup := selected[group.ID] != nil || (serial != nil && serial.WorkflowStepGroupID == "" && group.GroupIdx == serial.GroupIdx)
 		if !targetGroup && isStepTerminal(group.Status.Status) {
 			continue
 		}

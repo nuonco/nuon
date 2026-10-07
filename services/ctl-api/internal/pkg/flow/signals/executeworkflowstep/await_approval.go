@@ -38,7 +38,7 @@ func (s *Signal) awaitApprovalResponse(ctx workflow.Context, step *app.WorkflowS
 	}
 
 	// Update workflow status so the UI shows the workflow is awaiting approval.
-	_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
+	_ = s.updateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
 		ID: flw.ID,
 		Status: app.CompositeStatus{
 			Status:                 app.AwaitingApproval,

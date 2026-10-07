@@ -13,7 +13,6 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/queuenames"
 	qsignal "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
@@ -104,7 +103,8 @@ type Signal struct {
 	// executing group. Set by executeGroup, used by cancelWorkflowHandler
 	// to actively cancel the running group.
 	activeGroupQueueSignalID string
-	groupDispatching         bool
+	groupsDispatching        int
+	activeComponentGroups    map[string]string
 
 	// groupDispatchSeq scopes each group dispatch's completion signal per attempt.
 	groupDispatchSeq int
@@ -155,10 +155,12 @@ func (s *Signal) Cancel(ctx workflow.Context) error {
 
 	s.intent = cancelIntent
 
-	// Best-effort cancel the active group signal.
-	if s.activeGroupQueueSignalID != "" {
-		client.AwaitCancelSignal(cancelCtx, s.activeGroupQueueSignalID)
+	if s.Resident {
+		if handled, err := s.cancelResidentDependencies(cancelCtx); handled || err != nil {
+			return err
+		}
 	}
+	s.cancelActiveGroups(cancelCtx)
 
 	// Mark the workflow as finished + cancelled with durable metadata.
 	_ = workflowactivities.AwaitPkgWorkflowsFlowUpdateFlowFinishedAtByID(cancelCtx, s.WorkflowID)

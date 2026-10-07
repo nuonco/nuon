@@ -50,7 +50,8 @@ func DeployAllComponents(ctx workflow.Context, flw *app.Workflow) (*app.Generate
 	}
 
 	componentIDs, err := activities.AwaitGetAppGraph(ctx, activities.GetAppGraphRequest{
-		InstallID: install.ID,
+		InstallID:   install.ID,
+		AppConfigID: install.AppConfigID,
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get install graph")
@@ -67,7 +68,19 @@ func DeployAllComponents(ctx workflow.Context, flw *app.Workflow) (*app.Generate
 		steps = append(steps, lifecycleSteps...)
 	}
 
-	deploySteps, err := getComponentDeploySteps(ctx, dg, componentIDs)
+	deploy := getComponentDeploySteps
+	if !flw.PlanOnly && workflow.GetVersion(ctx, "component-deploy-waves-v1", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		enabled, err := activities.AwaitHasOrgFeature(ctx, activities.HasOrgFeatureRequest{
+			OrgID: install.OrgID, Feature: string(app.OrgFeatureComponentDeployWaves),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if enabled {
+			deploy = getComponentDAGDeploySteps
+		}
+	}
+	deploySteps, err := deploy(ctx, dg, componentIDs)
 	if err != nil {
 		return nil, err
 	}

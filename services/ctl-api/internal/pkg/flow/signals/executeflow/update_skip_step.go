@@ -214,7 +214,7 @@ func (s *Signal) skipStepResident(ctx workflow.Context, req SkipStepRequest, ste
 	}
 
 	settled, err := workflow.AwaitWithTimeout(ctx, skipConductorParkWait, func() bool {
-		return s.activeGroupQueueSignalID == "" || s.intent == cancelIntent
+		return (s.activeGroupQueueSignalID == "" && s.activeComponentGroups[step.WorkflowStepGroupID] == "") || s.intent == cancelIntent
 	})
 	if err != nil {
 		return nil, fmt.Errorf("unable to wait for workflow %s to settle: %w", s.WorkflowID, err)

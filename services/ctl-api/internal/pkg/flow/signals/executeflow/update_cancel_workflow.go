@@ -9,7 +9,6 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/directive"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 	workflowactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/workflow/activities"
 )
@@ -19,9 +18,6 @@ type CancelWorkflowResponse struct {
 	WorkflowID string `json:"workflow_id"`
 }
 
-// cancelWorkflowHandler cancels the entire workflow. It actively cancels the
-// currently running group signal (which cascades to steps and calls Cancel()
-// callbacks), then marks the workflow as cancelled.
 func (s *Signal) cancelWorkflowHandler(ctx workflow.Context) (*CancelWorkflowResponse, error) {
 	defer s.beginUpdate()()
 
@@ -35,6 +31,9 @@ func (s *Signal) cancelWorkflow(ctx workflow.Context) error {
 	s.intent = cancelIntent
 
 	if s.Resident {
+		if handled, err := s.cancelResidentDependencies(ctx); handled || err != nil {
+			return err
+		}
 		steps, err := workflowactivities.AwaitPkgWorkflowsFlowGetFlowSteps(ctx, workflowactivities.GetFlowStepsRequest{
 			FlowID: s.WorkflowID,
 		})
@@ -91,11 +90,7 @@ func (s *Signal) cancelWorkflow(ctx workflow.Context) error {
 		})
 	}
 
-	// Cancel the active group signal. This triggers the group's Cancel()
-	// method which propagates to step signals and their inner signals.
-	if s.activeGroupQueueSignalID != "" {
-		client.AwaitCancelSignal(ctx, s.activeGroupQueueSignalID)
-	}
+	s.cancelActiveGroups(ctx)
 
 	if !s.Resident {
 		_ = workflowactivities.AwaitPkgWorkflowsFlowUpdateFlowFinishedAtByID(ctx, s.WorkflowID)

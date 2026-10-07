@@ -84,6 +84,9 @@ func (s *Signal) markDependentStepsAsSkipped(ctx workflow.Context, flw *app.Work
 	if err := s.markWorkflowApprovalPlanDenied(ctx, flw, step); err != nil {
 		return errors.Wrap(err, "unable to mark workflow steps approval denied")
 	}
+	if s.DependencyScheduled {
+		return nil
+	}
 
 	switch app.WorkflowStepTargetType(step.StepTargetType) {
 	case app.WorkflowStepTargetTypeInstallSandboxRun, app.WorkflowStepTargetTypeInstallSandboxRuns:

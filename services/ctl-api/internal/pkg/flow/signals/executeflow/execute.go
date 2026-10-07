@@ -527,6 +527,9 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 	// non-terminal step so already-finished groups (earlier appended steps) are
 	// skipped even on a cold rewarm that starts at group 0.
 	residentPending := s.pendingGroups(flw)
+	if startFromGroupIdx >= 0 && startFromGroupIdx < len(groups) {
+		startFromGroupIdx, _ = dependencyBounds(groups, startFromGroupIdx)
+	}
 	var eagerExecuted map[int]bool
 
 	finishGeneration := func() error {
@@ -610,10 +613,10 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 		}
 
 		group := &groups[gi]
-		if s.Resident && group.Status.Status == app.StatusFailedPendingRetry && !residentPending[group.GroupIdx] {
+		if group.DependsOn == nil && s.Resident && group.Status.Status == app.StatusFailedPendingRetry && !residentPending[group.GroupIdx] {
 			return &flow.AwaitRetryPauseErr{}
 		}
-		if s.Resident && !residentPending[group.GroupIdx] {
+		if group.DependsOn == nil && s.Resident && !residentPending[group.GroupIdx] {
 			continue
 		}
 
@@ -623,7 +626,33 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 
 		l.Debug("dispatching group", zap.Int("group_idx", group.GroupIdx), zap.Int("group_position", gi), zap.String("step_group_id", group.ID), zap.Bool("parallel", group.Parallel))
 
-		directive, err := s.executeGroup(ctx, group, flw)
+		var directive string
+		if group.DependsOn != nil {
+			start, end := dependencyBounds(groups, gi)
+			if err := s.setDependencyStatus(ctx, app.StatusInProgress, "deploying components"); err != nil {
+				return err
+			}
+			result := s.executeDependencies(ctx, groups[start:end], flw)
+			switch s.intent {
+			case cancelIntent:
+				return nil
+			case drainIntent:
+				return s.cancelWorkflow(ctx)
+			case pauseIntent:
+				return &flow.ApprovalPauseErr{StepID: "paused"}
+			}
+			group = &result.Group
+			directive, err = string(result.Directive), result.Err
+			gi = end - 1
+			switch result.Directive {
+			case flowdirective.GroupAwaitApproval:
+				err = s.setDependencyStatus(ctx, app.AwaitingApproval, "awaiting component approval")
+			case flowdirective.GroupAwaitRetry:
+				err = s.setDependencyStatus(ctx, app.StatusFailedPendingRetry, "component deployment failed, awaiting retry or skip")
+			}
+		} else {
+			directive, err = s.executeGroup(ctx, group, flw)
+		}
 		if err != nil {
 			if errors.Is(ctx.Err(), workflow.ErrCanceled) {
 				return err
@@ -663,6 +692,11 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 				})
 			}
 
+			if stoppedErr, ok := err.(*flow.FlowStoppedErr); ok {
+				s.markRemainingGroupStepsDiscarded(ctx, l, groups, gi)
+				s.markRemainingStepsNotAttempted(ctx, l)
+				return stoppedErr
+			}
 			return errors.Wrapf(err, "group %d failed", group.GroupIdx)
 		}
 
@@ -704,7 +738,7 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 				return s.cancelAfterFailedGroupDrain(ctx, l, groups, gi)
 			}
 			if flowdirective.Group(directive) == flowdirective.GroupAwaitRetry {
-				if s.Resident {
+				if s.Resident || group.DependsOn != nil {
 					return &flow.AwaitRetryPauseErr{}
 				}
 				break
@@ -832,7 +866,10 @@ func (s *Signal) markGenerationFailed(ctx workflow.Context, err error) {
 }
 
 func (s *Signal) loadGroups(ctx workflow.Context, flw *app.Workflow) ([]app.WorkflowStepGroup, error) {
-	groups, _ := workflowactivities.AwaitPkgWorkflowsFlowGetFlowStepGroups(ctx, s.WorkflowID)
+	groups, err := workflowactivities.AwaitPkgWorkflowsFlowGetFlowStepGroups(ctx, s.WorkflowID)
+	if err != nil {
+		return nil, errors.Wrap(err, "unable to load step groups")
+	}
 	if len(groups) > 0 {
 		return groups, nil
 	}
@@ -973,6 +1010,26 @@ func (s *Signal) readResidentSchedule(ctx workflow.Context) (residentScheduleDec
 		}
 	}
 	for pos, g := range groups {
+		if g.DependsOn != nil {
+			if pos > 0 && groups[pos-1].DependsOn != nil {
+				continue
+			}
+			_, end := dependencyBounds(groups, pos)
+			ready, outcome := scheduleGroups(dependencySnapshot(groups[pos:end], steps), nil, componentConcurrency)
+			if outcome.Err != nil {
+				return residentScheduleDecision{State: residentScheduleBlocked}, outcome.Err
+			}
+			if len(ready) > 0 {
+				return residentScheduleDecision{State: residentScheduleRunnable, Position: pos}, nil
+			}
+			switch outcome.Directive {
+			case flowdirective.GroupStop, flowdirective.GroupAwaitRetry:
+				return residentScheduleDecision{State: residentScheduleBlocked}, nil
+			case flowdirective.GroupAwaitApproval:
+				return residentScheduleDecision{State: residentScheduleAwaitingApproval}, nil
+			}
+			continue
+		}
 		// A group that failed without a directive (no stop sweep ran) leaves
 		// downstream groups pending; they must wait for a retry or skip of the
 		// errored step rather than run past it.

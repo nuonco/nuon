@@ -98,8 +98,9 @@ const (
 	// aws_marketplace config block, aws-marketplace-seller cloud connections, the
 	// package and release APIs, and the buyer pages, agreement check, and agreement
 	// events that act on the org's installs.
-	OrgFeatureAWSMarketplace OrgFeature = "aws-marketplace"
-	OrgFeatureReconcile      OrgFeature = "reconcile"
+	OrgFeatureAWSMarketplace       OrgFeature = "aws-marketplace"
+	OrgFeatureReconcile            OrgFeature = "reconcile"
+	OrgFeatureComponentDeployWaves OrgFeature = "component-deploy-waves"
 )
 
 type OrgTelemetrySettings struct {
@@ -270,6 +271,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureDeploymentLiveView:      false,
 		OrgFeatureAWSMarketplace:          false,
 		OrgFeatureReconcile:               false,
+		OrgFeatureComponentDeployWaves:    false,
 	}
 }
 
@@ -299,6 +301,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureProductTours,
 		OrgFeatureAWSMarketplace,
 		OrgFeatureReconcile,
+		OrgFeatureComponentDeployWaves,
 	}
 }
 
@@ -337,6 +340,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeatureProductTours:            "Enable guided product tours in the dashboard: step-by-step overlays that introduce pages to new accounts and announce new features, with a tours list in user preferences.",
 		OrgFeatureAWSMarketplace:          "Sell apps through AWS Marketplace: sync the aws_marketplace config block, create aws-marketplace-seller cloud connections, stage and release Marketplace packages, and let Marketplace subscriptions create, suspend, and deprovision installs.",
 		OrgFeatureReconcile:               "Enable the install Reconcile page: live resource state by stage, and a reconcile workflow that deploys drifted resources from a chosen stage onward while holding exclusive deployment access to the install.",
+		OrgFeatureComponentDeployWaves:    "Deploy up to two component groups concurrently as their dependencies finish. Independent branches continue after a failure. Applies to new deploy-all workflows.",
 	}
 }
 

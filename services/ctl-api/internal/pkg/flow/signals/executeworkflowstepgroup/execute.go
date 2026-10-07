@@ -185,21 +185,22 @@ func (s *Signal) executeParallel(ctx workflow.Context, l *zap.Logger) error {
 // dispatchStep enqueues an execute-workflow-step signal and returns the queue signal ID.
 func (s *Signal) dispatchStep(ctx workflow.Context, step *app.WorkflowStep, cb callback.Ref) (string, error) {
 	sig := &executeworkflowstep.Signal{
-		StepID:          step.ID,
-		StepName:        step.Name,
-		StepIdx:         step.Idx,
-		StepGroupID:     step.WorkflowStepGroupID,
-		GroupIdx:        step.GroupIdx,
-		GroupRetryIdx:   step.GroupRetryIdx,
-		RetryIndex:      step.RetryIndex,
-		WorkflowID:      s.WorkflowID,
-		OwnerID:         s.OwnerID,
-		OwnerType:       s.OwnerType,
-		TargetQueueName: s.TargetQueueName,
-		TargetQueueID:   step.TargetQueueID,
-		DerivedTimeout:  step.Timeout,
-		ResidentFlow:    s.ResidentFlow,
-		ResumeApproval:  step.Status.Status == app.AwaitingApproval,
+		StepID:              step.ID,
+		StepName:            step.Name,
+		StepIdx:             step.Idx,
+		StepGroupID:         step.WorkflowStepGroupID,
+		GroupIdx:            step.GroupIdx,
+		GroupRetryIdx:       step.GroupRetryIdx,
+		RetryIndex:          step.RetryIndex,
+		WorkflowID:          s.WorkflowID,
+		OwnerID:             s.OwnerID,
+		OwnerType:           s.OwnerType,
+		TargetQueueName:     s.TargetQueueName,
+		TargetQueueID:       step.TargetQueueID,
+		DerivedTimeout:      step.Timeout,
+		ResidentFlow:        s.ResidentFlow,
+		DependencyScheduled: s.DependencyScheduled,
+		ResumeApproval:      step.Status.Status == app.AwaitingApproval,
 	}
 
 	enqueueReq := &sharedactivities.EnqueueSignalToOwnerRequest{
