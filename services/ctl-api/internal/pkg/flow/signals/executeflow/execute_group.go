@@ -65,8 +65,23 @@ func (s *Signal) executeGroup(ctx workflow.Context, group *app.WorkflowStepGroup
 	}
 
 	// Track the active group so cancel-workflow can propagate.
-	s.activeGroupQueueSignalID = enqueueResp.QueueSignalID
-	defer func() { s.activeGroupQueueSignalID = "" }()
+	if group.ExecutionWave > 0 {
+		if s.activeWaveGroupSignals == nil {
+			s.activeWaveGroupSignals = make(map[string]string)
+		}
+		s.activeWaveGroupSignals[group.ID] = enqueueResp.QueueSignalID
+		defer delete(s.activeWaveGroupSignals, group.ID)
+		if s.cancelRequested {
+			cancelCtx, cancel := workflow.NewDisconnectedContext(ctx)
+			defer cancel()
+			if _, err := client.AwaitCancelSignal(cancelCtx, enqueueResp.QueueSignalID); err != nil {
+				return "", err
+			}
+		}
+	} else {
+		s.activeGroupQueueSignalID = enqueueResp.QueueSignalID
+		defer func() { s.activeGroupQueueSignalID = "" }()
+	}
 
 	// Bound by the group's derived timeout; fall back to the human-wait cap when unset.
 	groupTimeout := group.Timeout

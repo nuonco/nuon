@@ -70,9 +70,10 @@ const (
 	// installs behind an approval step. Gates the /v1/apps/:app_id/install-syncs
 	// and /installs-configs endpoints, the VCS push fan-out, the installs config
 	// record written during app config sync, and the dashboard install syncs tab.
-	OrgFeatureAppInstallSyncing OrgFeature = "app-install-syncing"
-	OrgFeatureDisableAppSync    OrgFeature = "disable-app-sync"
-	OrgFeatureAppBundleExport   OrgFeature = "app-bundle-export"
+	OrgFeatureAppInstallSyncing    OrgFeature = "app-install-syncing"
+	OrgFeatureDisableAppSync       OrgFeature = "disable-app-sync"
+	OrgFeatureAppBundleExport      OrgFeature = "app-bundle-export"
+	OrgFeatureComponentDeployWaves OrgFeature = "component-deploy-waves"
 )
 
 type OrgTelemetrySettings struct {
@@ -231,6 +232,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureOrgHealthcheckSweeps:   false,
 		OrgFeatureAppInstallSyncing:      false,
 		OrgFeatureDisableAppSync:         false,
+		OrgFeatureComponentDeployWaves:   false,
 	}
 }
 
@@ -248,6 +250,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureAppInstallSyncing,
 		OrgFeatureDisableAppSync,
 		OrgFeatureAppBundleExport,
+		OrgFeatureComponentDeployWaves,
 	}
 }
 
@@ -274,6 +277,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeatureAppInstallSyncing:      "Enable app install config syncing: point an app at a git repo of per-install configs so pushes to that repo sync every install's config and create missing installs behind an approval step. Gates the install syncs API, the VCS push fan-out, and the dashboard install syncs tab.",
 		OrgFeatureDisableAppSync:         "Block standalone `nuon apps sync`. Config changes ship through config-managed app branches (`nuon branches sync`) instead; on a TTY the CLI offers a wizard that creates a branch config file and moves the app's installs onto it.",
 		OrgFeatureAppBundleExport:        "Enable the app bundle export API: package pinned sandbox and component builds for an app-config version into a portable OCI-layout tar.zst with presigned download grants.",
+		OrgFeatureComponentDeployWaves:   "Deploy independent components in dependency-depth waves with at most two component groups executing concurrently. Applies to newly generated deploy-all workflows.",
 	}
 }
 

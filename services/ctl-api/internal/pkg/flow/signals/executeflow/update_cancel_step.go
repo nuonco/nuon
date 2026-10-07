@@ -54,12 +54,22 @@ func (s *Signal) cancelStepHandler(ctx workflow.Context, req CancelStepRequest) 
 	}
 
 	if s.Resident {
-		if err := s.cancelResidentStep(ctx, step); err != nil {
+		waveCancelled, err := s.cancelResidentWave(ctx, nil)
+		if err != nil {
 			return nil, err
+		}
+		if !waveCancelled {
+			if err := s.cancelResidentStep(ctx, step); err != nil {
+				return nil, err
+			}
 		}
 		if err := s.finalizeCancellation(ctx); err != nil {
 			return nil, err
 		}
+	}
+
+	if len(s.activeWaveGroupSignals) > 0 {
+		s.cancelActiveGroups(ctx)
 	}
 
 	return &CancelStepResponse{WorkflowID: s.WorkflowID}, nil

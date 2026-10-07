@@ -67,7 +67,19 @@ func DeployAllComponents(ctx workflow.Context, flw *app.Workflow) (*app.Generate
 		steps = append(steps, lifecycleSteps...)
 	}
 
-	deploySteps, err := getComponentDeploySteps(ctx, dg, componentIDs)
+	deploy := getComponentDeploySteps
+	if !flw.PlanOnly && workflow.GetVersion(ctx, "component-deploy-waves-v1", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		enabled, err := activities.AwaitHasOrgFeature(ctx, activities.HasOrgFeatureRequest{
+			OrgID: install.OrgID, Feature: string(app.OrgFeatureComponentDeployWaves),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if enabled {
+			deploy = getComponentWaveDeploySteps
+		}
+	}
+	deploySteps, err := deploy(ctx, dg, componentIDs)
 	if err != nil {
 		return nil, err
 	}

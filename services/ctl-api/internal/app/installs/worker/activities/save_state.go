@@ -2,14 +2,13 @@ package activities
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/pkg/errors"
+	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
 )
@@ -21,6 +20,8 @@ type SaveStateRequest struct {
 	TriggeredByID   string                         `validate:"required"`
 	TriggeredByType string                         `validate:"required"`
 	GeneratedBy     app.InstallStateGenerateSource `validate:"required"`
+
+	Scope *StatePublicationScope
 }
 
 // @temporal-gen-v2 activity
@@ -36,25 +37,16 @@ func (a *Activities) SaveState(ctx context.Context, req *SaveStateRequest) (resu
 		ctx = cctx.SetOrgIDContext(ctx, install.OrgID)
 	}
 
-	stateJSON, err := json.Marshal(req.State)
-	if err != nil {
-		return nil, errors.Wrap(err, "unable to marshal install state for blob")
+	var published *app.InstallState
+	if err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		obj, err := a.publishState(ctx, tx, req)
+		if err != nil {
+			return err
+		}
+		published = obj
+		return nil
+	}); err != nil {
+		return nil, err
 	}
-
-	obj := &app.InstallState{
-		InstallID:       req.InstallID,
-		TriggeredByID:   req.TriggeredByID,
-		TriggeredByType: req.TriggeredByType,
-		State:           req.State,
-		GeneratedBy:     req.GeneratedBy,
-		StateBlob:       &blobstore.Blob{},
-	}
-	obj.StateBlob.Set(string(stateJSON))
-
-	res := a.db.WithContext(ctx).
-		Create(&obj)
-	if res.Error != nil {
-		return nil, errors.Wrap(res.Error, "unable to create install state")
-	}
-	return obj, nil
+	return published, nil
 }

@@ -22,8 +22,9 @@ type WorkflowStepGroup struct {
 
 	WorkflowID string `json:"workflow_id,omitzero" gorm:"not null" temporaljson:"workflow_id,omitzero,omitempty"`
 
-	GroupIdx int  `json:"group_idx" temporaljson:"group_idx,omitzero,omitempty"`
-	Parallel bool `json:"parallel,omitzero" gorm:"default:false" temporaljson:"parallel,omitzero,omitempty"`
+	GroupIdx      int  `json:"group_idx" temporaljson:"group_idx,omitzero,omitempty"`
+	Parallel      bool `json:"parallel,omitzero" gorm:"default:false" temporaljson:"parallel,omitzero,omitempty"`
+	ExecutionWave int  `json:"execution_wave,omitzero" gorm:"default:0" temporaljson:"execution_wave,omitzero,omitempty"`
 
 	// EagerExecution marks this group for early execution during step generation.
 	// When set, the group is returned via the "eager-step-groups" update handler

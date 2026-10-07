@@ -360,10 +360,6 @@ func (s *Signal) executeRun(ctx workflow.Context, run *app.WorkflowRun) error {
 	}
 }
 
-// handle manages the full lifecycle of a flow execution: generate steps, then
-// dispatch groups sequentially. Each group is dispatched as an execute-workflow-step-group
-// signal. After each group, the flow checks the workflow's ResultDirective and the
-// pause state.
 func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 	l, err := log.WorkflowLogger(ctx)
 	if err != nil {
@@ -537,6 +533,9 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 
 	// Execute groups
 	l.Debug("executing groups for workflow", zap.Int("group_count", len(groups)))
+	if startFromGroupIdx < len(groups) && startFromGroupIdx >= 0 && groups[startFromGroupIdx].ExecutionWave > 0 {
+		startFromGroupIdx, _ = waveBounds(groups, startFromGroupIdx)
+	}
 
 	// Resident hosts replay nothing: precompute which groups still have a
 	// non-terminal step so already-finished groups (earlier appended steps) are
@@ -568,10 +567,10 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 			return flow.NewFlowStoppedErr("", "the install runner is disabled")
 		}
 
-		if s.Resident && group.Status.Status == app.StatusFailedPendingRetry && !residentPending[group.GroupIdx] {
+		if group.ExecutionWave == 0 && s.Resident && group.Status.Status == app.StatusFailedPendingRetry && !residentPending[group.GroupIdx] {
 			return &flow.AwaitRetryPauseErr{}
 		}
-		if s.Resident && !residentPending[group.GroupIdx] {
+		if group.ExecutionWave == 0 && s.Resident && !residentPending[group.GroupIdx] {
 			continue
 		}
 
@@ -581,7 +580,19 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 
 		l.Debug("dispatching group", zap.Int("group_idx", group.GroupIdx), zap.Int("group_position", gi), zap.String("step_group_id", group.ID), zap.Bool("parallel", group.Parallel))
 
-		directive, err := s.executeGroup(ctx, group, flw)
+		var directive string
+		if group.ExecutionWave > 0 {
+			start, end := waveBounds(groups, gi)
+			result := s.executeWave(ctx, groups[start:end], flw)
+			if result.Directive == flowdirective.GroupStop || s.cancelRequested {
+				s.markRemainingGroupStepsDiscarded(ctx, l, result.Undispatched, -1)
+			}
+			group = &result.Group
+			directive, err = string(result.Directive), result.Err
+			gi = end - 1
+		} else {
+			directive, err = s.executeGroup(ctx, group, flw)
+		}
 		if err != nil {
 			if errors.Is(ctx.Err(), workflow.ErrCanceled) {
 				return err
@@ -618,6 +629,11 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 				})
 			}
 
+			if stoppedErr, ok := err.(*flow.FlowStoppedErr); ok {
+				s.markRemainingGroupStepsDiscarded(ctx, l, groups, gi)
+				s.markRemainingStepsNotAttempted(ctx, l)
+				return stoppedErr
+			}
 			return errors.Wrapf(err, "group %d failed", group.GroupIdx)
 		}
 
@@ -660,7 +676,7 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 			return flow.NewApprovalPauseErr("")
 
 		case flowdirective.GroupAwaitRetry:
-			if s.Resident {
+			if s.Resident || group.ExecutionWave > 0 {
 				return &flow.AwaitRetryPauseErr{}
 			}
 

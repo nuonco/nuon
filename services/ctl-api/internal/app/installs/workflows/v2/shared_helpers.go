@@ -63,6 +63,7 @@ type genCtx struct {
 	// sync step prepended in this workflow. Multiple non-image components
 	// may share the same image dep; we only sync it once per workflow.
 	addedImageDepSyncs map[string]struct{}
+	deployWave         int
 }
 
 func newGenCtx(sg *stepGroup, flw *app.Workflow, installID string, appCfg *app.AppConfig, awData []*app.InstallActionWorkflow, opts ...genCtxOption) *genCtx {
@@ -437,6 +438,7 @@ func getComponentDeploySteps(ctx workflow.Context, dg *genCtx, componentIDs []st
 		steps = append(steps, actionDepSyncSteps...)
 
 		dg.sg.nextGroup()
+		dg.sg.currentGroup.ExecutionWave = dg.deployWave
 
 		var installComponentID string
 		if installComp, ok := installComps[compID]; ok && installComp != nil {

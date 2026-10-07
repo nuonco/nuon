@@ -232,13 +232,14 @@ func persistGenerateResult(ctx workflow.Context, flw *app.Workflow, result *app.
 		for _, g := range groups {
 			g.Timeout = groupTimeouts[g.GroupIdx]
 			groupsReq.Groups = append(groupsReq.Groups, activities.CreateFlowStepGroup{
-				ID:         g.ID,
-				WorkflowID: flw.ID,
-				GroupIdx:   g.GroupIdx,
-				Parallel:   g.Parallel,
-				Name:       g.Name,
-				Status:     g.Status,
-				Timeout:    g.Timeout,
+				ID:            g.ID,
+				WorkflowID:    flw.ID,
+				GroupIdx:      g.GroupIdx,
+				Parallel:      g.Parallel,
+				ExecutionWave: g.ExecutionWave,
+				Name:          g.Name,
+				Status:        g.Status,
+				Timeout:       g.Timeout,
 			})
 		}
 		if _, err := activities.AwaitPkgWorkflowsFlowCreateFlowStepGroups(ctx, groupsReq); err != nil {

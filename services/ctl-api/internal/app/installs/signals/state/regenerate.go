@@ -21,18 +21,18 @@ func Regenerate(ctx workflow.Context, req *state.ExecuteRegenerationRequest) (*s
 		lastModifiedAt[k] = v
 	}
 
-	type group struct {
-		targets []state.PartialTarget
-	}
-	groups := make(map[state.PartialName]*group)
-
-	for _, t := range req.Targets {
-		g := groups[t.Name]
-		if g == nil {
-			g = &group{}
-			groups[t.Name] = g
+	plan := planPartialRefreshes(req.Targets)
+	publicationVersion := workflow.GetVersion(ctx, "scoped-state-publication-v1", workflow.DefaultVersion, 1)
+	if publicationVersion == workflow.DefaultVersion {
+		plan = make(map[state.PartialName][]string)
+		for _, target := range req.Targets {
+			if _, ok := plan[target.Name]; !ok {
+				plan[target.Name] = nil
+			}
+			if target.EntityID != "" {
+				plan[target.Name] = append(plan[target.Name], target.EntityID)
+			}
 		}
-		g.targets = append(g.targets, t)
 	}
 
 	is := req.CachedState
@@ -59,15 +59,18 @@ func Regenerate(ctx workflow.Context, req *state.ExecuteRegenerationRequest) (*s
 	}
 
 	var updatedPartials []state.PartialName
+	scope := &installactivities.StatePublicationScope{}
 	for _, partial := range state.AllPartials {
-		g, ok := groups[partial]
+		entityIDs, ok := plan[partial]
 		if !ok {
 			continue
 		}
 		partialStart := time.Now()
-		if err := fetchPartialWithTargets(ctx, req.InstallID, partial, g.targets, is); err != nil {
+		names, err := fetchPartialWithTargets(ctx, req.InstallID, partial, entityIDs, is)
+		if err != nil {
 			return nil, errors.Wrapf(err, "error fetching partial %s", partial)
 		}
+		addToPublicationScope(scope, partial, entityIDs, names)
 		if req.MetricsWriter != nil {
 			dur := time.Since(partialStart)
 			req.MetricsWriter.Timing("nuon.state.regenerate.partial.fetch.duration",
@@ -87,6 +90,9 @@ func Regenerate(ctx workflow.Context, req *state.ExecuteRegenerationRequest) (*s
 
 	if len(updatedPartials) > 0 {
 		helpers.MapLegacyFields(is)
+		if publicationVersion == workflow.DefaultVersion {
+			scope = nil
+		}
 
 		if _, err := installactivities.AwaitSaveState(ctx, &installactivities.SaveStateRequest{
 			State:           is,
@@ -94,6 +100,7 @@ func Regenerate(ctx workflow.Context, req *state.ExecuteRegenerationRequest) (*s
 			TriggeredByID:   req.TriggeredByID,
 			TriggeredByType: req.TriggeredByType,
 			GeneratedBy:     app.InstallStateGenerateSourceStateManager,
+			Scope:           scope,
 		}); err != nil {
 			return nil, errors.Wrap(err, "error while saving state")
 		}
@@ -124,44 +131,74 @@ func Regenerate(ctx workflow.Context, req *state.ExecuteRegenerationRequest) (*s
 	}, nil
 }
 
-func fetchPartialWithTargets(ctx workflow.Context, installID string, partial state.PartialName, targets []state.PartialTarget, is *pkgstate.State) error {
-	entityIDs := collectEntityIDs(targets)
+func planPartialRefreshes(targets []state.PartialTarget) map[state.PartialName][]string {
+	plan := make(map[state.PartialName][]string)
+	full := make(map[state.PartialName]bool)
+	seen := make(map[state.PartialTarget]bool)
+	for _, t := range targets {
+		if _, ok := plan[t.Name]; !ok {
+			plan[t.Name] = nil
+		}
+		if t.EntityID == "" || !supportsEntityRefresh(t.Name) {
+			full[t.Name] = true
+			continue
+		}
+		if seen[t] {
+			continue
+		}
+		seen[t] = true
+		plan[t.Name] = append(plan[t.Name], t.EntityID)
+	}
+	for name := range full {
+		plan[name] = nil
+	}
+	return plan
+}
+
+func supportsEntityRefresh(partial state.PartialName) bool {
+	return partial == state.PartialComponents || partial == state.PartialActions
+}
+
+func addToPublicationScope(scope *installactivities.StatePublicationScope, partial state.PartialName, entityIDs, names []string) {
+	if len(entityIDs) == 0 {
+		scope.Partials = append(scope.Partials, partial)
+		return
+	}
 	switch partial {
-	case state.PartialOrg:
-		return fetchOrgPartial(ctx, installID, is)
-	case state.PartialApp:
-		return fetchAppPartial(ctx, installID, is)
-	case state.PartialDomain:
-		return fetchDomainPartial(ctx, installID, is)
-	case state.PartialRunner:
-		return fetchRunnerPartial(ctx, installID, is)
-	case state.PartialCloud:
-		return fetchCloudPartial(ctx, installID, is)
-	case state.PartialActions:
-		return fetchActionsPartial(ctx, installID, entityIDs, is)
-	case state.PartialInputs:
-		return fetchInputsPartial(ctx, installID, is)
 	case state.PartialComponents:
-		return fetchComponentsPartial(ctx, installID, entityIDs, is)
-	case state.PartialSandbox:
-		return fetchSandboxPartial(ctx, installID, is)
-	case state.PartialStack:
-		return fetchStackPartial(ctx, installID, is)
-	case state.PartialSecrets:
-		return fetchSecretsPartial(ctx, installID, is)
-	default:
-		return errors.Errorf("unknown partial: %s", partial)
+		scope.ComponentNames = append(scope.ComponentNames, names...)
+	case state.PartialActions:
+		scope.ActionWorkflowNames = append(scope.ActionWorkflowNames, names...)
 	}
 }
 
-func collectEntityIDs(targets []state.PartialTarget) []string {
-	var ids []string
-	for _, t := range targets {
-		if t.EntityID != "" {
-			ids = append(ids, t.EntityID)
-		}
+func fetchPartialWithTargets(ctx workflow.Context, installID string, partial state.PartialName, entityIDs []string, is *pkgstate.State) ([]string, error) {
+	switch partial {
+	case state.PartialOrg:
+		return nil, fetchOrgPartial(ctx, installID, is)
+	case state.PartialApp:
+		return nil, fetchAppPartial(ctx, installID, is)
+	case state.PartialDomain:
+		return nil, fetchDomainPartial(ctx, installID, is)
+	case state.PartialRunner:
+		return nil, fetchRunnerPartial(ctx, installID, is)
+	case state.PartialCloud:
+		return nil, fetchCloudPartial(ctx, installID, is)
+	case state.PartialActions:
+		return fetchActionsPartial(ctx, installID, entityIDs, is)
+	case state.PartialInputs:
+		return nil, fetchInputsPartial(ctx, installID, is)
+	case state.PartialComponents:
+		return fetchComponentsPartial(ctx, installID, entityIDs, is)
+	case state.PartialSandbox:
+		return nil, fetchSandboxPartial(ctx, installID, is)
+	case state.PartialStack:
+		return nil, fetchStackPartial(ctx, installID, is)
+	case state.PartialSecrets:
+		return nil, fetchSecretsPartial(ctx, installID, is)
+	default:
+		return nil, errors.Errorf("unknown partial: %s", partial)
 	}
-	return ids
 }
 
 func fetchOrgPartial(ctx workflow.Context, installID string, is *pkgstate.State) error {
@@ -217,11 +254,11 @@ func fetchCloudPartial(ctx workflow.Context, installID string, is *pkgstate.Stat
 	return nil
 }
 
-func fetchActionsPartial(ctx workflow.Context, installID string, entityIDs []string, is *pkgstate.State) error {
+func fetchActionsPartial(ctx workflow.Context, installID string, entityIDs []string, is *pkgstate.State) ([]string, error) {
 	if len(entityIDs) > 0 {
 		return fetchTargetedActionsPartial(ctx, entityIDs, is)
 	}
-	return fetchAllActionsPartial(ctx, installID, is)
+	return nil, fetchAllActionsPartial(ctx, installID, is)
 }
 
 func fetchAllActionsPartial(ctx workflow.Context, installID string, is *pkgstate.State) error {
@@ -242,19 +279,24 @@ func fetchAllActionsPartial(ctx workflow.Context, installID string, is *pkgstate
 	return nil
 }
 
-func fetchTargetedActionsPartial(ctx workflow.Context, entityIDs []string, is *pkgstate.State) error {
+func fetchTargetedActionsPartial(ctx workflow.Context, entityIDs []string, is *pkgstate.State) ([]string, error) {
 	if is.Actions == nil {
 		is.Actions = pkgstate.NewActionsState()
 		is.Actions.Populated = true
 	}
+	if is.Actions.Workflows == nil {
+		is.Actions.Workflows = make(map[string]*pkgstate.ActionWorkflowState, len(entityIDs))
+	}
+	names := make([]string, 0, len(entityIDs))
 	for _, id := range entityIDs {
 		act, err := installactivities.AwaitGetInstallActionWorkflowStateByInstallActionWorkflowID(ctx, id)
 		if err != nil {
-			return errors.Wrapf(err, "unable to get action workflow state %s", id)
+			return nil, errors.Wrapf(err, "unable to get action workflow state %s", id)
 		}
 		is.Actions.Workflows[act.ActionWorkflow.Name] = helpers.ToActionWorkflowState(*act)
+		names = append(names, act.ActionWorkflow.Name)
 	}
-	return nil
+	return names, nil
 }
 
 func fetchInputsPartial(ctx workflow.Context, installID string, is *pkgstate.State) error {
@@ -278,11 +320,11 @@ func fetchInputsPartial(ctx workflow.Context, installID string, is *pkgstate.Sta
 	return nil
 }
 
-func fetchComponentsPartial(ctx workflow.Context, installID string, entityIDs []string, is *pkgstate.State) error {
+func fetchComponentsPartial(ctx workflow.Context, installID string, entityIDs []string, is *pkgstate.State) ([]string, error) {
 	if len(entityIDs) > 0 {
 		return fetchTargetedComponentsPartial(ctx, entityIDs, is)
 	}
-	return fetchAllComponentsPartial(ctx, installID, is)
+	return nil, fetchAllComponentsPartial(ctx, installID, is)
 }
 
 func fetchAllComponentsPartial(ctx workflow.Context, installID string, is *pkgstate.State) error {
@@ -306,22 +348,24 @@ func fetchAllComponentsPartial(ctx workflow.Context, installID string, is *pkgst
 	return nil
 }
 
-func fetchTargetedComponentsPartial(ctx workflow.Context, entityIDs []string, is *pkgstate.State) error {
+func fetchTargetedComponentsPartial(ctx workflow.Context, entityIDs []string, is *pkgstate.State) ([]string, error) {
 	if is.Components == nil {
 		is.Components = make(map[string]any)
 	}
+	names := make([]string, 0, len(entityIDs))
 	for _, id := range entityIDs {
 		installComp, err := installactivities.AwaitGetInstallComponentStateByInstallComponentID(ctx, id)
 		if err != nil {
-			return errors.Wrapf(err, "unable to get install component state %s", id)
+			return nil, errors.Wrapf(err, "unable to get install component state %s", id)
 		}
 		cMap, err := pkgstate.AsMap(buildComponentState(installComp))
 		if err != nil {
-			return errors.Wrapf(err, "unable to create component map %s", id)
+			return nil, errors.Wrapf(err, "unable to create component map %s", id)
 		}
 		is.Components[installComp.Component.Name] = cMap
+		names = append(names, installComp.Component.Name)
 	}
-	return nil
+	return names, nil
 }
 
 func buildComponentState(installComp *app.InstallComponent) *pkgstate.ComponentState {
