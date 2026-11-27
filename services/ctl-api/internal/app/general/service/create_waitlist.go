@@ -57,7 +57,7 @@ func (s *service) CreateWaitlist(ctx *gin.Context) {
 		return
 	}
 
-	waitlist, err := s.createWaitlist(ctx, req, *acct)
+	waitlist, err := s.createWaitlist(ctx.Request.Context(), req, *acct)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to join waitlist: %w", err))
 		return

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,6 +31,7 @@ func (s *GeneralInternalTestSuite) TestCreateSeedUser() {
 		},
 	}
 
+	var seedAccountID string
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
 			// Make request
@@ -49,6 +51,19 @@ func (s *GeneralInternalTestSuite) TestCreateSeedUser() {
 			if tc.validateFunc != nil {
 				tc.validateFunc(resp)
 			}
+			require.NotEmpty(s.T(), resp.APIToken)
+			var token app.Token
+			require.NoError(s.T(), s.service.DB.Where(app.Token{Token: resp.APIToken}).First(&token).Error)
+			var accounts []app.Account
+			require.NoError(s.T(), s.service.DB.Where(app.Account{Email: "seed@nuon.co", Subject: "seed@nuon.co"}).Find(&accounts).Error)
+			require.Len(s.T(), accounts, 1)
+			require.Equal(s.T(), accounts[0].ID, token.AccountID)
+			require.Equal(s.T(), accounts[0].ID, token.CreatedByID)
+			require.Equal(s.T(), "seed", token.Issuer)
+			if seedAccountID != "" {
+				require.Equal(s.T(), seedAccountID, token.AccountID)
+			}
+			seedAccountID = token.AccountID
 		})
 	}
 }
