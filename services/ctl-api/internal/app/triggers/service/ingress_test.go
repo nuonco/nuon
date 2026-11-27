@@ -626,7 +626,7 @@ func (s *ingressPersistenceTestSuite) TestOversizedRequestDoesNotPersistEvent() 
 func (s *ingressPersistenceTestSuite) TestRejectedEventRechecksTriggerState() {
 	tests := map[string]func(){
 		"replaced ingress key": func() {
-			require.NoError(s.T(), s.db.Model(&app.Trigger{}).Where(app.Trigger{ID: s.trigger.ID}).Update("ingress_key_hash", hashIngressKey("replacement")).Error)
+			require.NoError(s.T(), s.db.Model(&app.Trigger{}).Where(app.Trigger{ID: s.trigger.ID}).Update("ingress_key_hash", hashIngressKey("replaced-"+s.ingressKey)).Error)
 		},
 		"suspended trigger": func() {
 			require.NoError(s.T(), s.db.Model(&app.Trigger{}).Where(app.Trigger{ID: s.trigger.ID}).Update("status", app.TriggerStatusSuspended).Error)
