@@ -220,6 +220,6 @@ var awsStackActions = []string{
 	"s3:GetObject",
 	"secretsmanager:CreateSecret", "secretsmanager:DeleteSecret", "secretsmanager:DescribeSecret", "secretsmanager:GetRandomPassword", "secretsmanager:GetResourcePolicy", "secretsmanager:PutResourcePolicy", "secretsmanager:TagResource", "secretsmanager:UntagResource", "secretsmanager:UpdateSecret",
 	"servicequotas:GetServiceQuota",
-	"ssm:GetParameters",
+	"ssm:DeleteParameters", "ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath", "ssm:PutParameter",
 	"iam:CreateServiceLinkedRole",
 }
