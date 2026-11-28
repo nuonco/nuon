@@ -73,7 +73,7 @@ var nestedFieldContracts = []nestedFieldContract{
 	{reflect.TypeFor[ActionConfig](), "Name:identity Timeout:timeout Labels:labels Triggers:nested Steps:nested References:derived Dependencies:dependencies BreakGlassRole:break_glass_role Role:role EnableKubeConfig:enable_kube_config IsHealthcheck:is_healthcheck Image:image KubernetesContext:kubernetes_context"},
 	{reflect.TypeFor[ActionStepConfig](), "Name:identity EnvVarMap:env_vars PublicRepo:nested ConnectedRepo:nested Command:command InlineContents:inline_contents References:derived"},
 	{reflect.TypeFor[ActionTriggerConfig](), "Type:type Index:index CronSchedule:cron_schedule ComponentName:component_name"},
-	{reflect.TypeFor[StackConfig](), "Type:type Name:name Description:description VPCNestedTemplateURL:vpc_nested_template_url RunnerNestedTemplateURL:runner_nested_template_url DeploymentScope:deployment_scope UIDefinition:ui_definition UIDefinitionContents:ui_definition_contents CustomNestedStacks:nested"},
+	{reflect.TypeFor[StackConfig](), "Type:type Name:name Description:description VPCNestedTemplateURL:vpc_nested_template_url RunnerNestedTemplateURL:runner_nested_template_url DeploymentScope:deployment_scope UIDefinition:ui_definition UIDefinitionContents:ui_definition_contents CustomNestedStacks:nested TemplateURL:template_url Parameters:parameters"},
 	{reflect.TypeFor[CustomNestedStack](), "Name:identity TemplateURL:template_url Index:index Parameters:parameters Contents:contents ContentsHash:derived Status:derived TemplateSourceURL:derived"},
 	{reflect.TypeFor[AppBranchConfig](), "Name:name ConnectedRepo:nested PublicRepo:nested InstallGroups:nested Preview:nested Run:nested PostDeployRunbooks:post_deploy_runbooks IgnoreChangesRegex:ignore_changes_regex SendStatusesOnIgnore:send_statuses_on_ignore"},
 	{reflect.TypeFor[AppBranchInstallGroupConfig](), "Name:identity Order:order LabelSelector:label_selector Default:constrained-default AutoApproveOnPoliciesPassing:auto_approve_on_policies_passing"},
@@ -320,6 +320,14 @@ func nestedFixtureConfig(f nestedDiffFixture, field string) *AppConfig {
 		c.Stack.VPCNestedTemplateURL = "https://acme.s3.us-east-1.amazonaws.com/vpc.json"
 		c.Stack.RunnerNestedTemplateURL = "https://acme.s3.us-east-1.amazonaws.com/runner.json"
 	}
+	if f.input == "Stack" && field == "TemplateURL" {
+		// template_url is only valid for aws-cloudformation, as an S3 URL, with no
+		// custom_nested_stacks -- none of which hold for the azure-bicep base fixture.
+		c.Stack.Type = "aws-cloudformation"
+		c.Stack.VPCNestedTemplateURL = "https://acme.s3.us-east-1.amazonaws.com/vpc.json"
+		c.Stack.RunnerNestedTemplateURL = "https://acme.s3.us-east-1.amazonaws.com/runner.json"
+		c.Stack.CustomNestedStacks = nil
+	}
 	if field == "Type" && nestedValue(c, f.input).Type() == reflect.TypeFor[AppAWSIAMRole]() {
 		nestedValue(c, f.input).FieldByName("Type").SetString("maintenance")
 	}
@@ -462,8 +470,11 @@ func nestedEditValue(v reflect.Value, typ reflect.Type, field, word string, numb
 			value = "2.0." + strconv.Itoa(number)
 		case "UpdatePolicy":
 			value = "^2." + strconv.Itoa(number)
-		case "URL", "RunnerAPIURL", "PublicAPIURL", "RepoURL", "InitScriptURL", "PhoneHomeScriptURL", "VPCNestedTemplateURL", "RunnerNestedTemplateURL", "TemplateURL", "Issuer":
+		case "URL", "RunnerAPIURL", "PublicAPIURL", "RepoURL", "InitScriptURL", "PhoneHomeScriptURL", "VPCNestedTemplateURL", "RunnerNestedTemplateURL", "Issuer":
 			value = "https://example.com/" + word
+		case "TemplateURL":
+			// Must be an S3 URL: StackConfig.TemplateURL requires it (CloudFormation needs S3).
+			value = "https://acme.s3.us-east-1.amazonaws.com/" + word + ".yaml"
 		case "IAMRoleARN", "PermissionsBoundary":
 			value = "arn:aws:iam::123456789012:role/" + word
 		case "ServiceAccountEmail":

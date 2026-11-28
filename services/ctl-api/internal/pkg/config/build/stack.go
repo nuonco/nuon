@@ -40,6 +40,9 @@ func StackConfig(stack *config.StackConfig, appID, appConfigID string) (*app.App
 	if err := config.ValidateGCPCustomNestedStacks(stack.Type, stack.CustomNestedStacks); err != nil {
 		return nil, err
 	}
+	if err := config.ValidateVendorTemplateURL(stack.Type, stack.TemplateURL, stack.CustomNestedStacks); err != nil {
+		return nil, err
+	}
 
 	// Copy so marking the upload status pending does not mutate the caller's
 	// parsed config.
@@ -100,6 +103,8 @@ func StackConfig(stack *config.StackConfig, appID, appConfigID string) (*app.App
 		DeploymentScope:    app.StackDeploymentScope(stack.DeploymentScope),
 		CustomNestedStacks: customNestedStacks,
 		UIDefinition:       uiDefinition,
+		TemplateURL:        stack.TemplateURL,
+		Parameters:         stack.Parameters,
 	}, nil
 }
 

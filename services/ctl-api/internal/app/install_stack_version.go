@@ -64,6 +64,11 @@ type InstallStackVersion struct {
 
 	AWSStackParameters map[string]string `json:"-" gorm:"type:jsonb;serializer:json" temporaljson:"aws_stack_parameters,omitzero,omitempty"`
 
+	VendorTemplate bool `json:"vendor_template,omitzero" gorm:"notnull;default:false" temporaljson:"vendor_template,omitzero,omitempty"`
+
+	// Keyed by the CloudFormation parameter that receives the SSM parameter version.
+	AWSStackPolicies map[string]AWSStackPolicy `json:"-" gorm:"type:jsonb;serializer:json" temporaljson:"aws_stack_policies,omitzero,omitempty"`
+
 	CustomStacksTemplateURL        string                       `json:"custom_stacks_template_url,omitzero" temporaljson:"custom_stacks_template_url,omitzero,omitempty"`
 	CustomStacksAWSBucketKey       string                       `json:"custom_stacks_aws_bucket_key,omitzero" temporaljson:"custom_stacks_aws_bucket_key,omitzero,omitempty"`
 	CustomStacksOutputMap          map[string]map[string]string `json:"custom_stacks_output_map,omitzero" gorm:"type:jsonb;serializer:json" swaggertype:"object" temporaljson:"custom_stacks_output_map,omitzero,omitempty"`
@@ -97,6 +102,11 @@ type InstallStackVersion struct {
 	// is nil for successful versions and for failures not attributed to template
 	// rendering (e.g. transient infrastructure upload errors).
 	CompositeError *compositeerrors.CompositeErrorData `json:"composite_error,omitempty" gorm:"type:jsonb" temporaljson:"composite_error,omitzero,omitempty"`
+}
+
+type AWSStackPolicy struct {
+	SSMParameterName string `json:"ssm_parameter_name"`
+	Document         string `json:"document"`
 }
 
 // PhoneHomeTokenEligibleStatuses are the statuses for which a stack version should

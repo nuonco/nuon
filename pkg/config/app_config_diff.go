@@ -424,6 +424,10 @@ func diffStack(old, new *StackConfig) *diff.Diff {
 		diff.NewDiff(diff.WithKey("deployment_scope"), diff.WithStringDiff(old.DeploymentScope, new.DeploymentScope)),
 		diff.NewDiff(diff.WithKey("ui_definition"), diff.WithStringDiff(old.UIDefinition, new.UIDefinition)),
 		diff.NewDiff(diff.WithKey("ui_definition_contents"), diff.WithContentDiff(old.UIDefinitionContents, new.UIDefinitionContents)),
+		diff.NewDiff(diff.WithKey("template_url"), diff.WithStringDiff(old.TemplateURL, new.TemplateURL)),
+	}
+	if d := diff.MapDiff("parameters", old.Parameters, new.Parameters); d != nil {
+		children = append(children, d)
 	}
 
 	// Custom nested stacks matched by name

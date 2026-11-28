@@ -58,6 +58,9 @@ type AppStackConfig struct {
 	UIDefinition *config.UploadedUIDefinition `json:"ui_definition,omitempty" gorm:"column:uidefinition;type:jsonb;serializer:json" temporaljson:"ui_definition,omitzero,omitempty"`
 
 	CustomNestedStacks []config.CustomNestedStack `json:"custom_nested_stacks,omitzero" gorm:"type:jsonb;serializer:json;default:'[]'" temporaljson:"custom_nested_stacks,omitzero,omitempty"`
+
+	TemplateURL string            `json:"template_url,omitzero" temporaljson:"template_url,omitzero,omitempty" features:"template"`
+	Parameters  map[string]string `json:"parameters,omitzero" gorm:"type:jsonb;serializer:json" temporaljson:"parameters,omitzero,omitempty"`
 }
 
 func (a *AppStackConfig) Indexes(db *gorm.DB) []migrations.Index {

@@ -125,6 +125,24 @@ func ValidateGCPCustomNestedStacks(stackType string, stacks []CustomNestedStack)
 	return nil
 }
 
+func ValidateVendorTemplateURL(stackType, templateURL string, customNestedStacks []CustomNestedStack) error {
+	if templateURL == "" {
+		return nil
+	}
+	if stackType != "aws-cloudformation" {
+		msg := fmt.Sprintf("template_url is only supported when type is aws-cloudformation, got %q", stackType)
+		return ErrConfig{Description: msg, Err: fmt.Errorf("%s", msg)}
+	}
+	if err := ValidateTemplateURL(templateURL, "template_url"); err != nil {
+		return err
+	}
+	if len(customNestedStacks) > 0 {
+		msg := "template_url cannot be combined with custom_nested_stacks"
+		return ErrConfig{Description: msg, Err: fmt.Errorf("%s", msg)}
+	}
+	return nil
+}
+
 // Deployment scopes for the generated Azure install stack root template.
 //
 // The empty string is equivalent to StackDeploymentScopeResourceGroup and is
@@ -154,6 +172,9 @@ type StackConfig struct {
 	UIDefinitionContents string `mapstructure:"-" toml:"-" json:"ui_definition_contents,omitempty" jsonschema:"-" features:"get"`
 
 	CustomNestedStacks []CustomNestedStack `mapstructure:"custom_nested_stacks" toml:"custom_nested_stacks"`
+
+	TemplateURL string            `mapstructure:"template_url,omitempty" toml:"template_url,omitempty" json:"template_url,omitempty" features:"template"`
+	Parameters  map[string]string `mapstructure:"parameters,omitempty" toml:"parameters,omitempty" json:"parameters,omitempty"`
 }
 
 func (a StackConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
@@ -184,7 +205,13 @@ func (a StackConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Example("./arm/ui.json").
 		Field("custom_nested_stacks").Short("custom nested stacks").
 		Long("Custom install-stack resources to include. Each entry has a name, template_url, index, and optional parameters. AWS uses CloudFormation templates, Azure uses compiled ARM JSON, and GCP uses curated install-stack modules.").
-		Nullable()
+		Nullable().
+		Field("template_url").Short("vendor-owned CloudFormation template").
+		Long("S3 URL of a CloudFormation template the vendor owns and hosts in their own bucket. Nuon passes it directly to CreateStack and UpdateStack and never renders, copies, or uploads it. Only supported for 'aws-cloudformation', and only when custom_nested_stacks is empty.").
+		Example("https://acme-templates.s3.us-east-1.amazonaws.com/install-stack.yaml").
+		Field("parameters").Short("vendor template parameter values").
+		Long("Map of CloudFormation parameter names to templated values, passed to the vendor's template_url alongside the parameters Nuon generates. Values are rendered when the install stack is generated, so they may only reference state that exists at that point: " + availableStackParameterRefs + ". A key that collides with a Nuon-provided parameter name is a sync error.").
+		Example("LicenseKey = \"{{.nuon.install.inputs.license_key}}\"")
 }
 
 // ValidateDeploymentScope checks a stack's deployment_scope against its type.
@@ -388,6 +415,9 @@ func (a *StackConfig) parse() error {
 		}
 	}
 	if err := ValidateGCPCustomNestedStacks(a.Type, a.CustomNestedStacks); err != nil {
+		return err
+	}
+	if err := ValidateVendorTemplateURL(a.Type, a.TemplateURL, a.CustomNestedStacks); err != nil {
 		return err
 	}
 	seenIndices := map[int]string{}
