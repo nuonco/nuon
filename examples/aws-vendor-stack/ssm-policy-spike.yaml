@@ -1,0 +1,40 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Standalone spike: verify that AWS::IAM::RolePolicy accepts a version-pinned
+  SSM dynamic reference for PolicyDocument, that bumping the version updates
+  the policy, and that an empty version skips the policy via a Condition.
+
+Parameters:
+  InstallId:
+    Type: String
+    Default: spike-install
+  ProvisionPolicyVersion:
+    Type: String
+    Default: ""
+    Description: SSM parameter version for /nuon/<InstallId>/roles/provision. Empty skips the inline policy.
+
+Conditions:
+  ProvisionHasPolicy: !Not [!Equals [!Ref ProvisionPolicyVersion, ""]]
+
+Resources:
+  SpikeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+  SpikeRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: ProvisionHasPolicy
+    Properties:
+      PolicyName: spike-inline-policy
+      RoleName: !Ref SpikeRole
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/provision:${ProvisionPolicyVersion}}}"
+
+Outputs:
+  SpikeRoleArn:
+    Value: !GetAtt SpikeRole.Arn

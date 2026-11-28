@@ -1,0 +1,684 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Vendor-owned Nuon install stack. Static CloudFormation, no Transform, no
+  Fn::ForEach. Mirrors the install stack Nuon generates today for
+  aws-cloudformation apps, so a vendor can host this in their own S3 bucket
+  and set template_url in stack.toml instead of using the generated template.
+
+Parameters:
+  # --- Core Nuon parameters (see /tmp/cfn-vendor-contract.md) ---
+  InstallId:
+    Type: String
+  RunnerId:
+    Type: String
+  RunnerApiUrl:
+    Type: String
+  RunnerApiToken:
+    Type: String
+    NoEcho: true
+  RunnerInstanceType:
+    Type: String
+    Default: t3.medium
+  RunnerInitScriptUrl:
+    Type: String
+    Default: ""
+  RunnerEnvVars:
+    Type: String
+    Default: ""
+  PhoneHomeUrl:
+    Type: String
+  NuonSupportRoleArns:
+    Type: CommaDelimitedList
+    Default: ""
+
+  # --- Vendor-owned nested template locations ---
+  # Defaults point at the same templates Nuon uses today. Copy them into your
+  # own bucket and point these at your copies to pin or customize them.
+  VpcTemplateUrl:
+    Type: String
+    Default: https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/v0.4.0/vpc/eks/default/stack.yaml
+  RunnerTemplateUrl:
+    Type: String
+    Default: https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/v0.4.0/runner/asg/stack.yaml
+
+  RunnerRootVolumeSize:
+    Type: Number
+    Default: 30
+    MinValue: 8
+    MaxValue: 100
+
+  # --- Operation roles ---
+  ProvisionPolicyVersion:
+    Type: String
+    Default: ""
+  ProvisionManagedPolicyArns:
+    Type: CommaDelimitedList
+    Default: ""
+  MaintenancePolicyVersion:
+    Type: String
+    Default: ""
+  MaintenanceManagedPolicyArns:
+    Type: CommaDelimitedList
+    Default: ""
+  DeprovisionPolicyVersion:
+    Type: String
+    Default: ""
+  DeprovisionManagedPolicyArns:
+    Type: CommaDelimitedList
+    Default: ""
+
+  # --- Break-glass / custom role slots (RoleSlots = 5) ---
+  Role1Name:
+    Type: String
+    Default: ""
+  Role1Type:
+    Type: String
+    Default: ""
+  Role1PolicyVersion:
+    Type: String
+    Default: ""
+  Role1ManagedPolicyArns:
+    Type: CommaDelimitedList
+    Default: ""
+  Role2Name:
+    Type: String
+    Default: ""
+  Role2Type:
+    Type: String
+    Default: ""
+  Role2PolicyVersion:
+    Type: String
+    Default: ""
+  Role2ManagedPolicyArns:
+    Type: CommaDelimitedList
+    Default: ""
+  Role3Name:
+    Type: String
+    Default: ""
+  Role3Type:
+    Type: String
+    Default: ""
+  Role3PolicyVersion:
+    Type: String
+    Default: ""
+  Role3ManagedPolicyArns:
+    Type: CommaDelimitedList
+    Default: ""
+  Role4Name:
+    Type: String
+    Default: ""
+  Role4Type:
+    Type: String
+    Default: ""
+  Role4PolicyVersion:
+    Type: String
+    Default: ""
+  Role4ManagedPolicyArns:
+    Type: CommaDelimitedList
+    Default: ""
+  Role5Name:
+    Type: String
+    Default: ""
+  Role5Type:
+    Type: String
+    Default: ""
+  Role5PolicyVersion:
+    Type: String
+    Default: ""
+  Role5ManagedPolicyArns:
+    Type: CommaDelimitedList
+    Default: ""
+
+  # --- Auto-generated secret slots (SecretSlots = 5) ---
+  Secret1Name:
+    Type: String
+    Default: ""
+  Secret2Name:
+    Type: String
+    Default: ""
+  Secret3Name:
+    Type: String
+    Default: ""
+  Secret4Name:
+    Type: String
+    Default: ""
+  Secret5Name:
+    Type: String
+    Default: ""
+
+Conditions:
+  HasNuonSupportRoleArns: !Not [!Equals [!Join [",", !Ref NuonSupportRoleArns], ""]]
+
+  ProvisionHasPolicy: !Not [!Equals [!Ref ProvisionPolicyVersion, ""]]
+  ProvisionHasManagedPolicies: !Not [!Equals [!Join [",", !Ref ProvisionManagedPolicyArns], ""]]
+  ProvisionRoleEnabled: !Or [!Condition ProvisionHasPolicy, !Condition ProvisionHasManagedPolicies]
+
+  MaintenanceHasPolicy: !Not [!Equals [!Ref MaintenancePolicyVersion, ""]]
+  MaintenanceHasManagedPolicies: !Not [!Equals [!Join [",", !Ref MaintenanceManagedPolicyArns], ""]]
+  MaintenanceRoleEnabled: !Or [!Condition MaintenanceHasPolicy, !Condition MaintenanceHasManagedPolicies]
+
+  DeprovisionHasPolicy: !Not [!Equals [!Ref DeprovisionPolicyVersion, ""]]
+  DeprovisionHasManagedPolicies: !Not [!Equals [!Join [",", !Ref DeprovisionManagedPolicyArns], ""]]
+  DeprovisionRoleEnabled: !Or [!Condition DeprovisionHasPolicy, !Condition DeprovisionHasManagedPolicies]
+
+  Role1Used: !Not [!Equals [!Ref Role1Name, ""]]
+  Role1HasPolicy: !And [!Condition Role1Used, !Not [!Equals [!Ref Role1PolicyVersion, ""]]]
+  Role1HasManagedPolicies: !And [!Condition Role1Used, !Not [!Equals [!Join [",", !Ref Role1ManagedPolicyArns], ""]]]
+
+  Role2Used: !Not [!Equals [!Ref Role2Name, ""]]
+  Role2HasPolicy: !And [!Condition Role2Used, !Not [!Equals [!Ref Role2PolicyVersion, ""]]]
+  Role2HasManagedPolicies: !And [!Condition Role2Used, !Not [!Equals [!Join [",", !Ref Role2ManagedPolicyArns], ""]]]
+
+  Role3Used: !Not [!Equals [!Ref Role3Name, ""]]
+  Role3HasPolicy: !And [!Condition Role3Used, !Not [!Equals [!Ref Role3PolicyVersion, ""]]]
+  Role3HasManagedPolicies: !And [!Condition Role3Used, !Not [!Equals [!Join [",", !Ref Role3ManagedPolicyArns], ""]]]
+
+  Role4Used: !Not [!Equals [!Ref Role4Name, ""]]
+  Role4HasPolicy: !And [!Condition Role4Used, !Not [!Equals [!Ref Role4PolicyVersion, ""]]]
+  Role4HasManagedPolicies: !And [!Condition Role4Used, !Not [!Equals [!Join [",", !Ref Role4ManagedPolicyArns], ""]]]
+
+  Role5Used: !Not [!Equals [!Ref Role5Name, ""]]
+  Role5HasPolicy: !And [!Condition Role5Used, !Not [!Equals [!Ref Role5PolicyVersion, ""]]]
+  Role5HasManagedPolicies: !And [!Condition Role5Used, !Not [!Equals [!Join [",", !Ref Role5ManagedPolicyArns], ""]]]
+
+  Secret1Used: !Not [!Equals [!Ref Secret1Name, ""]]
+  Secret2Used: !Not [!Equals [!Ref Secret2Name, ""]]
+  Secret3Used: !Not [!Equals [!Ref Secret3Name, ""]]
+  Secret4Used: !Not [!Equals [!Ref Secret4Name, ""]]
+  Secret5Used: !Not [!Equals [!Ref Secret5Name, ""]]
+
+Resources:
+  # --- VPC nested stack ---
+  VPC:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Ref VpcTemplateUrl
+      Parameters:
+        NuonInstallID: !Ref InstallId
+        ClusterName: !Ref InstallId
+
+  # --- Runner security group (always created, sandboxes look it up by tag) ---
+  RunnerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Egress security group for the runner - allow all outbound traffic
+      VpcId: !GetAtt VPC.Outputs.VPC
+      SecurityGroupEgress:
+        - CidrIp: 0.0.0.0/0
+          IpProtocol: "-1"
+      Tags:
+        - Key: network.nuon.co/domain
+          Value: runner
+
+  # --- Runner ASG nested stack ---
+  RunnerAutoScalingGroup:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: !Ref RunnerTemplateUrl
+      Parameters:
+        SubnetId: !GetAtt VPC.Outputs.RunnerSubnet
+        RunnerEgressGroupId: !Ref RunnerSecurityGroup
+        InstallId: !Ref InstallId
+        RunnerId: !Ref RunnerId
+        RunnerApiUrl: !Ref RunnerApiUrl
+        RunnerApiToken: !Ref RunnerApiToken
+        InstanceType: !Ref RunnerInstanceType
+        RootVolumeSize: !Ref RunnerRootVolumeSize
+        RunnerInitScriptUrl: !Ref RunnerInitScriptUrl
+        RunnerEnvVars: !Ref RunnerEnvVars
+
+  RunnerCloudWatchLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "runner-${RunnerId}"
+      RetentionInDays: 7
+
+  RunnerCloudWatchLogStream:
+    Type: AWS::Logs::LogStream
+    Properties:
+      LogGroupName: !Ref RunnerCloudWatchLogGroup
+      LogStreamName: !Sub "runner-${RunnerId}"
+
+  RunnerCloudWatchLogPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub "nuon-install-${InstallId}-cw-logs-access"
+      Roles:
+        - !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRole
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Resource:
+              - !GetAtt RunnerCloudWatchLogGroup.Arn
+
+  # --- Operation roles ---
+  ProvisionRole:
+    Type: AWS::IAM::Role
+    Condition: ProvisionRoleEnabled
+    Properties:
+      RoleName: !Sub "${InstallId}-provision"
+      AssumeRolePolicyDocument:
+        Statement:
+          - !If
+            - HasNuonSupportRoleArns
+            - Effect: Allow
+              Principal:
+                AWS: !Ref NuonSupportRoleArns
+              Action: sts:AssumeRole
+            - Effect: Allow
+              Principal:
+                AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+              Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+            Action: sts:AssumeRole
+      ManagedPolicyArns: !If [ProvisionHasManagedPolicies, !Ref ProvisionManagedPolicyArns, !Ref "AWS::NoValue"]
+
+  ProvisionRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: ProvisionHasPolicy
+    Properties:
+      PolicyName: provision-inline-policy
+      RoleName: !Ref ProvisionRole
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/provision:${ProvisionPolicyVersion}}}"
+
+  MaintenanceRole:
+    Type: AWS::IAM::Role
+    Condition: MaintenanceRoleEnabled
+    Properties:
+      RoleName: !Sub "${InstallId}-maintenance"
+      AssumeRolePolicyDocument:
+        Statement:
+          - !If
+            - HasNuonSupportRoleArns
+            - Effect: Allow
+              Principal:
+                AWS: !Ref NuonSupportRoleArns
+              Action: sts:AssumeRole
+            - Effect: Allow
+              Principal:
+                AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+              Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+            Action: sts:AssumeRole
+      ManagedPolicyArns: !If [MaintenanceHasManagedPolicies, !Ref MaintenanceManagedPolicyArns, !Ref "AWS::NoValue"]
+
+  MaintenanceRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: MaintenanceHasPolicy
+    Properties:
+      PolicyName: maintenance-inline-policy
+      RoleName: !Ref MaintenanceRole
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/maintenance:${MaintenancePolicyVersion}}}"
+
+  DeprovisionRole:
+    Type: AWS::IAM::Role
+    Condition: DeprovisionRoleEnabled
+    Properties:
+      RoleName: !Sub "${InstallId}-deprovision"
+      AssumeRolePolicyDocument:
+        Statement:
+          - !If
+            - HasNuonSupportRoleArns
+            - Effect: Allow
+              Principal:
+                AWS: !Ref NuonSupportRoleArns
+              Action: sts:AssumeRole
+            - Effect: Allow
+              Principal:
+                AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+              Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+            Action: sts:AssumeRole
+      ManagedPolicyArns: !If [DeprovisionHasManagedPolicies, !Ref DeprovisionManagedPolicyArns, !Ref "AWS::NoValue"]
+
+  DeprovisionRolePolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: DeprovisionHasPolicy
+    Properties:
+      PolicyName: deprovision-inline-policy
+      RoleName: !Ref DeprovisionRole
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/deprovision:${DeprovisionPolicyVersion}}}"
+
+  # --- Break-glass / custom role slots ---
+  Role1:
+    Type: AWS::IAM::Role
+    Condition: Role1Used
+    Properties:
+      RoleName: !Ref Role1Name
+      AssumeRolePolicyDocument:
+        Statement:
+          - !If
+            - HasNuonSupportRoleArns
+            - Effect: Allow
+              Principal:
+                AWS: !Ref NuonSupportRoleArns
+              Action: sts:AssumeRole
+            - Effect: Allow
+              Principal:
+                AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+              Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+            Action: sts:AssumeRole
+      ManagedPolicyArns: !If [Role1HasManagedPolicies, !Ref Role1ManagedPolicyArns, !Ref "AWS::NoValue"]
+
+  Role1Policy:
+    Type: AWS::IAM::RolePolicy
+    Condition: Role1HasPolicy
+    Properties:
+      PolicyName: role-1-inline-policy
+      RoleName: !Ref Role1
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/1:${Role1PolicyVersion}}}"
+
+  Role2:
+    Type: AWS::IAM::Role
+    Condition: Role2Used
+    Properties:
+      RoleName: !Ref Role2Name
+      AssumeRolePolicyDocument:
+        Statement:
+          - !If
+            - HasNuonSupportRoleArns
+            - Effect: Allow
+              Principal:
+                AWS: !Ref NuonSupportRoleArns
+              Action: sts:AssumeRole
+            - Effect: Allow
+              Principal:
+                AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+              Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+            Action: sts:AssumeRole
+      ManagedPolicyArns: !If [Role2HasManagedPolicies, !Ref Role2ManagedPolicyArns, !Ref "AWS::NoValue"]
+
+  Role2Policy:
+    Type: AWS::IAM::RolePolicy
+    Condition: Role2HasPolicy
+    Properties:
+      PolicyName: role-2-inline-policy
+      RoleName: !Ref Role2
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/2:${Role2PolicyVersion}}}"
+
+  Role3:
+    Type: AWS::IAM::Role
+    Condition: Role3Used
+    Properties:
+      RoleName: !Ref Role3Name
+      AssumeRolePolicyDocument:
+        Statement:
+          - !If
+            - HasNuonSupportRoleArns
+            - Effect: Allow
+              Principal:
+                AWS: !Ref NuonSupportRoleArns
+              Action: sts:AssumeRole
+            - Effect: Allow
+              Principal:
+                AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+              Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+            Action: sts:AssumeRole
+      ManagedPolicyArns: !If [Role3HasManagedPolicies, !Ref Role3ManagedPolicyArns, !Ref "AWS::NoValue"]
+
+  Role3Policy:
+    Type: AWS::IAM::RolePolicy
+    Condition: Role3HasPolicy
+    Properties:
+      PolicyName: role-3-inline-policy
+      RoleName: !Ref Role3
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/3:${Role3PolicyVersion}}}"
+
+  Role4:
+    Type: AWS::IAM::Role
+    Condition: Role4Used
+    Properties:
+      RoleName: !Ref Role4Name
+      AssumeRolePolicyDocument:
+        Statement:
+          - !If
+            - HasNuonSupportRoleArns
+            - Effect: Allow
+              Principal:
+                AWS: !Ref NuonSupportRoleArns
+              Action: sts:AssumeRole
+            - Effect: Allow
+              Principal:
+                AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+              Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+            Action: sts:AssumeRole
+      ManagedPolicyArns: !If [Role4HasManagedPolicies, !Ref Role4ManagedPolicyArns, !Ref "AWS::NoValue"]
+
+  Role4Policy:
+    Type: AWS::IAM::RolePolicy
+    Condition: Role4HasPolicy
+    Properties:
+      PolicyName: role-4-inline-policy
+      RoleName: !Ref Role4
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/4:${Role4PolicyVersion}}}"
+
+  Role5:
+    Type: AWS::IAM::Role
+    Condition: Role5Used
+    Properties:
+      RoleName: !Ref Role5Name
+      AssumeRolePolicyDocument:
+        Statement:
+          - !If
+            - HasNuonSupportRoleArns
+            - Effect: Allow
+              Principal:
+                AWS: !Ref NuonSupportRoleArns
+              Action: sts:AssumeRole
+            - Effect: Allow
+              Principal:
+                AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+              Action: sts:AssumeRole
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRoleARN
+            Action: sts:AssumeRole
+      ManagedPolicyArns: !If [Role5HasManagedPolicies, !Ref Role5ManagedPolicyArns, !Ref "AWS::NoValue"]
+
+  Role5Policy:
+    Type: AWS::IAM::RolePolicy
+    Condition: Role5HasPolicy
+    Properties:
+      PolicyName: role-5-inline-policy
+      RoleName: !Ref Role5
+      PolicyDocument: !Sub "{{resolve:ssm:/nuon/${InstallId}/roles/5:${Role5PolicyVersion}}}"
+
+  # --- Auto-generated secret slots ---
+  Secret1:
+    Type: AWS::SecretsManager::Secret
+    Condition: Secret1Used
+    Properties:
+      Name: !Sub "${InstallId}/${Secret1Name}"
+      GenerateSecretString:
+        ExcludePunctuation: true
+        PasswordLength: 63
+
+  Secret2:
+    Type: AWS::SecretsManager::Secret
+    Condition: Secret2Used
+    Properties:
+      Name: !Sub "${InstallId}/${Secret2Name}"
+      GenerateSecretString:
+        ExcludePunctuation: true
+        PasswordLength: 63
+
+  Secret3:
+    Type: AWS::SecretsManager::Secret
+    Condition: Secret3Used
+    Properties:
+      Name: !Sub "${InstallId}/${Secret3Name}"
+      GenerateSecretString:
+        ExcludePunctuation: true
+        PasswordLength: 63
+
+  Secret4:
+    Type: AWS::SecretsManager::Secret
+    Condition: Secret4Used
+    Properties:
+      Name: !Sub "${InstallId}/${Secret4Name}"
+      GenerateSecretString:
+        ExcludePunctuation: true
+        PasswordLength: 63
+
+  Secret5:
+    Type: AWS::SecretsManager::Secret
+    Condition: Secret5Used
+    Properties:
+      Name: !Sub "${InstallId}/${Secret5Name}"
+      GenerateSecretString:
+        ExcludePunctuation: true
+        PasswordLength: 63
+
+  # --- Phone-home custom resource ---
+  RunnerPhoneHomeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CloudwatchPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  RunnerPhoneHome:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: index.lambda_handler
+      Runtime: python3.12
+      Timeout: 60
+      MemorySize: 512
+      Role: !GetAtt RunnerPhoneHomeRole.Arn
+      Code:
+        ZipFile: |
+          import json
+          import urllib.request
+
+          def lambda_handler(event, context):
+              try:
+                  props = dict(event.get("ResourceProperties", {}))
+                  props.pop("ServiceToken", None)
+                  role_slots = props.pop("role_slots", [])
+                  secret_slots = props.pop("secret_slots", [])
+                  break_glass = {}
+                  custom = {}
+                  for r in role_slots:
+                      name = r.get("name")
+                      if not name:
+                          continue
+                      arn = r.get("arn")
+                      if r.get("type") == "break_glass":
+                          break_glass[name] = arn
+                      elif r.get("type") == "custom":
+                          custom[name] = arn
+                  props["break_glass_role_arns"] = break_glass
+                  props["custom_role_arns"] = custom
+                  for s in secret_slots:
+                      name = s.get("name")
+                      if name:
+                          props[name + "_arn"] = s.get("arn")
+                  url = props.pop("url", None)
+                  body = json.dumps(props).encode()
+                  if url:
+                      req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json"})
+                      urllib.request.urlopen(req, timeout=20)
+                  send(event, context, "SUCCESS", {})
+              except Exception as e:
+                  send(event, context, "FAILED", {}, str(e))
+
+          def send(event, context, status, data, reason=""):
+              body = json.dumps({
+                  "Status": status,
+                  "Reason": reason or "See CloudWatch Logs",
+                  "PhysicalResourceId": event.get("PhysicalResourceId", context.log_stream_name),
+                  "StackId": event["StackId"],
+                  "RequestId": event["RequestId"],
+                  "LogicalResourceId": event["LogicalResourceId"],
+                  "Data": data,
+              }).encode()
+              req = urllib.request.Request(event["ResponseURL"], data=body, method="PUT", headers={"Content-Type": ""})
+              urllib.request.urlopen(req, timeout=20)
+
+  RunnerPhoneHomeProps:
+    Type: AWS::CloudFormation::CustomResource
+    Properties:
+      ServiceToken: !GetAtt RunnerPhoneHome.Arn
+      url: !Ref PhoneHomeUrl
+      phone_home_type: aws
+      provision_iam_role_arn: !If [ProvisionRoleEnabled, !GetAtt ProvisionRole.Arn, ""]
+      maintenance_iam_role_arn: !If [MaintenanceRoleEnabled, !GetAtt MaintenanceRole.Arn, ""]
+      deprovision_iam_role_arn: !If [DeprovisionRoleEnabled, !GetAtt DeprovisionRole.Arn, ""]
+      runner_iam_role_arn: !GetAtt RunnerAutoScalingGroup.Outputs.RunnerInstanceRole
+      vpc_id: !GetAtt VPC.Outputs.VPC
+      runner_subnet: !GetAtt VPC.Outputs.RunnerSubnet
+      public_subnets: !GetAtt VPC.Outputs.PublicSubnets
+      private_subnets: !GetAtt VPC.Outputs.PrivateSubnets
+      account_id: !Ref "AWS::AccountId"
+      region: !Ref "AWS::Region"
+      role_slots:
+        - name: !Ref Role1Name
+          type: !Ref Role1Type
+          arn: !If [Role1Used, !GetAtt Role1.Arn, ""]
+        - name: !Ref Role2Name
+          type: !Ref Role2Type
+          arn: !If [Role2Used, !GetAtt Role2.Arn, ""]
+        - name: !Ref Role3Name
+          type: !Ref Role3Type
+          arn: !If [Role3Used, !GetAtt Role3.Arn, ""]
+        - name: !Ref Role4Name
+          type: !Ref Role4Type
+          arn: !If [Role4Used, !GetAtt Role4.Arn, ""]
+        - name: !Ref Role5Name
+          type: !Ref Role5Type
+          arn: !If [Role5Used, !GetAtt Role5.Arn, ""]
+      secret_slots:
+        - name: !Ref Secret1Name
+          arn: !If [Secret1Used, !Ref Secret1, ""]
+        - name: !Ref Secret2Name
+          arn: !If [Secret2Used, !Ref Secret2, ""]
+        - name: !Ref Secret3Name
+          arn: !If [Secret3Used, !Ref Secret3, ""]
+        - name: !Ref Secret4Name
+          arn: !If [Secret4Used, !Ref Secret4, ""]
+        - name: !Ref Secret5Name
+          arn: !If [Secret5Used, !Ref Secret5, ""]
+
+Outputs:
+  VpcId:
+    Value: !GetAtt VPC.Outputs.VPC
+  RunnerSecurityGroupId:
+    Value: !Ref RunnerSecurityGroup
