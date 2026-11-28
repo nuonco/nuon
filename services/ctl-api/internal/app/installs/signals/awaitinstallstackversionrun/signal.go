@@ -18,6 +18,8 @@ import (
 
 const SignalType signal.SignalType = "await-install-stack-version-run"
 
+const deleteManagedAWSStackPoliciesVersion = "await-install-stack-version-run-delete-managed-aws-stack-policies-v1"
+
 const (
 	managedStackDeletionPollInterval    = 30 * time.Second
 	maxManagedStackDeletionPollAttempts = 240
@@ -120,6 +122,16 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		}
 		if err := s.pollForManagedStackDeletion(ctx, install.ID, version.ID, *install.CloudConnectionID, version.StackName); err != nil {
 			return errors.Wrap(err, "unable to confirm managed install stack deletion")
+		}
+		if workflow.GetVersion(ctx, deleteManagedAWSStackPoliciesVersion, workflow.DefaultVersion, 1) != workflow.DefaultVersion &&
+			(version.VendorTemplate || len(version.AWSStackPolicies) > 0) {
+			if err := activities.AwaitDeleteManagedAWSStackPolicies(ctx, &activities.DeleteManagedAWSStackPoliciesRequest{
+				InstallID:      install.ID,
+				StackVersionID: version.ID,
+				ConnectionID:   *install.CloudConnectionID,
+			}); err != nil {
+				return errors.Wrap(err, "unable to delete managed install stack policies")
+			}
 		}
 		return nil
 	}

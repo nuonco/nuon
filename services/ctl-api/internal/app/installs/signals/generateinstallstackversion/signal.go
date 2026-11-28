@@ -1,6 +1,8 @@
 package generateinstallstackversion
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"maps"
 
@@ -28,6 +30,8 @@ import (
 const compositeErrorVersion = "generate-install-stack-version-composite-error-v1"
 
 const dedupeVersion = "generate-install-stack-version-dedupe-v1"
+
+const vendorTemplateVersion = "generate-install-stack-version-vendor-template-v1"
 
 const SignalType signal.SignalType = "generate-install-stack-version"
 
@@ -319,6 +323,10 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 			inp.RunnerInitScriptURL = DefaultAWSRunnerInitScript
 		}
 
+		if workflow.GetVersion(ctx, vendorTemplateVersion, workflow.DefaultVersion, 1) != workflow.DefaultVersion && cfg.StackConfig.TemplateURL != "" {
+			return s.generateVendorStackVersion(ctx, install, stackVersion, cfg, inp)
+		}
+
 		// render the template via activity to avoid blocking the workflow goroutine
 		// (the template rendering fetches nested stack templates over HTTP)
 		renderedTemplate, renderErr := activities.AwaitRenderAWSStackTemplate(ctx, &activities.RenderAWSStackTemplateRequest{
@@ -456,6 +464,50 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		Status: app.NewCompositeTemporalStatus(ctx, app.InstallStackVersionStatusPendingUser),
 	})
 	return nil
+}
+
+func (s *Signal) generateVendorStackVersion(ctx workflow.Context, install *app.Install, stackVersion *app.InstallStackVersion, cfg *app.AppConfig, inp *stacks.TemplateInput) error {
+	if install.CloudConnectionID == nil {
+		return temporal.NewNonRetryableApplicationError("vendor cloudformation templates require a cloud connection", "vendor_template_no_cloud_connection", fmt.Errorf("install %s has no cloud connection", install.ID))
+	}
+
+	supportIAMRoleARN := ""
+	if s.cfg.RunnerEnableSupport {
+		supportIAMRoleARN = s.cfg.RunnerDefaultSupportIAMRole
+	}
+
+	result, err := awsstack.VendorStackParameters(inp, s.cfg.RunnerAPIURL, supportIAMRoleARN)
+	if err != nil {
+		return temporal.NewNonRetryableApplicationError("vendor stack parameters failed", "vendor_template_params_failed", errors.Wrap(err, "unable to compute vendor stack parameters"))
+	}
+
+	if err := activities.AwaitSaveInstallStackVersionVendorTemplate(ctx, &activities.SaveInstallStackVersionVendorTemplateRequest{
+		ID:                 stackVersion.ID,
+		TemplateURL:        cfg.StackConfig.TemplateURL,
+		Checksum:           vendorStackVersionChecksum(result.Parameters, result.Policies),
+		AWSStackParameters: result.Parameters,
+		AWSStackPolicies:   result.Policies,
+	}); err != nil {
+		return errors.Wrap(err, "unable to save vendor cloudformation stack")
+	}
+
+	statusactivities.AwaitPkgStatusUpdateInstallStackVersionStatus(ctx, statusactivities.UpdateStatusRequest{
+		ID:     stackVersion.ID,
+		Status: app.NewCompositeTemporalStatus(ctx, app.InstallStackVersionStatusPendingUser),
+	})
+	return nil
+}
+
+func vendorStackVersionChecksum(parameters map[string]string, policies map[string]app.AWSStackPolicy) string {
+	h := sha256.New()
+	for _, k := range generics.SortedMapToKeys(parameters) {
+		fmt.Fprintf(h, "%s=%s\n", k, parameters[k])
+	}
+	for _, k := range generics.SortedMapToKeys(policies) {
+		policy := policies[k]
+		fmt.Fprintf(h, "%s|%s|%s\n", k, policy.SSMParameterName, policy.Document)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func (s *Signal) failStackConfigRender(ctx workflow.Context, install *app.Install, stack *app.InstallStack, cfg *app.AppConfig, region, platform string, cause error, nonRetryableMsg, wrapMsg string) error {
