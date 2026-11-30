@@ -2,10 +2,12 @@ package migrations
 
 import (
 	"context"
+	"database/sql/driver"
 	"fmt"
 	"time"
 
 	"github.com/DataDog/datadog-go/v5/statsd"
+	"github.com/jackc/pgx/v5"
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -63,9 +65,6 @@ func (m *Migrator) applyMigration(ctx context.Context, _ any, idx Migration) err
 	return nil
 }
 
-// an in_progress migration older than this is assumed dead and gets reclaimed
-const abandonedMigrationTimeout = time.Hour
-
 func (a *Migrator) isMigrationApplied(ctx context.Context, name string) (bool, error) {
 	var migration MigrationModel
 	res := a.migrationDB.WithContext(ctx).
@@ -82,26 +81,91 @@ func (a *Migrator) isMigrationApplied(ctx context.Context, name string) (bool, e
 	return migration.Status == MigrationStatusApplied, nil
 }
 
-// claimMigration marks a migration in progress and reports whether we won the claim.
-// errored and abandoned rows get reclaimed so they retry.
-func (a *Migrator) claimMigration(ctx context.Context, name string) (bool, error) {
-	now := time.Now()
+// migrationLockKeepalive is how often a claim's lock session runs a query while
+// its migration executes.
+const migrationLockKeepalive = 30 * time.Second
+
+// claimMigration takes a session advisory lock for the migration and marks it
+// in progress. The lock lives as long as the claiming process's connection, so an
+// in_progress row whose lock is free belongs to a process that died and is
+// reclaimed at once. It reports false when another live process holds the claim
+// or already applied the migration; otherwise the caller must call release.
+func (a *Migrator) claimMigration(ctx context.Context, name string) (release func(), claimed bool, err error) {
+	sqlDB, err := a.migrationDB.DB()
+	if err != nil {
+		return nil, false, err
+	}
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	var locked bool
+	if err := conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock(hashtext('migrations'), hashtext($1))", name).Scan(&locked); err != nil {
+		conn.Close()
+		return nil, false, err
+	}
+	if !locked {
+		conn.Close()
+		return nil, false, nil
+	}
+	// Keep the lock's session active so idle timeouts in a proxy or the server
+	// cannot end it, and release the lock, during a long migration. Pings ignore
+	// the migration's cancellation: a timed-out migration can leave a statement,
+	// such as an index build, running until release.
+	pingCtx := context.WithoutCancel(ctx)
+	stop := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		ticker := time.NewTicker(migrationLockKeepalive)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				ctx, cancel := context.WithTimeout(pingCtx, 10*time.Second)
+				if _, err := conn.ExecContext(ctx, "SELECT 1"); err != nil {
+					a.l.Warn("migration lock keepalive failed", zap.String("name", name), zap.Error(err))
+				}
+				cancel()
+			}
+		}
+	}()
+	release = func() {
+		close(stop)
+		<-stopped
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := conn.ExecContext(unlockCtx, "SELECT pg_advisory_unlock(hashtext('migrations'), hashtext($1))", name); err != nil {
+			a.l.Warn("unable to release migration lock, closing its session", zap.String("name", name), zap.Error(err))
+			// Returning the connection to a pgxpool keeps the session and its
+			// lock alive, so close the underlying connection; ending the session
+			// releases the lock and the pool discards the closed connection.
+			_ = conn.Raw(func(dc any) error {
+				if pc, ok := dc.(interface{ Conn() *pgx.Conn }); ok {
+					_ = pc.Conn().Close(unlockCtx)
+				}
+				return driver.ErrBadConn
+			})
+		}
+		conn.Close()
+	}
 
 	res := a.migrationDB.WithContext(ctx).
 		Model(&MigrationModel{}).
 		Where("name = ?", name).
-		Where("status = ? OR (status = ? AND updated_at < ?)",
-			MigrationStatusError,
-			MigrationStatusInProgress, now.Add(-abandonedMigrationTimeout)).
+		Where("status IN ?", []MigrationStatus{MigrationStatusError, MigrationStatusInProgress}).
 		Updates(map[string]any{
 			"status":     MigrationStatusInProgress,
-			"updated_at": now,
+			"updated_at": time.Now(),
 		})
 	if res.Error != nil {
-		return false, res.Error
+		release()
+		return nil, false, res.Error
 	}
 	if res.RowsAffected > 0 {
-		return true, nil
+		return release, true, nil
 	}
 
 	// nothing to reclaim, first attempt
@@ -110,15 +174,16 @@ func (a *Migrator) claimMigration(ctx context.Context, name string) (bool, error
 		Status: MigrationStatusInProgress,
 	}
 	if err := a.migrationDB.WithContext(ctx).Create(&migration).Error; err != nil {
+		release()
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			// another run got there first
-			return false, nil
+			// another run applied it after our applied check
+			return nil, false, nil
 		}
 
-		return false, err
+		return nil, false, err
 	}
 
-	return true, nil
+	return release, true, nil
 }
 
 // maxMigrationErrLen keeps a runaway error string from bloating the row
@@ -204,7 +269,7 @@ func (a *Migrator) execMigration(ctx context.Context, migration Migration) error
 		migration.Name = fmt.Sprintf("%s-%d", migration.Name, ts.Unix())
 	}
 
-	claimed, err := a.claimMigration(ctx, migration.Name)
+	release, claimed, err := a.claimMigration(ctx, migration.Name)
 	if err != nil {
 		statusDescription = "db"
 		return fmt.Errorf("unable to claim migration: %w", err)
@@ -214,6 +279,7 @@ func (a *Migrator) execMigration(ctx context.Context, migration Migration) error
 		statusDescription = "already_in_progress"
 		return nil
 	}
+	defer release()
 
 	fail := func(cause error, desc string) error {
 		statusDescription = desc
