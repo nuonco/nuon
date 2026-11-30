@@ -6,6 +6,7 @@ import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
 import type { TDriftedObject } from '@/types/ctl-api.types'
 import { cn } from '@/utils/classnames'
+import { driftedObjectTitle } from '@/utils/install-utils'
 import { useInstallLink } from '@/hooks/use-install-path'
 
 export interface IDriftedSummary
@@ -34,12 +35,9 @@ export const DriftedSummary = ({
         maxHeight="max-h-64"
         width="w-64"
         items={driftedObjects.map((drift) => ({
-          id: drift?.target_id ?? '',
-          href: installLink({ orgId: orgId, installId: installId, suffix: `/workflows/${drift?.install_workflow_id}` }),
-          title:
-            drift?.target_type === 'install_deploy'
-              ? (drift?.component_name ?? 'Component')
-              : 'Sandbox',
+          id: drift?.resource_id ?? '',
+          href: installLink({ orgId: orgId, installId: installId, suffix: `/workflows/${drift?.drift_check_workflow_id}` }),
+          title: driftedObjectTitle(drift),
           subtitle: 'Drift detected',
           leftContent: (
             <Status

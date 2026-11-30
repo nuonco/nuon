@@ -117,7 +117,7 @@ describe('InstallsTable', () => {
         {
           ...INSTALL,
           composite_health_status: 'degraded',
-          drifted_objects: [{ target_id: 'cmp_api' }],
+          drifted_objects: [{ resource_id: 'cmp_api' }],
         },
       ],
     })

@@ -10,6 +10,7 @@
      attempt_id             install_deploys / (unset) / (unset)
      attempt_workflow_id    (unset) / (unset) / install_workflows
      drift_check_id         install_deploys / install_sandbox_runs / (never scanned)
+     drift_check_workflow_id  install_workflows / install_workflows / (never scanned)
    live_source is recorded when the live record was written as applied, inferred
    when it was reconstructed (legacy stacks without an applied pointer).
    Classification (in-sync / changes-not-applied / torn-down / disabled) stays in Go;
@@ -36,6 +37,7 @@ FROM (
         last.id AS attempt_id,
         NULL AS attempt_workflow_id,
         CASE WHEN scan.at_live_build THEN scan.id END AS drift_check_id,
+        CASE WHEN scan.at_live_build THEN scan.workflow_id END AS drift_check_workflow_id,
         st.expected_state,
         st.live_state,
         cmp.live_outdated,
@@ -79,7 +81,7 @@ FROM (
             LIMIT 1
         ) last ON true
         LEFT JOIN LATERAL (
-            SELECT d.id, COALESCE(NULLIF(d.status_v2 ->> 'status', ''), d.status) AS status,
+            SELECT d.id, w.id AS workflow_id, COALESCE(NULLIF(d.status_v2 ->> 'status', ''), d.status) AS status,
                 d.component_build_id = live.component_build_id AS at_live_build
             FROM install_deploys d
                 JOIN install_workflows w ON w.id = d.install_workflow_id AND w.plan_only = true
@@ -168,6 +170,7 @@ FROM (
         NULL AS attempt_id,
         NULL AS attempt_workflow_id,
         CASE WHEN newest.status = 'drifted' THEN newest.id END AS drift_check_id,
+        CASE WHEN newest.status = 'drifted' THEN newest.install_workflow_id END AS drift_check_workflow_id,
         CASE WHEN cfg.id IS NULL THEN 'not_in_config' ELSE 'ready' END AS expected_state,
         CASE
             WHEN live.id IS NOT NULL THEN 'deployed'
@@ -208,7 +211,7 @@ FROM (
             LIMIT 1
         ) cfg ON true
         LEFT JOIN LATERAL (
-            SELECT r.id, COALESCE(NULLIF(r.status_v2 ->> 'status', ''), r.status) AS status
+            SELECT r.id, r.install_workflow_id, COALESCE(NULLIF(r.status_v2 ->> 'status', ''), r.status) AS status
             FROM install_sandbox_runs r
             WHERE r.install_sandbox_id = sb.id
                 AND r.deleted_at = 0
@@ -238,6 +241,7 @@ FROM (
         NULL AS attempt_id,
         desired_wf.id AS attempt_workflow_id,
         NULL AS drift_check_id,
+        NULL AS drift_check_workflow_id,
         CASE WHEN COALESCE(i.app_config_id, '') = '' THEN 'not_in_config'
             WHEN desired.id IS NULL THEN 'no_build'
             ELSE 'ready' END AS expected_state,

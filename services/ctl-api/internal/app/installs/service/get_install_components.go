@@ -123,7 +123,8 @@ func (s *service) getInstallComponents(ctx *gin.Context, installID, q string, ty
 
 		allDriftedObjects := make([]app.DriftedObject, 0)
 		res := s.db.WithContext(ctx).
-			Where("install_component_id IN ?", componentIDs).
+			Where(app.DriftedObject{ResourceType: app.DriftedObjectResourceTypeInstallComponent}).
+			Where("resource_id IN ? AND state_drift", componentIDs).
 			Find(&allDriftedObjects)
 
 		if res.Error != nil && res.Error != gorm.ErrRecordNotFound {
@@ -133,10 +134,7 @@ func (s *service) getInstallComponents(ctx *gin.Context, installID, q string, ty
 		// Create a map of install component ID to drifted object
 		driftedObjectByComponentID := make(map[string]app.DriftedObject)
 		for _, obj := range allDriftedObjects {
-			if obj.InstallComponentID != nil {
-				// Just keep the last one if there are multiple
-				driftedObjectByComponentID[*obj.InstallComponentID] = obj
-			}
+			driftedObjectByComponentID[obj.ResourceID] = obj
 		}
 
 		// Set the single drifted object for each component

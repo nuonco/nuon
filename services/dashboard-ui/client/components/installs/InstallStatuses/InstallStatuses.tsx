@@ -24,7 +24,7 @@ import type { TInstall, TInstallComponent, TInstallStack } from '@/types'
 import { getInstallComponents } from '@/lib'
 import { cn } from '@/utils/classnames'
 import { Time } from '@/components/common/Time'
-import { getInstallStatusTitle } from '@/utils/install-utils'
+import { driftedObjectTitle, getInstallStatusTitle } from '@/utils/install-utils'
 import { getStatusTheme, getWorstStatusTheme } from '@/utils/status-utils'
 import { humanize } from '@/utils/string-utils'
 
@@ -224,12 +224,9 @@ export const InstallStatuses = ({
       items={
         install?.drifted_objects?.length
           ? install?.drifted_objects?.map((drift) => ({
-              href: statusHref.workflow(drift?.install_workflow_id),
-              id: drift?.target_id,
-              title:
-                drift?.target_type === 'install_deploy'
-                  ? drift?.component_name
-                  : 'Sandbox',
+              href: statusHref.workflow(drift?.drift_check_workflow_id),
+              id: drift?.resource_id,
+              title: driftedObjectTitle(drift),
               subtitle: 'Drift detected',
               leftContent: (
                 <Status

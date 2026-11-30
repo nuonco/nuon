@@ -48,7 +48,9 @@ func (s *service) GetDriftedObjects(ctx *gin.Context) {
 func (s *service) findDriftedObjects(ctx context.Context, orgID, installID string) ([]app.DriftedObject, error) {
 	var driftedObjects []app.DriftedObject
 	res := s.db.WithContext(ctx).
-		Where("org_id = ? AND install_id = ?", orgID, installID).
+		Where(app.DriftedObject{OrgID: orgID, InstallID: installID}).
+		Where("state_drift").
+		Order("resource_type, resource_name").
 		Find(&driftedObjects)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get drifted objects: %w", res.Error)

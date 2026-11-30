@@ -17,35 +17,32 @@ import (
 // swagger:model app.DriftedObject
 type AppDriftedObject struct {
 
-	// app sandbox config id
-	AppSandboxConfigID string `json:"app_sandbox_config_id,omitempty"`
+	// drift check id
+	DriftCheckID string `json:"drift_check_id,omitempty"`
 
-	// component build id
-	ComponentBuildID string `json:"component_build_id,omitempty"`
-
-	// component name
-	ComponentName string `json:"component_name,omitempty"`
-
-	// install component id
-	InstallComponentID string `json:"install_component_id,omitempty"`
+	// drift check workflow id
+	DriftCheckWorkflowID string `json:"drift_check_workflow_id,omitempty"`
 
 	// install id
 	InstallID string `json:"install_id,omitempty"`
 
-	// install sandbox id
-	InstallSandboxID string `json:"install_sandbox_id,omitempty"`
+	// live artifact id
+	LiveArtifactID string `json:"live_artifact_id,omitempty"`
 
-	// install workflow id
-	InstallWorkflowID string `json:"install_workflow_id,omitempty"`
+	// live id
+	LiveID string `json:"live_id,omitempty"`
 
 	// org id
 	OrgID string `json:"org_id,omitempty"`
 
-	// target id
-	TargetID string `json:"target_id,omitempty"`
+	// resource id
+	ResourceID string `json:"resource_id,omitempty"`
 
-	// These fields will be populated from the drifts_view
-	TargetType string `json:"target_type,omitempty"`
+	// resource name
+	ResourceName string `json:"resource_name,omitempty"`
+
+	// resource type
+	ResourceType string `json:"resource_type,omitempty"`
 }
 
 // Validate validates this app drifted object

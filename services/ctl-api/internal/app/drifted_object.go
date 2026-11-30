@@ -8,18 +8,24 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/viewsql"
 )
 
+type DriftedObjectResourceType string
+
+const (
+	DriftedObjectResourceTypeInstallComponent DriftedObjectResourceType = "install_component"
+	DriftedObjectResourceTypeInstallSandbox   DriftedObjectResourceType = "install_sandbox"
+	DriftedObjectResourceTypeInstallStack     DriftedObjectResourceType = "install_stack"
+)
+
 type DriftedObject struct {
-	// These fields will be populated from the drifts_view
-	TargetType         string  `json:"target_type,omitzero" gorm:"->;-:migration" temporaljson:"target_type,omitzero,omitempty"`
-	TargetID           string  `json:"target_id,omitzero" gorm:"->;-:migration" temporaljson:"target_id,omitzero,omitempty"`
-	InstallWorkflowID  string  `json:"install_workflow_id,omitzero" gorm:"->;-:migration" temporaljson:"install_workflow_id,omitzero,omitempty"`
-	AppSandboxConfigID *string `json:"app_sandbox_config_id,omitzero" gorm:"->;-:migration" temporaljson:"app_sandbox_config_id,omitzero,omitempty"`
-	ComponentBuildID   *string `json:"component_build_id,omitzero" gorm:"->;-:migration" temporaljson:"component_build_id,omitzero,omitempty"`
-	InstallID          string  `json:"install_id,omitzero" gorm:"->;-:migration" temporaljson:"install_id,omitzero,omitempty"`
-	OrgID              string  `json:"org_id,omitzero" gorm:"->;-:migration" temporaljson:"org_id,omitzero,omitempty"`
-	InstallComponentID *string `json:"install_component_id,omitzero" gorm:"->;-:migration" temporaljson:"install_component_id,omitzero,omitempty"`
-	InstallSandboxID   *string `json:"install_sandbox_id,omitzero" gorm:"->;-:migration" temporaljson:"install_sandbox_id,omitzero,omitempty"`
-	ComponentName      string  `json:"component_name,omitzero" gorm:"->;-:migration" temporaljson:"component_name,omitzero,omitempty"`
+	ResourceType         DriftedObjectResourceType `json:"resource_type,omitzero" swaggertype:"string" gorm:"->;-:migration" temporaljson:"resource_type,omitzero,omitempty"`
+	ResourceID           string                    `json:"resource_id,omitzero" gorm:"->;-:migration" temporaljson:"resource_id,omitzero,omitempty"`
+	ResourceName         string                    `json:"resource_name,omitzero" gorm:"->;-:migration" temporaljson:"resource_name,omitzero,omitempty"`
+	InstallID            string                    `json:"install_id,omitzero" gorm:"->;-:migration" temporaljson:"install_id,omitzero,omitempty"`
+	OrgID                string                    `json:"org_id,omitzero" gorm:"->;-:migration" temporaljson:"org_id,omitzero,omitempty"`
+	LiveID               string                    `json:"live_id,omitzero" gorm:"->;-:migration" temporaljson:"live_id,omitzero,omitempty"`
+	LiveArtifactID       string                    `json:"live_artifact_id,omitzero" gorm:"->;-:migration" temporaljson:"live_artifact_id,omitzero,omitempty"`
+	DriftCheckID         string                    `json:"drift_check_id,omitzero" gorm:"->;-:migration" temporaljson:"drift_check_id,omitzero,omitempty"`
+	DriftCheckWorkflowID string                    `json:"drift_check_workflow_id,omitzero" gorm:"->;-:migration" temporaljson:"drift_check_workflow_id,omitzero,omitempty"`
 }
 
 func (d *DriftedObject) UseView() bool {
@@ -27,7 +33,7 @@ func (d *DriftedObject) UseView() bool {
 }
 
 func (d *DriftedObject) ViewVersion() string {
-	return "v4"
+	return "v6"
 }
 
 func (d *DriftedObject) Views(db *gorm.DB) []migrations.View {
