@@ -10,7 +10,7 @@ test.each([
   'approval-awaiting',
   'pending',
   'failed-pending-retry',
-])('opens the run view first while the workflow is %s', (status) => {
+])('opens the live view first while the workflow is %s', (status) => {
   expect(isWorkflowRunning(workflow(status))).toBe(true)
   expect(deploymentV2TabOrder(workflow(status))).toEqual([
     'live',

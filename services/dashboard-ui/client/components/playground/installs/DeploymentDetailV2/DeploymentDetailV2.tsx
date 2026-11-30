@@ -92,7 +92,7 @@ const Loaded = ({
   const content: Record<TDeploymentV2Tab, ReactNode> = {
     live: liveView ?? (
       <Placeholder
-        title="Run view"
+        title="Live view"
         message="Live step output will appear here."
       />
     ),
