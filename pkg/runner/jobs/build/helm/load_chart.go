@@ -15,6 +15,12 @@ import (
 )
 
 // Helm's LoadFiles does not apply directory ignore rules, limits, or BOM stripping.
+//
+// Walk the chart under the repository-rooted source rather than Sub'ing into the
+// chart directory. Sub would shrink the symlink boundary to the chart itself and
+// reject in-repo links that leave that directory (for example CRD charts that
+// symlink ../../../crd/*.yaml), which Helm itself accepts. Escapes past the
+// repository root remain rejected by sourcefs.
 func loadChart(source *sourcefs.FS, chartPath string) (*chartv2.Chart, error) {
 	root, err := source.Resolve(chartPath)
 	if err != nil {
@@ -39,17 +45,9 @@ func loadChart(source *sourcefs.FS, chartPath string) (*chartv2.Chart, error) {
 		}
 		return loadChartFiles(files)
 	}
-	if root != "." {
-		view, err := source.Sub(root)
-		if err != nil {
-			return nil, err
-		}
-		defer view.Close()
-		source = view
-	}
 
 	rules := ignore.Empty()
-	ignorePath, err := source.Resolve(ignore.HelmIgnore)
+	ignorePath, err := source.Resolve(filepath.Join(root, ignore.HelmIgnore))
 	if err == nil {
 		file, err := source.Open(ignorePath)
 		if err != nil {
@@ -69,7 +67,7 @@ func loadChart(source *sourcefs.FS, chartPath string) (*chartv2.Chart, error) {
 	directories := make(map[string]bool)
 	var walk func(string) error
 	walk = func(rel string) error {
-		name, err := source.Resolve(rel)
+		name, err := source.Resolve(filepath.Join(root, rel))
 		if err != nil {
 			return err
 		}

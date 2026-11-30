@@ -108,20 +108,34 @@ func TestLoadAndPackageChartInputFS(t *testing.T) {
 }
 
 func TestLoadChartSymlinkContainment(t *testing.T) {
-	for _, target := range []string{"config.yaml", "../outside.yaml", "."} {
-		t.Run(target, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, target, want string
+		outsideRepo        bool
+	}{
+		{name: "inside chart", target: "config.yaml", want: "inside"},
+		{name: "sibling in repository", target: "../outside.yaml", want: "outside"},
+		{name: "directory link", target: "."},
+		{name: "escapes repository", target: "escape", outsideRepo: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			chartDir := filepath.Join(root, "chart")
 			require.NoError(t, os.MkdirAll(chartDir, 0755))
 			require.NoError(t, os.WriteFile(filepath.Join(chartDir, "Chart.yaml"), []byte("apiVersion: v2\nname: acme\nversion: 1.0.0\n"), 0644))
 			require.NoError(t, os.WriteFile(filepath.Join(chartDir, "config.yaml"), []byte("inside"), 0644))
 			require.NoError(t, os.WriteFile(filepath.Join(root, "outside.yaml"), []byte("outside"), 0644))
+			target := tc.target
+			if tc.outsideRepo {
+				escape := filepath.Join(t.TempDir(), "secret.yaml")
+				require.NoError(t, os.WriteFile(escape, []byte("secret"), 0644))
+				target = escape
+			}
 			require.NoError(t, os.Symlink(target, filepath.Join(chartDir, "linked.yaml")))
 			source, err := sourcefs.New(afero.NewOsFs(), root)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, source.Close()) })
 			got, err := loadChart(source, chartDir)
-			if target != "config.yaml" {
+			if tc.want == "" {
 				require.Error(t, err)
 				return
 			}
@@ -132,7 +146,7 @@ func TestLoadChartSymlinkContainment(t *testing.T) {
 					linked = string(file.Data)
 				}
 			}
-			require.Equal(t, "inside", linked)
+			require.Equal(t, tc.want, linked)
 		})
 	}
 }
@@ -227,6 +241,45 @@ func TestLoadAndPackageChartRefreshesLocalDependency(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, inputs, 1)
 	require.Equal(t, "refreshed-child", inputs[0].Review.Object["metadata"].(map[string]interface{})["name"])
+}
+
+// Some charts keep CRD YAML at the repo root and symlink it into a sibling
+// file:// dependency under charts/. Loading that dependency must follow those
+// in-repository links instead of treating them as repository escapes.
+func TestLoadAndPackageChartLocalDependencyCRDSymlinks(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HELM_REPOSITORY_CONFIG", filepath.Join(root, "repositories.yaml"))
+	t.Setenv("HELM_REPOSITORY_CACHE", filepath.Join(root, "repository-cache"))
+	t.Setenv("HELM_REGISTRY_CONFIG", filepath.Join(root, "registry.json"))
+	t.Setenv("HELM_CACHE_HOME", filepath.Join(root, "cache"))
+	chartDir := filepath.Join(root, "charts/operator")
+	crdsDir := filepath.Join(root, "charts/operator-crds/crds")
+	require.NoError(t, os.MkdirAll(chartDir, 0755))
+	require.NoError(t, os.MkdirAll(crdsDir, 0755))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "crd"), 0755))
+	crd := "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata:\n  name: examples.acme.example.com\n"
+	require.NoError(t, os.WriteFile(filepath.Join(root, "crd/example.yaml"), []byte(crd), 0644))
+	require.NoError(t, os.Symlink("../../../crd/example.yaml", filepath.Join(crdsDir, "example.yaml")))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "charts/operator-crds/Chart.yaml"), []byte("apiVersion: v2\nname: operator-crds\nversion: 1.0.0\ntype: application\n"), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(chartDir, "Chart.yaml"), []byte("apiVersion: v2\nname: operator\nversion: 1.0.0\ndependencies:\n- name: operator-crds\n  version: 1.0.0\n  repository: file://../operator-crds\n  condition: installCrds\n"), 0644))
+	source, err := sourcefs.New(afero.NewOsFs(), root)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, source.Close()) })
+	h := &handler{state: initializedChartState(t, source)}
+	packagePath, err := h.loadAndPackageChart(t.Context(), zap.NewNop(), chartDir)
+	require.NoError(t, err)
+	packaged, err := loader.Load(packagePath)
+	require.NoError(t, err)
+	require.Len(t, packaged.Dependencies(), 1)
+	require.Equal(t, "operator-crds", packaged.Dependencies()[0].Name())
+	var found bool
+	for _, file := range packaged.Dependencies()[0].Files {
+		if file.Name == "crds/example.yaml" {
+			require.Equal(t, crd, string(file.Data))
+			found = true
+		}
+	}
+	require.True(t, found, "packaged CRD dependency must include symlink target content")
 }
 
 func TestLoadAndPackageChartCancelsDependencyFetch(t *testing.T) {
