@@ -229,6 +229,11 @@ func (s *MCPTestSuite) TestNativeBearerConstructors() {
 				})
 			}
 			require.Zero(t, probe.undeclared.Load())
+			tx := s.deps.DB.Begin()
+			require.NoError(t, tx.Error)
+			defer tx.Rollback()
+			require.NoError(t, tx.Unscoped().Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Delete(&migrations.MigrationModel{}).Error)
+			server.db = tx
 			rr := httptest.NewRecorder()
 			server.httpServer.Handler.ServeHTTP(rr, httptest.NewRequest("GET", "/readyz", nil))
 			require.Equal(t, 503, rr.Code)
@@ -246,7 +251,9 @@ func (s *MCPTestSuite) TestNativeCutoverReadiness() {
 			require.NoError(t, tx.Error)
 			defer tx.Rollback()
 			if status != "" {
-				require.NoError(t, tx.Create(&migrations.MigrationModel{Name: authz.NativeCutoverMigration, Status: status}).Error)
+				require.NoError(t, tx.Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Assign(migrations.MigrationModel{Status: status}).FirstOrCreate(&migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Error)
+			} else {
+				require.NoError(t, tx.Unscoped().Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Delete(&migrations.MigrationModel{}).Error)
 			}
 			rr := httptest.NewRecorder()
 			server := &Server{db: tx}

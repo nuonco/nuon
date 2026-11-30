@@ -21,6 +21,8 @@ import (
 	"gorm.io/gorm"
 
 	temporalclient "github.com/nuonco/nuon/pkg/temporal/client"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
 
@@ -125,6 +127,27 @@ func (s *HealthTestSuite) TestLivezReturnsOK() {
 }
 
 func (s *HealthTestSuite) TestReadyzReturnsValidResponse() {
+	tx := s.service.DB.Begin()
+	require.NoError(s.T(), tx.Error)
+	defer tx.Rollback()
+	s.service.Health.db = tx
+	defer func() { s.service.Health.db = s.service.DB }()
+
+	for name, status := range map[string]migrations.MigrationStatus{
+		"missing": "", "in progress": migrations.MigrationStatusInProgress, "failed": migrations.MigrationStatusError,
+	} {
+		s.Run(name, func() {
+			if status != "" {
+				require.NoError(s.T(), tx.Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Assign(migrations.MigrationModel{Status: status}).FirstOrCreate(&migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Error)
+			} else {
+				require.NoError(s.T(), tx.Unscoped().Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Delete(&migrations.MigrationModel{}).Error)
+			}
+			rr := s.makeRequest(http.MethodGet, "/readyz")
+			require.Equal(s.T(), http.StatusServiceUnavailable, rr.Code)
+			require.JSONEq(s.T(), `{"status":"not_ready","degraded":["native_rbac_cutover"]}`, rr.Body.String())
+		})
+	}
+	require.NoError(s.T(), tx.Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Assign(migrations.MigrationModel{Status: migrations.MigrationStatusApplied}).FirstOrCreate(&migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Error)
 	rr := s.makeRequest(http.MethodGet, "/readyz")
 
 	// Should return 200 OK or 207 Multi-Status (degraded)

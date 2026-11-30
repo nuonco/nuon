@@ -2,353 +2,331 @@ package authz_test
 
 import (
 	"context"
+	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/migration"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
-	dbmigrations "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 )
 
-func (s *EnsureStackInstallRoleTestSuite) standardRoleIDs(ctx context.Context, orgID string) map[roles.Key]string {
-	require.NoError(s.T(), s.deps.Client.EnsureStandardRoles(ctx, orgID))
-	var definitions []app.RoleDefinition
-	require.NoError(s.T(), s.deps.DB.Where(app.RoleDefinition{OrgID: orgID}).Find(&definitions).Error)
-	ids := make(map[roles.Key]string, len(definitions))
-	for _, definition := range definitions {
-		if definition.SystemKey != nil {
-			ids[*definition.SystemKey] = definition.ID
-		}
-	}
-	return ids
+// historicalAccount keeps the legacy comparison independent of native runtime loading.
+func (s *EnsureStackInstallRoleTestSuite) historicalAccount(ctx context.Context, accountID string) *app.Account {
+	var acct app.Account
+	require.NoError(s.T(), s.deps.DB.WithContext(ctx).
+		Preload("Roles.Org").Preload("Roles.Policies").
+		Where(app.Account{ID: accountID}).First(&acct).Error)
+	authority, err := s.deps.Client.LoadAccountPermissions(ctx, &acct)
+	require.NoError(s.T(), err)
+	acct.Authority = authority
+	return &acct
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeBindingLifecycle() {
+func (s *EnsureStackInstallRoleTestSuite) TestConversionCustomerRoles() {
 	t := s.T()
-	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
-	ids := s.standardRoleIDs(ctx, org.ID)
+	other := s.deps.Seeder.CreateOrg(ctx, t)
 	db := s.deps.DB.WithContext(ctx)
-	catalog, err := permissions.DefaultCatalog()
-	require.NoError(t, err)
-	a, b, sibling := s.deps.Seeder.CreateApp(ctx, t), s.deps.Seeder.CreateApp(ctx, t), s.deps.Seeder.CreateApp(ctx, t)
-	load := func() []*permissions.CompiledGrant {
-		grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
-		require.NoError(t, err)
-		return grants
+	type expected struct {
+		accountID, assignmentID string
+		key                     roles.Key
+		skip                    string
 	}
-	check := func(grants []*permissions.CompiledGrant, a *app.App) bool {
-		return catalog.Match(permissions.Check{Operation: permissions.AppInspect, Grants: grants, Target: permissions.Target{
-			ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: a.ID}, AppID: a.ID},
-		}}).Matched
-	}
-	require.Empty(t, load())
-	first := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
-		RoleID: ids[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: a.ID, Source: app.BindingSourceCustomer}
-	require.NoError(t, db.Create(&first).Error)
-	require.Equal(t, principal.ID, first.CreatedByID)
-	second := first
-	second.ID, second.ScopeID = "", b.ID
-	require.NoError(t, db.Create(&second).Error)
-	duplicate := first
-	duplicate.ID, duplicate.Source = "", app.BindingSourceBackfill
-	require.Error(t, db.Create(&duplicate).Error)
-	grants := load()
-	require.Len(t, grants, 2)
-	require.True(t, check(grants, a))
-	require.True(t, check(grants, b))
-	require.False(t, check(grants, sibling))
-	scopes, err := catalog.QueryScopes(permissions.AppInspect, permissions.KindApp, org.ID, grants)
-	require.NoError(t, err)
-	repeated, err := catalog.QueryScopes(permissions.AppInspect, permissions.KindApp, org.ID, load())
-	require.NoError(t, err)
-	require.Equal(t, scopes, repeated)
-	wrongOrg := s.deps.Seeder.CreateOrg(ctx, t)
-	foreign, err := s.deps.Client.LoadBindingGrants(ctx, wrongOrg.ID, principal.ID)
-	require.NoError(t, err)
-	require.Empty(t, foreign)
-	other := s.deps.Seeder.CreateAccount(ctx, t)
-	foreign, err = s.deps.Client.LoadBindingGrants(ctx, org.ID, other.ID)
-	require.NoError(t, err)
-	require.Empty(t, foreign)
-	require.NoError(t, db.Delete(&first).Error)
-	require.False(t, check(load(), a))
-	require.True(t, check(load(), b))
-	require.NoError(t, db.Delete(a).Error)
-	require.NoError(t, db.Delete(b).Error)
-	require.False(t, check(load(), b))
-	var retained app.RoleBinding
-	require.NoError(t, db.Where(app.RoleBinding{ID: second.ID}).Take(&retained).Error)
-	require.NoError(t, db.Unscoped().Model(a).UpdateColumn("deleted_at", 0).Error)
-	require.NoError(t, db.Unscoped().Model(b).UpdateColumn("deleted_at", 0).Error)
-	require.False(t, check(load(), a))
-	require.True(t, check(load(), b))
-	m := dbmigrations.New(dbmigrations.Params{
-		Models: []any{&app.RoleBinding{}}, DB: db, MigrationsDB: db,
-		Opts: dbmigrations.NewOpts(), L: zap.NewNop(),
-	})
-	for range 2 {
-		require.NoError(t, m.Exec(ctx))
-		require.False(t, check(load(), a))
-		require.True(t, check(load(), b))
-	}
-	first.ID, first.DeletedAt = "", 0
-	require.NoError(t, db.Create(&first).Error)
-	require.NoError(t, db.Delete(&first).Error)
-	var rows int64
-	require.NoError(t, db.Unscoped().Model(&app.RoleBinding{}).Where(app.RoleBinding{OrgID: org.ID, PrincipalID: principal.ID}).Count(&rows).Error)
-	require.EqualValues(t, 3, rows)
-	wildcard := second
-	wildcard.ID, wildcard.ScopeID = "", "*"
-	require.NoError(t, db.Create(&wildcard).Error)
-	future := s.deps.Seeder.CreateApp(ctx, t)
-	require.True(t, check(load(), future))
-	require.NoError(t, db.Delete(&wildcard).Error)
-	require.False(t, check(load(), future))
-	require.True(t, check(load(), b))
-}
-
-func (s *EnsureStackInstallRoleTestSuite) TestStandardRoleDefinitions() {
-	t := s.T()
-	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
-	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
-	db := s.deps.DB.WithContext(ctx)
-	_, err := s.deps.Client.StandardRole(ctx, org.ID, roles.AppReader)
-	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
-	results := make(chan error, 2)
-	for range 2 {
-		go func() { results <- s.deps.Client.EnsureStandardRoles(ctx, org.ID) }()
-	}
-	for range 2 {
-		require.NoError(t, <-results)
-	}
-	var before, after []app.RoleDefinition
-	require.NoError(t, db.Where(app.RoleDefinition{OrgID: org.ID}).Order("id").Find(&before).Error)
-	require.Len(t, before, len(roles.Definitions()))
-	for _, definition := range before {
-		require.True(t, definition.Managed)
-	}
-	require.NoError(t, s.deps.Client.EnsureStandardRoles(ctx, org.ID))
-	require.NoError(t, db.Where(app.RoleDefinition{OrgID: org.ID}).Order("id").Find(&after).Error)
-	require.Equal(t, before, after)
-	var count int64
-	require.NoError(t, db.Model(&app.RoleBinding{}).Where(app.RoleBinding{OrgID: org.ID}).Count(&count).Error)
-	require.Zero(t, count)
-	definition, err := s.deps.Client.StandardRole(ctx, org.ID, roles.AppReader)
-	require.NoError(t, err)
-	require.False(t, definition.WorkloadOnly)
-	runner, err := s.deps.Client.StandardRole(ctx, org.ID, roles.Runner)
-	require.NoError(t, err)
-	require.True(t, runner.Managed)
-	require.True(t, runner.WorkloadOnly)
-	foreign := s.deps.Seeder.CreateOrg(ctx, t)
-	foreignIDs := s.standardRoleIDs(ctx, foreign.ID)
-	require.NotEqual(t, definition.ID, foreignIDs[roles.AppReader])
-	binding := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
-		RoleID: definition.ID, ScopeKind: permissions.KindOrg, ScopeID: org.ID, Source: app.BindingSourceCustomer}
-	require.NoError(t, db.Create(&binding).Error)
-	require.Error(t, db.Model(definition).Update("title", "Changed").Error)
-	require.Error(t, db.Model(definition).Update("managed", false).Error)
-	require.Error(t, db.Delete(definition).Error)
-	unchanged, err := s.deps.Client.StandardRole(ctx, org.ID, roles.AppReader)
-	require.NoError(t, err)
-	require.Equal(t, definition, unchanged)
-	require.NoError(t, db.Model(definition).UpdateColumn("managed", false).Error)
-	_, err = s.deps.Client.StandardRole(ctx, org.ID, roles.AppReader)
-	require.ErrorContains(t, err, "cannot claim a standard key")
-	require.ErrorContains(t, s.deps.Client.EnsureStandardRoles(ctx, org.ID), "explicit data migration")
-	invalidGrants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
-	require.NoError(t, err)
-	require.Empty(t, invalidGrants)
-	require.NoError(t, db.Model(definition).UpdateColumn("managed", true).Error)
-	definition.Permissions = []permissions.PermissionRef{permissions.AppInspect.Ref()}
-	require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Model(definition).Select("permissions").Updates(definition).Error)
-	grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
-	require.NoError(t, err)
-	require.Len(t, grants, 1)
-	require.Equal(t, []permissions.OperationID{permissions.AppInspect}, grants[0].Operations())
-	require.ErrorContains(t, s.deps.Client.EnsureStandardRoles(ctx, org.ID), "explicit data migration")
-	persisted, err := s.deps.Client.StandardRole(ctx, org.ID, roles.AppReader)
-	require.NoError(t, err)
-	require.Equal(t, definition.ID, persisted.ID)
-	require.Equal(t, definition.Permissions, persisted.Permissions)
-	require.NoError(t, db.Where(app.RoleBinding{ID: binding.ID}).Take(&app.RoleBinding{}).Error)
-	template, err := roles.Lookup(roles.AppReader)
-	require.NoError(t, err)
-	definition.Permissions = template.Permissions
-	require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Model(definition).Select("permissions").Updates(definition).Error)
-	require.NoError(t, db.Delete(&binding).Error)
-	require.NoError(t, s.deps.Client.EnsureStandardRoles(ctx, org.ID))
-	grants, err = s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
-	require.NoError(t, err)
-	require.Empty(t, grants)
-	require.NoError(t, db.Model(definition).UpdateColumn("deleted_at", time.Now().Unix()).Error)
-	require.ErrorContains(t, s.deps.Client.EnsureStandardRoles(ctx, org.ID), "explicit data migration")
-	_, err = s.deps.Client.StandardRole(ctx, org.ID, roles.AppReader)
-	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
-	duplicate := *definition
-	duplicate.ID, duplicate.DeletedAt = "", 0
-	require.Error(t, db.Create(&duplicate).Error)
-}
-
-func (s *EnsureStackInstallRoleTestSuite) TestCustomRoleDefinitions() {
-	t := s.T()
-	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
-	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
-	db := s.deps.DB.WithContext(ctx)
-	ids := s.standardRoleIDs(ctx, org.ID)
-	first := s.deps.Seeder.CreateApp(ctx, t)
-	second := s.deps.Seeder.CreateApp(ctx, t)
-	var customIDs []string
-	for _, tc := range []struct {
-		appID     string
-		operation permissions.OperationID
-	}{
-		{first.ID, permissions.AppInspect},
-		{second.ID, permissions.AppUpdate},
-	} {
-		definition := app.RoleDefinition{OrgID: org.ID, Title: "Custom role",
-			Permissions: []permissions.PermissionRef{tc.operation.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindApp}}
-		require.NoError(t, db.Create(&definition).Error)
-		var stored app.RoleDefinition
-		require.NoError(t, db.Where(app.RoleDefinition{ID: definition.ID}).Take(&stored).Error)
-		require.Nil(t, stored.SystemKey)
-		require.False(t, stored.Managed)
-		require.False(t, stored.WorkloadOnly)
-		customIDs = append(customIDs, stored.ID)
-		binding := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
-			RoleID: stored.ID, ScopeKind: permissions.KindApp, ScopeID: tc.appID, Source: app.BindingSourceCustomer}
-		require.NoError(t, db.Create(&binding).Error)
-		require.Error(t, db.Model(&stored).Update("title", "Changed").Error)
-		require.Error(t, db.Delete(&stored).Error)
-	}
-	require.NotEqual(t, customIDs[0], customIDs[1])
-	require.NoError(t, s.deps.Client.EnsureStandardRoles(ctx, org.ID))
-	standard := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
-		RoleID: ids[roles.InstallReader], ScopeKind: permissions.KindApp, ScopeID: first.ID, Source: app.BindingSourceCustomer}
-	require.NoError(t, db.Create(&standard).Error)
-	grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
-	require.NoError(t, err)
-	require.Len(t, grants, 3)
-	catalog, err := permissions.DefaultCatalog()
-	require.NoError(t, err)
+	var expectations []expected
 	for name, tc := range map[string]struct {
-		appID     string
-		operation permissions.OperationID
-		allowed   bool
+		typeName app.RoleType
+		version  int
+		verb     string
+		api      string
+		document string
+		mismatch bool
+		human    bool
+		deleted  string
+		key      roles.Key
+		skip     string
 	}{
-		"inspect first":         {first.ID, permissions.AppInspect, true},
-		"cannot inspect second": {second.ID, permissions.AppInspect, false},
-		"update second":         {second.ID, permissions.AppUpdate, true},
-		"cannot update first":   {first.ID, permissions.AppUpdate, false},
+		"admin":              {typeName: app.RoleTypeOrgAdmin, version: 1, verb: "all", human: true, key: roles.OrgAdmin},
+		"reader":             {typeName: app.RoleTypeOrgReadOnly, version: 1, verb: "read", human: true, key: roles.OrgReader},
+		"modified reader":    {typeName: app.RoleTypeOrgReadOnly, version: 1, verb: "all", skip: "modified_customer_policy"},
+		"modified admin":     {typeName: app.RoleTypeOrgAdmin, version: 1, verb: "read", skip: "modified_customer_policy"},
+		"v2 missing API":     {typeName: app.RoleTypeOrgAdmin, version: 2, verb: "all", skip: "missing an api"},
+		"restricted admin":   {typeName: app.RoleTypeOrgAdmin, version: 2, verb: "all", api: "ctl-api", key: roles.OrgAdmin},
+		"runner API admin":   {typeName: app.RoleTypeOrgAdmin, version: 2, verb: "all", api: "runner", skip: "modified_customer_policy"},
+		"v1 ignores API":     {typeName: app.RoleTypeOrgAdmin, version: 1, verb: "all", api: "runner", key: roles.OrgAdmin},
+		"role org mismatch":  {typeName: app.RoleTypeOrgAdmin, version: 1, verb: "all", mismatch: true},
+		"deleted account":    {typeName: app.RoleTypeOrgAdmin, version: 1, verb: "all", deleted: "account"},
+		"deleted role":       {typeName: app.RoleTypeOrgAdmin, version: 1, verb: "all", deleted: "role"},
+		"revoked assignment": {typeName: app.RoleTypeOrgAdmin, version: 1, verb: "all", deleted: "assignment"},
+		"deleted policy":     {typeName: app.RoleTypeOrgAdmin, version: 1, verb: "all", deleted: "policy", skip: "expected_one_live_policy"},
+		"deprecated":         {typeName: app.RoleTypeOrgSupport, version: 1, verb: "all", skip: "unsupported_role_type"},
+		"hosted installer":   {typeName: app.RoleTypeHostedInstaller, version: 1, verb: "all"},
+		"malformed document": {typeName: app.RoleTypeOrgAdmin, version: 3, document: `{"kind":"unexpected"}`, skip: "invalid policy kind"},
+		"document admin":     {typeName: app.RoleTypeOrgAdmin, version: 3, document: `{"kind":"bundle","binding_kind":"org","permissions":["org.read","org.write"]}`, key: roles.OrgAdmin},
+		"document reader":    {typeName: app.RoleTypeOrgReadOnly, version: 3, document: `{"kind":"bundle","binding_kind":"org","permissions":["org.read"]}`, key: roles.OrgReader},
 	} {
-		s.Run(name, func() {
-			require.Equal(s.T(), tc.allowed, catalog.Match(permissions.Check{Grants: grants, Operation: tc.operation,
-				Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
-					Scope: permissions.Scope{Kind: permissions.KindApp, ID: tc.appID, OrgID: org.ID}, AppID: tc.appID}}}).Matched)
-		})
-	}
-	foreign := s.deps.Seeder.CreateOrg(ctx, t)
-	foreignBinding := app.RoleBinding{OrgID: foreign.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
-		RoleID: customIDs[0], ScopeKind: permissions.KindApp, ScopeID: "*", Source: app.BindingSourceCustomer}
-	require.ErrorIs(t, db.Create(&foreignBinding).Error, gorm.ErrRecordNotFound)
-	for name, definition := range map[string]app.RoleDefinition{
-		"custom standard key":          {SystemKey: generics.ToPtr(roles.AppReader)},
-		"custom empty key":             {SystemKey: generics.ToPtr(roles.Key(""))},
-		"custom workload":              {WorkloadOnly: true},
-		"managed without key":          {Managed: true},
-		"unknown managed key":          {Managed: true, SystemKey: generics.ToPtr(roles.Key("unknown"))},
-		"changed standard eligibility": {Managed: true, SystemKey: generics.ToPtr(roles.Runner)},
-		"unknown permission":           {Permissions: []permissions.PermissionRef{permissions.OperationID("unknown").Ref()}},
-		"incompatible scope":           {Scopes: []permissions.ResourceKind{permissions.KindInstall}},
-	} {
-		s.Run(name, func() {
-			definition.OrgID, definition.Title = org.ID, "Invalid role"
-			if definition.Permissions == nil {
-				definition.Permissions = []permissions.PermissionRef{permissions.AppInspect.Ref()}
+		t.Run(name, func(t *testing.T) {
+			var acct *app.Account
+			if tc.human {
+				acct = s.deps.Seeder.CreateAccount(ctx, t)
+			} else {
+				acct = s.deps.Seeder.CreateServiceAccount(ctx, t, domains.NewAccountID())
 			}
-			if definition.Scopes == nil {
-				definition.Scopes = []permissions.ResourceKind{permissions.KindApp}
+			role := app.Role{OrgID: generics.NewNullString(org.ID), RoleType: tc.typeName, Version: tc.version, Title: "Untrusted label"}
+			require.NoError(t, db.Create(&role).Error)
+			policy := app.Policy{RoleID: role.ID, OrgID: role.OrgID, Permissions: pgtype.Hstore{}}
+			if tc.verb != "" {
+				policy.Permissions[org.ID] = generics.ToPtr(tc.verb)
 			}
-			require.Error(s.T(), db.Create(&definition).Error)
-		})
-	}
-	spoof := app.RoleDefinition{ID: ids[roles.OrgAdmin], Managed: false}
-	require.Error(t, db.Model(&spoof).Select("managed").Updates(&spoof).Error)
-}
-
-func (s *EnsureStackInstallRoleTestSuite) TestNativeBindingFailures() {
-	for name, tc := range map[string]struct {
-		field   string
-		value   any
-		deleted string
-	}{
-		"unknown role beside a valid grant":  {field: "role_id", value: domains.NewRoleID()},
-		"empty role beside a valid grant":    {field: "role_id", value: ""},
-		"deleted role beside a valid grant":  {deleted: "role"},
-		"foreign role beside a valid grant":  {deleted: "foreign-role"},
-		"invalid scope beside a valid grant": {field: "scope_kind", value: "unknown_scope"},
-		"missing scope beside a valid grant": {field: "scope_id", value: domains.NewAppID()},
-		"empty scope beside a valid grant":   {field: "scope_id", value: ""},
-		"deleted scope beside a valid grant": {deleted: "app"},
-		"deleted principal":                  {deleted: "account"},
-		"deleted org":                        {deleted: "org"},
-		"cross-org scope":                    {deleted: "foreign"},
-	} {
-		s.Run(name, func() {
-			t := s.T()
-			ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
-			ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
-			ids := s.standardRoleIDs(ctx, org.ID)
-			db := s.deps.DB.WithContext(ctx)
-			a := s.deps.Seeder.CreateApp(ctx, t)
-			good := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
-				RoleID: ids[roles.OrgReader], ScopeKind: permissions.KindOrg, ScopeID: org.ID, Source: app.BindingSourceCustomer}
-			require.NoError(t, db.Create(&good).Error)
-			bad := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
-				RoleID: ids[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: a.ID, Source: app.BindingSourceCustomer}
-			require.NoError(t, db.Create(&bad).Error)
-			grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
-			require.NoError(t, err)
-			require.Len(t, grants, 2)
-			if tc.field != "" {
-				require.NoError(t, db.Model(&bad).UpdateColumn(tc.field, tc.value).Error)
+			if tc.api != "" {
+				policy.Permissions["api"] = generics.ToPtr(tc.api)
+			}
+			require.NoError(t, db.Create(&policy).Error)
+			bindingOrg := org.ID
+			if tc.mismatch {
+				bindingOrg = other.ID
+			}
+			binding := app.AccountRole{AccountID: acct.ID, RoleID: role.ID, OrgID: generics.NewNullString(bindingOrg)}
+			require.NoError(t, db.Create(&binding).Error)
+			if tc.document != "" {
+				require.NoError(t, db.Table("policies").Where("id = ?", policy.ID).UpdateColumns(map[string]any{
+					"permissions": nil, "document": gorm.Expr("?::jsonb", tc.document)}).Error)
 			}
 			switch tc.deleted {
-			case "role":
-				require.NoError(t, db.Model(&app.RoleDefinition{}).Where(app.RoleDefinition{ID: bad.RoleID}).UpdateColumn("deleted_at", time.Now().Unix()).Error)
-			case "foreign-role":
-				foreign := s.deps.Seeder.CreateOrg(ctx, t)
-				foreignID := s.standardRoleIDs(ctx, foreign.ID)[roles.AppReader]
-				require.NoError(t, db.Model(&bad).UpdateColumn("role_id", foreignID).Error)
-			case "app":
-				require.NoError(t, db.Delete(a).Error)
 			case "account":
-				require.NoError(t, db.Delete(principal).Error)
-			case "org":
-				require.NoError(t, db.Delete(org).Error)
-			case "foreign":
-				foreign := s.deps.Seeder.CreateOrg(ctx, t)
-				require.NoError(t, db.Model(a).UpdateColumn("org_id", foreign.ID).Error)
+				require.NoError(t, db.Delete(acct).Error)
+			case "role":
+				require.NoError(t, db.Delete(&role).Error)
+			case "assignment":
+				require.NoError(t, db.Delete(&binding).Error)
+			case "policy":
+				require.NoError(t, db.Delete(&policy).Error)
 			}
-			grants, err = s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
-			if tc.deleted == "account" || tc.deleted == "org" {
-				require.Error(t, err)
-				require.Nil(t, grants)
-			} else {
-				require.NoError(t, err)
-				require.Len(t, grants, 1)
-				require.NoError(t, db.Delete(&bad).Error)
-				grants, err = s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
-				require.NoError(t, err)
-				require.Len(t, grants, 1)
-			}
+			expectations = append(expectations, expected{acct.ID, binding.ID, tc.key, tc.skip})
 		})
 	}
+	ids := s.standardRoleIDs(ctx, org.ID)
+	var accountIDs []string
+	for _, want := range expectations {
+		accountIDs = append(accountIDs, want.accountID)
+	}
+	result, err := migration.ConvertAccounts(ctx, db, accountIDs)
+	require.NoError(t, err)
+	skips := map[string]string{}
+	for _, skip := range result.Skips {
+		skips[skip.AssignmentID] = skip.Reason
+	}
+	catalog, err := permissions.DefaultCatalog()
+	require.NoError(t, err)
+	for _, want := range expectations {
+		var bindings []app.RoleBinding
+		require.NoError(t, db.Where(app.RoleBinding{PrincipalID: want.accountID}).Find(&bindings).Error)
+		if want.skip != "" {
+			require.Contains(t, skips[want.assignmentID], want.skip)
+		} else {
+			require.NotContains(t, skips, want.assignmentID)
+		}
+		if want.key == "" {
+			require.Empty(t, bindings)
+			continue
+		}
+		require.Len(t, bindings, 1)
+		require.Equal(t, ids[want.key], bindings[0].RoleID)
+		require.Equal(t, permissions.KindOrg, bindings[0].ScopeKind)
+		require.Equal(t, org.ID, bindings[0].ScopeID)
+		grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, want.accountID)
+		require.NoError(t, err)
+		target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}}
+		require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgInspect, Grants: grants, Target: target}).Matched)
+		require.Equal(t, want.key == roles.OrgAdmin, catalog.Match(permissions.Check{Operation: permissions.OrgUpdate, Grants: grants, Target: target}).Matched)
+		job := s.deps.Seeder.CreateRunnerJob(ctx, t, org.ID, "orgs")
+		runnerTarget := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindRunner, OrgID: org.ID, ID: job.RunnerID}}}
+		require.False(t, catalog.Match(permissions.Check{Operation: permissions.RunnerHealthReport, Grants: grants, Target: runnerTarget}).Matched,
+			"customer roles do not carry workload protocol access")
+	}
+}
+
+func (s *EnsureStackInstallRoleTestSuite) TestConversionWorkloads() {
+	t := s.T()
+	ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	ids := s.standardRoleIDs(ctx, org.ID)
+	db := s.deps.DB.WithContext(ctx)
+	a := s.deps.Seeder.CreateApp(ctx, t)
+	s.deps.Seeder.CreateAppConfig(ctx, t, a.ID)
+	install := s.deps.Seeder.CreateInstall(ctx, t, a)
+	job := s.deps.Seeder.CreateRunnerJob(ctx, t, install.ID, "installs")
+	var runner app.Runner
+	require.NoError(t, db.Where(app.Runner{ID: job.RunnerID}).Take(&runner).Error)
+	require.NoError(t, db.Model(&app.RunnerGroup{}).Where(app.RunnerGroup{ID: runner.RunnerGroupID}).Updates(map[string]any{"type": app.RunnerGroupTypeInstall, "owner_type": plugins.TableName(db, app.Install{}), "owner_id": install.ID}).Error)
+	client := account.New(account.Params{DB: s.deps.DB, AuthzClient: s.deps.Client})
+	runnerAccount, err := client.EnsureRunner(ctx, runner.ID)
+	require.NoError(t, err)
+	jobAccount, err := client.EnsureRunnerJob(ctx, job.ID)
+	require.NoError(t, err)
+	stackAccount, err := client.EnsureStack(ctx, install.InstallStack.ID)
+	require.NoError(t, err)
+	logAccount, err := client.IssueLogStreamToken(ctx, org.ID, *job.LogStreamID, time.Hour)
+	require.NoError(t, err)
+	collector, err := client.EnsureTelemetryCollector(ctx, org.ID, install.ID)
+	require.NoError(t, err)
+	version := s.deps.Seeder.CreateInstallStackVersion(ctx, t, install.ID, install.InstallStack.ID, install.AppConfigID)
+	phoneHome, err := client.EnsurePhoneHomeServiceAccount(ctx, org.ID, install.InstallStack.ID, version.ID)
+	require.NoError(t, err)
+	require.NoError(t, s.deps.Client.EnsureRunnerRole(ctx, org.ID, install.ID, runnerAccount.ID))
+	require.NoError(t, s.deps.Client.EnsureRunnerJobRole(ctx, org.ID, job.ID, install.ID, jobAccount.AccountID))
+	require.NoError(t, s.deps.Client.EnsureStackInstallRole(ctx, org.ID, install.ID, stackAccount.AccountID))
+	require.NoError(t, s.deps.Client.EnsureLogStreamRole(ctx, org.ID, *job.LogStreamID, logAccount.AccountID))
+	require.NoError(t, s.deps.Client.EnsureTelemetryCollectorRole(ctx, org.ID, install.ID, collector.AccountID))
+	require.NoError(t, s.deps.Client.EnsurePhoneHomeRole(ctx, org.ID, version.ID, phoneHome.AccountID))
+	require.NoError(t, db.Unscoped().Where("principal_id IN ?", []string{runnerAccount.ID, jobAccount.AccountID, stackAccount.AccountID, logAccount.AccountID, collector.AccountID, phoneHome.AccountID}).Delete(&app.RoleBinding{}).Error)
+	type want struct {
+		key  roles.Key
+		kind permissions.ResourceKind
+		id   string
+	}
+	wants := map[string][]want{
+		runnerAccount.ID:       {{roles.Runner, permissions.KindRunner, runner.ID}, {roles.RunnerInstall, permissions.KindInstall, install.ID}},
+		jobAccount.AccountID:   {{roles.RunnerJob, permissions.KindRunnerJob, job.ID}, {roles.JobRunner, permissions.KindRunner, runner.ID}, {roles.JobInstall, permissions.KindInstall, install.ID}},
+		stackAccount.AccountID: {{roles.Stack, permissions.KindInstall, install.ID}},
+		logAccount.AccountID:   {{roles.LogStream, permissions.KindLogStream, *job.LogStreamID}},
+		collector.AccountID:    {{roles.TelemetryCollector, permissions.KindInstall, install.ID}},
+		phoneHome.AccountID:    {{roles.PhoneHome, permissions.KindPhoneHome, version.ID}},
+	}
+	catalog, err := permissions.DefaultCatalog()
+	require.NoError(t, err)
+	var accountIDs []string
+	for id := range wants {
+		accountIDs = append(accountIDs, id)
+	}
+	result, err := migration.ConvertAccounts(ctx, db, accountIDs)
+	require.NoError(t, err)
+	require.Empty(t, result.Skips)
+	require.Zero(t, result.Stale)
+	require.EqualValues(t, 9, result.Created, "every workload binding is derived from its owner")
+	for accountID, expected := range wants {
+		var bindings []app.RoleBinding
+		require.NoError(t, db.Where(app.RoleBinding{PrincipalID: accountID}).Order("scope_kind").Find(&bindings).Error)
+		var got []want
+		for _, binding := range bindings {
+			for key, id := range ids {
+				if id == binding.RoleID {
+					got = append(got, want{key, binding.ScopeKind, binding.ScopeID})
+				}
+			}
+			require.Equal(t, app.BindingSourceBackfill, binding.Source)
+		}
+		require.ElementsMatch(t, expected, got, accountID)
+	}
+	for name, tc := range map[string]struct {
+		accountID  string
+		operation  permissions.OperationID
+		kind       permissions.ResourceKind
+		id         string
+		legacyKind permissions.ResourceKind
+		verb       permissions.Permission
+		api        permissions.API
+	}{
+		"runner health":      {runnerAccount.ID, permissions.RunnerHealthReport, permissions.KindRunner, runner.ID, permissions.KindOrg, permissions.PermissionCreate, permissions.APIRunner},
+		"runner queue":       {runnerAccount.ID, permissions.RunnerQueueRead, permissions.KindRunner, runner.ID, permissions.KindOrg, permissions.PermissionRead, permissions.APIRunner},
+		"job report":         {jobAccount.AccountID, permissions.RunnerJobReport, permissions.KindRunnerJob, job.ID, permissions.KindRunnerJob, permissions.PermissionCreate, permissions.APIRunner},
+		"job raw plan":       {jobAccount.AccountID, permissions.RunnerJobPlanRead, permissions.KindRunnerJob, job.ID, permissions.KindRunnerJob, permissions.PermissionRead, permissions.APIRunner},
+		"job execution read": {jobAccount.AccountID, permissions.RunnerJobInspect, permissions.KindRunnerJob, job.ID, permissions.KindRunnerJob, permissions.PermissionRead, permissions.APIRunner},
+		"stack report":       {stackAccount.AccountID, permissions.StackReport, permissions.KindInstall, install.ID, permissions.KindStack, permissions.PermissionCreate, permissions.APIStack},
+		"stack config":       {stackAccount.AccountID, permissions.StackConfigRead, permissions.KindInstall, install.ID, permissions.KindStack, permissions.PermissionRead, permissions.APIStack},
+		"log append":         {logAccount.AccountID, permissions.LogStreamAppend, permissions.KindLogStream, *job.LogStreamID, permissions.KindLogStream, permissions.PermissionCreate, permissions.APIRunner},
+		"collector token":    {collector.AccountID, permissions.TelemetryTokenCreate, permissions.KindInstall, install.ID, permissions.KindTelemetry, permissions.PermissionCreate, permissions.APIRunner},
+		"collector settings": {collector.AccountID, permissions.TelemetrySettingsRead, permissions.KindInstall, install.ID, permissions.KindTelemetry, permissions.PermissionRead, permissions.APIRunner},
+		"phone home":         {phoneHome.AccountID, permissions.StackVersionReport, permissions.KindPhoneHome, version.ID, permissions.KindPhoneHome, permissions.PermissionCreate, permissions.APIStack},
+	} {
+		legacy := s.historicalAccount(ctx, tc.accountID)
+		api, enforced, err := authz.APIForRoles(legacy.Roles)
+		require.NoError(t, err, name)
+		object := permissions.Object(org.ID, tc.legacyKind, tc.id)
+		if tc.legacyKind == permissions.KindOrg {
+			object = org.ID
+		}
+		old := (!enforced || api == tc.api) && legacy.Authority.CanPerform(object, tc.verb, false) == nil
+		require.True(t, old, "%s: historical fixture must allow its own workload operation", name)
+		grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, tc.accountID)
+		require.NoError(t, err, name)
+		target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: tc.kind, OrgID: org.ID, ID: tc.id}, AppID: a.ID, InstallID: install.ID}}
+		require.Equal(t, old, catalog.Match(permissions.Check{Operation: tc.operation, Target: target, Grants: grants}).Matched, name)
+		if tc.operation == permissions.RunnerJobInspect {
+			require.True(t, enforced)
+			require.Equal(t, permissions.APIRunner, api)
+			t.Logf("equivalent capability newly reachable on public listener: %s on %s; legacy gate permits only %s", tc.operation, tc.accountID, api)
+		}
+		foreign := target
+		foreign.OrgID = domains.NewOrgID()
+		require.False(t, catalog.Match(permissions.Check{Operation: tc.operation, Target: foreign, Grants: grants}).Matched, name)
+		target.ID = domains.NewAccountID()
+		if target.Kind == permissions.KindInstall {
+			target.InstallID = target.ID
+		}
+		require.False(t, catalog.Match(permissions.Check{Operation: tc.operation, Target: target, Grants: grants}).Matched, name)
+	}
+	jobGrants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, jobAccount.AccountID)
+	require.NoError(t, err)
+	runnerTarget := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindRunner, OrgID: org.ID, ID: runner.ID}}}
+	jobTarget := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindRunnerJob, OrgID: org.ID, ID: job.ID}}}
+	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerInspect, Target: runnerTarget, Grants: jobGrants}).Matched)
+	scopes, err := catalog.QueryScopes(permissions.RunnerInspect, permissions.KindRunner, org.ID, jobGrants)
+	require.NoError(t, err)
+	require.Equal(t, []permissions.BindingScope{{Kind: permissions.KindRunner, ID: runner.ID}}, scopes)
+	var jobBinding app.RoleBinding
+	require.NoError(t, db.Where(app.RoleBinding{PrincipalID: jobAccount.AccountID, RoleID: ids[roles.RunnerJob]}).Take(&jobBinding).Error)
+	require.NoError(t, db.Delete(&jobBinding).Error)
+	jobGrants, err = s.deps.Client.LoadBindingGrants(ctx, org.ID, jobAccount.AccountID)
+	require.NoError(t, err)
+	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerInspect, Target: runnerTarget, Grants: jobGrants}).Matched)
+	require.False(t, catalog.Match(permissions.Check{Operation: permissions.RunnerJobInspect, Target: jobTarget, Grants: jobGrants}).Matched)
+	require.NoError(t, db.Unscoped().Model(&jobBinding).UpdateColumn("deleted_at", 0).Error)
+	require.NoError(t, db.Model(&app.RoleDefinition{}).Where(app.RoleDefinition{ID: ids[roles.JobRunner]}).UpdateColumn("deleted_at", time.Now().Unix()).Error)
+	jobGrants, err = s.deps.Client.LoadBindingGrants(ctx, org.ID, jobAccount.AccountID)
+	require.NoError(t, err)
+	require.False(t, catalog.Match(permissions.Check{Operation: permissions.RunnerInspect, Target: runnerTarget, Grants: jobGrants}).Matched)
+	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerJobInspect, Target: jobTarget, Grants: jobGrants}).Matched)
+	require.NoError(t, db.Unscoped().Model(&app.RoleDefinition{}).Where(app.RoleDefinition{ID: ids[roles.JobRunner]}).UpdateColumn("deleted_at", 0).Error)
+	invalid := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: runnerAccount.ID,
+		RoleID: ids[roles.Runner], ScopeKind: permissions.KindRunner, ScopeID: runner.ID, Source: app.BindingSourceCustomer}
+	require.ErrorContains(t, db.Create(&invalid).Error, "workload role")
+	human := s.deps.Seeder.CreateAccount(ctx, t)
+	invalid.Source, invalid.PrincipalID = app.BindingSourceSystem, human.ID
+	require.NoError(t, db.Create(&invalid).Error)
+	grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, human.ID)
+	require.NoError(t, err)
+	require.Empty(t, grants)
+	// Job accounts once held a separate install role; it becomes the job's install binding.
+	legacyInstall := app.Role{OrgID: generics.NewNullString(org.ID), RoleType: app.RoleTypeRunnerInstall, Version: 2,
+		Policies: []app.Policy{{OrgID: generics.NewNullString(org.ID), Permissions: pgtype.Hstore{
+			"api": generics.ToPtr("runner"), org.ID + ":install/" + install.ID: generics.ToPtr("all"),
+		}}},
+	}
+	require.NoError(t, db.Create(&legacyInstall).Error)
+	require.NoError(t, db.Create(&app.AccountRole{AccountID: jobAccount.AccountID, RoleID: legacyInstall.ID, OrgID: legacyInstall.OrgID}).Error)
+	result, err = migration.ConvertAccounts(ctx, db, []string{jobAccount.AccountID})
+	require.NoError(t, err)
+	require.Empty(t, result.Skips)
+	require.Zero(t, result.Created)
+	require.Equal(t, 4, result.Existing, "the legacy install role maps to the job's existing install binding")
+
+	// A deleted owner leaves nothing to convert and is counted, not reported.
+	require.NoError(t, db.Unscoped().Where("principal_id IN ?", []string{runnerAccount.ID, jobAccount.AccountID}).Delete(&app.RoleBinding{}).Error)
+	require.NoError(t, db.Model(&app.Runner{}).Where(app.Runner{ID: runner.ID}).UpdateColumn("deleted_at", time.Now().Unix()).Error)
+	result, err = migration.ConvertAccounts(ctx, db, []string{runnerAccount.ID, jobAccount.AccountID})
+	require.NoError(t, err)
+	require.Empty(t, result.Skips)
+	require.Zero(t, result.Created)
+	require.Equal(t, 4, result.Stale, "runner, job, job-runner and legacy job-install assignments")
 }
