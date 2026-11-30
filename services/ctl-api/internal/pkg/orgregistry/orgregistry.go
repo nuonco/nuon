@@ -22,9 +22,17 @@ import (
 )
 
 const (
-	garUsername = "oauth2accesstoken"
-	garScope    = "https://www.googleapis.com/auth/cloud-platform"
+	garUsername      = "oauth2accesstoken"
+	garScope         = "https://www.googleapis.com/auth/cloud-platform"
+	garReadOnlyScope = "https://www.googleapis.com/auth/cloud-platform.read-only"
 )
+
+func garTokenScope(push bool) string {
+	if push {
+		return garScope
+	}
+	return garReadOnlyScope
+}
 
 type Credential struct {
 	Username string
@@ -95,7 +103,7 @@ func (c *Client) Mint(ctx context.Context, orgID, appID string, push bool) (*Cre
 	var cred *Credential
 	switch {
 	case c.cfg.IsGCP():
-		cred, err = c.mintGAR(ctx)
+		cred, err = c.mintGAR(ctx, push)
 	case c.cfg.IsAzure():
 		cred, err = c.mintACR(ctx, repository, push)
 	default:
@@ -153,8 +161,8 @@ func (c *Client) mintECR(ctx context.Context, repo *app.AppRepository, push bool
 	return &Credential{Username: auth.Username, Password: auth.RegistryToken}, nil
 }
 
-func (c *Client) mintGAR(ctx context.Context) (*Credential, error) {
-	ts, err := google.DefaultTokenSource(ctx, garScope)
+func (c *Client) mintGAR(ctx context.Context, push bool) (*Credential, error) {
+	ts, err := google.DefaultTokenSource(ctx, garTokenScope(push))
 	if err != nil {
 		return nil, fmt.Errorf("unable to get GCP token source for GAR: %w", err)
 	}
