@@ -9,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	installlookup "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/lookup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/views"
 )
@@ -99,8 +98,8 @@ func (s *service) findInstall(ctx context.Context, orgID, installID string) (*ap
 		Preload("InstallConfig").
 		Preload("InstallRoles").
 		Preload("InstallRoles.AppRoleConfig")
-	install, err := installlookup.ByRef(ctx, query, orgID, installID)
-	if err != nil {
+	var install app.Install
+	if err := query.Where(app.Install{ID: installID, OrgID: orgID}).First(&install).Error; err != nil {
 		return nil, fmt.Errorf("unable to get install: %w", err)
 	}
 
@@ -110,5 +109,5 @@ func (s *service) findInstall(ctx context.Context, orgID, installID string) (*ap
 	}
 	install.DriftedObjects = driftedObj
 
-	return install, nil
+	return &install, nil
 }

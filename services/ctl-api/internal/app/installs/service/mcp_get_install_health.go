@@ -82,7 +82,7 @@ type mcpGetInstallHealthResult struct {
 }
 
 func (s *service) mcpGetInstallHealth(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetInstallInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

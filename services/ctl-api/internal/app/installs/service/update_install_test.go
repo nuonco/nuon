@@ -91,7 +91,7 @@ func (s *InstallsServiceTestSuite) TestUpdateInstallForeignOrgDenied() {
 		TestOrg: org2,
 		TestAcc: acc2,
 	})
-	require.NoError(s.T(), s.installsService.RegisterPublicRoutes(router2))
+	router2.PATCH("/v1/installs/:install_id", s.installsService.UpdateInstall)
 
 	body := map[string]interface{}{
 		"name": "pwned",
