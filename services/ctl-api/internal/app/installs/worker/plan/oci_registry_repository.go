@@ -274,7 +274,9 @@ func (b *Planner) getOrgRegistryRepositoryConfig(ctx workflow.Context, installID
 	}
 
 	cfg, err := activities.AwaitGetOrgRegistryRepository(ctx, &activities.GetOrgRegistryRepositoryRequest{
+		OrgID: install.OrgID,
 		AppID: install.AppID,
+		Push:  true,
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get org registry repository")

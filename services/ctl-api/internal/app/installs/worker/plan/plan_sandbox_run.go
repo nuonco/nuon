@@ -112,6 +112,7 @@ func (p *Planner) createSandboxRunPlan(ctx workflow.Context, req *CreateSandboxR
 				if sandboxBuild != nil {
 					l.Info("found active sandbox build, resolving OCI source", zap.String("sandbox_build_id", sandboxBuild.ID))
 					registry, regErr := activities.AwaitGetOrgRegistryRepository(ctx, &activities.GetOrgRegistryRepositoryRequest{
+						OrgID: install.OrgID,
 						AppID: install.AppID,
 					})
 					if regErr != nil {
