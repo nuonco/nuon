@@ -21,6 +21,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -73,7 +74,7 @@ func (s *CreateTerraformWorkspaceTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with public routes (V2 endpoint needs org context)
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -114,6 +115,11 @@ func (s *CreateTerraformWorkspaceTestSuite) makeRequest(method, path string, bod
 }
 
 func (s *CreateTerraformWorkspaceTestSuite) TestCreateTerraformWorkspace() {
+	ctx := cctx.SetAccountContext(context.Background(), s.testAcc)
+	ctx = cctx.SetOrgContext(ctx, s.testOrg)
+	a := s.service.Seeder.CreateApp(ctx, s.T())
+	s.service.Seeder.CreateAppConfig(ctx, s.T(), a.ID)
+	install := s.service.Seeder.CreateInstall(ctx, s.T(), a)
 	testCases := []struct {
 		name         string
 		reqBody      interface{}
@@ -123,7 +129,7 @@ func (s *CreateTerraformWorkspaceTestSuite) TestCreateTerraformWorkspace() {
 		{
 			name: "successfully create workspace",
 			reqBody: CreateTerraformWorkspaceRequest{
-				OwnerID:   domains.NewAppID(),
+				OwnerID:   a.ID,
 				OwnerType: "app",
 			},
 			expectedCode: http.StatusCreated,
@@ -163,7 +169,7 @@ func (s *CreateTerraformWorkspaceTestSuite) TestCreateTerraformWorkspace() {
 		{
 			name: "create workspace with install owner type",
 			reqBody: CreateTerraformWorkspaceRequest{
-				OwnerID:   domains.NewInstallID(),
+				OwnerID:   install.ID,
 				OwnerType: "install",
 			},
 			expectedCode: http.StatusCreated,

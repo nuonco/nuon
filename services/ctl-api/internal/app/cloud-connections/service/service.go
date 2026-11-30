@@ -13,6 +13,8 @@ import (
 	cloudconnections "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections"
 	cloudconnectionshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections/helpers"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/oidcissuer"
 )
 
@@ -55,17 +57,17 @@ func New(params Params) (*service, error) {
 
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	routes := api.Group("/v1/cloud-connections")
-	routes.GET("", s.List)
-	routes.POST("", s.Create)
-	routes.GET("/:connection_id", s.Get)
-	routes.DELETE("/:connection_id", s.Delete)
-	routes.POST("/:connection_id/verify", s.Verify)
-	routes.GET("/:connection_id/setup", s.Setup)
+	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionRead)).GET("", s.List)
+	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionCreate)).POST("", s.Create)
+	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionRead)).GET("/:connection_id", s.Get)
+	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionDelete)).DELETE("/:connection_id", s.Delete)
+	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionVerify)).POST("/:connection_id/verify", s.Verify)
+	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionRead)).GET("/:connection_id/setup", s.Setup)
 	repositories := api.Group("/v1/image-repositories")
-	repositories.POST("", s.CreateImageRepository)
-	repositories.GET("", s.ListImageRepositories)
-	repositories.GET("/:repository_id", s.GetImageRepository)
-	repositories.DELETE("/:repository_id", s.DeleteImageRepository)
+	require.NativeRoute(repositories, require.Organization(permissions.ImageRepositoryCreate)).POST("", s.CreateImageRepository)
+	require.NativeRoute(repositories, require.Organization(permissions.ImageRepositoryRead)).GET("", s.ListImageRepositories)
+	require.NativeRoute(repositories, require.Organization(permissions.ImageRepositoryRead)).GET("/:repository_id", s.GetImageRepository)
+	require.NativeRoute(repositories, require.Organization(permissions.ImageRepositoryDelete)).DELETE("/:repository_id", s.DeleteImageRepository)
 	return nil
 }
 

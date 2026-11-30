@@ -29,7 +29,7 @@ type mcpBuildLogResult struct {
 }
 
 func (s *service) mcpGetBuildLogs(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetBuildLogsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -42,12 +42,12 @@ func (s *service) mcpGetBuildLogs(ctx context.Context, _ *mcp.CallToolRequest, i
 		return nil, nil, fmt.Errorf("unable to find build %q: %w", in.BuildID, err)
 	}
 
-	logStreamID, err := s.resolveOwnerLogStream(ctx, orgID, "component_builds", build.ID)
+	stream, err := checkedLogStream(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	page, err := s.queryMCPLogs(ctx, orgID, logStreamID, mcpLogFilters{
+	page, err := s.queryMCPLogs(ctx, orgID, stream.ID, mcpLogFilters{
 		Severity:     in.Severity,
 		BodyContains: in.BodyContains,
 		Cursor:       in.Cursor,

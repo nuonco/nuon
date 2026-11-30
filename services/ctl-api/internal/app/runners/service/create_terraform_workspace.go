@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/runnerguard"
@@ -37,7 +38,7 @@ type CreateTerraformWorkspaceRequest struct {
 // @Router 				/v1/terraform-workspace [post]
 func (s *service) CreateTerraformWorkspace(ctx *gin.Context) {
 	var req CreateTerraformWorkspaceRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
+	if err := ctx.ShouldBindBodyWith(&req, binding.JSON); err != nil {
 		ctx.Error(stderr.NewInvalidRequest(err))
 		return
 	}
@@ -51,7 +52,7 @@ func (s *service) CreateTerraformWorkspace(ctx *gin.Context) {
 		OwnerType: req.OwnerType,
 	}
 
-	if err := s.db.WithContext(ctx).Create(&workspace).Error; err != nil {
+	if err := s.db.WithContext(ctx.Request.Context()).Create(&workspace).Error; err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -77,7 +78,7 @@ func (s *service) CreateTerraformWorkspace(ctx *gin.Context) {
 // @Router 				/v1/terraform-workspaces [post]
 func (s *service) CreateTerraformWorkspaceV2(ctx *gin.Context) {
 	var req CreateTerraformWorkspaceRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
+	if err := ctx.ShouldBindBodyWith(&req, binding.JSON); err != nil {
 		ctx.Error(stderr.NewInvalidRequest(err))
 		return
 	}
@@ -91,7 +92,7 @@ func (s *service) CreateTerraformWorkspaceV2(ctx *gin.Context) {
 		OwnerType: req.OwnerType,
 	}
 
-	if err := s.db.WithContext(ctx).Create(&workspace).Error; err != nil {
+	if err := s.db.WithContext(ctx.Request.Context()).Create(&workspace).Error; err != nil {
 		ctx.Error(err)
 		return
 	}

@@ -79,7 +79,7 @@ func (s *service) LogStreamReadSpans(ctx *gin.Context) {
 		return
 	}
 
-	spans, err := s.getLogStreamSpans(ctx, logStreamID)
+	spans, err := s.getLogStreamSpans(ctx, orgID, logStreamID)
 	if err != nil {
 		ctx.Error(errors.Wrap(err, "unable to read log stream spans"))
 		return
@@ -91,7 +91,7 @@ func (s *service) LogStreamReadSpans(ctx *gin.Context) {
 // getLogStreamSpans resolves a log_stream_id to the runner_job_ids it owns
 // (otel_traces is keyed by runner_job_id, not log_stream_id) and returns
 // the flat span list ordered by start timestamp ASC.
-func (s *service) getLogStreamSpans(ctx context.Context, logStreamID string) ([]LogStreamSpan, error) {
+func (s *service) getLogStreamSpans(ctx context.Context, orgID, logStreamID string) ([]LogStreamSpan, error) {
 	ctx, cancelFn := context.WithTimeout(ctx, time.Second*5)
 	defer cancelFn()
 
@@ -104,7 +104,7 @@ func (s *service) getLogStreamSpans(ctx context.Context, logStreamID string) ([]
 	var jobIDs []string
 	res := s.db.WithContext(ctx).
 		Model(&app.RunnerJob{}).
-		Where("log_stream_id = ?", logStreamID).
+		Where(&app.RunnerJob{OrgID: orgID, LogStreamID: &logStreamID}, "OrgID", "LogStreamID").
 		Pluck("id", &jobIDs)
 	if res.Error != nil {
 		return nil, errors.Wrap(res.Error, "unable to resolve log stream to runner jobs")

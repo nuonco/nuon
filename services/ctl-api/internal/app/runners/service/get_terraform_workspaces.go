@@ -5,9 +5,12 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -36,13 +39,23 @@ func (s *service) GetTerraformWorkpaces(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, workspaces)
 }
 
-func (s *service) listWorkspaces(ctx *gin.Context) ([]app.TerraformWorkspace, error) {
+func (s *service) GetTerraformWorkspacesPublic(ctx *gin.Context) {
+	workspaces, err := s.listWorkspaces(ctx, require.CollectionScope(ctx, clause.Column{Table: "terraform_workspaces", Name: "id"}))
+	if err != nil {
+		ctx.Error(fmt.Errorf("unable to list workspaces: %w", err))
+		return
+	}
+	ctx.JSON(http.StatusOK, workspaces)
+}
+
+func (s *service) listWorkspaces(ctx *gin.Context, selection ...func(*gorm.DB) *gorm.DB) ([]app.TerraformWorkspace, error) {
 	orgID, err := cctx.OrgIDFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	query := s.db.WithContext(ctx).Model(&app.TerraformWorkspace{}).Where("org_id = ?", orgID)
+	query := s.db.WithContext(ctx).Model(&app.TerraformWorkspace{}).Where("org_id = ?", orgID).
+		Scopes(selection...)
 	if runner, err := cctx.RunnerFromContext(ctx); err == nil {
 		if runner.RunnerGroup.Type != app.RunnerGroupTypeInstall || runner.RunnerGroup.OwnerID == "" {
 			return nil, stderr.ErrNotFound{Err: fmt.Errorf("runner %s has no install", runner.ID), Description: "not found"}
