@@ -15,7 +15,6 @@
    or ready. live_state is deployed, not_deployed, torn_down, or unknown.
    live_matches_expected is NULL when either side is missing, and always for sandboxes,
    whose comparison needs the config content check in Go.
-   drift_check_id is set only when the newest scan of the live record found drift.
    live_source (stacks only) is recorded when the live version is the applied pointer,
    inferred when it was reconstructed for a legacy stack without one.
    Classification (in-sync / changes-not-applied / torn-down / disabled) stays in Go. */
@@ -90,7 +89,7 @@ FROM (
             WHERE live.id IS NOT NULL
                 AND d.install_component_id = ic.id
                 AND d.deleted_at = 0
-                AND d.component_build_id = live.component_build_id
+                AND d.component_build_id IN (live.component_build_id, sel.selected_build_id)
                 AND d.created_at >= COALESCE(live.applied_at, live.created_at)
                 AND d.created_at >= COALESCE(last.created_at, '-infinity')
             ORDER BY d.created_at DESC, d.id DESC
@@ -246,7 +245,7 @@ FROM (
             FROM install_sandbox_runs r
             WHERE r.id = newest_scan.id
                 AND live.id IS NOT NULL
-                AND r.app_sandbox_config_id = live.app_sandbox_config_id
+                AND (r.app_sandbox_config_id = live.app_sandbox_config_id OR r.app_sandbox_config_id = cfg.id)
                 AND (live.applied_at IS NULL OR r.created_at >= live.applied_at)
                 AND (last.created_at IS NULL OR r.created_at >= last.created_at)
         ) scan ON true
