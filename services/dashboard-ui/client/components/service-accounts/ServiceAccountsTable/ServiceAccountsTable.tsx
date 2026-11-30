@@ -21,6 +21,8 @@ import { ChangeServiceAccountRoleButton } from '@/components/service-accounts/Ch
 import { RenameServiceAccountButton } from '@/components/service-accounts/RenameServiceAccount'
 import { CreateServiceAccountTokenButton } from '@/components/service-accounts/ServiceAccountToken'
 import { DeleteServiceAccountButton } from '@/components/service-accounts/DeleteServiceAccount'
+import { RoleAssignments } from '@/components/team/RoleAssignments'
+import { roleAssignments, type TRoleAssignment } from '@/utils/role-bindings'
 
 export type TServiceAccountOwner = {
   name: string
@@ -28,10 +30,7 @@ export type TServiceAccountOwner = {
   href?: string
 }
 
-export type TServiceAccountRoleLabel = {
-  key: string
-  title: string
-}
+export type TServiceAccountRoleLabel = TRoleAssignment
 
 export type TServiceAccountRow = {
   id: string
@@ -93,23 +92,7 @@ export function serviceAccountOwner(
 export function serviceAccountRoleLabels(
   account: TServiceAccount
 ): TServiceAccountRoleLabel[] {
-  const seen = new Set<string>()
-
-  return (account.roles ?? []).reduce<TServiceAccountRoleLabel[]>(
-    (labels, role, idx) => {
-      const roleType = role.role_type ?? ''
-      const key = role.id || `${roleType}-${idx}`
-      if (seen.has(key)) return labels
-      seen.add(key)
-
-      const title =
-        role.title || (roleType ? humanize(roleType) : 'Custom role')
-
-      labels.push({ key, title })
-      return labels
-    },
-    []
-  )
+  return roleAssignments(account)
 }
 
 export function parseServiceAccountsToTableData(
@@ -202,19 +185,6 @@ const ResourceCell = ({ owner }: { owner: TServiceAccountOwner | null }) =>
       <Text variant="subtext" theme="neutral">
         {owner.kind}
       </Text>
-    </div>
-  ) : (
-    <EmptyValue />
-  )
-
-const RolesCell = ({ roles }: { roles: TServiceAccountRoleLabel[] }) =>
-  roles.length ? (
-    <div className="flex max-w-72 flex-wrap items-center gap-1.5">
-      {roles.map((role) => (
-        <Badge key={role.key} theme="default" size="sm">
-          {role.title}
-        </Badge>
-      ))}
     </div>
   ) : (
     <EmptyValue />
@@ -355,9 +325,11 @@ export const ServiceAccountsTable = ({
       },
       {
         id: 'roles',
-        header: 'Roles',
+        header: 'Role assignments',
         enableSorting: false,
-        cell: (props) => <RolesCell roles={props.row.original.roles} />,
+        cell: (props) => (
+          <RoleAssignments assignments={props.row.original.roles} />
+        ),
       },
       {
         header: 'Created',

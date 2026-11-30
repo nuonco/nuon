@@ -33,7 +33,7 @@ func createOrgSignalsQueue(t testing.TB, db *gorm.DB, acc *app.Account, orgID st
 
 func createOrgRoles(t testing.TB, client *authz.Client, acc *app.Account, orgID string) {
 	ctx := cctx.SetAccountContext(context.Background(), acc)
-	require.NoError(t, client.CreateOrgRoles(ctx, orgID))
+	require.NoError(t, client.EnsureStandardRoles(ctx, orgID))
 }
 
 type mockWorkflowRun struct{}

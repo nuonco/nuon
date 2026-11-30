@@ -9,6 +9,7 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 		id             string
 		name           string
 		role           string
+		bindingsFile   string
 		offset         int
 		limit          int
 		includeRunners bool
@@ -44,17 +45,24 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 	serviceAccountsCmd.AddCommand(listCmd)
 
 	createCmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a service account for the current org",
+		Use:         "create",
+		Short:       "Create a service account for the current org",
+		Long:        "Create a service account using either a convenience --role or --bindings-file. The bindings file is a JSON array of {\"role_id\":\"...\",\"scope\":{\"kind\":\"app\",\"id\":\"...\"}} assignments. Scoped creation assigns only those bindings, without a temporary org-wide role.",
+		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.serviceAccounts
+			if cmd.Flags().Changed("bindings-file") {
+				return svc.CreateScopedServiceAccount(cmd.Context(), name, bindingsFile, PrintJSON)
+			}
 			return svc.CreateServiceAccount(cmd.Context(), name, role, PrintJSON)
 		}),
 	}
 	createCmd.Flags().StringVarP(&name, "name", "n", "", "A human-friendly name for the service account")
 	createCmd.MarkFlagRequired("name")
 	createCmd.Flags().StringVar(&role, "role", "", "The role to grant the service account (see `nuon service-accounts roles list`)")
-	createCmd.MarkFlagRequired("role")
+	createCmd.Flags().StringVar(&bindingsFile, "bindings-file", "", "Path to a JSON array of scoped role assignments (see nuon roles catalog)")
+	createCmd.MarkFlagsOneRequired("role", "bindings-file")
+	createCmd.MarkFlagsMutuallyExclusive("role", "bindings-file")
 	serviceAccountsCmd.AddCommand(createCmd)
 
 	updateNameCmd := &cobra.Command{

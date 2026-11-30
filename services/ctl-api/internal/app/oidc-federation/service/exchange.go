@@ -87,6 +87,7 @@ func (s *service) ExchangeOIDCToken(ctx *gin.Context) {
 	}
 	metricTags["org_id"] = req.OrgID
 
+	reqCtx := ctx.Request.Context()
 	tokenStr := strings.TrimSpace(req.Token)
 	issuer, err := oidcverify.UnverifiedIssuer(tokenStr)
 	if err != nil {
@@ -96,7 +97,7 @@ func (s *service) ExchangeOIDCToken(ctx *gin.Context) {
 	}
 
 	var policies []app.OIDCTrustPolicy
-	res := s.db.WithContext(ctx).
+	res := s.db.WithContext(reqCtx).
 		Where(app.OIDCTrustPolicy{
 			OrgID:     req.OrgID,
 			IssuerURL: issuer,
@@ -119,8 +120,6 @@ func (s *service) ExchangeOIDCToken(ctx *gin.Context) {
 		ctx.Error(genericExchangeError())
 		return
 	}
-
-	reqCtx := ctx.Request.Context()
 
 	verifiedAudiences := map[string]bool{}
 	var matched []*app.OIDCTrustPolicy
@@ -203,7 +202,7 @@ func (s *service) ExchangeOIDCToken(ctx *gin.Context) {
 	tokenHash := sha256.Sum256([]byte(tokenStr))
 
 	var token *app.Token
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.WithContext(reqCtx).Transaction(func(tx *gorm.DB) error {
 		exchanged := app.OIDCExchangedToken{
 			OrgID:     req.OrgID,
 			IssuerURL: issuer,
@@ -217,7 +216,7 @@ func (s *service) ExchangeOIDCToken(ctx *gin.Context) {
 			return fmt.Errorf("recording exchanged token: %w", err)
 		}
 
-		issued, err := account.New(account.Params{DB: tx}).IssueFederatedToken(ctx, policy)
+		issued, err := account.New(account.Params{DB: tx}).IssueFederatedToken(reqCtx, policy)
 		if err != nil {
 			return err
 		}
@@ -243,7 +242,7 @@ func (s *service) ExchangeOIDCToken(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.db.WithContext(ctx).
+	if err := s.db.WithContext(reqCtx).
 		Model(&app.OIDCTrustPolicy{}).
 		Where(app.OIDCTrustPolicy{ID: policy.ID}).
 		Update("last_used_at", now).Error; err != nil {
