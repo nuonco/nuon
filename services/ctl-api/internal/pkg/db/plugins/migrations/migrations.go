@@ -109,7 +109,10 @@ func (a *Migrator) claimMigration(ctx context.Context, name string) (release fun
 		return nil, false, nil
 	}
 	// Keep the lock's session active so idle timeouts in a proxy or the server
-	// cannot end it, and release the lock, during a long migration.
+	// cannot end it, and release the lock, during a long migration. Pings ignore
+	// the migration's cancellation: a timed-out migration can leave a statement,
+	// such as an index build, running until release.
+	pingCtx := context.WithoutCancel(ctx)
 	stop := make(chan struct{})
 	stopped := make(chan struct{})
 	go func() {
@@ -121,9 +124,11 @@ func (a *Migrator) claimMigration(ctx context.Context, name string) (release fun
 			case <-stop:
 				return
 			case <-ticker.C:
+				ctx, cancel := context.WithTimeout(pingCtx, 10*time.Second)
 				if _, err := conn.ExecContext(ctx, "SELECT 1"); err != nil {
 					a.l.Warn("migration lock keepalive failed", zap.String("name", name), zap.Error(err))
 				}
+				cancel()
 			}
 		}
 	}()
