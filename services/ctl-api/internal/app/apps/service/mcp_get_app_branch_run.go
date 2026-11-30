@@ -10,6 +10,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -27,7 +28,7 @@ type mcpGetAppBranchRunResult struct {
 }
 
 func (s *service) mcpGetAppBranchRun(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetAppBranchRunInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -44,7 +45,7 @@ func (s *service) mcpGetAppBranchRun(ctx context.Context, _ *mcp.CallToolRequest
 		return nil, nil, fmt.Errorf("pr_number must be positive")
 	}
 
-	a, err := s.findAppRef(ctx, orgID, in.App)
+	a, err := s.checkedMCPApp(ctx, permissions.AppBranchRead)
 	if err != nil {
 		return nil, nil, err
 	}

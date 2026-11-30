@@ -30,6 +30,19 @@ func (s *MCPTestSuite) TestNativeAppAndComponentTools() {
 	config := s.deps.Seeder.CreateBareAppConfig(ctx, t, a.ID)
 	cmp := s.deps.Seeder.CreateComponent(ctx, t, a.ID, app.ComponentTypeHelmChart)
 	siblingCmp := s.deps.Seeder.CreateComponent(ctx, t, sibling.ID, app.ComponentTypeHelmChart)
+	// Same-named and ID-named components in the sibling app sort before cmp, so an
+	// org-wide lookup by lowest ID would pick them instead of the visible one.
+	lowID := func(c *app.Component, prefix string) string {
+		id := prefix + c.ID[len(prefix):]
+		require.Less(t, id, cmp.ID)
+		require.NoError(t, s.deps.DB.Model(&app.Component{}).Where(app.Component{ID: c.ID}).Update("id", id).Error)
+		return id
+	}
+	require.NoError(t, s.deps.DB.Model(siblingCmp).Update("name", cmp.Name).Error)
+	siblingCmp.ID = lowID(siblingCmp, "cmp000")
+	shadowCmp := s.deps.Seeder.CreateComponent(ctx, t, sibling.ID, app.ComponentTypeHelmChart)
+	require.NoError(t, s.deps.DB.Model(shadowCmp).Update("name", cmp.ID).Error)
+	lowID(shadowCmp, "cmp001")
 	connection := s.deps.Seeder.CreateHelmComponentConfigConnection(ctx, t, cmp.ID, config.ID)
 	build := s.deps.Seeder.CreateComponentBuild(ctx, t, connection.ID)
 	hiddenBuild := s.deps.Seeder.CreateComponentBuild(ctx, t, connection.ID)
@@ -68,11 +81,13 @@ func (s *MCPTestSuite) TestNativeAppAndComponentTools() {
 		"app page":                 {"list_apps", map[string]any{"limit": 1}, false, a.ID, sibling.ID},
 		"app next page":            {"list_apps", map[string]any{"limit": 1, "offset": 1}, false, "", a.ID},
 		"component alias":          {"get_component", map[string]any{"component": cmp.Name}, false, cmp.ID, siblingCmp.ID},
+		"component ID over name":   {"get_component", map[string]any{"component": cmp.ID}, false, cmp.ID, siblingCmp.ID},
 		"sibling component":        {"get_component", map[string]any{"component": siblingCmp.ID}, true, "", ""},
 		"components":               {"list_components", map[string]any{}, false, cmp.ID, siblingCmp.ID},
 		"build":                    {"get_build", map[string]any{"build_id": build.ID}, false, build.ID, hiddenBuild.ID},
 		"hidden build":             {"get_build", map[string]any{"build_id": hiddenBuild.ID}, true, "", ""},
 		"build list":               {"list_builds", map[string]any{"component_id": cmp.ID}, false, build.ID, hiddenBuild.ID},
+		"hidden component builds":  {"list_builds", map[string]any{"component_id": siblingCmp.ID}, true, "", ""},
 		"preview needs automation": {"preview_app_branch", map[string]any{"app": a.ID, "branch": "release", "git_ref": "main", "mode": "build-only"}, true, "", ""},
 	} {
 		s.Run(name, func() {
@@ -89,6 +104,14 @@ func (s *MCPTestSuite) TestNativeAppAndComponentTools() {
 			}
 		})
 	}
+	role := app.RoleDefinition{OrgID: org.ID, Title: "Acme reader", Permissions: []permissions.PermissionRef{permissions.ComponentInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindComponent}}
+	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&role).Error)
+	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount,
+		PrincipalID: acct.ID, RoleID: role.ID, ScopeKind: permissions.KindComponent, ScopeID: siblingCmp.ID, Source: app.BindingSourceCustomer}).Error)
+	ambiguous, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_component", Arguments: map[string]any{"component": cmp.Name}})
+	require.NoError(t, err)
+	require.True(t, ambiguous.IsError)
+	require.Contains(t, ambiguous.Content[0].(*mcp.TextContent).Text, "different apps")
 	require.NoError(t, s.deps.DB.WithContext(ctx).Delete(a).Error)
 	for _, tool := range []string{"list_apps", "list_components", "list_builds"} {
 		args := map[string]any{}
@@ -99,11 +122,12 @@ func (s *MCPTestSuite) TestNativeAppAndComponentTools() {
 		require.NoError(t, err)
 		require.Len(t, result.Content, 1)
 		body := result.Content[0].(*mcp.TextContent).Text
-		require.False(t, result.IsError, body)
+		// Builds of a component whose app is gone are not found, as on HTTP.
+		require.Equal(t, tool == "list_builds", result.IsError, body)
 		require.NotContains(t, body, cmp.ID)
 		require.NotContains(t, body, build.ID)
 	}
 	var count int64
 	require.NoError(t, s.deps.DB.Model(&app.RoleBinding{}).Where(app.RoleBinding{PrincipalID: acct.ID}).Count(&count).Error)
-	require.EqualValues(t, 4, count)
+	require.EqualValues(t, 5, count)
 }

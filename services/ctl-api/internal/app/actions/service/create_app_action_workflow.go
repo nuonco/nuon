@@ -136,7 +136,7 @@ func (s *service) CreateAppActionWorkflow(ctx *gin.Context) {
 }
 
 func (s *service) createActionWorkflow(ctx *gin.Context, orgID, appID string, req *CreateAppActionWorkflowRequest) (*app.ActionWorkflow, error) {
-	return s.actionsHelpers.CreateAction(ctx, &helpers.CreateActionParams{
+	return s.actionsHelpers.CreateAction(ctx.Request.Context(), &helpers.CreateActionParams{
 		AppID:  appID,
 		OrgID:  orgID,
 		Name:   req.Name,

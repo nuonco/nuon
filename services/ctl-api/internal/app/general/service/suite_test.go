@@ -82,10 +82,11 @@ func (s *GeneralPublicTestSuite) SetupTest() {
 	s.setupTestData()
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
+		NativeAuth: true,
 	})
 
 	err := s.service.GeneralService.RegisterPublicRoutes(s.router)

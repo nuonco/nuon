@@ -114,6 +114,13 @@ func (s *MCPTestSuite) TestNativeConfiguredExecution() {
 	runbookArgs := map[string]any{"install": install.ID, "runbook": runbook.ID}
 	identityCall(t, session, "get_action", actionArgs)
 	identityCall(t, session, "get_runbook", runbookArgs)
+	// A runbook whose name equals another runbook's ID must not shadow that ID.
+	decoy := app.Runbook{AppID: a.ID, Name: runbook.ID}
+	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&decoy).Error)
+	lowID := "rbk000" + decoy.ID[6:]
+	require.Less(t, lowID, runbook.ID)
+	require.NoError(t, s.deps.DB.Model(&app.Runbook{}).Where(app.Runbook{ID: decoy.ID}).Update("id", lowID).Error)
+	require.Equal(t, runbook.ID, identityCall(t, session, "get_runbook", runbookArgs)["id"])
 	for name, tc := range map[string]struct {
 		tool string
 		args map[string]any
