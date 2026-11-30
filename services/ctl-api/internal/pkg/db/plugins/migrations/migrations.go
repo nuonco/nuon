@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DataDog/datadog-go/v5/statsd"
+	"github.com/jackc/pgx/v5"
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -80,6 +81,10 @@ func (a *Migrator) isMigrationApplied(ctx context.Context, name string) (bool, e
 	return migration.Status == MigrationStatusApplied, nil
 }
 
+// migrationLockKeepalive is how often a claim's lock session runs a query while
+// its migration executes.
+const migrationLockKeepalive = 30 * time.Second
+
 // claimMigration takes a session advisory lock for the migration and marks it
 // in progress. The lock lives as long as the claiming process's connection, so an
 // in_progress row whose lock is free belongs to a process that died and is
@@ -103,13 +108,41 @@ func (a *Migrator) claimMigration(ctx context.Context, name string) (release fun
 		conn.Close()
 		return nil, false, nil
 	}
+	// Keep the lock's session active so idle timeouts in a proxy or the server
+	// cannot end it, and release the lock, during a long migration.
+	stop := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		ticker := time.NewTicker(migrationLockKeepalive)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				if _, err := conn.ExecContext(ctx, "SELECT 1"); err != nil {
+					a.l.Warn("migration lock keepalive failed", zap.String("name", name), zap.Error(err))
+				}
+			}
+		}
+	}()
 	release = func() {
+		close(stop)
+		<-stopped
 		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if _, err := conn.ExecContext(unlockCtx, "SELECT pg_advisory_unlock(hashtext('migrations'), hashtext($1))", name); err != nil {
-			a.l.Warn("unable to release migration lock, discarding connection", zap.String("name", name), zap.Error(err))
-			// Closing the session releases its advisory locks.
-			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			a.l.Warn("unable to release migration lock, closing its session", zap.String("name", name), zap.Error(err))
+			// Returning the connection to a pgxpool keeps the session and its
+			// lock alive, so close the underlying connection; ending the session
+			// releases the lock and the pool discards the closed connection.
+			_ = conn.Raw(func(dc any) error {
+				if pc, ok := dc.(interface{ Conn() *pgx.Conn }); ok {
+					_ = pc.Conn().Close(unlockCtx)
+				}
+				return driver.ErrBadConn
+			})
 		}
 		conn.Close()
 	}

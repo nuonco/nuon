@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/go-playground/validator/v10"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"gorm.io/driver/postgres"
@@ -22,18 +24,22 @@ import (
 
 func TestMigrationClaims(t *testing.T) {
 	tests.SkipIfNotIntegration(t)
+	ctx := context.Background()
 	cfg, err := tests.LoadDBConfig()
 	require.NoError(t, err)
-	db, err := gorm.Open(postgres.Open(fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
-		cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode)), &gorm.Config{TranslateError: true})
+	// Match production: database/sql over a pgxpool, where closing a
+	// connection returns its session to the pool instead of ending it.
+	pool, err := pgxpool.New(ctx, fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode))
 	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	sqlDB := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { sqlDB.Close() })
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{TranslateError: true})
+	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&migrations.MigrationModel{}))
 	mw, err := metrics.New(validator.New(), metrics.WithDisable(true), metrics.WithLogger(zap.NewNop()))
 	require.NoError(t, err)
-	ctx := context.Background()
 
 	cases := map[string]struct {
 		row        migrations.MigrationStatus
@@ -58,7 +64,10 @@ func TestMigrationClaims(t *testing.T) {
 				holder, err := sqlDB.Conn(ctx)
 				require.NoError(t, err)
 				t.Cleanup(func() {
-					_ = holder.Raw(func(any) error { return driver.ErrBadConn })
+					_ = holder.Raw(func(dc any) error {
+						_ = dc.(*stdlib.Conn).Conn().Close(ctx)
+						return driver.ErrBadConn
+					})
 					holder.Close()
 				})
 				_, err = holder.ExecContext(ctx, "SELECT pg_advisory_lock(hashtext('migrations'), hashtext($1))", migrationName)
@@ -89,14 +98,13 @@ func TestMigrationClaims(t *testing.T) {
 			require.Equal(t, tc.wantStatus, status)
 
 			if !tc.liveHolder {
-				probe, err := sqlDB.Conn(ctx)
-				require.NoError(t, err)
-				defer probe.Close()
-				var free bool
-				require.NoError(t, probe.QueryRowContext(ctx, "SELECT pg_try_advisory_lock(hashtext('migrations'), hashtext($1))", migrationName).Scan(&free))
-				require.True(t, free, "claim lock was not released")
-				_, err = probe.ExecContext(ctx, "SELECT pg_advisory_unlock(hashtext('migrations'), hashtext($1))", migrationName)
-				require.NoError(t, err)
+				// Inspect locks from any session; taking the lock would succeed
+				// on a pooled session that still holds it.
+				var held int64
+				require.NoError(t, db.Raw(`SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objsubid = 2
+					AND classid = (hashtext('migrations')::bigint & 4294967295)::oid
+					AND objid = (hashtext(?)::bigint & 4294967295)::oid`, migrationName).Scan(&held).Error)
+				require.Zero(t, held, "claim lock was not released")
 			}
 		})
 	}
