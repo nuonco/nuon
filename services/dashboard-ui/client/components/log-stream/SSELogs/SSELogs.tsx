@@ -1,4 +1,4 @@
-import { useEffect, useRef, memo, type ReactNode } from 'react'
+import { useEffect, useRef, memo, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/common/Button'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Text } from '@/components/common/Text'
@@ -46,6 +46,14 @@ export const LogsPageSkeleton = () => {
   )
 }
 
+export interface ILogScrollBody {
+  id?: string
+  className?: string
+  ref?: Ref<HTMLElement>
+  onScroll?: () => void
+  overlay?: ReactNode
+}
+
 interface ISSELogs {
   filterClassName?: string
   filteredLogs: TOTELLog[] | undefined
@@ -55,6 +63,7 @@ interface ISSELogs {
   isLoading: boolean
   isConnected: boolean
   deepLinkLogId?: string | null
+  scrollBody?: ILogScrollBody
 }
 
 export const SSELogs = ({
@@ -66,6 +75,7 @@ export const SSELogs = ({
   isLoading,
   isConnected,
   deepLinkLogId,
+  scrollBody,
 }: ISSELogs) => {
   const deepLinkHandledRef = useRef(false)
 
@@ -93,29 +103,22 @@ export const SSELogs = ({
           </div>
         </div>
 
-        {filters.viewMode === 'raw' ? (
-          <RawLogs
-            filteredLogs={filteredLogs}
-            filters={filters}
-            isLoading={isLoading}
-            isConnected={isConnected}
-          />
-        ) : (
-          <StructuredLogs
-            filteredLogs={filteredLogs}
-            filters={filters}
-            activeLog={activeLog}
-            handleActiveLog={handleActiveLog}
-            isLoading={isLoading}
-            isConnected={isConnected}
-          />
-        )}
+        <LogBody
+          scrollBody={scrollBody}
+          filteredLogs={filteredLogs}
+          filters={filters}
+          activeLog={activeLog}
+          handleActiveLog={handleActiveLog}
+          isLoading={isLoading}
+          isConnected={isConnected}
+        />
       </div>
     </div>
   )
 }
 
-const StructuredLogs = ({
+const LogBody = ({
+  scrollBody,
   filteredLogs,
   filters,
   activeLog,
@@ -123,40 +126,61 @@ const StructuredLogs = ({
   isLoading,
   isConnected,
 }: {
+  scrollBody?: ILogScrollBody
   filteredLogs: TOTELLog[] | undefined
   filters: TLogFiltersProps
   activeLog: TOTELLog | undefined
   handleActiveLog: (logId: string) => void
   isLoading: boolean
   isConnected: boolean
-}) => (
-  <div className="overflow-x-auto">
-    <div className="min-w-full w-max">
-      <div className="grid grid-cols-[3rem_15rem_8rem_auto] gap-6 py-2 border-b bg-background">
-        <Text variant="subtext" weight="strong" theme="neutral">
-          Severity
-        </Text>
-        <Text variant="subtext" weight="strong" theme="neutral">
-          Datetime
-        </Text>
-        <Text variant="subtext" weight="strong" theme="neutral">
-          Service
-        </Text>
-        <Text variant="subtext" weight="strong" theme="neutral">
-          Content
-        </Text>
-      </div>
+}) =>
+  filters.viewMode === 'raw' ? (
+    <RawLogs
+      scrollBody={scrollBody}
+      filteredLogs={filteredLogs}
+      filters={filters}
+      isLoading={isLoading}
+      isConnected={isConnected}
+    />
+  ) : (
+    <StructuredLogs
+      scrollBody={scrollBody}
+      filteredLogs={filteredLogs}
+      filters={filters}
+      activeLog={activeLog}
+      handleActiveLog={handleActiveLog}
+      isLoading={isLoading}
+      isConnected={isConnected}
+    />
+  )
 
+const StructuredLogs = ({
+  scrollBody,
+  filteredLogs,
+  filters,
+  activeLog,
+  handleActiveLog,
+  isLoading,
+  isConnected,
+}: {
+  scrollBody?: ILogScrollBody
+  filteredLogs: TOTELLog[] | undefined
+  filters: TLogFiltersProps
+  activeLog: TOTELLog | undefined
+  handleActiveLog: (logId: string) => void
+  isLoading: boolean
+  isConnected: boolean
+}) => {
+  const lines = (
+    <>
       <LogsEmptyStates
         filteredLogs={filteredLogs}
         filters={filters}
         isLoading={isLoading}
         isConnected={isConnected}
       />
-
       <div className="flex flex-col divide-y">
         {!filteredLogs?.length && isLoading ? <LogsSkeleton /> : null}
-
         {filteredLogs?.map((logLine) => (
           <LogLine
             key={logLine?.id}
@@ -166,22 +190,67 @@ const StructuredLogs = ({
           />
         ))}
       </div>
+    </>
+  )
+  const header = (
+    <div className="grid grid-cols-[3rem_15rem_8rem_auto] gap-6 py-2 border-b bg-background">
+      <Text variant="subtext" weight="strong" theme="neutral">
+        Severity
+      </Text>
+      <Text variant="subtext" weight="strong" theme="neutral">
+        Datetime
+      </Text>
+      <Text variant="subtext" weight="strong" theme="neutral">
+        Service
+      </Text>
+      <Text variant="subtext" weight="strong" theme="neutral">
+        Content
+      </Text>
     </div>
-  </div>
-)
+  )
+
+  if (scrollBody)
+    return (
+      <>
+        {header}
+        <div className="relative">
+          <div
+            id={scrollBody.id}
+            ref={scrollBody.ref as Ref<HTMLDivElement>}
+            onScroll={scrollBody.onScroll}
+            className={cn('overflow-auto', scrollBody.className)}
+          >
+            <div className="min-w-full w-max">{lines}</div>
+          </div>
+          {scrollBody.overlay}
+        </div>
+      </>
+    )
+
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-full w-max">
+        {header}
+        {lines}
+      </div>
+    </div>
+  )
+}
 
 const RawLogs = ({
+  scrollBody,
   filteredLogs,
   filters,
   isLoading,
   isConnected,
 }: {
+  scrollBody?: ILogScrollBody
   filteredLogs: TOTELLog[] | undefined
   filters: TLogFiltersProps
   isLoading: boolean
   isConnected: boolean
 }) => (
-  <div className="overflow-x-auto">
+  <div className={cn(!scrollBody && 'overflow-x-auto')}>
     <LogsEmptyStates
       filteredLogs={filteredLogs}
       filters={filters}
@@ -193,22 +262,30 @@ const RawLogs = ({
     {!filteredLogs?.length && isLoading ? <LogsSkeleton /> : null}
 
     {filteredLogs?.length ? (
-      <pre
-        className={cn(
-          'mt-3 overflow-x-auto rounded-md border p-4',
-          'bg-code',
-          'font-mono text-xs leading-relaxed whitespace-pre-wrap break-all'
-        )}
-      >
-        {filteredLogs.map((logLine) => (
-          <div
-            key={logLine?.id}
-            className={getSeverityTextClasses(logLine.severity_number)}
-          >
-            {logLine.body}
-          </div>
-        ))}
-      </pre>
+      <div className="relative">
+        <pre
+          id={scrollBody?.id}
+          ref={scrollBody?.ref as Ref<HTMLPreElement>}
+          onScroll={scrollBody?.onScroll}
+          className={cn(
+            'mt-3 rounded-md border p-4',
+            scrollBody ? 'overflow-auto' : 'overflow-x-auto',
+            scrollBody?.className,
+            'bg-code',
+            'font-mono text-xs leading-relaxed whitespace-pre-wrap break-all'
+          )}
+        >
+          {filteredLogs.map((logLine) => (
+            <div
+              key={logLine?.id}
+              className={getSeverityTextClasses(logLine.severity_number)}
+            >
+              {logLine.body}
+            </div>
+          ))}
+        </pre>
+        {scrollBody?.overlay}
+      </div>
     ) : null}
   </div>
 )
