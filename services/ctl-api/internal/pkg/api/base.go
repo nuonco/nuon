@@ -18,6 +18,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/size"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/metrics"
 )
 
@@ -33,14 +34,18 @@ type API struct {
 	maxRequestSize int64
 	endpointAudit  *EndpointAudit
 	// created after initializing
-	srv     *http.Server
-	handler *gin.Engine
+	srv           *http.Server
+	handler       *gin.Engine
+	routeRegistry *require.RouteRegistry
 
 	db *gorm.DB
 }
 
 func (a *API) init(httpMetrics *metrics.HTTPMetrics) error {
 	a.handler = gin.New()
+	if a.name == "public" || a.name == "runner" || a.name == "stack" {
+		a.routeRegistry = require.NewRouteRegistry(a.handler, a.name)
+	}
 	limit := a.cfg.MaxRequestSize
 	if a.maxRequestSize > 0 {
 		limit = a.maxRequestSize
@@ -124,6 +129,9 @@ func (a *API) registerServices() error {
 		}
 	}
 
+	if a.routeRegistry != nil {
+		return a.routeRegistry.Capture()
+	}
 	return nil
 }
 

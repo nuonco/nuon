@@ -251,6 +251,16 @@ func (m *Middleware) authorizeLogStream(ctx *gin.Context, orgID, installID, logS
 	if stream.OrgID != "" && stream.OrgID != orgID {
 		return fmt.Errorf("resource %s is outside the runner org", logStreamID)
 	}
+	if stream.OwnerType == "runners" || stream.OwnerType == "runner_operations" {
+		acct, err := cctx.AccountFromGinContext(ctx)
+		if err != nil {
+			return err
+		}
+		if stream.OwnerID != acct.Subject {
+			return fmt.Errorf("log stream %s is outside the runner", logStreamID)
+		}
+		return nil
+	}
 	if stream.OwnerType == "runner_processes" {
 		acct, err := cctx.AccountFromGinContext(ctx)
 		if err != nil {
@@ -279,6 +289,16 @@ func (m *Middleware) authorizeLogStream(ctx *gin.Context, orgID, installID, logS
 			return fmt.Errorf("log stream %s: %w", logStreamID, err)
 		}
 		return nil
+	}
+	if acct, err := cctx.AccountFromGinContext(ctx); err == nil {
+		var count int64
+		if err := m.db.WithContext(ctx.Request.Context()).Model(&app.RunnerJob{}).
+			Where(app.RunnerJob{OrgID: orgID, RunnerID: acct.Subject, LogStreamID: &logStreamID}).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return nil
+		}
 	}
 	return m.ownerMatchesInstall(ctx, orgID, installID, &app.LogStream{}, logStreamID)
 }

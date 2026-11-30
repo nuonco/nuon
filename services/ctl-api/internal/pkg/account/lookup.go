@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"gorm.io/gorm"
 )
 
 func ServiceAccountEmail(id string) string {
@@ -13,7 +14,17 @@ func ServiceAccountEmail(id string) string {
 }
 
 func (c *Client) FindAccount(ctx context.Context, emailOrSubjectOrID string) (*app.Account, error) {
-	query := c.db.
+	return c.loadAccount(ctx, c.accountQuery(emailOrSubjectOrID), fmt.Sprintf("unable to find account %s", emailOrSubjectOrID))
+}
+
+func (c *Client) findAccountIdentity(ctx context.Context, emailOrSubjectOrID string) (*app.Account, error) {
+	var acct app.Account
+	err := c.accountQuery(emailOrSubjectOrID).WithContext(ctx).First(&acct).Error
+	return &acct, err
+}
+
+func (c *Client) accountQuery(emailOrSubjectOrID string) *gorm.DB {
+	return c.db.
 		Distinct().
 		Where("email = ?", strings.ToLower(emailOrSubjectOrID)).
 		Or(app.Account{
@@ -22,5 +33,4 @@ func (c *Client) FindAccount(ctx context.Context, emailOrSubjectOrID string) (*a
 		Or(app.Account{
 			ID: emailOrSubjectOrID,
 		})
-	return c.loadAccount(ctx, query, fmt.Sprintf("unable to find account %s", emailOrSubjectOrID))
 }

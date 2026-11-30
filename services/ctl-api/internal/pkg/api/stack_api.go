@@ -46,6 +46,9 @@ func NewStackAPI(params Params) (*API, error) {
 			return nil, errors.Wrap(err, "unable to register stack routes")
 		}
 	}
+	if err := api.routeRegistry.Capture(); err != nil {
+		return nil, errors.Wrap(err, "unable to capture stack authorization")
+	}
 
 	params.LC.Append(api.lifecycleHooks(params.Shutdowner))
 	return api, nil

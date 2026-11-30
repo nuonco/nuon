@@ -22,6 +22,8 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/mcp/skills"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
 	controlplanemetrics "github.com/nuonco/nuon/services/ctl-api/internal/pkg/metrics"
@@ -35,6 +37,7 @@ type Params struct {
 	Shutdowner  fx.Shutdowner
 	DB          *gorm.DB `name:"psql"`
 	AcctClient  *account.Client
+	AuthzClient *authz.Client
 	L           *zap.Logger
 	Cfg         *internal.Config
 	MW          metrics.Writer
@@ -50,6 +53,7 @@ type NuonctlParams struct {
 	Shutdowner  fx.Shutdowner
 	DB          *gorm.DB `name:"psql"`
 	AcctClient  *account.Client
+	AuthzClient *authz.Client
 	L           *zap.Logger
 	Cfg         *internal.Config
 	MW          metrics.Writer
@@ -60,6 +64,7 @@ type NuonctlParams struct {
 type Server struct {
 	db          *gorm.DB
 	acctClient  *account.Client
+	authzClient *authz.Client
 	l           *zap.Logger
 	cfg         *internal.Config
 	mw          metrics.Writer
@@ -90,6 +95,7 @@ func New(params Params) *Server {
 		params.Shutdowner,
 		params.DB,
 		params.AcctClient,
+		params.AuthzClient,
 		params.L,
 		params.Cfg,
 		params.MW,
@@ -110,6 +116,7 @@ func NewNuonctl(params NuonctlParams) *Server {
 		params.Shutdowner,
 		params.DB,
 		params.AcctClient,
+		params.AuthzClient,
 		params.L,
 		params.Cfg,
 		params.MW,
@@ -129,6 +136,7 @@ func newServer(
 	shutdowner fx.Shutdowner,
 	db *gorm.DB,
 	acctClient *account.Client,
+	authzClient *authz.Client,
 	l *zap.Logger,
 	cfg *internal.Config,
 	mw metrics.Writer,
@@ -144,6 +152,7 @@ func newServer(
 	s := &Server{
 		db:                 db,
 		acctClient:         acctClient,
+		authzClient:        authzClient,
 		l:                  l.Named("mcp"),
 		cfg:                cfg,
 		mw:                 mw,
@@ -165,7 +174,7 @@ func newServer(
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/livez", s.healthHandler)
-	mux.HandleFunc("/readyz", s.healthHandler)
+	mux.HandleFunc("/readyz", s.readyHandler)
 	mux.HandleFunc("/.well-known/oauth-protected-resource", s.protectedResourceMetadataHandler)
 	mux.Handle("/", s.authContextMiddleware(mcpHandler))
 
@@ -213,6 +222,14 @@ func (s *Server) healthHandler(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte("ok"))
 }
 
+func (s *Server) readyHandler(w http.ResponseWriter, r *http.Request) {
+	if err := authz.RequireNativeCutover(r.Context(), s.db); err != nil {
+		http.Error(w, "native RBAC cutover is not complete", http.StatusServiceUnavailable)
+		return
+	}
+	s.healthHandler(w, r)
+}
+
 func (s *Server) getServerForRequest(r *http.Request) *mcp.Server {
 	// The middleware has already authenticated the request and injected the
 	// account + selected org into the context.
@@ -229,7 +246,7 @@ func (s *Server) getServerForRequest(r *http.Request) *mcp.Server {
 		SchemaCache:  s.schemaCache,
 		Instructions: fmt.Sprintf("%s Authenticated as account %s in org %q. %s %s %s %s %s %s", s.serverPurpose, accountID, orgID, s.orgInstructions, api.MCPTimeInstructions, api.MCPPoliciesInstructions, api.MCPWatchInstructions, api.MCPAppConfigInstructions, skills.Instructions),
 	})
-	server.AddReceivingMiddleware(s.receivingMetricsMiddleware, s.loggingMiddleware)
+	server.AddReceivingMiddleware(s.receivingMetricsMiddleware, s.loggingMiddleware, require.MCPMiddleware)
 	s.instrumentPostHog(server)
 
 	for _, svc := range s.mcpServices {
@@ -284,6 +301,18 @@ func (s *Server) authContextMiddleware(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, keys.OrgIDCtxKey, orgID)
 		ctx = keys.WithTokenRole(ctx, tok.Role)
 		ctx = cctx.SetTokenTypeContext(ctx, tok.TokenType)
+		ctx = cctx.SetTokenIDContext(ctx, tok.ID)
+		if orgID != "" {
+			authority, err := s.authzClient.LoadAuthority(ctx, authz.Identity{
+				AccountID: acct.ID, CredentialID: tok.ID, OrgID: orgID,
+			})
+			if err != nil {
+				l.Error("MCP native authority load failed", zap.Error(err))
+				http.Error(w, "unable to authorize request", http.StatusInternalServerError)
+				return
+			}
+			ctx = authz.WithAuthority(ctx, authority)
+		}
 		ctx = context.WithValue(ctx, mcpHTTPRequestKey{}, mcpHTTPRequest{
 			method: r.Method,
 			path:   r.URL.Path,
