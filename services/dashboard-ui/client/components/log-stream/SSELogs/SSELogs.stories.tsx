@@ -546,7 +546,13 @@ const failedTerraformLogs: TOTELLog[] = [
   makeLog('tf-sys-5', t(BASE, 181800), 'Debug', 'S3 state lock released', 'runner', 'system', 'terraform'),
 ].sort((a, b) => a.timestamp.localeCompare(b.timestamp))
 
-const StoryWithLogs = ({ logs }: { logs: TOTELLog[] }) => {
+const StoryWithLogs = ({
+  logs,
+  scrollBody,
+}: {
+  logs: TOTELLog[]
+  scrollBody?: { className?: string }
+}) => {
   const filters = useLogFilters(logs)
   const { activeLog, handleActiveLog } = useLogPanel(filters.filteredLogs)
 
@@ -568,6 +574,7 @@ const StoryWithLogs = ({ logs }: { logs: TOTELLog[] }) => {
         handleActiveLog={handleActiveLog}
         isLoading={false}
         isConnected={false}
+        scrollBody={scrollBody}
       />
     </LogStreamContext.Provider>
   )
@@ -576,3 +583,9 @@ const StoryWithLogs = ({ logs }: { logs: TOTELLog[] }) => {
 export const HelmDeploy = () => <StoryWithLogs logs={helmDeployLogs} />
 export const ContainerImageBuild = () => <StoryWithLogs logs={containerImageBuildLogs} />
 export const FailedTerraform = () => <StoryWithLogs logs={failedTerraformLogs} />
+export const ScrollBody = () => (
+  <StoryWithLogs
+    logs={failedTerraformLogs}
+    scrollBody={{ className: 'max-h-80' }}
+  />
+)
