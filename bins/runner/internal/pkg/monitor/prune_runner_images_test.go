@@ -162,3 +162,20 @@ func TestRunnerServiceTemplatesDoNotRemoveImages(t *testing.T) {
 		}
 	}
 }
+
+// A restart must not contact the registry when the configured image is already
+// on the host, or a crash loop becomes a registry request every few seconds.
+func TestRunnerServiceTemplatesOnlyPullMissingImages(t *testing.T) {
+	const image = "${CONTAINER_IMAGE_URL}:${CONTAINER_IMAGE_TAG}"
+	want := "/usr/bin/docker image inspect " + image + " >/dev/null 2>&1 || /usr/bin/docker pull " + image
+	templates := map[string]string{
+		"aws":   runnerServiceAWS,
+		"gcp":   runnerServiceGCP,
+		"azure": runnerServiceAzure,
+	}
+	for platform, tmpl := range templates {
+		if strings.Count(tmpl, "docker pull") != 1 || !strings.Contains(tmpl, want) {
+			t.Errorf("%s runner service template pulls the runner image unconditionally", platform)
+		}
+	}
+}
