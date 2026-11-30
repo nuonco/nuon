@@ -3,6 +3,7 @@ export default {
 }
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { SSELogs, LogsSkeleton } from './SSELogs'
 import { LogPanel } from '@/components/log-stream/LogPanel'
 import { LogStreamContext } from '@/providers/log-stream-provider'
@@ -304,6 +305,28 @@ export const Loading = () => {
   )
 }
 
+export const WaitingRaw = () => {
+  const [, setSearchParams] = useSearchParams()
+  const filters = useLogFilters([])
+
+  useEffect(() => {
+    setSearchParams({ view: 'raw' }, { replace: true })
+  }, [setSearchParams])
+
+  return (
+    <Providers>
+      <SSELogs
+        filteredLogs={[]}
+        filters={filters}
+        activeLog={undefined}
+        handleActiveLog={noop}
+        isLoading={false}
+        isConnected={true}
+      />
+    </Providers>
+  )
+}
+
 import { LogsPageSkeleton } from './SSELogs'
 
 export const Skeleton = () => <LogsSkeleton />
@@ -523,7 +546,13 @@ const failedTerraformLogs: TOTELLog[] = [
   makeLog('tf-sys-5', t(BASE, 181800), 'Debug', 'S3 state lock released', 'runner', 'system', 'terraform'),
 ].sort((a, b) => a.timestamp.localeCompare(b.timestamp))
 
-const StoryWithLogs = ({ logs }: { logs: TOTELLog[] }) => {
+const StoryWithLogs = ({
+  logs,
+  scrollBody,
+}: {
+  logs: TOTELLog[]
+  scrollBody?: { className?: string }
+}) => {
   const filters = useLogFilters(logs)
   const { activeLog, handleActiveLog } = useLogPanel(filters.filteredLogs)
 
@@ -545,6 +574,7 @@ const StoryWithLogs = ({ logs }: { logs: TOTELLog[] }) => {
         handleActiveLog={handleActiveLog}
         isLoading={false}
         isConnected={false}
+        scrollBody={scrollBody}
       />
     </LogStreamContext.Provider>
   )
@@ -553,3 +583,9 @@ const StoryWithLogs = ({ logs }: { logs: TOTELLog[] }) => {
 export const HelmDeploy = () => <StoryWithLogs logs={helmDeployLogs} />
 export const ContainerImageBuild = () => <StoryWithLogs logs={containerImageBuildLogs} />
 export const FailedTerraform = () => <StoryWithLogs logs={failedTerraformLogs} />
+export const ScrollBody = () => (
+  <StoryWithLogs
+    logs={failedTerraformLogs}
+    scrollBody={{ className: 'max-h-80' }}
+  />
+)
