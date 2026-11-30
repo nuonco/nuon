@@ -5,14 +5,16 @@
      expected_config_id     component_config_connections / app_sandbox_configs / app_configs
      expected_artifact_id   component_builds / app_sandbox_builds / install_stack_versions
      live_id                install_deploys / install_sandbox_runs / install_stack_versions
-     live_artifact_id       component_builds / (unset) / (unset)
-     live_config_id         (unset) / (unset) / app_configs
+     live_artifact_id       component_builds / app_sandbox_builds / (unset)
+     live_config_id         component_config_connections / app_sandbox_configs / app_configs
      attempt_id             install_deploys / (unset) / (unset)
      attempt_workflow_id    (unset) / (unset) / install_workflows
      drift_check_id         install_deploys / install_sandbox_runs / (never scanned)
      drift_check_workflow_id  install_workflows / install_workflows / (never scanned)
-   live_source is recorded when the live record was written as applied, inferred
-   when it was reconstructed (legacy stacks without an applied pointer).
+   live_source (stacks only) is recorded when the live version is the applied pointer,
+   inferred when it was reconstructed for a legacy stack without one.
+   live_outdated is NULL for sandboxes: whether the live run matches the expected config
+   needs the config content comparison in Go.
    Classification (in-sync / changes-not-applied / torn-down / disabled) stays in Go;
    out_of_sync is ready-but-different, state_drift is scan-detected live drift */
 SELECT
@@ -30,8 +32,8 @@ FROM (
         NULL AS expected_artifact_status,
         live.id AS live_id,
         live.component_build_id AS live_artifact_id,
-        NULL AS live_config_id,
-        CASE WHEN live.id IS NOT NULL THEN 'recorded' END AS live_source,
+        live_config.id AS live_config_id,
+        NULL AS live_source,
         live.applied_at AS live_applied_at,
         live.install_workflow_id AS live_workflow_id,
         last.id AS attempt_id,
@@ -162,23 +164,26 @@ FROM (
         CASE WHEN a.builds_pinned THEN pin.id ELSE direct.id END AS expected_artifact_id,
         NULL AS expected_artifact_status,
         live.id AS live_id,
-        NULL AS live_artifact_id,
-        NULL AS live_config_id,
-        CASE WHEN live.id IS NOT NULL THEN 'recorded' END AS live_source,
+        COALESCE(NULLIF(live.app_sandbox_build_id, ''),
+            CASE WHEN live_app.builds_pinned AND live_app.builds_locked THEN NULLIF(live_app.sandbox_build_id, '') END) AS live_artifact_id,
+        live.app_sandbox_config_id AS live_config_id,
+        NULL AS live_source,
         live.applied_at AS live_applied_at,
         live.install_workflow_id AS live_workflow_id,
         NULL AS attempt_id,
         NULL AS attempt_workflow_id,
         CASE WHEN newest.status = 'drifted' THEN newest.id END AS drift_check_id,
         CASE WHEN newest.status = 'drifted' THEN newest.install_workflow_id END AS drift_check_workflow_id,
-        CASE WHEN cfg.id IS NULL THEN 'not_in_config' ELSE 'ready' END AS expected_state,
+        CASE WHEN cfg.id IS NULL THEN 'not_in_config'
+            WHEN a.builds_pinned AND pin.id IS NULL THEN 'no_build'
+            ELSE 'ready' END AS expected_state,
         CASE
             WHEN live.id IS NOT NULL THEN 'deployed'
             WHEN COALESCE(sb.app_config_ref ->> 'applied_config_by_id', '') = ''
                 AND COALESCE(NULLIF(sb.status_v2 ->> 'status', ''), sb.status) = 'active' THEN 'unknown'
             ELSE 'not_deployed'
         END AS live_state,
-        false AS live_outdated,
+        NULL::boolean AS live_outdated,
         cfg.id IS NOT NULL AND live.id IS NOT NULL AND COALESCE(newest.status = 'drifted', false) AS state_drift
     FROM
         install_sandboxes sb
@@ -202,6 +207,8 @@ FROM (
         LEFT JOIN install_sandbox_runs_live_view_v1 live ON live.install_id = sb.install_id
             AND live.install_sandbox_id = sb.id
             AND live.org_id = i.org_id
+        LEFT JOIN app_sandbox_configs live_cfg ON live_cfg.id = live.app_sandbox_config_id
+        LEFT JOIN app_configs live_app ON live_app.id = live_cfg.app_config_id
         LEFT JOIN LATERAL (
             SELECT a.id
             FROM app_sandbox_configs a
