@@ -85,6 +85,7 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 
 	srcTag, srcDigest := DeploySrcRef(deploy, build)
 
+	componentInputs := installhelpers.ComponentInputNames(&build.ComponentConfigConnection, installState.Inputs)
 	plan := &plantypes.DeployPlan{
 		Src:       ociConfig,
 		SrcTag:    srcTag,
@@ -95,8 +96,8 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 		InstallID:     install.ID,
 		ComponentName: installDeploy.ComponentName,
 		ComponentID:   installDeploy.ComponentID,
-		InputsDigest: installhelpers.InputsDigest(
-			installhelpers.ComponentInputNames(&build.ComponentConfigConnection, installState.Inputs), installState.Inputs),
+		InputsDigest:  installhelpers.InputsDigest(componentInputs, installState.Inputs),
+		DigestInputs:  installhelpers.DigestInputs(componentInputs, installState.Inputs),
 	}
 
 	switch build.ComponentConfigConnection.Type {

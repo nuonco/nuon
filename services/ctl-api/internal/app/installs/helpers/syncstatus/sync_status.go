@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/generics"
@@ -98,27 +100,29 @@ type InstallResourceSyncStatusPlan struct {
 } // @name service.InstallResourceSyncStatusPlan
 
 type InstallResourceSyncStatusResource struct {
-	ID               string                                   `json:"id"`
-	Kind             InstallResourceSyncStatusResourceKind    `json:"kind"`
-	Name             string                                   `json:"name"`
-	ComponentID      string                                   `json:"component_id,omitempty"`
-	ComponentType    app.ComponentType                        `json:"component_type,omitempty" swaggertype:"string"`
-	Status           string                                   `json:"status"`
-	Category         InstallResourceSyncStatusCategory        `json:"category"`
-	Reason           string                                   `json:"reason,omitempty"`
-	ExpectedBuildID  string                                   `json:"expected_build_id,omitempty"`
-	AppliedBuildID   string                                   `json:"applied_build_id,omitempty"`
-	AppliedDeployID  string                                   `json:"applied_deploy_id,omitempty"`
-	AppliedDeployAt  *time.Time                               `json:"applied_deploy_at,omitempty"`
-	ExpectedConfigID string                                   `json:"expected_config_id,omitempty"`
-	AppliedConfigID  string                                   `json:"applied_config_id,omitempty"`
-	AppliedBy        *InstallResourceSyncStatusOrigin         `json:"applied_by,omitempty"`
-	OpenDeployment   *InstallResourceSyncStatusOpenDeployment `json:"open_deployment,omitempty"`
-	Plan             *InstallResourceSyncStatusPlan           `json:"plan,omitempty"`
-	LastAttempt      *InstallResourceSyncStatusAttempt        `json:"last_attempt,omitempty"`
-	NewerBranchRuns  *int                                     `json:"newer_branch_runs,omitempty" extensions:"x-nullable"`
-	Explanation      *InstallResourceSyncStatusExplanation    `json:"explanation,omitempty"`
-	Stack            *InstallResourceSyncStatusStack          `json:"stack,omitempty"`
+	ID               string                                           `json:"id"`
+	Kind             InstallResourceSyncStatusResourceKind            `json:"kind"`
+	Name             string                                           `json:"name"`
+	ComponentID      string                                           `json:"component_id,omitempty"`
+	ComponentType    app.ComponentType                                `json:"component_type,omitempty" swaggertype:"string"`
+	Status           string                                           `json:"status"`
+	Category         InstallResourceSyncStatusCategory                `json:"category"`
+	Reason           string                                           `json:"reason,omitempty"`
+	ExpectedBuildID  string                                           `json:"expected_build_id,omitempty"`
+	AppliedBuildID   string                                           `json:"applied_build_id,omitempty"`
+	AppliedDeployID  string                                           `json:"applied_deploy_id,omitempty"`
+	AppliedDeployAt  *time.Time                                       `json:"applied_deploy_at,omitempty"`
+	ExpectedConfigID string                                           `json:"expected_config_id,omitempty"`
+	AppliedConfigID  string                                           `json:"applied_config_id,omitempty"`
+	AppliedBy        *InstallResourceSyncStatusOrigin                 `json:"applied_by,omitempty"`
+	OpenDeployment   *InstallResourceSyncStatusOpenDeployment         `json:"open_deployment,omitempty"`
+	Plan             *InstallResourceSyncStatusPlan                   `json:"plan,omitempty"`
+	LastAttempt      *InstallResourceSyncStatusAttempt                `json:"last_attempt,omitempty"`
+	NewerBranchRuns  *int                                             `json:"newer_branch_runs,omitempty" extensions:"x-nullable"`
+	Explanation      *InstallResourceSyncStatusExplanation            `json:"explanation,omitempty"`
+	Stack            *InstallResourceSyncStatusStack                  `json:"stack,omitempty"`
+	InputsState      string                                           `json:"inputs_state,omitempty"`
+	ChangedInputs    map[string]InstallResourceSyncStatusChangedInput `json:"changed_inputs,omitempty"`
 
 	appliedAt         *time.Time
 	appliedWorkflowID string
@@ -127,6 +131,11 @@ type InstallResourceSyncStatusResource struct {
 	inputsDiffer      bool
 	inputsUnknown     bool
 } // @name service.InstallResourceSyncStatusResource
+
+type InstallResourceSyncStatusChangedInput struct {
+	Old string `json:"old"`
+	New string `json:"new"`
+} // @name service.InstallResourceSyncStatusChangedInput
 
 type InstallResourceSyncStatus struct {
 	Error     string                              `json:"error,omitempty"`
@@ -152,6 +161,7 @@ type installResourceSyncStatusState struct {
 	stackWorkflow   *app.Workflow
 	inputs          *app.InstallInputs
 	appConfigs      map[string]*app.AppConfig
+	inputDrift      map[string]*app.InstallResourceDrift
 
 	appliedBuilds         map[string]*app.ComponentBuild
 	consumedBuilds        map[string]*app.ComponentBuild
@@ -358,6 +368,17 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 		}
 	}
 
+	var inputRows []app.InstallResourceDrift
+	if err := s.db.WithContext(ctx).
+		Where(app.InstallResourceDrift{InstallID: install.ID, OrgID: install.OrgID}).
+		Find(&inputRows).Error; err != nil {
+		return nil, fmt.Errorf("unable to get install input comparison: %w", err)
+	}
+	st.inputDrift = make(map[string]*app.InstallResourceDrift, len(inputRows))
+	for i := range inputRows {
+		st.inputDrift[inputRows[i].ResourceID] = &inputRows[i]
+	}
+
 	if err := s.loadDependencyState(ctx, st); err != nil {
 		return nil, err
 	}
@@ -388,22 +409,59 @@ func (st *installResourceSyncStatusState) desiredInputs(buildConfigID string) *s
 	return resolved.Inputs
 }
 
-func (res *InstallResourceSyncStatusResource) compareInputs(names []string, desired *state.InputsState, appliedDigest string) {
-	if res.Category != InstallResourceSyncStatusCategoryInSync {
-		return
-	}
-	if appliedDigest == "" {
-		if len(names) > 0 {
+func (st *installResourceSyncStatusState) applyInputDrift(res *InstallResourceSyncStatusResource, names []string) {
+	drift := st.inputDrift[res.ID]
+	if drift == nil || drift.LiveInputs == nil {
+		res.InputsState = "unknown"
+		if res.Category == InstallResourceSyncStatusCategoryInSync {
 			res.inputsUnknown = true
 			res.Reason = "Inputs not verified. Applied input values weren’t recorded for this deployment."
 		}
 		return
 	}
-	if appliedDigest != installhelpers.InputsDigest(names, desired) {
+	res.InputsState = drift.InputsState
+	namesMatch := inputNamesMatch(names, drift.LiveInputs)
+	if !namesMatch {
+		res.InputsState = "changed"
+	}
+	changed := make(map[string]InstallResourceSyncStatusChangedInput)
+	var changedNames []string
+	for name, old := range drift.LiveInputs {
+		oldValue, newValue := generics.FromPtrStr(old), generics.FromPtrStr(drift.DesiredInputs[name])
+		if oldValue == newValue {
+			continue
+		}
+		changedNames = append(changedNames, name)
+		if _, sensitive := drift.SensitiveInputs[name]; sensitive {
+			oldValue, newValue = "********", "********"
+		}
+		changed[name] = InstallResourceSyncStatusChangedInput{Old: oldValue, New: newValue}
+	}
+	res.ChangedInputs = changed
+	if (len(changedNames) > 0 || !namesMatch) && res.Category == InstallResourceSyncStatusCategoryInSync {
+		slices.Sort(changedNames)
+		for i, name := range changedNames {
+			changedNames[i] = "`" + name + "`"
+		}
 		res.Category = InstallResourceSyncStatusCategoryChangesNotApplied
 		res.inputsDiffer = true
-		res.Reason = "Saved input changes haven’t taken effect."
+		res.Reason = fmt.Sprintf("Inputs %s changed and haven’t been applied.", strings.Join(changedNames, ", "))
+		if len(changedNames) == 0 {
+			res.Reason = "Input references changed and haven’t been applied."
+		}
 	}
+}
+
+func inputNamesMatch(names []string, values pgtype.Hstore) bool {
+	if values == nil || len(names) != len(values) {
+		return false
+	}
+	for _, name := range names {
+		if _, ok := values[name]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func (st *installResourceSyncStatusState) componentResource(ic *app.InstallComponent) InstallResourceSyncStatusResource {
@@ -502,7 +560,7 @@ func (st *installResourceSyncStatusState) componentResource(ic *app.InstallCompo
 	if res.Kind == InstallResourceSyncStatusResourceKindComponent && target != nil && target.Build != nil && applied != nil {
 		cfg := &target.Build.ComponentConfigConnection
 		inputs := st.desiredInputs(cfg.AppConfigID)
-		res.compareInputs(installhelpers.ComponentInputNames(cfg, inputs), inputs, applied.AppliedInputsDigest)
+		st.applyInputDrift(&res, installhelpers.ComponentInputNames(cfg, inputs))
 	}
 	return res
 }
@@ -556,7 +614,7 @@ func (st *installResourceSyncStatusState) sandboxResource() *InstallResourceSync
 		res.Category = InstallResourceSyncStatusCategoryInSync
 	}
 	if st.expectedSandbox != nil && st.appliedSandbox != nil {
-		res.compareInputs(installhelpers.InputNames(st.expectedSandbox.Refs), st.desiredInputs(""), st.appliedSandbox.AppliedInputsDigest)
+		st.applyInputDrift(&res, installhelpers.InputNames(st.expectedSandbox.Refs))
 	}
 	return &res
 }
@@ -768,7 +826,8 @@ func (s *Helpers) loadAlignmentEvidence(ctx context.Context, st *installResource
 			(applied == nil || applied.AppliedAt == nil || !last.PlannedAt.Before(*applied.AppliedAt)) {
 			cfg := &target.Build.ComponentConfigConnection
 			inputs := st.desiredInputs(cfg.AppConfigID)
-			ev.inputsAligned[icID] = last.PlannedInputsDigest == installhelpers.InputsDigest(installhelpers.ComponentInputNames(cfg, inputs), inputs)
+			drift := st.inputDrift[icID]
+			ev.inputsAligned[icID] = drift != nil && drift.PlannedInputsState == "in-sync" && inputNamesMatch(installhelpers.ComponentInputNames(cfg, inputs), drift.PlannedInputs)
 		}
 		if check := st.driftChecks[icID]; check != nil {
 			ev.drifted[icID] = check.Status == app.InstallDeployStatus(app.WorkflowStepDrifted)
@@ -787,7 +846,8 @@ func (s *Helpers) loadAlignmentEvidence(ctx context.Context, st *installResource
 			last.Status == app.SandboxRunAutoSkipped && last.PlannedAt != nil &&
 			last.StatusV2.Metadata["policy_action"] != "skip_apply" &&
 			(st.appliedSandbox == nil || st.appliedSandbox.AppliedAt == nil || !last.PlannedAt.Before(*st.appliedSandbox.AppliedAt)) {
-			ev.inputsAligned[st.sandbox.ID] = last.PlannedInputsDigest == installhelpers.InputsDigest(installhelpers.InputNames(st.expectedSandbox.Refs), st.desiredInputs(""))
+			drift := st.inputDrift[st.sandbox.ID]
+			ev.inputsAligned[st.sandbox.ID] = drift != nil && drift.PlannedInputsState == "in-sync" && inputNamesMatch(installhelpers.InputNames(st.expectedSandbox.Refs), drift.PlannedInputs)
 		}
 		if check != nil && st.appliedSandbox != nil && sandboxScanMatchesApplied(st, check.AppSandboxConfigID) &&
 			(st.appliedSandbox.AppliedAt == nil || !check.CreatedAt.Before(*st.appliedSandbox.AppliedAt)) &&

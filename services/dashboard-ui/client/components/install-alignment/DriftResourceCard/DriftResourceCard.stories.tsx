@@ -29,6 +29,29 @@ export const NoOpenDeployment = () => (
   <DriftResourceCard {...links} resource={unappliedResource()} />
 )
 
+export const InputChanges = () => (
+  <DriftResourceCard
+    {...links}
+    onViewPlan={undefined}
+    resource={unappliedResource({
+      reason: 'Saved input changes haven’t been applied.',
+      inputs_state: 'changed',
+      changed_inputs: {
+        region: { old: 'us-east-1', new: 'eu-west-1' },
+        api_key: { old: '********', new: '********' },
+        extra_config: { old: 'enabled: true\nreplicas: 2', new: '' },
+      },
+    })}
+  />
+)
+
+export const InputHistoryUnavailable = () => (
+  <DriftResourceCard
+    {...links}
+    resource={unappliedResource({ inputs_state: 'unknown' })}
+  />
+)
+
 export const Resolving = () => (
   <DriftResourceCard {...links} resource={unappliedResource()} resolving />
 )

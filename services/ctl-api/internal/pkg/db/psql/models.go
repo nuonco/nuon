@@ -113,6 +113,7 @@ func AllModels() []any {
 		&app.InstallState{},
 		&app.InstallEvent{},
 		&app.InstallInputs{},
+		&app.InstallInputSnapshot{},
 		&app.InstallSandbox{},
 		&app.InstallSandboxRun{},
 		&app.InstallIntermediateData{},
@@ -220,6 +221,7 @@ func AllModels() []any {
 
 		// drifts
 		&app.DriftedObject{},
+		&app.InstallResourceDrift{},
 
 		// app label keys (query-only view)
 		&app.AppLabelKey{},

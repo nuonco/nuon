@@ -10090,6 +10090,10 @@ export interface components {
     };
     /** @enum {string} */
     "service.InstallResourceSyncStatusCategory": "changes-not-applied" | "state-drift-detected" | "in-sync" | "unknown" | "disabled" | "torn-down";
+    "service.InstallResourceSyncStatusChangedInput": {
+      new?: string;
+      old?: string;
+    };
     "service.InstallResourceSyncStatusExplanation": {
       status?: string;
       step_id?: string;
@@ -10129,12 +10133,16 @@ export interface components {
       applied_deploy_at?: string;
       applied_deploy_id?: string;
       category?: components["schemas"]["service.InstallResourceSyncStatusCategory"];
+      changed_inputs?: {
+        [key: string]: components["schemas"]["service.InstallResourceSyncStatusChangedInput"];
+      };
       component_id?: string;
       component_type?: string;
       expected_build_id?: string;
       expected_config_id?: string;
       explanation?: components["schemas"]["service.InstallResourceSyncStatusExplanation"];
       id?: string;
+      inputs_state?: string;
       kind?: components["schemas"]["service.InstallResourceSyncStatusResourceKind"];
       last_attempt?: components["schemas"]["service.InstallResourceSyncStatusAttempt"];
       name?: string;

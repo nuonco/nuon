@@ -44,10 +44,11 @@ type OCISource struct {
 }
 
 type SandboxRunPlan struct {
-	InstallID    string `json:"install_id"`
-	AppID        string `json:"app_id"`
-	AppConfigID  string `json:"app_config_id"`
-	InputsDigest string `json:"inputs_digest,omitempty"`
+	InstallID    string            `json:"install_id"`
+	AppID        string            `json:"app_id"`
+	AppConfigID  string            `json:"app_config_id"`
+	InputsDigest string            `json:"inputs_digest,omitempty"`
+	DigestInputs map[string]string `json:"digest_inputs" swaggerignore:"true"`
 
 	Vars             map[string]any         `json:"vars" faker:"-"`
 	EnvVars          map[string]string      `json:"env_vars"`

@@ -6,6 +6,9 @@ import (
 	"fmt"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
@@ -46,6 +49,7 @@ func (a *Activities) SaveRunnerJobPlan(ctx context.Context, req *SaveRunnerJobPl
 		}
 		return fmt.Errorf("unable to get runner job for input evidence: %w", err)
 	}
+
 	var model any
 	switch job.OwnerType {
 	case "install_deploys":
@@ -55,6 +59,11 @@ func (a *Activities) SaveRunnerJobPlan(ctx context.Context, req *SaveRunnerJobPl
 	default:
 		return nil
 	}
+
+	if err := a.recordInputSnapshot(ctx, job, digest, model, req.CompositePlan); err != nil {
+		return fmt.Errorf("unable to record input snapshot: %w", err)
+	}
+
 	query := a.db.WithContext(ctx).Model(model).Where("id = ?", job.OwnerID)
 	var err error
 	switch job.Operation {
@@ -73,6 +82,44 @@ func (a *Activities) SaveRunnerJobPlan(ctx context.Context, req *SaveRunnerJobPl
 	}
 	if err != nil {
 		return fmt.Errorf("unable to save runner job input evidence: %w", err)
+	}
+	return nil
+}
+
+func (a *Activities) recordInputSnapshot(ctx context.Context, job app.RunnerJob, digest string, model any, plan plantypes.CompositePlan) error {
+	installID := ""
+	var digestInputs map[string]string
+	switch {
+	case plan.DeployPlan != nil:
+		installID, digestInputs = plan.DeployPlan.InstallID, plan.DeployPlan.DigestInputs
+	case plan.SandboxRunPlan != nil:
+		installID, digestInputs = plan.SandboxRunPlan.InstallID, plan.SandboxRunPlan.DigestInputs
+	}
+	if digest == "" || installID == "" || digestInputs == nil {
+		return nil
+	}
+	var owner struct{ OrgID string }
+	if err := a.db.WithContext(ctx).Model(model).Select("org_id").Where("id = ?", job.OwnerID).Scan(&owner).Error; err != nil {
+		return fmt.Errorf("unable to get owner org for input snapshot: %w", err)
+	}
+	if owner.OrgID == "" {
+		return fmt.Errorf("owner %s has no org for input snapshot", job.OwnerID)
+	}
+	values := make(pgtype.Hstore, len(digestInputs))
+	for name, value := range digestInputs {
+		val := value
+		values[name] = &val
+	}
+	snapshot := app.InstallInputSnapshot{
+		OrgID:     owner.OrgID,
+		InstallID: installID,
+		Digest:    digest,
+		Values:    values,
+	}
+	if err := a.db.WithContext(ctx).
+		Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&snapshot).Error; err != nil {
+		return fmt.Errorf("unable to insert input snapshot: %w", err)
 	}
 	return nil
 }

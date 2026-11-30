@@ -215,7 +215,9 @@ func (p *Planner) RenderSandboxRunPlan(l *zap.Logger, in *RenderSandboxRunPlanIn
 	if err != nil {
 		return nil, nil, err
 	}
-	inputsDigest := installhelpers.InputsDigest(installhelpers.InputNames(appCfg.SandboxConfig.Refs), state.Inputs)
+	sandboxInputs := installhelpers.InputNames(appCfg.SandboxConfig.Refs)
+	inputsDigest := installhelpers.InputsDigest(sandboxInputs, state.Inputs)
+	digestInputs := installhelpers.DigestInputs(sandboxInputs, state.Inputs)
 
 	l.Info("rendering environment variables")
 	if err := render.RenderMap(&envVars, stateData); err != nil {
@@ -290,6 +292,7 @@ func (p *Planner) RenderSandboxRunPlan(l *zap.Logger, in *RenderSandboxRunPlanIn
 		AppConfigID:  appCfg.ID,
 		InstallID:    install.ID,
 		InputsDigest: inputsDigest,
+		DigestInputs: digestInputs,
 
 		Vars:               vars,
 		EnvVars:            envVars,

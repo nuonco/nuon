@@ -6,6 +6,7 @@ import { Card } from '@/components/common/Card'
 import type { TCollectionView } from '@/components/common/CollectionViewToggle'
 import { Icon, type TIconVariant } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
+import { PropertyGrid } from '@/components/common/PropertyGrid'
 import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
@@ -36,12 +37,13 @@ export interface IDriftResourceCard {
   view?: TCollectionView
 }
 
-const KIND_ICONS: Record<TInstallResourceSyncStatusResourceKind, TIconVariant> = {
-  component: 'CubeIcon',
-  image: 'CubeIcon',
-  sandbox: 'ShippingContainerIcon',
-  stack: 'StackIcon',
-}
+const KIND_ICONS: Record<TInstallResourceSyncStatusResourceKind, TIconVariant> =
+  {
+    component: 'CubeIcon',
+    image: 'CubeIcon',
+    sandbox: 'ShippingContainerIcon',
+    stack: 'StackIcon',
+  }
 
 const OPEN_STATUS_LABELS: Record<string, string> = {
   'failed-pending-retry': 'Failed — awaiting retry',
@@ -68,6 +70,13 @@ export const DriftResourceCard = ({
     : undefined
   const isImage = resource.kind === 'image'
   const isStateDrift = resource.category === 'state-drift-detected'
+  const changedInputs = Object.entries(resource.changed_inputs ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, change]) => ({
+      name,
+      old: change.old === '' ? '""' : change.old,
+      new: change.new === '' ? '""' : change.new,
+    }))
   const summary = openDeployment
     ? isImage
       ? 'An image sync is pending or in progress.'
@@ -212,6 +221,63 @@ export const DriftResourceCard = ({
           </Link>
         ) : null}
       </div>
+
+      {changedInputs.length ? (
+        <section
+          aria-label="Input changes"
+          className="flex flex-col gap-2 min-w-0"
+        >
+          <Text variant="subtext" weight="strong">
+            Input changes
+          </Text>
+          <Text variant="subtext" theme="neutral">
+            Live values were recorded when this resource was last applied, not
+            read from infrastructure.
+          </Text>
+          <div className="overflow-x-auto">
+            <PropertyGrid
+              values={changedInputs}
+              align="start"
+              columns={[
+                { key: 'name', header: 'Input' },
+                {
+                  key: 'old',
+                  header: 'Live (last applied)',
+                  render: (value) => (
+                    <Text
+                      as="pre"
+                      variant="subtext"
+                      family="mono"
+                      className="whitespace-pre-wrap break-all"
+                    >
+                      {value}
+                    </Text>
+                  ),
+                },
+                {
+                  key: 'new',
+                  header: 'Desired',
+                  render: (value) => (
+                    <Text
+                      as="pre"
+                      variant="subtext"
+                      family="mono"
+                      className="whitespace-pre-wrap break-all"
+                    >
+                      {value}
+                    </Text>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        </section>
+      ) : resource.inputs_state === 'unknown' ? (
+        <Text variant="subtext" theme="neutral">
+          Input values are not available for comparison. A future deployment
+          will record them.
+        </Text>
+      ) : null}
     </div>
   )
 
