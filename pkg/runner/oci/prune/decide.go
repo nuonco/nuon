@@ -40,6 +40,7 @@ const (
 	KeepReasonParent   KeepReason = "referenced_by_kept_index"
 	KeepReasonSubject  KeepReason = "attached_to_kept_manifest"
 	KeepReasonDanglers KeepReason = "unresolved_reference"
+	KeepReasonUntagged KeepReason = "untagged_unreferenced"
 )
 
 type Deletion struct {
@@ -101,8 +102,18 @@ func Decide(in Input) (*Decision, error) {
 		return true
 	}
 
+	referenced := map[string]bool{}
 	for _, m := range in.Manifests {
+		for _, child := range m.Children {
+			referenced[child] = true
+		}
+	}
+
+	for _, m := range in.Manifests {
+		_, hasSubject := byDigest[m.Subject]
 		switch {
+		case len(m.Tags) == 0 && !referenced[m.Digest] && !hasSubject:
+			keep(m.Digest, KeepReasonUntagged)
 		case inUseDigests[m.Digest]:
 			keep(m.Digest, KeepReasonInUse)
 		case in.GracePeriod > 0 && in.Now.Sub(m.PushedAt) < in.GracePeriod:
@@ -171,22 +182,19 @@ func Decide(in Input) (*Decision, error) {
 	}
 	sort.Strings(candidates)
 
+	selected := selectWithinBudget(candidates, parents, in.MaxDeletes)
+
 	decision := &Decision{Kept: kept, Total: len(candidates)}
 	done := map[string]bool{}
-	remaining := len(candidates)
-	budget := in.MaxDeletes
+	remaining := len(selected)
 
-	for remaining > 0 && budget > 0 {
+	for remaining > 0 {
 		var batch []Deletion
 		for _, digest := range candidates {
-			if done[digest] || !allDone(parents[digest], done) {
+			if !selected[digest] || done[digest] || !allDone(parents[digest], done) {
 				continue
 			}
-			if budget == 0 {
-				break
-			}
 			batch = append(batch, Deletion{Digest: digest, Tags: byDigest[digest].Tags})
-			budget--
 		}
 		if len(batch) == 0 {
 			break
@@ -197,9 +205,58 @@ func Decide(in Input) (*Decision, error) {
 		remaining -= len(batch)
 		decision.Batches = append(decision.Batches, batch)
 	}
-	decision.Truncated = remaining > 0
+	decision.Truncated = len(done) < len(candidates)
 
 	return decision, nil
+}
+
+// selectWithinBudget picks whole manifest families that fit in budget.
+func selectWithinBudget(candidates []string, parents map[string][]string, budget int) map[string]bool {
+	isCandidate := toSet(candidates)
+	kids := map[string][]string{}
+	for _, child := range candidates {
+		for _, p := range parents[child] {
+			kids[p] = append(kids[p], child)
+		}
+	}
+
+	selected := map[string]bool{}
+	for _, root := range candidates {
+		if selected[root] || len(parents[root]) > 0 {
+			continue
+		}
+		family := map[string]bool{root: true}
+		queue := []string{root}
+		for len(queue) > 0 {
+			d := queue[0]
+			queue = queue[1:]
+			for _, k := range kids[d] {
+				if family[k] || selected[k] || !isCandidate[k] {
+					continue
+				}
+				if allIn(parents[k], selected, family) {
+					family[k] = true
+					queue = append(queue, k)
+				}
+			}
+		}
+		if len(selected)+len(family) > budget {
+			continue
+		}
+		for d := range family {
+			selected[d] = true
+		}
+	}
+	return selected
+}
+
+func allIn(digests []string, a, b map[string]bool) bool {
+	for _, d := range digests {
+		if !a[d] && !b[d] {
+			return false
+		}
+	}
+	return true
 }
 
 func baseTag(tag string) string {

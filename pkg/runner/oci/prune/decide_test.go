@@ -131,6 +131,45 @@ func TestDecide(t *testing.T) {
 			},
 			wantKept: map[string]KeepReason{"idx": KeepReasonDanglers},
 		},
+		"untagged manifests nothing references are kept": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "orphan", PushedAt: old()},
+					{Digest: "dangling-sig", PushedAt: old(), Subject: "missing"},
+				},
+			},
+			wantKept: map[string]KeepReason{"orphan": KeepReasonUntagged, "dangling-sig": KeepReasonUntagged},
+		},
+		"delete cap never splits an index from its children": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "idx1", Tags: []string{"bld1"}, PushedAt: old(), Children: []string{"amd", "arm"}},
+					{Digest: "amd", PushedAt: old()},
+					{Digest: "arm", PushedAt: old()},
+					{Digest: "idx2", Tags: []string{"bld2"}, PushedAt: old()},
+				},
+				OwnedTags:  []string{"bld1", "bld2"},
+				MaxDeletes: 3,
+			},
+			wantBatches:   [][]string{{"idx1"}, {"amd", "arm"}},
+			wantKept:      map[string]KeepReason{},
+			wantTruncated: true,
+		},
+		"delete cap skips a family that does not fit": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "idx1", Tags: []string{"bld1"}, PushedAt: old(), Children: []string{"amd", "arm"}},
+					{Digest: "amd", PushedAt: old()},
+					{Digest: "arm", PushedAt: old()},
+					{Digest: "idx2", Tags: []string{"bld2"}, PushedAt: old()},
+				},
+				OwnedTags:  []string{"bld1", "bld2"},
+				MaxDeletes: 2,
+			},
+			wantBatches:   [][]string{{"idx2"}},
+			wantKept:      map[string]KeepReason{},
+			wantTruncated: true,
+		},
 		"delete cap truncates": {
 			input: Input{
 				Manifests: []Manifest{
