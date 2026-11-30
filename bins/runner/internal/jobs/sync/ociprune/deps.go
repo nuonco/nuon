@@ -19,6 +19,7 @@ type (
 	scanClusterFn  func(ctx context.Context, ci *kube.ClusterInfo, repositoryURL string) (*prune.InUse, error)
 )
 
+// TODO: switch on cfg.RegistryType and add GCP Artifact Registry and Azure ACR implementations of registry.
 func openECRRegistry(ctx context.Context, cfg *configs.OCIRegistryRepository) (registry, error) {
 	return prune.NewECRRepository(ctx, cfg)
 }

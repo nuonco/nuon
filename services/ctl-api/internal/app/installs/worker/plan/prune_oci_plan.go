@@ -59,6 +59,7 @@ func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPl
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get install stack")
 	}
+	// TODO: allow GCP and Azure installs once the runner has Artifact Registry and ACR registry implementations.
 	if stack.InstallStackOutputs.AWSStackOutputs == nil {
 		return &CreatePruneOCIPlanResponse{SkipReason: "registry pruning only supports aws installs"}, nil
 	}
