@@ -7,19 +7,20 @@
      live_id                install_deploys / install_sandbox_runs / install_stack_versions
      live_artifact_id       component_builds / app_sandbox_builds / (unset)
      live_config_id         component_config_connections / app_sandbox_configs / app_configs
-     attempt_id             install_deploys / (unset) / (unset)
-     attempt_workflow_id    (unset) / (unset) / install_workflows
+     attempt_id             install_deploys / install_sandbox_runs / (unset)
+     attempt_workflow_id    install_workflows / install_workflows / install_workflows
      drift_check_id         install_deploys / install_sandbox_runs / (never scanned)
      drift_check_workflow_id  install_workflows / install_workflows / (never scanned)
+   expected_state is not_in_config, no_build, pending (the artifact is still being produced),
+   or ready. live_state is deployed, not_deployed, torn_down, or unknown.
+   live_matches_expected is NULL when either side is missing, and always for sandboxes,
+   whose comparison needs the config content check in Go.
+   drift_check_id is set only when the newest scan of the live record found drift.
    live_source (stacks only) is recorded when the live version is the applied pointer,
    inferred when it was reconstructed for a legacy stack without one.
-   live_outdated is NULL for sandboxes: whether the live run matches the expected config
-   needs the config content comparison in Go.
-   Classification (in-sync / changes-not-applied / torn-down / disabled) stays in Go;
-   out_of_sync is ready-but-different, state_drift is scan-detected live drift */
+   Classification (in-sync / changes-not-applied / torn-down / disabled) stays in Go. */
 SELECT
-    drifted.*,
-    drifted.expected_state = 'ready' AND (drifted.live_state = 'not_deployed' OR drifted.live_outdated) AS out_of_sync
+    drifted.*
 FROM (
     SELECT
         'install_component' AS resource_type,
@@ -29,7 +30,6 @@ FROM (
         c.name AS resource_name,
         expected_config.id AS expected_config_id,
         sel.selected_build_id AS expected_artifact_id,
-        NULL AS expected_artifact_status,
         live.id AS live_id,
         live.component_build_id AS live_artifact_id,
         live_config.id AS live_config_id,
@@ -37,20 +37,18 @@ FROM (
         live.applied_at AS live_applied_at,
         live.install_workflow_id AS live_workflow_id,
         last.id AS attempt_id,
-        NULL AS attempt_workflow_id,
-        CASE WHEN scan.at_live_build THEN scan.id END AS drift_check_id,
-        CASE WHEN scan.at_live_build THEN scan.workflow_id END AS drift_check_workflow_id,
+        last.install_workflow_id AS attempt_workflow_id,
+        CASE WHEN scan.status = 'drifted' THEN scan.id END AS drift_check_id,
+        CASE WHEN scan.status = 'drifted' THEN scan.workflow_id END AS drift_check_workflow_id,
         st.expected_state,
         st.live_state,
-        cmp.live_outdated,
-        st.expected_state = 'ready' AND st.live_state = 'deployed' AND NOT cmp.live_outdated
-            AND COALESCE(scan.at_live_build AND scan.status = 'drifted', false) AS state_drift
+        cmp.live_matches_expected
     FROM
         install_components ic
         JOIN installs i ON i.id = ic.install_id
         JOIN components c ON c.id = ic.component_id
         LEFT JOIN LATERAL (
-            SELECT ec.id
+            SELECT ec.id, ec.latest_build_id
             FROM component_config_connections ec
             WHERE i.app_config_id <> ''
                 AND ec.app_config_id = i.app_config_id
@@ -61,6 +59,8 @@ FROM (
         ) expected_config ON true
         LEFT JOIN component_config_connections_selected_build_view_v1 sel ON sel.component_config_connection_id = expected_config.id
         LEFT JOIN component_builds expected_build ON expected_build.id = sel.selected_build_id
+        LEFT JOIN component_builds latest_build ON latest_build.id = expected_config.latest_build_id
+            AND latest_build.deleted_at = 0
         LEFT JOIN install_deploys_live_view_v1 live ON live.install_id = ic.install_id
             AND live.install_component_id = ic.id
             AND live.org_id = ic.org_id
@@ -71,6 +71,7 @@ FROM (
                 d.id,
                 d.created_at,
                 d.type,
+                d.install_workflow_id,
                 COALESCE(NULLIF(d.status_v2 ->> 'status', ''), d.status) AS status,
                 w.type AS workflow_type
             FROM install_deploys d
@@ -83,8 +84,7 @@ FROM (
             LIMIT 1
         ) last ON true
         LEFT JOIN LATERAL (
-            SELECT d.id, w.id AS workflow_id, COALESCE(NULLIF(d.status_v2 ->> 'status', ''), d.status) AS status,
-                d.component_build_id = live.component_build_id AS at_live_build
+            SELECT d.id, w.id AS workflow_id, COALESCE(NULLIF(d.status_v2 ->> 'status', ''), d.status) AS status
             FROM install_deploys d
                 JOIN install_workflows w ON w.id = d.install_workflow_id AND w.plan_only = true
             WHERE live.id IS NOT NULL
@@ -100,8 +100,9 @@ FROM (
             SELECT
                 CASE
                     WHEN expected_config.id IS NULL THEN 'not_in_config'
-                    WHEN sel.selected_build_id IS NULL THEN 'no_build'
-                    ELSE 'ready'
+                    WHEN sel.selected_build_id IS NOT NULL THEN 'ready'
+                    WHEN COALESCE(NULLIF(latest_build.status_v2 ->> 'status', ''), latest_build.status) IN ('queued', 'planning', 'building') THEN 'pending'
+                    ELSE 'no_build'
                 END AS expected_state,
                 CASE
                     WHEN last.type = 'teardown' AND last.status = 'inactive'
@@ -133,7 +134,7 @@ FROM (
                 THEN live_build.source_identity ->> 'checksum' END AS live_source
         ) eligible
         CROSS JOIN LATERAL (
-            SELECT st.expected_state = 'ready' AND st.live_state = 'deployed' AND NOT COALESCE(
+            SELECT CASE WHEN live.id IS NULL OR sel.selected_build_id IS NULL THEN NULL ELSE COALESCE(
                 sel.selected_build_id = live.component_build_id
                 OR (COALESCE(expected_build.source_checksum, '') <> ''
                     AND expected_build.source_checksum = live_build.source_checksum
@@ -148,7 +149,7 @@ FROM (
                     AND expected_build.source_digest = live_build.source_digest
                     AND COALESCE(sel.checksum, '') <> ''
                     AND sel.checksum = live_config.checksum),
-                false) AS live_outdated
+                false) END AS live_matches_expected
         ) cmp
     WHERE
         ic.deleted_at = 0
@@ -162,7 +163,6 @@ FROM (
         'sandbox' AS resource_name,
         cfg.id AS expected_config_id,
         CASE WHEN a.builds_pinned THEN pin.id ELSE direct.id END AS expected_artifact_id,
-        NULL AS expected_artifact_status,
         live.id AS live_id,
         COALESCE(NULLIF(live.app_sandbox_build_id, ''),
             CASE WHEN live_app.builds_pinned AND live_app.builds_locked THEN NULLIF(live_app.sandbox_build_id, '') END) AS live_artifact_id,
@@ -170,11 +170,13 @@ FROM (
         NULL AS live_source,
         live.applied_at AS live_applied_at,
         live.install_workflow_id AS live_workflow_id,
-        NULL AS attempt_id,
-        NULL AS attempt_workflow_id,
-        CASE WHEN newest.status = 'drifted' THEN newest.id END AS drift_check_id,
-        CASE WHEN newest.status = 'drifted' THEN newest.install_workflow_id END AS drift_check_workflow_id,
+        last.id AS attempt_id,
+        last.install_workflow_id AS attempt_workflow_id,
+        CASE WHEN scan.status = 'drifted' THEN scan.id END AS drift_check_id,
+        CASE WHEN scan.status = 'drifted' THEN scan.install_workflow_id END AS drift_check_workflow_id,
         CASE WHEN cfg.id IS NULL THEN 'not_in_config'
+            WHEN a.builds_pinned AND pin.id IS NULL
+                AND COALESCE(NULLIF(pin_any.status_v2 ->> 'status', ''), pin_any.status) IN ('queued', 'planning', 'building') THEN 'pending'
             WHEN a.builds_pinned AND pin.id IS NULL THEN 'no_build'
             ELSE 'ready' END AS expected_state,
         CASE
@@ -183,8 +185,7 @@ FROM (
                 AND COALESCE(NULLIF(sb.status_v2 ->> 'status', ''), sb.status) = 'active' THEN 'unknown'
             ELSE 'not_deployed'
         END AS live_state,
-        NULL::boolean AS live_outdated,
-        cfg.id IS NOT NULL AND live.id IS NOT NULL AND COALESCE(newest.status = 'drifted', false) AS state_drift
+        NULL::boolean AS live_matches_expected
     FROM
         install_sandboxes sb
         JOIN installs i ON i.id = sb.install_id AND i.deleted_at = 0
@@ -194,6 +195,10 @@ FROM (
             AND pin.app_id = a.app_id
             AND pin.deleted_at = 0
             AND pin.status = 'active'
+        LEFT JOIN app_sandbox_builds pin_any ON a.builds_pinned
+            AND pin_any.id = NULLIF(a.sandbox_build_id, '')
+            AND pin_any.app_id = a.app_id
+            AND pin_any.deleted_at = 0
         LEFT JOIN LATERAL (
             SELECT b.id
             FROM app_sandbox_builds b
@@ -218,13 +223,33 @@ FROM (
             LIMIT 1
         ) cfg ON true
         LEFT JOIN LATERAL (
-            SELECT r.id, r.install_workflow_id, COALESCE(NULLIF(r.status_v2 ->> 'status', ''), r.status) AS status
+            SELECT r.id, r.install_workflow_id, r.created_at
             FROM install_sandbox_runs r
+                LEFT JOIN install_workflows w ON w.id = r.install_workflow_id AND w.deleted_at = 0
+            WHERE r.install_sandbox_id = sb.id
+                AND r.deleted_at = 0
+                AND w.plan_only IS NOT TRUE
+            ORDER BY r.created_at DESC, r.id DESC
+            LIMIT 1
+        ) last ON true
+        LEFT JOIN LATERAL (
+            SELECT r.id, r.install_workflow_id, r.status
+            FROM install_sandbox_runs r
+                JOIN install_workflows w ON w.id = r.install_workflow_id AND w.deleted_at = 0 AND w.plan_only
             WHERE r.install_sandbox_id = sb.id
                 AND r.deleted_at = 0
             ORDER BY r.created_at DESC, r.id DESC
             LIMIT 1
-        ) newest ON true
+        ) newest_scan ON true
+        LEFT JOIN LATERAL (
+            SELECT newest_scan.id, newest_scan.install_workflow_id, newest_scan.status
+            FROM install_sandbox_runs r
+            WHERE r.id = newest_scan.id
+                AND live.id IS NOT NULL
+                AND r.app_sandbox_config_id = live.app_sandbox_config_id
+                AND (live.applied_at IS NULL OR r.created_at >= live.applied_at)
+                AND (last.created_at IS NULL OR r.created_at >= last.created_at)
+        ) scan ON true
     WHERE sb.deleted_at = 0
     UNION ALL
     SELECT
@@ -235,7 +260,6 @@ FROM (
         'stack' AS resource_name,
         desired.app_config_id AS expected_config_id,
         desired.id AS expected_artifact_id,
-        desired.status AS expected_artifact_status,
         live.id AS live_id,
         NULL AS live_artifact_id,
         live.app_config_id AS live_config_id,
@@ -251,6 +275,8 @@ FROM (
         NULL AS drift_check_workflow_id,
         CASE WHEN COALESCE(i.app_config_id, '') = '' THEN 'not_in_config'
             WHEN desired.id IS NULL THEN 'no_build'
+            WHEN desired.status = 'generating' THEN 'pending'
+            WHEN desired.status IN ('expired', 'cancelled') THEN 'no_build'
             ELSE 'ready' END AS expected_state,
         CASE
             WHEN live.id IS NOT NULL THEN 'deployed'
@@ -260,8 +286,7 @@ FROM (
             ) THEN 'unknown'
             ELSE 'not_deployed'
         END AS live_state,
-        live.id IS NOT NULL AND desired.id IS NOT NULL AND live.id <> desired.id AS live_outdated,
-        false AS state_drift
+        CASE WHEN live.id IS NULL OR desired.id IS NULL THEN NULL ELSE live.id = desired.id END AS live_matches_expected
     FROM
         install_stacks s
         JOIN installs i ON i.id = s.install_id AND i.deleted_at = 0

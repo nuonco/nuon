@@ -124,7 +124,8 @@ func (s *service) getInstallComponents(ctx *gin.Context, installID, q string, ty
 		allDriftedObjects := make([]app.DriftedObject, 0)
 		res := s.db.WithContext(ctx).
 			Where(app.DriftedObject{ResourceType: app.DriftedObjectResourceTypeInstallComponent}).
-			Where("resource_id IN ? AND state_drift", componentIDs).
+			Where("resource_id IN ?", componentIDs).
+			Where(driftedObjectFilter).
 			Find(&allDriftedObjects)
 
 		if res.Error != nil && res.Error != gorm.ErrRecordNotFound {

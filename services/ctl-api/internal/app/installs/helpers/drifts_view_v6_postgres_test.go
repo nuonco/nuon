@@ -24,17 +24,18 @@ func driftsViewV6Postgres(t *testing.T) (*gorm.DB, string) {
 }
 
 type driftStackRow struct {
-	ExpectedConfigID       string
-	LiveID                 string
-	ExpectedArtifactID     string
-	ExpectedArtifactStatus string
-	AttemptWorkflowID      string
-	LiveConfigID           string
-	LiveSource             string
-	ExpectedState          string
-	LiveState              string
-	LiveOutdated           bool
+	ExpectedConfigID    string
+	LiveID              string
+	ExpectedArtifactID  string
+	AttemptWorkflowID   string
+	LiveConfigID        string
+	LiveSource          string
+	ExpectedState       string
+	LiveState           string
+	LiveMatchesExpected *bool
 }
+
+func ptrBool(b bool) *bool { return &b }
 
 func scanStackDriftRow(t require.TestingT, db *gorm.DB, name string) *driftStackRow {
 	var rows []driftStackRow
@@ -140,9 +141,8 @@ func TestDriftsViewV6StackArmPostgres(t *testing.T) {
 				require.Equal(t, int64(1), res.RowsAffected)
 			},
 			want: &driftStackRow{LiveID: historyID("stack-version", 0), LiveConfigID: historyID("config", 1),
-				LiveSource: "recorded", ExpectedArtifactID: historyID("stack-version", 0),
-				ExpectedArtifactStatus: string(app.InstallStackVersionStatusActive), ExpectedConfigID: historyID("config", 1),
-				ExpectedState: "ready", LiveState: "deployed", LiveOutdated: false},
+				LiveSource: "recorded", ExpectedArtifactID: historyID("stack-version", 0), ExpectedConfigID: historyID("config", 1),
+				ExpectedState: "ready", LiveState: "deployed", LiveMatchesExpected: ptrBool(true)},
 		},
 		"a newer template for the selected config is desired but not applied": {
 			seed: func(t *testing.T, db *gorm.DB, stack *app.InstallStack) {
@@ -158,9 +158,8 @@ func TestDriftsViewV6StackArmPostgres(t *testing.T) {
 				require.Equal(t, int64(1), res.RowsAffected)
 			},
 			want: &driftStackRow{LiveID: historyID("stack-version", 0), LiveConfigID: historyID("config", 1),
-				LiveSource: "recorded", ExpectedArtifactID: historyID("stack-version", 1),
-				ExpectedArtifactStatus: string(app.InstallStackVersionStatusPendingUser), ExpectedConfigID: historyID("config", 1),
-				ExpectedState: "ready", LiveState: "deployed", LiveOutdated: true},
+				LiveSource: "recorded", ExpectedArtifactID: historyID("stack-version", 1), ExpectedConfigID: historyID("config", 1),
+				ExpectedState: "ready", LiveState: "deployed", LiveMatchesExpected: ptrBool(false)},
 		},
 		"an outdated newest version resolves to the active one it duplicates": {
 			seed: func(t *testing.T, db *gorm.DB, stack *app.InstallStack) {
@@ -172,9 +171,8 @@ func TestDriftsViewV6StackArmPostgres(t *testing.T) {
 				require.Equal(t, int64(1), res.RowsAffected)
 			},
 			want: &driftStackRow{LiveID: historyID("stack-version", 0), LiveConfigID: historyID("config", 0),
-				LiveSource: "inferred", ExpectedArtifactID: historyID("stack-version", 0),
-				ExpectedArtifactStatus: string(app.InstallStackVersionStatusActive), ExpectedConfigID: historyID("config", 0),
-				ExpectedState: "ready", LiveState: "deployed"},
+				LiveSource: "inferred", ExpectedArtifactID: historyID("stack-version", 0), ExpectedConfigID: historyID("config", 0),
+				ExpectedState: "ready", LiveState: "deployed", LiveMatchesExpected: ptrBool(true)},
 		},
 		"an outdated newest version with a missing duplicate resolves as itself": {
 			seed: func(t *testing.T, db *gorm.DB, stack *app.InstallStack) {
@@ -184,8 +182,7 @@ func TestDriftsViewV6StackArmPostgres(t *testing.T) {
 				require.NoError(t, res.Error)
 				require.Equal(t, int64(1), res.RowsAffected)
 			},
-			want: &driftStackRow{ExpectedArtifactID: historyID("stack-version", 0),
-				ExpectedArtifactStatus: string(app.InstallStackVersionStatusOutdated), ExpectedConfigID: historyID("config", 0),
+			want: &driftStackRow{ExpectedArtifactID: historyID("stack-version", 0), ExpectedConfigID: historyID("config", 0),
 				ExpectedState: "ready", LiveState: "not_deployed"},
 		},
 		"the desired version's newest real workflow is reported over a plan-only one": {
@@ -200,10 +197,37 @@ func TestDriftsViewV6StackArmPostgres(t *testing.T) {
 				require.Equal(t, int64(1), res.RowsAffected)
 			},
 			want: &driftStackRow{LiveID: historyID("stack-version", 0), LiveConfigID: historyID("config", 0),
-				LiveSource: "inferred", ExpectedArtifactID: historyID("stack-version", 1),
-				ExpectedArtifactStatus: string(app.InstallStackVersionStatusPendingUser), AttemptWorkflowID: historyID("workflow", 1),
+				LiveSource: "inferred", ExpectedArtifactID: historyID("stack-version", 1), AttemptWorkflowID: historyID("workflow", 1),
 				ExpectedConfigID: historyID("config", 0), ExpectedState: "ready", LiveState: "deployed",
-				LiveOutdated: true},
+				LiveMatchesExpected: ptrBool(false)},
+		},
+		"a template still generating for the selected config is pending": {
+			seed: func(t *testing.T, db *gorm.DB, stack *app.InstallStack) {
+				persistDriftStackVersion(t, db, 0, stack, historyID("config", 0), app.CompositeStatus{Status: app.InstallStackVersionStatusGenerating}, at(0))
+				setDriftStackRef(t, db, stack, app.AppConfigRef{})
+				res := db.Model(&app.Install{ID: stack.InstallID}).Update("app_config_id", historyID("config", 0))
+				require.NoError(t, res.Error)
+				require.Equal(t, int64(1), res.RowsAffected)
+			},
+			want: &driftStackRow{ExpectedArtifactID: historyID("stack-version", 0), ExpectedConfigID: historyID("config", 0),
+				ExpectedState: "pending", LiveState: "not_deployed"},
+		},
+		"an expired template for the selected config has no build": {
+			seed: func(t *testing.T, db *gorm.DB, stack *app.InstallStack) {
+				persistDriftStackVersion(t, db, 0, stack, historyID("config", 0), app.CompositeStatus{Status: app.InstallStackVersionStatusActive}, at(0))
+				persistDriftStackVersion(t, db, 1, stack, historyID("config", 1), app.CompositeStatus{Status: app.InstallStackVersionStatusExpired}, at(10))
+				setDriftStackRef(t, db, stack, app.AppConfigRef{
+					AppliedConfigID:     historyID("config", 0),
+					AppliedConfigByType: app.AppConfigRefByTypeInstallStackVersions,
+					AppliedConfigByID:   historyID("stack-version", 0),
+				})
+				res := db.Model(&app.Install{ID: stack.InstallID}).Update("app_config_id", historyID("config", 1))
+				require.NoError(t, res.Error)
+				require.Equal(t, int64(1), res.RowsAffected)
+			},
+			want: &driftStackRow{LiveID: historyID("stack-version", 0), LiveConfigID: historyID("config", 0),
+				LiveSource: "recorded", ExpectedArtifactID: historyID("stack-version", 1), ExpectedConfigID: historyID("config", 1),
+				ExpectedState: "no_build", LiveState: "deployed", LiveMatchesExpected: ptrBool(false)},
 		},
 		"legacy stack without an active version has an unknown live state": {
 			seed: func(t *testing.T, db *gorm.DB, stack *app.InstallStack) {

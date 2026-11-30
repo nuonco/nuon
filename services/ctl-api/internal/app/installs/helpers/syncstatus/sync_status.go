@@ -340,6 +340,16 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 			Scan(&row).Error; err != nil {
 			return nil, fmt.Errorf("unable to get stack sync state: %w", err)
 		}
+		if row.ExpectedArtifactID != "" {
+			var version app.InstallStackVersion
+			if err := s.db.WithContext(ctx).
+				Select("id", "status").
+				Where(app.InstallStackVersion{ID: row.ExpectedArtifactID}).
+				First(&version).Error; err != nil {
+				return nil, fmt.Errorf("unable to get desired install stack version: %w", err)
+			}
+			row.ExpectedArtifactStatus = string(version.Status.Status)
+		}
 		st.stackSync = row
 		if row.AttemptWorkflowID != "" {
 			if st.stackWorkflow, err = s.stackVersionWorkflow(ctx, row.AttemptWorkflowID); err != nil {
@@ -474,7 +484,7 @@ func (st *installResourceSyncStatusState) componentResource(ic *app.InstallCompo
 	case applied == nil:
 		res.Category = InstallResourceSyncStatusCategoryChangesNotApplied
 		res.Reason = "This component hasn’t been deployed yet."
-	case row == nil || row.LiveOutdated:
+	case row == nil || (row.LiveMatchesExpected != nil && !*row.LiveMatchesExpected):
 		res.Category = InstallResourceSyncStatusCategoryChangesNotApplied
 		res.Reason = "The deployed version doesn’t match this install’s configuration."
 	default:
@@ -893,13 +903,13 @@ func syncStatusPlanFromApproval(aa *syncStatusApproval) *InstallResourceSyncStat
 }
 
 type componentSync struct {
-	ResourceID         string
-	ExpectedArtifactID string
-	LiveID             string
-	LiveState          string
-	LiveOutdated       bool
-	AttemptID          string
-	DriftCheckID       string
+	ResourceID          string
+	ExpectedArtifactID  string
+	LiveID              string
+	LiveState           string
+	LiveMatchesExpected *bool
+	AttemptID           string
+	DriftCheckID        string
 }
 
 type sandboxSync struct {
@@ -908,7 +918,7 @@ type sandboxSync struct {
 
 type stackSync struct {
 	ExpectedArtifactID     string
-	ExpectedArtifactStatus string
+	ExpectedArtifactStatus string `gorm:"-"`
 	AttemptWorkflowID      string
 	LiveID                 string
 	LiveConfigID           string

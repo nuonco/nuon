@@ -45,11 +45,13 @@ func (s *service) GetDriftedObjects(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, driftedObjects)
 }
 
+const driftedObjectFilter = "drift_check_id IS NOT NULL AND expected_state = 'ready' AND live_matches_expected IS NOT FALSE"
+
 func (s *service) findDriftedObjects(ctx context.Context, orgID, installID string) ([]app.DriftedObject, error) {
 	var driftedObjects []app.DriftedObject
 	res := s.db.WithContext(ctx).
 		Where(app.DriftedObject{OrgID: orgID, InstallID: installID}).
-		Where("state_drift").
+		Where(driftedObjectFilter).
 		Order("resource_type, resource_name").
 		Find(&driftedObjects)
 	if res.Error != nil {

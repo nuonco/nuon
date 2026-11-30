@@ -86,7 +86,7 @@ func (s *service) getInstallComponent(ctx context.Context, installID, componentI
 			ResourceType: app.DriftedObjectResourceTypeInstallComponent,
 			ResourceID:   installCmp.ID,
 		}).
-		Where("state_drift").
+		Where(driftedObjectFilter).
 		First(&driftedObj)
 	if res.Error != nil && res.Error != gorm.ErrRecordNotFound {
 		return nil, fmt.Errorf("unable to get drifted objects: %w", res.Error)
