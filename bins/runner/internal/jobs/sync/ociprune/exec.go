@@ -24,17 +24,17 @@ const (
 )
 
 type Result struct {
-	Outcome    Outcome                  `json:"outcome"`
-	DryRun     bool                     `json:"dry_run"`
-	Message    string                   `json:"message,omitempty"`
-	Manifests  int                      `json:"manifests"`
-	Kept       int                      `json:"kept"`
-	Candidates int                      `json:"candidates"`
-	Truncated  bool                     `json:"truncated"`
-	Planned    []prune.Deletion         `json:"planned,omitempty"`
-	Deleted    []string                 `json:"deleted,omitempty"`
-	Failures   []prune.DeleteFailure    `json:"failures,omitempty"`
-	KeptByWhy  map[prune.KeepReason]int `json:"kept_by_reason,omitempty"`
+	Outcome      Outcome                  `json:"outcome"`
+	DryRun       bool                     `json:"dry_run"`
+	Message      string                   `json:"message,omitempty"`
+	Manifests    int                      `json:"manifests"`
+	Kept         int                      `json:"kept"`
+	Candidates   int                      `json:"candidates"`
+	Truncated    bool                     `json:"truncated"`
+	Planned      []prune.Deletion         `json:"planned,omitempty"`
+	Deleted      []string                 `json:"deleted,omitempty"`
+	Failures     []prune.DeleteFailure    `json:"failures,omitempty"`
+	KeptByReason map[prune.KeepReason]int `json:"kept_by_reason,omitempty"`
 }
 
 func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecution *models.AppRunnerJobExecution) error {
@@ -88,17 +88,17 @@ func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecuti
 	}
 
 	res := &Result{
-		Outcome:    OutcomeDryRun,
-		DryRun:     plan.DryRun,
-		Manifests:  len(manifests),
-		Kept:       len(decision.Kept),
-		Candidates: decision.Total,
-		Truncated:  decision.Truncated,
-		Planned:    decision.Deletions(),
-		KeptByWhy:  map[prune.KeepReason]int{},
+		Outcome:      OutcomeDryRun,
+		DryRun:       plan.DryRun,
+		Manifests:    len(manifests),
+		Kept:         len(decision.Kept),
+		Candidates:   decision.Total,
+		Truncated:    decision.Truncated,
+		Planned:      decision.Deletions(),
+		KeptByReason: map[prune.KeepReason]int{},
 	}
 	for _, reason := range decision.Kept {
-		res.KeptByWhy[reason]++
+		res.KeptByReason[reason]++
 	}
 	for _, d := range res.Planned {
 		l.Info("prune candidate", zap.String("digest", d.Digest), zap.Strings("tags", d.Tags), zap.Bool("dry_run", plan.DryRun))

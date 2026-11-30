@@ -131,5 +131,5 @@ func TestExecClusterScanSuccessDeletesUnused(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(got.Contents), &res))
 	assert.Equal(t, OutcomePruned, res.Outcome)
 	assert.Equal(t, []string{"sha256:old"}, res.Deleted)
-	assert.Equal(t, 1, res.KeptByWhy[prune.KeepReasonInUse])
+	assert.Equal(t, 1, res.KeptByReason[prune.KeepReasonInUse])
 }
