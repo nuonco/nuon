@@ -1,11 +1,13 @@
 import { useSearchParams } from 'react-router'
 import { useLogStreamData, useLogViewer } from '@/hooks/use-logs'
-import { SSELogs } from './SSELogs'
+import { SSELogs, type ILogScrollBody } from './SSELogs'
 
 export const SSELogsContainer = ({
   filterClassName = 'top-0',
+  scrollBody,
 }: {
   filterClassName?: string
+  scrollBody?: ILogScrollBody
 }) => {
   const { isLoading, connectionState } = useLogStreamData()
   const { filteredLogs, filters, activeLog, handleActiveLog } = useLogViewer()
@@ -22,6 +24,7 @@ export const SSELogsContainer = ({
       isLoading={isLoading}
       isConnected={connectionState === 'connected'}
       deepLinkLogId={deepLinkLogId}
+      scrollBody={scrollBody}
     />
   )
 }
