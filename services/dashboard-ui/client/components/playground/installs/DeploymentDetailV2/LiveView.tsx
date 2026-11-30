@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { APPROVAL_BANNER_COPY } from '@/components/approvals/ApprovalBanner'
 import { Banner } from '@/components/common/Banner'
@@ -361,46 +361,175 @@ const ApprovalPrompt = ({
 
 const StepLogs = ({
   attempt,
+  bounded,
   isLatest,
   logs,
   step,
 }: {
   attempt: number
+  bounded?: boolean
   isLatest: boolean
   logs: TOTELLog[]
   step: TWorkflowStep
-}) => (
-  <LogStreamContext.Provider
-    key={`${step.id}-${attempt}`}
-    value={{
-      logs,
-      logStreamId: `${step.id}-${attempt}`,
-      isLoading: false,
-      isCatchingUp: false,
-      error: null,
-      connectionState:
-        isLatest && LIVE_STATUSES.has(step.status?.status ?? '')
-          ? 'connected'
-          : 'disconnected',
-    }}
-  >
-    <LogViewerProvider>
-      <SSELogs />
-    </LogViewerProvider>
-  </LogStreamContext.Provider>
-)
+}) => {
+  const scrollRef = useRef<HTMLElement>(null)
+  const programmatic = useRef(false)
+  const jumpCleanup = useRef<(() => void) | undefined>(undefined)
+  const [searchParams] = useSearchParams()
+  const oldestFirst = searchParams.get('sort') === 'asc'
+  const status = step.status?.status ?? ''
+  const deciding =
+    status === 'approval-awaiting' ||
+    (status === 'failed-pending-retry' && !!step.retryable)
+  const stick =
+    !!bounded &&
+    oldestFirst &&
+    isLatest &&
+    LIVE_STATUSES.has(status) &&
+    !deciding
+  const [following, setFollowing] = useState(true)
+  const followingRef = useRef(following)
+  const stickRef = useRef(stick)
+  followingRef.current = following
+  stickRef.current = stick
+
+  const setScrollNode = useCallback((node: HTMLElement | null) => {
+    scrollRef.current = node
+    if (!node || !stickRef.current || !followingRef.current) return
+    programmatic.current = true
+    node.scrollTop = node.scrollHeight
+    requestAnimationFrame(() => {
+      programmatic.current = false
+    })
+  }, [])
+
+  useEffect(() => {
+    setFollowing(stick)
+  }, [stick])
+
+  useEffect(() => () => jumpCleanup.current?.(), [])
+
+  const jumpToLatest = () => {
+    const el = scrollRef.current
+    if (!el) return
+    jumpCleanup.current?.()
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) {
+      programmatic.current = true
+      el.scrollTop = el.scrollHeight
+      setFollowing(true)
+      return
+    }
+    programmatic.current = true
+    let last = el.scrollTop
+    let stopped = false
+    const stop = (follow: boolean) => {
+      if (stopped) return
+      stopped = true
+      el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('scrollend', onEnd)
+      window.clearTimeout(timer)
+      jumpCleanup.current = undefined
+      if (follow) setFollowing(true)
+      else programmatic.current = false
+    }
+    const onScroll = () => {
+      if (el.scrollTop < last - 2) stop(false)
+      else last = el.scrollTop
+    }
+    const onEnd = () => {
+      const max = el.scrollHeight - el.clientHeight
+      if (max - el.scrollTop > 2) {
+        last = el.scrollTop
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+        return
+      }
+      stop(true)
+    }
+    const timer = window.setTimeout(() => stop(true), 2000)
+    el.addEventListener('scroll', onScroll)
+    el.addEventListener('scrollend', onEnd)
+    jumpCleanup.current = () => stop(false)
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+  }
+
+  useEffect(() => {
+    if (!stick || !following) return
+    const el = scrollRef.current
+    if (!el) return
+    programmatic.current = true
+    el.scrollTop = el.scrollHeight
+    requestAnimationFrame(() => {
+      programmatic.current = false
+    })
+  }, [following, logs.length, stick])
+
+  const onScroll = () => {
+    if (programmatic.current || !stick || !following) return
+    const el = scrollRef.current
+    if (!el) return
+    const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+    if (!atEnd) setFollowing(false)
+  }
+
+  const logsView = (
+    <LogStreamContext.Provider
+      key={`${step.id}-${attempt}`}
+      value={{
+        logs,
+        logStreamId: `${step.id}-${attempt}`,
+        isLoading: false,
+        isCatchingUp: false,
+        error: null,
+        connectionState:
+          isLatest && LIVE_STATUSES.has(status) ? 'connected' : 'disconnected',
+      }}
+    >
+      <LogViewerProvider>
+        <SSELogs
+          scrollBody={
+            bounded
+              ? {
+                  id: `live-step-${step.id}-log-scroll`,
+                  className: 'max-h-[50vh]',
+                  ref: setScrollNode,
+                  onScroll,
+                  overlay:
+                    stick && !following ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={jumpToLatest}
+                        className="absolute right-6 bottom-3 z-10"
+                      >
+                        Jump to latest
+                        <Icon variant="ArrowDownIcon" size={12} />
+                      </Button>
+                    ) : null,
+                }
+              : undefined
+          }
+        />
+      </LogViewerProvider>
+    </LogStreamContext.Provider>
+  )
+
+  return logsView
+}
 
 const StepOutput = ({
   step,
   attempts,
   pickedAttempt,
   onPickAttempt,
+  bounded = false,
   emptyClassName = 'h-[28rem]',
 }: {
   step: TWorkflowStep
   attempts: IRunAttempt[]
   pickedAttempt?: number
   onPickAttempt: (attempt?: number) => void
+  bounded?: boolean
   emptyClassName?: string
 }) => {
   const latest = attempts.at(-1)
@@ -426,6 +555,7 @@ const StepOutput = ({
     return (
       <StepLogs
         attempt={attempt.number}
+        bounded={bounded}
         isLatest
         logs={attempt.logs}
         step={step}
@@ -463,6 +593,7 @@ const StepOutput = ({
           <div key={item.number} className="pt-4">
             <StepLogs
               attempt={item.number}
+              bounded={bounded}
               isLatest={item.number === latest?.number}
               logs={item.logs}
               step={step}
@@ -615,9 +746,9 @@ const StepAccordionRow = ({
                 attempts={attempts}
                 pickedAttempt={pickedAttempt}
                 onPickAttempt={onPickAttempt}
+                bounded
                 emptyClassName="min-h-40"
               />
-              <div id={`live-step-${id}-tail`} className="scroll-mb-4" />
             </div>
           ) : null}
         </div>
@@ -666,12 +797,6 @@ const StepAccordion = ({
   const run = useRef(runKey)
   const followed = useRef(activeId)
   const scrollTimer = useRef<number | undefined>(undefined)
-  const tailing = useRef(true)
-  const tailReady = useRef(true)
-  const programmatic = useRef(false)
-  const [searchParams] = useSearchParams()
-  const oldestFirst = searchParams.get('sort') === 'asc'
-  const activeLogs = attemptsByStep[activeId ?? '']?.at(-1)?.logs.length ?? 0
   const deciding =
     active?.status?.status === 'approval-awaiting' ||
     (active?.status?.status === 'failed-pending-retry' && !!active.retryable)
@@ -714,18 +839,10 @@ const StepAccordion = ({
 
     const stepChanged = activeId !== followed.current
     followed.current = activeId
-    const followTail = !deciding && oldestFirst
-    if (!followTail) tailing.current = false
-    else if (stepChanged) {
-      tailing.current = true
-      tailReady.current = false
-    }
     if (!stepChanged && !deciding) return
     window.clearTimeout(scrollTimer.current)
     scrollTimer.current = window.setTimeout(() => {
-      const el = document.getElementById(
-        followTail ? `live-step-${activeId}-tail` : `live-step-${activeId}`
-      )
+      const el = document.getElementById(`live-step-${activeId}`)
       if (!el) return
       let last = el.getBoundingClientRect().top
       let frames = 0
@@ -737,70 +854,11 @@ const StepAccordion = ({
           requestAnimationFrame(settle)
           return
         }
-        programmatic.current = true
-        el.scrollIntoView({
-          behavior: followTail ? 'auto' : 'smooth',
-          block: followTail ? 'nearest' : 'start',
-        })
-        tailReady.current = true
-        window.setTimeout(
-          () => {
-            programmatic.current = false
-          },
-          followTail ? 50 : HEIGHT_MS
-        )
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
       }
       requestAnimationFrame(settle)
     }, HEIGHT_MS)
   }, [activeId, attentionKey, progressKey, runKey])
-
-  useEffect(() => {
-    if (!oldestFirst) {
-      tailing.current = false
-      return
-    }
-    if (!deciding) tailing.current = true
-  }, [deciding, oldestFirst])
-
-  useEffect(() => {
-    if (
-      !activeId ||
-      deciding ||
-      !oldestFirst ||
-      !tailing.current ||
-      !tailReady.current
-    )
-      return
-    const tail = document.getElementById(`live-step-${activeId}-tail`)
-    if (!tail) return
-    programmatic.current = true
-    tail.scrollIntoView({ block: 'nearest', behavior: 'auto' })
-    window.setTimeout(() => {
-      programmatic.current = false
-    }, 50)
-  }, [activeId, activeLogs, deciding, oldestFirst])
-
-  useEffect(() => {
-    let lastY = window.scrollY
-    const onScroll = () => {
-      const y = window.scrollY
-      const movedUp = !programmatic.current && y < lastY - 2
-      lastY = y
-      if (programmatic.current || !tailReady.current || !activeId || deciding)
-        return
-      if (movedUp) {
-        tailing.current = false
-        return
-      }
-      const tail = document.getElementById(`live-step-${activeId}-tail`)
-      if (!tail) return
-      const { top, bottom } = tail.getBoundingClientRect()
-      if (oldestFirst && bottom > 0 && top < window.innerHeight)
-        tailing.current = true
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [activeId, deciding, oldestFirst])
 
   return (
     <div className="flex flex-col divide-y overflow-hidden rounded-md border">
@@ -818,7 +876,6 @@ const StepAccordion = ({
                 const next = !current[id]
                 if (next) held.current.add(id)
                 else held.current.delete(id)
-                if (id === activeId) tailing.current = next
                 return { ...current, [id]: next }
               })
             }
