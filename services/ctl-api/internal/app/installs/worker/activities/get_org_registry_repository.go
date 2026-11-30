@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/nuonco/nuon/pkg/plugins/configs"
+	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 )
 
@@ -25,7 +26,7 @@ func (a *Activities) GetOrgRegistryRepository(ctx context.Context, req *GetOrgRe
 	if err != nil {
 		return nil, err
 	}
-	if !a.cfg.RunnerPlanRegistryCredentials {
+	if !planEmbedsCredential(a.cfg) {
 		return cfg, nil
 	}
 
@@ -39,4 +40,8 @@ func (a *Activities) GetOrgRegistryRepository(ctx context.Context, req *GetOrgRe
 		Password: cred.Password,
 	}
 	return cfg, nil
+}
+
+func planEmbedsCredential(cfg *internal.Config) bool {
+	return cfg != nil && !cfg.IsGCP() && cfg.RunnerPlanRegistryCredentials
 }
