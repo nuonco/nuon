@@ -10,7 +10,7 @@ export type TDeploymentV2Tab = TDeploymentTab | 'live'
 
 export const DEPLOYMENT_V2_TABS: Record<TDeploymentV2Tab, TNavLink> = {
   ...DEPLOYMENT_TABS,
-  live: { path: '/live', text: 'Run view' },
+  live: { path: '/live', text: 'Live view' },
 }
 
 export const isWorkflowRunning = (workflow?: TWorkflow) =>

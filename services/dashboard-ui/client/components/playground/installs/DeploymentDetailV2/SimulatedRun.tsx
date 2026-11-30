@@ -11,7 +11,7 @@ import { securityGroupUpdatePlan } from '@/lib/fixtures/plan-diffs/terraform'
 import { Toggle } from '@/components/common/form/Toggle'
 import { DeploymentDetailV2 } from './DeploymentDetailV2'
 import { deploymentScenario } from './fixtures'
-import { RunView } from './RunView'
+import { LiveView } from './LiveView'
 import type { IScriptStep } from './run-script'
 import { useSimulatedRun, type ISimulatedRun } from './use-simulated-run'
 
@@ -41,8 +41,8 @@ const renderPlan = (step: TWorkflowStep) =>
     <HelmDiff plan={singleImageTagChangePlan} />
   )
 
-const runViewOf = (run: ISimulatedRun, autoApprove: boolean) => (
-  <RunView
+const liveViewOf = (run: ISimulatedRun, autoApprove: boolean) => (
+  <LiveView
     autoApprove={autoApprove}
     steps={run.steps}
     logs={run.logs}
@@ -55,7 +55,7 @@ const runViewOf = (run: ISimulatedRun, autoApprove: boolean) => (
   />
 )
 
-export const SimulatedRunView = ({
+export const SimulatedLiveView = ({
   script,
   tickMs,
 }: {
@@ -72,7 +72,7 @@ export const SimulatedRunView = ({
         onAutoApproveChange={setAutoApprove}
         onRestart={run.restart}
       />
-      <div className="w-full p-4 md:p-6">{runViewOf(run, autoApprove)}</div>
+      <div className="w-full p-4 md:p-6">{liveViewOf(run, autoApprove)}</div>
     </>
   )
 }
@@ -106,7 +106,7 @@ export const SimulatedDeployment = () => {
       <DeploymentDetailV2
         branch={base.branch}
         deployment={deployment}
-        liveView={runViewOf(run, autoApprove)}
+        liveView={liveViewOf(run, autoApprove)}
         workflow={workflow}
       />
     </>
