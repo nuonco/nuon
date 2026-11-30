@@ -81,6 +81,12 @@ func Deprovision(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsRes
 		}
 		steps = append(steps, step)
 
+		lifecycleSteps, err = getLifecycleActionsSteps(ctx, dg, app.ActionWorkflowTriggerTypePreDeprovisionSandbox)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, lifecycleSteps...)
+
 		sg.nextGroup() // deprovision sandbox plan + apply
 
 		step, err = sg.installSignalStep(ctx, installID, "deprovision sandbox plan", pgtype.Hstore{}, &deprovisionsandboxplan.Signal{
@@ -101,6 +107,12 @@ func Deprovision(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsRes
 			return nil, err
 		}
 		steps = append(steps, step)
+
+		lifecycleSteps, err = getLifecycleActionsSteps(ctx, dg, app.ActionWorkflowTriggerTypePostDeprovisionSandbox)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, lifecycleSteps...)
 	} else {
 		sg.nextGroup()
 		step, err = sg.installSignalStep(ctx, installID, "deprovision sandbox", pgtype.Hstore{
