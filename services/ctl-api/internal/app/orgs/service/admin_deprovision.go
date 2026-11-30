@@ -2,12 +2,12 @@ package service
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	orgdeprovision "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/deprovision"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 )
@@ -43,14 +43,11 @@ func (s *service) AdminDeprovisionOrg(ctx *gin.Context) {
 
 	// App deletion is handled by the deprovision signal automatically.
 	// The signal will fail if any apps still have installs that need to be forgotten first.
-
-	queueID, err := s.getOrgSignalsQueueID(ctx, org.ID)
-	if err != nil {
-		ctx.Error(fmt.Errorf("unable to get org signals queue: %w", err))
-		return
-	}
-	if err := s.enqueueOrgSignal(ctx, queueID, &orgdeprovision.Signal{OrgID: org.ID, Force: req.Force}, org.ID); err != nil {
-		ctx.Error(fmt.Errorf("enqueue signal: %w", err))
+	if err := s.helpers.EnqueueOrgSignal(ctx, helpers.EnqueueOrgSignalParams{
+		OrgID:  org.ID,
+		Signal: &orgdeprovision.Signal{OrgID: org.ID, Force: req.Force},
+	}); err != nil {
+		ctx.Error(err)
 		return
 	}
 
