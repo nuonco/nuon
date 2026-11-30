@@ -1,16 +1,16 @@
 export default {
-  title: 'Playground / Installs / Run view',
+  title: 'Playground / Installs / Live view',
 }
 
 import type { TWorkflowStep } from '@/types'
 import { LARGE_RUN_SCRIPT } from './run-script'
-import { SimulatedRunView } from './SimulatedRun'
+import { SimulatedLiveView } from './SimulatedRun'
 import { StepTooltipContent } from './StepTooltip'
 
-export const Running = () => <SimulatedRunView />
+export const Running = () => <SimulatedLiveView />
 
 export const ManySteps = () => (
-  <SimulatedRunView script={LARGE_RUN_SCRIPT} tickMs={300} />
+  <SimulatedLiveView script={LARGE_RUN_SCRIPT} tickMs={300} />
 )
 
 const plan = {
