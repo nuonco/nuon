@@ -172,7 +172,12 @@ infrastructure, and the CLI needs its API URL. By default, the CLI uses Nuon Clo
 
 `nuon auth login` asks which deployment you use. Choose Nuon BYOC and enter your control plane's API URL:
 
-![Nuon auth login](./images/resources/cli/cli-auth-login.png)
+```sh
+nuon auth login
+? Which Nuon deployment are you using?
+> Nuon Cloud
+  Nuon BYOC
+```
 
 Or set the API URL with `NUON_API_URL`, and login asks you to confirm it instead:
 
