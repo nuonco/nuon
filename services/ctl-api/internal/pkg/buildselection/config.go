@@ -69,7 +69,20 @@ func PinSandbox(ctx context.Context, db *gorm.DB, appConfigID, buildID string) e
 	})
 }
 
-func FreezeInTx(ctx context.Context, tx *gorm.DB, appConfigID string) error {
+// FreezeOption configures FreezeInTx.
+type FreezeOption func(*freezeOptions)
+
+type freezeOptions struct {
+	requireStackTemplate bool
+}
+
+// RequireStackTemplate refuses to lock an app config whose runner has an install
+// stack unless it has a stack template or a recorded skip reason.
+func RequireStackTemplate() FreezeOption {
+	return func(o *freezeOptions) { o.requireStackTemplate = true }
+}
+
+func FreezeInTx(ctx context.Context, tx *gorm.DB, appConfigID string, opts ...FreezeOption) error {
 	var cfg app.AppConfig
 	if err := tx.WithContext(ctx).Scopes(scopes.WithDisableViews).
 		Clauses(clause.Locking{Strength: "UPDATE"}).

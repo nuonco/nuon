@@ -17,6 +17,11 @@ import (
 type UpdateAppBranchRunBuildsCompletedInput struct {
 	RunID           string `json:"run_id" validate:"required"`
 	BuildsCompleted bool   `json:"builds_completed"`
+
+	// RequireStackTemplate locks the app config with
+	// buildselection.RequireStackTemplate. Unset in histories recorded before
+	// stack templates, which never built one.
+	RequireStackTemplate bool `json:"require_stack_template,omitempty"`
 }
 
 type UpdateAppBranchRunBuildsCompletedOutput struct {
