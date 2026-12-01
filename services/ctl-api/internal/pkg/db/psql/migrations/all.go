@@ -253,7 +253,7 @@ func (m *Migrations) All() []migrations.Migration {
 		},
 	}
 	all = append(all, m.installStateInvalidationMigrations()...)
-	return append(all,
+	all = append(all,
 		migrations.Migration{
 			Name: "146-install-state-heads",
 			Fn:   m.Migration146InstallStateHeads,
@@ -309,4 +309,5 @@ func (m *Migrations) All() []migrations.Migration {
 			Fn:   m.Migration158NativeRBACCutover,
 		},
 	)
+	return append(all, m.installDriftRefreshMigrations()...)
 }

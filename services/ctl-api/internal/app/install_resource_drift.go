@@ -27,9 +27,21 @@ func (d *InstallResourceDrift) UseView() bool { return true }
 func (d *InstallResourceDrift) ViewVersion() string { return "v1" }
 
 func (d *InstallResourceDrift) Views(db *gorm.DB) []migrations.View {
-	return []migrations.View{{
-		Name:          views.DefaultViewName(db, &InstallResourceDrift{}, 1),
-		SQL:           viewsql.InstallResourceDriftsViewV1,
-		AlwaysReapply: true,
-	}}
+	return []migrations.View{
+		{
+			Name:          views.DefaultViewName(db, &InstallResourceDrift{}, 1),
+			SQL:           viewsql.InstallResourceDriftsViewV1,
+			AlwaysReapply: true,
+		},
+		{
+			Name:          "install_drift_sources_view_v1",
+			SQL:           viewsql.InstallDriftSourcesViewV1,
+			AlwaysReapply: true,
+		},
+		{
+			Name:          views.DefaultViewName(db, &DriftedObject{}, 7),
+			SQL:           viewsql.DriftsViewV7,
+			AlwaysReapply: true,
+		},
+	}
 }

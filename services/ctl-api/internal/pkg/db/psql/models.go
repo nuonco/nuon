@@ -115,6 +115,8 @@ func AllModels() []any {
 		&app.InstallInputs{},
 		&app.InstallInputSnapshot{},
 		&app.InstallOutputSnapshot{},
+		&app.InstallDriftObservation{},
+		&app.InstallDriftRefresh{},
 		&app.InstallSandbox{},
 		&app.InstallSandboxRun{},
 		&app.InstallIntermediateData{},

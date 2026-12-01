@@ -17,6 +17,7 @@ import (
 	componentsactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/components/worker/activities"
 	generalworker "github.com/nuonco/nuon/services/ctl-api/internal/app/general/worker"
 	generalactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/general/worker/activities"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
 	installsworker "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker"
 	installsactionsworker "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/actions"
 	installsactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
@@ -82,6 +83,7 @@ var InstallWorkerProvidersModule = fx.Module("worker-installs-providers",
 // InstallsWorkerModule provides the installs namespace worker (api task queue).
 var InstallsWorkerModule = fx.Module("worker-installs",
 	fx.Provide(worker.AsWorker(installsworker.New)),
+	fx.Invoke(syncstatus.StartRefreshWorker),
 )
 
 // InstallCronWorkerModule provides the install crons worker (install-crons task queue).
