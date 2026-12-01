@@ -49,11 +49,11 @@ func (c *Client) LoadBindingGrants(ctx context.Context, orgID, accountID string)
 			return fmt.Errorf("binding org is not live: %w", err)
 		}
 		var bindings []app.RoleBinding
-		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalID: accountID}).Order("id").Find(&bindings).Error; err != nil {
+		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Order("id").Find(&bindings).Error; err != nil {
 			return fmt.Errorf("load native role bindings: %w", err)
 		}
 		for _, binding := range bindings {
-			role, err := binding.ResolveRole(tx)
+			role, err := binding.ResolveRoleIdentity(tx)
 			if err != nil {
 				if errors.Is(err, app.ErrInvalidRoleBinding) || errors.Is(err, gorm.ErrRecordNotFound) {
 					continue
@@ -63,15 +63,15 @@ func (c *Client) LoadBindingGrants(ctx context.Context, orgID, accountID string)
 			if role.WorkloadOnly && account.AccountType != app.AccountTypeService {
 				continue
 			}
+			grant, err := role.Definition().Compile(catalog, orgID, permissions.BindingScope{Kind: binding.ScopeKind, ID: binding.ScopeID})
+			if err != nil {
+				continue
+			}
 			if err := validateBindingScope(tx, binding); err != nil {
 				if errors.Is(err, app.ErrInvalidRoleBinding) || errors.Is(err, gorm.ErrRecordNotFound) {
 					continue
 				}
 				return fmt.Errorf("invalid scope for binding %s: %w", binding.ID, err)
-			}
-			grant, err := role.Definition().Compile(catalog, orgID, permissions.BindingScope{Kind: binding.ScopeKind, ID: binding.ScopeID})
-			if err != nil {
-				continue
 			}
 			grants = append(grants, grant)
 		}
