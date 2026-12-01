@@ -1,4 +1,4 @@
-package registryprune
+package installregistry
 
 import "strings"
 
@@ -22,11 +22,8 @@ func ImageNameSegment(componentName string) string {
 	return segment
 }
 
-func InstallRegistryTag(componentName, buildID, sourceDigest, resolvedTag string, sharedRepo bool) string {
-	if sourceDigest == "" {
-		return buildID
-	}
-	if resolvedTag == "" {
+func Tag(componentName, buildID, sourceDigest, resolvedTag string, sharedRepo bool) string {
+	if sourceDigest == "" || resolvedTag == "" {
 		return buildID
 	}
 	if sharedRepo {

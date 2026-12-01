@@ -73,10 +73,6 @@ func (a RegistryRetention) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Example(7)
 }
 
-func (a *RegistryRetention) parse() error {
-	return nil
-}
-
 func (a *RegistryRetention) Validate() error {
 	if a == nil {
 		return nil

@@ -201,12 +201,6 @@ func (a *AppConfig) Parse(opts ...ParseOption) error {
 			a.KubernetesContexts.parse,
 		})
 	}
-	if a.RegistryRetention != nil {
-		parseFns = append(parseFns, parseFn{
-			"registry_retention",
-			func() error { return a.RegistryRetention.parse() },
-		})
-	}
 
 	for idx, action := range a.Actions {
 		parseFns = append(parseFns, parseFn{

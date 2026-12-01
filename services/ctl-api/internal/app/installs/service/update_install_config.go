@@ -9,9 +9,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/config"
+	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
@@ -87,8 +89,7 @@ func (s *service) UpdateInstallConfig(ctx *gin.Context) {
 	}
 	if retentionChanged {
 		if err := s.reconcileInstallEmitters(ctx, installID); err != nil {
-			ctx.Error(err)
-			return
+			s.l.Warn("unable to reconcile install emitters after retention change", zap.String("install_id", installID), zap.Error(err))
 		}
 	}
 
@@ -154,6 +155,15 @@ func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID stri
 		updates["registry_retention_mode"] = req.RegistryRetentionMode
 	}
 
+	var previousMode *string
+	if _, ok := updates["registry_retention_mode"]; ok {
+		var existing app.InstallConfig
+		if err := s.db.WithContext(ctx).Select("registry_retention_mode").Where(filter).First(&existing).Error; err != nil {
+			return nil, false, fmt.Errorf("unable to load install config: %w", err)
+		}
+		previousMode = existing.RegistryRetentionMode
+	}
+
 	if len(updates) > 0 {
 		res := s.db.WithContext(ctx).Model(&app.InstallConfig{}).Where(filter).Updates(updates)
 		if res.Error != nil {
@@ -167,6 +177,7 @@ func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID stri
 	if err := s.db.WithContext(ctx).Where(filter).First(installConfig).Error; err != nil {
 		return nil, false, fmt.Errorf("unable to reload install config: %w", err)
 	}
-	_, retentionChanged := updates["registry_retention_mode"]
+	_, retentionSet := updates["registry_retention_mode"]
+	retentionChanged := retentionSet && generics.FromPtrStr(previousMode) != generics.FromPtrStr(installConfig.RegistryRetentionMode)
 	return installConfig, retentionChanged, nil
 }

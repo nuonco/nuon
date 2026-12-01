@@ -10,7 +10,7 @@ import (
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
 	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/registryprune"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/installregistry"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
 )
@@ -103,7 +103,7 @@ func (p *Planner) RenderSyncOCIPlan(l *zap.Logger, in *RenderSyncOCIPlanInput) (
 	if in.CompBuild.SourceDigest != "" {
 		srcTag = in.CompBuild.SourceDigest
 	}
-	dstTag := registryprune.InstallRegistryTag(
+	dstTag := installregistry.Tag(
 		in.Deploy.ComponentName,
 		installRegistryTag(in.Deploy),
 		in.CompBuild.SourceDigest,

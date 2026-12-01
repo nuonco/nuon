@@ -11,18 +11,21 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/registryprune"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 )
 
+const maxAdminGracePeriodDays = 3650
+
 type AdminRegistryPruneRequest struct {
-	DryRun             bool   `json:"dry_run"`
-	GracePeriodSeconds *int64 `json:"grace_period_seconds,omitempty" extensions:"x-nullable"`
+	DryRun          bool `json:"dry_run"`
+	GracePeriodDays *int `json:"grace_period_days,omitempty" extensions:"x-nullable"`
 }
 
 // @ID						AdminRegistryPrune
 // @Summary				enqueue install registry prune
-// @Description			Enqueues registry-prune for this install. With dry_run it reports what would be deleted, even when registry retention is off. grace_period_seconds overrides the app's registry_retention grace_period_days (30 when unset) for this run.
+// @Description			Enqueues registry-prune for this install. With dry_run it reports what would be deleted, even when registry retention is off. grace_period_days overrides the app's registry_retention grace_period_days (30 when unset) for this run.
 // @Param					install_id	path	string						true	"install ID"
 // @Param					req			body	AdminRegistryPruneRequest	true	"Input"
 // @Tags					installs/admin
@@ -43,6 +46,11 @@ func (s *service) AdminRegistryPrune(ctx *gin.Context) {
 		return
 	}
 
+	if req.GracePeriodDays != nil && (*req.GracePeriodDays < 0 || *req.GracePeriodDays > maxAdminGracePeriodDays) {
+		ctx.Error(stderr.NewInvalidRequest(fmt.Errorf("grace_period_days must be between 0 and %d", maxAdminGracePeriodDays)))
+		return
+	}
+
 	install, err := s.getInstallCrossOrg(ctx, installID)
 	if err != nil {
 		ctx.Error(err)
@@ -58,9 +66,9 @@ func (s *service) AdminRegistryPrune(ctx *gin.Context) {
 	resp, err := s.queueClient.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
 		QueueID: queueID,
 		Signal: &registryprune.Signal{
-			InstallID:          install.ID,
-			DryRun:             req.DryRun,
-			GracePeriodSeconds: req.GracePeriodSeconds,
+			InstallID:       install.ID,
+			DryRun:          req.DryRun,
+			GracePeriodDays: req.GracePeriodDays,
 		},
 		OwnerID:   install.ID,
 		OwnerType: plugins.TableName(s.db, app.Install{}),

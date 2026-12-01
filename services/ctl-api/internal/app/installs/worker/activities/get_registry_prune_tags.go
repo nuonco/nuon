@@ -9,6 +9,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/installregistry"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/registryprune"
 )
 
@@ -77,11 +78,14 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 		return resp, nil
 	}
 
-	appCfg, err := a.appsHelpers.GetFullAppConfig(ctx, install.AppConfigID, false)
-	if err != nil {
-		return nil, fmt.Errorf("unable to get app config: %w", err)
+	var cccs []app.ComponentConfigConnection
+	if err := a.db.WithContext(ctx).
+		Select("id", "component_id", "registry_retain_count", "kubernetes_context_name").
+		Where(app.ComponentConfigConnection{AppConfigID: install.AppConfigID}).
+		Find(&cccs).Error; err != nil {
+		return nil, fmt.Errorf("unable to get component config connections: %w", err)
 	}
-	for _, ccc := range appCfg.ComponentConfigConnections {
+	for _, ccc := range cccs {
 		if ccc.KubernetesContextName != "" {
 			resp.SkipReason = fmt.Sprintf("component %s deploys to kubernetes context %s and only the sandbox cluster is scanned for images in use", ccc.ComponentID, ccc.KubernetesContextName)
 			return resp, nil
@@ -89,8 +93,8 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	}
 
 	retainCounts := map[string]int{}
-	for i := range appCfg.ComponentConfigConnections {
-		ccc := &appCfg.ComponentConfigConnections[i]
+	for i := range cccs {
+		ccc := &cccs[i]
 		_, k := app.ResolveRegistryRetention(install.InstallConfig, retentionCfg, ccc)
 		retainCounts[ccc.ComponentID] = k
 	}
@@ -163,7 +167,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 		tag := d.ComponentBuildID
 		buildFailed := false
 		if b, ok := buildByID[d.ComponentBuildID]; ok {
-			tag = registryprune.InstallRegistryTag(ic.Component.Name, d.ComponentBuildID, b.SourceDigest, b.ResolvedTag, req.SharedRepo)
+			tag = installregistry.Tag(ic.Component.Name, d.ComponentBuildID, b.SourceDigest, b.ResolvedTag, req.SharedRepo)
 			buildFailed = b.Status == app.ComponentBuildStatusError || b.Status == app.ComponentBuildStatusPolicyFailed
 		}
 		pruneDeploys = append(pruneDeploys, registryprune.Deploy{

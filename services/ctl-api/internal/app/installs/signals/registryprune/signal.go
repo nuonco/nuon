@@ -14,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/plan"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
+	dbgenerics "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/generics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/job"
@@ -25,9 +26,9 @@ const SignalType signal.SignalType = "registry-prune"
 const MaxDeletes = 200
 
 type Signal struct {
-	InstallID          string `json:"install_id"`
-	DryRun             bool   `json:"dry_run,omitempty"`
-	GracePeriodSeconds *int64 `json:"grace_period_seconds,omitempty"`
+	InstallID       string `json:"install_id"`
+	DryRun          bool   `json:"dry_run,omitempty"`
+	GracePeriodDays *int   `json:"grace_period_days,omitempty"`
 
 	runnerJobID string
 }
@@ -95,6 +96,10 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 
 	stack, err := activities.AwaitGetInstallStackByInstallID(ctx, s.InstallID)
 	if err != nil {
+		if dbgenerics.IsGormErrRecordNotFound(err) {
+			l.Info("install has no stack yet, skipping registry prune")
+			return nil
+		}
 		return errors.Wrap(err, "unable to get install stack")
 	}
 	// TODO: allow GCP and Azure installs once the runner has Artifact Registry and ACR registry implementations.
@@ -104,8 +109,8 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 
 	var graceOverride *time.Duration
-	if s.GracePeriodSeconds != nil {
-		d := time.Duration(*s.GracePeriodSeconds) * time.Second
+	if s.GracePeriodDays != nil {
+		d := time.Duration(*s.GracePeriodDays) * 24 * time.Hour
 		graceOverride = &d
 	}
 
