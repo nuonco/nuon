@@ -10,7 +10,6 @@ import (
 	nuonrunner "github.com/nuonco/nuon/sdks/nuon-runner-go"
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
 
-	runnerconfig "github.com/nuonco/nuon/pkg/runner/config"
 	"github.com/nuonco/nuon/pkg/runner/errs"
 	"github.com/nuonco/nuon/pkg/runner/jobs"
 	"github.com/nuonco/nuon/pkg/runner/oci/prune"
@@ -20,7 +19,6 @@ type handler struct {
 	v           *validator.Validate
 	apiClient   nuonrunner.Client
 	errRecorder *errs.Recorder
-	cfg         *runnerconfig.Config
 
 	openRegistry openRegistryFn
 	scanCluster  scanClusterFn
@@ -36,7 +34,6 @@ type HandlerParams struct {
 	V           *validator.Validate
 	APIClient   nuonrunner.Client
 	ErrRecorder *errs.Recorder
-	Config      *runnerconfig.Config
 }
 
 func New(params HandlerParams) (*handler, error) {
@@ -44,7 +41,6 @@ func New(params HandlerParams) (*handler, error) {
 		v:           params.V,
 		apiClient:   params.APIClient,
 		errRecorder: params.ErrRecorder,
-		cfg:         params.Config,
 
 		openRegistry: openECRRegistry,
 		scanCluster:  prune.ScanCluster,

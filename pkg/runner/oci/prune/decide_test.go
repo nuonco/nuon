@@ -12,6 +12,12 @@ var now = time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
 
 func old() time.Time { return now.Add(-400 * 24 * time.Hour) }
 
+const (
+	cosignHex    = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	cosignDigest = "sha256:" + cosignHex
+	cosignTag    = "sha256-" + cosignHex + ".sig"
+)
+
 func TestDecide(t *testing.T) {
 	tests := map[string]struct {
 		input         Input
@@ -135,10 +141,70 @@ func TestDecide(t *testing.T) {
 			input: Input{
 				Manifests: []Manifest{
 					{Digest: "orphan", PushedAt: old()},
+				},
+			},
+			wantKept: map[string]KeepReason{"orphan": KeepReasonUntagged},
+		},
+		"referrer whose subject is gone is deleted": {
+			input: Input{
+				Manifests: []Manifest{
 					{Digest: "dangling-sig", PushedAt: old(), Subject: "missing"},
 				},
 			},
-			wantKept: map[string]KeepReason{"orphan": KeepReasonUntagged, "dangling-sig": KeepReasonUntagged},
+			wantBatches: [][]string{{"dangling-sig"}},
+			wantKept:    map[string]KeepReason{},
+		},
+		"recent referrer is deleted with its unretained subject": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "img", Tags: []string{"bld1"}, PushedAt: old()},
+					{Digest: "sig", PushedAt: now.Add(-time.Hour), Subject: "img"},
+				},
+				OwnedTags:   []string{"bld1"},
+				GracePeriod: 30 * 24 * time.Hour,
+			},
+			wantBatches: [][]string{{"sig"}, {"img"}},
+			wantKept:    map[string]KeepReason{},
+		},
+		"cosign tag signature is kept with its kept image": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: cosignDigest, Tags: []string{"bld1"}, PushedAt: old()},
+					{Digest: "sig", Tags: []string{cosignTag}, PushedAt: old()},
+				},
+				OwnedTags: []string{"bld1"},
+				KeepTags:  []string{"bld1"},
+			},
+			wantKept: map[string]KeepReason{cosignDigest: KeepReasonKeepTag, "sig": KeepReasonSubject},
+		},
+		"cosign tag signature is deleted with its image": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: cosignDigest, Tags: []string{"bld1"}, PushedAt: old()},
+					{Digest: "sig", Tags: []string{cosignTag}, PushedAt: old()},
+				},
+				OwnedTags: []string{"bld1"},
+			},
+			wantBatches: [][]string{{"sig"}, {cosignDigest}},
+			wantKept:    map[string]KeepReason{},
+		},
+		"cosign tag signature for an image not in the repo is kept": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "sig", Tags: []string{cosignTag}, PushedAt: old()},
+				},
+			},
+			wantKept: map[string]KeepReason{"sig": KeepReasonDanglers},
+		},
+		"referrer kept by its own tag keeps its subject": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "img", Tags: []string{"bld1"}, PushedAt: old()},
+					{Digest: "sig", Tags: []string{"customer-tag"}, PushedAt: old(), Subject: "img"},
+				},
+				OwnedTags: []string{"bld1"},
+			},
+			wantKept: map[string]KeepReason{"sig": KeepReasonUnowned, "img": KeepReasonReferrer},
 		},
 		"delete cap never splits an index from its children": {
 			input: Input{

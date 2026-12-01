@@ -84,6 +84,7 @@ func (r *ECRRepository) ListManifests(ctx context.Context) ([]Manifest, error) {
 	pager := ecr.NewDescribeImagesPaginator(r.client, &ecr.DescribeImagesInput{
 		RegistryId:     aws.String(r.registryID),
 		RepositoryName: aws.String(r.name),
+		MaxResults:     aws.Int32(1000),
 	})
 	for pager.HasMorePages() {
 		page, err := pager.NextPage(ctx)
@@ -218,6 +219,9 @@ func (r *ECRRepository) Delete(ctx context.Context, deletions []Deletion) ([]str
 			}
 		}
 		for _, f := range out.Failures {
+			if f.FailureCode == ecrtypes.ImageFailureCodeImageNotFound {
+				continue
+			}
 			failures = append(failures, DeleteFailure{
 				Digest: aws.ToString(f.ImageId.ImageDigest),
 				Code:   string(f.FailureCode),

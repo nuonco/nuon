@@ -10,6 +10,8 @@ import (
 
 const childTagSeparator = "--"
 
+var cosignTagPattern = regexp.MustCompile(`^sha256-([0-9a-f]{64})\.(sig|att|sbom)$`)
+
 type Manifest struct {
 	Digest   string    `json:"digest"`
 	Tags     []string  `json:"tags,omitempty"`
@@ -41,6 +43,7 @@ const (
 	KeepReasonSubject  KeepReason = "attached_to_kept_manifest"
 	KeepReasonDanglers KeepReason = "unresolved_reference"
 	KeepReasonUntagged KeepReason = "untagged_unreferenced"
+	KeepReasonReferrer KeepReason = "has_kept_referrer"
 )
 
 type Deletion struct {
@@ -109,17 +112,30 @@ func Decide(in Input) (*Decision, error) {
 		}
 	}
 
+	subjects := make(map[string]string, len(in.Manifests))
 	for _, m := range in.Manifests {
-		_, hasSubject := byDigest[m.Subject]
+		if s := subjectOf(m); s != "" {
+			subjects[m.Digest] = s
+		}
+	}
+
+	for _, m := range in.Manifests {
+		subject, isReferrer := subjects[m.Digest]
+		_, subjectPresent := byDigest[subject]
 		switch {
-		case len(m.Tags) == 0 && !referenced[m.Digest] && !hasSubject:
-			keep(m.Digest, KeepReasonUntagged)
 		case inUseDigests[m.Digest]:
 			keep(m.Digest, KeepReasonInUse)
-		case in.GracePeriod > 0 && in.Now.Sub(m.PushedAt) < in.GracePeriod:
+		case isReferrer && m.Subject == "" && !subjectPresent:
+			keep(m.Digest, KeepReasonDanglers)
+		case len(m.Tags) == 0 && !referenced[m.Digest] && !isReferrer:
+			keep(m.Digest, KeepReasonUntagged)
+		case !isReferrer && in.GracePeriod > 0 && in.Now.Sub(m.PushedAt) < in.GracePeriod:
 			keep(m.Digest, KeepReasonGrace)
 		}
 		for _, tag := range m.Tags {
+			if cosignTagPattern.MatchString(tag) {
+				continue
+			}
 			base := baseTag(tag)
 			switch {
 			case !owned(tag) && !owned(base):
@@ -151,12 +167,20 @@ func Decide(in Input) (*Decision, error) {
 				}
 				continue
 			}
-			if m.Subject != "" {
-				if _, ok := kept[m.Subject]; ok {
+			if subject, ok := subjects[m.Digest]; ok {
+				if _, ok := kept[subject]; ok {
 					if keep(m.Digest, KeepReasonSubject) {
 						changed = true
 					}
 				}
+			}
+		}
+		for digest, subject := range subjects {
+			if _, ok := kept[digest]; !ok {
+				continue
+			}
+			if _, ok := byDigest[subject]; ok && keep(subject, KeepReasonReferrer) {
+				changed = true
 			}
 		}
 	}
@@ -169,8 +193,8 @@ func Decide(in Input) (*Decision, error) {
 		for _, child := range m.Children {
 			parents[child] = append(parents[child], m.Digest)
 		}
-		if m.Subject != "" {
-			parents[m.Subject] = append(parents[m.Subject], m.Digest)
+		if subject, ok := subjects[m.Digest]; ok {
+			parents[subject] = append(parents[subject], m.Digest)
 		}
 	}
 
@@ -257,6 +281,18 @@ func allIn(digests []string, a, b map[string]bool) bool {
 		}
 	}
 	return true
+}
+
+func subjectOf(m Manifest) string {
+	if m.Subject != "" {
+		return m.Subject
+	}
+	for _, tag := range m.Tags {
+		if match := cosignTagPattern.FindStringSubmatch(tag); match != nil {
+			return "sha256:" + match[1]
+		}
+	}
+	return ""
 }
 
 func baseTag(tag string) string {

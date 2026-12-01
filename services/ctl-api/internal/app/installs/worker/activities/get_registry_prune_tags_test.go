@@ -297,13 +297,15 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantKeepTags: []int{0},
 			wantKeepIDs:  []int{0},
 		},
-		"live deploy without saved plan errors": {
+		"live deploy without saved plan skips pruning": {
 			appMode:       ptr("enforce"),
 			componentName: []string{"alpha"},
 			deploys: []pruneDeploySpec{
 				{status: active, age: time.Hour, noPlan: true},
 			},
-			wantErr: "has no saved plan",
+			wantMode:   "enforce",
+			wantSkip:   "has no saved plan",
+			wantNoTags: true,
 		},
 		"grace period keeps recent deploys": {
 			appMode:       ptr("enforce"),

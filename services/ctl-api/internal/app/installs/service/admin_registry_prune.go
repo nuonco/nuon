@@ -1,7 +1,9 @@
 package service
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -36,7 +38,7 @@ func (s *service) AdminRegistryPrune(ctx *gin.Context) {
 	installID := ctx.Param("install_id")
 
 	var req AdminRegistryPruneRequest
-	if err := ctx.BindJSON(&req); err != nil {
+	if err := ctx.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
 		ctx.Error(fmt.Errorf("unable to parse request: %w", err))
 		return
 	}

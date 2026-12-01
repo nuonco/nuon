@@ -1,6 +1,8 @@
 package registryprune
 
 import (
+	"math/rand"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,5 +146,33 @@ func TestInstallRegistryTag(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, InstallRegistryTag(tc.component, tc.build, tc.digest, tc.resolved, tc.shared))
 		})
+	}
+}
+
+func TestMatcherMatchesStringsContains(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	randString := func(n int) string {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = "ab-."[rng.Intn(4)]
+		}
+		return string(b)
+	}
+	for round := 0; round < 500; round++ {
+		patterns := make([]string, 1+rng.Intn(20))
+		for i := range patterns {
+			patterns[i] = randString(1 + rng.Intn(6))
+		}
+		texts := []string{randString(rng.Intn(80)), randString(rng.Intn(80))}
+
+		found := make([]bool, len(patterns))
+		m := newMatcher(patterns)
+		for _, text := range texts {
+			m.mark(text, found)
+		}
+		for i, p := range patterns {
+			want := strings.Contains(texts[0], p) || strings.Contains(texts[1], p)
+			assert.Equal(t, want, found[i], "pattern %q in %q", p, texts)
+		}
 	}
 }

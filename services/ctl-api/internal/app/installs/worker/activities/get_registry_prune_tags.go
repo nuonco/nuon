@@ -40,6 +40,7 @@ var inFlightDeployStatuses = map[app.InstallDeployStatus]bool{
 }
 
 // @temporal-gen-v2 activity
+// @start-to-close-timeout 5m
 func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryPruneTagsRequest) (*GetRegistryPruneTagsResponse, error) {
 	if req.InstallID == "" {
 		return nil, fmt.Errorf("install id is required")
@@ -184,9 +185,13 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 		})
 	}
 
-	livePlans, err := a.getLiveDeployPlans(ctx, liveDeployIDs)
+	livePlans, missingPlan, err := a.getLiveDeployPlans(ctx, liveDeployIDs)
 	if err != nil {
 		return nil, err
+	}
+	if missingPlan != "" {
+		resp.SkipReason = fmt.Sprintf("live deploy %s has no saved plan to check for pinned image tags", missingPlan)
+		return resp, nil
 	}
 
 	sets := registryprune.Compute(registryprune.ComputeInput{
@@ -203,9 +208,9 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	return resp, nil
 }
 
-func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[string]bool) ([]string, error) {
+func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[string]bool) ([]string, string, error) {
 	if len(deployIDs) == 0 {
-		return nil, nil
+		return nil, "", nil
 	}
 	ids := make([]string, 0, len(deployIDs))
 	for id := range deployIDs {
@@ -215,9 +220,10 @@ func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[strin
 	var jobs []app.RunnerJob
 	if err := a.db.WithContext(ctx).
 		Select("id", "owner_id").
-		Where("owner_type = ? AND owner_id IN ?", "install_deploys", ids).
+		Where(app.RunnerJob{OwnerType: "install_deploys"}).
+		Where("owner_id IN ?", ids).
 		Find(&jobs).Error; err != nil {
-		return nil, fmt.Errorf("unable to get deploy runner jobs: %w", err)
+		return nil, "", fmt.Errorf("unable to get deploy runner jobs: %w", err)
 	}
 	jobIDs := make([]string, 0, len(jobs))
 	deployByJob := make(map[string]string, len(jobs))
@@ -232,7 +238,7 @@ func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[strin
 			Select("id", "runner_job_id", "plan_json", "composite_plan").
 			Where("runner_job_id IN ?", jobIDs).
 			Find(&plans).Error; err != nil {
-			return nil, fmt.Errorf("unable to get deploy runner job plans: %w", err)
+			return nil, "", fmt.Errorf("unable to get deploy runner job plans: %w", err)
 		}
 	}
 
@@ -240,9 +246,9 @@ func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[strin
 	for _, p := range plans {
 		withPlan[deployByJob[p.RunnerJobID]] = true
 	}
-	for id := range deployIDs {
+	for _, id := range ids {
 		if !withPlan[id] {
-			return nil, fmt.Errorf("live deploy %s has no saved plan, refusing to compute keep set", id)
+			return nil, id, nil
 		}
 	}
 
@@ -255,10 +261,10 @@ func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[strin
 		if !p.CompositePlan.IsEmpty() {
 			byts, err := json.Marshal(p.CompositePlan)
 			if err != nil {
-				return nil, fmt.Errorf("unable to marshal composite plan: %w", err)
+				return nil, "", fmt.Errorf("unable to marshal composite plan: %w", err)
 			}
 			out = append(out, string(byts))
 		}
 	}
-	return out, nil
+	return out, "", nil
 }

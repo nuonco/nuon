@@ -2,7 +2,6 @@ package registryprune
 
 import (
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -77,14 +76,21 @@ func Compute(in ComputeInput) TagSets {
 		}
 	}
 
+	var pending []string
 	for tag := range owned {
-		if keep[tag] {
-			continue
+		if !keep[tag] {
+			pending = append(pending, tag)
 		}
+	}
+	if len(pending) > 0 && len(in.LivePlans) > 0 {
+		m := newMatcher(pending)
+		found := make([]bool, len(pending))
 		for _, plan := range in.LivePlans {
-			if strings.Contains(plan, tag) {
+			m.mark(plan, found)
+		}
+		for i, tag := range pending {
+			if found[i] {
 				keep[tag] = true
-				break
 			}
 		}
 	}
@@ -99,4 +105,77 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// matcher finds which of many tags occur in a text in one pass (Aho-Corasick),
+// with the same results as calling strings.Contains for each tag.
+type matcher struct {
+	next []map[byte]int
+	fail []int
+	out  [][]int
+}
+
+func newMatcher(patterns []string) *matcher {
+	m := &matcher{next: []map[byte]int{{}}, fail: []int{0}, out: [][]int{nil}}
+	for i, p := range patterns {
+		if p == "" {
+			continue
+		}
+		node := 0
+		for j := 0; j < len(p); j++ {
+			child, ok := m.next[node][p[j]]
+			if !ok {
+				child = len(m.next)
+				m.next = append(m.next, map[byte]int{})
+				m.fail = append(m.fail, 0)
+				m.out = append(m.out, nil)
+				m.next[node][p[j]] = child
+			}
+			node = child
+		}
+		m.out[node] = append(m.out[node], i)
+	}
+
+	queue := make([]int, 0, len(m.next))
+	for _, child := range m.next[0] {
+		queue = append(queue, child)
+	}
+	for len(queue) > 0 {
+		node := queue[0]
+		queue = queue[1:]
+		for c, child := range m.next[node] {
+			f := m.fail[node]
+			for f != 0 {
+				if _, ok := m.next[f][c]; ok {
+					break
+				}
+				f = m.fail[f]
+			}
+			if target, ok := m.next[f][c]; ok && target != child {
+				m.fail[child] = target
+			}
+			m.out[child] = append(m.out[child], m.out[m.fail[child]]...)
+			queue = append(queue, child)
+		}
+	}
+	return m
+}
+
+func (m *matcher) mark(text string, found []bool) {
+	node := 0
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		for node != 0 {
+			if _, ok := m.next[node][c]; ok {
+				break
+			}
+			node = m.fail[node]
+		}
+		if child, ok := m.next[node][c]; ok {
+			node = child
+		}
+		for _, idx := range m.out[node] {
+			found[idx] = true
+		}
+	}
 }
