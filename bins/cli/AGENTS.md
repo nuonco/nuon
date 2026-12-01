@@ -161,9 +161,10 @@ failed, exit 3 (`builds_failed`) = synced but scheduled component builds failed,
 out. `--no-wait` skips the build wait entirely. The success envelope's `data.builds` reports
 `{scheduled, waited, components:[{component_id, component_name, status}]}`.
 
-Routing lives in `internal/agentmode` (`HumanWriter()` returns stderr when enabled). Any new command output must go
-through `ui.PrintJSON` / `ui.PrintError` to be enveloped; commands that write their own JSON or use `fmt.Println` bypass
-the envelope. `--output json` is unchanged from the old `--json` — raw output, no envelope.
+Routing lives in `internal/agentmode` (`HumanWriter()` returns stderr in agent and json modes). Any new command output
+must go through `ui.PrintJSON` / `ui.PrintError` to be enveloped; commands that write their own JSON or use `fmt.Println`
+bypass the envelope. `--output json` is the old `--json` — raw output, no envelope — and its stdout likewise carries only
+the JSON result; `ui.Print*` helpers and spinners write to stderr.
 
 #### Output annotations (REQUIRED when adding commands)
 
