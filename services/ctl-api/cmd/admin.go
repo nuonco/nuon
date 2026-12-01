@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,9 +16,11 @@ import (
 	"github.com/spf13/cobra"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
+	"golang.org/x/term"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/adminops"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
 )
 
@@ -136,7 +140,89 @@ func (c *cli) registerAdmin() {
 	allowedHostsCmd.AddCommand(allowedHostsScanCmd)
 	adminCmd.AddCommand(allowedHostsCmd)
 
+	orgsCmd := &cobra.Command{
+		Use:   "orgs",
+		Short: "run admin operations on orgs",
+	}
+
+	var (
+		deprovisionOrgID   string
+		deprovisionForce   bool
+		deprovisionConfirm bool
+	)
+	orgsDeprovisionCmd := &cobra.Command{
+		Use:   "deprovision",
+		Short: "enqueue the deprovision signal for an org, keeping the org in the database",
+		Args:  cobra.NoArgs,
+		Run: func(*cobra.Command, []string) {
+			c.runAdmin("orgs deprovision", func(ctx context.Context, deps *adminDeps) (any, error) {
+				org, err := deps.Ops.GetOrg(ctx, deprovisionOrgID)
+				if err != nil {
+					return nil, err
+				}
+				if err := confirmOrgOperation("deprovision", org, deprovisionConfirm); err != nil {
+					return nil, err
+				}
+				return adminOutput(deps.Ops.DeprovisionOrg(ctx, org, deprovisionForce))
+			})
+		},
+	}
+	orgsDeprovisionCmd.Flags().StringVar(&deprovisionOrgID, "org-id", "", "The ID of the org to deprovision")
+	orgsDeprovisionCmd.Flags().BoolVar(&deprovisionForce, "force", false, "Set force on the deprovision signal (the signal does not currently read it)")
+	orgsDeprovisionCmd.Flags().BoolVar(&deprovisionConfirm, "confirm", false, "Confirm you want to deprovision the org, skipping the prompt")
+	orgsDeprovisionCmd.MarkFlagRequired("org-id")
+	orgsCmd.AddCommand(orgsDeprovisionCmd)
+
+	var (
+		forgetOrgID   string
+		forgetConfirm bool
+	)
+	orgsForgetCmd := &cobra.Command{
+		Use:   "forget",
+		Short: "soft delete an org, its roles, and its service accounts without deprovisioning anything",
+		Args:  cobra.NoArgs,
+		Run: func(*cobra.Command, []string) {
+			c.runAdmin("orgs forget", func(ctx context.Context, deps *adminDeps) (any, error) {
+				org, err := deps.Ops.GetOrg(ctx, forgetOrgID)
+				if err != nil {
+					return nil, err
+				}
+				if err := confirmOrgOperation("forget", org, forgetConfirm); err != nil {
+					return nil, err
+				}
+				return adminOutput(deps.Ops.ForgetOrg(ctx, org))
+			})
+		},
+	}
+	orgsForgetCmd.Flags().StringVar(&forgetOrgID, "org-id", "", "The ID of the org to forget")
+	orgsForgetCmd.Flags().BoolVar(&forgetConfirm, "confirm", false, "Confirm you want to forget the org, skipping the prompt")
+	orgsForgetCmd.MarkFlagRequired("org-id")
+	orgsCmd.AddCommand(orgsForgetCmd)
+	adminCmd.AddCommand(orgsCmd)
+
 	rootCmd.AddCommand(adminCmd)
+}
+
+func confirmOrgOperation(action string, org *app.Org, confirmed bool) error {
+	if confirmed {
+		return nil
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return fmt.Errorf("refusing to %s org %s without --confirm: stdin is not a terminal", action, org.ID)
+	}
+
+	fmt.Fprintf(os.Stderr, "%s org %s (%s)? [y/N]: ", action, org.Name, org.ID)
+	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("unable to read confirmation: %w", err)
+	}
+
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes":
+		return nil
+	default:
+		return fmt.Errorf("%s of org %s was not confirmed", action, org.ID)
+	}
 }
 
 func adminOutput[T any](out *T, err error) (any, error) {
