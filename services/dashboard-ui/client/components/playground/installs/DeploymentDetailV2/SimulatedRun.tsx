@@ -46,6 +46,7 @@ const liveViewOf = (run: ISimulatedRun, autoApprove: boolean) => (
   <LiveView
     autoApprove={autoApprove}
     steps={run.steps}
+    generating={run.generating}
     logs={run.logs}
     attempts={run.attempts}
     onApprove={run.approve}

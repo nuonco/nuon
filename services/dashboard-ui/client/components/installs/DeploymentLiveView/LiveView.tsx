@@ -16,6 +16,7 @@ import { Button } from '@/components/common/Button'
 import { Duration } from '@/components/common/Duration'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Icon } from '@/components/common/Icon'
+import { Loading } from '@/components/common/Loading'
 import { Status } from '@/components/common/Status'
 import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
@@ -81,12 +82,14 @@ const emptyCopy = (status: string, kind: TLiveStepKind) =>
     : { title: 'Waiting to start', message: PENDING_COPY[kind] }
 
 const SUMMARY_COPY: Record<string, string> = {
-  'in-progress': 'This step is running. It has no logs to show.',
-  success: 'This step finished. It has no logs or details to show.',
+  'in-progress':
+    "This step doesn't write logs. The workflow moves on when it finishes.",
+  success: "This step finished. It doesn't write logs or details.",
 }
 
 export interface ILiveView {
   steps: TWorkflowStep[]
+  generating?: boolean
   logs?: Record<string, TOTELLog[]>
   attempts?: Record<string, ILiveAttempt[]>
   autoApprove?: boolean
@@ -205,6 +208,53 @@ const StepSubline = ({ step }: { step: TWorkflowStep }) => {
   )
 }
 
+const PLACEHOLDER_WIDTHS = [22, 16, 26, 18, 14]
+
+const PlaceholderStepRows = () => (
+  <>
+    {PLACEHOLDER_WIDTHS.map((width, index) => (
+      <div
+        key={index}
+        aria-hidden
+        className="flex items-center gap-3 px-3 py-2"
+      >
+        <Status loading variant="timeline" />
+        <Text loading loadingWidth={width} />
+      </div>
+    ))}
+  </>
+)
+
+const GeneratingStepsRow = () => (
+  <div role="status" className="flex items-center gap-3 px-3 py-2">
+    <span className="flex size-[26px] shrink-0 items-center justify-center">
+      <Loading className="size-5 text-cool-grey-500 dark:text-white/50" />
+    </span>
+    <Text theme="neutral">Generating more steps…</Text>
+  </div>
+)
+
+const NoSteps = ({ generating }: { generating: boolean }) =>
+  generating ? (
+    <div role="status" className="flex flex-col gap-1">
+      <span className="flex items-center gap-2">
+        <Loading className="size-5 text-cool-grey-500 dark:text-white/50" />
+        <Text variant="h3" weight="strong">
+          Generating workflow steps
+        </Text>
+      </span>
+      <Text variant="subtext" theme="neutral">
+        Steps appear here as the workflow plans them.
+      </Text>
+    </div>
+  ) : (
+    <EmptyState
+      variant="table"
+      emptyTitle="Workflow steps not available"
+      emptyMessage="This workflow finished without any steps to show."
+    />
+  )
+
 const StepsHeader = ({
   steps,
   layout,
@@ -217,9 +267,11 @@ const StepsHeader = ({
   <div className="flex shrink-0 items-center justify-between gap-3 bg-elevation-1 py-2 pr-2 pl-3">
     <span className="flex items-baseline gap-2">
       <Text weight="strong">Steps</Text>
-      <Text variant="subtext" theme="neutral">
-        {steps.filter((step) => step.finished).length} of {steps.length}
-      </Text>
+      {steps.length ? (
+        <Text variant="subtext" theme="neutral">
+          {steps.filter((step) => step.finished).length} of {steps.length}
+        </Text>
+      ) : null}
     </span>
     <ToggleButton<TLiveLayout>
       label="Live view layout"
@@ -244,12 +296,14 @@ const StepsHeader = ({
 
 const StepRail = ({
   header,
+  generating,
   steps,
   attemptsByStep,
   selectedId,
   onSelect,
 }: {
   header: ReactNode
+  generating: boolean
   steps: TWorkflowStep[]
   attemptsByStep: Record<string, ILiveAttempt[]>
   selectedId?: string
@@ -275,7 +329,7 @@ const StepRail = ({
       <nav
         ref={navRef}
         aria-label="Workflow steps"
-        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5"
+        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5 empty:hidden"
       >
         {steps.map((step) => (
           <Tooltip
@@ -322,6 +376,13 @@ const StepRail = ({
             </button>
           </Tooltip>
         ))}
+        {generating ? (
+          steps.length ? (
+            <GeneratingStepsRow />
+          ) : (
+            <PlaceholderStepRows />
+          )
+        ) : null}
       </nav>
     </div>
   )
@@ -924,6 +985,7 @@ const StepAccordionRow = ({
 
 const StepAccordion = ({
   header,
+  generating,
   steps,
   kinds,
   attemptsByStep,
@@ -937,6 +999,7 @@ const StepAccordion = ({
   onViewPlan,
 }: {
   header: ReactNode
+  generating: boolean
   steps: TWorkflowStep[]
   kinds: Record<string, TLiveStepKind>
   attemptsByStep: Record<string, ILiveAttempt[]>
@@ -1062,12 +1125,22 @@ const StepAccordion = ({
           />
         )
       })}
+      {generating ? (
+        steps.length ? (
+          <GeneratingStepsRow />
+        ) : (
+          <PlaceholderStepRows />
+        )
+      ) : steps.length ? null : (
+        <NoSteps generating={false} />
+      )}
     </div>
   )
 }
 
 export const LiveView = ({
   steps,
+  generating = false,
   logs = {},
   attempts = {},
   autoApprove = false,
@@ -1173,6 +1246,7 @@ export const LiveView = ({
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
             <StepRail
               header={header}
+              generating={generating}
               steps={steps}
               attemptsByStep={attemptsByStep}
               selectedId={selected?.id}
@@ -1180,6 +1254,8 @@ export const LiveView = ({
             />
 
             <div className="flex min-w-0 flex-col gap-4">
+              {steps.length ? null : <NoSteps generating={generating} />}
+
               {awaiting && !autoApprove ? (
                 <ApprovalPrompt
                   step={awaiting}
@@ -1249,6 +1325,7 @@ export const LiveView = ({
         ) : (
           <StepAccordion
             header={header}
+            generating={generating}
             steps={steps}
             kinds={kinds}
             attemptsByStep={attemptsByStep}

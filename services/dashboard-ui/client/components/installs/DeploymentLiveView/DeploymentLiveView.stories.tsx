@@ -58,6 +58,25 @@ export const StepsWithoutLogs = () => (
   />
 )
 
+export const GeneratingSteps = () => <LiveView steps={[]} generating />
+
+export const GeneratingMoreSteps = () => (
+  <LiveView
+    steps={[
+      step(
+        'step-account',
+        'Reprovision runner service account',
+        'success',
+        true
+      ),
+      step('step-stack', 'Generate install stack', 'in-progress'),
+    ]}
+    generating
+  />
+)
+
+export const NoSteps = () => <LiveView steps={[]} />
+
 export const Running = () => (
   <LiveView
     steps={steps}

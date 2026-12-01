@@ -6,7 +6,8 @@ import type { TWorkflowStep } from '@/types'
 
 export const StepDetailsBody = ({ step }: { step: TWorkflowStep }) => {
   const target = step.step_target_type
-  if (target === 'install_stack_versions') return <StackStepDetails step={step} />
+  if (target === 'install_stack_versions')
+    return <StackStepDetails step={step} />
   if (target === 'runners') return <RunnerStepDetails step={step} />
   if (target === 'install_components')
     return <VerifyHealthStepDetails step={step} />
