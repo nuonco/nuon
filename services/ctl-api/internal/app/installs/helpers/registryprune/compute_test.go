@@ -28,7 +28,7 @@ func TestCompute(t *testing.T) {
 				DefaultCount: 2,
 			},
 			wantOwned: []string{"img-api-1", "img-api-2", "img-api-3"},
-			wantKeep:  []string{"img-api-2", "img-api-3"},
+			wantKeep:  []string{"d3", "d4", "img-api-2", "img-api-3"},
 		},
 		"component override beats default": {
 			input: ComputeInput{
@@ -40,7 +40,7 @@ func TestCompute(t *testing.T) {
 				DefaultCount: 1,
 			},
 			wantOwned: []string{"img-temporal-1", "img-temporal-2"},
-			wantKeep:  []string{"img-temporal-1", "img-temporal-2"},
+			wantKeep:  []string{"d1", "d2", "img-temporal-1", "img-temporal-2"},
 		},
 		"pinned version referenced by a live helm plan is kept past K": {
 			input: ComputeInput{
@@ -53,7 +53,7 @@ func TestCompute(t *testing.T) {
 				LivePlans:    []string{`{"values":{"image":{"tag":"img-nuon-ctl-api-0.19.1271"}}}`},
 			},
 			wantOwned: []string{"img-nuon-ctl-api-0.19.1271", "img-nuon-ctl-api-0.19.1280", "img-nuon-ctl-api-0.19.1298"},
-			wantKeep:  []string{"img-nuon-ctl-api-0.19.1271", "img-nuon-ctl-api-0.19.1298"},
+			wantKeep:  []string{"d3", "img-nuon-ctl-api-0.19.1271", "img-nuon-ctl-api-0.19.1298"},
 		},
 		"live, in-flight and recent deploys are kept with their legacy deploy tags": {
 			input: ComputeInput{
@@ -78,7 +78,19 @@ func TestCompute(t *testing.T) {
 				DefaultCount: 1,
 			},
 			wantOwned: []string{"img-api-broken", "img-api-good"},
-			wantKeep:  []string{"d1", "img-api-broken", "img-api-good"},
+			wantKeep:  []string{"d1", "d2", "img-api-broken", "img-api-good"},
+		},
+		"retained deploys keep their legacy deploy tags": {
+			input: ComputeInput{
+				Deploys: []Deploy{
+					{ID: "dplold", ComponentID: "api", Tag: "bld1", CreatedAt: daysAgo(300)},
+					{ID: "dplmid", ComponentID: "api", Tag: "bld2", CreatedAt: daysAgo(200)},
+					{ID: "dplnew", ComponentID: "api", Tag: "bld3", CreatedAt: daysAgo(100), Live: true},
+				},
+				DefaultCount: 2,
+			},
+			wantOwned: []string{"bld1", "bld2", "bld3"},
+			wantKeep:  []string{"bld2", "bld3", "dplmid", "dplnew"},
 		},
 		"failed builds do not count toward K": {
 			input: ComputeInput{
@@ -91,7 +103,7 @@ func TestCompute(t *testing.T) {
 				DefaultCount: 2,
 			},
 			wantOwned: []string{"img-api-1", "img-api-2", "img-api-3", "img-api-4"},
-			wantKeep:  []string{"img-api-1", "img-api-2"},
+			wantKeep:  []string{"d1", "d2", "img-api-1", "img-api-2"},
 		},
 		"failed build is still kept while live or in flight": {
 			input: ComputeInput{
@@ -102,7 +114,7 @@ func TestCompute(t *testing.T) {
 				DefaultCount: 1,
 			},
 			wantOwned: []string{"img-api-1", "img-api-2"},
-			wantKeep:  []string{"d2", "img-api-1", "img-api-2"},
+			wantKeep:  []string{"d1", "d2", "img-api-1", "img-api-2"},
 		},
 	}
 

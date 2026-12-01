@@ -25,6 +25,7 @@ type GetRegistryPruneTagsResponse struct {
 	OwnedTags        []string
 	OwnedTagPatterns []string
 	KeepTags         []string
+	SkipReason       string
 }
 
 var inFlightDeployStatuses = map[app.InstallDeployStatus]bool{
@@ -48,13 +49,16 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 		return nil, fmt.Errorf("unable to get install: %w", err)
 	}
 
-	appCfg, err := a.appsHelpers.GetFullAppConfig(ctx, install.AppConfigID, false)
-	if err != nil {
-		return nil, fmt.Errorf("unable to get app config: %w", err)
+	var retentionCfgs []app.AppRegistryRetentionConfig
+	if err := a.db.WithContext(ctx).
+		Where(app.AppRegistryRetentionConfig{AppConfigID: install.AppConfigID}).
+		Limit(1).
+		Find(&retentionCfgs).Error; err != nil {
+		return nil, fmt.Errorf("unable to get registry retention config: %w", err)
 	}
 	var retentionCfg *app.AppRegistryRetentionConfig
-	if appCfg.RegistryRetentionConfig.ID != "" {
-		retentionCfg = &appCfg.RegistryRetentionConfig
+	if len(retentionCfgs) > 0 {
+		retentionCfg = &retentionCfgs[0]
 	}
 
 	mode, defaultCount := app.ResolveRegistryRetention(install.InstallConfig, retentionCfg, nil)
@@ -67,6 +71,17 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	}
 	if mode == config.RegistryRetentionModeOff && !req.IncludeWhenOff {
 		return resp, nil
+	}
+
+	appCfg, err := a.appsHelpers.GetFullAppConfig(ctx, install.AppConfigID, false)
+	if err != nil {
+		return nil, fmt.Errorf("unable to get app config: %w", err)
+	}
+	for _, ccc := range appCfg.ComponentConfigConnections {
+		if ccc.KubernetesContextName != "" {
+			resp.SkipReason = fmt.Sprintf("component %s deploys to kubernetes context %s and only the sandbox cluster is scanned for images in use", ccc.ComponentID, ccc.KubernetesContextName)
+			return resp, nil
+		}
 	}
 
 	retainCounts := map[string]int{}
@@ -204,6 +219,7 @@ func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[strin
 	var plans []app.RunnerJobPlan
 	if len(jobIDs) > 0 {
 		if err := a.db.WithContext(ctx).
+			Select("id", "runner_job_id", "plan_json", "composite_plan").
 			Where("runner_job_id IN ?", jobIDs).
 			Find(&plans).Error; err != nil {
 			return nil, fmt.Errorf("unable to get deploy runner job plans: %w", err)
@@ -220,10 +236,11 @@ func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[strin
 		}
 	}
 
-	out := make([]string, 0, len(plans)*2)
+	out := make([]string, 0, len(plans))
 	for _, p := range plans {
 		if p.PlanJSON != "" {
 			out = append(out, p.PlanJSON)
+			continue
 		}
 		if !p.CompositePlan.IsEmpty() {
 			byts, err := json.Marshal(p.CompositePlan)

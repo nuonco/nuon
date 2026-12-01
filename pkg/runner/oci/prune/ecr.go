@@ -24,6 +24,8 @@ var acceptedManifestMediaTypes = []string{
 	"application/vnd.docker.distribution.manifest.list.v2+json",
 	"application/vnd.docker.distribution.manifest.v2+json",
 	"application/vnd.docker.distribution.manifest.v1+json",
+	"application/vnd.docker.distribution.manifest.v1+prettyjws",
+	"application/vnd.oci.artifact.manifest.v1+json",
 }
 
 var ErrPermissionDenied = errors.New("permission denied")

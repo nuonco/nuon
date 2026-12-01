@@ -51,19 +51,10 @@ func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPl
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get install")
 	}
-	if install.SandboxMode.Bool {
-		return &CreatePruneOCIPlanResponse{SkipReason: "install is in sandbox mode"}, nil
-	}
-
 	stack, err := activities.AwaitGetInstallStackByInstallID(ctx, req.InstallID)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get install stack")
 	}
-	// TODO: allow GCP and Azure installs once the runner has Artifact Registry and ACR registry implementations.
-	if stack.InstallStackOutputs.AWSStackOutputs == nil {
-		return &CreatePruneOCIPlanResponse{SkipReason: "registry pruning only supports aws installs"}, nil
-	}
-
 	appCfg, err := activities.AwaitGetAppConfigByID(ctx, install.AppConfigID)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get app config")

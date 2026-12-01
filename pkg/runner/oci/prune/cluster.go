@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -51,85 +53,82 @@ func ScanCluster(ctx context.Context, ci *kube.ClusterInfo, repositoryURL string
 		return nil, err
 	}
 
-	if err := paginate(ctx, func(opts metav1.ListOptions) (string, error) {
-		list, err := client.AppsV1().Deployments("").List(ctx, opts)
-		if err != nil {
-			return "", fmt.Errorf("list deployments: %w", err)
+	for _, w := range workloadListers(client) {
+		if err := paginate(ctx, func(opts metav1.ListOptions) (string, error) {
+			specs, next, err := w.list(ctx, opts)
+			if err != nil {
+				return "", fmt.Errorf("list %s: %w", w.name, err)
+			}
+			for _, spec := range specs {
+				c.addPodSpec(spec)
+			}
+			return next, nil
+		}); err != nil {
+			return nil, err
 		}
-		for _, o := range list.Items {
-			c.addPodSpec(o.Spec.Template.Spec)
-		}
-		return list.Continue, nil
-	}); err != nil {
-		return nil, err
-	}
-
-	if err := paginate(ctx, func(opts metav1.ListOptions) (string, error) {
-		list, err := client.AppsV1().ReplicaSets("").List(ctx, opts)
-		if err != nil {
-			return "", fmt.Errorf("list replicasets: %w", err)
-		}
-		for _, o := range list.Items {
-			c.addPodSpec(o.Spec.Template.Spec)
-		}
-		return list.Continue, nil
-	}); err != nil {
-		return nil, err
-	}
-
-	if err := paginate(ctx, func(opts metav1.ListOptions) (string, error) {
-		list, err := client.AppsV1().StatefulSets("").List(ctx, opts)
-		if err != nil {
-			return "", fmt.Errorf("list statefulsets: %w", err)
-		}
-		for _, o := range list.Items {
-			c.addPodSpec(o.Spec.Template.Spec)
-		}
-		return list.Continue, nil
-	}); err != nil {
-		return nil, err
-	}
-
-	if err := paginate(ctx, func(opts metav1.ListOptions) (string, error) {
-		list, err := client.AppsV1().DaemonSets("").List(ctx, opts)
-		if err != nil {
-			return "", fmt.Errorf("list daemonsets: %w", err)
-		}
-		for _, o := range list.Items {
-			c.addPodSpec(o.Spec.Template.Spec)
-		}
-		return list.Continue, nil
-	}); err != nil {
-		return nil, err
-	}
-
-	if err := paginate(ctx, func(opts metav1.ListOptions) (string, error) {
-		list, err := client.BatchV1().Jobs("").List(ctx, opts)
-		if err != nil {
-			return "", fmt.Errorf("list jobs: %w", err)
-		}
-		for _, o := range list.Items {
-			c.addPodSpec(o.Spec.Template.Spec)
-		}
-		return list.Continue, nil
-	}); err != nil {
-		return nil, err
-	}
-
-	if err := paginate(ctx, func(opts metav1.ListOptions) (string, error) {
-		list, err := client.BatchV1().CronJobs("").List(ctx, opts)
-		if err != nil {
-			return "", fmt.Errorf("list cronjobs: %w", err)
-		}
-		for _, o := range list.Items {
-			c.addPodSpec(o.Spec.JobTemplate.Spec.Template.Spec)
-		}
-		return list.Continue, nil
-	}); err != nil {
-		return nil, err
 	}
 
 	return c.result(), nil
+}
+
+type workloadLister struct {
+	name string
+	list func(ctx context.Context, opts metav1.ListOptions) ([]corev1.PodSpec, string, error)
+}
+
+func workloadListers(client kubernetes.Interface) []workloadLister {
+	return []workloadLister{
+		{"deployments", func(ctx context.Context, opts metav1.ListOptions) ([]corev1.PodSpec, string, error) {
+			list, err := client.AppsV1().Deployments("").List(ctx, opts)
+			if err != nil {
+				return nil, "", err
+			}
+			return podSpecs(list.Items, func(o appsv1.Deployment) corev1.PodSpec { return o.Spec.Template.Spec }), list.Continue, nil
+		}},
+		{"replicasets", func(ctx context.Context, opts metav1.ListOptions) ([]corev1.PodSpec, string, error) {
+			list, err := client.AppsV1().ReplicaSets("").List(ctx, opts)
+			if err != nil {
+				return nil, "", err
+			}
+			return podSpecs(list.Items, func(o appsv1.ReplicaSet) corev1.PodSpec { return o.Spec.Template.Spec }), list.Continue, nil
+		}},
+		{"statefulsets", func(ctx context.Context, opts metav1.ListOptions) ([]corev1.PodSpec, string, error) {
+			list, err := client.AppsV1().StatefulSets("").List(ctx, opts)
+			if err != nil {
+				return nil, "", err
+			}
+			return podSpecs(list.Items, func(o appsv1.StatefulSet) corev1.PodSpec { return o.Spec.Template.Spec }), list.Continue, nil
+		}},
+		{"daemonsets", func(ctx context.Context, opts metav1.ListOptions) ([]corev1.PodSpec, string, error) {
+			list, err := client.AppsV1().DaemonSets("").List(ctx, opts)
+			if err != nil {
+				return nil, "", err
+			}
+			return podSpecs(list.Items, func(o appsv1.DaemonSet) corev1.PodSpec { return o.Spec.Template.Spec }), list.Continue, nil
+		}},
+		{"jobs", func(ctx context.Context, opts metav1.ListOptions) ([]corev1.PodSpec, string, error) {
+			list, err := client.BatchV1().Jobs("").List(ctx, opts)
+			if err != nil {
+				return nil, "", err
+			}
+			return podSpecs(list.Items, func(o batchv1.Job) corev1.PodSpec { return o.Spec.Template.Spec }), list.Continue, nil
+		}},
+		{"cronjobs", func(ctx context.Context, opts metav1.ListOptions) ([]corev1.PodSpec, string, error) {
+			list, err := client.BatchV1().CronJobs("").List(ctx, opts)
+			if err != nil {
+				return nil, "", err
+			}
+			return podSpecs(list.Items, func(o batchv1.CronJob) corev1.PodSpec { return o.Spec.JobTemplate.Spec.Template.Spec }), list.Continue, nil
+		}},
+	}
+}
+
+func podSpecs[T any](items []T, spec func(T) corev1.PodSpec) []corev1.PodSpec {
+	out := make([]corev1.PodSpec, 0, len(items))
+	for _, o := range items {
+		out = append(out, spec(o))
+	}
+	return out
 }
 
 func paginate(ctx context.Context, fn func(metav1.ListOptions) (string, error)) error {

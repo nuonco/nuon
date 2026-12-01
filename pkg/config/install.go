@@ -523,6 +523,11 @@ func (i *Install) Diff(upstreamInstall *Install) (*diff.Diff, error) {
 			diff.WithKey("registry_retention.mode"),
 			diff.WithStringDiff(previous, *i.RegistryRetention.Mode),
 		))
+	} else if upstreamInstall.RegistryRetention != nil && upstreamInstall.RegistryRetention.Mode != nil {
+		diffs = append(diffs, diff.NewDiff(
+			diff.WithKey("registry_retention.mode"),
+			diff.WithStringDiff(*upstreamInstall.RegistryRetention.Mode, "inherit"),
+		))
 	}
 
 	if i.StackOverrides.HasOverrides() || upstreamInstall.StackOverrides.HasOverrides() {

@@ -70,6 +70,7 @@ type pruneCase struct {
 	installMode   *string
 	componentName []string
 	compRetain    map[int]int
+	compContext   map[int]string
 	deploys       []pruneDeploySpec
 	req           GetRegistryPruneTagsRequest
 
@@ -77,6 +78,7 @@ type pruneCase struct {
 	wantMode     string
 	wantGrace    *time.Duration
 	wantNoTags   bool
+	wantSkip     string
 	wantOwned    []int
 	wantKeepTags []int
 	wantKeepIDs  []int
@@ -115,7 +117,7 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantMode:     "off",
 			wantOwned:    []int{0, 1, 2, 3},
 			wantKeepTags: []int{1, 2, 3},
-			wantKeepIDs:  []int{3},
+			wantKeepIDs:  []int{1, 2, 3},
 		},
 		"install override enforce beats app dry_run": {
 			appMode:       ptr("dry_run"),
@@ -152,7 +154,7 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantMode:     "enforce",
 			wantOwned:    []int{0, 1, 2, 3},
 			wantKeepTags: []int{2, 3},
-			wantKeepIDs:  []int{3},
+			wantKeepIDs:  []int{2, 3},
 		},
 		"component retain count overrides app": {
 			appMode:       ptr("enforce"),
@@ -171,7 +173,7 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantMode:     "enforce",
 			wantOwned:    []int{0, 1, 2, 3, 4, 5, 6},
 			wantKeepTags: []int{2, 4, 5, 6},
-			wantKeepIDs:  []int{2, 6},
+			wantKeepIDs:  []int{2, 4, 5, 6},
 		},
 		"tag pinned in live plan is kept past retain count": {
 			appMode:       ptr("enforce"),
@@ -202,6 +204,17 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantOwned:    []int{0, 1, 2},
 			wantKeepTags: []int{0, 2},
 			wantKeepIDs:  []int{0, 2},
+		},
+		"component on a non-default kubernetes context skips pruning": {
+			appMode:       ptr("enforce"),
+			componentName: []string{"alpha", "beta"},
+			compContext:   map[int]string{1: "data-cluster"},
+			deploys: []pruneDeploySpec{
+				{component: 0, status: active, age: time.Hour},
+			},
+			wantMode:   "enforce",
+			wantSkip:   "kubernetes context data-cluster",
+			wantNoTags: true,
 		},
 		"health-failed deploy is the live deploy": {
 			appMode:       ptr("enforce"),
@@ -243,7 +256,7 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantMode:     "enforce",
 			wantOwned:    []int{0, 1, 2, 3},
 			wantKeepTags: []int{0, 1},
-			wantKeepIDs:  []int{1},
+			wantKeepIDs:  []int{0, 1},
 		},
 		"shared repo uses component segment and resolved tag": {
 			appMode:       ptr("enforce"),
@@ -258,7 +271,7 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantMode:     "enforce",
 			wantOwned:    []int{0, 1, 2},
 			wantKeepTags: []int{0, 1, 2},
-			wantKeepIDs:  []int{2},
+			wantKeepIDs:  []int{0, 1, 2},
 		},
 		"non-shared repo uses resolved tag alone": {
 			appMode:       ptr("enforce"),
@@ -406,6 +419,12 @@ func (s *registryPruneTestSuite) runCase(tc pruneCase) {
 				Where(app.ComponentConfigConnection{ID: ccc.ID}).
 				Update("registry_retain_count", n).Error)
 		}
+		if name, ok := tc.compContext[i]; ok {
+			require.NoError(t, s.db.WithContext(ctx).
+				Model(&app.ComponentConfigConnection{}).
+				Where(app.ComponentConfigConnection{ID: ccc.ID}).
+				Update("kubernetes_context_name", name).Error)
+		}
 		ic := s.seeder.CreateInstallComponent(ctx, t, install.ID, ccc.ComponentID)
 		installComponentIDs[i] = ic.ID
 		cccIDs[i] = ccc.ID
@@ -478,6 +497,12 @@ func (s *registryPruneTestSuite) runCase(tc pruneCase) {
 	require.Equal(t, tc.wantMode, got.Mode)
 	if tc.wantGrace != nil {
 		require.Equal(t, *tc.wantGrace, got.GracePeriod)
+	}
+
+	if tc.wantSkip != "" {
+		require.Contains(t, got.SkipReason, tc.wantSkip)
+	} else {
+		require.Empty(t, got.SkipReason)
 	}
 
 	if tc.wantNoTags {

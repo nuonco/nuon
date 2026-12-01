@@ -71,6 +71,9 @@ func Compute(in ComputeInput) TagSets {
 			}
 			seen[d.Tag] = true
 			keep[d.Tag] = true
+			if d.ID != "" {
+				keep[d.ID] = true
+			}
 		}
 	}
 

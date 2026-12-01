@@ -84,6 +84,25 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return nil
 	}
 
+	install, err := activities.AwaitGetByInstallID(ctx, s.InstallID)
+	if err != nil {
+		return errors.Wrap(err, "unable to get install")
+	}
+	if install.SandboxMode.Bool {
+		l.Info("install is in sandbox mode, skipping registry prune")
+		return nil
+	}
+
+	stack, err := activities.AwaitGetInstallStackByInstallID(ctx, s.InstallID)
+	if err != nil {
+		return errors.Wrap(err, "unable to get install stack")
+	}
+	// TODO: allow GCP and Azure installs once the runner has Artifact Registry and ACR registry implementations.
+	if stack.InstallStackOutputs.AWSStackOutputs == nil {
+		l.Info("registry pruning only supports aws installs, skipping registry prune")
+		return nil
+	}
+
 	var graceOverride *time.Duration
 	if s.GracePeriodSeconds != nil {
 		d := time.Duration(*s.GracePeriodSeconds) * time.Second
@@ -98,6 +117,10 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	})
 	if err != nil {
 		return fmt.Errorf("unable to compute registry prune tags: %w", err)
+	}
+	if tags.SkipReason != "" {
+		l.Info("skipping registry prune", zap.String("reason", tags.SkipReason))
+		return nil
 	}
 
 	run, dryRun := runMode(tags.Mode, s.DryRun)
@@ -127,11 +150,6 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	if planResp.Plan == nil {
 		l.Info("skipping registry prune", zap.String("reason", planResp.SkipReason))
 		return nil
-	}
-
-	install, err := activities.AwaitGetByInstallID(ctx, s.InstallID)
-	if err != nil {
-		return errors.Wrap(err, "unable to get install")
 	}
 
 	logStream, err := activities.AwaitCreateLogStream(ctx, activities.CreateLogStreamRequest{
@@ -187,11 +205,22 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	if err != nil {
 		return errors.Wrap(err, "unable to get runner job")
 	}
-	l.Info("registry prune finished",
+	result := finished.ParsedOutputs["prune"]
+	var outcome string
+	if m, ok := result.(map[string]any); ok {
+		outcome, _ = m["outcome"].(string)
+	}
+	fields := []zap.Field{
 		zap.String("runner_job_id", runnerJob.ID),
 		zap.Bool("dry_run", dryRun),
-		zap.Any("result", finished.ParsedOutputs["prune"]),
-	)
+		zap.String("outcome", outcome),
+		zap.Any("result", result),
+	}
+	if outcome == "permission_denied" || outcome == "partial" {
+		l.Warn("registry prune finished without deleting everything planned", fields...)
+		return nil
+	}
+	l.Info("registry prune finished", fields...)
 	return nil
 }
 
