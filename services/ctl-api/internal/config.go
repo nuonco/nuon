@@ -106,6 +106,7 @@ func init() {
 	// running an org runner during seeding and then install runners, etc.
 	config.RegisterDefault("sandbox_mode_enable_runners", false)
 	config.RegisterDefault("enable_support_users", false)
+	config.RegisterDefault("runner_plan_registry_credentials", true)
 
 	// runner defaults; per-cloud overrides avoid cross-cloud egress against AWS ECR's pull quota.
 	config.RegisterDefault("runner_container_image_url", "public.ecr.aws/p7e3r5y0/runner")
@@ -457,6 +458,8 @@ type Config struct {
 	SandboxModeSleep           time.Duration `config:"sandbox_mode_sleep" validate:"required"`
 	SandboxModeEnableRunners   bool          `config:"sandbox_mode_enable_runners"`
 	EnableSupportUsers         bool          `config:"enable_support_users"`
+
+	RunnerPlanRegistryCredentials bool `config:"runner_plan_registry_credentials"`
 
 	// ForcedEnabledFeatures lists flags this deployment pins on for every org: they
 	// resolve enabled regardless of the stored per-org value and cannot be toggled off.
