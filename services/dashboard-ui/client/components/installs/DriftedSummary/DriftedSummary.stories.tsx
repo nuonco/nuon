@@ -13,16 +13,17 @@ const componentDrift = (
   name: string,
   workflowId: string
 ): TDriftedObject => ({
-  target_id: id,
-  target_type: 'install_deploy',
-  component_name: name,
-  install_workflow_id: workflowId,
+  resource_id: id,
+  resource_type: 'install_component',
+  resource_name: name,
+  drift_check_workflow_id: workflowId,
 })
 
 const sandboxDrift = (id: string, workflowId: string): TDriftedObject => ({
-  target_id: id,
-  target_type: 'install_sandbox_run',
-  install_workflow_id: workflowId,
+  resource_id: id,
+  resource_type: 'install_sandbox',
+  resource_name: 'sandbox',
+  drift_check_workflow_id: workflowId,
 })
 
 export const SingleComponent = () => (

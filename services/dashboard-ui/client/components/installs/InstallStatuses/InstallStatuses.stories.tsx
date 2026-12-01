@@ -24,10 +24,10 @@ const mockInstallMixed = {
   composite_component_status: 'active',
   drifted_objects: [
     {
-      target_id: 'deploy-1',
-      target_type: 'install_deploy',
-      component_name: 'web-server',
-      install_workflow_id: 'wf-1',
+      resource_id: 'ic-1',
+      resource_type: 'install_component',
+      resource_name: 'web-server',
+      drift_check_workflow_id: 'wf-1',
     },
   ],
 } as any
