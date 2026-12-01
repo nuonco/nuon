@@ -12,6 +12,7 @@ import { createFileDownload } from '@/utils/file-download'
 import { TFModuleTab as SharedTFModuleTab } from '../tf-module'
 import type { IMainTfParts } from '../tf-module'
 import type { IStackDetails } from '../types'
+import { AppStackTemplateSource } from '../AppStackTemplateSource'
 
 interface IAwaitAWSDetails extends IStackDetails {
   orgId: string
@@ -97,6 +98,16 @@ export const AwaitAWSDetails = ({
   )
   const hasTerraform = tfvars.inputs.length > 0 || tfvars.secrets.length > 0
 
+  // AppStackTemplateID/ParameterValues aren't in the regenerated OpenAPI
+  // types yet either; bridge with the same local widening cast as above.
+  const sharedTemplateVersion = version as
+    | (typeof version & {
+        app_stack_template_id?: string
+        parameter_values?: Record<string, string>
+      })
+    | undefined
+  const isSharedTemplate = !!sharedTemplateVersion?.app_stack_template_id
+
   if (loading) {
     return (
       <div className="flex flex-col gap-4">
@@ -125,6 +136,13 @@ export const AwaitAWSDetails = ({
       <Text variant="base" weight="strong">
         Setup your install stack
       </Text>
+
+      {isSharedTemplate ? (
+        <AppStackTemplateSource
+          templateUrl={version?.template_url}
+          parameterValues={sharedTemplateVersion?.parameter_values}
+        />
+      ) : null}
 
       {hasTerraform ? (
         <Tabs

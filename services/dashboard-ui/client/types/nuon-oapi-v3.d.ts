@@ -735,6 +735,15 @@ export interface paths {
      */
     get: operations["GetAppConfigSourceFile"];
   };
+  "/v1/apps/{app_id}/configs/{config_id}/stack-template": {
+    /**
+     * get the shared stack template rendered for an app config
+     * @description Returns the parametrized Install Stack template rendered for this app
+     * version (app config) during an App Branch run, or the reason it was
+     * skipped.
+     */
+    get: operations["GetAppStackTemplate"];
+  };
   "/v1/apps/{app_id}/configs/{config_id}/sync": {
     /**
      * @description Sync an app config that was created with an intermediate config.
@@ -4661,6 +4670,41 @@ export interface components {
       updated_at?: string;
       vpc_nested_template_url?: string;
     };
+    "app.AppStackTemplate": {
+      app_branch_run_id?: string;
+      app_config_id?: string;
+      checksum?: string;
+      created_at?: string;
+      created_by?: components["schemas"]["app.Account"];
+      created_by_id?: string;
+      /**
+       * @description DownloadURL is filled in at response time (not persisted) from TemplateURL /
+       * StorageBucketKey, matching the fixture contract's download_url.
+       */
+      download_url?: string;
+      id?: string;
+      /**
+       * @description Parameters is the parameter schema the rendered template declares. Empty
+       * whenever SkipReason is set.
+       */
+      parameters?: Record<string, never>[];
+      platform?: string;
+      /**
+       * @description SkipReason is set only when Status is AppStackTemplateStatusSkipped: it names
+       * the field or condition that blocked parametrization. Empty for every other status.
+       */
+      skip_reason?: string;
+      /**
+       * @description StatusValue and StatusDescription are read-only projections of Status, filled in
+       * AfterQuery, so the API returns a flat status string.
+       */
+      status?: string;
+      status_description?: string;
+      /** @description TemplateURL is the public CloudFormation template URL. */
+      template_url?: string;
+      terraform_checksum?: string;
+      updated_at?: string;
+    };
     "app.AzureACRImageConfig": {
       client_certificate_name?: string;
       client_id?: string;
@@ -5903,6 +5947,12 @@ export interface components {
     };
     "app.InstallStackVersion": {
       app_config_id?: string;
+      /**
+       * @description AppStackTemplateID is set when this version was generated from a shared
+       * AppStackTemplate instead of being rendered per-install. Empty for a per-install
+       * render, including every version that predates this feature.
+       */
+      app_stack_template_id?: string;
       aws_bucket_key?: string;
       /** @description aws configuration parameters */
       aws_bucket_name?: string;
@@ -5927,6 +5977,12 @@ export interface components {
       install_id?: string;
       install_stack_id?: string;
       org_id?: string;
+      /**
+       * @description ParameterValues holds the values substituted into the shared template's
+       * parameters for this install. Empty for a per-install render, where the
+       * values are baked into Contents instead of passed as parameters.
+       */
+      parameter_values?: Record<string, never>;
       phone_home_id?: string;
       phone_home_url?: string;
       /**
@@ -7121,7 +7177,7 @@ export interface components {
     /** @enum {string} */
     "app.StackVersionRunType": "workflow-run" | "out-of-band-update";
     /** @enum {string} */
-    "app.Status": "error" | "pending" | "in-progress" | "checking-plan" | "success" | "not-attempted" | "cancelled" | "retrying" | "discarded" | "user-skipped" | "auto-skipped" | "planning" | "applying" | "queued" | "warning" | "failed-pending-retry" | "disabled" | "generating" | "awaiting-user-run" | "provisioning" | "active" | "outdated" | "expired" | "approved" | "drifted" | "no-drift" | "approval-expired" | "approval-denied" | "approval-retry" | "building" | "deleting" | "noop" | "approval-awaiting";
+    "app.Status": "skipped" | "error" | "pending" | "in-progress" | "checking-plan" | "success" | "not-attempted" | "cancelled" | "retrying" | "discarded" | "user-skipped" | "auto-skipped" | "planning" | "applying" | "queued" | "warning" | "failed-pending-retry" | "disabled" | "generating" | "awaiting-user-run" | "provisioning" | "active" | "outdated" | "expired" | "approved" | "drifted" | "no-drift" | "approval-expired" | "approval-denied" | "approval-retry" | "building" | "deleting" | "noop" | "approval-awaiting";
     /** @enum {string} */
     "app.StepChangeState": "" | "ok" | "unsupported" | "error";
     "app.TerraformLock": {
@@ -17422,6 +17478,60 @@ export interface operations {
       500: {
         content: {
           "application/octet-stream": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get the shared stack template rendered for an app config
+   * @description Returns the parametrized Install Stack template rendered for this app
+   * version (app config) during an App Branch run, or the reason it was
+   * skipped.
+   */
+  GetAppStackTemplate: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description app config ID */
+        config_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppStackTemplate"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
         };
       };
     };
