@@ -2,13 +2,13 @@ package plan
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/pkg/errors"
 	"go.temporal.io/sdk/workflow"
 
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
+	"github.com/nuonco/nuon/pkg/runner/oci/prune"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
@@ -43,9 +43,8 @@ func CreatePruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPlanRequest) (*
 }
 
 func repositoryNamedAfterInstall(repository, installID string) bool {
-	url := strings.TrimPrefix(strings.TrimPrefix(repository, "https://"), "http://")
-	_, name, _ := strings.Cut(url, "/")
-	return installID != "" && name == installID
+	ref, err := prune.ParseECRRepository(repository)
+	return err == nil && installID != "" && ref.Name == installID
 }
 
 func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPlanRequest) (*CreatePruneOCIPlanResponse, error) {

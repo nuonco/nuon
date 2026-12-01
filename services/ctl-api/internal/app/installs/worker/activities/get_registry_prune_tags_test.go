@@ -533,8 +533,10 @@ func (s *registryPruneTestSuite) runCase(tc pruneCase) {
 		return
 	}
 
-	require.Equal(t, []string{`^dpl[0-9a-z]{23}$`}, got.OwnedTagPatterns)
-	require.Equal(t, sortedPick(tags, tc.wantOwned), got.OwnedTags)
+	require.Empty(t, got.OwnedTagPatterns)
+	wantOwned := append(sortedPick(tags, tc.wantOwned), deployIDs...)
+	sort.Strings(wantOwned)
+	require.Equal(t, wantOwned, got.OwnedTags)
 
 	wantKeep := append(sortedPick(tags, tc.wantKeepTags), sortedPick(deployIDs, tc.wantKeepIDs)...)
 	sort.Strings(wantKeep)
@@ -570,19 +572,21 @@ func (s *registryPruneTestSuite) TestCountInstallDeploysSince() {
 
 	now := time.Now()
 	for _, d := range []struct {
-		icID string
-		age  time.Duration
+		icID     string
+		age      time.Duration
+		planOnly bool
 	}{
-		{ic.ID, 2 * time.Hour},
-		{ic.ID, 10 * time.Minute},
-		{otherIC.ID, time.Minute},
+		{ic.ID, 2 * time.Hour, false},
+		{ic.ID, 10 * time.Minute, false},
+		{otherIC.ID, time.Minute, false},
+		{ic.ID, 5 * time.Minute, true},
 	} {
 		bld := s.seeder.CreateComponentBuild(ctx, t, ccc.ID)
 		dep := s.seeder.CreateInstallDeploy(ctx, t, d.icID, bld.ID)
 		require.NoError(t, s.db.WithContext(ctx).
 			Model(&app.InstallDeploy{}).
 			Where(app.InstallDeploy{ID: dep.ID}).
-			Update("created_at", now.Add(-d.age)).Error)
+			Updates(map[string]any{"created_at": now.Add(-d.age), "plan_only": d.planOnly}).Error)
 	}
 
 	acts := &Activities{db: s.db}

@@ -164,10 +164,9 @@ func TestExecDeleteErrorKeepsRecordOfEarlierDeletes(t *testing.T) {
 
 	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
 
-	require.ErrorIs(t, err, deleteErr)
+	require.NoError(t, err)
 	require.NotNil(t, got)
-	assert.False(t, got.Success)
-	assert.Equal(t, "delete images", got.ErrorMetadata["step"])
+	assert.True(t, got.Success)
 	var res Result
 	require.NoError(t, json.Unmarshal([]byte(got.Contents), &res))
 	assert.Equal(t, OutcomePartial, res.Outcome)

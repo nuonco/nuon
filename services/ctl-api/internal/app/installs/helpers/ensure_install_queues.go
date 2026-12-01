@@ -11,7 +11,51 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/queuenames"
 )
 
-const componentHealthEvaluateEmitterName = "component-health-evaluate"
+const (
+	componentHealthEvaluateEmitterName = "component-health-evaluate"
+	installsNamespace                  = "installs"
+)
+
+func (s *Helpers) installCronsNamespace(ctx context.Context, orgID string) (string, error) {
+	isolated, err := s.featuresClient.OrgCronNamespaceIsolationEnabled(ctx, orgID)
+	if err != nil {
+		return "", fmt.Errorf("unable to evaluate cron namespace isolation: %w", err)
+	}
+	if isolated {
+		return pkgworkflows.InstallCronsNamespace, nil
+	}
+	return installsNamespace, nil
+}
+
+func (s *Helpers) EnsureInstallRegistryPruneQueue(ctx context.Context, installID string) (*app.Queue, error) {
+	var install app.Install
+	if res := s.db.WithContext(ctx).Where(app.Install{ID: installID}).First(&install); res.Error != nil {
+		return nil, fmt.Errorf("unable to get install: %w", res.Error)
+	}
+	namespace, err := s.installCronsNamespace(ctx, install.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	spec, ok := queuenames.SpecByName(queuenames.OwnerInstalls, InstallRegistryPruneQueueName)
+	if !ok {
+		return nil, fmt.Errorf("install registry prune queue is not registered")
+	}
+	q, err := s.queueClient.Create(ctx, &queueclient.CreateQueueRequest{
+		OwnerID:     installID,
+		OwnerType:   plugins.TableName(s.db, app.Install{}),
+		Namespace:   namespace,
+		Name:        spec.Name,
+		MaxInFlight: spec.MaxInFlight,
+		MaxDepth:    spec.MaxDepth,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("unable to ensure %s queue: %w", spec.Name, err)
+	}
+	if err := s.emitterClient.MigrateQueueEmitters(ctx, q.ID, namespace); err != nil {
+		return nil, fmt.Errorf("unable to migrate %s queue emitters: %w", spec.Name, err)
+	}
+	return q, nil
+}
 
 // EnsureInstallQueues creates the install queues if they don't already exist.
 // Safe to call multiple times — queueClient.Create is idempotent.
@@ -22,14 +66,9 @@ func (s *Helpers) EnsureInstallQueues(ctx context.Context, installID string) err
 		return fmt.Errorf("unable to get install: %w", res.Error)
 	}
 
-	const installsNamespace = "installs"
-	cronsNamespace := installsNamespace
-	isolated, err := s.featuresClient.OrgCronNamespaceIsolationEnabled(ctx, install.OrgID)
+	cronsNamespace, err := s.installCronsNamespace(ctx, install.OrgID)
 	if err != nil {
-		return fmt.Errorf("unable to evaluate cron namespace isolation: %w", err)
-	}
-	if isolated {
-		cronsNamespace = pkgworkflows.InstallCronsNamespace
+		return err
 	}
 
 	ownerType := plugins.TableName(s.db, app.Install{})
@@ -38,7 +77,7 @@ func (s *Helpers) EnsureInstallQueues(ctx context.Context, installID string) err
 		return fmt.Errorf("install queue specs are not registered")
 	}
 	for _, q := range specs {
-		if q.Name == InstallComponentHealthQueueName {
+		if q.Name == InstallComponentHealthQueueName || q.Name == InstallRegistryPruneQueueName {
 			continue
 		}
 		namespace := installsNamespace
@@ -68,6 +107,18 @@ func (s *Helpers) EnsureInstallQueues(ctx context.Context, installID string) err
 
 	if err := s.ensureComponentHealthQueue(ctx, installID, ownerType, cronsNamespace); err != nil {
 		return err
+	}
+
+	var pruneQueues int64
+	if err := s.db.WithContext(ctx).Model(&app.Queue{}).
+		Where(app.Queue{OwnerID: installID, Name: InstallRegistryPruneQueueName}).
+		Count(&pruneQueues).Error; err != nil {
+		return fmt.Errorf("unable to check registry prune queue: %w", err)
+	}
+	if pruneQueues > 0 {
+		if _, err := s.EnsureInstallRegistryPruneQueue(ctx, installID); err != nil {
+			return err
+		}
 	}
 
 	return nil

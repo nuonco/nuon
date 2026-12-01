@@ -45,7 +45,7 @@ func NewECRRepository(ctx context.Context, cfg *configs.OCIRegistryRepository) (
 		return nil, errors.New("missing ecr auth")
 	}
 
-	url, registryID, name, err := parseECRRepository(cfg.Repository)
+	ref, err := ParseECRRepository(cfg.Repository)
 	if err != nil {
 		return nil, err
 	}
@@ -54,29 +54,43 @@ func NewECRRepository(ctx context.Context, cfg *configs.OCIRegistryRepository) (
 	if err != nil {
 		return nil, fmt.Errorf("unable to fetch aws credentials: %w", err)
 	}
-	if cfg.Region != "" {
+	switch {
+	case ref.Region != "":
+		awsCfg.Region = ref.Region
+	case cfg.Region != "":
 		awsCfg.Region = cfg.Region
 	}
 
 	return &ECRRepository{
 		client:     ecr.NewFromConfig(awsCfg),
-		registryID: registryID,
-		name:       name,
-		URL:        url,
+		registryID: ref.RegistryID,
+		name:       ref.Name,
+		URL:        ref.URL,
 	}, nil
 }
 
-func parseECRRepository(repository string) (string, string, string, error) {
+type ECRRepositoryRef struct {
+	URL        string
+	RegistryID string
+	Region     string
+	Name       string
+}
+
+func ParseECRRepository(repository string) (*ECRRepositoryRef, error) {
 	url := strings.TrimPrefix(strings.TrimPrefix(repository, "https://"), "http://")
 	host, name, ok := strings.Cut(url, "/")
 	if !ok || name == "" {
-		return "", "", "", fmt.Errorf("invalid ecr repository %q", repository)
+		return nil, fmt.Errorf("invalid ecr repository %q", repository)
 	}
-	registryID, _, ok := strings.Cut(host, ".")
-	if !ok || registryID == "" {
-		return "", "", "", fmt.Errorf("invalid ecr registry host %q", host)
+	parts := strings.Split(host, ".")
+	if parts[0] == "" {
+		return nil, fmt.Errorf("invalid ecr registry host %q", host)
 	}
-	return url, registryID, name, nil
+	ref := &ECRRepositoryRef{URL: url, RegistryID: parts[0], Name: name}
+	if len(parts) >= 4 && parts[1] == "dkr" && strings.HasPrefix(parts[2], "ecr") {
+		ref.Region = parts[3]
+	}
+	return ref, nil
 }
 
 func (r *ECRRepository) ListManifests(ctx context.Context) ([]Manifest, error) {

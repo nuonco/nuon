@@ -121,9 +121,8 @@ func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecuti
 		if err != nil {
 			res.Outcome = OutcomePartial
 			res.Message = err.Error()
-			h.state.result = res
-			h.writeResult(ctx, job, jobExecution, res, err)
-			return err
+			l.Warn("registry prune stopped early", zap.Error(err), zap.Int("deleted", len(res.Deleted)))
+			return h.finish(ctx, job, jobExecution, res)
 		}
 		if len(failures) > 0 {
 			res.Outcome = OutcomePartial
@@ -137,27 +136,15 @@ func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecuti
 
 func (h *handler) finish(ctx context.Context, job *models.AppRunnerJob, jobExecution *models.AppRunnerJobExecution, res *Result) error {
 	h.state.result = res
-	return h.writeResult(ctx, job, jobExecution, res, nil)
-}
 
-func (h *handler) writeResult(ctx context.Context, job *models.AppRunnerJob, jobExecution *models.AppRunnerJobExecution, res *Result, runErr error) error {
 	contents, err := json.Marshal(res)
 	if err != nil {
 		return err
 	}
-	req := &models.ServiceCreateRunnerJobExecutionResultRequest{
-		Success:  runErr == nil,
+	if _, err := h.apiClient.CreateJobExecutionResult(ctx, job.ID, jobExecution.ID, &models.ServiceCreateRunnerJobExecutionResultRequest{
+		Success:  true,
 		Contents: string(contents),
-	}
-	if runErr != nil {
-		req.ErrorMetadata = map[string]string{
-			"step":     "delete images",
-			"handler":  h.Name(),
-			"job_type": string(h.JobType()),
-			"message":  runErr.Error(),
-		}
-	}
-	if _, err := h.apiClient.CreateJobExecutionResult(ctx, job.ID, jobExecution.ID, req); err != nil {
+	}); err != nil {
 		h.errRecorder.Record("write job execution result", err)
 	}
 	return nil

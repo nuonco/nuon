@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/registryprune"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
@@ -57,11 +56,12 @@ func (s *service) AdminRegistryPrune(ctx *gin.Context) {
 		return
 	}
 
-	queueID, err := s.getInstallQueueID(ctx, install.ID, helpers.InstallDriftCronSignalsQueueName)
+	queue, err := s.helpers.EnsureInstallRegistryPruneQueue(ctx, install.ID)
 	if err != nil {
-		ctx.Error(fmt.Errorf("unable to get install drift cron queue: %w", err))
+		ctx.Error(fmt.Errorf("unable to get install registry prune queue: %w", err))
 		return
 	}
+	queueID := queue.ID
 
 	resp, err := s.queueClient.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
 		QueueID: queueID,

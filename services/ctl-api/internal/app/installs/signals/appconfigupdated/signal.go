@@ -160,11 +160,11 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 
 	// Check the more specific `drift-sandbox-` prefix BEFORE the bare `drift-`
 	// case — otherwise sandbox emitters get swept into the per-component bucket.
-	var driftEmitters, driftSandboxEmitters, registryPruneEmitters []app.QueueEmitter
+	var driftEmitters, driftSandboxEmitters, legacyRegistryPruneEmitters []app.QueueEmitter
 	for _, em := range driftCronEmitters {
 		switch {
 		case strings.HasPrefix(em.Name, registryPruneEmitterPrefix):
-			registryPruneEmitters = append(registryPruneEmitters, em)
+			legacyRegistryPruneEmitters = append(legacyRegistryPruneEmitters, em)
 		case strings.HasPrefix(em.Name, driftSandboxEmitterPrefix):
 			driftSandboxEmitters = append(driftSandboxEmitters, em)
 		case strings.HasPrefix(em.Name, driftEmitterPrefix):
@@ -188,7 +188,8 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return fmt.Errorf("unable to reconcile sandbox drift emitter: %w", err)
 	}
 
-	if err := s.reconcileRegistryPruneEmitter(ctx, l, install, driftCronQueue, registryPruneEmitters); err != nil {
+	stopAndDeleteEmitters(ctx, l, legacyRegistryPruneEmitters)
+	if err := s.reconcileRegistryPruneEmitter(ctx, l, install); err != nil {
 		return fmt.Errorf("unable to reconcile registry prune emitter: %w", err)
 	}
 

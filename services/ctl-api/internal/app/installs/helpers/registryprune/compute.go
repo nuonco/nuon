@@ -9,11 +9,10 @@ type Deploy struct {
 	ID          string
 	ComponentID string
 	Tag         string
-	Status      string
 	CreatedAt   time.Time
 	Live        bool
 	InFlight    bool
-	BuildFailed bool
+	NoImage     bool
 }
 
 type ComputeInput struct {
@@ -24,8 +23,6 @@ type ComputeInput struct {
 	GracePeriod  time.Duration
 	Now          time.Time
 }
-
-const LegacyDeployTagPattern = `^dpl[0-9a-z]{23}$`
 
 type TagSets struct {
 	Owned []string
@@ -39,8 +36,11 @@ func Compute(in ComputeInput) TagSets {
 	byComponent := map[string][]Deploy{}
 	for _, d := range in.Deploys {
 		protected := d.InFlight || d.Live || (in.GracePeriod > 0 && in.Now.Sub(d.CreatedAt) < in.GracePeriod)
-		if protected && d.ID != "" {
-			keep[d.ID] = true
+		if d.ID != "" {
+			owned[d.ID] = true
+			if protected {
+				keep[d.ID] = true
+			}
 		}
 		if d.Tag == "" {
 			continue
@@ -65,7 +65,7 @@ func Compute(in ComputeInput) TagSets {
 			if len(seen) >= k {
 				break
 			}
-			if d.BuildFailed || seen[d.Tag] {
+			if d.NoImage || seen[d.Tag] {
 				continue
 			}
 			seen[d.Tag] = true

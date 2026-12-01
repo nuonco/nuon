@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sort"
 	"time"
 
 	"github.com/nuonco/nuon/pkg/config"
@@ -28,6 +29,12 @@ type GetRegistryPruneTagsResponse struct {
 	KeepTags         []string
 	SkipReason       string
 	SkipWarning      bool
+}
+
+var noImageDeployStatuses = map[app.InstallDeployStatus]bool{
+	app.InstallDeployStatusNoop:        true,
+	app.InstallDeployStatusAutoSkipped: true,
+	app.InstallDeployStatusUserSkipped: true,
 }
 
 var inFlightDeployStatuses = map[app.InstallDeployStatus]bool{
@@ -154,20 +161,19 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	for _, d := range deploys {
 		ic := componentByIC[d.InstallComponentID]
 		tag := d.ComponentBuildID
-		buildFailed := false
+		noImage := noImageDeployStatuses[d.Status]
 		if b, ok := buildByID[d.ComponentBuildID]; ok {
 			tag = installregistry.Tag(ic.Component.Name, d.ComponentBuildID, b.SourceDigest, b.ResolvedTag, req.SharedRepo)
-			buildFailed = b.Status == app.ComponentBuildStatusError || b.Status == app.ComponentBuildStatusPolicyFailed
+			noImage = noImage || b.Status == app.ComponentBuildStatusError || b.Status == app.ComponentBuildStatusPolicyFailed
 		}
 		pruneDeploys = append(pruneDeploys, registryprune.Deploy{
 			ID:          d.ID,
 			ComponentID: ic.ComponentID,
 			Tag:         tag,
-			Status:      string(d.Status),
 			CreatedAt:   d.CreatedAt,
 			Live:        liveDeployIDs[d.ID],
 			InFlight:    inFlightDeployStatuses[d.Status],
-			BuildFailed: buildFailed,
+			NoImage:     noImage,
 		})
 	}
 
@@ -190,7 +196,6 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 		Now:          time.Now(),
 	})
 	resp.OwnedTags = sets.Owned
-	resp.OwnedTagPatterns = []string{registryprune.LegacyDeployTagPattern}
 	resp.KeepTags = sets.Keep
 	return resp, nil
 }
@@ -203,20 +208,25 @@ func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[strin
 	for id := range deployIDs {
 		ids = append(ids, id)
 	}
+	sort.Strings(ids)
 
 	var jobs []app.RunnerJob
 	if err := a.db.WithContext(ctx).
-		Select("id", "owner_id").
+		Select("id", "owner_id", "type").
 		Where(app.RunnerJob{OwnerType: "install_deploys"}).
 		Where("owner_id IN ?", ids).
 		Find(&jobs).Error; err != nil {
 		return nil, "", fmt.Errorf("unable to get deploy runner jobs: %w", err)
 	}
+	jobByID := make(map[string]app.RunnerJob, len(jobs))
+	hasApplyJob := map[string]bool{}
 	jobIDs := make([]string, 0, len(jobs))
-	deployByJob := make(map[string]string, len(jobs))
 	for _, j := range jobs {
+		jobByID[j.ID] = j
 		jobIDs = append(jobIDs, j.ID)
-		deployByJob[j.ID] = j.OwnerID
+		if j.Type != app.RunnerJobTypeOCISync {
+			hasApplyJob[j.OwnerID] = true
+		}
 	}
 
 	var plans []app.RunnerJobPlan
@@ -229,28 +239,36 @@ func (a *Activities) getLiveDeployPlans(ctx context.Context, deployIDs map[strin
 		}
 	}
 
-	withPlan := map[string]bool{}
-	for _, p := range plans {
-		withPlan[deployByJob[p.RunnerJobID]] = true
-	}
-	for _, id := range ids {
-		if !withPlan[id] {
-			return nil, id, nil
-		}
-	}
-
+	applyPlan := map[string]bool{}
+	syncPlan := map[string]bool{}
 	out := make([]string, 0, len(plans))
 	for _, p := range plans {
-		if p.PlanJSON != "" {
-			out = append(out, p.PlanJSON)
-			continue
-		}
-		if !p.CompositePlan.IsEmpty() {
+		contents := p.PlanJSON
+		if contents == "" && !p.CompositePlan.IsEmpty() {
 			byts, err := json.Marshal(p.CompositePlan)
 			if err != nil {
 				return nil, "", fmt.Errorf("unable to marshal composite plan: %w", err)
 			}
-			out = append(out, string(byts))
+			contents = string(byts)
+		}
+		if contents == "" {
+			continue
+		}
+		out = append(out, contents)
+		job := jobByID[p.RunnerJobID]
+		if job.Type == app.RunnerJobTypeOCISync {
+			syncPlan[job.OwnerID] = true
+		} else {
+			applyPlan[job.OwnerID] = true
+		}
+	}
+
+	for _, id := range ids {
+		if hasApplyJob[id] && !applyPlan[id] {
+			return nil, id, nil
+		}
+		if !hasApplyJob[id] && !syncPlan[id] {
+			return nil, id, nil
 		}
 	}
 	return out, "", nil

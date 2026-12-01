@@ -2,6 +2,7 @@ package registryprune
 
 import (
 	"math/rand"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -99,8 +100,8 @@ func TestCompute(t *testing.T) {
 				Deploys: []Deploy{
 					{ID: "d1", ComponentID: "api", Tag: "img-api-1", CreatedAt: daysAgo(90)},
 					{ID: "d2", ComponentID: "api", Tag: "img-api-2", CreatedAt: daysAgo(80)},
-					{ID: "d3", ComponentID: "api", Tag: "img-api-3", CreatedAt: daysAgo(70), BuildFailed: true},
-					{ID: "d4", ComponentID: "api", Tag: "img-api-4", CreatedAt: daysAgo(60), BuildFailed: true},
+					{ID: "d3", ComponentID: "api", Tag: "img-api-3", CreatedAt: daysAgo(70), NoImage: true},
+					{ID: "d4", ComponentID: "api", Tag: "img-api-4", CreatedAt: daysAgo(60), NoImage: true},
 				},
 				DefaultCount: 2,
 			},
@@ -111,7 +112,7 @@ func TestCompute(t *testing.T) {
 			input: ComputeInput{
 				Deploys: []Deploy{
 					{ID: "d1", ComponentID: "api", Tag: "img-api-1", CreatedAt: daysAgo(90)},
-					{ID: "d2", ComponentID: "api", Tag: "img-api-2", CreatedAt: daysAgo(60), BuildFailed: true, InFlight: true},
+					{ID: "d2", ComponentID: "api", Tag: "img-api-2", CreatedAt: daysAgo(60), NoImage: true, InFlight: true},
 				},
 				DefaultCount: 1,
 			},
@@ -125,7 +126,12 @@ func TestCompute(t *testing.T) {
 			in := tc.input
 			in.Now = now
 			got := Compute(in)
-			assert.Equal(t, tc.wantOwned, got.Owned)
+			wantOwned := append([]string{}, tc.wantOwned...)
+			for _, d := range in.Deploys {
+				wantOwned = append(wantOwned, d.ID)
+			}
+			sort.Strings(wantOwned)
+			assert.Equal(t, wantOwned, got.Owned)
 			assert.Equal(t, tc.wantKeep, got.Keep)
 		})
 	}
