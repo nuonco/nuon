@@ -90,6 +90,7 @@ const (
 	// enabled it cannot be disabled.
 	OrgFeatureDesiredConfigRollout OrgFeature = "desired-config-rollout"
 	OrgFeatureFleetView            OrgFeature = "fleet-view"
+	OrgFeatureDeploymentLiveView   OrgFeature = "deployment-live-view"
 )
 
 type OrgTelemetrySettings struct {
@@ -255,6 +256,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureRunnerVendorSTS:         false,
 		OrgFeatureDesiredConfigRollout:    false,
 		OrgFeatureFleetView:               false,
+		OrgFeatureDeploymentLiveView:      false,
 	}
 }
 
@@ -279,6 +281,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureRunnerVendorSTS,
 		OrgFeatureDesiredConfigRollout,
 		OrgFeatureFleetView,
+		OrgFeatureDeploymentLiveView,
 	}
 }
 
@@ -312,6 +315,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeatureRunnerVendorSTS:         "Allow this org's runner groups to use the sts-vendor AWS auth method (runner assumes its Nuon-side identity role and authenticates via POST /v1/runner-auth/aws/sts). Enabling it provisions the vendor identity role for every AWS install runner in the org; each runner group is then switched individually.",
 		OrgFeatureDesiredConfigRollout:    "Ship app branch config changes by desired state: approving a branch run only moves each install's desired app config; nothing deploys until you reconcile from the drift view.",
 		OrgFeatureFleetView:               "Enable the app fleet view in the dashboard: installs grouped by app branch and install group, with rollout state, health, and runner status, served by the paginated /v1/apps/:app_id/fleet endpoints.",
+		OrgFeatureDeploymentLiveView:      "Enable the deployment live view in the dashboard: follow an in-progress deployment step by step, including its logs, approvals, and attempts.",
 	}
 }
 
