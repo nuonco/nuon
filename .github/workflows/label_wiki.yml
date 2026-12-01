@@ -13,7 +13,7 @@ jobs:
       changes: ${{ steps.changes.outputs.changes }}
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6.1.0
+        uses: actions/checkout@v7.0.1
 
       - uses: dorny/paths-filter@v3.0.4
         id: changes

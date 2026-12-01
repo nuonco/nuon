@@ -23,7 +23,7 @@ jobs:
       DISABLE_GITHUB_OIDC: true
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6.1.0
+        uses: actions/checkout@v7.0.1
 
       - name: Setup nuonctl
         uses: $/actions/setup-nuonctl
