@@ -41,12 +41,22 @@ var inFlightDeployStatuses = map[app.InstallDeployStatus]bool{
 
 // @temporal-gen-v2 activity
 func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryPruneTagsRequest) (*GetRegistryPruneTagsResponse, error) {
+	if req.InstallID == "" {
+		return nil, fmt.Errorf("install id is required")
+	}
 	var install app.Install
 	if err := a.db.WithContext(ctx).
 		Preload("InstallConfig").
 		Where(app.Install{ID: req.InstallID}).
 		First(&install).Error; err != nil {
 		return nil, fmt.Errorf("unable to get install: %w", err)
+	}
+
+	if install.AppConfigID == "" {
+		return &GetRegistryPruneTagsResponse{
+			Mode:       config.RegistryRetentionModeOff,
+			SkipReason: "install has no app config",
+		}, nil
 	}
 
 	var retentionCfgs []app.AppRegistryRetentionConfig

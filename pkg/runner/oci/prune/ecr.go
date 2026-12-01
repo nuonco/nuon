@@ -102,10 +102,7 @@ func (r *ECRRepository) ListManifests(ctx context.Context) ([]Manifest, error) {
 		}
 	}
 
-	if err := r.fillReferences(ctx, manifests); err != nil {
-		return nil, err
-	}
-	return manifests, nil
+	return r.fillReferences(ctx, manifests)
 }
 
 type manifestRefs struct {
@@ -117,7 +114,8 @@ type manifestRefs struct {
 	} `json:"subject"`
 }
 
-func (r *ECRRepository) fillReferences(ctx context.Context, manifests []Manifest) error {
+func (r *ECRRepository) fillReferences(ctx context.Context, manifests []Manifest) ([]Manifest, error) {
+	vanished := map[string]bool{}
 	idx := make(map[string]int, len(manifests))
 	for i, m := range manifests {
 		idx[m.Digest] = i
@@ -137,11 +135,14 @@ func (r *ECRRepository) fillReferences(ctx context.Context, manifests []Manifest
 			AcceptedMediaTypes: acceptedManifestMediaTypes,
 		})
 		if err != nil {
-			return wrapAWSErr("batch get image", err)
+			return nil, wrapAWSErr("batch get image", err)
 		}
-		if len(out.Failures) > 0 {
-			f := out.Failures[0]
-			return fmt.Errorf("unable to fetch manifest %s: %s: %s",
+		for _, f := range out.Failures {
+			if f.FailureCode == ecrtypes.ImageFailureCodeImageNotFound {
+				vanished[aws.ToString(f.ImageId.ImageDigest)] = true
+				continue
+			}
+			return nil, fmt.Errorf("unable to fetch manifest %s: %s: %s",
 				aws.ToString(f.ImageId.ImageDigest), f.FailureCode, aws.ToString(f.FailureReason))
 		}
 
@@ -159,7 +160,7 @@ func (r *ECRRepository) fillReferences(ctx context.Context, manifests []Manifest
 			}
 			var refs manifestRefs
 			if err := json.Unmarshal([]byte(aws.ToString(img.ImageManifest)), &refs); err != nil {
-				return fmt.Errorf("unable to parse manifest %s: %w", digest, err)
+				return nil, fmt.Errorf("unable to parse manifest %s: %w", digest, err)
 			}
 			for _, child := range refs.Manifests {
 				manifests[i].Children = append(manifests[i].Children, child.Digest)
@@ -169,12 +170,19 @@ func (r *ECRRepository) fillReferences(ctx context.Context, manifests []Manifest
 			}
 		}
 		for _, m := range manifests[start:end] {
-			if !fetched[m.Digest] {
-				return fmt.Errorf("manifest %s was not returned", m.Digest)
+			if !fetched[m.Digest] && !vanished[m.Digest] {
+				return nil, fmt.Errorf("manifest %s was not returned", m.Digest)
 			}
 		}
 	}
-	return nil
+
+	present := manifests[:0]
+	for _, m := range manifests {
+		if !vanished[m.Digest] {
+			present = append(present, m)
+		}
+	}
+	return present, nil
 }
 
 type DeleteFailure struct {

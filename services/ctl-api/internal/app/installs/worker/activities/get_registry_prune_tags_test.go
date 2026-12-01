@@ -71,6 +71,7 @@ type pruneCase struct {
 	componentName []string
 	compRetain    map[int]int
 	compContext   map[int]string
+	noAppConfig   bool
 	deploys       []pruneDeploySpec
 	req           GetRegistryPruneTagsRequest
 
@@ -214,6 +215,17 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			},
 			wantMode:   "enforce",
 			wantSkip:   "kubernetes context data-cluster",
+			wantNoTags: true,
+		},
+		"install without an app config is skipped": {
+			appMode:       ptr("enforce"),
+			componentName: []string{"alpha"},
+			noAppConfig:   true,
+			deploys: []pruneDeploySpec{
+				{status: active, age: time.Hour},
+			},
+			wantMode:   "off",
+			wantSkip:   "no app config",
 			wantNoTags: true,
 		},
 		"health-failed deploy is the live deploy": {
@@ -477,6 +489,13 @@ func (s *registryPruneTestSuite) runCase(tc pruneCase) {
 		}
 	}
 
+	if tc.noAppConfig {
+		require.NoError(t, s.db.WithContext(ctx).
+			Model(&app.Install{}).
+			Where(app.Install{ID: install.ID}).
+			Update("app_config_id", gorm.Expr("NULL")).Error)
+	}
+
 	acts := &Activities{
 		db:          s.db,
 		appsHelpers: appshelpers.New(appshelpers.Params{DB: s.db}),
@@ -532,4 +551,51 @@ func sortedPick(values []string, idx []int) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func (s *registryPruneTestSuite) TestCountInstallDeploysSince() {
+	t := s.T()
+	ctx, _ := s.seeder.EnsureAccount(context.Background(), t)
+	ctx, _ = s.seeder.EnsureOrg(ctx, t)
+
+	a := s.seeder.CreateApp(ctx, t)
+	cfg := s.seeder.CreateAppConfig(ctx, t, a.ID)
+	install := s.seeder.CreateInstall(ctx, t, a)
+	other := s.seeder.CreateInstall(ctx, t, a)
+	ccc := cfg.ComponentConfigConnections[0]
+	ic := s.seeder.CreateInstallComponent(ctx, t, install.ID, ccc.ComponentID)
+	otherIC := s.seeder.CreateInstallComponent(ctx, t, other.ID, ccc.ComponentID)
+
+	now := time.Now()
+	for _, d := range []struct {
+		icID string
+		age  time.Duration
+	}{
+		{ic.ID, 2 * time.Hour},
+		{ic.ID, 10 * time.Minute},
+		{otherIC.ID, time.Minute},
+	} {
+		bld := s.seeder.CreateComponentBuild(ctx, t, ccc.ID)
+		dep := s.seeder.CreateInstallDeploy(ctx, t, d.icID, bld.ID)
+		require.NoError(t, s.db.WithContext(ctx).
+			Model(&app.InstallDeploy{}).
+			Where(app.InstallDeploy{ID: dep.ID}).
+			Update("created_at", now.Add(-d.age)).Error)
+	}
+
+	acts := &Activities{db: s.db}
+	for name, tc := range map[string]struct {
+		since time.Time
+		want  int64
+	}{
+		"counts only this install's deploys since the cutoff": {now.Add(-time.Hour), 1},
+		"nothing after the newest deploy":                     {now, 0},
+		"everything before the oldest deploy":                 {now.Add(-3 * time.Hour), 2},
+	} {
+		s.Run(name, func() {
+			got, err := acts.CountInstallDeploysSince(ctx, &CountInstallDeploysSinceRequest{InstallID: install.ID, Since: tc.since})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got.Count)
+		})
+	}
 }

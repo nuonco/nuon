@@ -2,6 +2,7 @@ package plan
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -39,6 +40,12 @@ type CreatePruneOCIPlanResponse struct {
 func CreatePruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPlanRequest) (*CreatePruneOCIPlanResponse, error) {
 	p := Planner{}
 	return p.createPruneOCIPlan(ctx, req)
+}
+
+func repositoryNamedAfterInstall(repository, installID string) bool {
+	url := strings.TrimPrefix(strings.TrimPrefix(repository, "https://"), "http://")
+	_, name, _ := strings.Cut(url, "/")
+	return installID != "" && name == installID
 }
 
 func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPlanRequest) (*CreatePruneOCIPlanResponse, error) {
@@ -102,6 +109,9 @@ func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPl
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to render install registry")
+	}
+	if !repositoryNamedAfterInstall(registry.Repository, install.ID) {
+		return &CreatePruneOCIPlanResponse{SkipReason: fmt.Sprintf("install registry %s is not named after the install, so it may be shared", registry.Repository)}, nil
 	}
 
 	clusterInfo, err := p.resolveKubernetesContextByName(ctx, "", appCfg, stack, installState, cloudAuth)

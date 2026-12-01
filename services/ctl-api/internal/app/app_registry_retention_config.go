@@ -40,6 +40,12 @@ func (a *AppRegistryRetentionConfig) Indexes(db *gorm.DB) []migrations.Index {
 				"org_id",
 			},
 		},
+		{
+			Name: indexes.Name(db, &AppRegistryRetentionConfig{}, "app_config_id"),
+			Columns: []string{
+				"app_config_id",
+			},
+		},
 	}
 }
 
