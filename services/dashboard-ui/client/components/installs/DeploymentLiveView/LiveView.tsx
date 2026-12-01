@@ -1,11 +1,22 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useSearchParams } from 'react-router'
 import { APPROVAL_BANNER_COPY } from '@/components/approvals/ApprovalBanner'
+import { ApprovePlanButton } from '@/components/approvals/ApprovePlan'
+import { DenyPlanButton } from '@/components/approvals/DenyPlan'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Duration } from '@/components/common/Duration'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Icon } from '@/components/common/Icon'
+import { Loading } from '@/components/common/Loading'
 import { Status } from '@/components/common/Status'
 import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
@@ -14,12 +25,22 @@ import { Panel } from '@/components/surfaces/Panel'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { SSELogs } from '@/components/log-stream/SSELogs'
 import { Tooltip } from '@/components/common/Tooltip'
+import { RetryStepButton } from '@/components/workflows/step-details/RetryStep'
+import { SkipStepButton } from '@/components/workflows/step-details/SkipStep'
 import { RunningClock } from '@/components/workflows/RunningClock'
-import { LogStreamContext } from '@/providers/log-stream-provider'
+import { useStepLogStreamId } from './use-step-log-stream'
+import {
+  LogStreamContext,
+  LogStreamProvider,
+} from '@/providers/log-stream-provider'
 import { LogViewerProvider } from '@/providers/log-viewer-provider'
+import { useLogStreamData } from '@/hooks/use-logs'
 import type { TOTELLog, TWorkflowStep } from '@/types'
 import { cn } from '@/utils/classnames'
-import type { IRunAttempt } from './run-simulation'
+import type { ILiveAttempt } from './live-attempt'
+import { StepBanner } from '@/components/workflows/step-details/StepBanner'
+import { StepDetailsBody } from './StepDetailsBody'
+import { isExpandable, liveStepKind, type TLiveStepKind } from './step-kind'
 import { planStepFor, StepTooltipContent, stepStatusLabel } from './StepTooltip'
 import {
   getPolicyViolationCounts,
@@ -49,28 +70,43 @@ const LIVE_STATUSES = new Set(['in-progress', 'approval-awaiting'])
 
 const NOT_STARTED_STATUSES = new Set(['pending', 'not-attempted'])
 
-const EMPTY_COPY: Record<string, { title: string; message: string }> = {
-  pending: {
-    title: 'Waiting to start',
-    message: 'Logs appear once an earlier step finishes.',
-  },
-  'not-attempted': {
-    title: 'Not attempted',
-    message: 'This step did not run.',
-  },
+const PENDING_COPY: Record<TLiveStepKind, string> = {
+  logs: 'Logs appear once an earlier step finishes.',
+  details: 'Details appear once an earlier step finishes.',
+  summary: 'This step runs once an earlier step finishes.',
+}
+
+const emptyCopy = (status: string, kind: TLiveStepKind) =>
+  status === 'not-attempted'
+    ? { title: 'Not attempted', message: 'This step did not run.' }
+    : { title: 'Waiting to start', message: PENDING_COPY[kind] }
+
+const SUMMARY_COPY: Record<string, string> = {
+  'in-progress':
+    "This step doesn't write logs. The workflow moves on when it finishes.",
+  success: "This step finished. It doesn't write logs or details.",
 }
 
 export interface ILiveView {
   steps: TWorkflowStep[]
-  logs: Record<string, TOTELLog[]>
-  attempts?: Record<string, IRunAttempt[]>
+  generating?: boolean
+  logs?: Record<string, TOTELLog[]>
+  attempts?: Record<string, ILiveAttempt[]>
   autoApprove?: boolean
   onApprove?: () => void
   onDeny?: () => void
   onRetry?: () => void
   onSkip?: () => void
+  onViewPlan?: (step: TWorkflowStep) => void
   renderPlan?: (step: TWorkflowStep) => ReactNode
+  renderDetails?: (step: TWorkflowStep) => ReactNode
 }
+
+const DetailsRenderer = createContext<
+  ((step: TWorkflowStep) => ReactNode) | undefined
+>(undefined)
+
+const useDetailsRenderer = () => useContext(DetailsRenderer)
 
 const StepTiming = ({ step }: { step: TWorkflowStep }) => {
   if (step.finished)
@@ -88,9 +124,9 @@ const StepTiming = ({ step }: { step: TWorkflowStep }) => {
 
 const attemptsOf = (
   step: TWorkflowStep,
-  prior: IRunAttempt[],
+  prior: ILiveAttempt[],
   logs: TOTELLog[]
-): IRunAttempt[] => [
+): ILiveAttempt[] => [
   ...prior,
   {
     number: prior.length + 1,
@@ -172,14 +208,104 @@ const StepSubline = ({ step }: { step: TWorkflowStep }) => {
   )
 }
 
+const PLACEHOLDER_WIDTHS = [22, 16, 26, 18, 14]
+
+const PlaceholderStepRows = () => (
+  <>
+    {PLACEHOLDER_WIDTHS.map((width, index) => (
+      <div
+        key={index}
+        aria-hidden
+        className="flex items-center gap-3 px-3 py-2"
+      >
+        <Status loading variant="timeline" />
+        <Text loading loadingWidth={width} />
+      </div>
+    ))}
+  </>
+)
+
+const GeneratingStepsRow = () => (
+  <div role="status" className="flex items-center gap-3 px-3 py-2">
+    <span className="flex size-[26px] shrink-0 items-center justify-center">
+      <Loading className="size-5 text-cool-grey-500 dark:text-white/50" />
+    </span>
+    <Text theme="neutral">Generating more steps…</Text>
+  </div>
+)
+
+const NoSteps = ({ generating }: { generating: boolean }) =>
+  generating ? (
+    <div role="status" className="flex flex-col gap-1">
+      <span className="flex items-center gap-2">
+        <Loading className="size-5 text-cool-grey-500 dark:text-white/50" />
+        <Text variant="h3" weight="strong">
+          Generating workflow steps
+        </Text>
+      </span>
+      <Text variant="subtext" theme="neutral">
+        Steps appear here as the workflow plans them.
+      </Text>
+    </div>
+  ) : (
+    <EmptyState
+      variant="table"
+      emptyTitle="Workflow steps not available"
+      emptyMessage="This workflow finished without any steps to show."
+    />
+  )
+
+const StepsHeader = ({
+  steps,
+  layout,
+  onLayoutChange,
+}: {
+  steps: TWorkflowStep[]
+  layout: TLiveLayout
+  onLayoutChange: (layout: TLiveLayout) => void
+}) => (
+  <div className="flex shrink-0 items-center justify-between gap-3 bg-elevation-1 py-2 pr-2 pl-3">
+    <span className="flex items-baseline gap-2">
+      <Text weight="strong">Steps</Text>
+      {steps.length ? (
+        <Text variant="subtext" theme="neutral">
+          {steps.filter((step) => step.finished).length} of {steps.length}
+        </Text>
+      ) : null}
+    </span>
+    <ToggleButton<TLiveLayout>
+      label="Live view layout"
+      size="md"
+      value={layout}
+      onChange={onLayoutChange}
+      options={[
+        {
+          value: 'rail',
+          label: <Icon variant="SidebarSimpleIcon" size={16} />,
+          ariaLabel: 'Side rail',
+        },
+        {
+          value: 'steps',
+          label: <Icon variant="ListBulletsIcon" size={16} />,
+          ariaLabel: 'Steps',
+        },
+      ]}
+    />
+  </div>
+)
+
 const StepRail = ({
+  header,
+  generating,
   steps,
   attemptsByStep,
   selectedId,
   onSelect,
 }: {
+  header: ReactNode
+  generating: boolean
   steps: TWorkflowStep[]
-  attemptsByStep: Record<string, IRunAttempt[]>
+  attemptsByStep: Record<string, ILiveAttempt[]>
   selectedId?: string
   onSelect: (id: string) => void
 }) => {
@@ -198,57 +324,67 @@ const StepRail = ({
   }, [selectedId])
 
   return (
-    <nav
-      ref={navRef}
-      aria-label="Workflow steps"
-      className="flex flex-col gap-0.5 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto"
-    >
-      {steps.map((step) => (
-        <Tooltip
-          key={step.id}
-          className="!w-full"
-          position="right"
-          tipContent={
-            <StepTooltipContent
-              step={step}
-              steps={steps}
-              attempts={attemptsByStep[step.id ?? '']}
-            />
-          }
-          tipContentClassName="!whitespace-normal"
-        >
-          <button
-            type="button"
-            aria-current={step.id === selectedId ? 'step' : undefined}
-            className={cn(
-              'flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left cursor-pointer',
-              'hover:bg-black/5 dark:hover:bg-white/10',
-              'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-600',
-              { 'bg-black/5 dark:bg-white/10': step.id === selectedId }
-            )}
-            onClick={() => onSelect(step.id ?? '')}
-          >
-            <span className="flex min-w-0 items-center gap-3">
-              <Status
-                isWithoutText
-                status={step.status?.status || 'unknown'}
-                variant="timeline"
-              />
-              <Text nowrap className="truncate">
-                {getWorkflowStepTitle(step)}
-              </Text>
-            </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <StepAttemptLabel
+    <div className="flex flex-col divide-y overflow-hidden rounded-md border bg-elevation-1 lg:sticky lg:top-0 lg:max-h-[calc(100vh-2rem)]">
+      {header}
+      <nav
+        ref={navRef}
+        aria-label="Workflow steps"
+        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5 empty:hidden"
+      >
+        {steps.map((step) => (
+          <Tooltip
+            key={step.id}
+            className="!w-full"
+            position="right"
+            tipContent={
+              <StepTooltipContent
                 step={step}
-                attemptCount={attemptsByStep[step.id ?? '']?.length ?? 1}
+                steps={steps}
+                attempts={attemptsByStep[step.id ?? '']}
               />
-              <StepTiming step={step} />
-            </span>
-          </button>
-        </Tooltip>
-      ))}
-    </nav>
+            }
+            tipContentClassName="!whitespace-normal"
+          >
+            <button
+              type="button"
+              aria-current={step.id === selectedId ? 'step' : undefined}
+              className={cn(
+                'flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left cursor-pointer',
+                'hover:bg-black/5 dark:hover:bg-white/10',
+                'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-600',
+                { 'bg-black/5 dark:bg-white/10': step.id === selectedId }
+              )}
+              onClick={() => onSelect(step.id ?? '')}
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <Status
+                  isWithoutText
+                  status={step.status?.status || 'unknown'}
+                  variant="timeline"
+                />
+                <Text nowrap className="truncate">
+                  {getWorkflowStepTitle(step)}
+                </Text>
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                <StepAttemptLabel
+                  step={step}
+                  attemptCount={attemptsByStep[step.id ?? '']?.length ?? 1}
+                />
+                <StepTiming step={step} />
+              </span>
+            </button>
+          </Tooltip>
+        ))}
+        {generating ? (
+          steps.length ? (
+            <GeneratingStepsRow />
+          ) : (
+            <PlaceholderStepRows />
+          )
+        ) : null}
+      </nav>
+    </div>
   )
 }
 
@@ -286,12 +422,20 @@ const FailedStepPrompt = ({
         <div className="flex self-end gap-2">
           {isSelected ? (
             <>
-              <Button variant="danger" onClick={onSkip}>
-                Skip step
-              </Button>
-              <Button variant="primary" onClick={onRetry}>
-                Retry step
-              </Button>
+              {onSkip ? (
+                <Button variant="danger" onClick={onSkip}>
+                  Skip step
+                </Button>
+              ) : (
+                <SkipStepButton step={step} variant="danger" />
+              )}
+              {onRetry ? (
+                <Button variant="primary" onClick={onRetry}>
+                  Retry step
+                </Button>
+              ) : (
+                <RetryStepButton step={step} variant="primary" />
+              )}
             </>
           ) : (
             <Button onClick={onView}>View step</Button>
@@ -345,10 +489,18 @@ const ApprovalPrompt = ({
               {onViewPlan ? (
                 <Button onClick={onViewPlan}>View plan</Button>
               ) : null}
-              <Button onClick={onDeny}>Deny plan</Button>
-              <Button variant="primary" onClick={onApprove}>
-                Approve plan
-              </Button>
+              {onDeny ? (
+                <Button onClick={onDeny}>Deny plan</Button>
+              ) : (
+                <DenyPlanButton step={step} />
+              )}
+              {onApprove ? (
+                <Button variant="primary" onClick={onApprove}>
+                  Approve plan
+                </Button>
+              ) : (
+                <ApprovePlanButton step={step} variant="primary" />
+              )}
             </>
           ) : (
             <Button onClick={onView}>View step</Button>
@@ -359,18 +511,20 @@ const ApprovalPrompt = ({
   )
 }
 
-const StepLogs = ({
+const StepLogsView = ({
   attempt,
   bounded,
   isLatest,
   logs,
   step,
+  streamed = false,
 }: {
   attempt: number
   bounded?: boolean
   isLatest: boolean
   logs: TOTELLog[]
   step: TWorkflowStep
+  streamed?: boolean
 }) => {
   const scrollRef = useRef<HTMLElement>(null)
   const programmatic = useRef(false)
@@ -473,6 +627,37 @@ const StepLogs = ({
   }
 
   const logsView = (
+    <LogViewerProvider>
+      <SSELogs
+        scrollBody={
+          bounded
+            ? {
+                id: `live-step-${step.id}-log-scroll`,
+                className: 'max-h-[50vh]',
+                ref: setScrollNode,
+                onScroll,
+                overlay:
+                  stick && !following ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={jumpToLatest}
+                      className="absolute right-6 bottom-3 z-10"
+                    >
+                      Jump to latest
+                      <Icon variant="ArrowDownIcon" size={12} />
+                    </Button>
+                  ) : null,
+              }
+            : undefined
+        }
+      />
+    </LogViewerProvider>
+  )
+
+  if (streamed) return logsView
+
+  return (
     <LogStreamContext.Provider
       key={`${step.id}-${attempt}`}
       value={{
@@ -485,40 +670,52 @@ const StepLogs = ({
           isLatest && LIVE_STATUSES.has(status) ? 'connected' : 'disconnected',
       }}
     >
-      <LogViewerProvider>
-        <SSELogs
-          scrollBody={
-            bounded
-              ? {
-                  id: `live-step-${step.id}-log-scroll`,
-                  className: 'max-h-[50vh]',
-                  ref: setScrollNode,
-                  onScroll,
-                  overlay:
-                    stick && !following ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={jumpToLatest}
-                        className="absolute right-6 bottom-3 z-10"
-                      >
-                        Jump to latest
-                        <Icon variant="ArrowDownIcon" size={12} />
-                      </Button>
-                    ) : null,
-                }
-              : undefined
-          }
-        />
-      </LogViewerProvider>
+      {logsView}
     </LogStreamContext.Provider>
   )
+}
 
-  return logsView
+const StreamedStepLogs = (
+  props: Omit<Parameters<typeof StepLogsView>[0], 'logs' | 'streamed'>
+) => {
+  const { logs } = useLogStreamData()
+  return <StepLogsView {...props} logs={logs} streamed />
+}
+
+const StepLogs = ({
+  logs,
+  ...props
+}: Omit<Parameters<typeof StepLogsView>[0], 'streamed'>) => {
+  const streamId = useStepLogStreamId(props.step, logs.length === 0)
+  if (!streamId || logs.length > 0)
+    return <StepLogsView {...props} logs={logs} />
+  return (
+    <LogStreamProvider logStreamId={streamId} renderWhilePending>
+      <StreamedStepLogs {...props} />
+    </LogStreamProvider>
+  )
+}
+
+const StepSummary = ({ step }: { step: TWorkflowStep }) => {
+  const status = step.status?.status ?? ''
+  const prompted = status === 'failed-pending-retry' && !!step.retryable
+  if (status === 'error' || (status === 'failed-pending-retry' && !prompted))
+    return <StepBanner step={step} />
+  if (status === 'user-skipped' || prompted) return null
+  const copy =
+    step.status?.status_human_description ||
+    SUMMARY_COPY[status] ||
+    SUMMARY_COPY.success
+  return (
+    <Text variant="subtext" theme="neutral">
+      {copy}
+    </Text>
+  )
 }
 
 const StepOutput = ({
   step,
+  kind,
   attempts,
   pickedAttempt,
   onPickAttempt,
@@ -526,17 +723,19 @@ const StepOutput = ({
   emptyClassName = 'h-[28rem]',
 }: {
   step: TWorkflowStep
-  attempts: IRunAttempt[]
+  kind: TLiveStepKind
+  attempts: ILiveAttempt[]
   pickedAttempt?: number
   onPickAttempt: (attempt?: number) => void
   bounded?: boolean
   emptyClassName?: string
 }) => {
+  const renderDetails = useDetailsRenderer()
   const latest = attempts.at(-1)
   const attempt =
     attempts.find((item) => item.number === pickedAttempt) ?? latest
   const status = step.status?.status ?? 'pending'
-  const empty = EMPTY_COPY[status] ?? EMPTY_COPY.pending
+  const empty = emptyCopy(status, kind)
 
   if (!attempt || NOT_STARTED_STATUSES.has(status))
     return (
@@ -550,6 +749,10 @@ const StepOutput = ({
         />
       </div>
     )
+
+  if (kind === 'details')
+    return renderDetails ? renderDetails(step) : <StepDetailsBody step={step} />
+  if (kind === 'summary') return <StepSummary step={step} />
 
   if (attempts.length < 2)
     return (
@@ -608,6 +811,7 @@ const StepOutput = ({
 const StepAccordionRow = ({
   step,
   steps,
+  kind,
   attempts,
   open,
   onToggle,
@@ -622,7 +826,8 @@ const StepAccordionRow = ({
 }: {
   step: TWorkflowStep
   steps: TWorkflowStep[]
-  attempts: IRunAttempt[]
+  kind: TLiveStepKind
+  attempts: ILiveAttempt[]
   open: boolean
   onToggle: () => void
   pickedAttempt?: number
@@ -656,6 +861,40 @@ const StepAccordionRow = ({
     return () => clearTimeout(timeout)
   }, [open])
 
+  const headerContent = (caret: boolean) => (
+    <>
+      <span className="flex min-w-0 items-center gap-3">
+        <Status
+          isWithoutText
+          status={step.status?.status || 'unknown'}
+          variant="timeline"
+        />
+        <Text nowrap className="truncate">
+          {getWorkflowStepTitle(step)}
+        </Text>
+      </span>
+      <span className="flex shrink-0 items-center gap-2">
+        <StepAttemptLabel step={step} attemptCount={attempts.length || 1} />
+        <StepTiming step={step} />
+        {caret ? (
+          <Icon variant={open ? 'CaretUpIcon' : 'CaretDownIcon'} size={16} />
+        ) : (
+          <span aria-hidden className="size-4" />
+        )}
+      </span>
+    </>
+  )
+
+  if (!isExpandable(kind, step))
+    return (
+      <div
+        id={`live-step-${id}`}
+        className="flex w-full scroll-mt-4 items-center justify-between gap-3 px-3 py-2"
+      >
+        {headerContent(false)}
+      </div>
+    )
+
   return (
     <div className="flex flex-col">
       <button
@@ -671,21 +910,7 @@ const StepAccordionRow = ({
         )}
         onClick={onToggle}
       >
-        <span className="flex min-w-0 items-center gap-3">
-          <Status
-            isWithoutText
-            status={step.status?.status || 'unknown'}
-            variant="timeline"
-          />
-          <Text nowrap className="truncate">
-            {getWorkflowStepTitle(step)}
-          </Text>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <StepAttemptLabel step={step} attemptCount={attempts.length || 1} />
-          <StepTiming step={step} />
-          <Icon variant={open ? 'CaretUpIcon' : 'CaretDownIcon'} size={16} />
-        </span>
+        {headerContent(true)}
       </button>
       <div
         className={cn(
@@ -743,6 +968,7 @@ const StepAccordionRow = ({
               ) : null}
               <StepOutput
                 step={step}
+                kind={kind}
                 attempts={attempts}
                 pickedAttempt={pickedAttempt}
                 onPickAttempt={onPickAttempt}
@@ -758,7 +984,10 @@ const StepAccordionRow = ({
 }
 
 const StepAccordion = ({
+  header,
+  generating,
   steps,
+  kinds,
   attemptsByStep,
   pickedAttempts,
   onPickAttempt,
@@ -769,8 +998,11 @@ const StepAccordion = ({
   onSkip,
   onViewPlan,
 }: {
+  header: ReactNode
+  generating: boolean
   steps: TWorkflowStep[]
-  attemptsByStep: Record<string, IRunAttempt[]>
+  kinds: Record<string, TLiveStepKind>
+  attemptsByStep: Record<string, ILiveAttempt[]>
   pickedAttempts: Record<string, number | undefined>
   onPickAttempt: (id: string, attempt?: number) => void
   autoApprove: boolean
@@ -840,6 +1072,7 @@ const StepAccordion = ({
     const stepChanged = activeId !== followed.current
     followed.current = activeId
     if (!stepChanged && !deciding) return
+    if (!isExpandable(kinds[activeId] ?? 'logs', active)) return
     window.clearTimeout(scrollTimer.current)
     scrollTimer.current = window.setTimeout(() => {
       const el = document.getElementById(`live-step-${activeId}`)
@@ -862,6 +1095,7 @@ const StepAccordion = ({
 
   return (
     <div className="flex flex-col divide-y overflow-hidden rounded-md border">
+      {header}
       {steps.map((step) => {
         const id = step.id ?? ''
         return (
@@ -869,8 +1103,9 @@ const StepAccordion = ({
             key={id}
             step={step}
             steps={steps}
+            kind={kinds[id] ?? 'logs'}
             attempts={attemptsByStep[id] ?? []}
-            open={!!open[id]}
+            open={!!open[id] && isExpandable(kinds[id] ?? 'logs', step)}
             onToggle={() =>
               setOpen((current) => {
                 const next = !current[id]
@@ -890,20 +1125,32 @@ const StepAccordion = ({
           />
         )
       })}
+      {generating ? (
+        steps.length ? (
+          <GeneratingStepsRow />
+        ) : (
+          <PlaceholderStepRows />
+        )
+      ) : steps.length ? null : (
+        <NoSteps generating={false} />
+      )}
     </div>
   )
 }
 
 export const LiveView = ({
   steps,
-  logs,
+  generating = false,
+  logs = {},
   attempts = {},
   autoApprove = false,
   onApprove,
   onDeny,
   onRetry,
   onSkip,
+  onViewPlan,
   renderPlan,
+  renderDetails,
 }: ILiveView) => {
   const { addPanel, removePanel } = useSurfaces()
   const [layout, setLayout] = useState<TLiveLayout>('rail')
@@ -957,6 +1204,11 @@ export const LiveView = ({
       PLAN_PANEL_ID
     )
   }
+  const viewPlan = (planStep: TWorkflowStep) => {
+    if (onViewPlan) onViewPlan(planStep)
+    else if (renderPlan) openPlan(planStep)
+  }
+  const canViewPlan = !!(onViewPlan || renderPlan)
   const selectedPlan = selected ? planStepFor(selected, steps) : undefined
   const failed = steps.find(
     (step) => step.status?.status === 'failed-pending-retry' && step.retryable
@@ -976,118 +1228,120 @@ export const LiveView = ({
     ])
   )
   const selectedAttempts = attemptsByStep[selected?.id ?? ''] ?? []
+  const kinds = Object.fromEntries(
+    steps.map((step) => [
+      step.id ?? '',
+      liveStepKind(step, Object.hasOwn(logs, step.id ?? '')),
+    ])
+  )
+
+  const header = (
+    <StepsHeader steps={steps} layout={layout} onLayoutChange={setLayout} />
+  )
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
-        <ToggleButton<TLiveLayout>
-          label="Live view layout"
-          size="md"
-          value={layout}
-          onChange={setLayout}
-          options={[
-            {
-              value: 'rail',
-              label: <Icon variant="SidebarSimpleIcon" size={16} />,
-              ariaLabel: 'Side rail',
-            },
-            {
-              value: 'steps',
-              label: <Icon variant="ListBulletsIcon" size={16} />,
-              ariaLabel: 'Steps',
-            },
-          ]}
-        />
-      </div>
-      {layout === 'rail' ? (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
-          <StepRail
-            steps={steps}
-            attemptsByStep={attemptsByStep}
-            selectedId={selected?.id}
-            onSelect={(id) => setPicked(id === current?.id ? undefined : id)}
-          />
+    <DetailsRenderer.Provider value={renderDetails}>
+      <div className="flex flex-col gap-4">
+        {layout === 'rail' ? (
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+            <StepRail
+              header={header}
+              generating={generating}
+              steps={steps}
+              attemptsByStep={attemptsByStep}
+              selectedId={selected?.id}
+              onSelect={(id) => setPicked(id === current?.id ? undefined : id)}
+            />
 
-          <div className="flex min-w-0 flex-col gap-4">
-            {awaiting && !autoApprove ? (
-              <ApprovalPrompt
-                step={awaiting}
-                isSelected={awaiting.id === selected?.id}
-                onApprove={onApprove}
-                onDeny={onDeny}
-                onView={() => setPicked(awaiting.id)}
-                onViewPlan={renderPlan ? () => openPlan(awaiting) : undefined}
-              />
-            ) : null}
+            <div className="flex min-w-0 flex-col gap-4">
+              {steps.length ? null : <NoSteps generating={generating} />}
 
-            {selected ? (
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <Text variant="h3" weight="strong">
-                    {getWorkflowStepTitle(selected)}
-                  </Text>
-                  <StepSubline step={selected} />
+              {awaiting && !autoApprove ? (
+                <ApprovalPrompt
+                  step={awaiting}
+                  isSelected={awaiting.id === selected?.id}
+                  onApprove={onApprove}
+                  onDeny={onDeny}
+                  onView={() => setPicked(awaiting.id)}
+                  onViewPlan={
+                    canViewPlan ? () => viewPlan(awaiting) : undefined
+                  }
+                />
+              ) : null}
+
+              {selected ? (
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <Text variant="h3" weight="strong">
+                      {getWorkflowStepTitle(selected)}
+                    </Text>
+                    <StepSubline step={selected} />
+                  </div>
+                  {selectedPlan && canViewPlan ? (
+                    <Button onClick={() => viewPlan(selectedPlan)}>
+                      View plan
+                    </Button>
+                  ) : null}
                 </div>
-                {selectedPlan && renderPlan ? (
-                  <Button onClick={() => openPlan(selectedPlan)}>
-                    View plan
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
+              ) : null}
 
-            {failed ? (
-              <FailedStepPrompt
-                step={failed}
-                isSelected={failed.id === selected?.id}
-                onRetry={onRetry}
-                onSkip={onSkip}
-                onView={() => setPicked(failed.id)}
-              />
-            ) : null}
+              {failed ? (
+                <FailedStepPrompt
+                  step={failed}
+                  isSelected={failed.id === selected?.id}
+                  onRetry={onRetry}
+                  onSkip={onSkip}
+                  onView={() => setPicked(failed.id)}
+                />
+              ) : null}
 
-            {skippedBanner ? (
-              <Banner theme={skippedBanner.theme}>
-                <div className="flex flex-col">
-                  <Text weight="strong">{skippedBanner.title}</Text>
-                  <Text variant="subtext" theme="neutral">
-                    {skippedBanner.copy}
-                  </Text>
-                </div>
-              </Banner>
-            ) : null}
+              {skippedBanner ? (
+                <Banner theme={skippedBanner.theme}>
+                  <div className="flex flex-col">
+                    <Text weight="strong">{skippedBanner.title}</Text>
+                    <Text variant="subtext" theme="neutral">
+                      {skippedBanner.copy}
+                    </Text>
+                  </div>
+                </Banner>
+              ) : null}
 
-            {selected ? (
-              <StepOutput
-                step={selected}
-                attempts={selectedAttempts}
-                pickedAttempt={pickedAttempts[selected.id ?? '']}
-                onPickAttempt={(attempt) =>
-                  setPickedAttempts((current) => ({
-                    ...current,
-                    [selected.id ?? '']: attempt,
-                  }))
-                }
-              />
-            ) : null}
+              {selected ? (
+                <StepOutput
+                  step={selected}
+                  kind={kinds[selected.id ?? ''] ?? 'logs'}
+                  attempts={selectedAttempts}
+                  pickedAttempt={pickedAttempts[selected.id ?? '']}
+                  onPickAttempt={(attempt) =>
+                    setPickedAttempts((current) => ({
+                      ...current,
+                      [selected.id ?? '']: attempt,
+                    }))
+                  }
+                />
+              ) : null}
+            </div>
           </div>
-        </div>
-      ) : (
-        <StepAccordion
-          steps={steps}
-          attemptsByStep={attemptsByStep}
-          pickedAttempts={pickedAttempts}
-          onPickAttempt={(id, attempt) =>
-            setPickedAttempts((current) => ({ ...current, [id]: attempt }))
-          }
-          autoApprove={autoApprove}
-          onApprove={onApprove}
-          onDeny={onDeny}
-          onRetry={onRetry}
-          onSkip={onSkip}
-          onViewPlan={renderPlan ? openPlan : undefined}
-        />
-      )}
-    </div>
+        ) : (
+          <StepAccordion
+            header={header}
+            generating={generating}
+            steps={steps}
+            kinds={kinds}
+            attemptsByStep={attemptsByStep}
+            pickedAttempts={pickedAttempts}
+            onPickAttempt={(id, attempt) =>
+              setPickedAttempts((current) => ({ ...current, [id]: attempt }))
+            }
+            autoApprove={autoApprove}
+            onApprove={onApprove}
+            onDeny={onDeny}
+            onRetry={onRetry}
+            onSkip={onSkip}
+            onViewPlan={canViewPlan ? viewPlan : undefined}
+          />
+        )}
+      </div>
+    </DetailsRenderer.Provider>
   )
 }
