@@ -1,3 +1,5 @@
+import type { TDriftedObject } from '@/types/ctl-api.types'
+
 // Reserved prefix for auto-generated per-component install-level override
 // inputs (Helm values, Terraform vars, enabled toggle, ...). Must match the Go
 // constant config.ComponentOverrideInputPrefix. Synthetic input names have the
@@ -280,5 +282,16 @@ export function getInstallStatusTitle(
       return getInstallComponentsStatusTitle(status)
     default:
       return 'Waiting on status'
+  }
+}
+
+export function driftedObjectTitle(drift?: TDriftedObject): string {
+  switch (drift?.resource_type) {
+    case 'install_sandbox':
+      return 'Sandbox'
+    case 'install_stack':
+      return 'Stack'
+    default:
+      return drift?.resource_name || 'Component'
   }
 }

@@ -5,8 +5,8 @@ export default {
 import { DriftedBanner } from './DriftedBanner'
 
 const mockDrifted = {
-  target_type: 'install_deploy',
-  install_workflow_id: 'wf-1',
+  resource_type: 'install_component',
+  drift_check_workflow_id: 'wf-1',
 } as any
 
 export const Deploy = () => (
@@ -19,7 +19,7 @@ export const Deploy = () => (
 
 export const Sandbox = () => (
   <DriftedBanner
-    drifted={{ ...mockDrifted, target_type: 'install_sandbox_run' }}
+    drifted={{ ...mockDrifted, resource_type: 'install_sandbox' }}
     orgId="org-1"
     installId="install-1"
   />

@@ -59,7 +59,7 @@ export const WithDrift = () => (
         workflow={mockWorkflow}
         install={{
           ...mockInstall,
-          drifted_objects: [{ install_workflow_id: 'wf-123' }],
+          drifted_objects: [{ drift_check_workflow_id: 'wf-123' }],
         }}
       />
     </div>

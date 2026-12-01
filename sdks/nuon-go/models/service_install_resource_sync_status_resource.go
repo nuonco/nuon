@@ -76,6 +76,9 @@ type ServiceInstallResourceSyncStatusResource struct {
 	// reason
 	Reason string `json:"reason,omitempty"`
 
+	// stack
+	Stack *ServiceInstallResourceSyncStatusStack `json:"stack,omitempty"`
+
 	// status
 	Status string `json:"status,omitempty"`
 }
@@ -109,6 +112,10 @@ func (m *ServiceInstallResourceSyncStatusResource) Validate(formats strfmt.Regis
 	}
 
 	if err := m.validatePlan(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateStack(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -275,6 +282,29 @@ func (m *ServiceInstallResourceSyncStatusResource) validatePlan(formats strfmt.R
 	return nil
 }
 
+func (m *ServiceInstallResourceSyncStatusResource) validateStack(formats strfmt.Registry) error {
+	if swag.IsZero(m.Stack) { // not required
+		return nil
+	}
+
+	if m.Stack != nil {
+		if err := m.Stack.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("stack")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("stack")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 // ContextValidate validate this service install resource sync status resource based on the context it is used
 func (m *ServiceInstallResourceSyncStatusResource) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -304,6 +334,10 @@ func (m *ServiceInstallResourceSyncStatusResource) ContextValidate(ctx context.C
 	}
 
 	if err := m.contextValidatePlan(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateStack(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -473,6 +507,31 @@ func (m *ServiceInstallResourceSyncStatusResource) contextValidatePlan(ctx conte
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("plan")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallResourceSyncStatusResource) contextValidateStack(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Stack != nil {
+
+		if swag.IsZero(m.Stack) { // not required
+			return nil
+		}
+
+		if err := m.Stack.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("stack")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("stack")
 			}
 
 			return err
