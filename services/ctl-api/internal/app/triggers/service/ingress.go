@@ -88,8 +88,9 @@ func readLimitedBody(body io.Reader) ([]byte, error) {
 // @Success 202 {object} ingressResponse
 // @Router /v1/event-ingress/{ingress_key} [post]
 func (s *service) IngestEvent(ctx *gin.Context) {
+	requestCtx := cctx.Snapshot(ctx)
 	var trigger app.Trigger
-	err := s.db.WithContext(ctx.Request.Context()).Where(app.Trigger{IngressKeyHash: hashIngressKey(ctx.Param("ingress_key")), Status: app.TriggerStatusActive}).First(&trigger).Error
+	err := s.db.WithContext(requestCtx).Where(app.Trigger{IngressKeyHash: hashIngressKey(ctx.Param("ingress_key")), Status: app.TriggerStatusActive}).First(&trigger).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "trigger not found"})
@@ -100,11 +101,11 @@ func (s *service) IngestEvent(ctx *gin.Context) {
 	}
 	now := time.Now()
 	if authUsesSecret(trigger.AuthType) {
-		if err := s.scrubInactiveTriggerSecrets(ctx.Request.Context(), s.db, trigger.ID, now); err != nil {
+		if err := s.scrubInactiveTriggerSecrets(requestCtx, s.db, trigger.ID, now); err != nil {
 			ctx.Error(err)
 			return
 		}
-		if err := s.loadActiveTriggerSecrets(ctx.Request.Context(), &trigger, now); err != nil {
+		if err := s.loadActiveTriggerSecrets(requestCtx, &trigger, now); err != nil {
 			ctx.Error(err)
 			return
 		}
