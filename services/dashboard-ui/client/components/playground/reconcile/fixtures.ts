@@ -69,20 +69,6 @@ export type TResource = {
 
 export const resources: TResource[] = [
   {
-    id: 'stack',
-    kind: 'Stack',
-    applied: 'worker',
-    appliedAt: '2026-11-15T12:00:00Z',
-    observation: 'Customer apply recorded. Stacks are not drift-scanned.',
-    file: {
-      path: 'stack.toml',
-      kind: 'app config',
-      change: 'modified',
-      before: 'name = "acme-stack"\n\n[runner]\ninstance_type = "t3.medium"\n',
-      after: 'name = "acme-stack"\n\n[runner]\ninstance_type = "t3.large"\n',
-    },
-  },
-  {
     id: 'sandbox',
     kind: 'Sandbox',
     applied: 'desired',
@@ -196,11 +182,6 @@ export const resources: TResource[] = [
 export const reconcilePlans: Partial<
   Record<string, { summary: string; before: string; after: string }>
 > = {
-  stack: {
-    summary: 'Generate a new stack template for customer application.',
-    before: 'runner.instance_type = "t3.medium"\n',
-    after: 'runner.instance_type = "t3.large"\n',
-  },
   sandbox: {
     summary: 'Expand availability zones and consume current stack outputs.',
     before: 'availability_zones = 2\nstack.vpc_id = "vpc-acme-old"\n',
@@ -232,7 +213,6 @@ export const reconcilePlans: Partial<
 }
 
 export const dependencies = [
-  ['stack', 'sandbox'],
   ['sandbox', 'database'],
   ['sandbox', 'cache'],
   ['sandbox', 'api'],
@@ -240,6 +220,16 @@ export const dependencies = [
   ['database', 'worker'],
   ['cache', 'api'],
   ['api', 'web'],
+]
+
+export const existingDeployments = [
+  { resource: 'api', operation: 'Deploy api', status: 'running' },
+  {
+    resource: 'worker',
+    operation: 'Deploy worker',
+    status: 'pending_approval',
+  },
+  { resource: 'web', operation: 'Deploy web', status: 'queued' },
 ]
 
 export const scopeFor = (root: string, downstream: boolean) => {

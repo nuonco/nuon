@@ -37,6 +37,7 @@ import { CheckboxInput } from '@/components/common/form/CheckboxInput'
 import { RadioInput } from '@/components/common/form/RadioInput'
 import { RadioFilterDropdown } from '@/components/common/RadioFilterDropdown'
 import { SearchInput } from '@/components/common/SearchInput'
+import { Status } from '@/components/common/Status'
 import { Table } from '@/components/common/Table'
 import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
@@ -45,6 +46,7 @@ import { ToggleButton } from '@/components/common/ToggleButton'
 import { PageSection } from '@/components/layout/PageSection'
 import { SectionHeader } from '@/components/layout/SectionHeader'
 import { Panel, type IPanel } from '@/components/surfaces/Panel'
+import { Modal } from '@/components/surfaces/Modal'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { useDashboardPreferences } from '@/hooks/use-dashboard-preferences'
 import { DashboardPreferencesContext } from '@/providers/dashboard-preferences-provider'
@@ -53,6 +55,7 @@ import {
   installNavLinks,
   mockInstall,
   dependencies,
+  existingDeployments,
   resources,
   reconcilePlans,
   runs,
@@ -70,6 +73,21 @@ const syncLabels = {
   state: 'State drift reconcile',
 }
 type TSyncChoices = Record<keyof typeof syncLabels, boolean>
+
+type TReconciliation = {
+  included: TResource[]
+  autoApprove: boolean
+  phase:
+    | 'stopping'
+    | 'blocked'
+    | 'planning'
+    | 'review'
+    | 'applying'
+    | 'stopping_reconcile'
+    | 'cancelled'
+    | 'complete'
+  index: number
+}
 
 const RunsBehind = ({
   resource,
@@ -128,6 +146,7 @@ type TResourceNode = Node<{
   resource: TResource
   inspect: () => void
   reconcile: () => void
+  busy: boolean
 }>
 const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
   <Card elevation="1" className="w-72 !p-3 !gap-2 pointer-events-auto">
@@ -177,6 +196,12 @@ const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
       <Button
         aria-label={`Reconcile ${data.resource.id}`}
         onClick={data.reconcile}
+        disabled={data.busy}
+        tooltipProps={
+          data.busy
+            ? { tipContent: 'Reconciliation has exclusive deployment access.' }
+            : undefined
+        }
       >
         Reconcile…
       </Button>
@@ -208,8 +233,8 @@ const CanvasControls = () => {
   const width = useStore((state) => state.width)
   const initialized = useRef(false)
   const readableViewport = {
-    x: width / 2 - positions.stack.x - 144,
-    y: 24 - positions.stack.y,
+    x: width / 2 - positions.sandbox.x - 144,
+    y: 24 - positions.sandbox.y,
     zoom: 1,
   }
   useEffect(() => {
@@ -217,8 +242,8 @@ const CanvasControls = () => {
     initialized.current = true
     // Initialize once; resizing and filtering must not undo the user's pan/zoom.
     setViewport({
-      x: width / 2 - positions.stack.x - 144,
-      y: 24 - positions.stack.y,
+      x: width / 2 - positions.sandbox.x - 144,
+      y: 24 - positions.sandbox.y,
       zoom: 1,
     })
   }, [width, setViewport])
@@ -355,7 +380,7 @@ const ChangePreview = ({
         {category === 'state'
           ? 'This scan is a snapshot, not a live guarantee. Select State drift reconcile below to plan repairs against the configuration you choose. A fresh plan and post-deployment verification are still required.'
           : category === 'plan'
-            ? 'Use outputs produced by this reconciliation. Values not yet known become available after the producing resource completes.'
+            ? 'This plan uses available upstream outputs. Dependent plans are generated after this resource finishes.'
             : 'This comparison is not an infrastructure deployment plan.'}
       </Text>
     </div>
@@ -364,8 +389,14 @@ const ChangePreview = ({
 
 const ResourcePanel = ({
   resource,
+  onReconcile,
+  busy,
   ...props
-}: Omit<IPanel, 'resource'> & { resource: TResource }) => {
+}: Omit<IPanel, 'resource'> & {
+  resource: TResource
+  onReconcile: () => void
+  busy: boolean
+}) => {
   const [choices, setChoices] = useState<TSyncChoices>({
     template: false,
     inputs: false,
@@ -419,7 +450,16 @@ const ResourcePanel = ({
       <div className="flex flex-col gap-6">
         <div>
           <Button
-            onClick={() => addPanel(<AllChangesPanel resource={resource} />)}
+            onClick={onReconcile}
+            disabled={busy}
+            tooltipProps={
+              busy
+                ? {
+                    tipContent:
+                      'Reconciliation has exclusive deployment access.',
+                  }
+                : undefined
+            }
           >
             Reconcile all changes
           </Button>
@@ -739,78 +779,39 @@ const ReviewPanel = ({
 const AllChangesPanel = ({
   resource,
   includeDependents = false,
+  deployments,
+  onStart,
   ...props
 }: Omit<IPanel, 'resource'> & {
   resource: TResource
   includeDependents?: boolean
+  deployments: typeof existingDeployments
+  onStart: (included: TResource[], autoApprove: boolean) => void
 }) => {
   const [downstream, setDownstream] = useState(
     includeDependents && scopeFor(resource.id, true).length > 1
   )
-  const [phase, setPhase] = useState<
-    'scope' | 'generating' | 'ready' | 'approved'
-  >('scope')
+  const [autoApprove, setAutoApprove] = useState(false)
   const included = scopeFor(resource.id, downstream)
-  const includedIds = new Set(included.map(({ id }) => id))
-  const changed = included.filter(({ id }) => reconcilePlans[id])
-  const prerequisites = [
-    ...new Set(
-      dependencies
-        .filter(([from, to]) => !includedIds.has(from) && includedIds.has(to))
-        .map(([from]) => from)
-    ),
-  ]
   const hasDependents = scopeFor(resource.id, true).length > 1
-  useEffect(() => {
-    if (phase !== 'generating') return
-    // Simulate asynchronous planning; closing or editing scope cancels this preview.
-    const timer = window.setTimeout(() => setPhase('ready'), 4000)
-    return () => window.clearTimeout(timer)
-  }, [phase])
   return (
     <Panel
       {...props}
       size="half"
-      heading={
-        phase === 'scope' ? `Reconcile ${resource.id}` : 'Reconciliation plan'
-      }
+      heading={`Reconcile ${resource.id}`}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-          {phase !== 'scope' ? (
-            <Button onClick={() => setPhase('scope')}>
-              {phase === 'generating' ? 'Cancel preview' : 'Edit scope'}
-            </Button>
-          ) : (
-            <Text variant="subtext" theme="neutral">
-              Preview before approval
-            </Text>
-          )}
-          {phase !== 'approved' ? (
-            <Button
-              variant="primary"
-              disabled={
-                phase === 'generating' || (phase === 'ready' && !changed.length)
-              }
-              tooltipProps={
-                phase === 'ready' && !changed.length
-                  ? { tipContent: 'No changes to reconcile in this example.' }
-                  : undefined
-              }
-              onClick={() =>
-                setPhase(phase === 'ready' ? 'approved' : 'generating')
-              }
-            >
-              {phase === 'ready'
-                ? 'Approve reconcile'
-                : phase === 'generating'
-                  ? 'Generating plan…'
-                  : 'Preview plan'}
-            </Button>
-          ) : (
-            <Text variant="subtext" theme="neutral">
-              Demo only · nothing deployed
-            </Text>
-          )}
+          <Text variant="subtext" theme="neutral">
+            Simulation only
+          </Text>
+          <Button
+            variant={deployments.length ? 'danger' : 'primary'}
+            onClick={() => onStart(included, autoApprove)}
+          >
+            {deployments.length
+              ? 'Cancel deployments and reconcile'
+              : 'Start reconciliation'}
+          </Button>
         </div>
       }
     >
@@ -820,174 +821,93 @@ const AllChangesPanel = ({
             {resource.id}
           </Text>
         </LabeledValue>
-        {phase === 'scope' ? (
+        <Text>
+          Reconcile desired app branch runs and pinned builds, install inputs,
+          consumed outputs and state drift.
+        </Text>
+        <fieldset className="flex flex-col gap-2">
+          <legend>
+            <Text weight="strong">Resources to reconcile</Text>
+          </legend>
+          <RadioInput
+            name="all-changes-scope"
+            checked={!downstream}
+            onChange={() => setDownstream(false)}
+            labelProps={{ labelText: 'This resource only' }}
+          />
+          <RadioInput
+            name="all-changes-scope"
+            checked={downstream}
+            disabled={!hasDependents}
+            onChange={() => setDownstream(true)}
+            labelProps={{ labelText: 'This resource and all dependents' }}
+          />
+        </fieldset>
+        <LabeledValue
+          label={`${included.length} resource${included.length === 1 ? '' : 's'} in scope`}
+        >
+          <Text family="mono">{included.map(({ id }) => id).join(', ')}</Text>
+        </LabeledValue>
+        <div className="flex flex-col gap-2">
+          <CheckboxInput
+            checked={autoApprove}
+            onChange={(event) => setAutoApprove(event.target.checked)}
+            labelProps={{ labelText: 'Pre-approve all plans' }}
+          />
+          <Text variant="subtext" theme="neutral">
+            Approve every plan in this scope, including plans generated later
+            using new upstream outputs. They will apply without individual
+            review. Planning and dependency waits still run.
+          </Text>
+        </div>
+        {deployments.length ? (
           <>
-            <Text>
-              Bring each included resource to its desired configuration: app
-              branch run and pinned build, install inputs, consumed outputs and
-              infrastructure state.
-            </Text>
-            <fieldset className="flex flex-col gap-2">
-              <legend>
-                <Text weight="strong">Resources to reconcile</Text>
-              </legend>
-              <RadioInput
-                name="all-changes-scope"
-                checked={!downstream}
-                onChange={() => setDownstream(false)}
-                labelProps={{ labelText: 'This resource only' }}
-              />
-              <RadioInput
-                name="all-changes-scope"
-                checked={downstream}
-                disabled={!hasDependents}
-                onChange={() => setDownstream(true)}
-                labelProps={{ labelText: 'This resource and all dependents' }}
-              />
-            </fieldset>
-            <LabeledValue
-              label={`${included.length} resource${included.length === 1 ? '' : 's'} in scope`}
-            >
-              <Text family="mono">
-                {included.map(({ id }) => id).join(', ')}
-              </Text>
-            </LabeledValue>
-            <Text variant="subtext" theme="neutral">
-              Planning can take a few minutes. Nothing applies until you review
-              the plan and approve reconciliation. This story simulates the
-              wait.
-            </Text>
-          </>
-        ) : phase === 'generating' ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex flex-col gap-4 py-6"
-          >
-            <Loading variant="large" />
             <Text weight="strong">
-              Generating plan for {included.length} resource
-              {included.length === 1 ? '' : 's'}…
+              Cancel {deployments.length} existing deployments on this install
             </Text>
-            <Text>
-              Checking desired changes, state drift and dependency order.
-            </Text>
-            <Text variant="subtext" theme="neutral">
-              This can take a few minutes. Nothing is being deployed.
-            </Text>
-          </div>
-        ) : phase === 'approved' ? (
-          <div role="status" aria-live="polite" className="flex flex-col gap-4">
-            <Badge theme="info">Approval recorded · demo</Badge>
-            <Text>
-              Reconciliation would now start for {included.length} resource
-              {included.length === 1 ? '' : 's'} in dependency order. No
-              workflows were started in this story.
-            </Text>
-            <Text variant="subtext" theme="neutral">
-              Downstream resources consume the new outputs as upstream work
-              completes, under this same approval. No additional approval is
-              needed for those downstream steps. Verify state before marking
-              resources synced.
-            </Text>
-          </div>
-        ) : (
-          <>
-            <Banner theme="info">
+            <ul
+              aria-label="Deployments to cancel"
+              className="flex flex-col gap-4"
+            >
+              {deployments.map((deployment) => (
+                <li
+                  key={deployment.resource}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="flex flex-col gap-1">
+                    <Text weight="strong">{deployment.operation}</Text>
+                    {!included.some(({ id }) => id === deployment.resource) ? (
+                      <Text variant="subtext" theme="neutral">
+                        Outside the reconcile scope · still cancelled
+                      </Text>
+                    ) : null}
+                  </div>
+                  <Status status={deployment.status} />
+                </li>
+              ))}
+            </ul>
+            <Banner theme="warn">
               <Text variant="subtext">
-                Illustrative plan · {changed.length} resource
-                {changed.length === 1 ? '' : 's'} with changes,{' '}
-                {included.length - changed.length} with no current differences.
-                Nothing has deployed.
+                Cancellation does not roll back completed changes and may leave
+                partially applied resources. Reconciliation starts only after
+                these deployments have stopped.
               </Text>
             </Banner>
-            <LabeledValue label="Desired app branch run · main">
-              <RunRef origin={{ run: runs.desired }} href="#run" />
-            </LabeledValue>
-            <Text variant="subtext">
-              All applicable changes are included on every resource below,
-              including dependents. Builds follow their ACVs.
-            </Text>
-            <ol
-              aria-label="Reconciliation sequence"
-              className="flex flex-col gap-5 list-decimal pl-5"
-            >
-              {included.map((item) => {
-                const plan = reconcilePlans[item.id]
-                const upstream = dependencies
-                  .filter(
-                    ([from, to]) => to === item.id && includedIds.has(from)
-                  )
-                  .map(([from]) => from)
-                return (
-                  <li key={item.id}>
-                    <div className="flex flex-col gap-2 pl-1">
-                      <Text family="mono" weight="strong">
-                        {item.id}
-                      </Text>
-                      <Text variant="subtext">
-                        {plan?.summary ??
-                          (upstream.length
-                            ? 'Use outputs produced by this reconciliation. No current differences; deploy if the new outputs require changes.'
-                            : 'Already aligned; no deployment needed.')}
-                      </Text>
-                      {plan ? (
-                        <>
-                          <Text variant="subtext" theme="neutral">
-                            Includes:{' '}
-                            {[
-                              item.file && 'desired run',
-                              item.inputs && 'install inputs',
-                              (item.outputs || upstream.length > 0) &&
-                                'outputs',
-                              item.drift && 'state drift',
-                            ]
-                              .filter(Boolean)
-                              .join(', ')}
-                            .
-                          </Text>
-                          {item.kind === 'Stack' ? (
-                            <Banner theme="warn">
-                              <Text variant="subtext">
-                                Customer must apply the generated template
-                                before dependent work. Generation does not apply
-                                it.
-                              </Text>
-                            </Banner>
-                          ) : upstream.length ? (
-                            <Text variant="subtext" theme="neutral">
-                              Use outputs produced by this reconciliation.
-                              Values available after {upstream.join(', ')}{' '}
-                              {upstream.length === 1 ? 'completes' : 'complete'}
-                              .
-                            </Text>
-                          ) : null}
-                          <Expand
-                            id={`all-plan-${item.id}`}
-                            heading={`Plan changes for ${item.id}`}
-                          >
-                            <ChangePreview resource={item} category="plan" />
-                          </Expand>
-                        </>
-                      ) : null}
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
-            {prerequisites.length ? (
-              <Text variant="subtext" theme="neutral">
-                Prerequisites outside this plan: {prerequisites.join(', ')}.
-                Validate them without upgrading them.
-              </Text>
-            ) : null}
-            <Text variant="subtext" theme="neutral">
-              One approval covers every resource in this scope, including
-              downstream plans that use newly produced outputs. No additional
-              approval is needed as those values become available.
-            </Text>
           </>
+        ) : (
+          <Text>No existing deployments to stop.</Text>
         )}
+        <Text variant="subtext" theme="neutral">
+          New deployments and existing retries or approvals cannot start
+          competing work during the handoff or reconciliation.{' '}
+          {autoApprove
+            ? 'Starting this reconciliation also authorizes all plans in the selected scope.'
+            : 'Review each resource’s plan when its dependencies are ready; this confirmation does not approve those plans.'}
+        </Text>
+        <Text variant="subtext" theme="neutral">
+          Demo only. No real cancellation, deployment or backend lock is
+          performed.
+        </Text>
       </div>
     </Panel>
   )
@@ -995,22 +915,135 @@ const AllChangesPanel = ({
 
 const ReconcilePrototype = ({
   initialView = 'graph',
+  cancellationBlocked = false,
+  hasExistingDeployments = true,
 }: {
   initialView?: string
+  cancellationBlocked?: boolean
+  hasExistingDeployments?: boolean
 }) => {
   const [view, setView] = useState(initialView)
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState<string>()
-  const { addPanel } = useSurfaces()
+  const [operation, setOperation] = useState<TReconciliation>()
+  const [deployments, setDeployments] = useState(
+    hasExistingDeployments ? existingDeployments : []
+  )
+  const { addPanel, clearPanels, addModal, removeModal } = useSurfaces()
+  const busy =
+    !!operation && !['cancelled', 'complete'].includes(operation.phase)
+  const busyRef = useRef(false)
+  const current = operation?.included[operation.index]
+  useEffect(() => {
+    if (
+      !operation ||
+      !['stopping', 'planning', 'applying', 'stopping_reconcile'].includes(
+        operation.phase
+      )
+    )
+      return
+    const timer = window.setTimeout(() => {
+      if (operation.phase === 'stopping') {
+        if (!cancellationBlocked) setDeployments([])
+        setOperation({
+          ...operation,
+          phase: cancellationBlocked ? 'blocked' : 'planning',
+        })
+      } else if (operation.phase === 'stopping_reconcile') {
+        busyRef.current = false
+        setOperation({ ...operation, phase: 'cancelled' })
+      } else if (operation.phase === 'planning' && reconcilePlans[current.id]) {
+        setOperation({
+          ...operation,
+          phase: operation.autoApprove ? 'applying' : 'review',
+        })
+      } else {
+        const index = operation.index + 1
+        const complete = index === operation.included.length
+        if (complete) busyRef.current = false
+        setOperation({
+          ...operation,
+          index,
+          phase: complete ? 'complete' : 'planning',
+        })
+      }
+    }, 3000)
+    return () => window.clearTimeout(timer)
+  }, [operation, current, cancellationBlocked])
+  const start = (included: TResource[], autoApprove: boolean) => {
+    if (busyRef.current) return
+    busyRef.current = true
+    clearPanels()
+    setOperation({
+      included,
+      autoApprove,
+      index: 0,
+      phase: deployments.length ? 'stopping' : 'planning',
+    })
+  }
   const matches = (resource: TResource) =>
     (!kind || resource.kind === kind) &&
     resource.id.includes(search.toLowerCase())
   const visible = resources.filter(matches)
   const inspect = (resource: TResource) => {
-    addPanel(<ResourcePanel resource={resource} />)
+    addPanel(
+      <ResourcePanel
+        resource={resource}
+        busy={busy}
+        onReconcile={() => reconcile(resource, false)}
+      />
+    )
   }
-  const reconcile = (resource: TResource) => {
-    addPanel(<AllChangesPanel resource={resource} includeDependents />)
+  const reconcile = (resource: TResource, includeDependents = true) => {
+    if (busyRef.current) return
+    addPanel(
+      <AllChangesPanel
+        resource={resource}
+        includeDependents={includeDependents}
+        deployments={deployments}
+        onStart={start}
+      />
+    )
+  }
+  const approveAll = () => {
+    const modalId = addModal(
+      <Modal
+        heading="Approve all plans?"
+        primaryActionTrigger={{
+          children: 'Approve all',
+          variant: 'primary',
+          onClick: () => {
+            removeModal(modalId)
+            setOperation((active) =>
+              active &&
+              ['planning', 'review', 'applying'].includes(active.phase)
+                ? {
+                    ...active,
+                    autoApprove: true,
+                    phase:
+                      active.phase === 'review' ? 'applying' : active.phase,
+                  }
+                : active
+            )
+          },
+        }}
+      >
+        <Text>
+          Approve the waiting plan and all plans generated later in this
+          reconciliation. Later plans may use outputs that are not available
+          yet. They will apply without another review.
+        </Text>
+        <LabeledValue label="Reconciliation scope">
+          <Text family="mono">
+            {operation.included.map(({ id }) => id).join(', ')}
+          </Text>
+        </LabeledValue>
+        <Text variant="subtext" theme="neutral">
+          Planning and dependency waits still run. This does not approve
+          unrelated deployments or future reconciliations. Simulation only.
+        </Text>
+      </Modal>
+    )
   }
   const nodes = resources.map((resource) => ({
     id: resource.id,
@@ -1019,6 +1052,7 @@ const ReconcilePrototype = ({
     style: { opacity: matches(resource) ? 1 : 0.25 },
     data: {
       resource,
+      busy,
       inspect: () => inspect(resource),
       reconcile: () => reconcile(resource),
     },
@@ -1045,6 +1079,200 @@ const ReconcilePrototype = ({
       <LabeledValue label="Desired app branch run · main">
         <RunRef origin={{ run: runs.desired }} href="#run" />
       </LabeledValue>
+      {operation ? (
+        <Card aria-label="Reconciliation progress">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Text weight="strong">
+              {operation.phase === 'stopping'
+                ? 'Stopping existing deployments'
+                : operation.phase === 'blocked'
+                  ? 'Reconciliation blocked'
+                  : operation.phase === 'complete'
+                    ? 'Reconciliation completed · demo'
+                    : operation.phase === 'cancelled'
+                      ? 'Reconciliation stopped · demo'
+                      : operation.phase === 'stopping_reconcile'
+                        ? 'Stopping reconciliation'
+                        : 'Reconciliation in progress'}
+            </Text>
+            {['planning', 'review', 'applying'].includes(operation.phase) ? (
+              <div className="flex flex-wrap items-center gap-3">
+                {operation.autoApprove ? (
+                  <Badge theme="info">All plans pre-approved</Badge>
+                ) : (
+                  <Button onClick={approveAll}>Approve all</Button>
+                )}
+                <Button
+                  onClick={() => {
+                    clearPanels()
+                    setOperation({ ...operation, phase: 'stopping_reconcile' })
+                  }}
+                >
+                  Stop reconciliation
+                </Button>
+              </div>
+            ) : null}
+          </div>
+          {['stopping', 'blocked'].includes(operation.phase) ? (
+            <>
+              <Text variant="subtext">
+                Deployment access is reserved for reconciliation. No new
+                deployments, retries or approvals can start competing work.
+              </Text>
+              <ul
+                aria-label="Cancellation progress"
+                className="flex flex-col gap-3"
+              >
+                {deployments.map((deployment) => (
+                  <li
+                    key={deployment.resource}
+                    className="flex flex-wrap justify-between gap-2"
+                  >
+                    <Text>{deployment.operation}</Text>
+                    <Status
+                      status={
+                        operation.phase === 'blocked' &&
+                        deployment.resource !== 'api'
+                          ? 'cancelled'
+                          : 'pending'
+                      }
+                    >
+                      {deployment.resource === 'api'
+                        ? 'Waiting for execution to stop'
+                        : operation.phase === 'blocked'
+                          ? 'Cancelled'
+                          : 'Cancelling'}
+                    </Status>
+                  </li>
+                ))}
+              </ul>
+              {operation.phase === 'blocked' ? (
+                <Banner theme="warn">
+                  <Text variant="subtext">
+                    The API deployment has not stopped. Reconciliation has not
+                    started, and deployment access remains reserved. Resolve the
+                    ongoing execution before continuing.
+                  </Text>
+                </Banner>
+              ) : (
+                <Text variant="subtext" theme="neutral">
+                  Cancellation requested is not cancellation completed. Waiting
+                  for all existing deployment work to stop before planning.
+                </Text>
+              )}
+            </>
+          ) : ['complete', 'cancelled'].includes(operation.phase) ? (
+            <>
+              <Text>
+                No deployment work remains active in this simulation. Deployment
+                access is released.
+              </Text>
+              <Text variant="subtext" theme="neutral">
+                {operation.phase === 'cancelled'
+                  ? 'Completed changes are not rolled back; unprocessed resources can still have drift.'
+                  : 'Completion is not proof of current cloud state; drift may still remain.'}{' '}
+                Example graph facts are unchanged. No real work was performed.
+              </Text>
+            </>
+          ) : operation.phase === 'stopping_reconcile' ? (
+            <>
+              <Loading />
+              <Text>
+                Waiting for active deployment work to stop. No further resources
+                will start; deployment access remains reserved until execution
+                settles.
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text variant="subtext" theme="neutral">
+                Existing deployments have stopped. Plans are generated in
+                sequence, using outputs from completed upstream resources.
+                {operation.autoApprove
+                  ? ' All plans in this scope are authorized to apply without individual review.'
+                  : ''}
+              </Text>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <ol
+                  aria-label="Reconciliation sequence"
+                  className="flex flex-col gap-3 list-decimal pl-5"
+                >
+                  {operation.included.map((item, index) => (
+                    <li key={item.id}>
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <Text
+                          family="mono"
+                          weight={
+                            index === operation.index ? 'strong' : undefined
+                          }
+                        >
+                          {item.id}
+                        </Text>
+                        <Status
+                          status={
+                            index < operation.index
+                              ? 'success'
+                              : index > operation.index
+                                ? 'pending'
+                                : operation.phase === 'review'
+                                  ? 'pending_approval'
+                                  : 'running'
+                          }
+                        >
+                          {index < operation.index
+                            ? reconcilePlans[item.id]
+                              ? 'Applied'
+                              : 'No changes'
+                            : index > operation.index
+                              ? 'Waiting · plan not generated'
+                              : operation.phase === 'planning'
+                                ? 'Generating plan…'
+                                : operation.phase === 'review'
+                                  ? 'Awaiting approval'
+                                  : 'Applying…'}
+                        </Status>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                {operation.phase === 'planning' ? (
+                  <Text variant="subtext" className="lg:col-span-2">
+                    Generating the plan for {current.id}. This can take a few
+                    minutes; no changes are applying yet.
+                  </Text>
+                ) : operation.phase === 'review' ? (
+                  <section
+                    aria-label={`Plan for ${current.id}`}
+                    className="flex flex-col gap-4 min-w-0 lg:col-span-2"
+                  >
+                    <Text weight="strong">Review plan · {current.id}</Text>
+                    <Text>{reconcilePlans[current.id]?.summary}</Text>
+                    <ChangePreview resource={current} category="plan" />
+                    <div>
+                      <Button
+                        variant="primary"
+                        onClick={() =>
+                          setOperation({ ...operation, phase: 'applying' })
+                        }
+                      >
+                        Approve and deploy {current.id}
+                      </Button>
+                    </div>
+                  </section>
+                ) : (
+                  <Text variant="subtext" className="lg:col-span-2">
+                    Applying {current.id}. Dependent plans wait for this
+                    deployment and its outputs.
+                  </Text>
+                )}
+              </div>
+            </>
+          )}
+          <Text variant="label" theme="neutral">
+            Illustrative lifecycle only · simulated plans and execution
+          </Text>
+        </Card>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput
           aria-label="Search resources"
@@ -1057,7 +1285,7 @@ const ReconcilePrototype = ({
           label="Type"
           selected={kind}
           onChange={setKind}
-          options={['Stack', 'Sandbox', 'Component'].map((value) => ({
+          options={['Sandbox', 'Component'].map((value) => ({
             value,
             label: value,
           }))}
@@ -1139,6 +1367,15 @@ const ReconcilePrototype = ({
                   <Button
                     aria-label={`Reconcile ${row.original.id}`}
                     onClick={() => reconcile(row.original)}
+                    disabled={busy}
+                    tooltipProps={
+                      busy
+                        ? {
+                            tipContent:
+                              'Reconciliation has exclusive deployment access.',
+                          }
+                        : undefined
+                    }
                   >
                     Reconcile…
                   </Button>
@@ -1227,6 +1464,12 @@ const ReconcilePrototype = ({
 
 export const Graph = () => <ReconcilePrototype />
 export const List = () => <ReconcilePrototype initialView="list" />
+export const CancellationBlocked = () => (
+  <ReconcilePrototype cancellationBlocked />
+)
+export const NoExistingDeployments = () => (
+  <ReconcilePrototype hasExistingDeployments={false} />
+)
 const NotInPrototype = () => (
   <PageSection>
     <EmptyState
