@@ -11,7 +11,6 @@ import (
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/indexes"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
 )
@@ -124,9 +123,6 @@ func (b *RoleBinding) ResolveRoleIdentity(tx *gorm.DB) (*RoleDefinition, error) 
 	}
 	if role.WorkloadOnly && b.Source == BindingSourceCustomer {
 		return nil, fmt.Errorf("%w: workload role requires a system or backfill binding", ErrInvalidRoleBinding)
-	}
-	if role.SystemKey != nil && *role.SystemKey == roles.JobRunner {
-		return nil, fmt.Errorf("%w: job runner access must be derived from a live job binding", ErrInvalidRoleBinding)
 	}
 	return &role, nil
 }

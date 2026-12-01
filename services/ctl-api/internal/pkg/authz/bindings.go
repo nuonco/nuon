@@ -10,7 +10,6 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -18,8 +17,7 @@ func (c *Client) ValidateBindingScope(ctx context.Context, binding app.RoleBindi
 	if _, err := binding.ResolveRole(c.db.WithContext(ctx)); err != nil {
 		return err
 	}
-	_, err := validateBindingScope(c.db.WithContext(ctx), binding)
-	return err
+	return validateBindingScope(c.db.WithContext(ctx), binding)
 }
 
 // LoadBindingGrants compiles live assignments from a consistent database snapshot.
@@ -65,8 +63,7 @@ func (c *Client) LoadBindingGrants(ctx context.Context, orgID, accountID string)
 			if role.WorkloadOnly && account.AccountType != app.AccountTypeService {
 				continue
 			}
-			runnerID, err := validateBindingScope(tx, binding)
-			if err != nil {
+			if err := validateBindingScope(tx, binding); err != nil {
 				if errors.Is(err, app.ErrInvalidRoleBinding) || errors.Is(err, gorm.ErrRecordNotFound) {
 					continue
 				}
@@ -75,27 +72,6 @@ func (c *Client) LoadBindingGrants(ctx context.Context, orgID, accountID string)
 			grant, err := role.Definition().Compile(catalog, orgID, permissions.BindingScope{Kind: binding.ScopeKind, ID: binding.ScopeID})
 			if err != nil {
 				continue
-			}
-			if role.SystemKey != nil && *role.SystemKey == roles.RunnerJob {
-				// Derive runner access from the job's current assignment rather than
-				// persisting a second binding that could outlive reassignment.
-				key := roles.JobRunner
-				definitions, err := app.FindRoleDefinitions(tx.Where(app.RoleDefinition{OrgID: orgID, SystemKey: &key}))
-				if err != nil {
-					return err
-				}
-				if len(definitions) == 0 {
-					continue
-				}
-				contextRole := definitions[0]
-				if err := contextRole.ValidateIdentity(); err != nil {
-					continue
-				}
-				contextGrant, err := contextRole.Definition().Compile(catalog, orgID, permissions.BindingScope{Kind: permissions.KindRunner, ID: runnerID})
-				if err != nil {
-					continue
-				}
-				grants = append(grants, contextGrant)
 			}
 			grants = append(grants, grant)
 		}
@@ -107,55 +83,55 @@ func (c *Client) LoadBindingGrants(ctx context.Context, orgID, accountID string)
 	return grants, nil
 }
 
-func validateBindingScope(db *gorm.DB, binding app.RoleBinding) (string, error) {
+func validateBindingScope(db *gorm.DB, binding app.RoleBinding) error {
 	if binding.ScopeID == "*" || binding.ScopeKind == permissions.KindOrg {
-		return "", nil
+		return nil
 	}
 	orgID, id := binding.OrgID, binding.ScopeID
 	switch binding.ScopeKind {
 	case permissions.KindApp:
 		_, err := bindingResource(db, app.App{ID: id, OrgID: orgID}, "id")
-		return "", err
+		return err
 	case permissions.KindInstall:
-		return "", validateBindingInstall(db, orgID, id)
+		return validateBindingInstall(db, orgID, id)
 	case permissions.KindComponent:
-		return "", validateBindingComponent(db, orgID, id)
+		return validateBindingComponent(db, orgID, id)
 	case permissions.KindComponentBuild:
 		build, err := bindingResource(db, app.ComponentBuild{ID: id, OrgID: orgID}, "id", "component_config_connection_id")
 		if err != nil {
-			return "", err
+			return err
 		}
 		config, err := bindingResource(db, app.ComponentConfigConnection{ID: build.ComponentConfigConnectionID, OrgID: orgID}, "id", "component_id")
 		if err != nil {
-			return "", err
+			return err
 		}
-		return "", validateBindingComponent(db, orgID, config.ComponentID)
+		return validateBindingComponent(db, orgID, config.ComponentID)
 	case permissions.KindRunner:
-		return "", validateBindingRunner(db, orgID, id)
+		return validateBindingRunner(db, orgID, id)
 	case permissions.KindRunnerJob:
 		job, err := bindingResource(db, app.RunnerJob{ID: id, OrgID: orgID}, "id", "runner_id")
 		if err != nil {
-			return "", err
+			return err
 		}
-		return job.RunnerID, validateBindingRunner(db, orgID, job.RunnerID)
+		return validateBindingRunner(db, orgID, job.RunnerID)
 	case permissions.KindPhoneHome:
 		version, err := bindingResource(db, app.InstallStackVersion{ID: id, OrgID: orgID}, "id", "install_id", "install_stack_id")
 		if err != nil {
-			return "", err
+			return err
 		}
 		stack, err := bindingResource(db, app.InstallStack{ID: version.InstallStackID, OrgID: orgID}, "id", "install_id")
 		if err != nil {
-			return "", err
+			return err
 		}
 		if stack.InstallID != version.InstallID {
-			return "", fmt.Errorf("%w: phone-home version and stack have different installs", app.ErrInvalidRoleBinding)
+			return fmt.Errorf("%w: phone-home version and stack have different installs", app.ErrInvalidRoleBinding)
 		}
-		return "", validateBindingInstall(db, orgID, version.InstallID)
+		return validateBindingInstall(db, orgID, version.InstallID)
 	case permissions.KindLogStream:
 		_, err := bindingResource(db, app.LogStream{ID: id, OrgID: orgID}, "id")
-		return "", err
+		return err
 	default:
-		return "", fmt.Errorf("%w: unsupported scope %q", app.ErrInvalidRoleBinding, binding.ScopeKind)
+		return fmt.Errorf("%w: unsupported scope %q", app.ErrInvalidRoleBinding, binding.ScopeKind)
 	}
 }
 

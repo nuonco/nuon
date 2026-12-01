@@ -57,7 +57,7 @@ var builtins = map[Key]Role{
 		Scopes:      []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp},
 	},
 	InstallReader: {
-		Key: InstallReader, Title: "Install Reader", Description: "Read installs and their supported owned resources without app access.",
+		Key: InstallReader, Title: "Install Reader", Description: "Read installs and their owned resources, including stack input values, Helm releases and runner health/configuration.",
 		Permissions: []permissions.PermissionRef{permissions.InstallRead.Ref()},
 		Scopes:      []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp, permissions.KindInstall},
 	},
@@ -87,7 +87,7 @@ var builtins = map[Key]Role{
 		Scopes:      []permissions.ResourceKind{permissions.KindRunnerJob}, WorkloadOnly: true,
 	},
 	JobRunner: {
-		Key: JobRunner, Title: "Job runner", Description: "Read the assigned runner's settings and simulation templates for the request's live job binding.",
+		Key: JobRunner, Title: "Job runner", Description: "Read one runner's settings and simulation templates for job execution.",
 		Permissions: []permissions.PermissionRef{permissions.JobRunnerProtocol.Ref()},
 		Scopes:      []permissions.ResourceKind{permissions.KindRunner}, WorkloadOnly: true,
 	},

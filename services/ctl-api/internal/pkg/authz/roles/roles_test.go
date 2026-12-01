@@ -32,19 +32,19 @@ func TestBuiltinRoleContracts(t *testing.T) {
 		"app reader": {AppReader, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp}, false,
 			[]permissions.OperationID{permissions.AppInspect, permissions.InstallInspect, permissions.LogStreamRead, permissions.OrgInspect, permissions.OrgFeaturesRead}, []permissions.OperationID{permissions.OrgMembersRead, permissions.InstallExecute}},
 		"install reader": {InstallReader, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp, permissions.KindInstall}, false,
-			[]permissions.OperationID{permissions.InstallInspect, permissions.LogStreamRead, permissions.RunnerJobInspect, permissions.TelemetrySettingsRead, permissions.OrgInspect, permissions.OrgFeaturesRead}, []permissions.OperationID{permissions.AppInspect, permissions.OrgMembersRead, permissions.InstallExecute, permissions.InstallConfigure, permissions.InstallAdminister}},
+			[]permissions.OperationID{permissions.InstallInspect, permissions.LogStreamRead, permissions.RunnerJobInspect, permissions.TelemetrySettingsRead, permissions.OrgInspect, permissions.OrgFeaturesRead, permissions.StackConfigRead, permissions.RunnerComponentHealthRead, permissions.RunnerSandboxConfigRead, permissions.HelmReleaseRead}, []permissions.OperationID{permissions.AppInspect, permissions.AppConfigRead, permissions.ActionInspect, permissions.RunbookInspect, permissions.ExecutionConfigRead, permissions.OrgMembersRead, permissions.InstallExecute, permissions.InstallConfigure, permissions.InstallAdminister, permissions.HelmReleaseWrite, permissions.HelmReleaseDelete, permissions.TerraformStateWrite, permissions.TelemetryTokenCreate}},
 		"install editor": {InstallEditor, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp, permissions.KindInstall}, false,
-			[]permissions.OperationID{permissions.InstallInspect, permissions.InstallConfigure, permissions.InstallExecute}, []permissions.OperationID{permissions.InstallAdminister, permissions.AppConfigWrite, permissions.ActionConfigCreate, permissions.RunbookConfigCreate, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap}},
+			[]permissions.OperationID{permissions.InstallInspect, permissions.InstallConfigure, permissions.InstallExecute}, []permissions.OperationID{permissions.InstallAdminister, permissions.AppInspect, permissions.AppConfigRead, permissions.ActionInspect, permissions.RunbookInspect, permissions.ExecutionConfigRead, permissions.AppConfigWrite, permissions.ActionConfigCreate, permissions.RunbookConfigCreate, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap}},
 		"install admin": {InstallAdmin, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp, permissions.KindInstall}, false,
-			[]permissions.OperationID{permissions.InstallInspect, permissions.InstallConfigure, permissions.InstallExecute, permissions.InstallAdminister}, []permissions.OperationID{permissions.AppConfigWrite, permissions.ActionConfigCreate, permissions.RunbookConfigCreate, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap}},
+			[]permissions.OperationID{permissions.InstallInspect, permissions.InstallConfigure, permissions.InstallExecute, permissions.InstallAdminister}, []permissions.OperationID{permissions.AppInspect, permissions.AppConfigRead, permissions.ActionInspect, permissions.RunbookInspect, permissions.ExecutionConfigRead, permissions.AppConfigWrite, permissions.ActionConfigCreate, permissions.RunbookConfigCreate, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap}},
 		"runner": {Runner, []permissions.ResourceKind{permissions.KindRunner}, true,
 			[]permissions.OperationID{permissions.RunnerQueueRead, permissions.RunnerJobClaim, permissions.RunnerHealthReport, permissions.LogStreamAppend}, []permissions.OperationID{permissions.InstallExecute, permissions.RunnerJobReport}},
 		"runner install": {RunnerInstall, []permissions.ResourceKind{permissions.KindInstall}, true,
 			[]permissions.OperationID{permissions.TerraformStateWrite, permissions.HelmReleaseWrite, permissions.TelemetryTokenCreate}, []permissions.OperationID{permissions.InstallExecute, permissions.RunnerJobClaim}},
 		"job": {RunnerJob, []permissions.ResourceKind{permissions.KindRunnerJob}, true,
-			[]permissions.OperationID{permissions.RunnerJobInspect, permissions.RunnerJobReport}, []permissions.OperationID{permissions.RunnerJobClaim}},
+			[]permissions.OperationID{permissions.RunnerJobInspect, permissions.RunnerJobReport}, []permissions.OperationID{permissions.RunnerInspect, permissions.RunnerSandboxConfigRead, permissions.RunnerJobClaim, permissions.RunnerControl, permissions.RunnerQueueRead, permissions.RunnerHealthReport, permissions.RunnerSettingsUpdate}},
 		"job runner": {JobRunner, []permissions.ResourceKind{permissions.KindRunner}, true,
-			[]permissions.OperationID{permissions.RunnerInspect, permissions.RunnerSandboxConfigRead}, []permissions.OperationID{permissions.RunnerQueueRead, permissions.RunnerJobClaim}},
+			[]permissions.OperationID{permissions.RunnerInspect, permissions.RunnerSandboxConfigRead}, []permissions.OperationID{permissions.RunnerJobInspect, permissions.RunnerJobReport, permissions.RunnerJobClaim, permissions.RunnerControl, permissions.RunnerQueueRead, permissions.RunnerHealthReport, permissions.RunnerSettingsUpdate}},
 		"job install": {JobInstall, []permissions.ResourceKind{permissions.KindInstall}, true,
 			[]permissions.OperationID{permissions.ExecutionConfigRead, permissions.ActionRunReport, permissions.TerraformStateWrite}, []permissions.OperationID{permissions.ActionAdhocExecute, permissions.InstallExecute}},
 		"stack": {Stack, []permissions.ResourceKind{permissions.KindInstall}, true,
@@ -94,6 +94,56 @@ func TestBuiltinRoleContracts(t *testing.T) {
 	}
 }
 
+func TestInstallRoleReadScopes(t *testing.T) {
+	catalog, err := permissions.DefaultCatalog()
+	require.NoError(t, err)
+	for _, key := range []Key{InstallReader, InstallEditor, InstallAdmin} {
+		t.Run(string(key), func(t *testing.T) {
+			grant, err := Compile(catalog, key, "org_one", permissions.BindingScope{Kind: permissions.KindInstall, ID: "install_one"})
+			require.NoError(t, err)
+			for name, tc := range map[string]struct {
+				operation permissions.OperationID
+				kind      permissions.ResourceKind
+			}{
+				"stack configuration": {permissions.StackConfigRead, permissions.KindInstall},
+				"component health":    {permissions.RunnerComponentHealthRead, permissions.KindRunner},
+				"sandbox templates":   {permissions.RunnerSandboxConfigRead, permissions.KindRunner},
+				"Helm releases":       {permissions.HelmReleaseRead, permissions.KindOperation},
+			} {
+				t.Run(name, func(t *testing.T) {
+					for name, scope := range map[string]struct {
+						orgID     string
+						installID string
+						allowed   bool
+					}{
+						"own install":            {"org_one", "install_one", true},
+						"sibling in same app":    {"org_one", "install_two", false},
+						"foreign org":            {"org_two", "install_one", false},
+						"app without an install": {"org_one", "", false},
+					} {
+						if tc.kind == permissions.KindInstall && scope.installID == "" {
+							continue
+						}
+						t.Run(name, func(t *testing.T) {
+							id := "resource_one"
+							if tc.kind == permissions.KindInstall {
+								id = scope.installID
+							}
+							target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
+								Scope: permissions.Scope{Kind: tc.kind, OrgID: scope.orgID, ID: id},
+								AppID: "app_one", InstallID: scope.installID,
+							}}
+							require.NoError(t, target.ValidateShape())
+							match := catalog.Match(permissions.Check{Operation: tc.operation, Target: target, Grants: []*permissions.CompiledGrant{grant}})
+							assert.Equal(t, scope.allowed, match.Matched, match.Reason)
+						})
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestRoleRejectsNarrowerBundleBeforeExpansion(t *testing.T) {
 	for name, tc := range map[string]struct {
 		scopes []permissions.ResourceKind
@@ -125,10 +175,12 @@ func TestRoleRejectsUnsupportedBindings(t *testing.T) {
 		key   Key
 		scope permissions.BindingScope
 	}{
-		"unknown role":     {"missing", permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
-		"admin at install": {OrgAdmin, permissions.BindingScope{Kind: permissions.KindInstall, ID: "install_one"}},
-		"reader at stream": {InstallReader, permissions.BindingScope{Kind: permissions.KindLogStream, ID: "stream_one"}},
-		"runner at org":    {Runner, permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
+		"unknown role":      {"missing", permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
+		"admin at install":  {OrgAdmin, permissions.BindingScope{Kind: permissions.KindInstall, ID: "install_one"}},
+		"reader at stream":  {InstallReader, permissions.BindingScope{Kind: permissions.KindLogStream, ID: "stream_one"}},
+		"runner at org":     {Runner, permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
+		"job at runner":     {RunnerJob, permissions.BindingScope{Kind: permissions.KindRunner, ID: "runner_one"}},
+		"job runner at job": {JobRunner, permissions.BindingScope{Kind: permissions.KindRunnerJob, ID: "job_one"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Compile(catalog, tc.key, "org_one", tc.scope)

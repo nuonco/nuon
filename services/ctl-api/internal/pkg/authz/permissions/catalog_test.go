@@ -68,6 +68,8 @@ func TestCatalogBindingValidation(t *testing.T) {
 		"unknown reference":                {"org_one", BindingScope{KindInstall, "one"}, []PermissionRef{"missing:bundle"}},
 		"legacy bundle is not native":      {"org_one", BindingScope{KindInstall, "one"}, []PermissionRef{"install.read"}},
 		"mixed install and logs at stream": {"org_one", BindingScope{KindLogStream, "one"}, []PermissionRef{InstallInspect.Ref(), LogStreamRead.Ref()}},
+		"runner read at job":               {"org_one", BindingScope{KindRunnerJob, "job_one"}, []PermissionRef{RunnerInspect.Ref()}},
+		"runner templates at job":          {"org_one", BindingScope{KindRunnerJob, "job_one"}, []PermissionRef{RunnerSandboxConfigRead.Ref()}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := catalog.Compile(tc.org, tc.scope, tc.refs...)
