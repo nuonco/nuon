@@ -129,7 +129,8 @@ export function computeLayout(data: TDiagramData): Node[] {
 
   const driftSet = new Set(
     (install.drifted_objects || [])
-      .map((d) => d.install_component_id)
+      .filter((d) => d.resource_type === 'install_component')
+      .map((d) => d.resource_id)
       .filter(Boolean)
   )
 

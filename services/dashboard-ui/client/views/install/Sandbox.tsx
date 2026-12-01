@@ -27,8 +27,8 @@ export const Sandbox = () => {
   const latestSandboxRunId = install?.install_sandbox_runs?.at(0)?.id
   const driftedObject = install?.drifted_objects?.find(
     (d) =>
-      d?.target_type === 'install_sandbox_run' &&
-      d?.target_id === latestSandboxRunId
+      d?.resource_type === 'install_sandbox' &&
+      d?.drift_check_id === latestSandboxRunId
   )
 
   const history = <SandboxRunsTimeline shouldPoll />
