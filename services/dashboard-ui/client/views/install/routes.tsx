@@ -91,6 +91,7 @@ import { WorkflowDetail } from './WorkflowDetail'
 import { DeploymentDetailLayout } from './DeploymentDetailLayout'
 import { DeploymentChangesTab } from './deployment-tabs/DeploymentChangesTab'
 import { DeploymentDefaultTab } from './deployment-tabs/DeploymentDefaultTab'
+import { DeploymentLiveTab } from './deployment-tabs/DeploymentLiveTab'
 import { DeploymentTemplateTab } from './deployment-tabs/DeploymentTemplateTab'
 import { DeploymentWorkflowTab } from './deployment-tabs/DeploymentWorkflowTab'
 import { RunnerJobDetail } from './RunnerJobDetail'
@@ -186,6 +187,7 @@ const installChildren = (): RouteObject[] => [
         element: <DeploymentDetailLayout />,
         children: [
           { index: true, element: <DeploymentDefaultTab /> },
+          { path: 'live', element: <DeploymentLiveTab /> },
           { path: 'workflow', element: <DeploymentWorkflowTab /> },
           {
             path: 'changes',

@@ -17,6 +17,7 @@ export interface IRunAttempt {
 interface IStepRun {
   status: string
   attempt: number
+  waited?: number
   retryIn?: number
   description?: string
   startedAt?: string
@@ -58,7 +59,12 @@ export const initRun = (script: IScriptStep[], now: number): IRunState => ({
     script.map((step, index) => [
       step.id,
       index === 0
-        ? { status: 'in-progress', attempt: 1, startedAt: iso(now) }
+        ? {
+            status: 'in-progress',
+            attempt: 1,
+            startedAt: iso(now),
+            description: step.runningDescription,
+          }
         : { status: 'pending', attempt: 1 },
     ])
   ),
@@ -71,7 +77,7 @@ const attemptLines = (step: IScriptStep, attempt: number) =>
     ? [...step.lines.slice(0, 2), ...(step.failureLines ?? [])]
     : step.lines
 
-const SKIP_REASON = 'Skipped after repeated Helm failures'
+const SKIP_REASON = 'Skipped after repeated apply failures'
 
 const finishStep = (
   script: IScriptStep[],
@@ -86,7 +92,10 @@ const finishStep = (
     [current.id]: {
       ...run,
       status,
-      description: status === 'user-skipped' ? SKIP_REASON : run.description,
+      description:
+        status === 'user-skipped'
+          ? SKIP_REASON
+          : (current.description ?? run.description),
       finishedAt: iso(now),
       executionNs: (now - Date.parse(run.startedAt ?? iso(now))) * 1_000_000,
     },
@@ -99,7 +108,12 @@ const finishStep = (
     ...state,
     steps: {
       ...steps,
-      [next.id]: { status: 'in-progress', attempt: 1, startedAt: iso(now) },
+      [next.id]: {
+        status: 'in-progress',
+        attempt: 1,
+        startedAt: iso(now),
+        description: next.runningDescription,
+      },
     },
     stepIdx: state.stepIdx + 1,
     lineIdx: 0,
@@ -145,7 +159,7 @@ const appendLines = (
       body: line.text,
       severity_number: severity.number,
       severity_text: severity.text,
-      service_name: 'runner',
+      service_name: step.service ?? 'runner',
       scope_name: 'oteljob',
     } as TOTELLog
   })
@@ -184,6 +198,7 @@ const startRetry = (
       status: 'in-progress',
       attempt: run.attempt + 1,
       startedAt: iso(now),
+      description: step.runningDescription,
     }),
     lineIdx: 0,
     logs: { ...state.logs, [step.id]: [] },
@@ -234,6 +249,9 @@ export const advanceRun = (
   if (state.lineIdx < lines.length)
     return appendLines(script, state, action.now)
 
+  if ((run.waited ?? 0) < (step.ticks ?? 0))
+    return withRun(state, step, { ...run, waited: (run.waited ?? 0) + 1 })
+
   if (step.awaitAction && run.attempt === step.failAttempts)
     return {
       ...withRun(state, step, {
@@ -271,6 +289,22 @@ export const advanceRun = (
 
   return finishStep(script, state, action.now)
 }
+
+const NOT_STARTED = new Set(['pending', 'not-attempted'])
+
+export const visibleLogs = (
+  script: IScriptStep[],
+  state: IRunState
+): Record<string, TOTELLog[]> =>
+  Object.fromEntries(
+    script
+      .filter(
+        (step) =>
+          step.lines.length > 0 &&
+          !NOT_STARTED.has(state.steps[step.id]?.status ?? 'pending')
+      )
+      .map((step) => [step.id, state.logs[step.id] ?? []])
+  )
 
 export const workflowStatusOf = (phase: TRunPhase): string =>
   ({
@@ -323,8 +357,10 @@ export const toWorkflowSteps = (
             (other) => other.componentName === step.componentName
           )
         : index,
-      step_target_type: step.targetType,
-      execution_type: step.approval ? 'approval' : 'system',
+      step_target_type: NOT_STARTED.has(run.status)
+        ? undefined
+        : step.targetType,
+      execution_type: step.approval ? 'approval' : (step.execution ?? 'system'),
       finished,
       retryable: blocked,
       skippable: blocked,
