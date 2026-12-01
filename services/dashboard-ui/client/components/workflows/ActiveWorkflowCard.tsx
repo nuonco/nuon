@@ -53,7 +53,7 @@ export const ActiveWorkflowCard = ({
   const showDriftDetected =
     workflow.plan_only &&
     !!install?.drifted_objects?.find(
-      (d) => d?.install_workflow_id === workflow?.id
+      (d) => d?.drift_check_workflow_id === workflow?.id
     )
   const showCronScheduled =
     workflow?.type === 'drift_run_reprovision_sandbox' ||

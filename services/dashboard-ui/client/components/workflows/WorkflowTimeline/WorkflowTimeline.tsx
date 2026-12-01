@@ -182,7 +182,7 @@ export const WorkflowTimeline = ({
                       </Badge>
                       {install?.drifted_objects &&
                       install?.drifted_objects?.find(
-                        (d) => d?.install_workflow_id === workflow?.id
+                        (d) => d?.drift_check_workflow_id === workflow?.id
                       ) ? (
                         <Badge size="sm" variant="code" theme="warn">
                           drift detected

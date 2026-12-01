@@ -7,7 +7,7 @@ afterEach(cleanup)
 const INSTALL = {
   id: 'inst_prod',
   composite_health_status: 'healthy',
-  drifted_objects: [{ target_id: 'cmp_api' }],
+  drifted_objects: [{ resource_id: 'cmp_api' }],
   app_branch: {
     id: 'br_main',
     name: 'main',
@@ -51,7 +51,7 @@ describe('InstallOverviewCards', () => {
       <InstallOverviewCards
         install={{
           ...INSTALL,
-          drifted_objects: [{ target_id: 'cmp_api' }, { target_id: 'cmp_worker' }],
+          drifted_objects: [{ resource_id: 'cmp_api' }, { resource_id: 'cmp_worker' }],
         }}
       />
     )

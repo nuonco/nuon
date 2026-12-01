@@ -11,7 +11,7 @@ export const InstallActivity = () => {
 
   const driftedWorkflowIds = new Set(
     (install?.drifted_objects ?? [])
-      .map((object) => object?.install_workflow_id)
+      .map((object) => object?.drift_check_workflow_id)
       .filter((id): id is string => !!id)
   )
 
