@@ -51,8 +51,8 @@ export const InstallSandboxContainer = () => {
       : undefined
   const driftedObject = install?.drifted_objects?.find(
     (drifted) =>
-      drifted?.target_type === 'install_sandbox_run' &&
-      drifted?.target_id === latestRun?.id
+      drifted?.resource_type === 'install_sandbox' &&
+      drifted?.drift_check_id === latestRun?.id
   )
   const sandboxConfig = appConfig?.sandbox
   const isPulumi = sandboxConfig?.type === 'pulumi'

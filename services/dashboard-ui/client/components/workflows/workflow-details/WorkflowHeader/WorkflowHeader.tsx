@@ -18,7 +18,7 @@ export const WorkflowHeader = ({
   const hasDrift =
     install?.drifted_objects?.length &&
     install?.drifted_objects?.find(
-      (d) => d?.install_workflow_id === workflow?.id
+      (d) => d?.drift_check_workflow_id === workflow?.id
     )
 
   const approvalType = workflow?.metadata?.approval_type

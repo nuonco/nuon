@@ -210,10 +210,10 @@ export const WithDriftAndNoLabels = () => {
     composite_health_status: 'degraded',
     drifted_objects: [
       {
-        target_id: 'dply-1',
-        target_type: 'install_deploy',
-        component_name: 'api',
-        install_workflow_id: 'wkfl-1',
+        resource_id: 'ic-1',
+        resource_type: 'install_component',
+        resource_name: 'api',
+        drift_check_workflow_id: 'wkfl-1',
       },
     ],
   }
