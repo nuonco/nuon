@@ -4917,17 +4917,15 @@ export interface components {
       vcs_connection_id?: string;
     };
     "app.DriftedObject": {
-      app_sandbox_config_id?: string;
-      component_build_id?: string;
-      component_name?: string;
-      install_component_id?: string;
+      drift_check_id?: string;
+      drift_check_workflow_id?: string;
       install_id?: string;
-      install_sandbox_id?: string;
-      install_workflow_id?: string;
+      live_artifact_id?: string;
+      live_id?: string;
       org_id?: string;
-      target_id?: string;
-      /** @description These fields will be populated from the drifts_view */
-      target_type?: string;
+      resource_id?: string;
+      resource_name?: string;
+      resource_type?: string;
     };
     "app.EmptyResponse": Record<string, never>;
     "app.ExternalImageComponentConfig": {

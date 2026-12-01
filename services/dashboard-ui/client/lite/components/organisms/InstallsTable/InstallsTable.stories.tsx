@@ -53,7 +53,7 @@ const INSTALLS: TInstall[] = [
     composite_component_status_description:
       'Terraform apply exited with status 1.',
     composite_health_status: 'degraded',
-    drifted_objects: [{ target_id: 'cmp_api' }, { target_id: 'cmp_worker' }],
+    drifted_objects: [{ resource_id: 'cmp_api' }, { resource_id: 'cmp_worker' }],
     cloud_platform: 'azure',
     azure_account: { location: 'westeurope' },
     labels: {},

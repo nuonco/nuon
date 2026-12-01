@@ -83,8 +83,8 @@ export const NeedsAttention = () => (
         composite_health_status: 'degraded',
         composite_health_status_description: 'One component is unhealthy.',
         drifted_objects: [
-          { target_id: 'cmp_api' },
-          { target_id: 'cmp_worker' },
+          { resource_id: 'cmp_api' },
+          { resource_id: 'cmp_worker' },
         ],
         app_branch: { id: 'br_main', name: 'main' },
       }}
