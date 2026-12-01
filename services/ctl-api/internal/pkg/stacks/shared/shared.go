@@ -9,6 +9,7 @@ package shared
 
 import (
 	"errors"
+	"net/http"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks"
@@ -36,6 +37,10 @@ type Input struct {
 	// RunnerContainerImageTag is the ctl-api default runner image tag, used when the
 	// runner config does not pin one.
 	RunnerContainerImageTag string
+
+	// TemplateFetchClient fetches the VPC, runner and custom nested templates. Nil
+	// uses the default vendor template fetch client.
+	TemplateFetchClient *http.Client
 }
 
 // Result is the outcome of rendering, or declining to render, one app version's
