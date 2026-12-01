@@ -240,18 +240,18 @@ func (o *Org) BeforeCreate(tx *gorm.DB) error {
 func DefaultFeatures() map[OrgFeature]bool {
 	return map[OrgFeature]bool{
 		OrgFeatureAppBundleExport: true,
+		OrgFeatureNewAppIA:        true,
+		OrgFeaturePRPreviewUI:     true,
 		// Disabled by default
 		OrgFeatureNotebooks:               false,
 		OrgFeaturePhoneHomeAuth:           false,
 		OrgFeatureRunbookStudio:           false,
 		OrgFeatureCronNamespaceIsolation:  false,
-		OrgFeatureNewAppIA:                false,
 		OrgFeatureOrgHealthcheckSweeps:    false,
 		OrgFeatureAppInstallSyncing:       false,
 		OrgFeatureDisableAppSync:          false,
 		OrgFeatureAzureLegacyRoleFallback: false,
 		OrgFeatureInstallUIWizards:        false,
-		OrgFeaturePRPreviewUI:             false,
 		OrgFeatureManualBuildSelection:    false,
 		OrgFeatureRunnerVendorSTS:         false,
 		OrgFeatureDesiredConfigRollout:    false,
