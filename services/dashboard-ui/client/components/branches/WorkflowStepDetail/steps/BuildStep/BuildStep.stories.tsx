@@ -177,8 +177,7 @@ export const LoadingBuildDetails = () => <BuildRowDetail isLoading />
 export const MissingBuildDetails = () => <BuildRowDetail />
 
 // Stack template row — one story per state, named after the row's status in
-// the "Package app version" step. Platform defaults to AWS; see the platform
-// variants below for Azure and GCP.
+// the "Package app version" step. Shared stack templates are AWS only.
 export const StackTemplateBuilt = () => (
   <RowList>
     <BuildRow
@@ -297,10 +296,9 @@ export const StackTemplateInProgress = () => (
   </RowList>
 )
 
-// Platform variants — the row differs by platform only in its template label
-// and, for GCP, that it produces tfvars rather than a CloudFormation/ARM
-// template.
-export const StackTemplateAWS = () => (
+// Azure and GCP app versions always skip: shared stack templates are AWS only,
+// so their installs keep rendering a per-install template.
+export const StackTemplateSkippedUnsupportedPlatform = () => (
   <RowList>
     <BuildRow
       rowId="stack"
@@ -308,47 +306,10 @@ export const StackTemplateAWS = () => (
         component_id: 'stack',
         component_type: 'stack',
         component_name: 'Stack template',
-        status: 'success',
-        change_reason: 'source_changed',
-        platform: 'aws',
-        download_url:
-          'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack-template.json',
-      }}
-    />
-  </RowList>
-)
-
-export const StackTemplateAzure = () => (
-  <RowList>
-    <BuildRow
-      rowId="stack"
-      build={{
-        component_id: 'stack',
-        component_type: 'stack',
-        component_name: 'Stack template',
-        status: 'success',
-        change_reason: 'source_changed',
+        status: 'skipped',
         platform: 'azure',
-        download_url:
-          'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack-template.json',
-      }}
-    />
-  </RowList>
-)
-
-export const StackTemplateGCP = () => (
-  <RowList>
-    <BuildRow
-      rowId="stack"
-      build={{
-        component_id: 'stack',
-        component_type: 'stack',
-        component_name: 'Stack template',
-        status: 'success',
-        change_reason: 'source_changed',
-        platform: 'gcp',
-        download_url:
-          'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack.tfvars',
+        skip_reason:
+          'Shared stack templates are not supported on azure. Installs on this app version use a per-install template.',
       }}
     />
   </RowList>

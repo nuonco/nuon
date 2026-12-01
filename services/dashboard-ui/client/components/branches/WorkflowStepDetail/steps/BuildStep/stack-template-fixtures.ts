@@ -58,8 +58,8 @@ export interface TAppStackTemplate {
   // Present only when status is 'skipped'.
   skip_reason?: string
   checksum?: string
-  // CloudFormation/ARM template URL. Unset for GCP, which records tfvars
-  // instead of a template (see install_tfvars_url on the install-side shape).
+  // CloudFormation template URL. Unset when skipped: shared templates are AWS
+  // only, so Azure and GCP app versions always skip.
   template_url?: string
   download_url?: string
   parameters: TStackTemplateParameter[]

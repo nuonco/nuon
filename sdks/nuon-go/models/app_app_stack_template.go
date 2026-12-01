@@ -62,7 +62,7 @@ type AppAppStackTemplate struct {
 	// status description
 	StatusDescription string `json:"status_description,omitempty"`
 
-	// TemplateURL is the public CloudFormation/ARM template URL. Unset for GCP.
+	// TemplateURL is the public CloudFormation template URL.
 	TemplateURL string `json:"template_url,omitempty"`
 
 	// terraform checksum

@@ -34,10 +34,7 @@ import {
 } from '@/lib'
 import type { TAppSandboxBuild, TBuild, TComponentType } from '@/types'
 import { changeReasonBadgeTheme, changeReasonLabel } from '../../shared/format'
-import type {
-  TStackTemplateBuildRow,
-  TStackTemplatePlatform,
-} from './stack-template-fixtures'
+import type { TStackTemplateBuildRow } from './stack-template-fixtures'
 
 interface IBuildStep {
   metadata: Record<string, any>
@@ -162,12 +159,6 @@ export const BuildRowDetail = ({
   )
 }
 
-const platformTemplateLabel = (platform?: TStackTemplatePlatform) => {
-  if (platform === 'azure') return 'ARM template'
-  if (platform === 'gcp') return 'Terraform variables'
-  return 'CloudFormation template'
-}
-
 const defaultStackTemplateDownload = (build: TStackTemplateBuildRow) => {
   if (build.download_url) window.open(build.download_url, '_blank')
 }
@@ -212,7 +203,7 @@ export const StackBuildRowDetail = ({
       ) : build.status === 'success' ? (
         <div className="flex items-center justify-between gap-4">
           <Text variant="subtext" theme="neutral">
-            {platformTemplateLabel(build.platform)} built for this app version.
+            CloudFormation template built for this app version.
           </Text>
           {downloadButton}
         </div>

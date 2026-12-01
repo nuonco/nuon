@@ -1,6 +1,8 @@
 package activities
 
 import (
+	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -124,6 +126,32 @@ func TestStackTemplateLocations_AWSWithoutRegion(t *testing.T) {
 	}
 	if strings.Contains(loc.quickLinkURL, "region=") {
 		t.Errorf("region-less aws quick link should not pin a region: %q", loc.quickLinkURL)
+	}
+}
+
+// TestStackTemplateLocations_AWSWithParameterValues verifies the plan's
+// requirement for an eligible AWS install on the shared template: the quick
+// link URL contains param_<Name>=<value> (URL-encoded value) for every shared
+// template parameter. Fails today: stackTemplateLocations never reads
+// req.ParameterValues at all, so none of these query parameters appear.
+func TestStackTemplateLocations_AWSWithParameterValues(t *testing.T) {
+	params := map[string]string{
+		"InstallID": "ins01HZZZZZZZZZZZZZZZZZZZZ",
+		"RunnerID":  "run 01", // space, to prove the value is encoded, not just concatenated
+	}
+
+	loc := stackTemplateLocations(testBaseURL, testBucketKey, &CreateInstallStackVersionRequest{
+		Platform:        string(app.AppRunnerTypeAWS),
+		Region:          "us-west-2",
+		StackName:       "test-stack",
+		ParameterValues: params,
+	})
+
+	for name, value := range params {
+		want := fmt.Sprintf("param_%s=%s", name, url.QueryEscape(value))
+		if !strings.Contains(loc.quickLinkURL, want) {
+			t.Errorf("quick link missing %q for parameter %q: %q", want, name, loc.quickLinkURL)
+		}
 	}
 }
 

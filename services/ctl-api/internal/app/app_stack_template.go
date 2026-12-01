@@ -29,9 +29,8 @@ const (
 // specific aliases for them would duplicate values in the generated Status enum.
 const AppStackTemplateStatusSkipped Status = "skipped"
 
-// AppStackTemplateParameter describes one parameter the rendered template declares
-// (CloudFormation Parameters / ARM parameters), and where an install supplies its
-// value from.
+// AppStackTemplateParameter describes one parameter the rendered CloudFormation
+// template declares, and where an install supplies its value from.
 type AppStackTemplateParameter struct {
 	Name   string                          `json:"name" temporaljson:"name,omitempty"`
 	Type   string                          `json:"type" temporaljson:"type,omitempty"`
@@ -79,20 +78,19 @@ type AppStackTemplate struct {
 	// the field or condition that blocked parametrization. Empty for every other status.
 	SkipReason string `json:"skip_reason,omitempty" temporaljson:"skip_reason,omitzero,omitempty"`
 
-	// Contents is the rendered template bytes (CloudFormation/ARM JSON). Empty for
-	// GCP, which has only the Terraform envelope, and empty whenever SkipReason is set.
-	// Served through DownloadURL rather than inline.
+	// Contents is the rendered CloudFormation template JSON. Empty whenever
+	// SkipReason is set. Served through DownloadURL rather than inline.
 	Contents []byte `json:"-" gorm:"type:jsonb" temporaljson:"contents,omitzero,omitempty"`
 	Checksum string `json:"checksum,omitempty" temporaljson:"checksum,omitzero,omitempty"`
 
 	// StorageBucketKey is where Contents is uploaded in the template storage bucket.
 	StorageBucketKey string `json:"-" temporaljson:"storage_bucket_key,omitzero,omitempty"`
 
-	// TemplateURL is the public CloudFormation/ARM template URL. Unset for GCP.
+	// TemplateURL is the public CloudFormation template URL.
 	TemplateURL string `json:"template_url,omitempty" temporaljson:"template_url,omitzero,omitempty"`
 
-	// TerraformContents is the Terraform tfvars envelope for the fixed GCP and AWS
-	// Terraform modules, in the same format gcp.Render and aws.Render produce.
+	// TerraformContents is the Terraform tfvars envelope for the fixed AWS Terraform
+	// module, in the same format aws.Render produces.
 	TerraformContents []byte `json:"-" gorm:"type:jsonb" temporaljson:"terraform_contents,omitzero,omitempty"`
 	TerraformChecksum string `json:"terraform_checksum,omitzero" temporaljson:"terraform_checksum,omitzero,omitempty"`
 

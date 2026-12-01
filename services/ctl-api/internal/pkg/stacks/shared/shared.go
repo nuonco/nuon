@@ -42,12 +42,12 @@ type Input struct {
 type Result struct {
 	Platform app.CloudPlatform
 
-	// Contents and Checksum hold the CloudFormation or ARM template. Empty for GCP.
+	// Contents and Checksum hold the CloudFormation template.
 	Contents []byte
 	Checksum string
 
 	// TerraformContents and TerraformChecksum hold the tfvars envelope for the fixed
-	// GCP and AWS Terraform modules.
+	// AWS Terraform module.
 	TerraformContents []byte
 	TerraformChecksum string
 
@@ -58,7 +58,8 @@ type Result struct {
 
 // RenderAppStackTemplate renders the shared, parametrized Install Stack template for
 // one app version, or returns a Result with SkipReason set when the config cannot be
-// shared. The result never contains install-specific values.
+// shared. Shared templates are AWS only: every other platform returns a skip naming
+// the platform. The result never contains install-specific values.
 func RenderAppStackTemplate(input *Input) (*Result, error) {
 	return nil, ErrRenderAppStackTemplateNotImplemented
 }
