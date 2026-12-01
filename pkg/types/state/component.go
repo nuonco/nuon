@@ -28,4 +28,5 @@ type ComponentState struct {
 	InstallComponentID string                 `json:"install_component_id"`
 	Name               string                 `json:"name"`
 	Outputs            map[string]interface{} `json:"outputs" faker:"componentOutputs"`
+	OutputSources      map[string]string      `json:"output_sources,omitempty"`
 }

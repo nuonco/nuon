@@ -12,18 +12,19 @@ type State struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 
-	Org          *OrgState          `json:"org"`
-	App          *AppState          `json:"app"`
-	Sandbox      *SandboxState      `json:"sandbox"`
-	Inputs       *InputsState       `json:"inputs"`
-	Actions      *ActionsState      `json:"actions"`
-	Runner       *RunnerState       `json:"runner"`
-	Components   map[string]any     `json:"components"`
-	Domain       *DomainState       `json:"domain"`
-	Cloud        *CloudAccount      `json:"cloud_account"`
-	InstallStack *InstallStackState `json:"install_stack"`
-	Secrets      *SecretsState      `json:"secrets"`
-	Labels       map[string]string  `json:"labels"`
+	Org               *OrgState          `json:"org"`
+	App               *AppState          `json:"app"`
+	Sandbox           *SandboxState      `json:"sandbox"`
+	Inputs            *InputsState       `json:"inputs"`
+	Actions           *ActionsState      `json:"actions"`
+	Runner            *RunnerState       `json:"runner"`
+	Components        map[string]any     `json:"components"`
+	Domain            *DomainState       `json:"domain"`
+	Cloud             *CloudAccount      `json:"cloud_account"`
+	InstallStack      *InstallStackState `json:"install_stack"`
+	Secrets           *SecretsState      `json:"secrets"`
+	Labels            map[string]string  `json:"labels"`
+	OutputSensitivity map[string]bool    `json:"output_sensitivity,omitempty"`
 
 	// NOTE: for backwards compatibility, these are remaining in place.
 	Install *InstallState `json:"install"`

@@ -52,6 +52,62 @@ export const InputHistoryUnavailable = () => (
   />
 )
 
+export const UpstreamOutputChanges = () => (
+  <DriftResourceCard
+    {...links}
+    onViewPlan={undefined}
+    resource={unappliedResource({
+      name: 'component-b',
+      reason: 'Upstream outputs changed since this resource was last applied.',
+      outputs_state: 'changed',
+      changed_outputs: {
+        'components.component-a.outputs.endpoint': {
+          old: 'https://old.example.com',
+          new: 'https://api.example.com',
+          old_present: true,
+          new_present: true,
+          masked: false,
+        },
+        'components.component-a.outputs.credentials': {
+          old: null,
+          new: null,
+          old_present: true,
+          new_present: true,
+          masked: true,
+        },
+        'components.component-a.outputs.optional': {
+          old: null,
+          new: null,
+          old_present: true,
+          new_present: false,
+          masked: false,
+        },
+        'sandbox.outputs.vpc.id': {
+          old: 'vpc-0123',
+          new: 'vpc-0456',
+          old_present: true,
+          new_present: true,
+          masked: false,
+        },
+        'install_stack.outputs.region': {
+          old: null,
+          new: null,
+          old_present: true,
+          new_present: true,
+          masked: true,
+        },
+      },
+    })}
+  />
+)
+
+export const OutputHistoryUnavailable = () => (
+  <DriftResourceCard
+    {...links}
+    resource={unappliedResource({ outputs_state: 'unknown' })}
+  />
+)
+
 export const Resolving = () => (
   <DriftResourceCard {...links} resource={unappliedResource()} resolving />
 )

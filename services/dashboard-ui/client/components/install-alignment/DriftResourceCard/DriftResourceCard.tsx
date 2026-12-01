@@ -77,6 +77,21 @@ export const DriftResourceCard = ({
       old: change.old === '' ? '""' : change.old,
       new: change.new === '' ? '""' : change.new,
     }))
+  const changedOutputs = Object.entries(resource.changed_outputs ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, change]) => ({
+      name,
+      old: !change.old_present
+        ? 'Not present'
+        : change.masked
+          ? '********'
+          : JSON.stringify(change.old, null, 2),
+      new: !change.new_present
+        ? 'Not present'
+        : change.masked
+          ? '********'
+          : JSON.stringify(change.new, null, 2),
+    }))
   const summary = openDeployment
     ? isImage
       ? 'An image sync is pending or in progress.'
@@ -276,6 +291,64 @@ export const DriftResourceCard = ({
         <Text variant="subtext" theme="neutral">
           Input values are not available for comparison. A future deployment
           will record them.
+        </Text>
+      ) : null}
+
+      {changedOutputs.length ? (
+        <section
+          aria-label="Upstream output changes"
+          className="flex flex-col gap-2 min-w-0"
+        >
+          <Text variant="subtext" weight="strong">
+            Upstream output changes
+          </Text>
+          <Text variant="subtext" theme="neutral">
+            Redeploy to consume the current upstream outputs. Sensitive values
+            and values without sensitivity information are masked.
+          </Text>
+          <div className="overflow-x-auto">
+            <PropertyGrid
+              values={changedOutputs}
+              className="min-w-2xl"
+              align="start"
+              columns={[
+                { key: 'name', header: 'Output reference' },
+                {
+                  key: 'old',
+                  header: 'Last consumed',
+                  render: (value) => (
+                    <Text
+                      as="pre"
+                      variant="subtext"
+                      family="mono"
+                      className="whitespace-pre-wrap break-all"
+                    >
+                      {value}
+                    </Text>
+                  ),
+                },
+                {
+                  key: 'new',
+                  header: 'Current upstream',
+                  render: (value) => (
+                    <Text
+                      as="pre"
+                      variant="subtext"
+                      family="mono"
+                      className="whitespace-pre-wrap break-all"
+                    >
+                      {value}
+                    </Text>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        </section>
+      ) : resource.outputs_state === 'unknown' ? (
+        <Text variant="subtext" theme="neutral">
+          Consumed output history is unavailable. A future deployment will
+          record it.
         </Text>
       ) : null}
     </div>

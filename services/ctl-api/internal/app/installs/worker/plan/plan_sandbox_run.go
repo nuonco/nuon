@@ -218,6 +218,10 @@ func (p *Planner) RenderSandboxRunPlan(l *zap.Logger, in *RenderSandboxRunPlanIn
 	sandboxInputs := installhelpers.InputNames(appCfg.SandboxConfig.Refs)
 	inputsDigest := installhelpers.InputsDigest(sandboxInputs, state.Inputs)
 	digestInputs := installhelpers.DigestInputs(sandboxInputs, state.Inputs)
+	consumedOutputs, err := installhelpers.OutputValues(appCfg.SandboxConfig.Refs, state)
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "unable to record consumed outputs")
+	}
 
 	l.Info("rendering environment variables")
 	if err := render.RenderMap(&envVars, stateData); err != nil {
@@ -288,11 +292,12 @@ func (p *Planner) RenderSandboxRunPlan(l *zap.Logger, in *RenderSandboxRunPlanIn
 	}
 
 	plan := &plantypes.SandboxRunPlan{
-		AppID:        install.AppID,
-		AppConfigID:  appCfg.ID,
-		InstallID:    install.ID,
-		InputsDigest: inputsDigest,
-		DigestInputs: digestInputs,
+		AppID:           install.AppID,
+		AppConfigID:     appCfg.ID,
+		InstallID:       install.ID,
+		InputsDigest:    inputsDigest,
+		DigestInputs:    digestInputs,
+		ConsumedOutputs: consumedOutputs,
 
 		Vars:               vars,
 		EnvVars:            envVars,

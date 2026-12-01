@@ -44,6 +44,9 @@ func (h *Helpers) GetInstallState(ctx context.Context, installID string, redacte
 	if err := h.hydrateInstallMetadata(ctx, installID, snapshot); err != nil {
 		return nil, err
 	}
+	if err := h.HydrateOutputSensitivity(ctx, snapshot); err != nil {
+		return nil, err
+	}
 	return snapshot, nil
 }
 
@@ -453,6 +456,15 @@ func ToComponentState(installComp app.InstallComponent) *state.ComponentState {
 		st.Status = string(installComp.InstallDeploys[0].Status)
 		st.BuildID = string(installComp.InstallDeploys[0].ComponentBuildID)
 		st.Outputs = installComp.InstallDeploys[0].Outputs
+		st.OutputSources = make(map[string]string)
+		for _, job := range installComp.InstallDeploys[0].RunnerJobs {
+			if job.Operation == app.RunnerJobOperationTypeCreateApplyPlan {
+				continue
+			}
+			for name := range job.ParsedOutputs {
+				st.OutputSources[name] = job.ID
+			}
+		}
 	}
 	return st
 }
@@ -506,6 +518,12 @@ func ToSandboxState(run *app.InstallSandboxRun) *state.SandboxState {
 	st.BuildID = run.AppSandboxBuildID
 	st.Status = string(run.Status)
 	st.Outputs = run.Outputs
+	st.OutputSources = make(map[string]string)
+	for i := len(run.RunnerJobs) - 1; i >= 0; i-- {
+		for name := range run.RunnerJobs[i].ParsedOutputs {
+			st.OutputSources[name] = run.RunnerJobs[i].ID
+		}
+	}
 	if run.AppSandboxConfig.PublicGitVCSConfig != nil {
 		st.Type = run.AppSandboxConfig.PublicGitVCSConfig.Directory
 		st.Version = run.AppSandboxConfig.PublicGitVCSConfig.Branch

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
+	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
 
@@ -38,7 +40,7 @@ func (a *Activities) SaveRunnerJobPlan(ctx context.Context, req *SaveRunnerJobPl
 	} else if req.CompositePlan.SandboxRunPlan != nil {
 		digest = req.CompositePlan.SandboxRunPlan.InputsDigest
 	}
-	if digest == "" {
+	if req.CompositePlan.DeployPlan == nil && req.CompositePlan.SandboxRunPlan == nil {
 		return nil
 	}
 	var job app.RunnerJob
@@ -60,6 +62,12 @@ func (a *Activities) SaveRunnerJobPlan(ctx context.Context, req *SaveRunnerJobPl
 		return nil
 	}
 
+	if err := a.recordOutputSnapshot(ctx, job, model, req.CompositePlan); err != nil {
+		return fmt.Errorf("unable to record consumed outputs: %w", err)
+	}
+	if digest == "" {
+		return nil
+	}
 	if err := a.recordInputSnapshot(ctx, job, digest, model, req.CompositePlan); err != nil {
 		return fmt.Errorf("unable to record input snapshot: %w", err)
 	}
@@ -84,6 +92,61 @@ func (a *Activities) SaveRunnerJobPlan(ctx context.Context, req *SaveRunnerJobPl
 		return fmt.Errorf("unable to save runner job input evidence: %w", err)
 	}
 	return nil
+}
+
+func (a *Activities) recordOutputSnapshot(ctx context.Context, job app.RunnerJob, model any, plan plantypes.CompositePlan) error {
+	if job.Operation != app.RunnerJobOperationTypeCreateApplyPlan && job.Operation != app.RunnerJobOperationTypeApplyPlan {
+		return nil
+	}
+	var values map[string]state.OutputValue
+	installID := ""
+	if plan.DeployPlan != nil {
+		values, installID = plan.DeployPlan.ConsumedOutputs, plan.DeployPlan.InstallID
+	} else if plan.SandboxRunPlan != nil {
+		values, installID = plan.SandboxRunPlan.ConsumedOutputs, plan.SandboxRunPlan.InstallID
+	}
+	if values == nil {
+		return nil
+	}
+	var owner struct{ OrgID string }
+	if err := a.db.WithContext(ctx).Model(model).Select("org_id").Where("id = ?", job.OwnerID).Scan(&owner).Error; err != nil {
+		return err
+	}
+	if owner.OrgID == "" || installID == "" {
+		return fmt.Errorf("missing install or org for output snapshot")
+	}
+	if job.Operation == app.RunnerJobOperationTypeApplyPlan {
+		var planned app.InstallOutputSnapshot
+		err := a.db.WithContext(ctx).Table("install_output_snapshots s").Select("s.*").
+			Joins("JOIN runner_jobs j ON j.id = s.runner_job_id").
+			Where("s.owner_id = ? AND s.owner_type = ? AND s.install_id = ? AND s.org_id = ?", job.OwnerID, job.OwnerType, installID, owner.OrgID).
+			Where("j.operation = ? AND j.status = ?", app.RunnerJobOperationTypeCreateApplyPlan, app.RunnerJobStatusFinished).
+			Order("j.created_at DESC, j.id DESC").Take(&planned).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err != nil || planned.Values == nil || !maps.EqualFunc(planned.Values, values, state.OutputValue.Equal) {
+			values = nil
+		} else {
+			for name, value := range values {
+				if old := planned.Values[name]; old.Sensitive == nil || *old.Sensitive {
+					value.Sensitive = old.Sensitive
+					values[name] = value
+				}
+			}
+		}
+	}
+	for name, value := range values {
+		if err := value.Redact(); err != nil {
+			return err
+		}
+		values[name] = value
+	}
+	snapshot := app.InstallOutputSnapshot{
+		RunnerJobID: job.ID, OrgID: owner.OrgID, InstallID: installID,
+		OwnerID: job.OwnerID, OwnerType: job.OwnerType, Values: values,
+	}
+	return a.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&snapshot).Error
 }
 
 func (a *Activities) recordInputSnapshot(ctx context.Context, job app.RunnerJob, digest string, model any, plan plantypes.CompositePlan) error {

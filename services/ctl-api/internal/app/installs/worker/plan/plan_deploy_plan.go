@@ -86,18 +86,23 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 	srcTag, srcDigest := DeploySrcRef(deploy, build)
 
 	componentInputs := installhelpers.ComponentInputNames(&build.ComponentConfigConnection, installState.Inputs)
+	consumedOutputs, err := installhelpers.ComponentOutputValues(&build.ComponentConfigConnection, installState)
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "unable to record consumed outputs")
+	}
 	plan := &plantypes.DeployPlan{
 		Src:       ociConfig,
 		SrcTag:    srcTag,
 		SrcDigest: srcDigest,
 
-		AppID:         install.AppID,
-		AppConfigID:   appCfg.ID,
-		InstallID:     install.ID,
-		ComponentName: installDeploy.ComponentName,
-		ComponentID:   installDeploy.ComponentID,
-		InputsDigest:  installhelpers.InputsDigest(componentInputs, installState.Inputs),
-		DigestInputs:  installhelpers.DigestInputs(componentInputs, installState.Inputs),
+		AppID:           install.AppID,
+		AppConfigID:     appCfg.ID,
+		InstallID:       install.ID,
+		ComponentName:   installDeploy.ComponentName,
+		ComponentID:     installDeploy.ComponentID,
+		InputsDigest:    installhelpers.InputsDigest(componentInputs, installState.Inputs),
+		DigestInputs:    installhelpers.DigestInputs(componentInputs, installState.Inputs),
+		ConsumedOutputs: consumedOutputs,
 	}
 
 	switch build.ComponentConfigConnection.Type {

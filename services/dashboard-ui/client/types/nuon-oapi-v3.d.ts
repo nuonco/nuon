@@ -7823,6 +7823,9 @@ export interface components {
       };
       name?: string;
       org?: components["schemas"]["state.OrgState"];
+      output_sensitivity?: {
+        [key: string]: boolean;
+      };
       runner?: components["schemas"]["state.RunnerState"];
       sandbox?: components["schemas"]["state.SandboxState"];
       secrets?: components["schemas"]["state.SecretsState"];
@@ -10136,6 +10139,9 @@ export interface components {
       changed_inputs?: {
         [key: string]: components["schemas"]["service.InstallResourceSyncStatusChangedInput"];
       };
+      changed_outputs?: {
+        [key: string]: components["schemas"]["syncstatus.InstallResourceSyncStatusChangedOutput"];
+      };
       component_id?: string;
       component_type?: string;
       expected_build_id?: string;
@@ -10148,6 +10154,7 @@ export interface components {
       name?: string;
       newer_branch_runs?: number | null;
       open_deployment?: components["schemas"]["service.InstallResourceSyncStatusOpenDeployment"];
+      outputs_state?: string;
       plan?: components["schemas"]["service.InstallResourceSyncStatusPlan"];
       reason?: string;
       stack?: components["schemas"]["service.InstallResourceSyncStatusStack"];
@@ -11044,6 +11051,9 @@ export interface components {
     };
     "state.SandboxState": {
       build_id?: string;
+      output_sources?: {
+        [key: string]: string;
+      };
       outputs?: {
         [key: string]: unknown;
       };
@@ -11060,6 +11070,13 @@ export interface components {
       description?: string;
       error?: string;
       user_error?: boolean;
+    };
+    "syncstatus.InstallResourceSyncStatusChangedOutput": {
+      masked?: boolean;
+      new?: unknown;
+      new_present?: boolean;
+      old?: unknown;
+      old_present?: boolean;
     };
     "types.StringBoolMap": {
       [key: string]: boolean;

@@ -100,29 +100,31 @@ type InstallResourceSyncStatusPlan struct {
 } // @name service.InstallResourceSyncStatusPlan
 
 type InstallResourceSyncStatusResource struct {
-	ID               string                                           `json:"id"`
-	Kind             InstallResourceSyncStatusResourceKind            `json:"kind"`
-	Name             string                                           `json:"name"`
-	ComponentID      string                                           `json:"component_id,omitempty"`
-	ComponentType    app.ComponentType                                `json:"component_type,omitempty" swaggertype:"string"`
-	Status           string                                           `json:"status"`
-	Category         InstallResourceSyncStatusCategory                `json:"category"`
-	Reason           string                                           `json:"reason,omitempty"`
-	ExpectedBuildID  string                                           `json:"expected_build_id,omitempty"`
-	AppliedBuildID   string                                           `json:"applied_build_id,omitempty"`
-	AppliedDeployID  string                                           `json:"applied_deploy_id,omitempty"`
-	AppliedDeployAt  *time.Time                                       `json:"applied_deploy_at,omitempty"`
-	ExpectedConfigID string                                           `json:"expected_config_id,omitempty"`
-	AppliedConfigID  string                                           `json:"applied_config_id,omitempty"`
-	AppliedBy        *InstallResourceSyncStatusOrigin                 `json:"applied_by,omitempty"`
-	OpenDeployment   *InstallResourceSyncStatusOpenDeployment         `json:"open_deployment,omitempty"`
-	Plan             *InstallResourceSyncStatusPlan                   `json:"plan,omitempty"`
-	LastAttempt      *InstallResourceSyncStatusAttempt                `json:"last_attempt,omitempty"`
-	NewerBranchRuns  *int                                             `json:"newer_branch_runs,omitempty" extensions:"x-nullable"`
-	Explanation      *InstallResourceSyncStatusExplanation            `json:"explanation,omitempty"`
-	Stack            *InstallResourceSyncStatusStack                  `json:"stack,omitempty"`
-	InputsState      string                                           `json:"inputs_state,omitempty"`
-	ChangedInputs    map[string]InstallResourceSyncStatusChangedInput `json:"changed_inputs,omitempty"`
+	ID               string                                            `json:"id"`
+	Kind             InstallResourceSyncStatusResourceKind             `json:"kind"`
+	Name             string                                            `json:"name"`
+	ComponentID      string                                            `json:"component_id,omitempty"`
+	ComponentType    app.ComponentType                                 `json:"component_type,omitempty" swaggertype:"string"`
+	Status           string                                            `json:"status"`
+	Category         InstallResourceSyncStatusCategory                 `json:"category"`
+	Reason           string                                            `json:"reason,omitempty"`
+	ExpectedBuildID  string                                            `json:"expected_build_id,omitempty"`
+	AppliedBuildID   string                                            `json:"applied_build_id,omitempty"`
+	AppliedDeployID  string                                            `json:"applied_deploy_id,omitempty"`
+	AppliedDeployAt  *time.Time                                        `json:"applied_deploy_at,omitempty"`
+	ExpectedConfigID string                                            `json:"expected_config_id,omitempty"`
+	AppliedConfigID  string                                            `json:"applied_config_id,omitempty"`
+	AppliedBy        *InstallResourceSyncStatusOrigin                  `json:"applied_by,omitempty"`
+	OpenDeployment   *InstallResourceSyncStatusOpenDeployment          `json:"open_deployment,omitempty"`
+	Plan             *InstallResourceSyncStatusPlan                    `json:"plan,omitempty"`
+	LastAttempt      *InstallResourceSyncStatusAttempt                 `json:"last_attempt,omitempty"`
+	NewerBranchRuns  *int                                              `json:"newer_branch_runs,omitempty" extensions:"x-nullable"`
+	Explanation      *InstallResourceSyncStatusExplanation             `json:"explanation,omitempty"`
+	Stack            *InstallResourceSyncStatusStack                   `json:"stack,omitempty"`
+	InputsState      string                                            `json:"inputs_state,omitempty"`
+	ChangedInputs    map[string]InstallResourceSyncStatusChangedInput  `json:"changed_inputs,omitempty"`
+	OutputsState     string                                            `json:"outputs_state,omitempty"`
+	ChangedOutputs   map[string]InstallResourceSyncStatusChangedOutput `json:"changed_outputs,omitempty"`
 
 	appliedAt         *time.Time
 	appliedWorkflowID string
@@ -136,6 +138,14 @@ type InstallResourceSyncStatusChangedInput struct {
 	Old string `json:"old"`
 	New string `json:"new"`
 } // @name service.InstallResourceSyncStatusChangedInput
+
+type InstallResourceSyncStatusChangedOutput struct {
+	Old        any  `json:"old"`
+	New        any  `json:"new"`
+	OldPresent bool `json:"old_present"`
+	NewPresent bool `json:"new_present"`
+	Masked     bool `json:"masked"`
+}
 
 type InstallResourceSyncStatus struct {
 	Error     string                              `json:"error,omitempty"`
@@ -781,6 +791,9 @@ func (s *Helpers) Read(ctx context.Context, install *app.Install) (*InstallResou
 		if res.Plan != nil && res.appliedAt != nil && res.Plan.CreatedAt.Before(*res.appliedAt) {
 			res.Plan = nil
 		}
+	}
+	if err := s.applyOutputDrift(ctx, st, syncStatus); err != nil {
+		return nil, err
 	}
 	if err := s.loadOrigins(ctx, install.OrgID, syncStatus); err != nil {
 		return nil, err
