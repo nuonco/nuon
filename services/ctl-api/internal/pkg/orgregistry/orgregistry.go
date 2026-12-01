@@ -100,15 +100,7 @@ func (c *Client) Mint(ctx context.Context, orgID, appID string, push bool) (*Cre
 		return nil, err
 	}
 
-	var cred *Credential
-	switch {
-	case c.cfg.IsGCP():
-		cred, err = c.mintGAR(ctx, push)
-	case c.cfg.IsAzure():
-		cred, err = c.mintACR(ctx, repository, push)
-	default:
-		cred, err = c.mintECR(ctx, repo, push)
-	}
+	cred, err := c.mint(ctx, repo, repository, push)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +118,27 @@ func (c *Client) appRepository(ctx context.Context, appID string) (*app.AppRepos
 		return nil, fmt.Errorf("unable to get app repository for app %s: %w", appID, err)
 	}
 	return &repo, nil
+}
+
+func (c *Client) mint(ctx context.Context, repo *app.AppRepository, repository string, push bool) (*Credential, error) {
+	connection, err := c.imageConnection(ctx, repo.OrgID, repo.RepositoryURI)
+	if err != nil {
+		return nil, err
+	}
+	if connection != nil {
+		return c.mintOIDC(ctx, connection, repo, repository, push)
+	}
+	if c.cfg == nil || !c.cfg.LegacyImageAuthEnabled {
+		return nil, fmt.Errorf("registry OIDC connection is not set up for app %s", repo.AppID)
+	}
+	switch {
+	case c.cfg.IsGCP():
+		return c.mintGAR(ctx, push)
+	case c.cfg.IsAzure():
+		return c.mintACR(ctx, repository, push)
+	default:
+		return c.mintECR(ctx, repo, push)
+	}
 }
 
 func (c *Client) mintECR(ctx context.Context, repo *app.AppRepository, push bool) (*Credential, error) {
