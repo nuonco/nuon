@@ -80,6 +80,11 @@ const (
 	OrgFeatureInstallUIWizards        OrgFeature = "install-ui-wizards"
 	OrgFeaturePRPreviewUI             OrgFeature = "pr-preview-ui"
 	OrgFeatureManualBuildSelection    OrgFeature = "allow-manual-build-selection"
+	// OrgFeatureAppBranchStackTemplates gates the shared, parametrized Install
+	// Stack template path: one template per app version (app config) built during
+	// an App Branch run and reused by every install that tracks the branch and is
+	// on that app version, instead of rendering a per-install template each time.
+	OrgFeatureAppBranchStackTemplates OrgFeature = "app-branch-stack-templates"
 	// OrgFeatureRunnerVendorSTS lets the org's runner groups be switched to the
 	// sts-vendor auth method, and enabling it runs the vendor role backfill for
 	// every AWS install runner in the org (plans/runner-job-sts-identity.md §4.2.1).
@@ -254,6 +259,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureAzureLegacyRoleFallback: false,
 		OrgFeatureInstallUIWizards:        false,
 		OrgFeatureManualBuildSelection:    false,
+		OrgFeatureAppBranchStackTemplates: false,
 		OrgFeatureRunnerVendorSTS:         false,
 		OrgFeatureDesiredConfigRollout:    false,
 		OrgFeatureFleetView:               false,
@@ -280,6 +286,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureInstallUIWizards,
 		OrgFeaturePRPreviewUI,
 		OrgFeatureManualBuildSelection,
+		OrgFeatureAppBranchStackTemplates,
 		OrgFeatureRunnerVendorSTS,
 		OrgFeatureDesiredConfigRollout,
 		OrgFeatureFleetView,
@@ -315,6 +322,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeatureInstallUIWizards:        "Enable the install create and teardown wizards in the dashboard.",
 		OrgFeaturePRPreviewUI:             "Enable the pull request preview page in the dashboard.",
 		OrgFeatureManualBuildSelection:    "Temporarily allow manual component build selection for installs with branch-run app configs whose builds are pinned, bypassing the requirement to deploy through an app branch run.",
+		OrgFeatureAppBranchStackTemplates: "Enable the shared Install Stack template path for App Branch runs: build one parametrized template per app version and reuse it for every eligible install on that version, instead of rendering a per-install template each time.",
 		OrgFeatureRunnerVendorSTS:         "Allow this org's runner groups to use the sts-vendor AWS auth method (runner assumes its Nuon-side identity role and authenticates via POST /v1/runner-auth/aws/sts). Enabling it provisions the vendor identity role for every AWS install runner in the org; each runner group is then switched individually.",
 		OrgFeatureDesiredConfigRollout:    "Ship app branch config changes by desired state: approving a branch run only moves each install's desired app config; nothing deploys until you reconcile from the drift view.",
 		OrgFeatureFleetView:               "Enable the app fleet view in the dashboard: installs grouped by app branch and install group, with rollout state, health, and runner status, served by the paginated /v1/apps/:app_id/fleet endpoints.",

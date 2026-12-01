@@ -14,6 +14,8 @@ type SaveInstallStackVersionTemplateRequest struct {
 	Template           []byte            `validate:"required"`
 	Checksum           string            `validate:"required"`
 	AWSStackParameters map[string]string `temporaljson:"aws_stack_parameters,omitempty"`
+	AppStackTemplateID string            `temporaljson:"app_stack_template_id,omitempty"`
+	ParameterValues    map[string]string `temporaljson:"parameter_values,omitempty"`
 }
 
 // @temporal-gen-v2 activity

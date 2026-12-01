@@ -22,6 +22,9 @@ type CreateInstallStackVersionRequest struct {
 	PublicAPIURL          string `json:"public_api_url"`
 	DeploymentScope       string `json:"deployment_scope"`
 	HasCustomNestedStacks bool   `json:"has_custom_nested_stacks"`
+
+	AppStackTemplateID string            `json:"app_stack_template_id,omitempty"`
+	ParameterValues    map[string]string `json:"parameter_values,omitempty"`
 }
 
 // azurePortalCustomDeployBaseURL is the documented Deploy-to-Azure form. The
