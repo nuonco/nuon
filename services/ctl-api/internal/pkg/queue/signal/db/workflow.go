@@ -14,7 +14,7 @@ type WorkflowRef struct {
 	ID        string `json:"id"`
 	RunID     string `json:"run_id,omitempty"`
 
-	// empty means workflows.APITaskQueue (back-compat for pre-isolation rows)
+	// empty means taskqueue.For(Namespace) (back-compat for pre-isolation rows)
 	TaskQueue string `json:"task_queue,omitempty"`
 }
 

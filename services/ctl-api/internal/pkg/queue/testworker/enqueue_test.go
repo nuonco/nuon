@@ -59,6 +59,7 @@ func (e *EnqueueTestSuite) TestEnqueueAndProcessNSignals() {
 		res := e.service.DB.WithContext(ctx).First(&qs, "id = ?", id)
 		require.Nil(e.T(), res.Error)
 		require.Equal(e.T(), app.StatusSuccess, qs.Status.Status)
+		require.Equal(e.T(), queue.Workflow.TaskQueue, qs.Workflow.TaskQueue)
 	}
 }
 

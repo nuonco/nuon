@@ -12,8 +12,8 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	temporalclient "github.com/nuonco/nuon/pkg/temporal/client"
-	"github.com/nuonco/nuon/pkg/workflows"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/taskqueue"
 )
 
 const (
@@ -81,14 +81,10 @@ func UpdateWithStart(
 	qs *app.QueueSignal,
 	opts UpdateWithStartOptions,
 ) (tclient.WorkflowUpdateHandle, error) {
-	taskQueue := qs.Workflow.TaskQueue
-	if taskQueue == "" {
-		taskQueue = workflows.APITaskQueue
-	}
 	startOp := tc.NewWithStartWorkflowOperation(
 		tclient.StartWorkflowOptions{
 			ID:                       qs.Workflow.ID,
-			TaskQueue:                taskQueue,
+			TaskQueue:                handlerTaskQueue(qs),
 			WorkflowIDConflictPolicy: enumsv1.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
 			RetryPolicy: &temporal.RetryPolicy{
 				MaximumAttempts: 0,
@@ -110,4 +106,14 @@ func UpdateWithStart(
 			},
 			StartWorkflowOperation: startOp,
 		})
+}
+
+// handlerTaskQueue returns the task queue a signal's handler must run on.
+// Signals enqueued before task queue isolation have no task queue recorded, so
+// it is derived from the namespace to land on a queue its workers poll.
+func handlerTaskQueue(qs *app.QueueSignal) string {
+	if qs.Workflow.TaskQueue != "" {
+		return qs.Workflow.TaskQueue
+	}
+	return taskqueue.For(qs.Workflow.Namespace, qs.Queue.Name)
 }
