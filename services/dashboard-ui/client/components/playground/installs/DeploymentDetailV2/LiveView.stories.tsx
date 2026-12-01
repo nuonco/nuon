@@ -5,7 +5,7 @@ export default {
 import type { TWorkflowStep } from '@/types'
 import { LARGE_RUN_SCRIPT } from './run-script'
 import { SimulatedLiveView } from './SimulatedRun'
-import { StepTooltipContent } from './StepTooltip'
+import { StepTooltipContent } from '@/components/installs/DeploymentLiveView'
 
 export const Running = () => <SimulatedLiveView />
 
