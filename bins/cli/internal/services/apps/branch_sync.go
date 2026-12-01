@@ -3,6 +3,7 @@ package apps
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"unicode/utf8"
 
@@ -113,7 +114,12 @@ func (s *Service) SyncBranches(ctx context.Context, opts SyncBranchesOptions) er
 		}
 		local = append(local, canonical)
 		if canonical.IgnoreChangesRegex != "" {
-			ui.PrintWarning(fmt.Sprintf("branch %q: ignore_changes_regex is deprecated; use [run].paths or [run].paths_ignore", canonical.Name))
+			warning := fmt.Sprintf("branch %q: ignore_changes_regex is deprecated; use [run].paths or [run].paths_ignore", canonical.Name)
+			if opts.PrintJSON {
+				fmt.Fprintln(os.Stderr, bubbles.WarningStyle.Render(warning))
+			} else {
+				ui.PrintWarning(warning)
+			}
 		}
 	}
 
