@@ -13,6 +13,7 @@ import { DeploymentDetailV2 } from './DeploymentDetailV2'
 import { deploymentScenario } from './fixtures'
 import { LiveView } from '@/components/installs/DeploymentLiveView'
 import type { IScriptStep } from './run-script'
+import { renderSimulatedDetails } from './simulated-details'
 import { useSimulatedRun, type ISimulatedRun } from './use-simulated-run'
 
 const RunControls = ({
@@ -52,6 +53,7 @@ const liveViewOf = (run: ISimulatedRun, autoApprove: boolean) => (
     onRetry={run.retry}
     onSkip={run.skip}
     renderPlan={renderPlan}
+    renderDetails={renderSimulatedDetails}
   />
 )
 

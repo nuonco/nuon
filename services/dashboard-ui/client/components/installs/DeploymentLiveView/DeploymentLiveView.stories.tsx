@@ -34,6 +34,30 @@ const steps = [
   step('step-plan', 'Plan stack', 'in-progress'),
 ]
 
+const withDescription = (base: TWorkflowStep, description: string) =>
+  ({
+    ...base,
+    status: { ...base.status, status_human_description: description },
+  }) as TWorkflowStep
+
+export const StepsWithoutLogs = () => (
+  <LiveView
+    steps={[
+      withDescription(
+        step('step-state', 'Generate install state', 'success', true),
+        'Install state generated.'
+      ),
+      step('step-plan', 'Plan stack', 'success', true),
+      withDescription(
+        step('step-check', 'Check install config', 'error', true),
+        'Install config is missing a required input.'
+      ),
+      step('step-wait', 'Wait for approval window', 'pending'),
+    ]}
+    logs={{ 'step-plan': [line('log-4', 'Planning stack')] }}
+  />
+)
+
 export const Running = () => (
   <LiveView
     steps={steps}

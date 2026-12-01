@@ -288,6 +288,15 @@ export interface paths {
      */
     get: operations["GetActionLatestConfig"];
   };
+  "/v1/apps/{app_id}/allowed-hosts": {
+    /**
+     * get the allowed hosts for an app
+     * @description Return the allowed hosts that apply to an app's config.
+     *
+     * The control plane operator can restrict where URLs in an app config may point, such as the runner API URL, the runner init script, and stack template URLs. Each category is either unrestricted or carries a list of allowed URL prefixes. A sync that sets a URL outside a restricted category is rejected, or only reported when the mode is `warn`.
+     */
+    get: operations["GetAppAllowedHosts"];
+  };
   "/v1/apps/{app_id}/branches": {
     /**
      * get app branches
@@ -3975,10 +3984,6 @@ export interface components {
       post_deploy_runbook_ids?: string[];
       preview_config?: components["schemas"]["app.AppBranchPreviewConfig"];
       public_git_vcs_config?: components["schemas"]["app.PublicGitVCSConfig"];
-      /**
-       * @description paths and paths_ignore are mutually exclusive, and neither list accepts a
-       * pattern starting with "!". AutoMigrate creates the check; it is not a migration.
-       */
       run_config?: components["schemas"]["app.AppBranchRunConfig"];
       runbook_ids?: string[];
       /**
@@ -3991,13 +3996,13 @@ export interface components {
     };
     "app.AppBranchInstallGroup": {
       app_branch_config_id?: string;
-      approval_option?: "approve-all" | "prompt";
+      approval_option?: components["schemas"]["app.InstallApprovalOption"];
       auto_approve_on_policies_passing?: boolean | null;
       created_at?: string;
       created_by_id?: string;
       default?: boolean;
       id?: string;
-      install_approval_option?: "approve-all" | "prompt";
+      install_approval_option?: components["schemas"]["app.InstallApprovalOption"];
       label_selector?: components["schemas"]["github_com_nuonco_nuon_pkg_labels.Selector"];
       max_parallel?: number;
       name?: string;
@@ -4073,6 +4078,11 @@ export interface components {
     "app.AppBranchRunConfig": {
       github_label?: string;
       mode?: components["schemas"]["app.AppBranchRunMode"];
+      /**
+       * @description Paths and PathsIgnore are mutually exclusive, and neither accepts a pattern
+       * starting with "!". The check on app_branch_configs.run_config enforces this;
+       * AutoMigrate creates it, it is not a migration.
+       */
       paths?: string[];
       paths_ignore?: string[];
       tag_prefix?: string;
@@ -7627,6 +7637,11 @@ export interface components {
       acrauth?: components["schemas"]["github_com_nuonco_nuon_pkg_azure_credentials.Config"];
       ecrauth?: components["schemas"]["github_com_nuonco_nuon_pkg_aws_credentials.Config"];
       loginServer?: string;
+      /**
+       * @description ManagedCredential means the plan carries no credential; the runner mints
+       * one per job through the runner API.
+       */
+      managedCredential?: boolean;
       ociauth?: components["schemas"]["configs.OCIRegistryAuth"];
       plugin?: string;
       region?: string;
@@ -8446,6 +8461,16 @@ export interface components {
        * role with neither grants nothing and is rejected.
        */
       policies?: components["schemas"]["service.AppAWSIAMPolicyConfig"][];
+    };
+    "service.AppAllowedHosts": {
+      categories?: {
+        [key: string]: components["schemas"]["service.AppAllowedHostsCategory"];
+      };
+      mode?: string;
+    };
+    "service.AppAllowedHostsCategory": {
+      entries?: string[];
+      restricted?: boolean;
     };
     "service.AppBranchRunComparisonResponse": {
       base_run?: components["schemas"]["service.AppBranchRunComparisonRunSummary"];
@@ -9883,14 +9908,14 @@ export interface components {
       type?: components["schemas"]["app.WorkflowType"];
     };
     "service.InstallGroupRequest": {
-      approval_option?: "approve-all" | "prompt";
+      approval_option?: components["schemas"]["app.InstallApprovalOption"];
       /**
        * @description AutoApproveOnPoliciesPassing approves this group's plan step without user
        * input when its policy checks pass. Omit to leave it unset (off).
        */
       auto_approve_on_policies_passing?: boolean | null;
       default?: boolean;
-      install_approval_option?: "approve-all" | "prompt";
+      install_approval_option?: components["schemas"]["app.InstallApprovalOption"];
       label_selector?: components["schemas"]["github_com_nuonco_nuon_pkg_labels.Selector"];
       name: string;
       order?: number;
@@ -12919,6 +12944,58 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["app.ActionWorkflowConfig"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get the allowed hosts for an app
+   * @description Return the allowed hosts that apply to an app's config.
+   *
+   * The control plane operator can restrict where URLs in an app config may point, such as the runner API URL, the runner init script, and stack template URLs. Each category is either unrestricted or carries a list of allowed URL prefixes. A sync that sets a URL outside a restricted category is rejected, or only reported when the mode is `warn`.
+   */
+  GetAppAllowedHosts: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppAllowedHosts"];
         };
       };
       /** @description Bad Request */

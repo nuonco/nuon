@@ -6,6 +6,7 @@ import {
   initRun,
   type IRunAttempt,
   toWorkflowSteps,
+  visibleLogs,
   workflowStatusOf,
   type TRunAction,
 } from './run-simulation'
@@ -53,10 +54,11 @@ export const useSimulatedRun = ({
   }, [autoApprove, dispatch, isFinished, tickMs])
 
   const steps = useMemo(() => toWorkflowSteps(script, state), [script, state])
+  const logs = useMemo(() => visibleLogs(script, state), [script, state])
 
   return {
     steps,
-    logs: state.logs,
+    logs,
     attempts: state.attempts,
     status: workflowStatusOf(state.phase),
     isFinished,
