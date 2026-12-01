@@ -80,6 +80,30 @@ func TestCompute(t *testing.T) {
 			wantOwned: []string{"img-api-broken", "img-api-good"},
 			wantKeep:  []string{"d1", "img-api-broken", "img-api-good"},
 		},
+		"failed builds do not count toward K": {
+			input: ComputeInput{
+				Deploys: []Deploy{
+					{ID: "d1", ComponentID: "api", Tag: "img-api-1", CreatedAt: daysAgo(90)},
+					{ID: "d2", ComponentID: "api", Tag: "img-api-2", CreatedAt: daysAgo(80)},
+					{ID: "d3", ComponentID: "api", Tag: "img-api-3", CreatedAt: daysAgo(70), BuildFailed: true},
+					{ID: "d4", ComponentID: "api", Tag: "img-api-4", CreatedAt: daysAgo(60), BuildFailed: true},
+				},
+				DefaultCount: 2,
+			},
+			wantOwned: []string{"img-api-1", "img-api-2", "img-api-3", "img-api-4"},
+			wantKeep:  []string{"img-api-1", "img-api-2"},
+		},
+		"failed build is still kept while live or in flight": {
+			input: ComputeInput{
+				Deploys: []Deploy{
+					{ID: "d1", ComponentID: "api", Tag: "img-api-1", CreatedAt: daysAgo(90)},
+					{ID: "d2", ComponentID: "api", Tag: "img-api-2", CreatedAt: daysAgo(60), BuildFailed: true, InFlight: true},
+				},
+				DefaultCount: 1,
+			},
+			wantOwned: []string{"img-api-1", "img-api-2"},
+			wantKeep:  []string{"d2", "img-api-1", "img-api-2"},
+		},
 	}
 
 	for name, tc := range tests {

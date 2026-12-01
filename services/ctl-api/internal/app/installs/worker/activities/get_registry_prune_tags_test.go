@@ -3,6 +3,7 @@ package activities
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -58,6 +59,8 @@ type pruneDeploySpec struct {
 	plan      string
 	noPlan    bool
 	wantTag   string
+
+	buildStatus app.ComponentBuildStatus
 }
 
 type pruneCase struct {
@@ -86,6 +89,8 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 		active          = app.InstallDeployStatusActive
 		errored         = app.InstallDeployStatusError
 		pendingApproval = app.InstallDeployStatusPendingApproval
+		healthFailed    = app.InstallDeployStatusHealthFailed
+		retried         = app.InstallDeployStatusRetried
 	)
 
 	cases := map[string]pruneCase{
@@ -197,6 +202,48 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantOwned:    []int{0, 1, 2},
 			wantKeepTags: []int{0, 2},
 			wantKeepIDs:  []int{0, 2},
+		},
+		"health-failed deploy is the live deploy": {
+			appMode:       ptr("enforce"),
+			appRetain:     ptr(1),
+			componentName: []string{"alpha"},
+			deploys: []pruneDeploySpec{
+				{status: active, age: 3 * time.Hour},
+				{status: healthFailed, age: time.Hour},
+			},
+			wantMode:     "enforce",
+			wantOwned:    []int{0, 1},
+			wantKeepTags: []int{1},
+			wantKeepIDs:  []int{1},
+		},
+		"retried deploy is not held as in-flight": {
+			appMode:       ptr("enforce"),
+			appRetain:     ptr(1),
+			componentName: []string{"alpha"},
+			deploys: []pruneDeploySpec{
+				{status: retried, age: 10 * time.Hour},
+				{status: active, age: 3 * time.Hour},
+				{status: active, age: time.Hour},
+			},
+			wantMode:     "enforce",
+			wantOwned:    []int{0, 1, 2},
+			wantKeepTags: []int{2},
+			wantKeepIDs:  []int{2},
+		},
+		"failed builds do not use retain count slots": {
+			appMode:       ptr("enforce"),
+			appRetain:     ptr(2),
+			componentName: []string{"alpha"},
+			deploys: []pruneDeploySpec{
+				{status: active, age: 5 * time.Hour},
+				{status: active, age: 3 * time.Hour},
+				{status: errored, age: 2 * time.Hour, buildStatus: app.ComponentBuildStatusError},
+				{status: errored, age: time.Hour, buildStatus: app.ComponentBuildStatusPolicyFailed},
+			},
+			wantMode:     "enforce",
+			wantOwned:    []int{0, 1, 2, 3},
+			wantKeepTags: []int{0, 1},
+			wantKeepIDs:  []int{1},
 		},
 		"shared repo uses component segment and resolved tag": {
 			appMode:       ptr("enforce"),
@@ -376,13 +423,22 @@ func (s *registryPruneTestSuite) runCase(tc pruneCase) {
 				Where(app.ComponentBuild{ID: bld.ID}).
 				Updates(map[string]any{"source_digest": d.digest, "resolved_tag": d.resolved}).Error)
 		}
+		if d.buildStatus != "" {
+			require.NoError(t, s.db.WithContext(ctx).
+				Model(&app.ComponentBuild{}).
+				Where(app.ComponentBuild{ID: bld.ID}).
+				Updates(app.ComponentBuild{
+					Status:   d.buildStatus,
+					StatusV2: app.CompositeStatus{Status: app.Status(d.buildStatus)},
+				}).Error)
+		}
 		dep := s.seeder.CreateInstallDeploy(ctx, t, installComponentIDs[d.component], bld.ID)
 		require.NoError(t, s.db.WithContext(ctx).
 			Model(&app.InstallDeploy{}).
 			Where(app.InstallDeploy{ID: dep.ID}).
 			Updates(map[string]any{"status": d.status, "created_at": now.Add(-d.age)}).Error)
 
-		if d.status == app.InstallDeployStatusActive && !d.noPlan {
+		if slices.Contains(app.AppliedDeployStatuses(), d.status) && !d.noPlan {
 			plan := d.plan
 			if plan == "" {
 				plan = `{"noop":true}`
