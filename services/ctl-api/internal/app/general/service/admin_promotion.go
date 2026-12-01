@@ -40,7 +40,7 @@ func (s *service) AdminPromotion(ctx *gin.Context) {
 		return
 	}
 
-	if _, err := s.adminOps.Promote(ctx, req.Tag); err != nil {
+	if _, err := s.adminOps.Promote(cctx.Snapshot(ctx), req.Tag); err != nil {
 		ctx.Error(fmt.Errorf("unable to promote: %w", err))
 		return
 	}

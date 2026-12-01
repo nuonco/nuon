@@ -88,8 +88,9 @@ func readLimitedBody(body io.Reader) ([]byte, error) {
 // @Success 202 {object} ingressResponse
 // @Router /v1/event-ingress/{ingress_key} [post]
 func (s *service) IngestEvent(ctx *gin.Context) {
+	requestCtx := cctx.Snapshot(ctx)
 	var trigger app.Trigger
-	err := s.db.WithContext(ctx).Where(app.Trigger{IngressKeyHash: hashIngressKey(ctx.Param("ingress_key")), Status: app.TriggerStatusActive}).First(&trigger).Error
+	err := s.db.WithContext(requestCtx).Where(app.Trigger{IngressKeyHash: hashIngressKey(ctx.Param("ingress_key")), Status: app.TriggerStatusActive}).First(&trigger).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "trigger not found"})
@@ -100,11 +101,11 @@ func (s *service) IngestEvent(ctx *gin.Context) {
 	}
 	now := time.Now()
 	if authUsesSecret(trigger.AuthType) {
-		if err := s.scrubInactiveTriggerSecrets(ctx, s.db, trigger.ID, now); err != nil {
+		if err := s.scrubInactiveTriggerSecrets(requestCtx, s.db, trigger.ID, now); err != nil {
 			ctx.Error(err)
 			return
 		}
-		if err := s.loadActiveTriggerSecrets(ctx, &trigger, now); err != nil {
+		if err := s.loadActiveTriggerSecrets(requestCtx, &trigger, now); err != nil {
 			ctx.Error(err)
 			return
 		}
@@ -200,7 +201,7 @@ func (s *service) IngestEvent(ctx *gin.Context) {
 		return
 	}
 	cctx.SetOrgIDGinContext(ctx, trigger.OrgID)
-	queue, err := s.orgTriggerQueue(ctx, trigger.OrgID)
+	queue, err := s.orgTriggerQueue(cctx.Snapshot(ctx), trigger.OrgID)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -318,7 +319,8 @@ func (s *service) persistEvent(ctx *gin.Context, trigger *app.Trigger, secret *a
 	}
 	duplicate := false
 	collision := false
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	requestCtx := cctx.Snapshot(ctx)
+	err = s.db.WithContext(requestCtx).Transaction(func(tx *gorm.DB) error {
 		var lockedTrigger app.Trigger
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(app.Trigger{ID: trigger.ID}).First(&lockedTrigger).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -383,7 +385,7 @@ func (s *service) persistEvent(ctx *gin.Context, trigger *app.Trigger, secret *a
 		}
 		if !collision && !duplicate {
 			dedupeKey := "trigger-event:" + event.ID
-			_, err := s.queueClient.EnqueueSignalInTransaction(ctx, tx, &queueclient.EnqueueSignalRequest{
+			_, err := s.queueClient.EnqueueSignalInTransaction(requestCtx, tx, &queueclient.EnqueueSignalRequest{
 				QueueID: queueID, Signal: signal.NewRaw(signal.SignalType("trigger-event"), map[string]any{"event_id": event.ID, "routing_generation_token": routingGenerationToken}),
 				OwnerID: event.ID, OwnerType: plugins.TableName(s.db, app.TriggerEvent{}), DedupeKey: &dedupeKey,
 			})
@@ -450,7 +452,7 @@ func (s *service) persistRejectedEventWithSize(ctx *gin.Context, trigger *app.Tr
 		RoutingError:       reason,
 		RoutingCompletedAt: &completedAt,
 	}
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.WithContext(cctx.Snapshot(ctx)).Transaction(func(tx *gorm.DB) error {
 		var lockedTrigger app.Trigger
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(app.Trigger{ID: trigger.ID}).First(&lockedTrigger).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
