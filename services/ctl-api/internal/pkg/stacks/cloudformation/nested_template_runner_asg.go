@@ -74,11 +74,20 @@ func (a *Templates) getRunnerASGNestedStack(inp *stacks.TemplateInput, t tagBuil
 	_, hasAutoUpdateParam := tmpl.Parameters["RunnerAmiAutoUpdate"]
 	_, hasImageIDParam := tmpl.Parameters["RunnerAmiId"]
 	if hasAutoUpdateParam && hasImageIDParam {
-		if inp.AppCfg.RunnerConfig.ImageAutoUpdate {
-			params["RunnerAmiAutoUpdate"] = "true"
-		}
-		if inp.AppCfg.RunnerConfig.ImageID != "" {
-			params["RunnerAmiId"] = inp.AppCfg.RunnerConfig.ImageID
+		if inp.Parametrized {
+			// A shared app-version template has no real install's RunnerImageID
+			// override to bake in yet, so both always reference the top-level
+			// parameters getRunnerParameters declares for them (Ref'd through to
+			// the nested stack), rather than the literal config values below.
+			params["RunnerAmiId"] = cloudformation.Ref("RunnerAmiId")
+			params["RunnerAmiAutoUpdate"] = cloudformation.Ref("RunnerAmiAutoUpdate")
+		} else {
+			if inp.AppCfg.RunnerConfig.ImageAutoUpdate {
+				params["RunnerAmiAutoUpdate"] = "true"
+			}
+			if inp.AppCfg.RunnerConfig.ImageID != "" {
+				params["RunnerAmiId"] = inp.AppCfg.RunnerConfig.ImageID
+			}
 		}
 	}
 
@@ -122,10 +131,33 @@ const (
 func (a *Templates) getRunnerParameters(inp *stacks.TemplateInput) map[string]cloudformation.Parameter {
 	tmplParams := a.runnerTemplateParameters(inp)
 
-	return map[string]cloudformation.Parameter{
+	params := map[string]cloudformation.Parameter{
 		"RunnerInstanceType":   a.runnerInstanceTypeParameter(inp, tmplParams["InstanceType"]),
 		"RunnerRootVolumeSize": a.runnerRootVolumeSizeParameter(tmplParams["RootVolumeSize"]),
 	}
+
+	if inp.Parametrized {
+		// getRunnerASGNestedStack Refs these through unconditionally in
+		// Parametrized mode, so the parent stack must declare them whenever the
+		// runner nested template does.
+		if p, ok := tmplParams["RunnerAmiId"]; ok {
+			params["RunnerAmiId"] = cfnParameterFromShape(p)
+		}
+		if p, ok := tmplParams["RunnerAmiAutoUpdate"]; ok {
+			params["RunnerAmiAutoUpdate"] = cfnParameterFromShape(p)
+		}
+	}
+
+	return params
+}
+
+func cfnParameterFromShape(p cfnParameterShape) cloudformation.Parameter {
+	param := cloudformation.Parameter{Type: p.Type, Default: p.Default}
+	if p.Description != "" {
+		desc := p.Description
+		param.Description = &desc
+	}
+	return param
 }
 
 // runnerTemplateParameters returns the parameters declared by the runner nested

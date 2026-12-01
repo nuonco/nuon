@@ -32,6 +32,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	appbundles "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/transport"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/cloudformation"
 )
 
@@ -42,10 +43,6 @@ const (
 
 	stackAssetYAMLMediaType  = "application/yaml"
 	stackAssetShellMediaType = "text/x-shellscript"
-
-	// Mirrors DefaultAWSRunnerInitScript in installs/signals/generateinstallstackversion;
-	// that package pulls in the temporal worker stack, so the URL is duplicated here.
-	defaultAWSRunnerInitScriptURL = "https://raw.githubusercontent.com/nuonco/runner/refs/heads/main/scripts/aws/init.sh#default"
 )
 
 var assetHTTPClient = &http.Client{
@@ -286,7 +283,7 @@ func (a *Activities) bundleInputs(ctx context.Context, bundleRow *app.AppBundle,
 	}
 	initScriptURL := cfg.RunnerConfig.InitScriptURL
 	if initScriptURL == "" {
-		initScriptURL = defaultAWSRunnerInitScriptURL
+		initScriptURL = stacks.DefaultAWSRunnerInitScript
 	}
 	assets := []struct{ role, source, contentsHash, mediaType string }{
 		{role: "runner", source: cfg.StackConfig.RunnerNestedTemplateURL, mediaType: stackAssetYAMLMediaType},

@@ -10,6 +10,10 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
 
+// DefaultAWSRunnerInitScript is the AWS runner init script URL when the app's
+// runner config does not set InitScriptURL.
+const DefaultAWSRunnerInitScript = "https://raw.githubusercontent.com/nuonco/runner/refs/heads/main/scripts/aws/init.sh#default"
+
 type TemplateInput struct {
 	Install                    *app.Install             `validate:"required"`
 	CloudFormationStackVersion *app.InstallStackVersion `validate:"required"`
@@ -79,6 +83,18 @@ type TemplateInput struct {
 	// references in custom nested stack parameters are hoisted into top-level
 	// template parameters instead of baking synthetic compile-time values.
 	BundleCompile bool
+
+	// Parametrized switches the AWS renderer into the shared-app-version-template
+	// mode the app-branch-stacks plan describes: the caller has no real install yet,
+	// so the renderer never bakes an install's RunnerImageID/RunnerImageAutoUpdate
+	// override into the runner nested stack directly -- it always Refs the
+	// top-level RunnerAmiId/RunnerAmiAutoUpdate parameters instead, so an install
+	// can supply its override later through InstallParameterValues. A nested
+	// template fetch failure still fails the render exactly like a per-install
+	// render: the shared template is rendered once and reused by every install on
+	// this app version, so it cannot silently omit parameters a vendor template
+	// temporarily failed to serve.
+	Parametrized bool
 
 	// Each custom stack's Parameters as authored, keyed by stack name, before
 	// RenderCustomNestedStackParameters rewrites install-input references into

@@ -26,7 +26,6 @@ const SignalType signal.SignalType = "generate-install-stack-version"
 
 const (
 	DefaultAzureRunnerInitScript string = "https://raw.githubusercontent.com/nuonco/runner/refs/heads/main/scripts/aws/init.sh#azure"
-	DefaultAWSRunnerInitScript   string = "https://raw.githubusercontent.com/nuonco/runner/refs/heads/main/scripts/aws/init.sh#default"
 	DefaultGCPRunnerInitScript   string = "https://raw.githubusercontent.com/nuonco/runner/refs/heads/main/scripts/gcp/init.sh"
 )
 
@@ -307,7 +306,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		if cfg.RunnerConfig.InitScriptURL != "" {
 			inp.RunnerInitScriptURL = cfg.RunnerConfig.InitScriptURL
 		} else {
-			inp.RunnerInitScriptURL = DefaultAWSRunnerInitScript
+			inp.RunnerInitScriptURL = stacks.DefaultAWSRunnerInitScript
 		}
 
 		// render the template via activity to avoid blocking the workflow goroutine

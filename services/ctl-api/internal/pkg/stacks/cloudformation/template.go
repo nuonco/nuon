@@ -57,29 +57,50 @@ func (t *Templates) applyNestedStackParameters(inp *stacks.TemplateInput, name, 
 	if inp.CustomStacksOnly || inp.BundleCompile || inp.Install.InstallConfig == nil {
 		return nil
 	}
-	overrides := maps.Clone(inp.Install.InstallConfig.AWSNestedStackParameters[name].Parameters)
-	if len(overrides) == 0 {
-		return nil
-	}
-	tmpl, err := t.fetchTemplate(templateURL)
+	overrides, err := t.ResolveNestedStackOverrides(inp, name, templateURL)
 	if err != nil {
-		return fmt.Errorf("nested stack %q: %w", name, err)
-	}
-	for parameter := range overrides {
-		if _, ok := tmpl.Parameters[parameter]; !ok {
-			return fmt.Errorf("nested stack %q: parameter %q is not declared in the template", name, parameter)
-		}
-	}
-	stateData, err := inp.InstallState.AsMap()
-	if err != nil {
-		return errors.Wrap(err, "unable to get install state for nested stack parameters")
-	}
-	if err := render.RenderTextStringMap(overrides, stateData); err != nil {
-		return fmt.Errorf("unable to render nested stack %q parameters: %w", name, err)
+		return err
 	}
 	for key, value := range overrides {
 		parameters[key] = value
 		delete(defaults, key)
 	}
 	return nil
+}
+
+// ResolveNestedStackOverrides validates and renders an install's
+// AWSNestedStackParameters override for one nested stack exactly as the
+// per-install render does (applyNestedStackParameters), without mutating any
+// template. It returns nil, nil when the install has no override for name.
+// Factored out so InstallParameterValues can resolve the same override
+// values for a shared app-version template without duplicating this
+// validation and rendering.
+func (t *Templates) ResolveNestedStackOverrides(inp *stacks.TemplateInput, name, templateURL string) (map[string]string, error) {
+	if inp.Install == nil || inp.Install.InstallConfig == nil {
+		return nil, nil
+	}
+	overrides := maps.Clone(inp.Install.InstallConfig.AWSNestedStackParameters[name].Parameters)
+	if len(overrides) == 0 {
+		return nil, nil
+	}
+	if inp.Install.CloudConnectionID == nil {
+		return nil, fmt.Errorf("nested stack parameter overrides require an AWS cloud connection")
+	}
+	tmpl, err := t.fetchTemplate(templateURL)
+	if err != nil {
+		return nil, fmt.Errorf("nested stack %q: %w", name, err)
+	}
+	for parameter := range overrides {
+		if _, ok := tmpl.Parameters[parameter]; !ok {
+			return nil, fmt.Errorf("nested stack %q: parameter %q is not declared in the template", name, parameter)
+		}
+	}
+	stateData, err := inp.InstallState.AsMap()
+	if err != nil {
+		return nil, errors.Wrap(err, "unable to get install state for nested stack parameters")
+	}
+	if err := render.RenderTextStringMap(overrides, stateData); err != nil {
+		return nil, fmt.Errorf("unable to render nested stack %q parameters: %w", name, err)
+	}
+	return overrides, nil
 }

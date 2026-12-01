@@ -34,7 +34,7 @@ func (a *Activities) compileRootTemplate(ctx context.Context, cfg *app.AppConfig
 	}
 	initScriptURL := cfg.RunnerConfig.InitScriptURL
 	if initScriptURL == "" {
-		initScriptURL = defaultAWSRunnerInitScriptURL
+		initScriptURL = stacks.DefaultAWSRunnerInitScript
 	}
 
 	install := &app.Install{ID: syntheticInstallID, OrgID: cfg.OrgID, AppID: cfg.AppID, AppConfigID: cfg.ID}
