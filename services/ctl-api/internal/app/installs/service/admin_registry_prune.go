@@ -20,7 +20,7 @@ type AdminRegistryPruneRequest struct {
 
 // @ID						AdminRegistryPrune
 // @Summary				enqueue install registry prune
-// @Description			Enqueues registry-prune for this install. With dry_run it reports what would be deleted, even when registry retention is off. grace_period_seconds overrides the default 30 day grace period for this run.
+// @Description			Enqueues registry-prune for this install. With dry_run it reports what would be deleted, even when registry retention is off. grace_period_seconds overrides the app's registry_retention grace_period_days (30 when unset) for this run.
 // @Param					install_id	path	string						true	"install ID"
 // @Param					req			body	AdminRegistryPruneRequest	true	"Input"
 // @Tags					installs/admin

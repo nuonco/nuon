@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/nuonco/nuon/pkg/config"
@@ -35,7 +36,6 @@ var inFlightDeployStatuses = map[app.InstallDeployStatus]bool{
 	app.InstallDeployStatusSyncing:         true,
 	app.InstallDeployStatusExecuting:       true,
 	app.InstallDeployStatusPendingApproval: true,
-	app.InstallDeployStatusRetried:         true,
 }
 
 // @temporal-gen-v2 activity
@@ -113,7 +113,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	var builds []app.ComponentBuild
 	if len(ids) > 0 {
 		if err := a.db.WithContext(ctx).
-			Select("id", "source_digest", "resolved_tag").
+			Select("id", "source_digest", "resolved_tag", "status", "status_v2").
 			Where("id IN ?", ids).
 			Find(&builds).Error; err != nil {
 			return nil, fmt.Errorf("unable to get component builds: %w", err)
@@ -126,7 +126,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 
 	latestActive := map[string]app.InstallDeploy{}
 	for _, d := range deploys {
-		if d.Status != app.InstallDeployStatusActive {
+		if !slices.Contains(app.AppliedDeployStatuses(), d.Status) {
 			continue
 		}
 		if cur, ok := latestActive[d.InstallComponentID]; !ok || d.CreatedAt.After(cur.CreatedAt) {
@@ -142,8 +142,10 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	for _, d := range deploys {
 		ic := componentByIC[d.InstallComponentID]
 		tag := d.ComponentBuildID
+		buildFailed := false
 		if b, ok := buildByID[d.ComponentBuildID]; ok {
 			tag = registryprune.InstallRegistryTag(ic.Component.Name, d.ComponentBuildID, b.SourceDigest, b.ResolvedTag, req.SharedRepo)
+			buildFailed = b.Status == app.ComponentBuildStatusError || b.Status == app.ComponentBuildStatusPolicyFailed
 		}
 		pruneDeploys = append(pruneDeploys, registryprune.Deploy{
 			ID:          d.ID,
@@ -153,6 +155,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 			CreatedAt:   d.CreatedAt,
 			Live:        liveDeployIDs[d.ID],
 			InFlight:    inFlightDeployStatuses[d.Status],
+			BuildFailed: buildFailed,
 		})
 	}
 

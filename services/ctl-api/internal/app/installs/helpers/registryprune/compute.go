@@ -14,6 +14,7 @@ type Deploy struct {
 	CreatedAt   time.Time
 	Live        bool
 	InFlight    bool
+	BuildFailed bool
 }
 
 type ComputeInput struct {
@@ -65,7 +66,7 @@ func Compute(in ComputeInput) TagSets {
 			if len(seen) >= k {
 				break
 			}
-			if seen[d.Tag] {
+			if d.BuildFailed || seen[d.Tag] {
 				continue
 			}
 			seen[d.Tag] = true
