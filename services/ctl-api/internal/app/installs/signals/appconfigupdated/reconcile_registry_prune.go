@@ -6,8 +6,10 @@ import (
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/registryprune"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	emitterclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/emitter/client"
 )
 
@@ -20,9 +22,23 @@ func (s *Signal) reconcileRegistryPruneEmitter(
 	queue *app.Queue,
 	existing []app.QueueEmitter,
 ) error {
-	stopAndDeleteEmitters(ctx, l, existing)
+	retention, err := activities.AwaitGetRegistryRetentionMode(ctx, &activities.GetRegistryRetentionModeRequest{
+		InstallID: install.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("unable to get registry retention mode: %w", err)
+	}
 
 	name := registryPruneEmitterPrefix + install.ID
+	if retention.Mode == config.RegistryRetentionModeOff {
+		stopAndDeleteEmitters(ctx, l, existing)
+		return nil
+	}
+	if len(existing) == 1 && existing[0].Name == name && existing[0].CronSchedule == registryPruneSchedule {
+		return nil
+	}
+	stopAndDeleteEmitters(ctx, l, existing)
+
 	if _, err := emitterclient.AwaitCreateEmitter(ctx, &emitterclient.CreateEmitterRequest{
 		QueueID:        queue.ID,
 		Name:           name,

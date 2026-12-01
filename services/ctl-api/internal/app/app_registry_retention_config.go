@@ -51,7 +51,7 @@ func (a *AppRegistryRetentionConfig) Indexes(db *gorm.DB) []migrations.Index {
 
 func (a *AppRegistryRetentionConfig) BeforeCreate(tx *gorm.DB) error {
 	if a.ID == "" {
-		a.ID = domains.NewAppID()
+		a.ID = domains.NewAppCfgID()
 	}
 	if a.CreatedByID == "" {
 		a.CreatedByID = createdByIDFromContext(tx.Statement.Context)

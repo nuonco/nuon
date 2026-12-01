@@ -80,25 +80,31 @@ func (s *service) UpdateInstallConfig(ctx *gin.Context) {
 		return
 	}
 
-	cfg, err := s.updateInstallConfig(ctx, installID, configID, &req)
+	cfg, retentionChanged, err := s.updateInstallConfig(ctx, installID, configID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app: %w", err))
 		return
+	}
+	if retentionChanged {
+		if err := s.reconcileInstallEmitters(ctx, installID); err != nil {
+			ctx.Error(err)
+			return
+		}
 	}
 
 	ctx.JSON(http.StatusCreated, cfg)
 }
 
-func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID string, req *UpdateInstallConfigRequest) (*app.InstallConfig, error) {
+func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID string, req *UpdateInstallConfigRequest) (*app.InstallConfig, bool, error) {
 	if err := helpers.ValidateStackOverrides(req.VPCNestedTemplateURL, req.RunnerNestedTemplateURL, req.CustomNestedStacks); err != nil {
-		return nil, fmt.Errorf("invalid stack overrides: %w", err)
+		return nil, false, fmt.Errorf("invalid stack overrides: %w", err)
 	}
 	orgID, err := cctx.OrgIDFromContext(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := s.helpers.CheckStackOverridesURLPolicy(ctx, installID, req.VPCNestedTemplateURL, req.RunnerNestedTemplateURL, req.CustomNestedStacks); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	filter := app.InstallConfig{ID: configID, InstallID: installID, OrgID: orgID}
 
@@ -133,7 +139,7 @@ func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID stri
 		// and the pgx driver may produce a bare object instead of an array.
 		b, err := json.Marshal(req.CustomNestedStacks)
 		if err != nil {
-			return nil, fmt.Errorf("unable to marshal custom_nested_stacks: %w", err)
+			return nil, false, fmt.Errorf("unable to marshal custom_nested_stacks: %w", err)
 		}
 		updates["custom_nested_stacks"] = string(b)
 	}
@@ -151,15 +157,16 @@ func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID stri
 	if len(updates) > 0 {
 		res := s.db.WithContext(ctx).Model(&app.InstallConfig{}).Where(filter).Updates(updates)
 		if res.Error != nil {
-			return nil, fmt.Errorf("unable to patch install config: %w", res.Error)
+			return nil, false, fmt.Errorf("unable to patch install config: %w", res.Error)
 		}
 		if res.RowsAffected != 1 {
-			return nil, fmt.Errorf("install config not found: %w", gorm.ErrRecordNotFound)
+			return nil, false, fmt.Errorf("install config not found: %w", gorm.ErrRecordNotFound)
 		}
 	}
 	installConfig := &app.InstallConfig{}
 	if err := s.db.WithContext(ctx).Where(filter).First(installConfig).Error; err != nil {
-		return nil, fmt.Errorf("unable to reload install config: %w", err)
+		return nil, false, fmt.Errorf("unable to reload install config: %w", err)
 	}
-	return installConfig, nil
+	_, retentionChanged := updates["registry_retention_mode"]
+	return installConfig, retentionChanged, nil
 }

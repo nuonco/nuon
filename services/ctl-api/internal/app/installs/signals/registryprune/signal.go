@@ -153,6 +153,18 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return nil
 	}
 
+	newDeploys, err := activities.AwaitCountInstallDeploysSince(ctx, &activities.CountInstallDeploysSinceRequest{
+		InstallID: s.InstallID,
+		Since:     keepSetAt.Add(-time.Minute),
+	})
+	if err != nil {
+		return errors.Wrap(err, "unable to check for new deploys")
+	}
+	if newDeploys.Count > 0 {
+		l.Info("install deployed while the keep set was computed, skipping registry prune until the next run")
+		return nil
+	}
+
 	logStream, err := activities.AwaitCreateLogStream(ctx, activities.CreateLogStreamRequest{
 		InstallID: s.InstallID,
 	})
@@ -165,18 +177,6 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		activities.AwaitCloseLogStreamByLogStreamID(closeCtx, logStream.ID)
 	}()
 	ctx = cctx.SetLogStreamWorkflowContext(ctx, logStream)
-
-	newDeploys, err := activities.AwaitCountInstallDeploysSince(ctx, &activities.CountInstallDeploysSinceRequest{
-		InstallID: s.InstallID,
-		Since:     keepSetAt.Add(-time.Minute),
-	})
-	if err != nil {
-		return errors.Wrap(err, "unable to check for new deploys")
-	}
-	if newDeploys.Count > 0 {
-		l.Info("install deployed while the keep set was computed, skipping registry prune until the next run")
-		return nil
-	}
 
 	runnerJob, err := activities.AwaitCreateOCIPruneJob(ctx, &activities.CreateOCIPruneJobRequest{
 		RunnerID:    install.RunnerID,

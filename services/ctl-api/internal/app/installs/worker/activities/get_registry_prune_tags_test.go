@@ -601,3 +601,44 @@ func (s *registryPruneTestSuite) TestCountInstallDeploysSince() {
 		})
 	}
 }
+
+func (s *registryPruneTestSuite) TestGetRegistryRetentionMode() {
+	for name, tc := range map[string]struct {
+		appMode     *string
+		installMode *string
+		want        string
+	}{
+		"defaults to off":              {want: "off"},
+		"app mode applies":             {appMode: ptr("enforce"), want: "enforce"},
+		"install override beats app":   {appMode: ptr("enforce"), installMode: ptr("off"), want: "off"},
+		"install override without app": {installMode: ptr("dry_run"), want: "dry_run"},
+	} {
+		s.Run(name, func() {
+			t := s.T()
+			ctx, _ := s.seeder.EnsureAccount(context.Background(), t)
+			ctx, _ = s.seeder.EnsureOrg(ctx, t)
+
+			a := s.seeder.CreateApp(ctx, t)
+			cfg := s.seeder.CreateAppConfig(ctx, t, a.ID)
+			install := s.seeder.CreateInstall(ctx, t, a)
+			if tc.appMode != nil {
+				require.NoError(t, s.db.WithContext(ctx).Create(&app.AppRegistryRetentionConfig{
+					AppID:       a.ID,
+					AppConfigID: cfg.ID,
+					Mode:        tc.appMode,
+				}).Error)
+			}
+			if tc.installMode != nil {
+				require.NoError(t, s.db.WithContext(ctx).Create(&app.InstallConfig{
+					InstallID:             install.ID,
+					RegistryRetentionMode: tc.installMode,
+				}).Error)
+			}
+
+			acts := &Activities{db: s.db}
+			got, err := acts.GetRegistryRetentionMode(ctx, &GetRegistryRetentionModeRequest{InstallID: install.ID})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got.Mode)
+		})
+	}
+}

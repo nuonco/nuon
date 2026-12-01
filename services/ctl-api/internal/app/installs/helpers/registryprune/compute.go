@@ -107,8 +107,6 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
-// matcher finds which of many tags occur in a text in one pass (Aho-Corasick),
-// with the same results as calling strings.Contains for each tag.
 type matcher struct {
 	next []map[byte]int
 	fail []int

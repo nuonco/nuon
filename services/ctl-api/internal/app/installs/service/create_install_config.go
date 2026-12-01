@@ -59,6 +59,12 @@ func (s *service) CreateInstallConfig(ctx *gin.Context) {
 		ctx.Error(fmt.Errorf("unable to create app: %w", err))
 		return
 	}
+	if req.RegistryRetentionMode != nil {
+		if err := s.reconcileInstallEmitters(ctx, installID); err != nil {
+			ctx.Error(err)
+			return
+		}
+	}
 
 	ctx.JSON(http.StatusCreated, app)
 }

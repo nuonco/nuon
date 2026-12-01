@@ -60,16 +60,9 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 		}, nil
 	}
 
-	var retentionCfgs []app.AppRegistryRetentionConfig
-	if err := a.db.WithContext(ctx).
-		Where(app.AppRegistryRetentionConfig{AppConfigID: install.AppConfigID}).
-		Limit(1).
-		Find(&retentionCfgs).Error; err != nil {
-		return nil, fmt.Errorf("unable to get registry retention config: %w", err)
-	}
-	var retentionCfg *app.AppRegistryRetentionConfig
-	if len(retentionCfgs) > 0 {
-		retentionCfg = &retentionCfgs[0]
+	retentionCfg, err := a.getRegistryRetentionConfig(ctx, install.AppConfigID)
+	if err != nil {
+		return nil, err
 	}
 
 	mode, defaultCount := app.ResolveRegistryRetention(install.InstallConfig, retentionCfg, nil)
@@ -122,7 +115,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 
 	var deploys []app.InstallDeploy
 	if err := a.db.WithContext(ctx).
-		Select("id", "install_component_id", "component_build_id", "status", "created_at").
+		Select("id", "install_component_id", "component_build_id", "status", "status_v2", "created_at").
 		Where("install_component_id IN ?", icIDs).
 		Find(&deploys).Error; err != nil {
 		return nil, fmt.Errorf("unable to get install deploys: %w", err)
