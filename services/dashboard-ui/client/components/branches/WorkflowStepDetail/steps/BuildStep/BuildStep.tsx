@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Badge } from '@/components/common/Badge'
+import { Button } from '@/components/common/Button'
 import { CompositeError } from '@/components/common/CompositeError'
 import { Duration } from '@/components/common/Duration'
 import { Expand } from '@/components/common/Expand'
@@ -33,6 +34,10 @@ import {
 } from '@/lib'
 import type { TAppSandboxBuild, TBuild, TComponentType } from '@/types'
 import { changeReasonBadgeTheme, changeReasonLabel } from '../../shared/format'
+import type {
+  TStackTemplateBuildRow,
+  TStackTemplatePlatform,
+} from './stack-template-fixtures'
 
 interface IBuildStep {
   metadata: Record<string, any>
@@ -43,6 +48,8 @@ interface IBuildStep {
 
 const isSandboxBuild = (build: any) =>
   build.component_type === 'sandbox' || build.component_id === 'sandbox'
+
+const isStackTemplateBuild = (build: any) => build.component_type === 'stack'
 
 const buildFilterType = (
   build: any,
@@ -155,6 +162,69 @@ export const BuildRowDetail = ({
   )
 }
 
+const platformTemplateLabel = (platform?: TStackTemplatePlatform) => {
+  if (platform === 'azure') return 'ARM template'
+  if (platform === 'gcp') return 'Terraform variables'
+  return 'CloudFormation template'
+}
+
+const defaultStackTemplateDownload = (build: TStackTemplateBuildRow) => {
+  if (build.download_url) window.open(build.download_url, '_blank')
+}
+
+export interface IStackBuildRowDetail {
+  build: TStackTemplateBuildRow
+  onDownload?: (build: TStackTemplateBuildRow) => void
+}
+
+export const StackBuildRowDetail = ({
+  build,
+  onDownload = defaultStackTemplateDownload,
+}: IStackBuildRowDetail) => {
+  const downloadButton = build.download_url && (
+    <Button size="sm" variant="secondary" onClick={() => onDownload(build)}>
+      Download template
+    </Button>
+  )
+
+  return (
+    <div
+      className={cn(
+        'py-4 border-t bg-cool-grey-50/60 dark:bg-dark-grey-800/40 flex flex-col gap-3',
+        STEP_GUTTER
+      )}
+    >
+      {build.status === 'error' ? (
+        <Text variant="subtext" theme="error">
+          {build.error_message || 'Stack template build failed.'}
+        </Text>
+      ) : build.status === 'skipped' && build.skip_reason ? (
+        <Text variant="subtext" theme="neutral">
+          Not shareable: {build.skip_reason}
+        </Text>
+      ) : build.change_reason === 'no_changes' ? (
+        <div className="flex items-center justify-between gap-4">
+          <Text variant="subtext" theme="neutral">
+            Reused from an earlier run. No stack inputs changed.
+          </Text>
+          {downloadButton}
+        </div>
+      ) : build.status === 'success' ? (
+        <div className="flex items-center justify-between gap-4">
+          <Text variant="subtext" theme="neutral">
+            {platformTemplateLabel(build.platform)} built for this app version.
+          </Text>
+          {downloadButton}
+        </div>
+      ) : (
+        <Text variant="subtext" theme="neutral">
+          Building the stack template…
+        </Text>
+      )}
+    </div>
+  )
+}
+
 interface IBuildRowDetailContainer {
   build: any
   componentBuildId?: string
@@ -256,6 +326,7 @@ export const BuildRow = ({
   isLoadingBuilds,
 }: IBuildRow) => {
   const isSandbox = isSandboxBuild(build)
+  const isStack = isStackTemplateBuild(build)
   const [isExpanded, setIsExpanded] = useState(false)
 
   return (
@@ -265,7 +336,13 @@ export const BuildRow = ({
       onExpandedChange={setIsExpanded}
       heading={
         <div className="flex items-center gap-3 flex-1 min-w-0">
-          {isSandbox ? (
+          {isStack ? (
+            <Icon
+              variant="StackIcon"
+              size={16}
+              className="text-cool-grey-500 dark:text-cool-grey-400 shrink-0"
+            />
+          ) : isSandbox ? (
             <Icon
               variant="TerminalWindowIcon"
               size={16}
@@ -284,7 +361,7 @@ export const BuildRow = ({
             {build.component_name || build.component_id}
           </Text>
 
-          {(build.change_reason || build.cache_status) && (
+          {build.change_reason || build.cache_status ? (
             <Badge
               theme={changeReasonBadgeTheme(
                 build.change_reason ||
@@ -298,7 +375,11 @@ export const BuildRow = ({
                 ? changeReasonLabel(build.change_reason)
                 : build.cache_status}
             </Badge>
-          )}
+          ) : isStack && build.skip_reason ? (
+            <Badge theme="neutral" size="sm">
+              Not shareable
+            </Badge>
+          ) : null}
 
           <div className="flex-1" />
 
@@ -310,15 +391,19 @@ export const BuildRow = ({
         </div>
       }
     >
-      <BuildRowDetailContainer
-        build={build}
-        componentBuildId={componentBuildId}
-        sandboxBuildId={sandboxBuildId}
-        orgId={orgId}
-        appId={appId}
-        isExpanded={isExpanded}
-        isLoadingBuilds={isLoadingBuilds}
-      />
+      {isStack ? (
+        <StackBuildRowDetail build={build} />
+      ) : (
+        <BuildRowDetailContainer
+          build={build}
+          componentBuildId={componentBuildId}
+          sandboxBuildId={sandboxBuildId}
+          orgId={orgId}
+          appId={appId}
+          isExpanded={isExpanded}
+          isLoadingBuilds={isLoadingBuilds}
+        />
+      )}
     </Expand>
   )
 }

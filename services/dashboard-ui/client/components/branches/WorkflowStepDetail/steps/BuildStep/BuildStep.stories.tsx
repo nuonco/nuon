@@ -175,3 +175,261 @@ export const SandboxBuildError = () => (
 export const LoadingBuildDetails = () => <BuildRowDetail isLoading />
 
 export const MissingBuildDetails = () => <BuildRowDetail />
+
+// Stack template row — one story per state, named after the row's status in
+// the "Package app version" step. Platform defaults to AWS; see the platform
+// variants below for Azure and GCP.
+export const StackTemplateBuilt = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'success',
+        change_reason: 'source_changed',
+        platform: 'aws',
+        download_url:
+          'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack-template.json',
+      }}
+    />
+  </RowList>
+)
+
+export const StackTemplateReused = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'skipped',
+        change_reason: 'no_changes',
+        platform: 'aws',
+        download_url:
+          'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack-template.json',
+      }}
+    />
+  </RowList>
+)
+
+export const StackTemplateSkippedRunnerToken = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'skipped',
+        platform: 'aws',
+        skip_reason:
+          'The runner nested template declares a RunnerApiToken parameter. Upgrade the runner nested template to v0.4.0 or newer to get a shared stack template.',
+      }}
+    />
+  </RowList>
+)
+
+export const StackTemplateSkippedPhoneHome = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'skipped',
+        platform: 'azure',
+        skip_reason:
+          'Phone-home auth is not active for this platform, so the runner has no way to fetch its token from a shared template.',
+      }}
+    />
+  </RowList>
+)
+
+export const StackTemplateSkippedUnparametrizedField = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'skipped',
+        platform: 'aws',
+        skip_reason:
+          'The IAM policy field "resource_arn_prefix" references install state that cannot be expressed as a template parameter.',
+      }}
+    />
+  </RowList>
+)
+
+export const StackTemplateFailed = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'error',
+        platform: 'aws',
+        error_message: 'Rendering the AWS nested stack parameters failed.',
+      }}
+    />
+  </RowList>
+)
+
+export const StackTemplateInProgress = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'in-progress',
+        platform: 'aws',
+      }}
+    />
+  </RowList>
+)
+
+// Platform variants — the row differs by platform only in its template label
+// and, for GCP, that it produces tfvars rather than a CloudFormation/ARM
+// template.
+export const StackTemplateAWS = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'success',
+        change_reason: 'source_changed',
+        platform: 'aws',
+        download_url:
+          'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack-template.json',
+      }}
+    />
+  </RowList>
+)
+
+export const StackTemplateAzure = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'success',
+        change_reason: 'source_changed',
+        platform: 'azure',
+        download_url:
+          'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack-template.json',
+      }}
+    />
+  </RowList>
+)
+
+export const StackTemplateGCP = () => (
+  <RowList>
+    <BuildRow
+      rowId="stack"
+      build={{
+        component_id: 'stack',
+        component_type: 'stack',
+        component_name: 'Stack template',
+        status: 'success',
+        change_reason: 'source_changed',
+        platform: 'gcp',
+        download_url:
+          'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack.tfvars',
+      }}
+    />
+  </RowList>
+)
+
+// A full "Package app version" step: components, sandbox and the stack
+// template row together, as the step renders them.
+export const PackageAppVersion = () => (
+  <WithApp>
+    <BuildStep
+      status="success"
+      metadata={{
+        builds: [
+          {
+            component_id: 'c1',
+            component_name: 'rds_subnet',
+            component_type: 'terraform_module',
+            status: 'success',
+            change_reason: 'source_changed',
+          },
+          {
+            component_id: 'c2',
+            component_name: 'api',
+            component_type: 'external_image',
+            status: 'success',
+            change_reason: 'no_changes',
+          },
+          {
+            component_id: 'sandbox',
+            component_type: 'sandbox',
+            component_name: 'Sandbox',
+            status: 'success',
+            change_reason: 'source_changed',
+          },
+          {
+            component_id: 'stack',
+            component_type: 'stack',
+            component_name: 'Stack template',
+            status: 'success',
+            change_reason: 'source_changed',
+            platform: 'aws',
+            download_url:
+              'https://cdn.nuon.co/templates/acme-app/appc5jr0n8v1a1xwm0s3z2kf0/stack-template.json',
+          },
+        ],
+      }}
+    />
+  </WithApp>
+)
+
+export const PackageAppVersionStackNotShareable = () => (
+  <WithApp>
+    <BuildStep
+      status="success"
+      metadata={{
+        builds: [
+          {
+            component_id: 'c1',
+            component_name: 'rds_subnet',
+            component_type: 'terraform_module',
+            status: 'success',
+            change_reason: 'no_changes',
+          },
+          {
+            component_id: 'sandbox',
+            component_type: 'sandbox',
+            component_name: 'Sandbox',
+            status: 'success',
+            change_reason: 'no_changes',
+          },
+          {
+            component_id: 'stack',
+            component_type: 'stack',
+            component_name: 'Stack template',
+            status: 'skipped',
+            platform: 'aws',
+            skip_reason:
+              'The runner nested template declares a RunnerApiToken parameter. Upgrade the runner nested template to v0.4.0 or newer to get a shared stack template.',
+          },
+        ],
+      }}
+    />
+  </WithApp>
+)

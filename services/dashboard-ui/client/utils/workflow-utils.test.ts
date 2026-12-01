@@ -53,12 +53,21 @@ describe('workflow-utils', () => {
         getWorkflowStepTitle({
           name: 'building components and sandbox',
         })
-      ).toBe('Build components and sandbox')
+      ).toBe('Package app version')
       expect(
         getWorkflowStepTitle({
           name: 'building components and sandbox (skipped)',
         })
-      ).toBe('Build components and sandbox (skipped)')
+      ).toBe('Package app version (skipped)')
+    })
+
+    test('uses the same label for the renamed step name', () => {
+      expect(getWorkflowStepTitle({ name: 'package app version' })).toBe(
+        'Package app version'
+      )
+      expect(
+        getWorkflowStepTitle({ name: 'package app version (skipped)' })
+      ).toBe('Package app version (skipped)')
     })
 
     test('handles undefined and empty names', () => {

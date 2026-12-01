@@ -16,9 +16,14 @@ export type TBadgeCfg = {
 }
 
 const WORKFLOW_STEP_LABELS: Record<string, string> = {
-  'building components and sandbox': 'Build components and sandbox',
-  'building components and sandbox (skipped)':
-    'Build components and sandbox (skipped)',
+  // The step gained a stack template item and was renamed from "building
+  // components and sandbox" to "package app version". A run from before the
+  // rename keeps the old step name in history, so both names map to the new
+  // label here.
+  'building components and sandbox': 'Package app version',
+  'building components and sandbox (skipped)': 'Package app version (skipped)',
+  'package app version': 'Package app version',
+  'package app version (skipped)': 'Package app version (skipped)',
 }
 
 export function getWorkflowStepTitle(
