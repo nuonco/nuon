@@ -526,14 +526,15 @@ func (s *service) ReplayEvent(ctx *gin.Context) {
 		ctx.JSON(http.StatusConflict, gin.H{"error": "event can only be replayed after routing completes"})
 		return
 	}
-	queue, err := s.orgTriggerQueue(ctx, org.ID)
+	requestCtx := cctx.Snapshot(ctx)
+	queue, err := s.orgTriggerQueue(requestCtx, org.ID)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
 	replayID := uuid.NewString()
 	dedupeKey := "trigger-event:replay:" + event.ID + ":" + replayID
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.WithContext(requestCtx).Transaction(func(tx *gorm.DB) error {
 		var locked app.TriggerEvent
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(app.TriggerEvent{ID: event.ID, OrgID: org.ID}).First(&locked).Error; err != nil {
 			return err
@@ -544,7 +545,7 @@ func (s *service) ReplayEvent(ctx *gin.Context) {
 		if !eventReplayable(locked.RoutingStatus) {
 			return errEventNotReplayable
 		}
-		_, err := s.queueClient.EnqueueSignalInTransaction(ctx, tx, &queueclient.EnqueueSignalRequest{
+		_, err := s.queueClient.EnqueueSignalInTransaction(requestCtx, tx, &queueclient.EnqueueSignalRequest{
 			QueueID: queue.ID, Signal: signal.NewRaw(signal.SignalType("trigger-event"), map[string]any{"event_id": event.ID, "replay_id": replayID}),
 			OwnerID: event.ID, OwnerType: plugins.TableName(s.db, app.TriggerEvent{}), DedupeKey: &dedupeKey,
 		})
