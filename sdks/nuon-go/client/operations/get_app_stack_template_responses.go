@@ -61,12 +61,6 @@ func (o *GetAppStackTemplateReader) ReadResponse(response runtime.ClientResponse
 			return nil, err
 		}
 		return nil, result
-	case 501:
-		result := NewGetAppStackTemplateNotImplemented()
-		if err := result.readResponse(response, consumer, o.formats); err != nil {
-			return nil, err
-		}
-		return nil, result
 	default:
 		return nil, runtime.NewAPIError("[GET /v1/apps/{app_id}/configs/{config_id}/stack-template] GetAppStackTemplate", response, response.Code())
 	}
@@ -481,76 +475,6 @@ func (o *GetAppStackTemplateInternalServerError) GetPayload() *models.StderrErrR
 }
 
 func (o *GetAppStackTemplateInternalServerError) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
-
-	o.Payload = new(models.StderrErrResponse)
-
-	// response payload
-	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
-		return err
-	}
-
-	return nil
-}
-
-// NewGetAppStackTemplateNotImplemented creates a GetAppStackTemplateNotImplemented with default headers values
-func NewGetAppStackTemplateNotImplemented() *GetAppStackTemplateNotImplemented {
-	return &GetAppStackTemplateNotImplemented{}
-}
-
-/*
-GetAppStackTemplateNotImplemented describes a response with status code 501, with default header values.
-
-Not Implemented
-*/
-type GetAppStackTemplateNotImplemented struct {
-	Payload *models.StderrErrResponse
-}
-
-// IsSuccess returns true when this get app stack template not implemented response has a 2xx status code
-func (o *GetAppStackTemplateNotImplemented) IsSuccess() bool {
-	return false
-}
-
-// IsRedirect returns true when this get app stack template not implemented response has a 3xx status code
-func (o *GetAppStackTemplateNotImplemented) IsRedirect() bool {
-	return false
-}
-
-// IsClientError returns true when this get app stack template not implemented response has a 4xx status code
-func (o *GetAppStackTemplateNotImplemented) IsClientError() bool {
-	return false
-}
-
-// IsServerError returns true when this get app stack template not implemented response has a 5xx status code
-func (o *GetAppStackTemplateNotImplemented) IsServerError() bool {
-	return true
-}
-
-// IsCode returns true when this get app stack template not implemented response a status code equal to that given
-func (o *GetAppStackTemplateNotImplemented) IsCode(code int) bool {
-	return code == 501
-}
-
-// Code gets the status code for the get app stack template not implemented response
-func (o *GetAppStackTemplateNotImplemented) Code() int {
-	return 501
-}
-
-func (o *GetAppStackTemplateNotImplemented) Error() string {
-	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /v1/apps/{app_id}/configs/{config_id}/stack-template][%d] getAppStackTemplateNotImplemented %s", 501, payload)
-}
-
-func (o *GetAppStackTemplateNotImplemented) String() string {
-	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /v1/apps/{app_id}/configs/{config_id}/stack-template][%d] getAppStackTemplateNotImplemented %s", 501, payload)
-}
-
-func (o *GetAppStackTemplateNotImplemented) GetPayload() *models.StderrErrResponse {
-	return o.Payload
-}
-
-func (o *GetAppStackTemplateNotImplemented) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.StderrErrResponse)
 

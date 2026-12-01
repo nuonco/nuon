@@ -30,6 +30,9 @@ func (m AppStatus) Pointer() *AppStatus {
 
 const (
 
+	// AppStatusSkipped captures enum value "skipped"
+	AppStatusSkipped AppStatus = "skipped"
+
 	// AppStatusError captures enum value "error"
 	AppStatusError AppStatus = "error"
 
@@ -128,9 +131,6 @@ const (
 
 	// AppStatusApprovalDashAwaiting captures enum value "approval-awaiting"
 	AppStatusApprovalDashAwaiting AppStatus = "approval-awaiting"
-
-	// AppStatusSkipped captures enum value "skipped"
-	AppStatusSkipped AppStatus = "skipped"
 )
 
 // for schema
@@ -138,7 +138,7 @@ var appStatusEnum []any
 
 func init() {
 	var res []AppStatus
-	if err := json.Unmarshal([]byte(`["error","pending","in-progress","checking-plan","success","not-attempted","cancelled","retrying","discarded","user-skipped","auto-skipped","planning","applying","queued","warning","failed-pending-retry","disabled","generating","awaiting-user-run","provisioning","active","outdated","expired","approved","drifted","no-drift","approval-expired","approval-denied","approval-retry","building","deleting","noop","approval-awaiting","skipped"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["skipped","error","pending","in-progress","checking-plan","success","not-attempted","cancelled","retrying","discarded","user-skipped","auto-skipped","planning","applying","queued","warning","failed-pending-retry","disabled","generating","awaiting-user-run","provisioning","active","outdated","expired","approved","drifted","no-drift","approval-expired","approval-denied","approval-retry","building","deleting","noop","approval-awaiting"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
