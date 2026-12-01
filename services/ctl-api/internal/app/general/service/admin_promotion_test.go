@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/general/signals/promotion"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
@@ -25,7 +26,7 @@ func (s *GeneralInternalTestSuite) TestAdminPromotion() {
 			},
 			expectedStatus: http.StatusOK,
 			validateFunc: func(tag string) {
-				capturedSignals := tests.GetQueueSignals(s.T(), s.service.DB)
+				capturedSignals := tests.GetQueueSignals(s.T(), s.service.DB.Where(app.QueueSignal{CreatedByID: s.testAcc.ID}))
 				require.GreaterOrEqual(s.T(), len(capturedSignals), 1, "expected at least one signal to be sent")
 
 				foundPromotion := false
@@ -46,7 +47,7 @@ func (s *GeneralInternalTestSuite) TestAdminPromotion() {
 			requestBody:    AdminPromotionRequest{},
 			expectedStatus: http.StatusOK, // Note: Handler doesn't validate tag, still succeeds
 			validateFunc: func(tag string) {
-				capturedSignals := tests.GetQueueSignals(s.T(), s.service.DB)
+				capturedSignals := tests.GetQueueSignals(s.T(), s.service.DB.Where(app.QueueSignal{CreatedByID: s.testAcc.ID}))
 				require.GreaterOrEqual(s.T(), len(capturedSignals), 1, "expected at least one signal to be sent")
 			},
 		},

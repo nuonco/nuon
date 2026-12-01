@@ -9,10 +9,46 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
+	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
+
+func (s *ingressPersistenceTestSuite) TestReplayPreservesGinAttribution() {
+	t := s.T()
+	rr := s.request(`{"event":"replay"}`)
+	require.Equal(t, 202, rr.Code, rr.Body.String())
+	var event app.TriggerEvent
+	require.NoError(t, s.db.Where(app.TriggerEvent{TriggerID: s.trigger.ID}).Take(&event).Error)
+	require.NoError(t, s.db.Model(&event).Update("routing_status", app.EventRoutingStatusMatched).Error)
+	var org app.Org
+	require.NoError(t, s.db.Where(app.Org{ID: s.trigger.OrgID}).Take(&org).Error)
+	router := tests.NewTestRouter(tests.RouterOptions{L: s.service.l, DB: s.db,
+		AdditionalMiddlewares: []gin.HandlerFunc{func(ctx *gin.Context) {
+			ctx.Set(keys.AccountCtxKey, s.account)
+			ctx.Set(keys.AccountIDCtxKey, s.account.ID)
+			ctx.Set(keys.OrgCtxKey, &org)
+			ctx.Set(keys.OrgIDCtxKey, org.ID)
+		}},
+	})
+	router.POST("/v1/events/:event_id/replay", s.service.ReplayEvent)
+	rr = httptest.NewRecorder()
+	router.ServeHTTP(rr, httptest.NewRequest("POST", "/v1/events/"+event.ID+"/replay", nil))
+	require.Equal(t, 202, rr.Code, rr.Body.String())
+	var response replayResponse
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &response))
+	dedupeKey := "trigger-event:replay:" + event.ID + ":" + response.ReplayID
+	var queued app.QueueSignal
+	require.NoError(t, s.db.Where(app.QueueSignal{DedupeKey: &dedupeKey}).Take(&queued).Error)
+	require.Equal(t, s.account.ID, queued.CreatedByID)
+	require.NotNil(t, queued.OrgID)
+	require.Equal(t, org.ID, *queued.OrgID)
+	require.Equal(t, s.account.ID, queued.SignalContext.AccountID)
+	require.Equal(t, org.ID, queued.SignalContext.OrgID)
+}
 
 func TestListLimit(t *testing.T) {
 	gin.SetMode(gin.TestMode)

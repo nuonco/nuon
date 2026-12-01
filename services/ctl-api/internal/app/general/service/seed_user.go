@@ -12,6 +12,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 const (
@@ -37,7 +38,7 @@ type CreateSeedUserResponse struct {
 // @Success				201	{object}	CreateSeedUserResponse
 // @Router					/v1/general/seed-user [post]
 func (s *service) CreateSeedUser(ctx *gin.Context) {
-	token, err := s.createSeedUser(ctx)
+	token, err := s.createSeedUser(cctx.Snapshot(ctx))
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create integration user: %w", err))
 		return
