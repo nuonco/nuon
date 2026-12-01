@@ -119,6 +119,7 @@ func (c *cli) resolveOutput(cmd *cobra.Command) error {
 	case OutputJSON:
 		PrintJSON = true
 		ui.SetJSONOutput(true)
+		agentmode.SetMachineOutput(true)
 	case OutputAgent:
 		PrintJSON = true
 		agentmode.SetEnabled(true)
