@@ -118,11 +118,7 @@ func TestChartMetadataDataIgnoreAndSchemaSymlinks(t *testing.T) {
 				_, source := pinnedChartSource(t, root)
 				h := &handler{state: initializedChartState(t, source)}
 				_, err := h.loadAndPackageChart(t.Context(), zap.NewNop(), "chart")
-				if !inside {
-					require.Error(t, err, "chart reads must not escape even to another file in the repository")
-					return
-				}
-				require.NoError(t, err)
+				require.NoError(t, err, "in-repository symlinks must load like Helm")
 				inputs, err := h.buildPolicyInput(context.Background(), zap.NewNop())
 				require.NoError(t, err)
 				require.Len(t, inputs, 1)
