@@ -26,7 +26,7 @@ type Params struct {
 	AuthzClient         *authz.Client
 	RunnersHelpers      *runnershelpers.Helpers
 	QueueClient         *queueclient.Client
-	SlackAutoLinkHelper *autolink.Helper
+	SlackAutoLinkHelper *autolink.Helper `optional:"true"`
 	MW                  metrics.Writer
 }
 
