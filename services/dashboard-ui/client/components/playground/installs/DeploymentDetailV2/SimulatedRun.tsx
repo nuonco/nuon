@@ -11,7 +11,7 @@ import { securityGroupUpdatePlan } from '@/lib/fixtures/plan-diffs/terraform'
 import { Toggle } from '@/components/common/form/Toggle'
 import { DeploymentDetailV2 } from './DeploymentDetailV2'
 import { deploymentScenario } from './fixtures'
-import { LiveView } from './LiveView'
+import { LiveView } from '@/components/installs/DeploymentLiveView'
 import type { IScriptStep } from './run-script'
 import { useSimulatedRun, type ISimulatedRun } from './use-simulated-run'
 

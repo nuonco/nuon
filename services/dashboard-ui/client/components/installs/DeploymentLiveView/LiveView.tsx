@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { APPROVAL_BANNER_COPY } from '@/components/approvals/ApprovalBanner'
+import { ApprovePlanButton } from '@/components/approvals/ApprovePlan'
+import { DenyPlanButton } from '@/components/approvals/DenyPlan'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Duration } from '@/components/common/Duration'
@@ -14,12 +16,16 @@ import { Panel } from '@/components/surfaces/Panel'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { SSELogs } from '@/components/log-stream/SSELogs'
 import { Tooltip } from '@/components/common/Tooltip'
+import { RetryStepButton } from '@/components/workflows/step-details/RetryStep'
+import { SkipStepButton } from '@/components/workflows/step-details/SkipStep'
 import { RunningClock } from '@/components/workflows/RunningClock'
-import { LogStreamContext } from '@/providers/log-stream-provider'
+import { useStepLogStreamId } from './use-step-log-stream'
+import { LogStreamContext, LogStreamProvider } from '@/providers/log-stream-provider'
 import { LogViewerProvider } from '@/providers/log-viewer-provider'
+import { useLogStreamData } from '@/hooks/use-logs'
 import type { TOTELLog, TWorkflowStep } from '@/types'
 import { cn } from '@/utils/classnames'
-import type { IRunAttempt } from './run-simulation'
+import type { ILiveAttempt } from './live-attempt'
 import { planStepFor, StepTooltipContent, stepStatusLabel } from './StepTooltip'
 import {
   getPolicyViolationCounts,
@@ -62,13 +68,14 @@ const EMPTY_COPY: Record<string, { title: string; message: string }> = {
 
 export interface ILiveView {
   steps: TWorkflowStep[]
-  logs: Record<string, TOTELLog[]>
-  attempts?: Record<string, IRunAttempt[]>
+  logs?: Record<string, TOTELLog[]>
+  attempts?: Record<string, ILiveAttempt[]>
   autoApprove?: boolean
   onApprove?: () => void
   onDeny?: () => void
   onRetry?: () => void
   onSkip?: () => void
+  onViewPlan?: (step: TWorkflowStep) => void
   renderPlan?: (step: TWorkflowStep) => ReactNode
 }
 
@@ -88,9 +95,9 @@ const StepTiming = ({ step }: { step: TWorkflowStep }) => {
 
 const attemptsOf = (
   step: TWorkflowStep,
-  prior: IRunAttempt[],
+  prior: ILiveAttempt[],
   logs: TOTELLog[]
-): IRunAttempt[] => [
+): ILiveAttempt[] => [
   ...prior,
   {
     number: prior.length + 1,
@@ -179,7 +186,7 @@ const StepRail = ({
   onSelect,
 }: {
   steps: TWorkflowStep[]
-  attemptsByStep: Record<string, IRunAttempt[]>
+  attemptsByStep: Record<string, ILiveAttempt[]>
   selectedId?: string
   onSelect: (id: string) => void
 }) => {
@@ -286,12 +293,20 @@ const FailedStepPrompt = ({
         <div className="flex self-end gap-2">
           {isSelected ? (
             <>
-              <Button variant="danger" onClick={onSkip}>
-                Skip step
-              </Button>
-              <Button variant="primary" onClick={onRetry}>
-                Retry step
-              </Button>
+              {onSkip ? (
+                <Button variant="danger" onClick={onSkip}>
+                  Skip step
+                </Button>
+              ) : (
+                <SkipStepButton step={step} variant="danger" />
+              )}
+              {onRetry ? (
+                <Button variant="primary" onClick={onRetry}>
+                  Retry step
+                </Button>
+              ) : (
+                <RetryStepButton step={step} variant="primary" />
+              )}
             </>
           ) : (
             <Button onClick={onView}>View step</Button>
@@ -345,10 +360,18 @@ const ApprovalPrompt = ({
               {onViewPlan ? (
                 <Button onClick={onViewPlan}>View plan</Button>
               ) : null}
-              <Button onClick={onDeny}>Deny plan</Button>
-              <Button variant="primary" onClick={onApprove}>
-                Approve plan
-              </Button>
+              {onDeny ? (
+                <Button onClick={onDeny}>Deny plan</Button>
+              ) : (
+                <DenyPlanButton step={step} />
+              )}
+              {onApprove ? (
+                <Button variant="primary" onClick={onApprove}>
+                  Approve plan
+                </Button>
+              ) : (
+                <ApprovePlanButton step={step} variant="primary" />
+              )}
             </>
           ) : (
             <Button onClick={onView}>View step</Button>
@@ -359,18 +382,20 @@ const ApprovalPrompt = ({
   )
 }
 
-const StepLogs = ({
+const StepLogsView = ({
   attempt,
   bounded,
   isLatest,
   logs,
   step,
+  streamed = false,
 }: {
   attempt: number
   bounded?: boolean
   isLatest: boolean
   logs: TOTELLog[]
   step: TWorkflowStep
+  streamed?: boolean
 }) => {
   const scrollRef = useRef<HTMLElement>(null)
   const programmatic = useRef(false)
@@ -473,6 +498,37 @@ const StepLogs = ({
   }
 
   const logsView = (
+    <LogViewerProvider>
+      <SSELogs
+        scrollBody={
+          bounded
+            ? {
+                id: `live-step-${step.id}-log-scroll`,
+                className: 'max-h-[50vh]',
+                ref: setScrollNode,
+                onScroll,
+                overlay:
+                  stick && !following ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={jumpToLatest}
+                      className="absolute right-6 bottom-3 z-10"
+                    >
+                      Jump to latest
+                      <Icon variant="ArrowDownIcon" size={12} />
+                    </Button>
+                  ) : null,
+              }
+            : undefined
+        }
+      />
+    </LogViewerProvider>
+  )
+
+  if (streamed) return logsView
+
+  return (
     <LogStreamContext.Provider
       key={`${step.id}-${attempt}`}
       value={{
@@ -485,36 +541,30 @@ const StepLogs = ({
           isLatest && LIVE_STATUSES.has(status) ? 'connected' : 'disconnected',
       }}
     >
-      <LogViewerProvider>
-        <SSELogs
-          scrollBody={
-            bounded
-              ? {
-                  id: `live-step-${step.id}-log-scroll`,
-                  className: 'max-h-[50vh]',
-                  ref: setScrollNode,
-                  onScroll,
-                  overlay:
-                    stick && !following ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={jumpToLatest}
-                        className="absolute right-6 bottom-3 z-10"
-                      >
-                        Jump to latest
-                        <Icon variant="ArrowDownIcon" size={12} />
-                      </Button>
-                    ) : null,
-                }
-              : undefined
-          }
-        />
-      </LogViewerProvider>
+      {logsView}
     </LogStreamContext.Provider>
   )
+}
 
-  return logsView
+const StreamedStepLogs = (
+  props: Omit<Parameters<typeof StepLogsView>[0], 'logs' | 'streamed'>
+) => {
+  const { logs } = useLogStreamData()
+  return <StepLogsView {...props} logs={logs} streamed />
+}
+
+const StepLogs = ({
+  logs,
+  ...props
+}: Omit<Parameters<typeof StepLogsView>[0], 'streamed'>) => {
+  const streamId = useStepLogStreamId(props.step, logs.length === 0)
+  if (!streamId || logs.length > 0)
+    return <StepLogsView {...props} logs={logs} />
+  return (
+    <LogStreamProvider logStreamId={streamId} renderWhilePending>
+      <StreamedStepLogs {...props} />
+    </LogStreamProvider>
+  )
 }
 
 const StepOutput = ({
@@ -526,7 +576,7 @@ const StepOutput = ({
   emptyClassName = 'h-[28rem]',
 }: {
   step: TWorkflowStep
-  attempts: IRunAttempt[]
+  attempts: ILiveAttempt[]
   pickedAttempt?: number
   onPickAttempt: (attempt?: number) => void
   bounded?: boolean
@@ -622,7 +672,7 @@ const StepAccordionRow = ({
 }: {
   step: TWorkflowStep
   steps: TWorkflowStep[]
-  attempts: IRunAttempt[]
+  attempts: ILiveAttempt[]
   open: boolean
   onToggle: () => void
   pickedAttempt?: number
@@ -770,7 +820,7 @@ const StepAccordion = ({
   onViewPlan,
 }: {
   steps: TWorkflowStep[]
-  attemptsByStep: Record<string, IRunAttempt[]>
+  attemptsByStep: Record<string, ILiveAttempt[]>
   pickedAttempts: Record<string, number | undefined>
   onPickAttempt: (id: string, attempt?: number) => void
   autoApprove: boolean
@@ -896,13 +946,14 @@ const StepAccordion = ({
 
 export const LiveView = ({
   steps,
-  logs,
+  logs = {},
   attempts = {},
   autoApprove = false,
   onApprove,
   onDeny,
   onRetry,
   onSkip,
+  onViewPlan,
   renderPlan,
 }: ILiveView) => {
   const { addPanel, removePanel } = useSurfaces()
@@ -957,6 +1008,11 @@ export const LiveView = ({
       PLAN_PANEL_ID
     )
   }
+  const viewPlan = (planStep: TWorkflowStep) => {
+    if (onViewPlan) onViewPlan(planStep)
+    else if (renderPlan) openPlan(planStep)
+  }
+  const canViewPlan = !!(onViewPlan || renderPlan)
   const selectedPlan = selected ? planStepFor(selected, steps) : undefined
   const failed = steps.find(
     (step) => step.status?.status === 'failed-pending-retry' && step.retryable
@@ -1016,7 +1072,7 @@ export const LiveView = ({
                 onApprove={onApprove}
                 onDeny={onDeny}
                 onView={() => setPicked(awaiting.id)}
-                onViewPlan={renderPlan ? () => openPlan(awaiting) : undefined}
+                onViewPlan={canViewPlan ? () => viewPlan(awaiting) : undefined}
               />
             ) : null}
 
@@ -1028,8 +1084,8 @@ export const LiveView = ({
                   </Text>
                   <StepSubline step={selected} />
                 </div>
-                {selectedPlan && renderPlan ? (
-                  <Button onClick={() => openPlan(selectedPlan)}>
+                {selectedPlan && canViewPlan ? (
+                  <Button onClick={() => viewPlan(selectedPlan)}>
                     View plan
                   </Button>
                 ) : null}
@@ -1085,7 +1141,7 @@ export const LiveView = ({
           onDeny={onDeny}
           onRetry={onRetry}
           onSkip={onSkip}
-          onViewPlan={renderPlan ? openPlan : undefined}
+          onViewPlan={canViewPlan ? viewPlan : undefined}
         />
       )}
     </div>
