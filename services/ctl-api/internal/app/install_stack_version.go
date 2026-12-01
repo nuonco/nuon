@@ -31,6 +31,16 @@ type InstallStackVersion struct {
 
 	AppConfigID string `json:"app_config_id,omitzero" temporaljson:"app_config_id,omitzero,omitempty"`
 
+	// AppStackTemplateID is set when this version was generated from a shared
+	// AppStackTemplate instead of being rendered per-install. Empty for a per-install
+	// render, including every version that predates this feature.
+	AppStackTemplateID string `json:"app_stack_template_id,omitzero" temporaljson:"app_stack_template_id,omitzero,omitempty"`
+
+	// ParameterValues holds the values substituted into the shared template's
+	// parameters for this install. Empty for a per-install render, where the
+	// values are baked into Contents instead of passed as parameters.
+	ParameterValues map[string]string `json:"parameter_values,omitempty" gorm:"type:jsonb;serializer:json" swaggertype:"object" temporaljson:"parameter_values,omitzero,omitempty"`
+
 	Status CompositeStatus `json:"composite_status,omitzero" gorm:"type:jsonb" temporaljson:"status,omitzero,omitempty"`
 
 	Runs []InstallStackVersionRun `json:"runs,omitzero" temporaljson:"runs,omitzero,omitempty"`

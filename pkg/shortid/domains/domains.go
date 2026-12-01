@@ -21,6 +21,10 @@ func NewAppCfgID() string {
 	return shortid.NewNanoID("apc")
 }
 
+func NewAppStackTemplateID() string {
+	return shortid.NewNanoID("ast")
+}
+
 func NewTemporalPayload() string {
 	return shortid.NewNanoID("tpp")
 }

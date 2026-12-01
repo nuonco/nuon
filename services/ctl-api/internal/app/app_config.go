@@ -68,6 +68,12 @@ type AppConfig struct {
 	BuildsLocked   bool                `json:"-" gorm:"not null;default:false" temporaljson:"builds_locked,omitempty"`
 	SandboxBuildID generics.NullString `json:"-" gorm:"type:text" temporaljson:"sandbox_build_id,omitempty"`
 
+	// StackTemplateID points at the AppStackTemplate rendered for this app version
+	// (app config) during an App Branch run. Stored and pinned/locked the same way
+	// as SandboxBuildID: once BuildsLocked is set, this cannot change, and a run
+	// against a locked config reuses the template it names.
+	StackTemplateID generics.NullString `json:"-" gorm:"type:text" temporaljson:"stack_template_id,omitempty"`
+
 	ComponentIDs pq.StringArray `gorm:"type:text[]" json:"component_ids,omitzero" temporaljson:"component_ids,omitzero,omitempty" swaggertype:"array,string"`
 	ActionIDs    pq.StringArray `gorm:"type:text[]" json:"action_ids,omitzero" temporaljson:"action_ids,omitzero,omitempty" swaggertype:"array,string"`
 	RunbookIDs   pq.StringArray `gorm:"type:text[]" json:"runbook_ids,omitzero" temporaljson:"runbook_ids,omitzero,omitempty" swaggertype:"array,string"`

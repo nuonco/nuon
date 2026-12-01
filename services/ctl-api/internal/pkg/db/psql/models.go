@@ -83,6 +83,7 @@ func AllModels() []any {
 		&app.InstallCreationApproval{},
 		&app.AppSandboxConfig{},
 		&app.AppSandboxBuild{},
+		&app.AppStackTemplate{},
 		&app.AppRunnerConfig{},
 		&app.AppInput{},
 		&app.AppInputGroup{},
