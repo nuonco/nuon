@@ -20,6 +20,9 @@ const (
 	AppStackTemplateParameterSourceRunner    AppStackTemplateParameterSource = "runner"
 	AppStackTemplateParameterSourcePhoneHome AppStackTemplateParameterSource = "phone_home"
 	AppStackTemplateParameterSourceConfig    AppStackTemplateParameterSource = "config"
+	// AppStackTemplateParameterSourceNestedStack is a nested stack template's own
+	// parameter, lifted to the top level so an install can override it.
+	AppStackTemplateParameterSourceNestedStack AppStackTemplateParameterSource = "nested_stack"
 )
 
 // AppStackTemplateStatusSkipped is the one AppStackTemplate status not already in the
@@ -36,6 +39,16 @@ type AppStackTemplateParameter struct {
 	Type   string                          `json:"type" temporaljson:"type,omitempty"`
 	Secret bool                            `json:"secret" temporaljson:"secret,omitempty"`
 	Source AppStackTemplateParameterSource `json:"source" temporaljson:"source,omitempty"`
+
+	// Default is the value an install gets when it supplies none. Parameters with a
+	// default are omitted from an install's values unless the install overrides them.
+	Default    string `json:"default,omitempty" temporaljson:"default,omitempty"`
+	HasDefault bool   `json:"has_default,omitempty" temporaljson:"has_default,omitempty"`
+
+	// NestedStack and NestedParameter name the nested stack (its logical ID) and
+	// the parameter on it this parameter feeds. Set only for SourceNestedStack.
+	NestedStack     string `json:"nested_stack,omitempty" temporaljson:"nested_stack,omitempty"`
+	NestedParameter string `json:"nested_parameter,omitempty" temporaljson:"nested_parameter,omitempty"`
 }
 
 // AppStackTemplate is the parametrized Install Stack template rendered once per app

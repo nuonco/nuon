@@ -11,6 +11,7 @@ import (
 	"errors"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks"
 )
 
 var (
@@ -65,8 +66,11 @@ func RenderAppStackTemplate(input *Input) (*Result, error) {
 }
 
 // InstallParameterValues resolves the values an install substitutes into a shared
-// template's Parameters. The returned map is keyed by parameter name and covers every
-// entry in template.Parameters.
-func InstallParameterValues(install *app.Install, template *app.AppStackTemplate) (map[string]string, error) {
+// template's Parameters. inp is the same input a per-install render of this install
+// receives, with install stack overrides already applied. The returned map is keyed
+// by parameter name and covers every parameter without a default, plus every
+// parameter whose install value differs from its default. Overriding a nested stack
+// parameter the shared template does not declare is an error.
+func InstallParameterValues(inp *stacks.TemplateInput, template *app.AppStackTemplate) (map[string]string, error) {
 	return nil, ErrInstallParameterValuesNotImplemented
 }
