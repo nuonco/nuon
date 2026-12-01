@@ -11,8 +11,9 @@ import { securityGroupUpdatePlan } from '@/lib/fixtures/plan-diffs/terraform'
 import { Toggle } from '@/components/common/form/Toggle'
 import { DeploymentDetailV2 } from './DeploymentDetailV2'
 import { deploymentScenario } from './fixtures'
-import { LiveView } from './LiveView'
+import { LiveView } from '@/components/installs/DeploymentLiveView'
 import type { IScriptStep } from './run-script'
+import { renderSimulatedDetails } from './simulated-details'
 import { useSimulatedRun, type ISimulatedRun } from './use-simulated-run'
 
 const RunControls = ({
@@ -45,6 +46,7 @@ const liveViewOf = (run: ISimulatedRun, autoApprove: boolean) => (
   <LiveView
     autoApprove={autoApprove}
     steps={run.steps}
+    generating={run.generating}
     logs={run.logs}
     attempts={run.attempts}
     onApprove={run.approve}
@@ -52,6 +54,7 @@ const liveViewOf = (run: ISimulatedRun, autoApprove: boolean) => (
     onRetry={run.retry}
     onSkip={run.skip}
     renderPlan={renderPlan}
+    renderDetails={renderSimulatedDetails}
   />
 )
 
