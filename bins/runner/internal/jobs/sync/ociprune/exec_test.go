@@ -23,8 +23,10 @@ import (
 )
 
 type fakeRegistry struct {
-	manifests []prune.Manifest
-	deleted   [][]prune.Deletion
+	manifests  []prune.Manifest
+	deleted    [][]prune.Deletion
+	failOnCall int
+	deleteErr  error
 }
 
 func (f *fakeRegistry) RepositoryURL() string { return "123.dkr.ecr.us-east-1.amazonaws.com/inst" }
@@ -35,6 +37,9 @@ func (f *fakeRegistry) ListManifests(ctx context.Context) ([]prune.Manifest, err
 
 func (f *fakeRegistry) Delete(ctx context.Context, deletions []prune.Deletion) ([]string, []prune.DeleteFailure, error) {
 	f.deleted = append(f.deleted, deletions)
+	if f.deleteErr != nil && len(f.deleted) == f.failOnCall {
+		return nil, nil, f.deleteErr
+	}
 	var out []string
 	for _, d := range deletions {
 		out = append(out, d.Digest)
@@ -132,4 +137,40 @@ func TestExecClusterScanSuccessDeletesUnused(t *testing.T) {
 	assert.Equal(t, OutcomePruned, res.Outcome)
 	assert.Equal(t, []string{"sha256:old"}, res.Deleted)
 	assert.Equal(t, 1, res.KeptByReason[prune.KeepReasonInUse])
+}
+
+func TestExecDeleteErrorKeepsRecordOfEarlierDeletes(t *testing.T) {
+	old := time.Now().Add(-90 * 24 * time.Hour)
+	deleteErr := errors.New("throttled")
+	reg := &fakeRegistry{
+		manifests: []prune.Manifest{
+			{Digest: "sha256:idx", Tags: []string{"bld-old"}, PushedAt: old, Children: []string{"sha256:child"}},
+			{Digest: "sha256:child", PushedAt: old},
+		},
+		failOnCall: 2,
+		deleteErr:  deleteErr,
+	}
+	h, client := newTestHandler(t, false, reg, func(ctx context.Context, ci *kube.ClusterInfo, repo string) (*prune.InUse, error) {
+		return &prune.InUse{}, nil
+	})
+
+	var got *models.ServiceCreateRunnerJobExecutionResultRequest
+	client.EXPECT().
+		CreateJobExecutionResult(gomock.Any(), "job", "exec", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _, _ string, req *models.ServiceCreateRunnerJobExecutionResultRequest) (*models.AppRunnerJobExecutionResult, error) {
+			got = req
+			return &models.AppRunnerJobExecutionResult{}, nil
+		})
+
+	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
+
+	require.ErrorIs(t, err, deleteErr)
+	require.NotNil(t, got)
+	assert.False(t, got.Success)
+	assert.Equal(t, "delete images", got.ErrorMetadata["step"])
+	var res Result
+	require.NoError(t, json.Unmarshal([]byte(got.Contents), &res))
+	assert.Equal(t, OutcomePartial, res.Outcome)
+	assert.Equal(t, []string{"sha256:idx"}, res.Deleted)
+	assert.Equal(t, "throttled", res.Message)
 }

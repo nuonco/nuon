@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/nuonco/nuon/pkg/generics"
+
 	"gorm.io/gorm"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -235,11 +237,12 @@ func createInstall(ctx context.Context, installHelpers *installhelpers.Helpers, 
 	d, _ := installCfg.Diff(nil)
 
 	return &sync.InstallSyncResult{
-		InstallID:   created.ID,
-		InstallName: created.Name,
-		Created:     true,
-		Changed:     true,
-		Diff:        d,
+		InstallID:                created.ID,
+		InstallName:              created.Name,
+		Created:                  true,
+		Changed:                  true,
+		Diff:                     d,
+		RegistryRetentionChanged: installCfg.RegistryRetention != nil && installCfg.RegistryRetention.Mode != nil,
 	}, nil
 }
 
@@ -321,6 +324,11 @@ func updateInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelp
 
 	params := build.InstallConfigInputFromConfig(installCfg)
 	installConfig := build.InstallConfig(params, existing.ID)
+	var previousRetentionMode *string
+	if existing.InstallConfig != nil {
+		previousRetentionMode = existing.InstallConfig.RegistryRetentionMode
+	}
+	registryRetentionChanged := generics.FromPtrStr(previousRetentionMode) != generics.FromPtrStr(installConfig.RegistryRetentionMode)
 	var fields []string
 	if installConfig.ApprovalOption != "" {
 		fields = append(fields, "approval_option")
@@ -429,6 +437,8 @@ func updateInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelp
 		Diff:             d,
 		AppBranchChanged: appBranchChanged || appBranchGroupChanged,
 		AppBranchID:      appBranchID,
+
+		RegistryRetentionChanged: registryRetentionChanged,
 	}, nil
 }
 

@@ -27,6 +27,7 @@ type GetRegistryPruneTagsResponse struct {
 	OwnedTagPatterns []string
 	KeepTags         []string
 	SkipReason       string
+	SkipWarning      bool
 }
 
 var inFlightDeployStatuses = map[app.InstallDeployStatus]bool{
@@ -43,30 +44,18 @@ var inFlightDeployStatuses = map[app.InstallDeployStatus]bool{
 // @temporal-gen-v2 activity
 // @start-to-close-timeout 5m
 func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryPruneTagsRequest) (*GetRegistryPruneTagsResponse, error) {
-	if req.InstallID == "" {
-		return nil, fmt.Errorf("install id is required")
+	rr, err := a.loadRegistryRetention(ctx, req.InstallID)
+	if err != nil {
+		return nil, err
 	}
-	var install app.Install
-	if err := a.db.WithContext(ctx).
-		Preload("InstallConfig").
-		Where(app.Install{ID: req.InstallID}).
-		First(&install).Error; err != nil {
-		return nil, fmt.Errorf("unable to get install: %w", err)
-	}
-
-	if install.AppConfigID == "" {
+	if rr.noAppConfig {
 		return &GetRegistryPruneTagsResponse{
 			Mode:       config.RegistryRetentionModeOff,
 			SkipReason: "install has no app config",
 		}, nil
 	}
+	install, retentionCfg, mode, defaultCount := rr.install, rr.config, rr.mode, rr.defaultCount
 
-	retentionCfg, err := a.getRegistryRetentionConfig(ctx, install.AppConfigID)
-	if err != nil {
-		return nil, err
-	}
-
-	mode, defaultCount := app.ResolveRegistryRetention(install.InstallConfig, retentionCfg, nil)
 	resp := &GetRegistryPruneTagsResponse{
 		Mode:        mode,
 		GracePeriod: app.ResolveRegistryGracePeriod(retentionCfg),
@@ -188,6 +177,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	}
 	if missingPlan != "" {
 		resp.SkipReason = fmt.Sprintf("live deploy %s has no saved plan to check for pinned image tags", missingPlan)
+		resp.SkipWarning = true
 		return resp, nil
 	}
 

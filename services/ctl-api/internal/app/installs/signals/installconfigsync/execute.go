@@ -112,7 +112,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 				created++
 			}
 		}
-		if result.Changed && result.InstallID != "" {
+		if result.RegistryRetentionChanged && result.InstallID != "" {
 			if _, err := sharedactivities.AwaitEnqueueSignalToOwner(ctx, &sharedactivities.EnqueueSignalToOwnerRequest{
 				OwnerID:   result.InstallID,
 				OwnerType: "installs",

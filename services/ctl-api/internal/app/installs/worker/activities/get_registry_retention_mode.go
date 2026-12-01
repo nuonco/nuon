@@ -19,37 +19,48 @@ type GetRegistryRetentionModeResponse struct {
 // @temporal-gen-v2 activity
 // @max-retries 3
 func (a *Activities) GetRegistryRetentionMode(ctx context.Context, req *GetRegistryRetentionModeRequest) (*GetRegistryRetentionModeResponse, error) {
-	if req.InstallID == "" {
-		return nil, fmt.Errorf("install id is required")
-	}
-	var install app.Install
-	if err := a.db.WithContext(ctx).
-		Preload("InstallConfig").
-		Where(app.Install{ID: req.InstallID}).
-		First(&install).Error; err != nil {
-		return nil, fmt.Errorf("unable to get install: %w", err)
-	}
-	if install.AppConfigID == "" {
-		return &GetRegistryRetentionModeResponse{Mode: config.RegistryRetentionModeOff}, nil
-	}
-	retentionCfg, err := a.getRegistryRetentionConfig(ctx, install.AppConfigID)
+	rr, err := a.loadRegistryRetention(ctx, req.InstallID)
 	if err != nil {
 		return nil, err
 	}
-	mode, _ := app.ResolveRegistryRetention(install.InstallConfig, retentionCfg, nil)
-	return &GetRegistryRetentionModeResponse{Mode: mode}, nil
+	return &GetRegistryRetentionModeResponse{Mode: rr.mode}, nil
 }
 
-func (a *Activities) getRegistryRetentionConfig(ctx context.Context, appConfigID string) (*app.AppRegistryRetentionConfig, error) {
+type registryRetention struct {
+	install      app.Install
+	config       *app.AppRegistryRetentionConfig
+	mode         string
+	defaultCount int
+	noAppConfig  bool
+}
+
+func (a *Activities) loadRegistryRetention(ctx context.Context, installID string) (*registryRetention, error) {
+	if installID == "" {
+		return nil, fmt.Errorf("install id is required")
+	}
+	rr := &registryRetention{}
+	if err := a.db.WithContext(ctx).
+		Preload("InstallConfig").
+		Where(app.Install{ID: installID}).
+		First(&rr.install).Error; err != nil {
+		return nil, fmt.Errorf("unable to get install: %w", err)
+	}
+	if rr.install.AppConfigID == "" {
+		rr.mode = config.RegistryRetentionModeOff
+		rr.noAppConfig = true
+		return rr, nil
+	}
+
 	var cfgs []app.AppRegistryRetentionConfig
 	if err := a.db.WithContext(ctx).
-		Where(app.AppRegistryRetentionConfig{AppConfigID: appConfigID}).
+		Where(app.AppRegistryRetentionConfig{AppConfigID: rr.install.AppConfigID}).
 		Limit(1).
 		Find(&cfgs).Error; err != nil {
 		return nil, fmt.Errorf("unable to get registry retention config: %w", err)
 	}
-	if len(cfgs) == 0 {
-		return nil, nil
+	if len(cfgs) > 0 {
+		rr.config = &cfgs[0]
 	}
-	return &cfgs[0], nil
+	rr.mode, rr.defaultCount = app.ResolveRegistryRetention(rr.install.InstallConfig, rr.config, nil)
+	return rr, nil
 }

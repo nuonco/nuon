@@ -40,6 +40,8 @@ type SyncInstallConfigOutput struct {
 	AppBranchChanged       bool   `json:"app_branch_changed,omitempty"`
 	AppBranchID            string `json:"app_branch_id,omitempty"`
 	WorkflowID             string `json:"workflow_id,omitempty"`
+
+	RegistryRetentionChanged bool `json:"registry_retention_changed,omitempty"`
 }
 
 // @temporal-gen-v2 activity
@@ -63,6 +65,8 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 			InstallID:              version.InstallID, InstallName: version.InstallName, Created: version.Created, Changed: true,
 			AppBranchChanged: version.Metadata["app_branch_changed"] == "true",
 			AppBranchID:      version.Metadata["app_branch_id"], WorkflowID: version.Metadata["workflow_id"],
+
+			RegistryRetentionChanged: version.Metadata["registry_retention_changed"] == "true",
 		}, nil
 	}
 	if input.CreateOnly && version.ID == "" {
@@ -135,6 +139,7 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 	}
 	metadata := version.Metadata
 	metadata["app_branch_changed"] = strconv.FormatBool(result.AppBranchChanged || metadata["app_branch_changed"] == "true")
+	metadata["registry_retention_changed"] = strconv.FormatBool(result.RegistryRetentionChanged || metadata["registry_retention_changed"] == "true")
 	if result.AppBranchID != "" {
 		metadata["app_branch_id"] = result.AppBranchID
 	}
@@ -187,8 +192,10 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 		Created:                version.Created,
 		Changed:                true,
 		AppBranchChanged:       metadata["app_branch_changed"] == "true",
-		AppBranchID:            metadata["app_branch_id"],
-		WorkflowID:             workflowID,
+
+		RegistryRetentionChanged: metadata["registry_retention_changed"] == "true",
+		AppBranchID:              metadata["app_branch_id"],
+		WorkflowID:               workflowID,
 	}, nil
 }
 

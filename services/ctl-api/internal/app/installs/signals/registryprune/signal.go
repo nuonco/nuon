@@ -125,7 +125,11 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return fmt.Errorf("unable to compute registry prune tags: %w", err)
 	}
 	if tags.SkipReason != "" {
-		l.Info("skipping registry prune", zap.String("reason", tags.SkipReason))
+		if tags.SkipWarning {
+			l.Warn("skipping registry prune", zap.String("reason", tags.SkipReason))
+		} else {
+			l.Info("skipping registry prune", zap.String("reason", tags.SkipReason))
+		}
 		return nil
 	}
 
