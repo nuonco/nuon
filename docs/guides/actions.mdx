@@ -134,8 +134,9 @@ The following triggers require a `component_name` field to be set, as they are t
 
 The enable and disable triggers run when an input update changes a toggleable component's enabled state.
 
-If an action on a `pre-` or `post-` trigger fails, the workflow pauses until someone retries or skips it. After three
-failed retries, the workflow continues.
+If an action on a `pre-` or `post-` trigger fails, the workflow pauses until someone retries or skips it. Once the
+retries are used up, the workflow stops. Set `skip_on_failure = true` on the action to mark that step failed and let
+the workflow continue.
 
 Actions can be triggered manually, on a cron, or by install events. You can define multiple triggers for an action.
 

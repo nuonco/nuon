@@ -62,6 +62,10 @@ type ActionWorkflowConfig struct {
 
 	IsHealthcheck bool `json:"is_healthcheck" gorm:"not null;default:false" temporaljson:"is_healthcheck,omitempty"`
 
+	// SkipOnFailure lets the parent workflow continue when a lifecycle run of
+	// this action exhausts its retries. Unset stops the workflow.
+	SkipOnFailure bool `json:"skip_on_failure" gorm:"not null;default:false" temporaljson:"skip_on_failure,omitempty"`
+
 	// Image is an optional container image the action's steps run inside.
 	Image string `json:"image,omitzero" gorm:"default:null" temporaljson:"image,omitzero,omitempty"`
 
