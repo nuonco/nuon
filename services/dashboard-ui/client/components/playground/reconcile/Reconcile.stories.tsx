@@ -97,6 +97,8 @@ const RunsBehind = ({
   onClick?: () => void
 }) => {
   const behind = runsBehind(resource)
+  // Without a template diff the behind count is not actionable, so hide it.
+  if (!resource.file && resource.applied !== 'desired') return null
   return behind ? (
     <Link
       href="#run"
@@ -117,6 +119,13 @@ const RunsBehind = ({
     </Text>
   )
 }
+
+const isSynced = (resource: TResource) =>
+  Boolean(resource.verified) &&
+  !resource.file &&
+  !resource.inputs &&
+  !resource.outputs &&
+  !resource.drift
 
 const ChangeStatus = ({ resource }: { resource: TResource }) => {
   const changed = resource.file || resource.inputs || resource.outputs
@@ -185,27 +194,31 @@ const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
             ? 'No drift detected · 09:15 UTC'
             : 'Cloud evidence in details'}
     </Text>
-    <div className="flex items-center justify-between gap-2 pt-2 nodrag nopan">
-      <Button
-        variant="ghost"
-        aria-label={`View changes for ${data.resource.id}`}
-        onClick={data.inspect}
-      >
-        View changes
-      </Button>
-      <Button
-        aria-label={`Reconcile ${data.resource.id}`}
-        onClick={data.reconcile}
-        disabled={data.busy}
-        tooltipProps={
-          data.busy
-            ? { tipContent: 'Reconciliation has exclusive deployment access.' }
-            : undefined
-        }
-      >
-        Reconcile…
-      </Button>
-    </div>
+    {!isSynced(data.resource) ? (
+      <div className="flex items-center justify-between gap-2 pt-2 nodrag nopan">
+        <Button
+          variant="ghost"
+          aria-label={`View changes for ${data.resource.id}`}
+          onClick={data.inspect}
+        >
+          View changes
+        </Button>
+        <Button
+          aria-label={`Reconcile ${data.resource.id}`}
+          onClick={data.reconcile}
+          disabled={data.busy}
+          tooltipProps={
+            data.busy
+              ? {
+                  tipContent: 'Reconciliation has exclusive deployment access.',
+                }
+              : undefined
+          }
+        >
+          Reconcile…
+        </Button>
+      </div>
+    ) : null}
     <Handle type="source" position={Position.Bottom} />
   </Card>
 )
@@ -487,9 +500,11 @@ const ResourcePanel = ({
           <LabeledValue label="Desired app branch run · main">
             <RunRef origin={{ run: runs.desired }} href="#run" />
           </LabeledValue>
-          <LabeledValue label="Runs behind">
-            <RunsBehind resource={resource} />
-          </LabeledValue>
+          {resource.file || resource.applied === 'desired' ? (
+            <LabeledValue label="Runs behind">
+              <RunsBehind resource={resource} />
+            </LabeledValue>
+          ) : null}
         </div>
         {changeKeys.length ? (
           <>
@@ -1379,32 +1394,33 @@ const ReconcilePrototype = ({
             },
             {
               header: 'Actions',
-              cell: ({ row }) => (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="ghost"
-                    aria-label={`View changes for ${row.original.id}`}
-                    onClick={() => inspect(row.original)}
-                  >
-                    View changes
-                  </Button>
-                  <Button
-                    aria-label={`Reconcile ${row.original.id}`}
-                    onClick={() => reconcile(row.original)}
-                    disabled={busy}
-                    tooltipProps={
-                      busy
-                        ? {
-                            tipContent:
-                              'Reconciliation has exclusive deployment access.',
-                          }
-                        : undefined
-                    }
-                  >
-                    Reconcile…
-                  </Button>
-                </div>
-              ),
+              cell: ({ row }) =>
+                isSynced(row.original) ? null : (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="ghost"
+                      aria-label={`View changes for ${row.original.id}`}
+                      onClick={() => inspect(row.original)}
+                    >
+                      View changes
+                    </Button>
+                    <Button
+                      aria-label={`Reconcile ${row.original.id}`}
+                      onClick={() => reconcile(row.original)}
+                      disabled={busy}
+                      tooltipProps={
+                        busy
+                          ? {
+                              tipContent:
+                                'Reconciliation has exclusive deployment access.',
+                            }
+                          : undefined
+                      }
+                    >
+                      Reconcile…
+                    </Button>
+                  </div>
+                ),
             },
             {
               header: 'Status',
