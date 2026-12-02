@@ -34,11 +34,10 @@ import (
 
 func (s *MCPTestSuite) TestNativeRunnerProtocol() {
 	for name, scenario := range map[string]struct {
-		installOwned        bool
-		missingRunnerStatus int
+		installOwned bool
 	}{
-		"org runner":     {false, 403},
-		"install runner": {true, 404},
+		"org runner":     {false},
+		"install runner": {true},
 	} {
 		s.Run(name, func() {
 			t := s.T()
@@ -220,14 +219,12 @@ func (s *MCPTestSuite) TestNativeRunnerProtocol() {
 			request(t, logToken.Token, "POST", "/v1/log-streams/"+processStream.ID+"/logs", nil, 404)
 			request(t, logToken.Token, "GET", prefix+"/settings", nil, 404)
 			require.NoError(t, s.deps.DB.Model(job).Update("runner_id", sibling.ID).Error)
-			request(t, claim.Token, "GET", prefix+"/settings", nil, 404)
-			request(t, claim.Token, "GET", "/v1/runners/"+sibling.ID+"/settings", nil, 200)
 			request(t, rootToken, "GET", "/v1/runner-jobs/"+job.ID, nil, 404)
 			request(t, otherToken, "GET", "/v1/runner-jobs/"+job.ID, nil, 200)
 			require.NoError(t, s.deps.DB.Where(app.RoleBinding{PrincipalID: root.ID}).Delete(&app.RoleBinding{}).Error)
 			request(t, rootToken, "GET", prefix+"/jobs", nil, 403)
 			require.NoError(t, s.deps.DB.Delete(&sibling).Error)
-			request(t, claim.Token, "GET", "/v1/runner-jobs/"+job.ID, nil, scenario.missingRunnerStatus)
+			request(t, claim.Token, "GET", "/v1/runner-jobs/"+job.ID, nil, 404)
 			router = tests.NewTestRouter(tests.RouterOptions{L: zap.NewNop(), DB: s.deps.DB, AdditionalMiddlewares: []gin.HandlerFunc{
 				global.New(zap.NewNop()).Handler(),
 				authmw.New(authmw.Params{L: zap.NewNop(), DB: s.deps.DB, AcctClient: s.deps.Account, MW: s.deps.MW}).Handler(),

@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	runnerPrefix = "run"
-	jobPrefix    = "job"
+	RunnerPrefix = "run"
+	JobPrefix    = "job"
 	logPrefix    = "log"
 )
 
@@ -48,7 +48,7 @@ func (m *Middleware) JobHandler() gin.HandlerFunc {
 			return
 		}
 		prefix, prefixErr := shortid.GetPrefix(acct.Subject)
-		jobAccount := prefixErr == nil && prefix == jobPrefix
+		jobAccount := prefixErr == nil && prefix == JobPrefix
 		method := ctx.Request.Method
 		path := ctx.FullPath()
 		if isJobTokenExchange(method, path) {
@@ -90,13 +90,13 @@ func (m *Middleware) InstallHandler() gin.HandlerFunc {
 			m.authorizeLogToken(ctx, acct.Subject)
 			return
 		}
-		if prefixErr != nil || (prefix != runnerPrefix && prefix != jobPrefix) {
+		if prefixErr != nil || (prefix != RunnerPrefix && prefix != JobPrefix) {
 			ctx.Next()
 			return
 		}
 
 		runnerID := acct.Subject
-		if prefix == jobPrefix {
+		if prefix == JobPrefix {
 			var job app.RunnerJob
 			if err := m.db.WithContext(ctx.Request.Context()).Select("id", "runner_id").
 				Where(app.RunnerJob{ID: acct.Subject}).Take(&job).Error; err != nil {
@@ -221,11 +221,6 @@ func (m *Middleware) authorizeProcess(ctx *gin.Context, runnerID string) error {
 }
 
 func (m *Middleware) authorizeOwnedResource(ctx *gin.Context, orgID, installID string) error {
-	if id := firstID(ctx, "workspace_id"); id != "" {
-		if err := m.ownerMatchesInstall(ctx, orgID, installID, &app.TerraformWorkspace{}, id); err != nil {
-			return err
-		}
-	}
 	if id := ctx.Param("helm_chart_id"); id != "" {
 		if err := m.ownerMatchesInstall(ctx, orgID, installID, &app.HelmChart{}, id); err != nil {
 			return err
@@ -267,7 +262,7 @@ func (m *Middleware) authorizeLogStream(ctx *gin.Context, orgID, installID, logS
 			return err
 		}
 		runnerID := acct.Subject
-		if prefix, err := shortid.GetPrefix(acct.Subject); err == nil && prefix == jobPrefix {
+		if prefix, err := shortid.GetPrefix(acct.Subject); err == nil && prefix == JobPrefix {
 			var job app.RunnerJob
 			if err := m.db.WithContext(ctx.Request.Context()).Select("id", "runner_id").
 				Where(app.RunnerJob{ID: acct.Subject}).Take(&job).Error; err != nil {
@@ -301,13 +296,6 @@ func (m *Middleware) authorizeLogStream(ctx *gin.Context, orgID, installID, logS
 		}
 	}
 	return m.ownerMatchesInstall(ctx, orgID, installID, &app.LogStream{}, logStreamID)
-}
-
-func firstID(ctx *gin.Context, name string) string {
-	if id := ctx.Param(name); id != "" {
-		return id
-	}
-	return ctx.Query(name)
 }
 
 func (m *Middleware) ownerMatchesInstall(ctx *gin.Context, orgID, installID string, model interface{}, id string) error {

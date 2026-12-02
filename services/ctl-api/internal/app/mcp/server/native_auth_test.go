@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -262,6 +263,25 @@ func (s *MCPTestSuite) TestNativeCutoverReadiness() {
 				require.Equal(t, 200, rr.Code)
 			} else {
 				require.Equal(t, 503, rr.Code)
+			}
+			for _, employee := range []bool{false, true} {
+				t.Run(fmt.Sprintf("employee=%t", employee), func(t *testing.T) {
+					lc := fxtest.NewLifecycle(t)
+					cfg := *s.deps.Cfg
+					cfg.MCPHTTPPort, cfg.NuonctlMCPHTTPPort = "0", "0"
+					if employee {
+						NewNuonctl(NuonctlParams{LC: lc, DB: tx, L: zap.NewNop(), Cfg: &cfg, MW: s.deps.MW})
+					} else {
+						New(Params{LC: lc, DB: tx, L: zap.NewNop(), Cfg: &cfg, MW: s.deps.MW})
+					}
+					err := lc.Start(context.Background())
+					if status == migrations.MigrationStatusApplied {
+						require.NoError(t, err)
+						require.NoError(t, lc.Stop(context.Background()))
+					} else {
+						require.ErrorContains(t, err, "native RBAC cutover is not complete")
+					}
+				})
 			}
 		})
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/size"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/metrics"
 )
@@ -137,7 +138,10 @@ func (a *API) registerServices() error {
 
 func (a *API) lifecycleHooks(shutdowner fx.Shutdowner) fx.Hook {
 	return fx.Hook{
-		OnStart: func(_ context.Context) error {
+		OnStart: func(ctx context.Context) error {
+			if err := authz.RequireNativeCutover(ctx, a.db); err != nil {
+				return err
+			}
 			if err := a.start(shutdowner); err != nil {
 				a.l.Error("error starting server", zap.Error(err), zap.String("name", a.name))
 			}

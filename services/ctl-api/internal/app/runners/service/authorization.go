@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 
+	"github.com/nuonco/nuon/pkg/shortid"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/ownership"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/runnerguard"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
@@ -73,7 +76,20 @@ func (s *service) workspaceRoute(router gin.IRouter, operation permissions.Opera
 		if id == "" {
 			return permissions.Target{}, stderr.NewInvalidRequest(errors.New("workspace_id was not set"))
 		}
-		return ownership.Target(ownership.Records(ctx.Request.Context(), s.db, orgID, &app.TerraformWorkspace{}), permissions.KindOperation, id)
+		target, err := ownership.Target(ownership.Records(ctx.Request.Context(), s.db, orgID, &app.TerraformWorkspace{}), permissions.KindOperation, id)
+		if err != nil {
+			return permissions.Target{}, err
+		}
+		installID, err := s.workloadInstallID(ctx, orgID)
+		if err != nil || installID == "" {
+			return target, err
+		}
+		var workspace app.TerraformWorkspace
+		if err := s.db.WithContext(ctx.Request.Context()).Select("id", "owner_type").
+			Where(app.TerraformWorkspace{ID: id, OrgID: orgID}, "ID", "OrgID").Take(&workspace).Error; err != nil {
+			return permissions.Target{}, err
+		}
+		return target, workloadOwnerAllowed(installID, workspace.OwnerType, target)
 	}))
 }
 
@@ -88,8 +104,58 @@ func (s *service) createWorkspaceRoute(router gin.IRouter) *gin.RouterGroup {
 			return permissions.Target{}, err
 		}
 		query := ownership.Owner(ctx.Request.Context(), s.db, orgID, req.OwnerType).Where("e.deleted_at = 0")
-		return ownership.Target(query, permissions.KindOperation, req.OwnerID)
+		target, err := ownership.Target(query, permissions.KindOperation, req.OwnerID)
+		if err != nil {
+			return permissions.Target{}, err
+		}
+		installID, err := s.workloadInstallID(ctx, orgID)
+		if err != nil || installID == "" {
+			return target, err
+		}
+		return target, workloadOwnerAllowed(installID, req.OwnerType, target)
 	}))
+}
+
+// workloadInstallID returns the install served by a runner or job identity's
+// live runner, or "" for every other caller. Workloads whose runner serves no
+// install get authz.ErrDenied.
+func (s *service) workloadInstallID(ctx *gin.Context, orgID string) (string, error) {
+	account, err := cctx.AccountFromGinContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	prefix, prefixErr := shortid.GetPrefix(account.Subject)
+	if account.AccountType != app.AccountTypeService || prefixErr != nil ||
+		(prefix != runnerguard.RunnerPrefix && prefix != runnerguard.JobPrefix) {
+		return "", nil
+	}
+	runnerID := account.Subject
+	if prefix == runnerguard.JobPrefix {
+		var job app.RunnerJob
+		if err := s.db.WithContext(ctx.Request.Context()).Select("runner_id").
+			Where(app.RunnerJob{ID: account.Subject, OrgID: orgID}, "ID", "OrgID").Take(&job).Error; err != nil {
+			return "", err
+		}
+		runnerID = job.RunnerID
+	}
+	query := ownership.Owner(ctx.Request.Context(), s.db, orgID, "runners").Where("e.deleted_at = 0 AND g.deleted_at = 0")
+	runner, err := ownership.Target(query, permissions.KindRunner, runnerID)
+	if err != nil {
+		return "", err
+	}
+	if runner.InstallID == "" {
+		return "", authz.ErrDenied
+	}
+	return runner.InstallID, nil
+}
+
+// workloadOwnerAllowed limits workload identities to workspaces owned by
+// install records of the install their runner serves.
+func workloadOwnerAllowed(installID, ownerType string, target permissions.Target) error {
+	if !slices.Contains(runnerguard.InstallOwnerTypes, ownerType) || target.InstallID != installID {
+		return authz.ErrDenied
+	}
+	return nil
 }
 
 func (s *service) logStreamTarget(ctx context.Context, orgID, id string) (permissions.Target, error) {

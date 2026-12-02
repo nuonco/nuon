@@ -21,6 +21,9 @@ import (
 
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/apisurface"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/runnerguard"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -219,5 +222,181 @@ func (s *CreateTerraformWorkspaceTestSuite) TestCreateTerraformWorkspace() {
 				tc.validateFunc(&workspace)
 			}
 		})
+	}
+}
+
+func (s *CreateTerraformWorkspaceTestSuite) TestNativeWorkspaceOwnerBoundary() {
+	for listener, runnerListener := range map[string]bool{"public": false, "runner": true} {
+		for principalName, principalType := range map[string]struct{ workload, job bool }{
+			"runner": {workload: true}, "job": {workload: true, job: true}, "org admin": {},
+		} {
+			s.Run(listener+"/"+principalName, func() {
+				t := s.T()
+				ctx := cctx.SetAccountContext(context.Background(), s.testAcc)
+				org := s.service.Seeder.CreateOrg(ctx, t)
+				ctx = cctx.SetOrgContext(ctx, org)
+				db := s.service.DB.WithContext(ctx)
+				a := s.service.Seeder.CreateApp(ctx, t)
+				config := s.service.Seeder.CreateAppConfig(ctx, t, a.ID)
+				install := s.service.Seeder.CreateInstall(ctx, t, a)
+				otherInstall := s.service.Seeder.CreateInstall(ctx, t, a)
+				component := s.service.Seeder.CreateComponent(ctx, t, a.ID, app.ComponentTypeTerraformModule)
+				installed := s.service.Seeder.CreateInstallComponent(ctx, t, install.ID, component.ID)
+				otherComponent := s.service.Seeder.CreateInstallComponent(ctx, t, otherInstall.ID, component.ID)
+				connection := s.service.Seeder.CreateTerraformComponentConfigConnection(ctx, t, component.ID, config.ID)
+				build := s.service.Seeder.CreateComponentBuild(ctx, t, connection.ID)
+				deploy := s.service.Seeder.CreateInstallDeploy(ctx, t, installed.ID, build.ID)
+				sandboxRun := &app.InstallSandboxRun{InstallID: install.ID, AppSandboxConfigID: install.AppSandboxConfigID}
+				require.NoError(t, db.Create(sandboxRun).Error)
+				actionRun := &app.InstallActionWorkflowRun{InstallID: install.ID}
+				require.NoError(t, db.Create(actionRun).Error)
+				workflow := s.service.Seeder.CreateWorkflow(ctx, t, install.ID, app.WorkflowTypeProvision)
+				step := s.service.Seeder.CreateWorkflowStep(ctx, t, workflow.ID)
+				notebook := &app.Notebook{InstallID: install.ID, Name: "acme"}
+				require.NoError(t, db.Create(notebook).Error)
+				job := s.service.Seeder.CreateRunnerJob(ctx, t, installed.ID, "install_components")
+				var runner app.Runner
+				require.NoError(t, db.Where(app.Runner{ID: job.RunnerID}).Take(&runner).Error)
+				require.NoError(t, db.Model(&app.RunnerGroup{}).Where(app.RunnerGroup{ID: runner.RunnerGroupID}).Updates(app.RunnerGroup{
+					Type: app.RunnerGroupTypeInstall, OwnerType: "installs", OwnerID: install.ID,
+				}).Error)
+				process := &app.RunnerProcess{RunnerID: runner.ID, Type: app.RunnerProcessTypeInstall}
+				require.NoError(t, db.Create(process).Error)
+				foreignOrg := s.service.Seeder.CreateOrg(ctx, t)
+				listed := map[string]bool{}
+
+				principal := s.testAcc
+				if principalType.workload {
+					subject := runner.ID
+					if principalType.job {
+						subject = job.ID
+					}
+					principal = s.service.Seeder.CreateServiceAccount(ctx, t, subject)
+					role := app.RoleDefinition{OrgID: org.ID, Title: "Acme workspace state",
+						Permissions: []permissions.PermissionRef{permissions.TerraformCreate.Ref(), permissions.TerraformRead.Ref(),
+							permissions.TerraformLock.Ref(), permissions.TerraformStateWrite.Ref()},
+						Scopes: []permissions.ResourceKind{permissions.KindInstall}}
+					require.NoError(t, db.Create(&role).Error)
+					for _, installID := range []string{install.ID, otherInstall.ID} {
+						require.NoError(t, db.Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount,
+							PrincipalID: principal.ID, RoleID: role.ID, ScopeKind: permissions.KindInstall,
+							ScopeID: installID, Source: app.BindingSourceCustomer}).Error)
+					}
+				}
+				opts := tests.RouterOptions{L: s.service.L, DB: s.service.DB, TestOrg: org, TestAcc: principal,
+					NativeAuth: true, CredentialOrgListener: runnerListener}
+				if principalType.workload {
+					s.router = tests.NewTestRouter(opts)
+				} else {
+					s.router = nativePublicTestRouter(t, opts)
+				}
+				api := permissions.APICtl
+				if runnerListener {
+					api = permissions.APIRunner
+				}
+				s.router.Use(apisurface.New(apisurface.Params{}).Handler(api))
+				if runnerListener {
+					guard := runnerguard.New(runnerguard.Params{DB: s.service.DB})
+					s.router.Use(guard.JobHandler(), guard.InstallHandler())
+					require.NoError(t, s.service.RunnersService.RegisterRunnerRoutes(s.router))
+				} else {
+					require.NoError(t, s.service.RunnersService.RegisterPublicRoutes(s.router))
+				}
+
+				for name, tc := range map[string]struct {
+					ownerType, ownerID, workspaceID string
+					workloadAllowed, foreignOrg     bool
+				}{
+					"install alias":       {ownerType: "install", ownerID: install.ID, workloadAllowed: true},
+					"installs":            {ownerType: "installs", ownerID: install.ID, workloadAllowed: true},
+					"component":           {ownerType: "install_components", ownerID: installed.ID, workloadAllowed: true},
+					"sandbox":             {ownerType: "install_sandboxes", ownerID: install.InstallSandbox.ID, workspaceID: install.InstallSandbox.TerraformWorkspace.ID, workloadAllowed: true},
+					"sandbox run":         {ownerType: "install_sandbox_runs", ownerID: sandboxRun.ID, workloadAllowed: true},
+					"action run":          {ownerType: "install_action_workflow_runs", ownerID: actionRun.ID, workloadAllowed: true},
+					"deploy":              {ownerType: "install_deploys", ownerID: deploy.ID, workloadAllowed: true},
+					"workflow step":       {ownerType: "install_workflow_steps", ownerID: step.ID, workloadAllowed: true},
+					"runner":              {ownerType: "runners", ownerID: runner.ID},
+					"runner alias":        {ownerType: "runner_operations", ownerID: runner.ID},
+					"runner process":      {ownerType: "runner_processes", ownerID: process.ID},
+					"notebook":            {ownerType: "notebooks", ownerID: notebook.ID},
+					"direct workflow":     {ownerType: "install_workflows", ownerID: workflow.ID},
+					"org":                 {ownerType: "org", ownerID: org.ID},
+					"org alias":           {ownerType: "orgs", ownerID: org.ID},
+					"app":                 {ownerType: "app", ownerID: a.ID},
+					"app alias":           {ownerType: "apps", ownerID: a.ID},
+					"app component":       {ownerType: "component", ownerID: component.ID},
+					"app component alias": {ownerType: "components", ownerID: component.ID},
+					"other install":       {ownerType: "installs", ownerID: otherInstall.ID},
+					"other component":     {ownerType: "install_components", ownerID: otherComponent.ID},
+					"foreign org":         {ownerType: "org", ownerID: foreignOrg.ID, foreignOrg: true},
+				} {
+					s.Run(name, func() {
+						t := s.T()
+						allowed := !tc.foreignOrg && (!principalType.workload || tc.workloadAllowed)
+						workspace := app.TerraformWorkspace{ID: tc.workspaceID, OwnerType: tc.ownerType, OwnerID: tc.ownerID}
+						if workspace.ID == "" {
+							rr := s.makeRequest(http.MethodPost, "/v1/terraform-workspaces", CreateTerraformWorkspaceRequest{OwnerID: tc.ownerID, OwnerType: tc.ownerType})
+							expected := http.StatusNotFound
+							if allowed {
+								expected = http.StatusCreated
+							}
+							require.Equal(t, expected, rr.Code, "Status: %d, Body: %s", rr.Code, rr.Body.String())
+							var count int64
+							require.NoError(t, db.Model(&app.TerraformWorkspace{}).Where(app.TerraformWorkspace{OwnerID: tc.ownerID, OwnerType: tc.ownerType}).Count(&count).Error)
+							if allowed {
+								require.EqualValues(t, 1, count)
+								require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &workspace))
+							} else {
+								require.Zero(t, count)
+								seedCtx := ctx
+								if tc.foreignOrg {
+									seedCtx = cctx.SetOrgContext(seedCtx, foreignOrg)
+								}
+								require.NoError(t, s.service.DB.WithContext(seedCtx).Create(&workspace).Error)
+							}
+						}
+						expected := http.StatusNotFound
+						if allowed {
+							expected = http.StatusOK
+						}
+						for _, request := range []struct {
+							method, path string
+							body         any
+						}{
+							{http.MethodGet, "/v1/terraform-workspaces/" + workspace.ID, nil},
+							{http.MethodPost, "/v1/terraform-workspaces/" + workspace.ID + "/lock", app.TerraformLock{ID: workspace.ID, Operation: "apply"}},
+							{http.MethodPost, "/v1/terraform-backend?workspace_id=" + workspace.ID, app.TerraformStateData{Version: 4, Serial: 1, TerraformVersion: "1.9.0"}},
+						} {
+							rr := s.makeRequest(request.method, request.path, request.body)
+							require.Equal(t, expected, rr.Code, "%s %s: Status: %d, Body: %s", request.method, request.path, rr.Code, rr.Body.String())
+						}
+						var locks, states int64
+						require.NoError(t, db.Model(&app.TerraformWorkspaceLock{}).Where(app.TerraformWorkspaceLock{WorkspaceID: workspace.ID}).Count(&locks).Error)
+						require.NoError(t, db.Model(&app.TerraformWorkspaceState{}).Where(app.TerraformWorkspaceState{TerraformWorkspaceID: workspace.ID}).Count(&states).Error)
+						if allowed {
+							require.EqualValues(t, 1, locks)
+							require.EqualValues(t, 1, states)
+						} else {
+							require.Zero(t, locks)
+							require.Zero(t, states)
+						}
+						if !tc.foreignOrg {
+							listed[workspace.ID] = allowed
+						}
+					})
+				}
+				rr := s.makeRequest(http.MethodGet, "/v1/terraform-workspaces", nil)
+				require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+				var workspaces []app.TerraformWorkspace
+				require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &workspaces))
+				got := map[string]bool{}
+				for _, workspace := range workspaces {
+					got[workspace.ID] = true
+				}
+				for id, allowed := range listed {
+					require.Equal(t, allowed, got[id], "workspace %s", id)
+				}
+			})
+		}
 	}
 }

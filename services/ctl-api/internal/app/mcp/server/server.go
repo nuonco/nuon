@@ -185,6 +185,9 @@ func newServer(
 
 	lc.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
+			if err := authz.RequireNativeCutover(ctx, s.db); err != nil {
+				return err
+			}
 			s.l.Info("starting MCP server", zap.String("addr", s.httpServer.Addr))
 			go func() {
 				if err := s.httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {

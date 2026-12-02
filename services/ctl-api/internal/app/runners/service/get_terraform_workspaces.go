@@ -56,11 +56,12 @@ func (s *service) listWorkspaces(ctx *gin.Context, selection ...func(*gorm.DB) *
 
 	query := s.db.WithContext(ctx).Model(&app.TerraformWorkspace{}).Where("org_id = ?", orgID).
 		Scopes(selection...)
-	if runner, err := cctx.RunnerFromContext(ctx); err == nil {
-		if runner.RunnerGroup.Type != app.RunnerGroupTypeInstall || runner.RunnerGroup.OwnerID == "" {
-			return nil, stderr.ErrNotFound{Err: fmt.Errorf("runner %s has no install", runner.ID), Description: "not found"}
-		}
-		query = query.Where(installWorkspaceScope(), installWorkspaceArgs(runner.RunnerGroup.OwnerID)...)
+	installID, err := s.workloadInstallID(ctx, orgID)
+	if err != nil {
+		return nil, stderr.ErrNotFound{Err: fmt.Errorf("workload has no install: %w", err), Description: "not found"}
+	}
+	if installID != "" {
+		query = query.Where(installWorkspaceScope(), installWorkspaceArgs(installID)...)
 	}
 
 	var workspaces []app.TerraformWorkspace

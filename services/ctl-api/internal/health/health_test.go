@@ -1,11 +1,13 @@
 package health
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -21,6 +23,8 @@ import (
 	"gorm.io/gorm"
 
 	temporalclient "github.com/nuonco/nuon/pkg/temporal/client"
+	"github.com/nuonco/nuon/services/ctl-api/internal"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
@@ -145,10 +149,18 @@ func (s *HealthTestSuite) TestReadyzReturnsValidResponse() {
 			rr := s.makeRequest(http.MethodGet, "/readyz")
 			require.Equal(s.T(), http.StatusServiceUnavailable, rr.Code)
 			require.JSONEq(s.T(), `{"status":"not_ready","degraded":["native_rbac_cutover"]}`, rr.Body.String())
+			workerResponse := httptest.NewRecorder()
+			(&WorkerHealthcheckServer{db: tx}).readyzHandler(workerResponse, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+			require.Equal(s.T(), http.StatusServiceUnavailable, workerResponse.Code)
+			require.JSONEq(s.T(), rr.Body.String(), workerResponse.Body.String())
 		})
 	}
 	require.NoError(s.T(), tx.Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Assign(migrations.MigrationModel{Status: migrations.MigrationStatusApplied}).FirstOrCreate(&migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Error)
 	rr := s.makeRequest(http.MethodGet, "/readyz")
+	workerResponse := httptest.NewRecorder()
+	(&WorkerHealthcheckServer{db: tx}).readyzHandler(workerResponse, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	require.Equal(s.T(), http.StatusOK, workerResponse.Code)
+	require.JSONEq(s.T(), `{"status":"ok"}`, workerResponse.Body.String())
 
 	// Should return 200 OK or 207 Multi-Status (degraded)
 	require.Contains(s.T(), []int{http.StatusOK, http.StatusMultiStatus}, rr.Code)
@@ -165,6 +177,57 @@ func (s *HealthTestSuite) TestReadyzReturnsValidResponse() {
 	// Response should have degraded array
 	_, ok = response["degraded"].([]any)
 	require.True(s.T(), ok, "response should have degraded field")
+}
+
+func (s *HealthTestSuite) TestNativeCutoverAdmission() {
+	for name, tc := range map[string]struct {
+		status              migrations.MigrationStatus
+		databaseUnavailable bool
+	}{
+		"missing":              {},
+		"in progress":          {status: migrations.MigrationStatusInProgress},
+		"failed":               {status: migrations.MigrationStatusError},
+		"complete":             {status: migrations.MigrationStatusApplied},
+		"database unavailable": {databaseUnavailable: true},
+	} {
+		s.Run(name, func() {
+			t := s.T()
+			tx := s.service.DB.Begin()
+			require.NoError(t, tx.Error)
+			defer tx.Rollback()
+			if tc.status == "" {
+				require.NoError(t, tx.Unscoped().Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Delete(&migrations.MigrationModel{}).Error)
+			} else {
+				require.NoError(t, tx.Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Assign(migrations.MigrationModel{Status: tc.status}).FirstOrCreate(&migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Error)
+			}
+			if tc.databaseUnavailable {
+				require.NoError(t, tx.Rollback().Error)
+				response := httptest.NewRecorder()
+				(&WorkerHealthcheckServer{db: tx}).readyzHandler(response, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+				require.Equal(t, http.StatusServiceUnavailable, response.Code)
+			}
+			for surface, constructor := range map[string]func(api.Params) (*api.API, error){
+				"public": api.NewPublicAPI,
+				"runner": api.NewRunnerAPI,
+				"stack":  api.NewStackAPI,
+			} {
+				t.Run(surface, func(t *testing.T) {
+					lc := fxtest.NewLifecycle(t)
+					_, err := constructor(api.Params{LC: lc, DB: tx, L: zap.NewNop(), Cfg: &internal.Config{
+						HTTPPort: "0", RunnerHTTPPort: "0", StackHTTPPort: "0", GracefulShutdownTimeout: time.Second,
+					}})
+					require.NoError(t, err)
+					err = lc.Start(context.Background())
+					if tc.status == migrations.MigrationStatusApplied {
+						require.NoError(t, err)
+						require.NoError(t, lc.Stop(context.Background()))
+					} else {
+						require.ErrorContains(t, err, "native RBAC cutover is not complete")
+					}
+				})
+			}
+		})
+	}
 }
 
 func (s *HealthTestSuite) TestVersionReturnsVersionInfo() {
