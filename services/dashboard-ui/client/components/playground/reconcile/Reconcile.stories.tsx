@@ -34,6 +34,7 @@ import { Loading } from '@/components/common/Loading'
 import { BreadcrumbProvider } from '@/providers/breadcrumb-provider'
 import { NotificationProvider } from '@/providers/notification-provider'
 import { CheckboxInput } from '@/components/common/form/CheckboxInput'
+import { ContextTooltip } from '@/components/common/ContextTooltip'
 import { RadioInput } from '@/components/common/form/RadioInput'
 import { RadioFilterDropdown } from '@/components/common/RadioFilterDropdown'
 import { SearchInput } from '@/components/common/SearchInput'
@@ -127,6 +128,66 @@ const isSynced = (resource: TResource) =>
   !resource.outputs &&
   !resource.drift
 
+type TDriftType = 'template' | 'inputs' | 'outputs' | 'state'
+
+const driftTypesOf = (resource: TResource) =>
+  (
+    [
+      {
+        key: 'template',
+        label: 'Template',
+        theme: 'info',
+        has: Boolean(resource.file),
+      },
+      {
+        key: 'inputs',
+        label: 'Inputs',
+        theme: 'brand',
+        has: Boolean(resource.inputs),
+      },
+      {
+        key: 'outputs',
+        label: 'Outputs',
+        theme: 'default',
+        has: resource.kind !== 'Stack' && Boolean(resource.outputs),
+      },
+      {
+        key: 'state',
+        label: 'State drift',
+        theme: 'warn',
+        has: Boolean(resource.drift),
+      },
+    ] as const satisfies {
+      key: TDriftType
+      label: string
+      theme: 'info' | 'brand' | 'default' | 'warn'
+      has: boolean
+    }[]
+  ).filter(({ has }) => has)
+
+const DriftTiles = ({ resource }: { resource: TResource }) => {
+  const types = driftTypesOf(resource)
+  if (!types.length) return null
+  const [first, ...rest] = types
+  return (
+    <div className="flex items-center gap-1.5 flex-wrap nodrag nopan">
+      <Badge size="xs" theme={first.theme}>
+        {first.label}
+      </Badge>
+      {rest.length ? (
+        <ContextTooltip
+          title="Also drifted"
+          items={rest.map(({ key, label }) => ({ id: key, title: label }))}
+        >
+          <Badge size="xs" theme="neutral">
+            +{rest.length}
+          </Badge>
+        </ContextTooltip>
+      ) : null}
+    </div>
+  )
+}
+
 const ChangeStatus = ({ resource }: { resource: TResource }) => {
   const changed = resource.file || resource.inputs || resource.outputs
   return (
@@ -180,11 +241,7 @@ const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
       <ChangeStatus resource={data.resource} />
     </div>
     <RunsBehind resource={data.resource} onClick={data.inspect} />
-    <Text variant="subtext" theme="neutral">
-      {data.resource.file ? 'Template changes' : 'Template unchanged'}
-      {data.resource.inputs ? ' · Inputs changed' : ''}
-      {data.resource.outputs ? ' · Outputs changed' : ''}
-    </Text>
+    <DriftTiles resource={data.resource} />
     <Text variant="label" theme={data.resource.drift ? 'warn' : 'neutral'}>
       {data.resource.kind === 'Stack'
         ? 'Cloud state unverified · customer applies'
@@ -964,6 +1021,7 @@ const ReconcilePrototype = ({
   const [view, setView] = useState(initialView)
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState<string>()
+  const [driftType, setDriftType] = useState<TDriftType>()
   const [operation, setOperation] = useState<TReconciliation>()
   const [deployments, setDeployments] = useState(
     hasExistingDeployments ? existingDeployments : []
@@ -1022,6 +1080,8 @@ const ReconcilePrototype = ({
   }
   const matches = (resource: TResource) =>
     (!kind || resource.kind === kind) &&
+    (!driftType ||
+      driftTypesOf(resource).some(({ key }) => key === driftType)) &&
     resource.id.includes(search.toLowerCase())
   const visible = resources.filter(matches)
   const inspect = (resource: TResource) => {
@@ -1328,6 +1388,21 @@ const ReconcilePrototype = ({
             value,
             label: value,
           }))}
+        />
+        <RadioFilterDropdown
+          id="drift-type"
+          label="Drift type"
+          selected={driftType ?? 'all'}
+          onChange={(value) =>
+            setDriftType(value === 'all' ? undefined : (value as TDriftType))
+          }
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'template', label: 'Template' },
+            { value: 'inputs', label: 'Inputs' },
+            { value: 'outputs', label: 'Outputs' },
+            { value: 'state', label: 'State drift' },
+          ]}
         />
         <ToggleButton
           label="Resource view"
