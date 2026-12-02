@@ -39,6 +39,7 @@ import type { TOTELLog, TWorkflowStep } from '@/types'
 import { cn } from '@/utils/classnames'
 import type { ILiveAttempt } from './live-attempt'
 import { StepBanner } from '@/components/workflows/step-details/StepBanner'
+import { PolicyViolationsTooltip } from '@/components/workflows/step-details/PolicyCountsBadge'
 import { StepDetailsBody } from './StepDetailsBody'
 import { isExpandable, liveStepKind, type TLiveStepKind } from './step-kind'
 import { planStepFor, StepTooltipContent, stepStatusLabel } from './StepTooltip'
@@ -167,7 +168,8 @@ const StepAttemptLabel = ({
 }
 
 const StepSubline = ({ step }: { step: TWorkflowStep }) => {
-  const { denyCount, warnCount, skipFindings } = getPolicyViolationCounts(step)
+  const { denyViolations, warnViolations, skipFindings } =
+    getPolicyViolationCounts(step)
   const segments = [
     <Status key="status" status={step.status?.status ?? 'unknown'}>
       {stepStatusLabel(step)}
@@ -175,15 +177,19 @@ const StepSubline = ({ step }: { step: TWorkflowStep }) => {
     step.finished || step.status?.status === 'in-progress' ? (
       <StepTiming key="timing" step={step} />
     ) : null,
-    denyCount > 0 ? (
-      <Text key="deny" variant="subtext" weight="strong" theme="error" nowrap>
-        {denyCount} {denyCount === 1 ? 'violation' : 'violations'}
-      </Text>
+    denyViolations.length > 0 ? (
+      <PolicyViolationsTooltip
+        key="deny"
+        kind="deny"
+        violations={denyViolations}
+      />
     ) : null,
-    warnCount > 0 ? (
-      <Text key="warn" variant="subtext" weight="strong" theme="warn" nowrap>
-        {warnCount} {warnCount === 1 ? 'warning' : 'warnings'}
-      </Text>
+    warnViolations.length > 0 ? (
+      <PolicyViolationsTooltip
+        key="warn"
+        kind="warn"
+        violations={warnViolations}
+      />
     ) : null,
     skipFindings.length > 0 ? (
       <Text key="skip" variant="subtext" theme="neutral" nowrap>
