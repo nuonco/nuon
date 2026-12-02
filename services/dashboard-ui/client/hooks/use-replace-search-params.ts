@@ -10,6 +10,13 @@ import { useSearchParams } from 'react-router'
 let pending: URLSearchParams | null = null
 let pendingBase: string | null = null
 
+// Module state outlives a render tree, so tests that unmount mid-write must
+// clear it before the next test reads the address bar.
+export const resetPendingSearchParams = () => {
+  pending = null
+  pendingBase = null
+}
+
 export const useReplaceSearchParams = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const setRef = useRef(setSearchParams)

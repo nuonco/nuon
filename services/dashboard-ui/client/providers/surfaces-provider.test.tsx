@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BrowserRouter, useSearchParams } from 'react-router'
 import { Panel } from '@/components/surfaces/Panel'
+import { resetPendingSearchParams } from '@/hooks/use-replace-search-params'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { SurfacesProvider } from './surfaces-provider'
 
@@ -12,6 +13,7 @@ const setURL = (search = '') => {
 beforeEach(() => setURL())
 afterEach(() => {
   cleanup()
+  resetPendingSearchParams()
   ;(window as any).happyDOM.setURL('about:blank')
 })
 
