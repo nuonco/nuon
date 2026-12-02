@@ -48,17 +48,17 @@ func LegacySources(grants []ScopedPermissions) (map[string]PermissionSource, err
 			var kind ResourceKind
 			verb := PermissionAll
 			switch {
-			case grant.Scope.Kind == KindInstall && permission == InstallAll:
+			case grant.Scope.Kind == KindInstall && permission == LegacyInstallAll:
 				kind = KindInstall
-			case grant.Scope.Kind == KindInstall && permission == TelemetryAll:
+			case grant.Scope.Kind == KindInstall && permission == LegacyTelemetryAll:
 				kind = KindTelemetry
-			case grant.Scope.Kind == KindInstall && permission == StackAll:
+			case grant.Scope.Kind == KindInstall && permission == LegacyStackAll:
 				kind = KindStack
-			case grant.Scope.Kind == KindRunnerJob && permission == RunnerJobAll:
+			case grant.Scope.Kind == KindRunnerJob && permission == LegacyRunnerJobAll:
 				kind = KindRunnerJob
-			case grant.Scope.Kind == KindPhoneHome && permission == PhoneHomeCreate:
+			case grant.Scope.Kind == KindPhoneHome && permission == LegacyPhoneHomeCreate:
 				kind, verb = KindPhoneHome, PermissionCreate
-			case grant.Scope.Kind == KindLogStream && permission == LogStreamCreate:
+			case grant.Scope.Kind == KindLogStream && permission == LegacyLogStreamCreate:
 				kind, verb = KindLogStream, PermissionCreate
 			default:
 				return nil, fmt.Errorf("permission %q at %q scope is not supported by the legacy operation adapter", permission, grant.Scope.Kind)
@@ -112,10 +112,10 @@ func (p *AccountPermissions) CanPerform(object string, verb Permission, readOnly
 		}
 	}
 	orgID, _, _ := strings.Cut(object, ":")
-	required := OrgWrite
+	required := LegacyOrgWrite
 	switch verb {
 	case PermissionRead:
-		required = OrgRead
+		required = LegacyOrgRead
 	case PermissionCreate, PermissionUpdate, PermissionDelete:
 	default:
 		source := p.Sources[orgID]
@@ -131,7 +131,7 @@ func (p *AccountPermissions) CanPerform(object string, verb Permission, readOnly
 	ceiling := grants
 	target := Scope{Kind: KindOrg, OrgID: orgID, ID: orgID}
 	if readOnly {
-		ceiling = []ScopedPermissions{{Scope: target, Permissions: PermissionSet{OrgRead: {}}}}
+		ceiling = []ScopedPermissions{{Scope: target, Permissions: PermissionSet{LegacyOrgRead: {}}}}
 	}
 	if MatchPermissions(PermissionCheck{
 		Permission: required,
@@ -148,11 +148,11 @@ func LegacyOrgPermission(set PermissionSet) (Permission, error) {
 	if len(set) == 0 {
 		return PermissionUnknown, nil
 	}
-	if _, ok := set[OrgRead]; ok {
+	if _, ok := set[LegacyOrgRead]; ok {
 		if len(set) == 1 {
 			return PermissionRead, nil
 		}
-		if _, ok := set[OrgWrite]; ok && len(set) == 2 {
+		if _, ok := set[LegacyOrgWrite]; ok && len(set) == 2 {
 			return PermissionAll, nil
 		}
 	}
