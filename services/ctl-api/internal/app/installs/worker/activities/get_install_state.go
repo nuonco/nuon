@@ -3,8 +3,9 @@ package activities
 import (
 	"context"
 
-	"github.com/nuonco/nuon/pkg/types/state"
 	"go.uber.org/zap"
+
+	"github.com/nuonco/nuon/pkg/types/state"
 )
 
 type GetInstallStateRequest struct {
