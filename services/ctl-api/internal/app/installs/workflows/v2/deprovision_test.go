@@ -103,7 +103,7 @@ func TestDeprovisionIncludesSandboxDeprovisionActionTriggers(t *testing.T) {
 		"acme-cleanup Action Run (pre-deprovision-sandbox)",
 		"acme-cleanup Action Run (post-deprovision-sandbox)",
 	} {
-		require.True(t, steps[name].SkipOnFailure)
+		require.False(t, steps[name].SkipOnFailure)
 		require.Equal(t, app.WorkflowStepExecutionTypeSystem, steps[name].ExecutionType)
 	}
 }
