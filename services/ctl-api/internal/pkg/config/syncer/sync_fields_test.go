@@ -313,6 +313,7 @@ func (s *SyncFieldsTestSuite) TestActionStepsAreOrderedAndKeepRole() {
 			Name:             "deploy",
 			Role:             "maintenance",
 			EnableKubeConfig: ptrTo(false),
+			SkipOnFailure:    true,
 			Triggers:         []*config.ActionTriggerConfig{{Type: "manual"}},
 			Steps: []*config.ActionStepConfig{
 				{Name: "first", InlineContents: "echo first"},
@@ -335,6 +336,7 @@ func (s *SyncFieldsTestSuite) TestActionStepsAreOrderedAndKeepRole() {
 	s.Equal("maintenance", awc.Role, "action role must be persisted")
 	s.True(awc.EnableKubeConfig.Valid)
 	s.False(awc.EnableKubeConfig.Bool, "enable_kube_config=false must be honoured")
+	s.True(awc.SkipOnFailure, "skip_on_failure must be persisted")
 
 	// Steps load ordered by idx, so unset idx values would scramble execution.
 	s.Require().Len(awc.Steps, 3)
