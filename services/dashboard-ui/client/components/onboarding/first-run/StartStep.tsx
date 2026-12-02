@@ -310,6 +310,38 @@ export const StartStepView = ({
   } else {
     body = (
       <>
+        <Card className="!gap-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="flex items-center gap-2">
+              <Icon variant="TireIcon" size={20} theme="neutral" />
+              <Text variant="h2" role="heading" level={2}>
+                Deploy our Kitchen Sink app
+              </Text>
+            </div>
+            <Badge size="md" theme="neutral">
+              <Icon variant="InfoIcon" size={12} /> Costs $5/day in cloud resources
+            </Badge>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {EXAMPLE_CLOUDS.map((option) => (
+              <Button
+                key={option}
+                type="button"
+                variant="primary"
+                size="lg"
+                disabled={!!examplePending}
+                onClick={() => onDeployExample(option)}
+              >
+                {examplePending === option ? (
+                  <Icon variant="Loading" size={18} />
+                ) : (
+                  <Icon variant={EXAMPLE_CLOUD_MONO_ICON[option]} size={18} />
+                )}
+                Deploy to {CLOUD_LABEL[option]}
+              </Button>
+            ))}
+          </div>
+        </Card>
         <Card>
           <Text variant="h2" role="heading" level={2}>
             Deploy your app to a customer&apos;s cloud
@@ -335,33 +367,6 @@ export const StartStepView = ({
             <Button type="button" variant="secondary" size="lg" onClick={onExpand}>
               Start with your app <Icon variant="CaretRightIcon" weight="bold" />
             </Button>
-          </div>
-        </Card>
-        <Card className="!gap-4">
-          <div className="flex items-center gap-2">
-            <Icon variant="TireIcon" size={20} theme="neutral" />
-            <Text variant="h2" role="heading" level={2}>
-              Deploy our Kitchen Sink app - costs $5/day in Cloud Resources
-            </Text>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {EXAMPLE_CLOUDS.map((option) => (
-              <Button
-                key={option}
-                type="button"
-                variant="primary"
-                size="lg"
-                disabled={!!examplePending}
-                onClick={() => onDeployExample(option)}
-              >
-                {examplePending === option ? (
-                  <Icon variant="Loading" size={18} />
-                ) : (
-                  <Icon variant={EXAMPLE_CLOUD_MONO_ICON[option]} size={18} />
-                )}
-                Deploy to {CLOUD_LABEL[option]}
-              </Button>
-            ))}
           </div>
         </Card>
       </>
