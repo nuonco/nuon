@@ -1507,6 +1507,7 @@ func diffAction(old, new *ActionConfig) *diff.Diff {
 		diff.NewDiff(diff.WithKey("enable_kube_config"), withTrueDefaultBoolDiff(old.EnableKubeConfig, new.EnableKubeConfig)),
 		diff.NewDiff(diff.WithKey("dependencies"), diff.WithStringSliceDiff(old.Dependencies, new.Dependencies)),
 		diff.NewDiff(diff.WithKey("is_healthcheck"), diff.WithBoolDiff(old.IsHealthcheck, new.IsHealthcheck)),
+		diff.NewDiff(diff.WithKey("skip_on_failure"), diff.WithBoolDiff(old.SkipOnFailure, new.SkipOnFailure)),
 		diff.NewDiff(diff.WithKey("image"), diff.WithStringDiff(old.Image, new.Image)),
 		diff.NewDiff(diff.WithKey("kubernetes_context"), diff.WithStringDiff(old.KubernetesContext, new.KubernetesContext)),
 	)

@@ -234,6 +234,7 @@ func (s *syncer) syncAction(ctx context.Context, action *config.ActionConfig) er
 		KubernetesContextName: action.KubernetesContext,
 		Image:                 action.Image,
 		IsHealthcheck:         action.IsHealthcheck,
+		SkipOnFailure:         action.SkipOnFailure,
 	})
 	built.Triggers = triggers
 	built.Steps = steps
