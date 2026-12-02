@@ -53,6 +53,9 @@ type AppActionWorkflowConfig struct {
 	// is healthcheck
 	IsHealthcheck bool `json:"is_healthcheck,omitempty"`
 
+	// skip on failure
+	SkipOnFailure bool `json:"skip_on_failure,omitempty"`
+
 	// KubernetesContextName is the name of an AppKubernetesContextConfig on
 	// the same AppConfig. Empty means fall back to the implicit sandbox
 	// default. Stored as a name (not an FK) so it remains stable across
