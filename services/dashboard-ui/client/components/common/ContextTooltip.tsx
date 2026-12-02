@@ -22,6 +22,7 @@ interface IContextTooltip
   showCount?: boolean
   maxHeight?: string
   width?: string
+  wrapItems?: boolean
   onItemClick?: (item: TContextTooltipItem) => void
 }
 
@@ -32,6 +33,7 @@ export const ContextTooltip = ({
   showCount = false,
   maxHeight = 'max-h-40',
   width = 'w-52',
+  wrapItems = false,
   position = 'bottom',
   onItemClick,
   ...props
@@ -66,7 +68,9 @@ export const ContextTooltip = ({
                   ) : null}
                   <span className="flex flex-col gap-0.5 text-left">
                     <Text
-                      className="max-w-36 truncate"
+                      className={
+                        wrapItems ? 'whitespace-normal' : 'max-w-36 truncate'
+                      }
                       variant="label"
                       weight="strong"
                     >
@@ -74,7 +78,11 @@ export const ContextTooltip = ({
                     </Text>
                     {item.subtitle ? (
                       typeof item.subtitle === 'string' ? (
-                        <Text variant="label" theme="neutral">
+                        <Text
+                          className={cn({ 'whitespace-normal': wrapItems })}
+                          variant="label"
+                          theme="neutral"
+                        >
                           {item.subtitle}
                         </Text>
                       ) : (
