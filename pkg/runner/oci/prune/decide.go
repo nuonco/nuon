@@ -47,6 +47,7 @@ const (
 type Deletion struct {
 	Digest string   `json:"digest"`
 	Tags   []string `json:"tags,omitempty"`
+	After  []string `json:"-"`
 }
 
 type Decision struct {
@@ -207,7 +208,7 @@ func Decide(in Input) *Decision {
 			if !selected[digest] || done[digest] || !allDone(parents[digest], done) {
 				continue
 			}
-			batch = append(batch, Deletion{Digest: digest, Tags: byDigest[digest].Tags})
+			batch = append(batch, Deletion{Digest: digest, Tags: byDigest[digest].Tags, After: parents[digest]})
 		}
 		if len(batch) == 0 {
 			break

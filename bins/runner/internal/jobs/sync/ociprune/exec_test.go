@@ -27,6 +27,7 @@ type fakeRegistry struct {
 	deleted    [][]prune.Deletion
 	failOnCall int
 	deleteErr  error
+	failDigest string
 }
 
 func (f *fakeRegistry) RepositoryURL() string { return "123.dkr.ecr.us-east-1.amazonaws.com/inst" }
@@ -41,10 +42,15 @@ func (f *fakeRegistry) Delete(ctx context.Context, deletions []prune.Deletion) (
 		return nil, nil, f.deleteErr
 	}
 	var out []string
+	var failures []prune.DeleteFailure
 	for _, d := range deletions {
+		if d.Digest == f.failDigest {
+			failures = append(failures, prune.DeleteFailure{Digest: d.Digest, Code: "InvalidImageDigest"})
+			continue
+		}
 		out = append(out, d.Digest)
 	}
-	return out, nil, nil
+	return out, failures, nil
 }
 
 type fakeClient struct {
@@ -170,4 +176,33 @@ func TestExecDeleteErrorKeepsRecordOfEarlierDeletes(t *testing.T) {
 	assert.Equal(t, OutcomePartial, res.Outcome)
 	assert.Equal(t, []string{"sha256:idx"}, res.Deleted)
 	assert.Equal(t, "throttled", res.Message)
+}
+
+func TestExecImageFailureSkipsOnlyItsChildren(t *testing.T) {
+	old := time.Now().Add(-90 * 24 * time.Hour)
+	reg := &fakeRegistry{
+		manifests: []prune.Manifest{
+			{Digest: "sha256:bad", Tags: []string{"bld-old"}, PushedAt: old, Children: []string{"sha256:bad-child"}},
+			{Digest: "sha256:bad-child", PushedAt: old},
+			{Digest: "sha256:good", Tags: []string{"bld-new"}, PushedAt: old, Children: []string{"sha256:good-child"}},
+			{Digest: "sha256:good-child", PushedAt: old},
+		},
+		failDigest: "sha256:bad",
+	}
+	h, client := newTestHandler(t, false, reg, func(ctx context.Context, ci *kube.ClusterInfo, repo string) (*prune.InUse, error) {
+		return &prune.InUse{}, nil
+	})
+
+	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
+	got := client.last()
+
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	var res Result
+	require.NoError(t, json.Unmarshal([]byte(got.Contents), &res))
+	assert.Equal(t, OutcomePartial, res.Outcome)
+	assert.ElementsMatch(t, []string{"sha256:good", "sha256:good-child"}, res.Deleted)
+	assert.Equal(t, []string{"sha256:bad-child"}, res.Skipped)
+	require.Len(t, res.Failures, 1)
+	assert.Equal(t, "sha256:bad", res.Failures[0].Digest)
 }

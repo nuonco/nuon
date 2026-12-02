@@ -34,6 +34,7 @@ type Result struct {
 	Planned      []prune.Deletion         `json:"planned,omitempty"`
 	Deleted      []string                 `json:"deleted,omitempty"`
 	Failures     []prune.DeleteFailure    `json:"failures,omitempty"`
+	Skipped      []string                 `json:"skipped,omitempty"`
 	KeptByReason map[prune.KeepReason]int `json:"kept_by_reason,omitempty"`
 }
 
@@ -104,10 +105,26 @@ func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecuti
 	}
 
 	res.Outcome = OutcomePruned
-	for _, batch := range decision.Batches {
+	blocked := map[string]bool{}
+	for _, planned := range decision.Batches {
+		var batch []prune.Deletion
+		for _, d := range planned {
+			if anyIn(d.After, blocked) {
+				blocked[d.Digest] = true
+				res.Skipped = append(res.Skipped, d.Digest)
+				continue
+			}
+			batch = append(batch, d)
+		}
+		if len(batch) == 0 {
+			continue
+		}
 		deleted, failures, err := repo.Delete(ctx, batch)
 		res.Deleted = append(res.Deleted, deleted...)
 		res.Failures = append(res.Failures, failures...)
+		for _, f := range failures {
+			blocked[f.Digest] = true
+		}
 		if errors.Is(err, prune.ErrPermissionDenied) {
 			res.Outcome = OutcomePermissionDenied
 			res.Message = err.Error()
@@ -119,12 +136,11 @@ func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecuti
 			l.Warn("registry prune stopped early", zap.Error(err), zap.Int("deleted", len(res.Deleted)))
 			return h.finish(ctx, job, jobExecution, res)
 		}
-		if len(failures) > 0 {
-			res.Outcome = OutcomePartial
-			break
-		}
 	}
-	l.Info("pruned registry", zap.Int("deleted", len(res.Deleted)), zap.Int("failures", len(res.Failures)))
+	if len(res.Failures) > 0 {
+		res.Outcome = OutcomePartial
+	}
+	l.Info("pruned registry", zap.Int("deleted", len(res.Deleted)), zap.Int("failures", len(res.Failures)), zap.Int("skipped", len(res.Skipped)))
 
 	return h.finish(ctx, job, jobExecution, res)
 }
@@ -143,4 +159,13 @@ func (h *handler) finish(ctx context.Context, job *models.AppRunnerJob, jobExecu
 		h.errRecorder.Record("write job execution result", err)
 	}
 	return nil
+}
+
+func anyIn(digests []string, set map[string]bool) bool {
+	for _, d := range digests {
+		if set[d] {
+			return true
+		}
+	}
+	return false
 }
