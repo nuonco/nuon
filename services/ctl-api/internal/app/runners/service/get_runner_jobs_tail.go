@@ -12,6 +12,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
 
@@ -68,9 +69,14 @@ const (
 // @Success				200	{array}		app.RunnerJob
 // @Router					/v1/runners/{runner_id}/jobs/tail [get]
 func (s *service) TailRunnerJobs(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerID := ctx.Param("runner_id")
 
-	if _, err := s.getRunner(ctx, runnerID); err != nil {
+	if _, err := s.getOrgRunner(ctx, runnerID, orgID); err != nil {
 		ctx.Error(errors.Wrap(err, "unable to get runner"))
 		return
 	}
@@ -102,7 +108,7 @@ func (s *service) TailRunnerJobs(ctx *gin.Context) {
 
 	for {
 		probeStart := time.Now()
-		job, qerr := s.tailJobProbe(ctx.Request.Context(), runnerID, grp)
+		job, qerr := s.tailJobProbe(ctx.Request.Context(), orgID, runnerID, grp)
 		s.tailMetrics.probe(ctx.Request.Context(), job, qerr)
 		if qerr != nil {
 			s.mw.Count(metricJobTailProbeError, 1, nil)
@@ -197,7 +203,10 @@ func (s *service) emitJobTailExit(result string) {
 // tailJobProbe runs a single bounded Postgres query for the next available
 // job. Semaphore protects the DB pool from a burst of long-pollers all
 // firing probes at the same instant.
-func (s *service) tailJobProbe(parent context.Context, runnerID string, grp app.RunnerJobGroup) (*app.RunnerJob, error) {
+func (s *service) tailJobProbe(parent context.Context, orgID, runnerID string, grp app.RunnerJobGroup) (*app.RunnerJob, error) {
+	if err := requireOrgID(orgID); err != nil {
+		return nil, err
+	}
 	select {
 	case jobTailProbeSem <- struct{}{}:
 	case <-parent.Done():
@@ -209,6 +218,7 @@ func (s *service) tailJobProbe(parent context.Context, runnerID string, grp app.
 	defer cancel()
 
 	where := app.RunnerJob{
+		OrgID:    orgID,
 		RunnerID: runnerID,
 		Status:   app.RunnerJobStatusAvailable,
 	}

@@ -435,8 +435,8 @@ func (s *UpdateRunnerJobExecutionTestSuite) TestUpdateRunnerJobExecution() {
 				return job.ID, "rjexnonexistent12345678901"
 			},
 			newStatus:        app.RunnerJobExecutionStatusInProgress,
-			expectedCode:     http.StatusOK,
-			expectedNotFound: false, // Update returns 200 even when no rows matched
+			expectedCode:     http.StatusNotFound,
+			expectedNotFound: true,
 			validateFunc: func(jobID, execID string) {
 				// Verify no execution exists with this ID
 				var exec app.RunnerJobExecution
