@@ -26,6 +26,7 @@ type ActionWorkflowInput struct {
 	KubernetesContextName string
 	Image                 string
 	IsHealthcheck         bool
+	SkipOnFailure         bool
 }
 
 // ActionWorkflowConfig builds the row; the caller attaches triggers and steps.
@@ -50,5 +51,6 @@ func ActionWorkflowConfig(in ActionWorkflowInput) *app.ActionWorkflowConfig {
 		KubernetesContextName:  in.KubernetesContextName,
 		Image:                  in.Image,
 		IsHealthcheck:          in.IsHealthcheck,
+		SkipOnFailure:          in.SkipOnFailure,
 	}
 }

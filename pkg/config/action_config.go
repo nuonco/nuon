@@ -30,6 +30,10 @@ type ActionConfig struct {
 	// health timeline lists it, and a failed run makes the health axis unhealthy.
 	IsHealthcheck bool `mapstructure:"is_healthcheck,omitempty" toml:"is_healthcheck,omitempty"`
 
+	// SkipOnFailure lets the parent workflow continue when a lifecycle run of
+	// this action exhausts its retries. Unset stops the workflow.
+	SkipOnFailure bool `mapstructure:"skip_on_failure,omitempty" toml:"skip_on_failure,omitempty"`
+
 	// Image is an optional container image the action's steps run inside. When
 	// set, Nuon mounts the actions-supervisor into the image and executes each
 	// step's command, inline_contents, or repo-backed script there.
@@ -91,6 +95,10 @@ func (a ActionConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Example("{{.nuon.install.id}}-maintenance").
 		Field("is_healthcheck").Short("whether this action is an install health check").
 		Long("When true, the install health view lists this action and a failed run marks the install unhealthy. Defaults to false").
+		Example("true").
+		Example("false").
+		Field("skip_on_failure").Short("whether a failed lifecycle run lets the parent workflow continue").
+		Long("When true, a lifecycle trigger step for this action is marked failed after its retries are exhausted and the parent workflow continues. When false or unset, that failure stops the workflow. Defaults to false").
 		Example("true").
 		Example("false").
 		Field("enable_kube_config").Short("whether to fetch and inject kubeconfig for this action").
