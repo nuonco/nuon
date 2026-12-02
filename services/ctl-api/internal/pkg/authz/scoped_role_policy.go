@@ -15,8 +15,8 @@ type scopedGrant struct {
 }
 
 var (
-	installGrant   = scopedGrant{permissions.KindInstall, permissions.KindInstall, permissions.InstallAll, permissions.PermissionAll}
-	runnerJobGrant = scopedGrant{permissions.KindRunnerJob, permissions.KindRunnerJob, permissions.RunnerJobAll, permissions.PermissionAll}
+	installGrant   = scopedGrant{permissions.KindInstall, permissions.KindInstall, permissions.LegacyInstallAll, permissions.PermissionAll}
+	runnerJobGrant = scopedGrant{permissions.KindRunnerJob, permissions.KindRunnerJob, permissions.LegacyRunnerJobAll, permissions.PermissionAll}
 )
 
 // scopedRoleGrants lists the grants a scoped role type may hold. The first is
@@ -26,15 +26,15 @@ func scopedRoleGrants(roleType app.RoleType) ([]scopedGrant, error) {
 	case app.RoleTypeRunnerInstall:
 		return []scopedGrant{installGrant}, nil
 	case app.RoleTypeStack:
-		return []scopedGrant{{permissions.KindStack, permissions.KindInstall, permissions.StackAll, permissions.PermissionAll}}, nil
+		return []scopedGrant{{permissions.KindStack, permissions.KindInstall, permissions.LegacyStackAll, permissions.PermissionAll}}, nil
 	case app.RoleTypeTelemetryCollector:
-		return []scopedGrant{{permissions.KindTelemetry, permissions.KindInstall, permissions.TelemetryAll, permissions.PermissionAll}}, nil
+		return []scopedGrant{{permissions.KindTelemetry, permissions.KindInstall, permissions.LegacyTelemetryAll, permissions.PermissionAll}}, nil
 	case app.RoleTypeRunnerJob:
 		return []scopedGrant{runnerJobGrant, installGrant}, nil
 	case app.RoleTypePhoneHome:
-		return []scopedGrant{{permissions.KindPhoneHome, permissions.KindPhoneHome, permissions.PhoneHomeCreate, permissions.PermissionCreate}}, nil
+		return []scopedGrant{{permissions.KindPhoneHome, permissions.KindPhoneHome, permissions.LegacyPhoneHomeCreate, permissions.PermissionCreate}}, nil
 	case app.RoleTypeLogStream:
-		return []scopedGrant{{permissions.KindLogStream, permissions.KindLogStream, permissions.LogStreamCreate, permissions.PermissionCreate}}, nil
+		return []scopedGrant{{permissions.KindLogStream, permissions.KindLogStream, permissions.LegacyLogStreamCreate, permissions.PermissionCreate}}, nil
 	default:
 		return nil, fmt.Errorf("unsupported scoped role type %q", roleType)
 	}
