@@ -38,8 +38,13 @@ const PARAM_TRACE_ID = 'trace_id'
 // filtering happens server-side instead of only in the browser. span_id is
 // deliberately excluded — the server can only exact-match it, while the UI
 // expands a parent span into its descendants before filtering.
+export interface ILogFilterOptions {
+  lockSystemLogs?: boolean
+}
+
 export const buildServerFilters = (
-  searchParams: URLSearchParams
+  searchParams: URLSearchParams,
+  { lockSystemLogs = false }: ILogFilterOptions = {}
 ): TLogStreamFilters => {
   const filters: TLogStreamFilters = {}
 
@@ -52,7 +57,7 @@ export const buildServerFilters = (
     filters.severity_text = severities
   }
 
-  if (searchParams.get(PARAM_SYSTEM_LOGS) === 'false') {
+  if (!lockSystemLogs && searchParams.get(PARAM_SYSTEM_LOGS) === 'false') {
     filters.scope_name = ['oteljob']
   }
 
@@ -115,7 +120,8 @@ export const useLogFilters = <T extends TOTELLog>(
   // available-tool facet resets when the stream changes rather than when
   // logs are cleared (a server-side tool filter clears logs on reconnect,
   // which must not collapse the facet to the selection).
-  streamId?: string
+  streamId?: string,
+  { lockSystemLogs = false }: ILogFilterOptions = {}
 ) => {
   const [searchParams] = useSearchParams()
   const replaceSearch = useReplaceSearchParams()
@@ -127,7 +133,8 @@ export const useLogFilters = <T extends TOTELLog>(
     return new Set(fromURL)
   }, [searchParams])
   const severityIsDefault = searchParams.getAll(PARAM_SEVERITY).length === 0
-  const includeSystemLogs = searchParams.get(PARAM_SYSTEM_LOGS) !== 'false'
+  const includeSystemLogs =
+    lockSystemLogs || searchParams.get(PARAM_SYSTEM_LOGS) !== 'false'
   const tool = searchParams.get(PARAM_TOOL) || ''
   const helmReleaseName = searchParams.get(PARAM_HELM_RELEASE) || ''
   const helmOperation = searchParams.get(PARAM_HELM_OPERATION) || ''
@@ -266,28 +273,44 @@ export const useLogFilters = <T extends TOTELLog>(
     }
 
     if (tool) {
-      filtered = filtered.filter((item) => item.log_attributes?.['nuon.tool'] === tool)
+      filtered = filtered.filter(
+        (item) => item.log_attributes?.['nuon.tool'] === tool
+      )
     }
     if (helmReleaseName) {
-      filtered = filtered.filter((item) => item.log_attributes?.['helm.release_name'] === helmReleaseName)
+      filtered = filtered.filter(
+        (item) => item.log_attributes?.['helm.release_name'] === helmReleaseName
+      )
     }
     if (helmOperation) {
-      filtered = filtered.filter((item) => item.log_attributes?.['helm.operation'] === helmOperation)
+      filtered = filtered.filter(
+        (item) => item.log_attributes?.['helm.operation'] === helmOperation
+      )
     }
     if (tfWorkspaceID) {
-      filtered = filtered.filter((item) => item.log_attributes?.['tf.workspace_id'] === tfWorkspaceID)
+      filtered = filtered.filter(
+        (item) => item.log_attributes?.['tf.workspace_id'] === tfWorkspaceID
+      )
     }
     if (tfOperation) {
-      filtered = filtered.filter((item) => item.log_attributes?.['tf.operation'] === tfOperation)
+      filtered = filtered.filter(
+        (item) => item.log_attributes?.['tf.operation'] === tfOperation
+      )
     }
     if (k8sKind) {
-      filtered = filtered.filter((item) => item.log_attributes?.['k8s.kind'] === k8sKind)
+      filtered = filtered.filter(
+        (item) => item.log_attributes?.['k8s.kind'] === k8sKind
+      )
     }
     if (k8sNamespace) {
-      filtered = filtered.filter((item) => item.log_attributes?.['k8s.namespace'] === k8sNamespace)
+      filtered = filtered.filter(
+        (item) => item.log_attributes?.['k8s.namespace'] === k8sNamespace
+      )
     }
     if (k8sName) {
-      filtered = filtered.filter((item) => item.log_attributes?.['k8s.name'] === k8sName)
+      filtered = filtered.filter(
+        (item) => item.log_attributes?.['k8s.name'] === k8sName
+      )
     }
 
     if (spanId) {
@@ -351,14 +374,38 @@ export const useLogFilters = <T extends TOTELLog>(
     setMultiValue(PARAM_SEVERITY, [])
   }, [setMultiValue])
 
-  const setTool = useCallback((v: string) => setSingleValue(PARAM_TOOL, v), [setSingleValue])
-  const setHelmReleaseName = useCallback((v: string) => setSingleValue(PARAM_HELM_RELEASE, v), [setSingleValue])
-  const setHelmOperation = useCallback((v: string) => setSingleValue(PARAM_HELM_OPERATION, v), [setSingleValue])
-  const setTfWorkspaceID = useCallback((v: string) => setSingleValue(PARAM_TF_WORKSPACE, v), [setSingleValue])
-  const setTfOperation = useCallback((v: string) => setSingleValue(PARAM_TF_OPERATION, v), [setSingleValue])
-  const setK8sKind = useCallback((v: string) => setSingleValue(PARAM_K8S_KIND, v), [setSingleValue])
-  const setK8sNamespace = useCallback((v: string) => setSingleValue(PARAM_K8S_NAMESPACE, v), [setSingleValue])
-  const setK8sName = useCallback((v: string) => setSingleValue(PARAM_K8S_NAME, v), [setSingleValue])
+  const setTool = useCallback(
+    (v: string) => setSingleValue(PARAM_TOOL, v),
+    [setSingleValue]
+  )
+  const setHelmReleaseName = useCallback(
+    (v: string) => setSingleValue(PARAM_HELM_RELEASE, v),
+    [setSingleValue]
+  )
+  const setHelmOperation = useCallback(
+    (v: string) => setSingleValue(PARAM_HELM_OPERATION, v),
+    [setSingleValue]
+  )
+  const setTfWorkspaceID = useCallback(
+    (v: string) => setSingleValue(PARAM_TF_WORKSPACE, v),
+    [setSingleValue]
+  )
+  const setTfOperation = useCallback(
+    (v: string) => setSingleValue(PARAM_TF_OPERATION, v),
+    [setSingleValue]
+  )
+  const setK8sKind = useCallback(
+    (v: string) => setSingleValue(PARAM_K8S_KIND, v),
+    [setSingleValue]
+  )
+  const setK8sNamespace = useCallback(
+    (v: string) => setSingleValue(PARAM_K8S_NAMESPACE, v),
+    [setSingleValue]
+  )
+  const setK8sName = useCallback(
+    (v: string) => setSingleValue(PARAM_K8S_NAME, v),
+    [setSingleValue]
+  )
 
   const handleSearchChange = useCallback(
     (query: string) => setSingleValue(PARAM_BODY, query),
@@ -380,7 +427,8 @@ export const useLogFilters = <T extends TOTELLog>(
         if (mode === 'raw') {
           next.set(PARAM_VIEW, 'raw')
           next.set(PARAM_SORT, 'asc')
-          next.set(PARAM_SYSTEM_LOGS, 'false')
+          if (lockSystemLogs) next.delete(PARAM_SYSTEM_LOGS)
+          else next.set(PARAM_SYSTEM_LOGS, 'false')
         } else {
           next.delete(PARAM_VIEW)
           next.delete(PARAM_SORT)
@@ -388,7 +436,7 @@ export const useLogFilters = <T extends TOTELLog>(
         }
       })
     },
-    [updateParams]
+    [lockSystemLogs, updateParams]
   )
 
   useEffect(() => {
@@ -401,11 +449,12 @@ export const useLogFilters = <T extends TOTELLog>(
   }, [])
 
   const handleSystemLogsToggle = useCallback(() => {
+    if (lockSystemLogs) return
     updateParams((next) => {
       if (includeSystemLogs) next.set(PARAM_SYSTEM_LOGS, 'false')
       else next.delete(PARAM_SYSTEM_LOGS)
     })
-  }, [includeSystemLogs, updateParams])
+  }, [includeSystemLogs, lockSystemLogs, updateParams])
 
   const isFiltered =
     !severityIsDefault ||
@@ -426,11 +475,9 @@ export const useLogFilters = <T extends TOTELLog>(
     })
   }, [updateParams])
 
-  // serverFilters mirrors the URL state in the shape the ctl-api endpoint
-  // expects, so callers can pass it straight to getLogStreamLogs[WithMeta].
   const serverFilters: TLogStreamFilters = useMemo(
-    () => buildServerFilters(searchParams),
-    [searchParams]
+    () => buildServerFilters(searchParams, { lockSystemLogs }),
+    [searchParams, lockSystemLogs]
   )
 
   return {
@@ -441,6 +488,7 @@ export const useLogFilters = <T extends TOTELLog>(
     handleSeverityReset,
 
     includeSystemLogs,
+    systemLogsLocked: lockSystemLogs,
     handleSystemLogsToggle,
 
     availableTools,
@@ -488,7 +536,6 @@ export const useLogFilters = <T extends TOTELLog>(
     severityStats: {
       selectedCount: selectedSeverities.size,
       totalCount: availableSeverities.size,
-      // "Is the user currently on the default selection (no URL override)?"
       isDefault: severityIsDefault,
     },
   }
