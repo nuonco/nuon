@@ -25,6 +25,7 @@ import {
   getBranchRuns,
 } from './api'
 import {
+  CLOUD_LABEL,
   CLOUD_SANDBOX,
   DEPLOY_HELP_MESSAGE,
   DEPLOY_SLOW_MS,
@@ -40,6 +41,7 @@ import {
   type TCloud,
   type TPath,
 } from './constants'
+import { KitchenSinkPanel } from './KitchenSinkPanel'
 import { BUILDS_STEP, installGate, waitItems, type IWaitItem } from './progress'
 import { deploySchema, type DeployValues } from './schema'
 import { NextButton, RepoChip } from './shared'
@@ -255,7 +257,11 @@ export const DeployStepView = ({
       {busy && progress ? (
         <>
           <WaitProgress
-            title="Setting up your test install"
+            title={
+              path === 'example'
+                ? `Nuon is setting up the ${KITCHEN_SINK_LABEL} App, nothing created in ${CLOUD_LABEL[cloud]} yet`
+                : 'Setting up your test install'
+            }
             items={progress}
             since={progressSince}
             slowAfterMs={DEPLOY_SLOW_MS}
@@ -264,6 +270,8 @@ export const DeployStepView = ({
           <ByocReferences />
         </>
       ) : null}
+
+      <KitchenSinkPanel path={path} cloud={cloud} defaultOpen={!busy && !installCreated} />
 
       {missingInputs.length ? (
         <Banner theme="error">

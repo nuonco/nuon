@@ -16,8 +16,8 @@ Specs: `specs/onboarding/example-app.spec.ts`, `own-app.spec.ts`, `skip.spec.ts`
 - action: goto | /onboarding
 - expect: visible | heading "Your account is set up"
 - expect: exactly one org exists for the account
-- action: click | button "Create your first app template"
-- expect: visible | heading "Create your first app template"
+- action: click | button "Start"
+- expect: visible | heading "Deploy your app to a customer's cloud"
 
 ### Example app (example-app.spec.ts, AWS and GCP)
 - expect: 4 stepper dots
@@ -53,6 +53,7 @@ Specs: `specs/onboarding/example-app.spec.ts`, `own-app.spec.ts`, `skip.spec.ts`
 - expect: every first_run step is complete
 
 ### Skip (skip.spec.ts)
+- action: click | the Nuon logo
 - action: click | button "Skip"
 - expect: url | /<orgId>
 - expect: first_run complete, `skipped: "true"` on the start step
@@ -64,5 +65,5 @@ Specs: `specs/onboarding/example-app.spec.ts`, `own-app.spec.ts`, `skip.spec.ts`
 - action: reload
 - expect: visible | heading "Test install of Kitchen Sink demo app" with the AWS region picker
 - action: click | button "Back"
-- expect: visible | heading "Create your first app template"
+- expect: visible | heading "Deploy your app to a customer's cloud"
 - expect: start complete, deploy not complete

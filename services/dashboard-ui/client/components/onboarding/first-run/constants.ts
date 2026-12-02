@@ -20,6 +20,8 @@ export const CLOUD_ICON: Record<TCloud, TIconVariant> = {
   azure: 'AzureColor',
 }
 
+export const EXAMPLE_CLOUD_MONO_ICON: Record<TExampleCloud, TIconVariant> = { aws: 'AWS', gcp: 'GCP' }
+
 export const CLOUD_CONNECT: Record<
   TCloud,
   {

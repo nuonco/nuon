@@ -88,7 +88,7 @@ export const IntroScreen = ({ onStart }: { onStart: () => void }) => (
           </div>
           <div>
             <Button variant="primary" size="lg" onClick={onStart}>
-              Create your first app template <Icon variant="CaretRightIcon" weight="bold" />
+              Start <Icon variant="CaretRightIcon" weight="bold" />
             </Button>
           </div>
         </div>
