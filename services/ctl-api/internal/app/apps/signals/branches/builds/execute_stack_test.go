@@ -35,8 +35,9 @@ import (
 // stackTestResult captures Execute's error and the last step-status update,
 // which is where the final builds list (and any stack row) ends up.
 type stackTestResult struct {
-	err        error
-	lastStatus statusactivities.UpdateStatusRequest
+	err             error
+	lastStatus      statusactivities.UpdateStatusRequest
+	lastUpdateInput branchactivities.UpdateAppBranchRunBuildsCompletedInput
 }
 
 // runStackTest builds a test workflow environment with the baseline mocks
@@ -66,13 +67,20 @@ func runStackTest(t *testing.T, run *app.AppBranchRun, appConfig *app.AppConfig,
 		Return(&branchactivities.UpdateAppBranchRunBuildsCompletedOutput{}, nil).Maybe()
 
 	var lastStatus statusactivities.UpdateStatusRequest
+	var lastUpdateInput branchactivities.UpdateAppBranchRunBuildsCompletedInput
 	env.OnActivity((*statusactivities.Activities).PkgStatusUpdateFlowStepStatus, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil).Maybe()
 	env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, args converter.EncodedValues) {
-		if info.ActivityType.Name == "PkgStatusUpdateFlowStepStatus" {
+		switch info.ActivityType.Name {
+		case "PkgStatusUpdateFlowStepStatus":
 			var req statusactivities.UpdateStatusRequest
 			if err := args.Get(&req); err == nil {
 				lastStatus = req
+			}
+		case "UpdateAppBranchRunBuildsCompleted":
+			var req *branchactivities.UpdateAppBranchRunBuildsCompletedInput
+			if err := args.Get(&req); err == nil && req != nil {
+				lastUpdateInput = *req
 			}
 		}
 	})
@@ -86,7 +94,7 @@ func runStackTest(t *testing.T, run *app.AppBranchRun, appConfig *app.AppConfig,
 	})
 
 	env.AssertExpectations(t)
-	return stackTestResult{err: env.GetWorkflowError(), lastStatus: lastStatus}
+	return stackTestResult{err: env.GetWorkflowError(), lastStatus: lastStatus, lastUpdateInput: lastUpdateInput}
 }
 
 func stackRow(status statusactivities.UpdateStatusRequest) map[string]any {
@@ -109,9 +117,12 @@ func stackRow(status statusactivities.UpdateStatusRequest) map[string]any {
 // flow step status update includes a row matching TStackTemplateBuildRow".
 func TestStackTemplateBuildsWhenComponentsAndSandboxBuild(t *testing.T) {
 	run := &app.AppBranchRun{AppConfigID: "config-1"}
-	appConfig := &app.AppConfig{ID: "config-1"}
+	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
+		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
 			Return(&branchactivities.CheckStackTemplateBuildNeededOutput{NeedsBuild: true}, nil).Once()
 		env.OnActivity((*branchactivities.Activities).BuildAppStackTemplate, mock.Anything, mock.Anything, mock.Anything).
@@ -132,6 +143,7 @@ func TestStackTemplateBuildsWhenComponentsAndSandboxBuild(t *testing.T) {
 	require.Equal(t, "success", row["status"])
 	require.Equal(t, "aws", row["platform"])
 	require.Equal(t, "https://example.com/stack-template-1", row["download_url"])
+	require.True(t, result.lastUpdateInput.RequireStackTemplate, "a run on the new workflow version with the org feature on must require a stack template before locking")
 }
 
 // TestStackTemplateSkippedWhenInputsMatchBaseRun covers: "Stack inputs match
@@ -141,9 +153,12 @@ func TestStackTemplateBuildsWhenComponentsAndSandboxBuild(t *testing.T) {
 // skipped with change reason no_changes".
 func TestStackTemplateSkippedWhenInputsMatchBaseRun(t *testing.T) {
 	run := &app.AppBranchRun{AppConfigID: "config-1"}
-	appConfig := &app.AppConfig{ID: "config-1"}
+	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
+		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
 			Return(&branchactivities.CheckStackTemplateBuildNeededOutput{
 				NeedsBuild:              false,
@@ -168,9 +183,12 @@ func TestStackTemplateSkippedWhenInputsMatchBaseRun(t *testing.T) {
 // the AppStackTemplate row stores it, and the run succeeds.
 func TestStackTemplateNotShareableRecordsSkipReasonAndSucceeds(t *testing.T) {
 	run := &app.AppBranchRun{AppConfigID: "config-1"}
-	appConfig := &app.AppConfig{ID: "config-1"}
+	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
+		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
 			Return(&branchactivities.CheckStackTemplateBuildNeededOutput{NeedsBuild: true}, nil).Once()
 		env.OnActivity((*branchactivities.Activities).BuildAppStackTemplate, mock.Anything, mock.Anything, mock.Anything).
@@ -193,9 +211,12 @@ func TestStackTemplateNotShareableRecordsSkipReasonAndSucceeds(t *testing.T) {
 // builds_completed false, row status error with error_message".
 func TestStackTemplateRenderFailureFailsStepAndMarksBuildsIncomplete(t *testing.T) {
 	run := &app.AppBranchRun{AppConfigID: "config-1"}
-	appConfig := &app.AppConfig{ID: "config-1"}
+	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
+		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
 			Return(&branchactivities.CheckStackTemplateBuildNeededOutput{NeedsBuild: true}, nil).Once()
 		env.OnActivity((*branchactivities.Activities).BuildAppStackTemplate, mock.Anything, mock.Anything, mock.Anything).
@@ -244,9 +265,12 @@ func TestBuildOnlyPreviewRunBuildsStackTemplate(t *testing.T) {
 		AppConfigID: "config-1",
 		Preview:     &app.AppBranchRunPreview{Mode: app.AppBranchRunPreviewModeBuildOnly},
 	}
-	appConfig := &app.AppConfig{ID: "config-1"}
+	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
+		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
 			Return(&branchactivities.CheckStackTemplateBuildNeededOutput{NeedsBuild: true}, nil).Once()
 		env.OnActivity((*branchactivities.Activities).BuildAppStackTemplate, mock.Anything, mock.Anything, mock.Anything).
@@ -277,11 +301,33 @@ func TestBuildOnlyPreviewRunBuildsStackTemplate(t *testing.T) {
 // no gate to replay against).
 func TestOldHistoryReplayRunsNoStackActivities(t *testing.T) {
 	run := &app.AppBranchRun{AppConfigID: "config-1"}
-	appConfig := &app.AppConfig{ID: "config-1"}
+	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, nil)
 
-	require.NoError(t, result.err)
+	require.NoError(t, result.err, "an OrgHasFeature call left unmocked for this history would fail the workflow")
 	row := stackRow(result.lastStatus)
 	require.Nil(t, row, "a pre-upgrade history replay must not have a stack row")
+	require.False(t, result.lastUpdateInput.RequireStackTemplate, "a pre-upgrade history replay must not require a stack template before locking")
+}
+
+// TestOrgFeatureOffRunsNoStackActivities covers: "Org feature off | No stack
+// work, StackTemplateID unset, and the lock activity gets
+// RequireStackTemplate false". OrgHasFeature is mocked to return false for
+// app-branch-stack-templates; none of the stack activities are mocked, so if
+// Execute called any of them unregistered the workflow would error.
+func TestOrgFeatureOffRunsNoStackActivities(t *testing.T) {
+	run := &app.AppBranchRun{AppConfigID: "config-1"}
+	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
+
+	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
+		})).Return(false, nil).Once()
+	})
+
+	require.NoError(t, result.err)
+	row := stackRow(result.lastStatus)
+	require.Nil(t, row, "the org feature being off must not produce a stack row")
+	require.False(t, result.lastUpdateInput.RequireStackTemplate, "UpdateAppBranchRunBuildsCompleted must get RequireStackTemplate false when the org feature is off")
 }

@@ -110,7 +110,7 @@ func (s *BuildSelectionPinLockTestSuite) TestFreezeInTxOnAWSConfigWithNoTemplate
 	testApp := s.deps.Seed.CreateApp(ctx, s.T())
 	cfg := s.pinnedAWSAppConfigReadyToLock(ctx, testApp)
 
-	err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID)
+	err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID, buildselection.RequireStackTemplate())
 	s.Require().Error(err, "freezing an AWS config with no stack template and no skip reason must be refused")
 
 	var reloaded app.AppConfig
@@ -150,7 +150,7 @@ func (s *BuildSelectionPinLockTestSuite) TestFreezeInTxLocksWithATemplateOrAReco
 			Where(app.AppConfig{ID: cfg.ID}).
 			Update("stack_template_id", tmpl.ID).Error)
 
-		err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID)
+		err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID, buildselection.RequireStackTemplate())
 		s.Require().NoError(err)
 
 		var reloaded app.AppConfig
@@ -177,7 +177,7 @@ func (s *BuildSelectionPinLockTestSuite) TestFreezeInTxLocksWithATemplateOrAReco
 			Where(app.AppConfig{ID: cfg.ID}).
 			Update("stack_template_id", tmpl.ID).Error)
 
-		err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID)
+		err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID, buildselection.RequireStackTemplate())
 		s.Require().NoError(err)
 
 		var reloaded app.AppConfig
@@ -218,13 +218,34 @@ func (s *BuildSelectionPinLockTestSuite) TestFreezeInTxOnRunnerTypeWithNoStackLo
 		Where(app.AppConfig{ID: cfg.ID}).
 		Updates(map[string]any{"builds_pinned": true, "sandbox_build_id": sandboxBuild.ID}).Error)
 
-	err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID)
+	err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID, buildselection.RequireStackTemplate())
 	s.Require().NoError(err)
 
 	var reloaded app.AppConfig
 	s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.AppConfig{ID: cfg.ID}).First(&reloaded).Error)
 	s.True(reloaded.BuildsLocked)
 	s.False(reloaded.StackTemplateID.Valid, "a local runner config must lock with no stack template at all")
+}
+
+// TestFreezeInTxWithoutRequireStackTemplateLocksAWSConfigWithNoTemplate covers
+// the plan's guard: FreezeInTx WITHOUT buildselection.RequireStackTemplate()
+// must keep locking an AWS app config that has no stack template at all,
+// exactly as it does today. This passes before and after the real
+// RequireStackTemplate enforcement is implemented, since it never opts in.
+func (s *BuildSelectionPinLockTestSuite) TestFreezeInTxWithoutRequireStackTemplateLocksAWSConfigWithNoTemplate() {
+	ctx := context.Background()
+	ctx, _ = s.deps.Seed.EnsureAccount(ctx, s.T())
+	ctx, _ = s.deps.Seed.EnsureOrg(ctx, s.T())
+	testApp := s.deps.Seed.CreateApp(ctx, s.T())
+	cfg := s.pinnedAWSAppConfigReadyToLock(ctx, testApp)
+
+	err := buildselection.FreezeInTx(ctx, s.deps.DB, cfg.ID)
+	s.Require().NoError(err, "freezing an AWS config with no stack template must lock when RequireStackTemplate is not passed")
+
+	var reloaded app.AppConfig
+	s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.AppConfig{ID: cfg.ID}).First(&reloaded).Error)
+	s.True(reloaded.BuildsLocked)
+	s.False(reloaded.StackTemplateID.Valid, "no stack template is required when RequireStackTemplate is not passed")
 }
 
 // TestWithMutableConfigRejectsChangingStackTemplateIDAfterLock covers the
