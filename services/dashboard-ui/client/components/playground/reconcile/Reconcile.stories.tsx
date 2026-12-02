@@ -915,6 +915,7 @@ const ReconcilePrototype = ({
   const [selectedLabels, setSelectedLabels] = useState<Set<string>>(new Set())
   const [operation, setOperation] = useState<TReconciliation>()
   const [reviewRoot, setReviewRoot] = useState<TResource>()
+  const [showIntro, setShowIntro] = useState(true)
   const reviewScope = reviewRoot
     ? scopeFor(reviewRoot.id).map(({ id }) => id)
     : []
@@ -1102,6 +1103,23 @@ const ReconcilePrototype = ({
           </Button>
         }
       />
+      {showIntro ? (
+        <Banner
+          theme="info"
+          onDismiss={() => setShowIntro(false)}
+          className="dark:!text-blue-300"
+        >
+          <div className="flex flex-col gap-1">
+            <Text weight="strong">How reconciliation works</Text>
+            <Text variant="subtext">
+              Pick any resource — reconcile updates it and everything downstream
+              to the desired app branch run, resolving template changes, inputs,
+              outputs, and state drift together. Nothing outside the subtree is
+              touched. State drift is as of the latest scan.
+            </Text>
+          </div>
+        </Banner>
+      ) : null}
       <Text variant="subtext" theme="neutral">
         Reconcile a resource to update it and all its dependents to desired
         state, including configured lifecycle actions. Review what will run
