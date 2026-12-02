@@ -157,13 +157,12 @@ type InstallResourceSyncStatus struct {
 
 type installResourceSyncStatusState struct {
 	summary         bool
-	observations    map[string]*app.InstallDriftObservation
 	install         *app.Install
 	components      []app.InstallComponent
 	targets         map[string]*installhelpers.ComponentTarget
 	enablement      *appconfiggraph.ComponentEnablementResolver
 	appliedDeploys  map[string]*app.InstallDeploy
-	sync            map[string]*componentSync
+	sync            map[string]*resourceSync
 	lastDeploys     map[string]*app.InstallDeploy
 	driftChecks     map[string]*app.InstallDeploy
 	sandbox         *app.InstallSandbox
@@ -172,7 +171,7 @@ type installResourceSyncStatusState struct {
 	appliedSandbox  *app.InstallSandboxRun
 	expectedSandbox *app.AppSandboxConfig
 	stack           *app.InstallStack
-	stackSync       stackSync
+	stackSync       resourceSync
 	stackWorkflow   *app.Workflow
 	inputs          *app.InstallInputs
 	appConfigs      map[string]*app.AppConfig
@@ -183,7 +182,7 @@ type installResourceSyncStatusState struct {
 	consumedSandboxBuilds map[string]*app.AppSandboxBuild
 	appliedSandboxBuild   *app.AppSandboxBuild
 	appliedSandboxConfig  *app.AppSandboxConfig
-	sandboxSync           sandboxSync
+	sandboxSync           resourceSync
 	sandboxPinInvalid     bool
 	sandboxChanged        bool
 	stackChanged          bool
@@ -217,18 +216,30 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 	}
 	st.inputs = inputs
 
-	var rows []componentSync
-	if err := s.db.WithContext(ctx).
-		Table(views.DefaultViewName(s.db, &app.DriftedObject{}, 6)).
-		Where("install_id = ? AND org_id = ? AND resource_type = ?", install.ID, install.OrgID, "install_component").
-		Scan(&rows).Error; err != nil {
-		return nil, fmt.Errorf("unable to get component sync state: %w", err)
+	version := 6
+	if summary {
+		version = 7
 	}
-	st.sync = make(map[string]*componentSync, len(rows))
+	var rows []resourceSync
+	if err := s.db.WithContext(ctx).
+		Table(views.DefaultViewName(s.db, &app.DriftedObject{}, version)).
+		Where(app.DriftedObject{InstallID: install.ID, OrgID: install.OrgID}).
+		Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("unable to get resource sync state: %w", err)
+	}
+	st.sync = make(map[string]*resourceSync, len(rows))
 	deployIDs := make([]string, 0, 2*len(rows))
 	for i := range rows {
-		st.sync[rows[i].ResourceID] = &rows[i]
-		deployIDs = append(deployIDs, rows[i].AttemptID, rows[i].DriftCheckID)
+		row := &rows[i]
+		st.sync[row.ResourceID] = row
+		switch row.ResourceType {
+		case app.DriftedObjectResourceTypeInstallComponent:
+			deployIDs = append(deployIDs, row.AttemptID, row.DriftCheckID)
+		case app.DriftedObjectResourceTypeInstallSandbox:
+			st.sandboxSync = *row
+		case app.DriftedObjectResourceTypeInstallStack:
+			st.stackSync = *row
+		}
 	}
 	var deploys []app.InstallDeploy
 	if err := s.db.WithContext(ctx).
@@ -246,6 +257,9 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 	st.lastDeploys = make(map[string]*app.InstallDeploy, len(rows))
 	st.driftChecks = make(map[string]*app.InstallDeploy, len(rows))
 	for icID, row := range st.sync {
+		if row.ResourceType != app.DriftedObjectResourceTypeInstallComponent {
+			continue
+		}
 		if d := deploysByID[row.AttemptID]; d != nil {
 			st.lastDeploys[icID] = d
 		}
@@ -341,12 +355,6 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 				st.expectedSandbox = &cfg
 			}
 		}
-		if err := s.db.WithContext(ctx).
-			Table(views.DefaultViewName(s.db, &app.DriftedObject{}, 6)).
-			Where("install_id = ? AND org_id = ? AND resource_type = ? AND resource_id = ?", install.ID, install.OrgID, "install_sandbox", sandbox.ID).
-			Scan(&st.sandboxSync).Error; err != nil {
-			return nil, fmt.Errorf("unable to get sandbox sync state: %w", err)
-		}
 	}
 
 	var stack app.InstallStack
@@ -358,13 +366,7 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 	}
 	if err == nil {
 		st.stack = &stack
-		var row stackSync
-		if err := s.db.WithContext(ctx).
-			Table(views.DefaultViewName(s.db, &app.DriftedObject{}, 6)).
-			Where("install_id = ? AND org_id = ? AND resource_type = ? AND resource_id = ?", install.ID, install.OrgID, "install_stack", stack.ID).
-			Scan(&row).Error; err != nil {
-			return nil, fmt.Errorf("unable to get stack sync state: %w", err)
-		}
+		row := st.stackSync
 		if row.ExpectedArtifactID != "" {
 			var version app.InstallStackVersion
 			if err := s.db.WithContext(ctx).
@@ -383,17 +385,7 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 		}
 	}
 
-	if summary {
-		var observations []app.InstallDriftObservation
-		if err := s.currentObservations(ctx, install).
-			Select("install_drift_observations.resource_id, inputs_state, outputs_state").Find(&observations).Error; err != nil {
-			return nil, fmt.Errorf("unable to get drift summaries: %w", err)
-		}
-		st.observations = make(map[string]*app.InstallDriftObservation, len(observations))
-		for i := range observations {
-			st.observations[observations[i].ResourceID] = &observations[i]
-		}
-	} else {
+	if !summary {
 		var inputRows []app.InstallResourceDrift
 		if err := s.db.WithContext(ctx).
 			Where(app.InstallResourceDrift{InstallID: install.ID, OrgID: install.OrgID}).
@@ -437,15 +429,15 @@ func (st *installResourceSyncStatusState) desiredInputs(buildConfigID string) *s
 }
 
 func (st *installResourceSyncStatusState) applyInputDrift(res *InstallResourceSyncStatusResource, names []string, desired *state.InputsState, appliedDigest string) {
-	if observation := st.observations[res.ID]; st.summary && observation != nil {
-		res.InputsState = observation.InputsState
+	if row := st.sync[res.ID]; st.summary && row != nil && row.InputsDrift != nil {
+		res.InputsState = "in-sync"
+		if *row.InputsDrift {
+			res.InputsState = "changed"
+		}
 		if res.InputsState == "changed" && res.Category == InstallResourceSyncStatusCategoryInSync {
 			res.Category = InstallResourceSyncStatusCategoryChangesNotApplied
 			res.inputsDiffer = true
 			res.Reason = "Saved input changes haven’t taken effect."
-		} else if res.InputsState == "unknown" && res.Category == InstallResourceSyncStatusCategoryInSync {
-			res.inputsUnknown = true
-			res.Reason = "Inputs not verified. Applied input values weren’t recorded for this deployment."
 		}
 		return
 	}
@@ -850,8 +842,12 @@ func (s *Helpers) read(ctx context.Context, install *app.Install, summary bool) 
 	if summary {
 		for i := range syncStatus.Resources {
 			res := &syncStatus.Resources[i]
-			if observation := st.observations[res.ID]; observation != nil {
-				res.applyOutputState(observation.OutputsState)
+			if row := st.sync[res.ID]; row != nil && row.OutputsDrift != nil {
+				outputState := "in-sync"
+				if *row.OutputsDrift {
+					outputState = "changed"
+				}
+				res.applyOutputState(outputState)
 			} else if (res.Kind == InstallResourceSyncStatusResourceKindComponent && res.AppliedDeployID != "") ||
 				(res.Kind == InstallResourceSyncStatusResourceKindSandbox && st.appliedSandbox != nil) {
 				res.OutputsState = "unknown"
@@ -936,6 +932,9 @@ func (s *Helpers) loadAlignmentEvidence(ctx context.Context, st *installResource
 	deployIDs := map[string]string{}
 	driftCheckIDs := map[string]string{}
 	for icID, row := range st.sync {
+		if row.ResourceType != app.DriftedObjectResourceTypeInstallComponent {
+			continue
+		}
 		deployIDs[icID], driftCheckIDs[icID] = row.AttemptID, row.DriftCheckID
 	}
 
@@ -1066,28 +1065,21 @@ func syncStatusPlanFromApproval(aa *syncStatusApproval) *InstallResourceSyncStat
 	return plan
 }
 
-type componentSync struct {
-	ResourceID          string
-	ExpectedArtifactID  string
-	LiveID              string
-	LiveState           string
-	LiveMatchesExpected *bool
-	AttemptID           string
-	DriftCheckID        string
-}
-
-type sandboxSync struct {
-	ExpectedArtifactID string
-}
-
-type stackSync struct {
+type resourceSync struct {
+	ResourceID             string
+	ResourceType           app.DriftedObjectResourceType
 	ExpectedArtifactID     string
 	ExpectedArtifactStatus string `gorm:"-"`
+	AttemptID              string
+	DriftCheckID           string
 	AttemptWorkflowID      string
 	LiveID                 string
 	LiveConfigID           string
 	LiveSource             string
 	LiveState              string
+	LiveMatchesExpected    *bool
+	InputsDrift            *bool
+	OutputsDrift           *bool
 }
 
 func (s *Helpers) latestSandboxRun(ctx context.Context, sandboxID string, planOnly bool) (*app.InstallSandboxRun, error) {
