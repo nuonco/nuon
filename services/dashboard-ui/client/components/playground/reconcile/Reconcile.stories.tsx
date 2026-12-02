@@ -407,12 +407,16 @@ const ResourcePanel = ({
   const { addPanel } = useSurfaces()
   const included = scopeFor(resource.id, downstream)
   const hasDependents = scopeFor(resource.id, true).length > 1
-  const available = {
-    template: resource.applied !== 'desired',
+  // Categories with an actual diff; tabs and checkboxes hide empty ones.
+  const hasChanges = {
+    template: Boolean(resource.file),
     inputs: Boolean(resource.inputs),
-    outputs: Boolean(resource.outputs),
+    outputs: resource.kind !== 'Stack' && Boolean(resource.outputs),
     state: Boolean(resource.drift),
   }
+  const changeKeys = (Object.keys(hasChanges) as (keyof TSyncChoices)[]).filter(
+    (key) => hasChanges[key]
+  )
   const selected = Object.values(choices).some(Boolean)
   return (
     <Panel
@@ -429,7 +433,11 @@ const ResourcePanel = ({
             disabled={!selected}
             tooltipProps={
               !selected
-                ? { tipContent: 'Choose at least one change to sync.' }
+                ? {
+                    tipContent: changeKeys.length
+                      ? 'Choose at least one change to sync.'
+                      : 'No changes to reconcile for this resource.',
+                  }
                 : undefined
             }
             onClick={() =>
@@ -483,77 +491,93 @@ const ResourcePanel = ({
             <RunsBehind resource={resource} />
           </LabeledValue>
         </div>
-        <section aria-label="Preview changes" data-testid="change-previews">
-          <Tabs
-            naturalHeight
-            tabControlsClassName="overflow-x-auto"
-            tabLabels={{
-              template: 'Template changes',
-              inputs: 'Install inputs',
-              outputs: 'Outputs',
-              state: 'State drift',
-            }}
-            tabs={{
-              template: (
-                <ChangePreview resource={resource} category="template" />
-              ),
-              inputs: <ChangePreview resource={resource} category="inputs" />,
-              ...(resource.kind !== 'Stack'
-                ? {
-                    outputs: (
-                      <ChangePreview resource={resource} category="outputs" />
-                    ),
-                  }
-                : {}),
-              ...(resource.drift
-                ? {
-                    state: (
-                      <ChangePreview resource={resource} category="state" />
-                    ),
-                  }
-                : {}),
-            }}
-          />
-        </section>
-        <fieldset
-          className="flex flex-col gap-2 border-t pt-4"
-          data-testid="sync-choices"
-        >
-          <legend>
-            <Text weight="strong">What to sync</Text>
-          </legend>
-          {(Object.keys(syncLabels) as (keyof TSyncChoices)[])
-            .filter((key) => key !== 'outputs' || resource.kind !== 'Stack')
-            .filter((key) => key !== 'state' || resource.drift)
-            .map((key) => (
-              <CheckboxInput
-                key={key}
-                checked={choices[key]}
-                disabled={!available[key]}
-                onChange={(event) =>
-                  setChoices((current) => ({
-                    ...current,
-                    [key]: event.target.checked,
-                  }))
-                }
-                labelProps={{
-                  labelText: (
-                    <span>
-                      {syncLabels[key]}
-                      {!available[key] ? ' · No changes' : ''}
-                    </span>
-                  ),
+        {changeKeys.length ? (
+          <>
+            <section aria-label="Preview changes" data-testid="change-previews">
+              <Tabs
+                naturalHeight
+                tabControlsClassName="overflow-x-auto"
+                tabLabels={{
+                  template: 'Template changes',
+                  inputs: 'Install inputs',
+                  outputs: 'Outputs',
+                  state: 'State drift',
+                }}
+                tabs={{
+                  ...(hasChanges.template
+                    ? {
+                        template: (
+                          <ChangePreview
+                            resource={resource}
+                            category="template"
+                          />
+                        ),
+                      }
+                    : {}),
+                  ...(hasChanges.inputs
+                    ? {
+                        inputs: (
+                          <ChangePreview
+                            resource={resource}
+                            category="inputs"
+                          />
+                        ),
+                      }
+                    : {}),
+                  ...(hasChanges.outputs
+                    ? {
+                        outputs: (
+                          <ChangePreview
+                            resource={resource}
+                            category="outputs"
+                          />
+                        ),
+                      }
+                    : {}),
+                  ...(hasChanges.state
+                    ? {
+                        state: (
+                          <ChangePreview resource={resource} category="state" />
+                        ),
+                      }
+                    : {}),
                 }}
               />
-            ))}
+            </section>
+            <fieldset
+              className="flex flex-col gap-2 border-t pt-4"
+              data-testid="sync-choices"
+            >
+              <legend>
+                <Text weight="strong">What to sync</Text>
+              </legend>
+              {changeKeys.map((key) => (
+                <CheckboxInput
+                  key={key}
+                  checked={choices[key]}
+                  onChange={(event) =>
+                    setChoices((current) => ({
+                      ...current,
+                      [key]: event.target.checked,
+                    }))
+                  }
+                  labelProps={{ labelText: syncLabels[key] }}
+                />
+              ))}
+              <Text variant="subtext" theme="neutral">
+                Unchecked configuration sources keep their last-applied values.
+                Builds stay pinned to the selected ACV.
+                {resource.drift
+                  ? ' Select only State drift reconcile to repair infrastructure without taking newer run, input or output changes.'
+                  : ''}
+              </Text>
+            </fieldset>
+          </>
+        ) : (
           <Text variant="subtext" theme="neutral">
-            Unchecked configuration sources keep their last-applied values.
-            Builds stay pinned to the selected ACV.
-            {resource.drift
-              ? ' Select only State drift reconcile to repair infrastructure without taking newer run, input or output changes.'
-              : ''}
+            No changes to reconcile for this resource.
           </Text>
-        </fieldset>
+        )}
         <fieldset className="flex flex-col gap-2 border-t pt-4">
           <legend>
             <Text weight="strong">Resources to deploy</Text>
