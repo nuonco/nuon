@@ -16,6 +16,12 @@ type SaveInstallStackVersionTemplateRequest struct {
 	AWSStackParameters map[string]string `temporaljson:"aws_stack_parameters,omitempty"`
 	AppStackTemplateID string            `temporaljson:"app_stack_template_id,omitempty"`
 	ParameterValues    map[string]string `temporaljson:"parameter_values,omitempty"`
+
+	// TemplateURL overrides the version's template URL with the shared
+	// AppStackTemplate's own URL, since the shared path never uploads a
+	// per-install template for CreateInstallStackVersion to point at. Empty
+	// for a per-install render, which already set TemplateURL at creation.
+	TemplateURL string `temporaljson:"template_url,omitempty"`
 }
 
 // @temporal-gen-v2 activity
@@ -24,11 +30,23 @@ func (a *Activities) SaveInstallStackVersionTemplate(ctx context.Context, req *S
 		ID: req.ID,
 	}
 
-	res := a.db.WithContext(ctx).
-		Model(&obj).Select("Contents", "AWSStackParameters").Updates(app.InstallStackVersion{
+	columns := []string{"Contents", "AWSStackParameters"}
+	updates := app.InstallStackVersion{
 		Contents:           req.Template,
 		AWSStackParameters: req.AWSStackParameters,
-	})
+	}
+	if req.AppStackTemplateID != "" {
+		columns = append(columns, "AppStackTemplateID", "ParameterValues")
+		updates.AppStackTemplateID = req.AppStackTemplateID
+		updates.ParameterValues = req.ParameterValues
+	}
+	if req.TemplateURL != "" {
+		columns = append(columns, "TemplateURL")
+		updates.TemplateURL = req.TemplateURL
+	}
+
+	res := a.db.WithContext(ctx).
+		Model(&obj).Select(columns).Updates(updates)
 
 	if res.Error != nil {
 		return errors.Wrap(res.Error, "unable to update stack version")

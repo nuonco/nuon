@@ -42,9 +42,7 @@ type Workflows struct {
 }
 
 func (w *Workflows) All() []any {
-	return []any{
-		w.GenerateInstallStackVersion,
-	}
+	return []any{}
 }
 
 func NewWorkflows(params Params) (*Workflows, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -107,6 +108,7 @@ func stackTemplateLocations(configuredBaseURL, bucketKey string, req *CreateInst
 			"https://%s.console.aws.amazon.com/cloudformation/home?region=%s#/stacks/quickcreate?templateUrl=%s&stackName=%s",
 			req.Region, req.Region, loc.templateURL, req.StackName,
 		)
+		loc.quickLinkURL += awsParameterQueryString(req.ParameterValues)
 		return loc
 	}
 
@@ -114,7 +116,31 @@ func stackTemplateLocations(configuredBaseURL, bucketKey string, req *CreateInst
 		"https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate?templateUrl=%s&stackName=%s",
 		loc.templateURL, req.StackName,
 	)
+	loc.quickLinkURL += awsParameterQueryString(req.ParameterValues)
 	return loc
+}
+
+// awsParameterQueryString renders a sorted param_<Name>=<value> query string
+// fragment (each entry prefixed with "&") for every shared-template parameter
+// value an install supplies, so the CloudFormation quick-create link
+// pre-fills them. Empty for a per-install version, which never sets
+// ParameterValues.
+func awsParameterQueryString(params map[string]string) string {
+	if len(params) == 0 {
+		return ""
+	}
+
+	names := make([]string, 0, len(params))
+	for name := range params {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	var b strings.Builder
+	for _, name := range names {
+		b.WriteString(fmt.Sprintf("&param_%s=%s", name, url.QueryEscape(params[name])))
+	}
+	return b.String()
 }
 
 // @temporal-gen-v2 activity
@@ -123,12 +149,14 @@ func (a *Activities) CreateInstallStackVersion(ctx context.Context, req *CreateI
 	id := domains.NewInstallStackID()
 
 	obj := app.InstallStackVersion{
-		ID:             id,
-		AppConfigID:    req.AppConfigID,
-		InstallID:      req.InstallID,
-		InstallStackID: req.InstallStackID,
-		StackName:      req.StackName,
-		PhoneHomeID:    phoneHomeID,
+		ID:                 id,
+		AppConfigID:        req.AppConfigID,
+		InstallID:          req.InstallID,
+		InstallStackID:     req.InstallStackID,
+		StackName:          req.StackName,
+		PhoneHomeID:        phoneHomeID,
+		AppStackTemplateID: req.AppStackTemplateID,
+		ParameterValues:    req.ParameterValues,
 		PhoneHomeURL: fmt.Sprintf(
 			"%s/v1/installs/%s/phone-home/%s",
 			firstNonEmpty(req.PublicAPIURL, a.cfg.PublicAPIURL),

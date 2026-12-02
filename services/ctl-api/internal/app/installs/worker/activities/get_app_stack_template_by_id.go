@@ -2,14 +2,11 @@ package activities
 
 import (
 	"context"
-	"errors"
+
+	"github.com/pkg/errors"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
-
-// ErrGetAppStackTemplateByIDNotImplemented is returned until the lookup is
-// implemented in Phase 3.
-var ErrGetAppStackTemplateByIDNotImplemented = errors.New("GetAppStackTemplateByID not implemented")
 
 type GetAppStackTemplateByIDRequest struct {
 	ID string `json:"id" validate:"required"`
@@ -18,5 +15,10 @@ type GetAppStackTemplateByIDRequest struct {
 // @temporal-gen-v2 activity
 // @by-field ID
 func (a *Activities) GetAppStackTemplateByID(ctx context.Context, req GetAppStackTemplateByIDRequest) (*app.AppStackTemplate, error) {
-	return nil, ErrGetAppStackTemplateByIDNotImplemented
+	var template app.AppStackTemplate
+	if err := a.db.WithContext(ctx).First(&template, "id = ?", req.ID).Error; err != nil {
+		return nil, errors.Wrap(err, "unable to get app stack template")
+	}
+
+	return &template, nil
 }
