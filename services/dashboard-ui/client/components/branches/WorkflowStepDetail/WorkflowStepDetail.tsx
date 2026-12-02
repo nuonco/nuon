@@ -8,6 +8,9 @@ import { PlanGroupStep } from './steps/PlanGroupStep'
 import { DeployGroupStep } from './steps/DeployGroupStep'
 import { PostDeployRunbooksStep } from './steps/PostDeployRunbooksStep'
 
+export const isBuildStepName = (name: string) =>
+  name.includes('build') || name.includes('package app version')
+
 interface IWorkflowStepDetail {
   step: TInstallWorkflowStep
   appBranchId?: string
@@ -50,7 +53,7 @@ export const WorkflowStepDetail = ({
         />
       )
     }
-    if (name.includes('build')) {
+    if (isBuildStepName(name)) {
       return (
         <BuildStep
           metadata={metadata}
