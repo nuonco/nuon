@@ -8,8 +8,8 @@ Nuon pulls private images from ECR, GAR, and ACR using [cloud connections](/guid
 
 1. Create a connection (`ecr`, `gar`, or `acr` preset).
 2. Apply the generated setup in your cloud and verify.
-3. Register the repository (dashboard or CLI).
-4. Save or sync the [container image component](/guides/container-image-components).
+3. Run `nuon image-repositories create` for each repository.
+4. Save or sync the component configuration. See [Container Image Components](/guides/container-image-components) for the image fields.
 
 Your **vendor cloud admin** applies setup on the **source** registry (not each customer install). Prefer a dedicated identity. Verification checks federation and tokens, not repository pulls — use a metadata fetch or build to confirm access.
 
