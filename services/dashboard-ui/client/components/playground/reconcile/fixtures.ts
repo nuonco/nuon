@@ -61,6 +61,7 @@ export type TResource = {
   appliedAt: string
   observation: string
   verified?: boolean
+  labels?: string[]
   drift?: { expected: string; observed: string; checkedAt: string }
   inputs?: { before: string; after: string }
   outputs?: { before: string; after: string }
@@ -71,6 +72,7 @@ export const resources: TResource[] = [
   {
     id: 'sandbox',
     kind: 'Sandbox',
+    labels: ['platform'],
     applied: 'desired',
     appliedAt: '2026-12-01T09:00:00Z',
     verified: true,
@@ -88,6 +90,7 @@ export const resources: TResource[] = [
   {
     id: 'database',
     kind: 'Component',
+    labels: ['data', 'stateful'],
     applied: 'initial',
     appliedAt: '2026-09-01T12:00:00Z',
     verified: true,
@@ -110,6 +113,7 @@ export const resources: TResource[] = [
   {
     id: 'cache',
     kind: 'Component',
+    labels: ['data', 'stateful'],
     applied: 'worker',
     appliedAt: '2026-11-15T12:00:00Z',
     verified: true,
@@ -119,6 +123,7 @@ export const resources: TResource[] = [
   {
     id: 'api',
     kind: 'Component',
+    labels: ['app'],
     applied: 'worker',
     appliedAt: '2026-11-15T12:00:00Z',
     observation:
@@ -149,6 +154,7 @@ export const resources: TResource[] = [
   {
     id: 'worker',
     kind: 'Component',
+    labels: ['app', 'batch'],
     applied: 'desired',
     appliedAt: '2026-12-01T09:00:00Z',
     drift: {
@@ -166,6 +172,7 @@ export const resources: TResource[] = [
   {
     id: 'web',
     kind: 'Component',
+    labels: ['app', 'edge'],
     applied: 'worker',
     appliedAt: '2026-11-15T12:00:00Z',
     observation: 'No recent drift scan. A deployment plan is still needed.',
