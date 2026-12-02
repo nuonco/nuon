@@ -239,7 +239,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 	if outcome == "permission_denied" || outcome == "partial" {
 		l.Warn("registry prune finished without deleting everything planned", fields...)
-		return nil
+		return fmt.Errorf("registry prune finished with outcome %s", outcome)
 	}
 	l.Info("registry prune finished", fields...)
 	return nil
