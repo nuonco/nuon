@@ -26,8 +26,20 @@ func ComponentSourcesEqual(old, next *app.ComponentBuild) bool {
 		sourceidentity.Equivalent(old.SourceIdentity, next.SourceIdentity) && old.SourceIdentity.Checksum == old.SourceChecksum {
 		return true
 	}
-	return old.SourceIdentity == nil && next.SourceIdentity == nil && old.SourceDigest != "" && strings.HasPrefix(old.SourceDigest, "sha256:") &&
-		old.SourceDigest == next.SourceDigest
+	if !strings.HasPrefix(old.SourceDigest, "sha256:") || old.SourceDigest != next.SourceDigest {
+		return false
+	}
+	if old.SourceIdentity == nil && next.SourceIdentity == nil {
+		return true
+	}
+	return hasIncompleteImageIdentity(old) && hasIncompleteImageIdentity(next) &&
+		old.SourceIdentity.ConfigChecksum == next.SourceIdentity.ConfigChecksum
+}
+
+func hasIncompleteImageIdentity(build *app.ComponentBuild) bool {
+	i := build.SourceIdentity
+	return i != nil && i.Kind == "image" && i.Coverage == sourceidentity.Unknown && i.Captured &&
+		i.Digest == build.SourceDigest && i.Validate() == nil
 }
 
 func SandboxSourcesEqual(old, next *app.AppSandboxBuild) bool {
