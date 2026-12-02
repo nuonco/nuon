@@ -26,6 +26,7 @@ export type LogStreamContextValue = {
   logs: TOTELLog[]
   logStreamId: string
   runnerJobId?: string
+  lockSystemLogs?: boolean
   isLoading: boolean
   isCatchingUp: boolean
   error: TAPIError | null
@@ -41,11 +42,13 @@ export function LogStreamProvider({
   logStreamId,
   runnerJobId,
   renderWhilePending = false,
+  lockSystemLogs = false,
 }: {
   children: ReactNode
   logStreamId?: string
   runnerJobId?: string
   renderWhilePending?: boolean
+  lockSystemLogs?: boolean
 }) {
   const { org } = useOrg()
   const isPanelTop = usePanelVisibility()
@@ -57,7 +60,7 @@ export function LogStreamProvider({
   // changes don't reconnect the stream.
   const serverFiltersRef = useRef<TLogStreamFilters>({})
   const sseQuery = useMemo(() => {
-    const filters = buildServerFilters(searchParams)
+    const filters = buildServerFilters(searchParams, { lockSystemLogs })
     if (runnerJobId) filters.runner_job_id = runnerJobId
     serverFiltersRef.current = filters
     // q stays client-side for the live stream — sending it here would
@@ -66,7 +69,7 @@ export function LogStreamProvider({
     const sseFilters = { ...filters }
     delete sseFilters.q
     return logFiltersToQuery(sseFilters)
-  }, [searchParams, runnerJobId])
+  }, [searchParams, runnerJobId, lockSystemLogs])
 
   const [logs, setLogs] = useState<TOTELLog[]>([])
   const [connectionState, setConnectionState] =
@@ -303,6 +306,7 @@ export function LogStreamProvider({
           logs: [],
           logStreamId: '',
           runnerJobId,
+          lockSystemLogs,
           isLoading: false,
           isCatchingUp: false,
           error: null,
@@ -324,6 +328,7 @@ export function LogStreamProvider({
         logs,
         logStreamId,
         runnerJobId,
+        lockSystemLogs,
         isLoading,
         isCatchingUp,
         error,

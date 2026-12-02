@@ -11,17 +11,23 @@ const noop = () => {}
 const useMockFilters = ({
   tools = [] as string[],
   systemLogs = false,
+  systemLogsLocked = false,
   sortDir = 'desc' as 'asc' | 'desc',
 } = {}) => {
   const [tool, setTool] = useState('')
-  const [includeSystemLogs, setIncludeSystemLogs] = useState(systemLogs)
+  const [includeSystemLogs, setIncludeSystemLogs] = useState(
+    systemLogs || systemLogsLocked
+  )
   const [sort, setSort] = useState(sortDir)
 
-  const isFiltered = includeSystemLogs || !!tool
+  const isFiltered = (includeSystemLogs && !systemLogsLocked) || !!tool
 
   return {
     includeSystemLogs,
-    handleSystemLogsToggle: () => setIncludeSystemLogs((v) => !v),
+    systemLogsLocked,
+    handleSystemLogsToggle: () => {
+      if (!systemLogsLocked) setIncludeSystemLogs((v) => !v)
+    },
     tool,
     setTool,
     availableTools: new Set(tools),
@@ -55,6 +61,11 @@ export const SystemLogsEnabled = () => {
     tools: ['helm', 'terraform'],
     systemLogs: true,
   })
+  return <LogFiltersDropdown filters={filters} />
+}
+
+export const SystemLogsLocked = () => {
+  const filters = useMockFilters({ systemLogsLocked: true })
   return <LogFiltersDropdown filters={filters} />
 }
 
