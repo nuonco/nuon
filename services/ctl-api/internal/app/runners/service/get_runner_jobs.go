@@ -9,6 +9,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
@@ -35,6 +36,11 @@ import (
 // @Success				200	{array}		app.RunnerJob
 // @Router					/v1/runners/{runner_id}/jobs [get]
 func (s *service) GetRunnerJobs(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerID := ctx.Param("runner_id")
 
 	groupStr := ctx.DefaultQuery("group", "any")
@@ -60,7 +66,7 @@ func (s *service) GetRunnerJobs(ctx *gin.Context) {
 		return
 	}
 
-	runnerJobs, err := s.getRunnerJobs(ctx, runnerID, status, grp, limit)
+	runnerJobs, err := s.getRunnerJobs(ctx, orgID, runnerID, status, grp, limit)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -71,10 +77,14 @@ func (s *service) GetRunnerJobs(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, runnerJobs)
 }
 
-func (s *service) getRunnerJobs(ctx *gin.Context, runnerID string, status app.RunnerJobStatus, grp app.RunnerJobGroup, limit int) ([]*app.RunnerJob, error) {
+func (s *service) getRunnerJobs(ctx *gin.Context, orgID, runnerID string, status app.RunnerJobStatus, grp app.RunnerJobGroup, limit int) ([]*app.RunnerJob, error) {
+	if err := requireOrgID(orgID); err != nil {
+		return nil, err
+	}
 	runnerJobs := []*app.RunnerJob{}
 
 	where := app.RunnerJob{
+		OrgID:    orgID,
 		RunnerID: runnerID,
 	}
 	if status != app.RunnerJobStatusUnknown {
