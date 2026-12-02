@@ -19,6 +19,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
+	flowclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/client"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 )
 
@@ -36,6 +37,7 @@ type Params struct {
 	AccountsHelpers *accountshelpers.Helpers
 	FeaturesClient  *features.Features
 	QueueClient     *queueclient.Client
+	FlowsClient     *flowclient.Client
 	EndpointAudit   *api.EndpointAudit
 	TemporalClient  temporalclient.Client
 	BlobService     blobstore.Service
@@ -56,6 +58,7 @@ type service struct {
 	featuresClient  *features.Features
 	temporalClient  temporalclient.Client
 	queueClient     *queueclient.Client
+	flowsClient     *flowclient.Client
 	blobSvc         blobstore.Service
 	sourceFileSize  metric.Int64Histogram
 }
@@ -327,6 +330,7 @@ func New(params Params) *service {
 		featuresClient:  params.FeaturesClient,
 		temporalClient:  params.TemporalClient,
 		queueClient:     params.QueueClient,
+		flowsClient:     params.FlowsClient,
 		blobSvc:         params.BlobService,
 		sourceFileSize:  sourceFileSize,
 	}
