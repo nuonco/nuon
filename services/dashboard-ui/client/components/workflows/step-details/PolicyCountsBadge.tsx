@@ -13,44 +13,63 @@ interface IPolicyCountsBadge {
   step: TWorkflowStep
 }
 
-const ViolationsTooltip = ({
-  heading,
-  theme,
-  iconVariant,
-  violations,
-  fallback,
-  label,
-}: {
-  heading: string
-  theme: 'error' | 'warn'
-  iconVariant: 'XCircleIcon' | 'WarningIcon'
+const VIOLATION_KINDS = {
+  deny: {
+    theme: 'error',
+    iconVariant: 'XCircleIcon',
+    fallback: 'Policy check failed',
+    heading: ['Policy violation', 'Policy violations'],
+    label: ['violation', 'violations'],
+  },
+  warn: {
+    theme: 'warn',
+    iconVariant: 'WarningIcon',
+    fallback: 'Policy warning',
+    heading: ['Policy warning', 'Policy warnings'],
+    label: ['warning', 'warnings'],
+  },
+} as const
+
+export interface IPolicyViolationsTooltip {
+  kind: keyof typeof VIOLATION_KINDS
   violations: PolicyViolation[]
-  fallback: string
-  label: string
-}) => (
-  <ContextTooltip
-    title={heading}
-    showCount
-    wrapItems
-    width="w-96"
-    maxHeight="max-h-72"
-    position="top"
-    items={violations.map((violation, index) => ({
-      id: `${violation.policy_id}-${index}`,
-      leftContent: <Icon variant={iconVariant} theme={theme} size={16} />,
-      title: violation.message || fallback,
-    }))}
-  >
-    <Text
-      variant="subtext"
-      weight="strong"
-      theme={theme}
-      className="cursor-help"
+}
+
+export const PolicyViolationsTooltip = ({
+  kind,
+  violations,
+}: IPolicyViolationsTooltip) => {
+  const config = VIOLATION_KINDS[kind]
+  const plural = violations.length === 1 ? 0 : 1
+
+  return (
+    <ContextTooltip
+      title={config.heading[plural]}
+      showCount
+      wrapItems
+      width="w-96"
+      maxHeight="max-h-72"
+      position="top"
+      items={violations.map((violation, index) => ({
+        id: `${violation.policy_id}-${index}`,
+        leftContent: (
+          <Icon variant={config.iconVariant} theme={config.theme} size={16} />
+        ),
+        title: violation.message || config.fallback,
+      }))}
     >
-      {label}
-    </Text>
-  </ContextTooltip>
-)
+      <Text
+        variant="subtext"
+        weight="strong"
+        theme={config.theme}
+        className="cursor-help"
+        nowrap
+      >
+        {violations.length} {config.label[plural]}
+      </Text>
+    </ContextTooltip>
+  )
+}
 
 export const PolicyCountsBadge = ({ step }: IPolicyCountsBadge) => {
   const {
@@ -68,24 +87,10 @@ export const PolicyCountsBadge = ({ step }: IPolicyCountsBadge) => {
   return (
     <div className="flex items-center gap-3">
       {denyCount > 0 ? (
-        <ViolationsTooltip
-          heading={denyCount === 1 ? 'Policy violation' : 'Policy violations'}
-          theme="error"
-          iconVariant="XCircleIcon"
-          violations={denyViolations}
-          fallback="Policy check failed"
-          label={`${denyCount} ${denyCount === 1 ? 'violation' : 'violations'}`}
-        />
+        <PolicyViolationsTooltip kind="deny" violations={denyViolations} />
       ) : null}
       {warnCount > 0 ? (
-        <ViolationsTooltip
-          heading={warnCount === 1 ? 'Policy warning' : 'Policy warnings'}
-          theme="warn"
-          iconVariant="WarningIcon"
-          violations={warnViolations}
-          fallback="Policy warning"
-          label={`${warnCount} ${warnCount === 1 ? 'warning' : 'warnings'}`}
-        />
+        <PolicyViolationsTooltip kind="warn" violations={warnViolations} />
       ) : null}
     </div>
   )
