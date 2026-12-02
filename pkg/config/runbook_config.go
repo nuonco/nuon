@@ -71,6 +71,8 @@ type RunbookStepConfig struct {
 	// and do NOT redeploy components on top.
 	SkipComponentDeploys bool `mapstructure:"skip_component_deploys,omitempty" toml:"skip_component_deploys,omitempty"`
 
+	RunLifecycleActions bool `mapstructure:"run_lifecycle_actions,omitempty" toml:"run_lifecycle_actions,omitempty"`
+
 	// For type = "action" — reference existing action
 	ActionName string `mapstructure:"action_name,omitempty" toml:"action_name,omitempty"`
 
@@ -87,6 +89,15 @@ type RunbookStepConfig struct {
 	MatchAll   bool                  `mapstructure:"match_all,omitempty" toml:"match_all,omitempty"`
 
 	References []refs.Ref `mapstructure:"-" jsonschema:"-"`
+}
+
+func runbookStepSupportsLifecycleActions(t RunbookStepType) bool {
+	switch t {
+	case RunbookStepTypeComponentDeploy, RunbookStepTypeDeployLegacy, RunbookStepTypeComponentTearDown,
+		RunbookStepTypeSandboxReprovision, RunbookStepTypeSandboxDeprovision:
+		return true
+	}
+	return false
 }
 
 func (r RunbookConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
@@ -160,6 +171,8 @@ func (r RunbookStepConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Long("IAM role name to use when executing the inline action step").
 		Field("skip_component_deploys").Short("skip component deployments after sandbox reprovision").
 		Long("Only applies to 'sandbox_reprovision' steps. When true, only the sandbox infrastructure is reprovisioned and components are NOT redeployed on top. Matches the dashboard's 'Skip component deployments' option").
+		Field("run_lifecycle_actions").Short("run pre and post lifecycle action triggers").
+		Long("Only applies to 'component_deploy', 'component_tear_down', 'sandbox_reprovision' and 'sandbox_deprovision' steps. When true, actions with a matching lifecycle trigger run around the step, as they do in the equivalent install workflow: pre-deploy-component and post-deploy-component for each deployed component, pre-teardown-component and post-teardown-component for each torn-down component, pre-reprovision-sandbox and post-reprovision-sandbox around a sandbox reprovision, and pre-deprovision-sandbox and post-deprovision-sandbox around a sandbox deprovision. Defaults to false. Plan-only steps never run lifecycle actions").
 		Field("trigger").Short("trigger to wait on").
 		Long("Required for wait_for_event steps. The matched normalized event is available to later action steps by step name, for example {{.runbook_outputs.wait_for_tag.event.payload.tag}}. For names containing dashes, use {{(index .runbook_outputs \"wait-for-tag\").event.payload.tag}}. Event fields are id, external_id, source, type, occurred_at, received_at, trigger, and payload").
 		Field("event_types").Short("event types that can resume this step").
@@ -198,6 +211,11 @@ func (r *RunbookConfig) parse() error {
 		if step.PlanOnly && step.Type != RunbookStepTypeComponentDeploy && step.Type != RunbookStepTypeDeployLegacy && step.Type != RunbookStepTypeSandboxReprovision {
 			return ErrConfig{
 				Description: fmt.Sprintf("runbook %q step %q: plan_only is only supported for component_deploy and sandbox_reprovision", r.Name, step.Name),
+			}
+		}
+		if step.RunLifecycleActions && !runbookStepSupportsLifecycleActions(step.Type) {
+			return ErrConfig{
+				Description: fmt.Sprintf("runbook %q step %q: run_lifecycle_actions is only supported for component_deploy, component_tear_down, sandbox_reprovision and sandbox_deprovision", r.Name, step.Name),
 			}
 		}
 		if step.Type == RunbookStepTypeWaitForEvent {

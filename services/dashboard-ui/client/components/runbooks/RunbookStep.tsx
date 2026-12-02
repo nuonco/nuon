@@ -87,6 +87,20 @@ export const RunbookStep = ({ index, step, actionBasePath }: IRunbookStep) => {
               </Text>
             </div>
           ) : null}
+          {step.type === 'component_deploy' ||
+          step.type === 'deploy' ||
+          step.type === 'component_tear_down' ||
+          step.type === 'sandbox_reprovision' ||
+          step.type === 'sandbox_deprovision' ? (
+            <div className="flex items-center py-2 gap-4">
+              <Text variant="subtext" theme="neutral" className="w-48 shrink-0">
+                Run lifecycle actions
+              </Text>
+              <Text variant="subtext">
+                {step.run_lifecycle_actions ? 'Yes' : 'No'}
+              </Text>
+            </div>
+          ) : null}
           {step.action_workflow_id ? (
             <div className="flex items-center py-2 gap-4">
               <Text variant="subtext" theme="neutral" className="w-48 shrink-0">
