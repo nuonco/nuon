@@ -11,6 +11,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/runners/signals/processjob"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 type UpdateRunnerJobExecutionRequest struct {
@@ -37,6 +38,11 @@ type UpdateRunnerJobExecutionRequest struct {
 // @Success				200	{object}	app.RunnerJobExecution
 // @Router					/v1/runner-jobs/{runner_job_id}/executions/{runner_job_execution_id} [PATCH]
 func (s *service) UpdateRunnerJobExecution(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobID := ctx.Param("runner_job_id")
 	runnerJobExecutionID := ctx.Param("runner_job_execution_id")
 
@@ -46,7 +52,7 @@ func (s *service) UpdateRunnerJobExecution(ctx *gin.Context) {
 		return
 	}
 
-	jobExecution, err := s.updateRunnerJobExecution(ctx, runnerJobID, runnerJobExecutionID, req)
+	jobExecution, err := s.updateRunnerJobExecution(ctx, orgID, runnerJobID, runnerJobExecutionID, req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update runner job execution status: %w", err))
 		return
@@ -63,22 +69,17 @@ func (s *service) UpdateRunnerJobExecution(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, jobExecution)
 }
 
-func (s *service) updateRunnerJobExecution(ctx context.Context, runnerJobID, runnerJobExecutionID string, req UpdateRunnerJobExecutionRequest) (*app.RunnerJobExecution, error) {
+func (s *service) updateRunnerJobExecution(ctx context.Context, orgID, runnerJobID, runnerJobExecutionID string, req UpdateRunnerJobExecutionRequest) (*app.RunnerJobExecution, error) {
+	current, err := s.getRunnerJobExecution(ctx, orgID, runnerJobID, runnerJobExecutionID)
+	if err != nil {
+		return nil, fmt.Errorf("unable to load current job execution: %w", err)
+	}
+
 	updates := app.RunnerJobExecution{
 		Status: req.Status,
 	}
 
 	if req.StatusDescription != "" {
-		current := app.RunnerJobExecution{}
-		if err := s.db.WithContext(ctx).
-			Where(&app.RunnerJobExecution{
-				RunnerJobID: runnerJobID,
-				ID:          runnerJobExecutionID,
-			}).
-			First(&current).Error; err != nil {
-			return nil, fmt.Errorf("unable to load current job execution: %w", err)
-		}
-
 		newComposite := app.NewCompositeStatus(ctx, app.Status(req.Status))
 		newComposite.StatusHumanDescription = truncateStatusDescription(req.StatusDescription)
 		newComposite.History = append([]app.CompositeStatus{current.StatusV2}, current.StatusV2.History...)
@@ -92,8 +93,8 @@ func (s *service) updateRunnerJobExecution(ctx context.Context, runnerJobID, run
 	res := s.db.WithContext(ctx).
 		Model(&jobExecution).
 		Where(&app.RunnerJobExecution{
-			RunnerJobID: runnerJobID,
-			ID:          runnerJobExecutionID,
+			RunnerJobID: current.RunnerJobID,
+			ID:          current.ID,
 		}).
 		Updates(updates)
 	if res.Error != nil {
