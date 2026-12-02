@@ -322,3 +322,104 @@ describe('mergedChangedBuildRows', () => {
     expect(mergedChangedBuildRows(args)).toEqual(changedBuildRows(args))
   })
 })
+
+describe('stack template rows', () => {
+  const base = {
+    orgId: 'org_acme',
+    appId: 'app_acme',
+    runBuilds: [],
+  }
+
+  test('lists a skipped stack template with its skip reason', () => {
+    const rows = changedBuildRows({
+      ...base,
+      metaBuilds: [
+        {
+          component_id: 'stack',
+          component_type: 'stack',
+          component_name: 'Stack template',
+          status: 'skipped',
+          skipped: true,
+          skip_reason: 'phone-home auth is required',
+        },
+      ],
+    })
+
+    expect(rows).toEqual([
+      {
+        id: 'stack',
+        name: 'Stack template',
+        status: 'skipped',
+        kind: 'stack',
+        skipReason: 'phone-home auth is required',
+      },
+    ])
+  })
+
+  test('links a built stack template to its download', () => {
+    const rows = changedBuildRows({
+      ...base,
+      metaBuilds: [
+        {
+          component_id: 'stack',
+          component_type: 'stack',
+          component_name: 'Stack template',
+          status: 'success',
+          download_url: 'https://example.com/templates/ast_acme.json',
+        },
+      ],
+    })
+
+    expect(rows.map((row) => [row.kind, row.status, row.href])).toEqual([
+      ['stack', 'success', 'https://example.com/templates/ast_acme.json'],
+    ])
+  })
+
+  test('lists a stack template reused from the base run', () => {
+    const rows = changedBuildRows({
+      ...base,
+      metaBuilds: [
+        {
+          component_id: 'stack',
+          component_type: 'stack',
+          component_name: 'Stack template',
+          status: 'skipped',
+          skipped: true,
+          change_reason: 'no_changes',
+        },
+      ],
+    })
+
+    expect(rows.map((row) => [row.kind, row.changeReason])).toEqual([
+      ['stack', 'no_changes'],
+    ])
+  })
+
+  test('keeps the stack template row when the diff lists components', () => {
+    const rows = mergedChangedBuildRows({
+      ...base,
+      metaBuilds: [
+        {
+          component_id: 'cmp_acme_api',
+          component_name: 'acme-api',
+          status: 'success',
+          change_reason: 'source_changed',
+        },
+        {
+          component_id: 'stack',
+          component_type: 'stack',
+          component_name: 'Stack template',
+          status: 'skipped',
+          skipped: true,
+          skip_reason: 'phone-home auth is required',
+        },
+      ],
+      components: [{ name: 'acme-api', changeKinds: ['source'] }],
+    })
+
+    expect(rows.map((row) => [row.name, row.kind])).toEqual([
+      ['acme-api', 'component'],
+      ['Stack template', 'stack'],
+    ])
+  })
+})

@@ -424,7 +424,13 @@ const ActiveGroup = ({
   )
 }
 
-const buildCauseLabel = (reason?: string) => {
+const buildCauseLabel = (row: TChangedBuildRow) => {
+  if (row.kind === 'stack') {
+    if (row.skipReason) return 'Not shareable'
+    if (row.changeReason === 'no_changes') return 'Reused'
+    return ''
+  }
+  const reason = row.changeReason
   if (reason === 'config_changed') return 'Config'
   if (reason === 'source_changed') return 'Source'
   if (reason === 'source_and_config') return 'Source and config'
@@ -450,7 +456,9 @@ const buildColumns = (
     id: 'cause',
     header: 'Cause',
     cell: (info) => (
-      <Text variant="body">{buildCauseLabel(info.row.original.changeReason)}</Text>
+      <Text variant="body" title={info.row.original.skipReason}>
+        {buildCauseLabel(info.row.original)}
+      </Text>
     ),
   },
   {
@@ -465,6 +473,13 @@ const buildColumns = (
     meta: { className: 'text-right' },
     cell: (info) => {
       const row = info.row.original
+      if (row.kind === 'stack') {
+        return row.href ? (
+          <Button href={row.href} size="sm" variant="secondary">
+            Download template
+          </Button>
+        ) : null
+      }
       if (onSelectBuild && row.componentId) {
         return (
           <Button

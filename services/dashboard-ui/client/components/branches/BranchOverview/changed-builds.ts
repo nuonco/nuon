@@ -5,6 +5,8 @@ export interface TBuildMeta {
   status?: string
   skipped?: boolean
   change_reason?: string
+  skip_reason?: string
+  download_url?: string
 }
 
 export interface TRunBuildRef {
@@ -22,11 +24,26 @@ export interface TChangedBuildRow {
   href?: string
   componentId?: string
   changeReason?: string
-  kind?: 'component' | 'sandbox'
+  skipReason?: string
+  kind?: 'component' | 'sandbox' | 'stack'
 }
 
 const isSandbox = (build: TBuildMeta) =>
   build.component_type === 'sandbox' || build.component_id === 'sandbox'
+
+const isStack = (build: TBuildMeta) => build.component_type === 'stack'
+
+// The stack template is listed even when skipped or reused, since its skip
+// reason decides whether installs on this version share one template.
+const stackRow = (build: TBuildMeta): TChangedBuildRow => ({
+  id: 'stack',
+  name: build.component_name || 'Stack template',
+  status: build.status || 'unknown',
+  kind: 'stack',
+  ...(build.change_reason ? { changeReason: build.change_reason } : {}),
+  ...(build.skip_reason ? { skipReason: build.skip_reason } : {}),
+  ...(build.download_url ? { href: build.download_url } : {}),
+})
 
 export const changeReasonFor = (build: TBuildMeta) =>
   build.change_reason ||
@@ -126,6 +143,7 @@ export const changedBuildRows = ({
   )
 
   return metaBuilds.flatMap<TChangedBuildRow>((build, index) => {
+    if (isStack(build)) return [stackRow(build)]
     if (!buildChanged(build)) return []
     if (isSandbox(build)) {
       return [
@@ -185,7 +203,10 @@ export const mergedChangedBuildRows = ({
     if (!name || seen.has(name)) continue
 
     const meta = metaBuilds.find(
-      (build) => !isSandbox(build) && matchesComponentName(build, name)
+      (build) =>
+        !isSandbox(build) &&
+        !isStack(build) &&
+        matchesComponentName(build, name)
     )
     const run = runBuilds.find((build) => matchesComponentName(build, name))
 
@@ -220,6 +241,7 @@ export const mergedChangedBuildRows = ({
   const rest = fromBuilds.filter(
     (row) =>
       row.kind === 'sandbox' ||
+      row.kind === 'stack' ||
       (!seen.has(row.name) && !(row.componentId && seen.has(row.componentId)))
   )
 

@@ -187,7 +187,8 @@ func TestStackTemplateSkippedWhenInputsMatchBaseRun(t *testing.T) {
 
 // TestStackTemplateNotShareableRecordsSkipReasonAndSucceeds covers the plan's
 // "App config that is not shareable" row: stack row shows the skip reason,
-// the AppStackTemplate row stores it, and the run succeeds.
+// the skipped AppStackTemplate is pinned so the config can lock, and the run
+// succeeds.
 func TestStackTemplateNotShareableRecordsSkipReasonAndSucceeds(t *testing.T) {
 	run := &app.AppBranchRun{AppConfigID: "config-1"}
 	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
@@ -200,9 +201,14 @@ func TestStackTemplateNotShareableRecordsSkipReasonAndSucceeds(t *testing.T) {
 			Return(&branchactivities.CheckStackTemplateBuildNeededOutput{NeedsBuild: true}, nil).Once()
 		env.OnActivity((*branchactivities.Activities).BuildAppStackTemplate, mock.Anything, mock.Anything, mock.Anything).
 			Return(&branchactivities.BuildAppStackTemplateOutput{
-				Status:     app.AppStackTemplateStatusSkipped,
-				SkipReason: "runner nested template predates v0.4.0",
+				StackTemplateID: "stack-template-skipped",
+				Status:          app.AppStackTemplateStatusSkipped,
+				SkipReason:      "runner nested template predates v0.4.0",
 			}, nil).Once()
+		env.OnActivity((&branchactivities.Activities{}).PinAppConfigStackTemplate, mock.Anything, &branchactivities.PinAppConfigStackTemplateInput{
+			AppConfigID:     "config-1",
+			StackTemplateID: "stack-template-skipped",
+		}).Return(nil).Once()
 	})
 
 	require.NoError(t, result.err, "an app config that is not shareable must still let the run succeed")

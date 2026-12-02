@@ -171,9 +171,9 @@ func (s *Signal) orgRequiresStackTemplate(ctx workflow.Context, orgID string) (b
 // buildStackTemplate builds the "stack" row for the package-app-version step: it
 // reuses the base run's template when CheckStackTemplateBuildNeeded says the stack
 // inputs are unchanged, otherwise renders a new one with BuildAppStackTemplate, and
-// pins the result onto the app config with PinAppConfigStackTemplate -- except when
-// the template was skipped (not shareable), which still succeeds the step but never
-// pins anything. A non-nil error fails the step; the returned entry (if any) is
+// pins the result onto the app config with PinAppConfigStackTemplate. A skipped
+// (not shareable) template is pinned too, so locking the config finds its skip
+// reason. A non-nil error fails the step, and the returned entry (if any) is
 // always appended to the step's builds list first, including on failure.
 func (s *Signal) buildStackTemplate(ctx workflow.Context, l log.Logger, run *app.AppBranchRun, appConfig *app.AppConfig, previousAppConfigID string) (*buildEntry, error) {
 	check, err := activities.AwaitCheckStackTemplateBuildNeeded(ctx, &activities.CheckStackTemplateBuildNeededInput{
@@ -223,17 +223,6 @@ func (s *Signal) buildStackTemplate(ctx workflow.Context, l log.Logger, run *app
 		}, fmt.Errorf("unable to build stack template: %w", err)
 	}
 
-	if out.Status == app.AppStackTemplateStatusSkipped {
-		return &buildEntry{
-			ComponentID:   "stack",
-			ComponentName: "Stack template",
-			ComponentType: "stack",
-			Status:        "skipped",
-			Skipped:       true,
-			SkipReason:    out.SkipReason,
-		}, nil
-	}
-
 	entry := &buildEntry{
 		ComponentID:   "stack",
 		ComponentName: "Stack template",
@@ -241,6 +230,16 @@ func (s *Signal) buildStackTemplate(ctx workflow.Context, l log.Logger, run *app
 		Status:        "success",
 		Platform:      string(out.Platform),
 		DownloadURL:   out.DownloadURL,
+	}
+	if out.Status == app.AppStackTemplateStatusSkipped {
+		entry = &buildEntry{
+			ComponentID:   "stack",
+			ComponentName: "Stack template",
+			ComponentType: "stack",
+			Status:        "skipped",
+			Skipped:       true,
+			SkipReason:    out.SkipReason,
+		}
 	}
 
 	if err := activities.AwaitPinAppConfigStackTemplate(ctx, &activities.PinAppConfigStackTemplateInput{
