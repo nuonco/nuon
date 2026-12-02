@@ -53,8 +53,11 @@ func TokenTTLForProcess(process string) time.Duration {
 	return MngTokenTTL
 }
 
+const defaultRunnerAPIURL = "https://runner.nuon.co"
+
 type fetchOptions struct {
-	ttl time.Duration
+	ttl    time.Duration
+	apiURL string
 }
 
 type FetchOption func(*fetchOptions)
@@ -64,27 +67,38 @@ func WithTTL(ttl time.Duration) FetchOption {
 	return func(o *fetchOptions) { o.ttl = ttl }
 }
 
+// WithAPIURL sets the runner API the credential is bound to: the GCP identity
+// token audience and the bound STS server id. The runner process drops
+// RUNNER_API_URL from its environment at startup, so callers pass the loaded
+// config value instead of relying on the environment.
+func WithAPIURL(apiURL string) FetchOption {
+	return func(o *fetchOptions) { o.apiURL = apiURL }
+}
+
 // FetchToken authenticates using cloud instance credentials and returns the token without writing to disk.
 // It detects the cloud provider from the CLOUD_PROVIDER env var, falling back to auto-detection.
 // For AWS, authMethod selects the authentication strategy: "" / "iid" (default) for Instance
 // Identity Document (requires runnerID), "sts" for presigned STS and EC2 tags requests, or
 // "sts-bound" for a bound STS request signed by the runner's own role (requires runnerID).
 func FetchToken(ctx context.Context, apiClient nuonrunner.Client, authMethod, runnerID string, refreshable bool, opts ...FetchOption) (*FetchTokenResult, error) {
-	options := fetchOptions{ttl: MngTokenTTL}
+	options := fetchOptions{ttl: MngTokenTTL, apiURL: defaultRunnerAPIURL}
 	for _, opt := range opts {
 		opt(&options)
+	}
+	if options.apiURL == "" {
+		options.apiURL = defaultRunnerAPIURL
 	}
 
 	provider := detectCloudProvider(ctx)
 	switch provider {
 	case "gcp":
-		return fetchTokenGCP(ctx, apiClient, runnerID, refreshable)
+		return fetchTokenGCP(ctx, apiClient, runnerID, refreshable, options.apiURL)
 	case "aws":
 		switch authMethod {
 		case "sts":
 			return fetchTokenAWSSTS(ctx, apiClient)
 		case AuthMethodSTSBound:
-			return fetchTokenAWSSTSBound(ctx, apiClient, runnerID, options.ttl)
+			return fetchTokenAWSSTSBound(ctx, apiClient, runnerID, options.ttl, options.apiURL)
 		case AuthMethodSTSVendor:
 			return nil, fmt.Errorf("auth method %q is not supported by this runner version", AuthMethodSTSVendor)
 		default:
@@ -113,8 +127,8 @@ func FetchTokenAzure(ctx context.Context, apiClient nuonrunner.Client, runnerID 
 }
 
 // FetchAndStoreToken authenticates using cloud instance credentials and writes the token to disk.
-func FetchAndStoreToken(ctx context.Context, apiClient nuonrunner.Client, authMethod, runnerID string) (*FetchTokenResult, error) {
-	result, err := FetchToken(ctx, apiClient, authMethod, runnerID, false)
+func FetchAndStoreToken(ctx context.Context, apiClient nuonrunner.Client, authMethod, runnerID string, opts ...FetchOption) (*FetchTokenResult, error) {
+	result, err := FetchToken(ctx, apiClient, authMethod, runnerID, false, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -185,25 +199,20 @@ func fetchTokenAWSSTS(ctx context.Context, apiClient nuonrunner.Client) (*FetchT
 	}, nil
 }
 
-func runnerAPIHost() (string, error) {
-	apiURL := os.Getenv("RUNNER_API_URL")
-	if apiURL == "" {
-		apiURL = "https://runner.nuon.co"
-	}
-
+func runnerAPIHost(apiURL string) (string, error) {
 	u, err := url.Parse(apiURL)
 	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("RUNNER_API_URL %q has no host", apiURL)
+		return "", fmt.Errorf("runner api url %q has no host", apiURL)
 	}
 	return strings.ToLower(u.Host), nil
 }
 
-func fetchTokenAWSSTSBound(ctx context.Context, apiClient nuonrunner.Client, runnerID string, ttl time.Duration) (*FetchTokenResult, error) {
+func fetchTokenAWSSTSBound(ctx context.Context, apiClient nuonrunner.Client, runnerID string, ttl time.Duration, apiURL string) (*FetchTokenResult, error) {
 	if runnerID == "" {
 		return nil, fmt.Errorf("runner ID is required for %s auth", AuthMethodSTSBound)
 	}
 
-	serverID, err := runnerAPIHost()
+	serverID, err := runnerAPIHost(apiURL)
 	if err != nil {
 		return nil, err
 	}
@@ -265,12 +274,7 @@ func fetchTokenAWSIID(ctx context.Context, apiClient nuonrunner.Client, runnerID
 	}, nil
 }
 
-func fetchTokenGCP(ctx context.Context, apiClient nuonrunner.Client, runnerID string, refreshable bool) (*FetchTokenResult, error) {
-	apiURL := os.Getenv("RUNNER_API_URL")
-	if apiURL == "" {
-		apiURL = "https://runner.nuon.co"
-	}
-
+func fetchTokenGCP(ctx context.Context, apiClient nuonrunner.Client, runnerID string, refreshable bool, apiURL string) (*FetchTokenResult, error) {
 	if runnerID == "" {
 		var err error
 		runnerID, err = pkggcp.GetRunnerID(ctx)
