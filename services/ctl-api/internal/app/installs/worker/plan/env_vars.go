@@ -13,17 +13,16 @@ import (
 )
 
 func (p *Planner) getBuiltinEnvVars(ctx workflow.Context, run *app.InstallActionWorkflowRun) (map[string]string, error) {
-	token, err := activities.AwaitCreateActionWorkflowRunTokenByRunnerID(ctx, run.Install.RunnerID)
+	api, err := activities.AwaitCreateActionWorkflowRunTokenByRunnerID(ctx, run.Install.RunnerID)
 	if err != nil {
-		return nil, errors.Wrap(err, "unable to get action workflow run token")
+		return nil, errors.Wrap(err, "unable to get action workflow api url")
 	}
 
 	return map[string]string{
 		"NUON_ORG_ID":     run.OrgID,
 		"NUON_APP_ID":     run.Install.AppID,
 		"NUON_INSTALL_ID": run.Install.ID,
-		"NUON_API_URL":    token.APIURL,
-		"NUON_API_TOKEN":  token.Token,
+		"NUON_API_URL":    api.APIURL,
 		"TRIGGER_TYPE":    string(run.TriggerType),
 	}, nil
 }

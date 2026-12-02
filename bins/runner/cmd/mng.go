@@ -18,6 +18,7 @@ import (
 	"github.com/nuonco/nuon/bins/runner/internal/pkg/heartbeater"
 	"github.com/nuonco/nuon/bins/runner/internal/pkg/jobloop"
 	"github.com/nuonco/nuon/bins/runner/internal/pkg/process"
+	"github.com/nuonco/nuon/bins/runner/internal/pkg/procisolation"
 	"github.com/nuonco/nuon/bins/runner/internal/pkg/shutdownbeacon"
 	"github.com/nuonco/nuon/pkg/runner/log"
 	nuonrunner "github.com/nuonco/nuon/sdks/nuon-runner-go"
@@ -81,6 +82,14 @@ func (c *cli) runMng(cmd *cobra.Command, _ []string) {
 }
 
 func (c *cli) runFetchToken(cmd *cobra.Command, _ []string) {
+	// A vendor action step runs as a descendant of the install process and can
+	// exec this binary, and the instance identity would mint a fresh org-wide
+	// token. The host invocation descends from systemd, never from the runner.
+	if procisolation.StartedByRunner() {
+		fmt.Fprintf(os.Stderr, "fetch-token cannot run inside the runner\n")
+		os.Exit(1)
+	}
+
 	ctx := context.Background()
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	platform, _ := cmd.Flags().GetString("platform")
@@ -117,9 +126,9 @@ func (c *cli) runFetchToken(cmd *cobra.Command, _ []string) {
 		runnerID := os.Getenv("RUNNER_ID")
 		fmt.Fprintf(os.Stderr, "fetch-token: api_url=%s auth_method=%q runner_id=%s\n", apiURL, authMethod, runnerID)
 		if jsonOutput {
-			result, err = fetchtoken.FetchToken(ctx, apiClient, authMethod, runnerID, false)
+			result, err = fetchtoken.FetchToken(ctx, apiClient, authMethod, runnerID, false, fetchtoken.WithAPIURL(apiURL))
 		} else {
-			result, err = fetchtoken.FetchAndStoreToken(ctx, apiClient, authMethod, runnerID)
+			result, err = fetchtoken.FetchAndStoreToken(ctx, apiClient, authMethod, runnerID, fetchtoken.WithAPIURL(apiURL))
 		}
 	}
 	if err != nil {
