@@ -40,15 +40,19 @@ type CreateRunnerJobExecutionRequest struct{}
 // @Success				201	{object}	app.RunnerJobExecution
 // @Router					/v1/runner-jobs/{runner_job_id}/executions [POST]
 func (s *service) CreateRunnerJobExecution(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobID := ctx.Param("runner_job_id")
 	clientVersion := ctx.GetHeader("X-Nuon-Client-Version")
 
-	runnerJob, err := s.getRunnerJob(ctx, runnerJobID)
+	runnerJob, err := s.getOrgRunnerJob(ctx, runnerJobID, orgID)
 	if err != nil {
 		ctx.Error(errors.Wrap(err, "unable to get runner job"))
 		return
 	}
-	cctx.SetOrgIDGinContext(ctx, runnerJob.OrgID)
 
 	if runnerJob.ExecutionCount >= runnerJob.MaxExecutions {
 		if _, err := s.cancelRunnerJob(ctx, runnerJobID, joberrors.CancellationReasonAttemptsExhausted); err != nil {
@@ -60,7 +64,7 @@ func (s *service) CreateRunnerJobExecution(ctx *gin.Context) {
 		return
 	}
 
-	execution, err := s.claimRunnerJob(ctx, runnerJobID, clientVersion)
+	execution, err := s.claimRunnerJob(ctx, orgID, runnerJobID, clientVersion)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -75,7 +79,7 @@ func (s *service) CreateRunnerJobExecution(ctx *gin.Context) {
 
 // claimRunnerJob moves the job from available to in-progress and creates its execution in one transaction, so two
 // runner processes polling the same job can't both execute it.
-func (s *service) claimRunnerJob(ctx context.Context, runnerJobID, clientVersion string) (*app.RunnerJobExecution, error) {
+func (s *service) claimRunnerJob(ctx context.Context, orgID, runnerJobID, clientVersion string) (*app.RunnerJobExecution, error) {
 	runnerJobExecution := app.RunnerJobExecution{
 		RunnerJobID: runnerJobID,
 		Status:      app.RunnerJobExecutionStatusPending,
@@ -86,9 +90,12 @@ func (s *service) claimRunnerJob(ctx context.Context, runnerJobID, clientVersion
 		})
 	}
 
+	if err := requireOrgID(orgID); err != nil {
+		return nil, err
+	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(&app.RunnerJob{}).
-			Where(app.RunnerJob{ID: runnerJobID, Status: app.RunnerJobStatusAvailable}).
+			Where(app.RunnerJob{ID: runnerJobID, OrgID: orgID, Status: app.RunnerJobStatusAvailable}).
 			Updates(app.RunnerJob{
 				Status:            app.RunnerJobStatusInProgress,
 				StatusDescription: "in-progress",

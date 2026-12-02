@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 )
 
@@ -30,9 +31,14 @@ import (
 // @Success				200	{object}	app.RunnerGroupSettings
 // @Router					/v1/runners/{runner_id}/settings [get]
 func (s *service) GetRunnerSettings(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerID := ctx.Param("runner_id")
 
-	runner, err := s.getRunner(ctx, runnerID)
+	runner, err := s.getOrgRunner(ctx, runnerID, orgID)
 	if err != nil {
 		ctx.Error(err)
 		return
