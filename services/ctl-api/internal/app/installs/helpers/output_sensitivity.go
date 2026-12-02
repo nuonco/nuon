@@ -9,6 +9,7 @@ import (
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
 
 func (h *Helpers) HydrateOutputSensitivity(ctx context.Context, st *state.State) error {
@@ -87,7 +88,8 @@ func (h *Helpers) HydrateOutputSensitivity(ctx context.Context, st *state.State)
 		stateIDs = append(stateIDs, row.ID)
 	}
 	var rows []app.TerraformWorkspaceState
-	if err := h.db.WithContext(ctx).Where("id IN ?", stateIDs).Find(&rows).Error; err != nil {
+	if err := h.db.WithContext(ctx).Scopes(scopes.WithDisableViews).
+		Select("id", "contents", "contents_blob").Where("id IN ?", stateIDs).Find(&rows).Error; err != nil {
 		return fmt.Errorf("unable to get output sensitivity: %w", err)
 	}
 	for _, row := range rows {

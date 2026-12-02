@@ -6,7 +6,6 @@ import { Card } from '@/components/common/Card'
 import type { TCollectionView } from '@/components/common/CollectionViewToggle'
 import { Icon, type TIconVariant } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
-import { PropertyGrid } from '@/components/common/PropertyGrid'
 import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
@@ -29,6 +28,7 @@ export interface IDriftResourceCard {
   metadata?: ReactNode
   nameHref?: string
   onResolve?: () => void
+  onViewChanges?: () => void
   onViewPlan?: () => void
   originHref?: (origin?: TInstallResourceSyncStatusOrigin) => string | undefined
   resolveError?: TAPIError | null
@@ -50,6 +50,13 @@ const OPEN_STATUS_LABELS: Record<string, string> = {
   'approval-awaiting': 'Awaiting approval',
 }
 
+const DRIFT_CAUSES = [
+  ['template-change', 'Template changed'],
+  ['state-drift', 'State drift'],
+  ['upstream-output-change', 'Upstream outputs changed'],
+  ['inputs-change', 'Inputs changed'],
+] as const
+
 export const DriftResourceCard = ({
   deploymentHref,
   driftCheckHref,
@@ -57,6 +64,7 @@ export const DriftResourceCard = ({
   metadata,
   nameHref,
   onResolve,
+  onViewChanges,
   onViewPlan,
   originHref,
   resolveError,
@@ -70,28 +78,9 @@ export const DriftResourceCard = ({
     : undefined
   const isImage = resource.kind === 'image'
   const isStateDrift = resource.category === 'state-drift-detected'
-  const changedInputs = Object.entries(resource.changed_inputs ?? {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, change]) => ({
-      name,
-      old: change.old === '' ? '""' : change.old,
-      new: change.new === '' ? '""' : change.new,
-    }))
-  const changedOutputs = Object.entries(resource.changed_outputs ?? {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, change]) => ({
-      name,
-      old: !change.old_present
-        ? 'Not present'
-        : change.masked
-          ? '********'
-          : JSON.stringify(change.old, null, 2),
-      new: !change.new_present
-        ? 'Not present'
-        : change.masked
-          ? '********'
-          : JSON.stringify(change.new, null, 2),
-    }))
+  const hasChangeDetails = [resource.inputs_state, resource.outputs_state].some(
+    (state) => state === 'changed' || state === 'unknown'
+  )
   const summary = openDeployment
     ? isImage
       ? 'An image sync is pending or in progress.'
@@ -155,14 +144,15 @@ export const DriftResourceCard = ({
             !isGrid && 'sm:justify-end'
           )}
         >
-          {isStateDrift && !openDeployment ? (
-            <Badge size="sm" theme="warn">
-              Drift detected
-            </Badge>
-          ) : openDeployment ? (
+          {openDeployment ? (
             <Status status={openDeployment.status} variant="badge">
               {OPEN_STATUS_LABELS[openDeployment.status ?? '']}
             </Status>
+          ) : null}
+          {hasChangeDetails && onViewChanges ? (
+            <Button variant="ghost" onClick={onViewChanges}>
+              View changes
+            </Button>
           ) : null}
           {onViewPlan ? (
             <Button variant="secondary" onClick={onViewPlan}>
@@ -191,6 +181,18 @@ export const DriftResourceCard = ({
           ) : null}
         </div>
       </div>
+
+      {resource.drift_causes?.length ? (
+        <div aria-label="Drift causes" className="flex flex-wrap gap-2">
+          {DRIFT_CAUSES.filter(([cause]) =>
+            resource.drift_causes?.includes(cause)
+          ).map(([cause, label]) => (
+            <Badge key={cause} theme="warn">
+              {label}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
 
       {resolveError ? (
         <Banner theme="error" role="alert">
@@ -236,121 +238,6 @@ export const DriftResourceCard = ({
           </Link>
         ) : null}
       </div>
-
-      {changedInputs.length ? (
-        <section
-          aria-label="Input changes"
-          className="flex flex-col gap-2 min-w-0"
-        >
-          <Text variant="subtext" weight="strong">
-            Input changes
-          </Text>
-          <Text variant="subtext" theme="neutral">
-            Live values were recorded when this resource was last applied, not
-            read from infrastructure.
-          </Text>
-          <div className="overflow-x-auto">
-            <PropertyGrid
-              values={changedInputs}
-              align="start"
-              columns={[
-                { key: 'name', header: 'Input' },
-                {
-                  key: 'old',
-                  header: 'Live (last applied)',
-                  render: (value) => (
-                    <Text
-                      as="pre"
-                      variant="subtext"
-                      family="mono"
-                      className="whitespace-pre-wrap break-all"
-                    >
-                      {value}
-                    </Text>
-                  ),
-                },
-                {
-                  key: 'new',
-                  header: 'Desired',
-                  render: (value) => (
-                    <Text
-                      as="pre"
-                      variant="subtext"
-                      family="mono"
-                      className="whitespace-pre-wrap break-all"
-                    >
-                      {value}
-                    </Text>
-                  ),
-                },
-              ]}
-            />
-          </div>
-        </section>
-      ) : resource.inputs_state === 'unknown' ? (
-        <Text variant="subtext" theme="neutral">
-          Input values are not available for comparison. A future deployment
-          will record them.
-        </Text>
-      ) : null}
-
-      {changedOutputs.length ? (
-        <section
-          aria-label="Upstream output changes"
-          className="flex flex-col gap-2 min-w-0"
-        >
-          <Text variant="subtext" weight="strong">
-            Upstream output changes
-          </Text>
-          <Text variant="subtext" theme="neutral">
-            Redeploy to consume the current upstream outputs. Sensitive values
-            and values without sensitivity information are masked.
-          </Text>
-          <div className="overflow-x-auto">
-            <PropertyGrid
-              values={changedOutputs}
-              className="min-w-2xl"
-              align="start"
-              columns={[
-                { key: 'name', header: 'Output reference' },
-                {
-                  key: 'old',
-                  header: 'Last consumed',
-                  render: (value) => (
-                    <Text
-                      as="pre"
-                      variant="subtext"
-                      family="mono"
-                      className="whitespace-pre-wrap break-all"
-                    >
-                      {value}
-                    </Text>
-                  ),
-                },
-                {
-                  key: 'new',
-                  header: 'Current upstream',
-                  render: (value) => (
-                    <Text
-                      as="pre"
-                      variant="subtext"
-                      family="mono"
-                      className="whitespace-pre-wrap break-all"
-                    >
-                      {value}
-                    </Text>
-                  ),
-                },
-              ]}
-            />
-          </div>
-        </section>
-      ) : resource.outputs_state === 'unknown' ? (
-        <Text variant="subtext" theme="neutral">
-          Consumed output history is unavailable. A future deployment will
-          record it.
-        </Text>
-      ) : null}
     </div>
   )
 

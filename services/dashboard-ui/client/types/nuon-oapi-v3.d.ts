@@ -2362,6 +2362,13 @@ export interface paths {
      */
     get: operations["GetInstallResources"];
   };
+  "/v1/installs/{install_id}/resources/{resource_id}/changes": {
+    /**
+     * Get input and upstream output changes for a resource
+     * @description Returns a page of masked old/new values from the latest background drift observation. Refreshing is true when evidence is not current; stale values are not returned.
+     */
+    get: operations["GetInstallResourceChanges"];
+  };
   "/v1/installs/{install_id}/retry-workflow": {
     /**
      * rerun the workflow steps starting from input step id, can be used to retry a failed step
@@ -10079,6 +10086,25 @@ export interface components {
     "service.InstallPhoneHomeRequest": {
       [key: string]: unknown;
     };
+    "service.InstallResourceChange": {
+      kind?: string;
+      masked?: boolean;
+      name?: string;
+      new?: unknown;
+      new_present?: boolean;
+      old?: unknown;
+      old_present?: boolean;
+      source_component_id?: string;
+      source_deploy_id?: string;
+    };
+    "service.InstallResourceChanges": {
+      changes?: components["schemas"]["service.InstallResourceChange"][];
+      inputs_state?: string;
+      outputs_state?: string;
+      refreshing?: boolean;
+      resource_id?: string;
+      total?: number;
+    };
     "service.InstallResourceSyncStatus": {
       error?: string;
       resources?: components["schemas"]["service.InstallResourceSyncStatusResource"][];
@@ -10144,6 +10170,7 @@ export interface components {
       };
       component_id?: string;
       component_type?: string;
+      drift_causes?: string[];
       expected_build_id?: string;
       expected_config_id?: string;
       explanation?: components["schemas"]["service.InstallResourceSyncStatusExplanation"];
@@ -11077,6 +11104,8 @@ export interface components {
       new_present?: boolean;
       old?: unknown;
       old_present?: boolean;
+      source_component_id?: string;
+      source_deploy_id?: string;
     };
     "types.StringBoolMap": {
       [key: string]: boolean;
@@ -28498,6 +28527,58 @@ export interface operations {
       400: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Get input and upstream output changes for a resource
+   * @description Returns a page of masked old/new values from the latest background drift observation. Refreshing is true when evidence is not current; stale values are not returned.
+   */
+  GetInstallResourceChanges: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description install component, sandbox, or stack ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallResourceChanges"];
         };
       };
       /** @description Unauthorized */

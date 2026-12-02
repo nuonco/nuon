@@ -100,7 +100,7 @@ func (s *Helpers) refreshNext(ctx context.Context) (bool, error) {
 	case err != nil:
 		s.l.Warn("unable to refresh install drift observations", zap.String("install_id", installID), zap.Error(err))
 		updates["attempts"] = gorm.Expr("attempts + 1")
-		updates["next_attempt_at"] = gorm.Expr("now() + least(interval '30 seconds' * power(2, attempts), interval '30 minutes')")
+		updates["next_attempt_at"] = gorm.Expr("now() + least(interval '30 seconds' * power(2, least(attempts, 6)), interval '30 minutes')")
 	case version != "":
 		updates["observed_version"] = version
 	}

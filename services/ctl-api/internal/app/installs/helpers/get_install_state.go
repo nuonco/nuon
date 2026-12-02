@@ -44,9 +44,6 @@ func (h *Helpers) GetInstallState(ctx context.Context, installID string, redacte
 	if err := h.hydrateInstallMetadata(ctx, installID, snapshot); err != nil {
 		return nil, err
 	}
-	if err := h.HydrateOutputSensitivity(ctx, snapshot); err != nil {
-		return nil, err
-	}
 	return snapshot, nil
 }
 
@@ -455,6 +452,7 @@ func ToComponentState(installComp app.InstallComponent) *state.ComponentState {
 	if len(installComp.InstallDeploys) > 0 {
 		st.Status = string(installComp.InstallDeploys[0].Status)
 		st.BuildID = string(installComp.InstallDeploys[0].ComponentBuildID)
+		st.DeployID = installComp.InstallDeploys[0].ID
 		st.Outputs = installComp.InstallDeploys[0].Outputs
 		st.OutputSources = make(map[string]string)
 		for _, job := range installComp.InstallDeploys[0].RunnerJobs {

@@ -1,6 +1,6 @@
 -- Rolling back to a release older than drifted_objects_view_v7.
 --
--- v7 and install_drift_sources_view_v1 depend on views that every startup migration
+-- v7 and the input/source drift views depend on views that every startup migration
 -- drops and recreates without CASCADE. An older release does not register them, so
 -- its migrator cannot drop those views while v7 exists and fails.
 --
@@ -12,9 +12,12 @@
 -- This removes only the drift refresh views, triggers, functions and their two
 -- tables, which hold derived data the new release rebuilds. It is safe to rerun.
 -- Rolling forward recreates everything.
-SET lock_timeout = '2s';
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL lock_timeout = '2s';
 DROP VIEW IF EXISTS drifted_objects_view_v7;
 DROP VIEW IF EXISTS install_drift_sources_view_v1;
+DROP VIEW IF EXISTS install_resource_drifts_view_v1;
 DO $$
 DECLARE t record;
 BEGIN
@@ -32,3 +35,4 @@ END $$;
 DROP TABLE IF EXISTS install_drift_observations;
 DROP TABLE IF EXISTS install_drift_refreshes;
 DELETE FROM migrations WHERE name LIKE '158-install_drift_refresh_%';
+COMMIT;

@@ -24,6 +24,7 @@ type ComponentState struct {
 	Populated          bool                   `json:"populated"`
 	Status             string                 `json:"status"`
 	BuildID            string                 `json:"build_id"`
+	DeployID           string                 `json:"deploy_id,omitempty"`
 	ComponentID        string                 `json:"component_id"`
 	InstallComponentID string                 `json:"install_component_id"`
 	Name               string                 `json:"name"`

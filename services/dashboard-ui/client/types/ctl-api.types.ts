@@ -1187,6 +1187,8 @@ export type TAppSecretsConfig = components['schemas']['app.AppSecretsConfig']
 
 export type TInstallResourceSyncStatusResource =
   components['schemas']['service.InstallResourceSyncStatusResource']
+export type TInstallResourceChanges =
+  components['schemas']['service.InstallResourceChanges']
 export type TInstallResourceSyncStatusCategory =
   components['schemas']['service.InstallResourceSyncStatusCategory']
 export type TInstallResourceSyncStatusResourceKind =

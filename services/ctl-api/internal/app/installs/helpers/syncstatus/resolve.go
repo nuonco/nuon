@@ -46,7 +46,7 @@ type resolveDriftTarget struct {
 }
 
 func (s *Helpers) loadResolveDriftTarget(ctx context.Context, install *app.Install, resourceID string) (*installResourceSyncStatusState, *resolveDriftTarget, error) {
-	st, err := s.loadInstallResourceSyncStatusState(ctx, install)
+	st, err := s.loadInstallResourceSyncStatusState(ctx, install, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -59,6 +59,11 @@ func (s *Helpers) loadResolveDriftTarget(ctx context.Context, install *app.Insta
 		return nil, nil, err
 	}
 	target.resource.applyDriftEvidence(evidence)
+	status := &InstallResourceSyncStatus{Resources: []InstallResourceSyncStatusResource{target.resource}}
+	if err := s.applyOutputDrift(ctx, st, status); err != nil {
+		return nil, nil, err
+	}
+	target.resource = status.Resources[0]
 	return st, target, nil
 }
 

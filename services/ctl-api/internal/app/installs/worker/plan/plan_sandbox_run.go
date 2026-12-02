@@ -81,7 +81,8 @@ func (p *Planner) createSandboxRunPlan(ctx workflow.Context, req *CreateSandboxR
 		LegacyGCPRoleFallback:   gcpLegacyRoleFallback,
 		ResolveState: func() (*state.State, map[string]any, error) {
 			st, err := activities.AwaitGetInstallState(ctx, &activities.GetInstallStateRequest{
-				InstallID: install.ID,
+				InstallID:                install.ID,
+				IncludeOutputSensitivity: true,
 			})
 			if err != nil {
 				return nil, nil, errors.Wrap(err, "unable to get install state")

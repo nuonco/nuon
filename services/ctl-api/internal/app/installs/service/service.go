@@ -143,6 +143,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		// live component resource explorer
 		s.installRoute(installs, permissions.InstallStateRead).GET("/status", s.GetInstallStatus)
 		s.installRoute(installs, permissions.InstallStateRead).GET("/resources", s.GetInstallResources)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/resources/:resource_id/changes", s.GetInstallResourceChanges)
 
 		// install-level component health rollup
 		s.installRoute(installs, permissions.InstallStateRead).GET("/health/timeline", s.GetInstallHealthTimeline)

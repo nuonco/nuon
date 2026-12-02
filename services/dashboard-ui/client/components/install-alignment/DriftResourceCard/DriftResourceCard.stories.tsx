@@ -22,6 +22,7 @@ const links = {
   deploymentHref: '#deployment',
   nameHref: '#component',
   onResolve: () => {},
+  onViewChanges: () => {},
   onViewPlan: () => {},
 }
 
@@ -35,6 +36,7 @@ export const InputChanges = () => (
     onViewPlan={undefined}
     resource={unappliedResource({
       reason: 'Saved input changes haven’t been applied.',
+      drift_causes: ['inputs-change'],
       inputs_state: 'changed',
       changed_inputs: {
         region: { old: 'us-east-1', new: 'eu-west-1' },
@@ -48,7 +50,7 @@ export const InputChanges = () => (
 export const InputHistoryUnavailable = () => (
   <DriftResourceCard
     {...links}
-    resource={unappliedResource({ inputs_state: 'unknown' })}
+    resource={unappliedResource({ drift_causes: [], inputs_state: 'unknown' })}
   />
 )
 
@@ -59,6 +61,7 @@ export const UpstreamOutputChanges = () => (
     resource={unappliedResource({
       name: 'component-b',
       reason: 'Upstream outputs changed since this resource was last applied.',
+      drift_causes: ['upstream-output-change'],
       outputs_state: 'changed',
       changed_outputs: {
         'components.component-a.outputs.endpoint': {
@@ -104,7 +107,33 @@ export const UpstreamOutputChanges = () => (
 export const OutputHistoryUnavailable = () => (
   <DriftResourceCard
     {...links}
-    resource={unappliedResource({ outputs_state: 'unknown' })}
+    resource={unappliedResource({ drift_causes: [], outputs_state: 'unknown' })}
+  />
+)
+
+export const CombinedChanges = () => (
+  <DriftResourceCard
+    {...links}
+    resource={unappliedResource({
+      drift_causes: [
+        'template-change',
+        'state-drift',
+        'upstream-output-change',
+        'inputs-change',
+      ],
+      inputs_state: 'changed',
+      changed_inputs: { replicas: { old: '2', new: '3' } },
+      outputs_state: 'changed',
+      changed_outputs: {
+        'components.database.outputs.endpoint': {
+          old: 'old.example.com',
+          new: 'db.example.com',
+          old_present: true,
+          new_present: true,
+          masked: false,
+        },
+      },
+    })}
   />
 )
 

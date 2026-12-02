@@ -3,8 +3,8 @@ package syncstatus
 import (
 	"context"
 	"fmt"
+	"strings"
 
-	"github.com/nuonco/nuon/pkg/config/refs"
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	installhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
@@ -74,31 +74,35 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 		resource.ChangedOutputs = make(map[string]InstallResourceSyncStatusChangedOutput)
 		for name, value := range desired {
 			if old, ok := live[name]; !ok || !old.Equal(value) {
-				resource.ChangedOutputs[name] = changedOutput(old, value)
-			}
-		}
-		for name, old := range live {
-			if _, ok := desired[name]; !ok {
-				removed, err := installhelpers.OutputValues(refs.ParseFieldRefs("nuon."+name), current)
-				if err != nil {
-					return fmt.Errorf("unable to classify removed output: %w", err)
+				change := changedOutput(old, value)
+				prefix, _, _ := strings.Cut(name, ".outputs.")
+				if producerName, ok := strings.CutPrefix(prefix, "components."); ok {
+					if producer, ok := current.Components[producerName].(map[string]any); ok {
+						change.SourceComponentID, _ = producer["component_id"].(string)
+						change.SourceDeployID, _ = producer["deploy_id"].(string)
+					}
 				}
-				value := removed[name]
-				value.Present, value.Value = false, nil
-				resource.ChangedOutputs[name] = changedOutput(old, value)
+				resource.ChangedOutputs[name] = change
 			}
 		}
 		if len(resource.ChangedOutputs) > 0 {
-			resource.OutputsState = "changed"
-			if resource.Category == InstallResourceSyncStatusCategoryInSync {
-				resource.Category = InstallResourceSyncStatusCategoryChangesNotApplied
-				resource.Reason = "Upstream outputs changed since this resource was last applied."
-			} else if resource.Category == InstallResourceSyncStatusCategoryChangesNotApplied && resource.Reason != "" {
-				resource.Reason += " Upstream outputs have also changed since this resource was last applied."
-			}
+			resource.applyOutputState("changed")
 		}
 	}
 	return nil
+}
+
+func (resource *InstallResourceSyncStatusResource) applyOutputState(outputState string) {
+	resource.OutputsState = outputState
+	if outputState != "changed" {
+		return
+	}
+	if resource.Category == InstallResourceSyncStatusCategoryInSync {
+		resource.Category = InstallResourceSyncStatusCategoryChangesNotApplied
+		resource.Reason = "Upstream outputs changed since this resource was last applied."
+	} else if resource.Category == InstallResourceSyncStatusCategoryChangesNotApplied && resource.Reason != "" {
+		resource.Reason += " Upstream outputs have also changed since this resource was last applied."
+	}
 }
 
 func changedOutput(old, current state.OutputValue) InstallResourceSyncStatusChangedOutput {
