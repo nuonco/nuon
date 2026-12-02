@@ -2,6 +2,7 @@ package buildselection
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
@@ -83,6 +84,11 @@ func RequireStackTemplate() FreezeOption {
 }
 
 func FreezeInTx(ctx context.Context, tx *gorm.DB, appConfigID string, opts ...FreezeOption) error {
+	var options freezeOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
+
 	var cfg app.AppConfig
 	if err := tx.WithContext(ctx).Scopes(scopes.WithDisableViews).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -119,7 +125,49 @@ func FreezeInTx(ctx context.Context, tx *gorm.DB, appConfigID string, opts ...Fr
 	if _, err := Sandbox(ctx, tx, &cfg); err != nil {
 		return err
 	}
+
+	if options.requireStackTemplate {
+		if err := requireStackTemplateOrSkipReason(ctx, tx, &cfg); err != nil {
+			return err
+		}
+	}
+
 	return tx.WithContext(ctx).Model(&app.AppConfig{}).Where(app.AppConfig{ID: appConfigID}).Update("builds_locked", true).Error
+}
+
+// requireStackTemplateOrSkipReason refuses to lock an AWS app config that has
+// neither a StackTemplateID nor a recorded skip reason. Runners without an
+// install stack (anything not on AWS) never need one.
+func requireStackTemplateOrSkipReason(ctx context.Context, tx *gorm.DB, cfg *app.AppConfig) error {
+	var runnerConfig app.AppRunnerConfig
+	if err := tx.WithContext(ctx).Where(app.AppRunnerConfig{AppConfigID: cfg.ID}).First(&runnerConfig).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	if runnerConfig.Type.CloudPlatform() != app.CloudPlatformAWS {
+		return nil
+	}
+
+	if !cfg.StackTemplateID.Valid || cfg.StackTemplateID.String == "" {
+		return stderr.ErrUser{
+			Err:         fmt.Errorf("app config %s has no stack template or recorded skip reason", cfg.ID),
+			Description: "Wait for the app branch run's stack template build to finish before locking.",
+		}
+	}
+
+	var tmpl app.AppStackTemplate
+	if err := tx.WithContext(ctx).Where(app.AppStackTemplate{ID: cfg.StackTemplateID.String}).First(&tmpl).Error; err != nil {
+		return err
+	}
+	if tmpl.Status.Status != app.AppStackTemplateStatusSkipped && tmpl.Status.Status != app.StatusSuccess {
+		return stderr.ErrUser{
+			Err:         fmt.Errorf("app config %s stack template %s is not ready", cfg.ID, tmpl.ID),
+			Description: "Wait for the app branch run's stack template build to finish before locking.",
+		}
+	}
+	return nil
 }
 
 func Sandbox(ctx context.Context, db *gorm.DB, cfg *app.AppConfig) (*app.AppSandboxBuild, error) {

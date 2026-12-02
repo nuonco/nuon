@@ -17,6 +17,11 @@ import (
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
+// stackTemplateBuildVersion gates building the shared, parametrized stack
+// template item in the package-app-version step. Histories written before it
+// never attempted a stack template, and never require one before locking.
+const stackTemplateBuildVersion = "app-branch-stack-template-build-v1"
+
 // buildEntry tracks a single component build for metadata updates.
 type buildEntry struct {
 	BuildID       string  `json:"build_id,omitempty"`
@@ -30,6 +35,14 @@ type buildEntry struct {
 	ChangeReason  string  `json:"change_reason,omitempty"`
 	ImageDigest   string  `json:"image_digest,omitempty"` // sha256:...
 	Duration      float64 `json:"duration,omitempty"`     // seconds
+
+	// Platform, DownloadURL, SkipReason and ErrorMessage are only set on the
+	// stack template row (ComponentType "stack"), matching the dashboard-ui
+	// fixture contract's TStackTemplateBuildRow.
+	Platform     string `json:"platform,omitempty"`
+	DownloadURL  string `json:"download_url,omitempty"`
+	SkipReason   string `json:"skip_reason,omitempty"`
+	ErrorMessage string `json:"error_message,omitempty"`
 }
 
 func (s *Signal) Execute(ctx workflow.Context) error {
@@ -80,30 +93,53 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		}
 	}
 
+	requireStackTemplate, stackErr := s.orgRequiresStackTemplate(ctx, appConfig.OrgID)
+	if stackErr != nil {
+		return fmt.Errorf("unable to check app-branch-stack-templates feature: %w", stackErr)
+	}
+
 	builds, err := s.buildsAsReady(ctx, l, appConfig, run.AppConfigID, previousAppConfigID, run.Force)
 	if err != nil {
-		buildsErr := s.markBuildsCompleted(ctx, l, false)
+		buildsErr := s.markBuildsCompleted(ctx, l, false, requireStackTemplate)
 		s.finalizeBuildMetadata(ctx, builds, false, buildsErr)
 		if isPreview && run.PRNumber != nil {
 			s.finalizePreview(ctx, l, run, builds, err)
 		}
 		return buildsFailure("builds failed", buildsErr, err)
 	}
-	return s.finishBuilds(ctx, l, run, appConfig, builds)
+	return s.finishBuilds(ctx, l, run, appConfig, builds, previousAppConfigID, requireStackTemplate)
 }
 
-func (s *Signal) finishBuilds(ctx workflow.Context, l log.Logger, run *app.AppBranchRun, appConfig *app.AppConfig, builds []buildEntry) error {
+func (s *Signal) finishBuilds(ctx workflow.Context, l log.Logger, run *app.AppBranchRun, appConfig *app.AppConfig, builds []buildEntry, previousAppConfigID string, requireStackTemplate bool) error {
 	isPreview := run.IsPreview()
+
+	if requireStackTemplate {
+		stackEntry, err := s.buildStackTemplate(ctx, l, run, appConfig, previousAppConfigID)
+		if stackEntry != nil {
+			builds = append(builds, *stackEntry)
+			s.updateBuildMetadata(ctx, builds)
+		}
+		if err != nil {
+			buildsErr := s.markBuildsCompleted(ctx, l, false, requireStackTemplate)
+			s.finalizeBuildMetadata(ctx, builds, false, buildsErr)
+			if isPreview && run.PRNumber != nil {
+				s.finalizePreview(ctx, l, run, builds, err)
+			}
+			return buildsFailure("stack template build failed", buildsErr, err)
+		}
+	}
+
 	if isPreview && run.PRNumber != nil {
 		s.finalizePreview(ctx, l, run, builds, nil)
 	}
 
 	if appConfig.BuildsPinned {
 		if _, err := activities.AwaitUpdateAppBranchRunBuildsCompleted(ctx, &activities.UpdateAppBranchRunBuildsCompletedInput{
-			RunID:           s.RunID,
-			BuildsCompleted: true,
+			RunID:                s.RunID,
+			BuildsCompleted:      true,
+			RequireStackTemplate: requireStackTemplate,
 		}); err != nil {
-			buildsErr := s.markBuildsCompleted(ctx, l, false)
+			buildsErr := s.markBuildsCompleted(ctx, l, false, requireStackTemplate)
 			s.finalizeBuildMetadata(ctx, builds, false, buildsErr)
 			if isPreview && run.PRNumber != nil {
 				s.finalizePreview(ctx, l, run, builds, err)
@@ -111,11 +147,112 @@ func (s *Signal) finishBuilds(ctx workflow.Context, l log.Logger, run *app.AppBr
 			return fmt.Errorf("unable to finalize selected builds: %w", err)
 		}
 	} else {
-		_ = s.markBuildsCompleted(ctx, l, true)
+		_ = s.markBuildsCompleted(ctx, l, true, requireStackTemplate)
 	}
 	s.finalizeBuildMetadata(ctx, builds, true, nil)
 	l.Info("all builds completed successfully")
 	return nil
+}
+
+// orgRequiresStackTemplate reports whether the current workflow version and the
+// org's app-branch-stack-templates feature both require building (and later
+// locking against) a shared stack template for this run. Histories written
+// before stackTemplateBuildVersion never call OrgHasFeature and never require one.
+func (s *Signal) orgRequiresStackTemplate(ctx workflow.Context, orgID string) (bool, error) {
+	if workflow.GetVersion(ctx, stackTemplateBuildVersion, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return false, nil
+	}
+	return activities.AwaitOrgHasFeature(ctx, activities.OrgHasFeatureRequest{
+		OrgID:   orgID,
+		Feature: string(app.OrgFeatureAppBranchStackTemplates),
+	})
+}
+
+// buildStackTemplate builds the "stack" row for the package-app-version step: it
+// reuses the base run's template when CheckStackTemplateBuildNeeded says the stack
+// inputs are unchanged, otherwise renders a new one with BuildAppStackTemplate, and
+// pins the result onto the app config with PinAppConfigStackTemplate -- except when
+// the template was skipped (not shareable), which still succeeds the step but never
+// pins anything. A non-nil error fails the step; the returned entry (if any) is
+// always appended to the step's builds list first, including on failure.
+func (s *Signal) buildStackTemplate(ctx workflow.Context, l log.Logger, run *app.AppBranchRun, appConfig *app.AppConfig, previousAppConfigID string) (*buildEntry, error) {
+	check, err := activities.AwaitCheckStackTemplateBuildNeeded(ctx, &activities.CheckStackTemplateBuildNeededInput{
+		NewAppConfigID: run.AppConfigID,
+		OldAppConfigID: previousAppConfigID,
+		RunID:          s.RunID,
+		Force:          run.Force,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("unable to check whether stack template build is needed: %w", err)
+	}
+
+	if !check.NeedsBuild {
+		l.Info("skipping stack template build; stack inputs unchanged",
+			"existing_stack_template_id", check.ExistingStackTemplateID)
+		entry := &buildEntry{
+			ComponentID:   "stack",
+			ComponentName: "Stack template",
+			ComponentType: "stack",
+			Status:        "skipped",
+			Skipped:       true,
+			ChangeReason:  check.ChangeReason,
+		}
+		if err := activities.AwaitPinAppConfigStackTemplate(ctx, &activities.PinAppConfigStackTemplateInput{
+			AppConfigID:     run.AppConfigID,
+			StackTemplateID: check.ExistingStackTemplateID,
+		}); err != nil {
+			entry.Status = "error"
+			entry.Skipped = false
+			entry.ErrorMessage = err.Error()
+			return entry, fmt.Errorf("unable to pin reused stack template: %w", err)
+		}
+		return entry, nil
+	}
+
+	out, err := activities.AwaitBuildAppStackTemplate(ctx, &activities.BuildAppStackTemplateInput{
+		RunID:       s.RunID,
+		AppConfigID: run.AppConfigID,
+	})
+	if err != nil {
+		return &buildEntry{
+			ComponentID:   "stack",
+			ComponentName: "Stack template",
+			ComponentType: "stack",
+			Status:        "error",
+			ErrorMessage:  err.Error(),
+		}, fmt.Errorf("unable to build stack template: %w", err)
+	}
+
+	if out.Status == app.AppStackTemplateStatusSkipped {
+		return &buildEntry{
+			ComponentID:   "stack",
+			ComponentName: "Stack template",
+			ComponentType: "stack",
+			Status:        "skipped",
+			Skipped:       true,
+			SkipReason:    out.SkipReason,
+		}, nil
+	}
+
+	entry := &buildEntry{
+		ComponentID:   "stack",
+		ComponentName: "Stack template",
+		ComponentType: "stack",
+		Status:        "success",
+		Platform:      string(out.Platform),
+		DownloadURL:   out.DownloadURL,
+	}
+
+	if err := activities.AwaitPinAppConfigStackTemplate(ctx, &activities.PinAppConfigStackTemplateInput{
+		AppConfigID:     run.AppConfigID,
+		StackTemplateID: out.StackTemplateID,
+	}); err != nil {
+		entry.Status = "error"
+		entry.ErrorMessage = err.Error()
+		return entry, fmt.Errorf("unable to pin stack template: %w", err)
+	}
+
+	return entry, nil
 }
 
 // buildsFailure returns the step error for a failed builds step, preferring the
@@ -155,6 +292,18 @@ func (s *Signal) updateBuildMetadataWithCompleted(ctx workflow.Context, builds [
 		}
 		if b.BuildID != "" {
 			entry["build_id"] = b.BuildID
+		}
+		if b.Platform != "" {
+			entry["platform"] = b.Platform
+		}
+		if b.DownloadURL != "" {
+			entry["download_url"] = b.DownloadURL
+		}
+		if b.SkipReason != "" {
+			entry["skip_reason"] = b.SkipReason
+		}
+		if b.ErrorMessage != "" {
+			entry["error_message"] = b.ErrorMessage
 		}
 		if b.ImageDigest != "" {
 			entry["image_digest"] = b.ImageDigest
@@ -197,10 +346,11 @@ func (s *Signal) updateBuildMetadataWithCompleted(ctx workflow.Context, builds [
 	})
 }
 
-func (s *Signal) markBuildsCompleted(ctx workflow.Context, l log.Logger, completed bool) *compositeerrors.CompositeErrorData {
+func (s *Signal) markBuildsCompleted(ctx workflow.Context, l log.Logger, completed, requireStackTemplate bool) *compositeerrors.CompositeErrorData {
 	out, err := activities.AwaitUpdateAppBranchRunBuildsCompleted(ctx, &activities.UpdateAppBranchRunBuildsCompletedInput{
-		RunID:           s.RunID,
-		BuildsCompleted: completed,
+		RunID:                s.RunID,
+		BuildsCompleted:      completed,
+		RequireStackTemplate: requireStackTemplate,
 	})
 	if err != nil {
 		l.Warn("unable to update builds_completed label", "error", err, "builds_completed", completed)

@@ -47,7 +47,11 @@ func (a *Activities) UpdateAppBranchRunBuildsCompleted(ctx context.Context, inpu
 
 	if err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if input.BuildsCompleted && run.AppConfigID != "" {
-			if err := buildselection.FreezeInTx(ctx, tx, run.AppConfigID); err != nil {
+			var freezeOpts []buildselection.FreezeOption
+			if input.RequireStackTemplate {
+				freezeOpts = append(freezeOpts, buildselection.RequireStackTemplate())
+			}
+			if err := buildselection.FreezeInTx(ctx, tx, run.AppConfigID, freezeOpts...); err != nil {
 				return err
 			}
 		}
