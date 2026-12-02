@@ -66,6 +66,7 @@ export type TResource = {
   inputs?: { before: string; after: string }
   outputs?: { before: string; after: string }
   file?: TConfigSourceFile
+  lifecycle?: { pre: string[]; post: string[] }
 }
 
 export const resources: TResource[] = [
@@ -90,6 +91,7 @@ export const resources: TResource[] = [
   {
     id: 'database',
     kind: 'Component',
+    lifecycle: { pre: ['check-db-access'], post: ['verify-db-connection'] },
     labels: ['data', 'stateful'],
     applied: 'initial',
     appliedAt: '2026-09-01T12:00:00Z',
@@ -123,6 +125,7 @@ export const resources: TResource[] = [
   {
     id: 'api',
     kind: 'Component',
+    lifecycle: { pre: ['check-api-dependencies'], post: ['verify-api-health'] },
     labels: ['app'],
     applied: 'worker',
     appliedAt: '2026-11-15T12:00:00Z',
@@ -239,18 +242,16 @@ export const existingDeployments = [
   { resource: 'web', operation: 'Deploy web', status: 'queued' },
 ]
 
-export const scopeFor = (root: string, downstream: boolean) => {
+export const scopeFor = (root: string) => {
   const included = new Set([root])
-  if (downstream) {
-    const visit = (id: string) => {
-      for (const [from, to] of dependencies) {
-        if (from === id && !included.has(to)) {
-          included.add(to)
-          visit(to)
-        }
+  const visit = (id: string) => {
+    for (const [from, to] of dependencies) {
+      if (from === id && !included.has(to)) {
+        included.add(to)
+        visit(to)
       }
     }
-    visit(root)
   }
+  visit(root)
   return resources.filter(({ id }) => included.has(id))
 }
