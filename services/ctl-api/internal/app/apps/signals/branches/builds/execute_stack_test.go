@@ -13,24 +13,26 @@ import (
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
+	dataconverter "github.com/nuonco/nuon/pkg/temporal/dataconverter"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	branchactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/branches/activities"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
-// These tests cover the plan's "Test writer C" row for the stack template item
-// in the "package app version" step (builds/execute.go), gated by
-// workflow.GetVersion change ID app-branch-stack-template-build-v1. None of
-// this is implemented in production yet: Execute never calls
-// CheckStackTemplateBuildNeeded, BuildAppStackTemplate or
-// PinAppConfigStackTemplate, so every "must be called" assertion below fails
-// against today's code. The "must not be called" guard cases already hold
-// and must keep holding once the stack item is added.
+// These tests cover the stack template item in the "package app version"
+// step (builds/execute.go), gated by workflow.GetVersion change ID
+// app-branch-stack-template-build-v1 and the app-branch-stack-templates org
+// feature.
 //
 // Each test runs the real Signal.Execute with no components (so buildsAsReady
 // only exercises the sandbox leg and the background comparison goroutine) and
 // a sandbox build that is already up to date, which keeps the mock surface
 // to the minimum Execute needs regardless of the stack behavior under test.
+
+// Activities whose request is matched by value are mocked through a bound
+// method value, because with a method expression the SDK decodes the request
+// into the receiver argument.
+var orgHasFeature = (&branchactivities.Activities{}).OrgHasFeature
 
 // stackTestResult captures Execute's error and the last step-status update,
 // which is where the final builds list (and any stack row) ends up.
@@ -50,6 +52,11 @@ func runStackTest(t *testing.T, run *app.AppBranchRun, appConfig *app.AppConfig,
 
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
+	env.SetDataConverter(converter.NewCompositeDataConverter(
+		converter.NewNilPayloadConverter(),
+		converter.NewByteSlicePayloadConverter(),
+		dataconverter.NewJSONConverter(),
+	))
 	env.SetWorkerOptions(worker.Options{DeadlockDetectionTimeout: time.Minute})
 	env.SetTestTimeout(time.Minute)
 
@@ -120,7 +127,7 @@ func TestStackTemplateBuildsWhenComponentsAndSandboxBuild(t *testing.T) {
 	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
-		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+		env.OnActivity(orgHasFeature, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
 			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
 		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
@@ -156,7 +163,7 @@ func TestStackTemplateSkippedWhenInputsMatchBaseRun(t *testing.T) {
 	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
-		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+		env.OnActivity(orgHasFeature, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
 			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
 		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
@@ -165,7 +172,7 @@ func TestStackTemplateSkippedWhenInputsMatchBaseRun(t *testing.T) {
 				ExistingStackTemplateID: "stack-template-base",
 				ChangeReason:            "no_changes",
 			}, nil).Once()
-		env.OnActivity((*branchactivities.Activities).PinAppConfigStackTemplate, mock.Anything, &branchactivities.PinAppConfigStackTemplateInput{
+		env.OnActivity((&branchactivities.Activities{}).PinAppConfigStackTemplate, mock.Anything, &branchactivities.PinAppConfigStackTemplateInput{
 			AppConfigID:     "config-1",
 			StackTemplateID: "stack-template-base",
 		}).Return(nil).Once()
@@ -186,7 +193,7 @@ func TestStackTemplateNotShareableRecordsSkipReasonAndSucceeds(t *testing.T) {
 	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
-		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+		env.OnActivity(orgHasFeature, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
 			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
 		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
@@ -214,7 +221,7 @@ func TestStackTemplateRenderFailureFailsStepAndMarksBuildsIncomplete(t *testing.
 	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
-		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+		env.OnActivity(orgHasFeature, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
 			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
 		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
@@ -268,7 +275,7 @@ func TestBuildOnlyPreviewRunBuildsStackTemplate(t *testing.T) {
 	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
-		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+		env.OnActivity(orgHasFeature, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
 			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
 		})).Return(true, nil).Once()
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
@@ -292,18 +299,15 @@ func TestBuildOnlyPreviewRunBuildsStackTemplate(t *testing.T) {
 
 // TestOldHistoryReplayRunsNoStackActivities covers: "Old history replay
 // (GetVersion for app-branch-stack-template-build-v1 returns DefaultVersion)
-// | No stack activities called and no stack row". Guard, flagged per the
-// task instructions: the gate does not exist in production at all yet, so
-// Execute never calls GetVersion for app-branch-stack-template-build-v1
-// either way -- no stack row is written and no stack activity runs. This
-// must keep holding once the gate is added for an actual pre-upgrade history
-// replay (today it cannot be distinguished from a fresh run since there is
-// no gate to replay against).
+// | No stack activities called and no stack row". OrgHasFeature is not
+// mocked, so calling it would fail the workflow.
 func TestOldHistoryReplayRunsNoStackActivities(t *testing.T) {
 	run := &app.AppBranchRun{AppConfigID: "config-1"}
 	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
-	result := runStackTest(t, run, appConfig, nil)
+	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnGetVersion(stackTemplateBuildVersion, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
+	})
 
 	require.NoError(t, result.err, "an OrgHasFeature call left unmocked for this history would fail the workflow")
 	row := stackRow(result.lastStatus)
@@ -321,7 +325,7 @@ func TestOrgFeatureOffRunsNoStackActivities(t *testing.T) {
 	appConfig := &app.AppConfig{ID: "config-1", OrgID: "org-1"}
 
 	result := runStackTest(t, run, appConfig, func(env *testsuite.TestWorkflowEnvironment) {
-		env.OnActivity((*branchactivities.Activities).OrgHasFeature, mock.Anything, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
+		env.OnActivity(orgHasFeature, mock.Anything, mock.MatchedBy(func(req branchactivities.OrgHasFeatureRequest) bool {
 			return req.Feature == string(app.OrgFeatureAppBranchStackTemplates)
 		})).Return(false, nil).Once()
 	})

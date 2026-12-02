@@ -93,7 +93,7 @@ func (s *AppBranchRunStepsTestSuite) TestVCSPathFetchesConfig() {
 		"config_id":     "config-1",
 	})
 
-	s.Equal([]string{"check ignored changes", "fetch commit", "fetch app config", "compute differences", "building components and sandbox"}, stepNames(result))
+	s.Equal([]string{"check ignored changes", "fetch commit", "fetch app config", "compute differences", "package app version"}, stepNames(result))
 	s.Equal(app.WorkflowStepExecutionTypeHidden, result.Steps[0].ExecutionType)
 }
 
@@ -108,7 +108,7 @@ func (s *AppBranchRunStepsTestSuite) TestPreCompiledConfigSyncsInsteadOfFetching
 		"sync_app_config": "true",
 	})
 
-	s.Equal([]string{"check ignored changes", "fetch commit (skipped)", "sync app config", "compute differences", "building components and sandbox"}, stepNames(result))
+	s.Equal([]string{"check ignored changes", "fetch commit (skipped)", "sync app config", "compute differences", "package app version"}, stepNames(result))
 	s.Equal(app.WorkflowStepExecutionTypeSystem, result.Steps[2].ExecutionType)
 }
 
@@ -128,7 +128,7 @@ func (s *AppBranchRunStepsTestSuite) TestAlreadySyncedConfigSkipsBothSteps() {
 		"fetch commit (skipped)",
 		"fetch app config (skipped)",
 		"compute differences",
-		"building components and sandbox (skipped)",
+		"package app version (skipped)",
 	}, stepNames(result))
 }
 

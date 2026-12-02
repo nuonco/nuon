@@ -1,22 +1,13 @@
 package workflows
 
 import (
+	"go.temporal.io/sdk/workflow"
+
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
 
-// Covers the plan's "Test writer C" table rows for the package-app-version
-// step rename:
-//
-//   - New workflow version generates steps: step is named "package app
-//     version", and "package app version (skipped)" when builds are
-//     skipped.
-//   - Replay of a history from before the change: step keeps the name
-//     "building components and sandbox".
-//
-// The version-gate change ID is app-branch-package-app-version-step-v1. It
-// does not exist in production yet, so workflow.GetVersion always returns
-// workflow.DefaultVersion and the step keeps its old name -- these tests are
-// expected to fail the "new version" assertions until the gate is added.
+// The builds step rename is gated by workflow.GetVersion change ID
+// app-branch-package-app-version-step-v1.
 
 func (s *AppBranchRunStepsTestSuite) TestNewVersionNamesBuildsStepPackageAppVersion() {
 	s.stubActivities(app.AppBranchRunTypeGit)
@@ -46,15 +37,9 @@ func (s *AppBranchRunStepsTestSuite) TestNewVersionNamesSkippedBuildsStepPackage
 	s.NotContains(stepNames(result), "building components and sandbox (skipped)")
 }
 
-// TestReplayOfOldHistoryKeepsOldBuildsStepName guards the row: "Replay of a
-// history from before the change | Step keeps the name 'building components
-// and sandbox'". The test harness's workflow.GetVersion calls always return
-// workflow.DefaultVersion (there is no recorded marker history here), which
-// is exactly the old-history behavior, so this assertion already holds and
-// must keep holding once the version gate for
-// app-branch-package-app-version-step-v1 is added.
 func (s *AppBranchRunStepsTestSuite) TestReplayOfOldHistoryKeepsOldBuildsStepName() {
 	s.stubActivities(app.AppBranchRunTypeGit)
+	s.env.OnGetVersion(packageAppVersionStepVersion, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
 
 	result := s.generate(map[string]string{
 		"app_branch_id": "branch-1",
