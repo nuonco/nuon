@@ -31,9 +31,14 @@ import (
 // @Success				200	{object}	string
 // @Router					/v1/runner-jobs/{runner_job_id}/plan [get]
 func (s *service) GetRunnerJobPlan(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobID := ctx.Param("runner_job_id")
 
-	plan, err := s.getRunnerJobPlan(ctx, runnerJobID)
+	plan, err := s.getRunnerJobPlan(ctx, runnerJobID, orgID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner job: %w", err))
 		return
@@ -59,9 +64,12 @@ func (s *service) GetRunnerJobPlanPublic(ctx *gin.Context) {
 	ctx.String(http.StatusOK, plan)
 }
 
-func (s *service) getRunnerJobPlan(ctx context.Context, runnerJobID string) (string, error) {
-	var runnerPlan app.RunnerJobPlan
+func (s *service) getRunnerJobPlan(ctx context.Context, runnerJobID, orgID string) (string, error) {
+	if err := s.requireOrgRunnerJob(ctx, runnerJobID, orgID); err != nil {
+		return "", err
+	}
 
+	var runnerPlan app.RunnerJobPlan
 	res := s.db.WithContext(ctx).Where(app.RunnerJobPlan{
 		RunnerJobID: runnerJobID,
 	}).First(&runnerPlan)
@@ -73,10 +81,13 @@ func (s *service) getRunnerJobPlan(ctx context.Context, runnerJobID string) (str
 }
 
 func (s *service) getOrgRunnerJobPlan(ctx context.Context, runnerJobID string, orgID string) (string, error) {
-	var runnerPlan app.RunnerJobPlan
+	if err := s.requireOrgRunnerJob(ctx, runnerJobID, orgID); err != nil {
+		return "", err
+	}
 
+	var runnerPlan app.RunnerJobPlan
 	res := s.db.WithContext(ctx).
-		Where("runner_job_id = ? AND org_id = ?", runnerJobID, orgID).
+		Where(app.RunnerJobPlan{RunnerJobID: runnerJobID}).
 		First(&runnerPlan)
 	if res.Error != nil {
 		return "", fmt.Errorf("unable to get job plan: %w", res.Error)
@@ -108,15 +119,19 @@ func (s *service) getOrgRunnerJobPlan(ctx context.Context, runnerJobID string, o
 // @Success				200	{object}	string
 // @Router					/v1/runners/{runner_id}/jobs/{job_id}/plan [get]
 func (s *service) GetRunnerJobPlanV2(ctx *gin.Context) {
-	runnerID := ctx.Param("runner_id")
-	_, err := s.getRunner(ctx, runnerID)
+	orgID, err := cctx.OrgIDFromContext(ctx)
 	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	runnerID := ctx.Param("runner_id")
+	if _, err := s.getOrgRunner(ctx, runnerID, orgID); err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner: %w", err))
 		return
 	}
 	runnerJobID := ctx.Param("job_id")
 
-	runnerJob, err := s.getRunnerJob(ctx, runnerJobID)
+	runnerJob, err := s.getOrgRunnerJob(ctx, runnerJobID, orgID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner job: %w", err))
 		return
@@ -133,7 +148,7 @@ func (s *service) GetRunnerJobPlanV2(ctx *gin.Context) {
 		return
 	}
 
-	plan, err := s.getRunnerJobPlan(ctx, runnerJobID)
+	plan, err := s.getRunnerJobPlan(ctx, runnerJobID, orgID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner job: %w", err))
 		return

@@ -53,6 +53,9 @@ func (s *service) getRunner(ctx context.Context, runnerID string) (*app.Runner, 
 }
 
 func (s *service) getOrgRunner(ctx context.Context, runnerID string, orgID string) (*app.Runner, error) {
+	if err := requireOrgID(orgID); err != nil {
+		return nil, err
+	}
 	runner := app.Runner{}
 	res := s.db.WithContext(ctx).
 		Preload("Org").
