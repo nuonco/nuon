@@ -4,9 +4,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/mock"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 
+	dataconverter "github.com/nuonco/nuon/pkg/temporal/dataconverter"
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
@@ -162,6 +164,14 @@ func newAzureFixture() *executeFixture {
 // so registering them unconditionally would hide that fact. Callers that need the
 // eligible path to run register those themselves and assert they were invoked.
 func registerDefaultExecuteMocks(env *testsuite.TestWorkflowEnvironment, f *executeFixture) {
+	// app.AppConfig carries BuildsPinned, BuildsLocked and StackTemplateID on
+	// temporaljson tags only, so the SDK's default converter drops them from
+	// mocked activity results.
+	env.SetDataConverter(converter.NewCompositeDataConverter(
+		converter.NewNilPayloadConverter(),
+		converter.NewByteSlicePayloadConverter(),
+		dataconverter.NewJSONConverter(),
+	))
 	env.SetWorkerOptions(worker.Options{DeadlockDetectionTimeout: time.Minute})
 
 	env.OnActivity((*activities.Activities).GetInstallForStack, mock.Anything, mock.Anything, mock.Anything).
