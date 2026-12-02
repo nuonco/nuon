@@ -1,13 +1,21 @@
 import { useMemo } from 'react'
 import { ClickToCopy } from '@/components/common/ClickToCopy'
 import { EmptyState } from '@/components/common/EmptyState'
+import { LabeledValue } from '@/components/common/LabeledValue'
 import { PropertyGrid } from '@/components/common/PropertyGrid'
 import { Text } from '@/components/common/Text'
-import { getInputDisplayName } from '@/utils/install-utils'
+import { InputValue } from '@/components/installs/management/InputValue'
+import {
+  getComponentOverrideKind,
+  getInputDisplayName,
+  type TComponentOverrideKind,
+} from '@/utils/install-utils'
 import type { TStepChangeCounts, TStepChangeSummary, TWorkflow } from '@/types'
 
 type TChangedInput = {
   name: string
+  rawName: string
+  kind: TComponentOverrideKind | null
   old: string
   new: string
 }
@@ -71,6 +79,8 @@ export const parseWorkflowInputChanges = (
     >
     return Object.entries(parsed).map(([name, values]) => ({
       name: getInputDisplayName(name),
+      rawName: name,
+      kind: getComponentOverrideKind(name),
       old: values.old || '(empty)',
       new: values.new || '(empty)',
     }))
@@ -78,6 +88,34 @@ export const parseWorkflowInputChanges = (
     return []
   }
 }
+
+const StructuredValue = ({ name, value }: { name: string; value: string }) => {
+  if (value === '(empty)') {
+    return (
+      <Text variant="subtext" family="mono" theme="neutral">
+        (empty)
+      </Text>
+    )
+  }
+
+  return <InputValue name={name} value={value} />
+}
+
+const StructuredInputChange = ({ change }: { change: TChangedInput }) => (
+  <div className="flex flex-col gap-3">
+    <Text variant="subtext" weight="strong" family="mono">
+      {change.name}
+    </Text>
+    <div className="flex min-w-0 flex-col gap-4">
+      <LabeledValue label="Previous value" className="min-w-0">
+        <StructuredValue name={change.rawName} value={change.old} />
+      </LabeledValue>
+      <LabeledValue label="New value" className="min-w-0">
+        <StructuredValue name={change.rawName} value={change.new} />
+      </LabeledValue>
+    </div>
+  </div>
+)
 
 export const WorkflowInputChanges = ({
   divider = false,
@@ -100,41 +138,51 @@ export const WorkflowInputChanges = ({
     ) : null
   }
 
+  const scalars = changes.filter((change) => !change.kind)
+  const structured = changes.filter((change) => change.kind)
+
   const content = (
-    <PropertyGrid
-      values={changes}
-      columns={[
-        { key: 'name', header: 'Input' },
-        {
-          key: 'old',
-          header: 'Previous value',
-          render: (value) => (
-            <ClickToCopy>
-              <Text
-                className="line-through"
-                variant="subtext"
-                theme="error"
-                family="mono"
-              >
-                {String(value)}
-              </Text>
-            </ClickToCopy>
-          ),
-        },
-        {
-          key: 'new',
-          header: 'New value',
-          render: (value) => (
-            <ClickToCopy className="self-start">
-              <Text variant="subtext" theme="success" family="mono">
-                {String(value)}
-              </Text>
-            </ClickToCopy>
-          ),
-        },
-      ]}
-      gridTemplate="auto 1fr 1fr"
-    />
+    <div className="flex flex-col gap-4">
+      {scalars.length ? (
+        <PropertyGrid
+          values={scalars}
+          columns={[
+            { key: 'name', header: 'Input' },
+            {
+              key: 'old',
+              header: 'Previous value',
+              render: (value) => (
+                <ClickToCopy>
+                  <Text
+                    className="line-through"
+                    variant="subtext"
+                    theme="error"
+                    family="mono"
+                  >
+                    {String(value)}
+                  </Text>
+                </ClickToCopy>
+              ),
+            },
+            {
+              key: 'new',
+              header: 'New value',
+              render: (value) => (
+                <ClickToCopy className="self-start">
+                  <Text variant="subtext" theme="success" family="mono">
+                    {String(value)}
+                  </Text>
+                </ClickToCopy>
+              ),
+            },
+          ]}
+          gridTemplate="auto 1fr 1fr"
+        />
+      ) : null}
+      {structured.map((change) => (
+        <StructuredInputChange key={change.rawName} change={change} />
+      ))}
+    </div>
   )
 
   return divider ? (
