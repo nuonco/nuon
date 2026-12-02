@@ -3,7 +3,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useOrg } from '@/hooks/use-org'
 import { getComponentBuilds } from '@/lib'
 import type { TBuild } from '@/types'
-import { BuildSelect, buildMatchesInstallBranch } from './BuildSelect'
+import {
+  BuildSelect,
+  buildMatchesInstallBranch,
+  isDeployableBuild,
+} from './BuildSelect'
 
 interface IBuildSelectContainer {
   componentId: string
@@ -76,7 +80,7 @@ export const BuildSelectContainer = ({
   useEffect(() => {
     const hasDeployableBuild = allBuilds.some(
       (build) =>
-        !build?.is_preview &&
+        isDeployableBuild(build, installAppBranchId) &&
         buildMatchesInstallBranch(build, installAppBranchId)
     )
     if (

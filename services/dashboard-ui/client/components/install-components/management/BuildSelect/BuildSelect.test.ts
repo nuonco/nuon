@@ -3,21 +3,18 @@ import type { TBuild } from '@/types'
 import {
   buildMatchesInstallBranch,
   buildMatchesInstallConfig,
-  excludePreviewBuilds,
+  isDeployableBuild,
 } from './BuildSelect'
 
-describe('excludePreviewBuilds', () => {
-  test('removes preview builds from deploy choices', () => {
-    const builds = [
-      { id: 'bld-preview', is_preview: true },
-      { id: 'bld-main', is_preview: false },
-      { id: 'bld-legacy' },
-    ] as TBuild[]
+describe('isDeployableBuild', () => {
+  test('hides preview builds when the install has no app branch', () => {
+    expect(isDeployableBuild({ is_preview: true } as TBuild)).toBe(false)
+    expect(isDeployableBuild({ is_preview: false } as TBuild)).toBe(true)
+    expect(isDeployableBuild({} as TBuild)).toBe(true)
+  })
 
-    expect(excludePreviewBuilds(builds).map((build) => build.id)).toEqual([
-      'bld-main',
-      'bld-legacy',
-    ])
+  test('keeps preview builds when the install is on an app branch', () => {
+    expect(isDeployableBuild({ is_preview: true } as TBuild, 'br-1')).toBe(true)
   })
 })
 

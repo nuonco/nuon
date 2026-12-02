@@ -20,8 +20,10 @@ const SORT_OPTIONS = [
 const buildTimestamp = (build: TBuild) =>
   build?.created_at ? new Date(build.created_at).getTime() : 0
 
-export const excludePreviewBuilds = (builds: TBuild[]) =>
-  builds.filter((build) => !build?.is_preview)
+export const isDeployableBuild = (
+  build: TBuild,
+  installAppBranchId?: string
+) => !!installAppBranchId || !build?.is_preview
 
 export const buildBranchName = (build: TBuild) =>
   build.app_branch_run?.app_branch?.name
@@ -113,13 +115,14 @@ export const BuildSelect = ({
 }: IBuildSelect) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [sortOrder, setSortOrder] = useState<TSortOrder>('newest')
-  const deployableBuilds = useMemo(() => excludePreviewBuilds(builds), [builds])
   const branchBuilds = useMemo(
     () =>
-      deployableBuilds.filter((build) =>
-        buildMatchesInstallBranch(build, installAppBranchId)
+      builds.filter(
+        (build) =>
+          isDeployableBuild(build, installAppBranchId) &&
+          buildMatchesInstallBranch(build, installAppBranchId)
       ),
-    [deployableBuilds, installAppBranchId]
+    [builds, installAppBranchId]
   )
 
   useEffect(() => {
@@ -238,6 +241,11 @@ export const BuildSelect = ({
                           {externalImageTag && (
                             <Badge size="sm" theme="neutral">
                               {externalImageTag}
+                            </Badge>
+                          )}
+                          {build.is_preview && (
+                            <Badge size="sm" theme="neutral">
+                              Preview
                             </Badge>
                           )}
                         </div>
