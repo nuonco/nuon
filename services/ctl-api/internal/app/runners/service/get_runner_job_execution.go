@@ -6,8 +6,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 // @ID                        GetRunnerJobExecution
@@ -28,10 +30,15 @@ import (
 // @Success                   200 {object} app.RunnerJobExecution
 // @Router                    /v1/runner-jobs/{runner_job_id}/executions/{runner_job_execution_id} [get]
 func (s *service) GetRunnerJobExecution(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobID := ctx.Param("runner_job_id")
 	runnerJobExecutionID := ctx.Param("runner_job_execution_id")
 
-	runnerJob, err := s.getRunnerJobExecution(ctx, runnerJobID, runnerJobExecutionID)
+	runnerJob, err := s.getRunnerJobExecution(ctx, orgID, runnerJobID, runnerJobExecutionID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner job execution: %w", err))
 		return
@@ -40,15 +47,24 @@ func (s *service) GetRunnerJobExecution(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, runnerJob)
 }
 
-func (s *service) getRunnerJobExecution(ctx context.Context, runnerJobID, runnerJobExecutionID string) (*app.RunnerJobExecution, error) {
+func (s *service) getRunnerJobExecution(ctx context.Context, orgID, runnerJobID, runnerJobExecutionID string) (*app.RunnerJobExecution, error) {
 	runnerJobExecution := app.RunnerJobExecution{}
 	res := s.db.WithContext(ctx).
 		Preload("RunnerJob").
-		Where(app.RunnerJobExecution{ID: runnerJobExecutionID, RunnerJobID: runnerJobID}).
+		Where(app.RunnerJobExecution{ID: runnerJobExecutionID}).
+		Where("runner_job_id IN (?)", s.orgRunnerJobIDs(ctx, orgID, runnerJobID)).
 		First(&runnerJobExecution)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get runner job execution: %w", res.Error)
 	}
 
 	return &runnerJobExecution, nil
+}
+
+func (s *service) orgRunnerJobIDs(ctx context.Context, orgID, runnerJobID string) *gorm.DB {
+	db := s.db.WithContext(ctx).Model(&app.RunnerJob{}).Select("id")
+	if err := requireOrgID(orgID); err != nil {
+		return db.Where("1 = 0")
+	}
+	return db.Where(app.RunnerJob{ID: runnerJobID, OrgID: orgID})
 }

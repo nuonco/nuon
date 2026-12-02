@@ -226,34 +226,21 @@ func (s *GetRunnerSettingsTestSuite) TestGetRunnerSettings() {
 				ctx := context.Background()
 				ctx = cctx.SetAccountContext(ctx, s.testAcc)
 
-				// Create a second org to avoid unique index conflict on owner_id
-				noSettingsOrgID := domains.NewOrgID()
-				org2 := &app.Org{
-					ID:          noSettingsOrgID,
-					Name:        fmt.Sprintf("no-settings-org-%s", noSettingsOrgID[:8]),
-					SandboxMode: true,
-					NotificationsConfig: app.NotificationsConfig{
-						InternalSlackWebhookURL: "https://hooks.slack.com/foo",
-					},
-				}
-				err := s.service.DB.WithContext(ctx).Create(org2).Error
-				require.NoError(s.T(), err)
-
-				// Create runner group without settings
+				ownerID := domains.NewOrgID()
 				runnerGrp := &app.RunnerGroup{
 					ID:        domains.NewRunnerGroupID(),
-					OrgID:     org2.ID,
-					OwnerID:   org2.ID,
+					OrgID:     s.testOrg.ID,
+					OwnerID:   ownerID,
 					OwnerType: "org",
 					Type:      app.RunnerGroupTypeOrg,
 					Platform:  app.AppRunnerTypeAWSEKS,
 				}
-				err = s.service.DB.WithContext(ctx).Create(runnerGrp).Error
+				err := s.service.DB.WithContext(ctx).Create(runnerGrp).Error
 				require.NoError(s.T(), err)
 
 				runner := &app.Runner{
 					ID:            domains.NewRunnerID(),
-					OrgID:         org2.ID,
+					OrgID:         s.testOrg.ID,
 					Name:          "runner-no-settings",
 					DisplayName:   "Runner Without Settings",
 					Status:        app.RunnerStatusPending,
@@ -265,7 +252,6 @@ func (s *GetRunnerSettingsTestSuite) TestGetRunnerSettings() {
 				s.T().Cleanup(func() {
 					s.service.DB.Unscoped().Delete(runner)
 					s.service.DB.Unscoped().Delete(runnerGrp)
-					s.service.DB.Unscoped().Delete(org2)
 				})
 
 				return runner.ID
@@ -429,34 +415,21 @@ func (s *GetRunnerSettingsTestSuite) TestGetRunnerSettingsMultipleRunners() {
 	ctx := context.Background()
 	ctx = cctx.SetAccountContext(ctx, s.testAcc)
 
-	// Create a second org to avoid unique index conflict on (deleted_at, owner_id)
-	multiRunnerOrgID := domains.NewOrgID()
-	org2 := &app.Org{
-		ID:          multiRunnerOrgID,
-		Name:        fmt.Sprintf("multi-runner-org-%s", multiRunnerOrgID[:8]),
-		SandboxMode: true,
-		NotificationsConfig: app.NotificationsConfig{
-			InternalSlackWebhookURL: "https://hooks.slack.com/bar",
-		},
-	}
-	err := s.service.DB.WithContext(ctx).Create(org2).Error
-	require.NoError(s.T(), err)
-
-	// Create second runner group with different settings under the second org
+	ownerID := domains.NewOrgID()
 	runnerGrp2 := &app.RunnerGroup{
 		ID:        domains.NewRunnerGroupID(),
-		OrgID:     org2.ID,
-		OwnerID:   org2.ID,
+		OrgID:     s.testOrg.ID,
+		OwnerID:   ownerID,
 		OwnerType: "org",
 		Type:      app.RunnerGroupTypeOrg,
 		Platform:  app.AppRunnerTypeAWSECS,
 	}
-	err = s.service.DB.WithContext(ctx).Create(runnerGrp2).Error
+	err := s.service.DB.WithContext(ctx).Create(runnerGrp2).Error
 	require.NoError(s.T(), err)
 
 	settings2 := &app.RunnerGroupSettings{
 		ID:                     domains.NewRunnerGroupSettingsID(),
-		OrgID:                  org2.ID,
+		OrgID:                  s.testOrg.ID,
 		RunnerGroupID:          runnerGrp2.ID,
 		ContainerImageURL:      "different-image-url",
 		ContainerImageTag:      "v2.5.0",
@@ -470,7 +443,7 @@ func (s *GetRunnerSettingsTestSuite) TestGetRunnerSettingsMultipleRunners() {
 
 	runner2 := &app.Runner{
 		ID:            domains.NewRunnerID(),
-		OrgID:         org2.ID,
+		OrgID:         s.testOrg.ID,
 		Name:          "test-runner-2",
 		DisplayName:   "Test Runner 2",
 		Status:        app.RunnerStatusActive,
