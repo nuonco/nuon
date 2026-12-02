@@ -97,3 +97,35 @@ func TestCanPerformScopedObjects(t *testing.T) {
 		assert.Error(t, set.CanPerform(scoped, PermissionCreate))
 	})
 }
+
+func TestLegacyPolicyRemainsSeparate(t *testing.T) {
+	for name, tc := range map[string]struct {
+		document string
+		object   string
+		verb     Permission
+		allowed  bool
+	}{
+		"admin still permits protocol writes": {`{"kind":"bundle","binding_kind":"org","permissions":["org.read","org.write"]}`, "org_one:runner-job/job_one", PermissionCreate, true},
+		"reader does not gain writes":         {`{"kind":"bundle","binding_kind":"org","permissions":["org.read"]}`, "org_one:runner-job/job_one", PermissionCreate, false},
+		"reader still reads descendants":      {`{"kind":"bundle","binding_kind":"org","permissions":["org.read"]}`, "org_one:install/install_one", PermissionRead, true},
+		"scoped legacy install":               {`{"kind":"resource_rules","api":"runner","binding_kind":"org","rules":[{"scope":{"kind":"install","id":"install_one"},"permissions":["install.all"]}]}`, "org_one:install/install_one", PermissionDelete, true},
+		"scoped legacy sibling denial":        {`{"kind":"resource_rules","api":"runner","binding_kind":"org","rules":[{"scope":{"kind":"install","id":"install_one"},"permissions":["install.all"]}]}`, "org_one:install/install_two", PermissionRead, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			policy, err := DecodePolicy(PolicyFormatV3, []byte(tc.document))
+			require.NoError(t, err)
+			encoded, err := policy.MarshalJSON()
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.document, string(encoded))
+			grants, err := policy.Compile("org_one", Scope{KindOrg, "org_one", "org_one"})
+			require.NoError(t, err)
+			sources, err := LegacySources(grants)
+			require.NoError(t, err)
+			account := AccountPermissions{Sources: sources}
+			assert.Equal(t, tc.allowed, account.CanPerform(tc.object, tc.verb, false) == nil)
+			assert.Error(t, account.CanPerform(tc.object, PermissionCreate, true))
+		})
+	}
+	_, err := DecodePolicy(PolicyFormatV3, []byte(`{"kind":"bundle","binding_kind":"org","permissions":["org:read"]}`))
+	require.Error(t, err)
+}
