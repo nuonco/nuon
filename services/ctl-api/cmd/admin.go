@@ -21,6 +21,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/adminops"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
 )
 
@@ -198,7 +199,10 @@ func (c *cli) registerAdmin() {
 	orgsForgetCmd.Flags().BoolVar(&forgetConfirm, "confirm", false, "Confirm you want to forget the org, skipping the prompt")
 	orgsForgetCmd.MarkFlagRequired("org-id")
 	orgsCmd.AddCommand(orgsForgetCmd)
-	var backfillOrgID string
+	var (
+		backfillOrgID string
+		backfillOpts  runnershelpers.RunnerCloudIdentityBackfillOptions
+	)
 	orgsBackfillRunnerCloudIdentitiesCmd := &cobra.Command{
 		Use:   "backfill-runner-cloud-identities",
 		Short: "create the runner cloud identity binding for every AWS install runner in an org that does not have one",
@@ -209,11 +213,12 @@ func (c *cli) registerAdmin() {
 				if err != nil {
 					return nil, err
 				}
-				return adminOutput(deps.Ops.BackfillOrgRunnerCloudIdentities(ctx, org))
+				return adminOutput(deps.Ops.BackfillOrgRunnerCloudIdentities(ctx, org, backfillOpts))
 			})
 		},
 	}
 	orgsBackfillRunnerCloudIdentitiesCmd.Flags().StringVar(&backfillOrgID, "org-id", "", "The ID of the org to backfill")
+	orgsBackfillRunnerCloudIdentitiesCmd.Flags().BoolVar(&backfillOpts.Reconcile, "reconcile", false, "rebind runners whose binding no longer matches the install's account or region")
 	orgsBackfillRunnerCloudIdentitiesCmd.MarkFlagRequired("org-id")
 	orgsCmd.AddCommand(orgsBackfillRunnerCloudIdentitiesCmd)
 	adminCmd.AddCommand(orgsCmd)

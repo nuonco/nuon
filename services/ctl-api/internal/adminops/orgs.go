@@ -55,6 +55,14 @@ func (o *Ops) DeprovisionOrg(ctx context.Context, org *app.Org, force bool) (*Or
 	return &OrgResult{OrgID: org.ID, OrgName: org.Name, Force: force}, nil
 }
 
-func (o *Ops) BackfillOrgRunnerCloudIdentities(ctx context.Context, org *app.Org) (*runnershelpers.RunnerCloudIdentityBackfill, error) {
-	return o.runnersHelpers.BackfillOrgRunnerCloudIdentities(ctx, org.ID)
+func (o *Ops) BackfillOrgRunnerCloudIdentities(ctx context.Context, org *app.Org, opts runnershelpers.RunnerCloudIdentityBackfillOptions) (*runnershelpers.RunnerCloudIdentityBackfill, error) {
+	res, err := o.runnersHelpers.BackfillOrgRunnerCloudIdentities(ctx, org.ID, opts)
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Failed) > 0 {
+		return res, fmt.Errorf("unable to backfill %d installs or runners in org %s", len(res.Failed), org.ID)
+	}
+
+	return res, nil
 }
