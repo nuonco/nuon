@@ -15,11 +15,11 @@ func RolePolicy(name RoleName, api API) (Policy, error) {
 			return Policy{}, err
 		}
 	}
-	values := []PermissionID{OrgRead}
+	values := []PermissionID{LegacyOrgRead}
 	switch name {
 	case RoleOrgReader:
 	case RoleOrgAdmin:
-		values = append(values, OrgWrite)
+		values = append(values, LegacyOrgWrite)
 	default:
 		return Policy{}, fmt.Errorf("invalid role %q", name)
 	}

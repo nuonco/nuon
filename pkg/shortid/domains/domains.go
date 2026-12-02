@@ -113,6 +113,10 @@ func NewRoleID() string {
 	return shortid.NewNanoID("rol")
 }
 
+func NewRoleBindingID() string {
+	return shortid.NewNanoID("rbd")
+}
+
 func NewInstallerID() string {
 	return shortid.NewNanoID("int")
 }
