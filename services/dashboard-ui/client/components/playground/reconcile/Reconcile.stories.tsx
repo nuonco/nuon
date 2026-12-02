@@ -295,14 +295,6 @@ const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
         >
           Reconcile
         </Button>
-        <Button
-          variant="ghost"
-          className="w-full justify-center"
-          aria-label={`View changes for ${data.resource.id}`}
-          onClick={data.inspect}
-        >
-          View changes
-        </Button>
       </div>
     ) : null}
     <Handle type="source" position={Position.Bottom} />
@@ -640,11 +632,13 @@ const ReconcileReview = ({
   deployments,
   onStart,
   onClose,
+  inspect,
 }: {
   resource: TResource
   deployments: typeof existingDeployments
   onStart: (included: TResource[], autoApprove: boolean) => void
   onClose: () => void
+  inspect: (resource: TResource) => void
 }) => {
   const [autoApprove, setAutoApprove] = useState(false)
   const [step, setStep] = useState<'review' | 'checking' | 'confirm'>('review')
@@ -700,200 +694,116 @@ const ReconcileReview = ({
         className="flex flex-col gap-4 overflow-y-auto min-h-0 flex-1"
       >
         {step === 'review' ? (
-          <>
-            <Tabs
-              naturalHeight
-              tabLabels={{ sequence: 'What will run', drift: 'Drift' }}
-              tabs={{
-                sequence: (
-                  <div className="flex flex-col gap-3 pt-4">
-                    <Text variant="subtext" theme="neutral">
-                      Plans are generated during execution using fresh upstream
-                      outputs.
-                    </Text>
-                    {included.some((item) => item.lifecycle?.pre.length) ? (
-                      <Banner theme="warn" className="!p-3">
-                        <Text variant="subtext">
-                          Pre-deploy actions run before plan review and can have
-                          side effects.
+          <div className="flex flex-col gap-3">
+            <Text variant="subtext" theme="neutral">
+              Plans are generated during execution using fresh upstream outputs.
+            </Text>
+            {included.some((item) => item.lifecycle?.pre.length) ? (
+              <Banner theme="warn" className="!p-3">
+                <Text variant="subtext">
+                  Pre-deploy actions run before plan review and can have side
+                  effects.
+                </Text>
+              </Banner>
+            ) : null}
+            {included.map((item, index) => {
+              const hooks =
+                (item.lifecycle?.pre.length ?? 0) +
+                (item.lifecycle?.post.length ?? 0)
+              const steps: {
+                label: string
+                icon: TIconVariant
+                action?: boolean
+              }[] = [
+                ...(item.lifecycle?.pre ?? []).map((name) => ({
+                  label: `Pre-deploy · ${name}`,
+                  icon: 'TerminalWindowIcon' as const,
+                  action: true,
+                })),
+                {
+                  label: 'Generate deployment plan',
+                  icon: 'FileTextIcon',
+                },
+                {
+                  label: autoApprove
+                    ? 'Automatically approve plan'
+                    : 'Review and approve plan',
+                  icon: 'CheckCircleIcon',
+                },
+                {
+                  label:
+                    item.kind === 'Sandbox'
+                      ? 'Apply sandbox provisioning'
+                      : 'Apply deployment',
+                  icon: 'CloudArrowUpIcon',
+                },
+                ...(item.lifecycle?.post ?? []).map((name) => ({
+                  label: `Post-deploy · ${name}`,
+                  icon: 'TerminalWindowIcon' as const,
+                  action: true,
+                })),
+              ]
+              return (
+                <Expand
+                  key={item.id}
+                  id={`sequence-${item.id}`}
+                  isOpen={index === 0}
+                  interactiveHeading
+                  headerToggle
+                  toggleLabel={`Toggle ${item.id} steps`}
+                  className="border rounded-md bg-elevation-1"
+                  headerClassName="!p-3"
+                  heading={
+                    <span className="flex flex-1 items-center gap-3 text-left min-w-0">
+                      <Badge>{index + 1}</Badge>
+                      <span className="flex flex-col gap-1 min-w-0">
+                        <Text weight="strong" family="mono">
+                          {item.id}
                         </Text>
-                      </Banner>
-                    ) : null}
-                    {included.map((item, index) => {
-                      const hooks =
-                        (item.lifecycle?.pre.length ?? 0) +
-                        (item.lifecycle?.post.length ?? 0)
-                      const steps: {
-                        label: string
-                        icon: TIconVariant
-                        action?: boolean
-                      }[] = [
-                        ...(item.lifecycle?.pre ?? []).map((name) => ({
-                          label: `Pre-deploy · ${name}`,
-                          icon: 'TerminalWindowIcon' as const,
-                          action: true,
-                        })),
-                        {
-                          label: 'Generate deployment plan',
-                          icon: 'FileTextIcon',
-                        },
-                        {
-                          label: autoApprove
-                            ? 'Automatically approve plan'
-                            : 'Review and approve plan',
-                          icon: 'CheckCircleIcon',
-                        },
-                        {
-                          label:
-                            item.kind === 'Sandbox'
-                              ? 'Apply sandbox provisioning'
-                              : 'Apply deployment',
-                          icon: 'CloudArrowUpIcon',
-                        },
-                        ...(item.lifecycle?.post ?? []).map((name) => ({
-                          label: `Post-deploy · ${name}`,
-                          icon: 'TerminalWindowIcon' as const,
-                          action: true,
-                        })),
-                      ]
-                      return (
-                        <Expand
-                          key={item.id}
-                          id={`sequence-${item.id}`}
-                          isOpen={index === 0}
-                          className="border rounded-md bg-elevation-1"
-                          headerClassName="!p-3"
-                          heading={
-                            <span className="flex items-center gap-3 text-left min-w-0">
-                              <Badge>{index + 1}</Badge>
-                              <span className="flex flex-col gap-1">
-                                <Text weight="strong" family="mono">
-                                  {item.id}
-                                </Text>
-                                <Text variant="subtext" theme="neutral">
-                                  {hooks ? `${hooks} lifecycle actions · ` : ''}
-                                  Plan ·{' '}
-                                  {autoApprove ? 'auto-approve' : 'approve'} ·
-                                  deploy
-                                </Text>
-                              </span>
-                            </span>
-                          }
-                        >
-                          <ol
-                            aria-label={`Steps for ${item.id}`}
-                            className="flex flex-col gap-3 mx-4 mb-3 pl-4 border-l"
-                          >
-                            {steps.map((entry, stepIndex) => (
-                              <li
-                                key={stepIndex}
-                                className="flex items-start gap-3"
-                              >
-                                <Icon
-                                  variant={entry.icon}
-                                  className="shrink-0 mt-1"
-                                />
-                                <Text
-                                  variant="subtext"
-                                  className="break-words min-w-0"
-                                >
-                                  {entry.label}
-                                </Text>
-                                {entry.action ? (
-                                  <Badge size="xs">Action</Badge>
-                                ) : null}
-                              </li>
-                            ))}
-                          </ol>
-                        </Expand>
-                      )
-                    })}
-                    <Text variant="label" theme="neutral">
-                      Example configured actions. This sequence is not a
-                      precomputed infrastructure plan.
-                    </Text>
-                  </div>
-                ),
-                drift: (
-                  <div className="flex flex-col gap-4 pt-4">
-                    <Text variant="subtext" theme="neutral">
-                      Detected changes across {included.length} included
-                      resources. Outputs may change during execution.
-                    </Text>
-                    {included.map((item, index) => (
-                      <Expand
-                        key={item.id}
-                        id={`drift-${item.id}`}
-                        isOpen={index === 0}
-                        interactiveHeading
-                        headerToggle
-                        toggleLabel={`View drift for ${item.id}`}
-                        className="border rounded-md"
-                        headerClassName="!p-4"
-                        heading={
-                          <span className="flex flex-wrap items-center gap-3">
-                            <Text family="mono" weight="strong">
-                              {item.id}
-                            </Text>
-                            <DriftTiles resource={item} />
-                            {!driftTypesOf(item).length ? (
-                              <Badge size="xs">No detected changes</Badge>
-                            ) : null}
-                          </span>
-                        }
+                        <Text variant="subtext" theme="neutral">
+                          {hooks ? `${hooks} lifecycle actions · ` : ''}
+                          Plan · {autoApprove ? 'auto-approve' : 'approve'} ·
+                          deploy
+                        </Text>
+                      </span>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="ml-auto shrink-0"
+                        aria-label={`View changes for ${item.id}`}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          inspect(item)
+                        }}
                       >
-                        <div className="flex flex-col gap-4 p-4 min-w-0">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <LabeledValue label="Desired app branch run">
-                              <RunRef
-                                origin={{ run: runs.desired }}
-                                href="#run"
-                              />
-                            </LabeledValue>
-                            <LabeledValue label="Last applied">
-                              <RunRef
-                                origin={{ run: runs[item.applied] }}
-                                href="#run"
-                              />
-                            </LabeledValue>
-                          </div>
-                          {item.file ? <RunsBehind resource={item} /> : null}
-                          {driftTypesOf(item).length ? (
-                            <Tabs
-                              naturalHeight
-                              tabControlsClassName="overflow-x-auto"
-                              tabs={Object.fromEntries(
-                                driftTypesOf(item).map(({ key }) => [
-                                  key,
-                                  <ChangePreview
-                                    key={key}
-                                    resource={item}
-                                    category={key}
-                                  />,
-                                ])
-                              )}
-                              tabLabels={{
-                                template: 'Template',
-                                inputs: 'Inputs',
-                                outputs: 'Outputs',
-                                state: 'State drift',
-                              }}
-                            />
-                          ) : (
-                            <Text variant="subtext" theme="neutral">
-                              No pending changes in this snapshot. This resource
-                              is still included to consume refreshed upstream
-                              outputs.
-                            </Text>
-                          )}
-                        </div>
-                      </Expand>
+                        <Icon variant="EyeIcon" />
+                        View changes
+                      </Button>
+                    </span>
+                  }
+                >
+                  <ol
+                    aria-label={`Steps for ${item.id}`}
+                    className="flex flex-col gap-3 mx-4 mb-3 pl-4 border-l"
+                  >
+                    {steps.map((entry, stepIndex) => (
+                      <li key={stepIndex} className="flex items-start gap-3">
+                        <Icon variant={entry.icon} className="shrink-0 mt-1" />
+                        <Text variant="subtext" className="break-words min-w-0">
+                          {entry.label}
+                        </Text>
+                        {entry.action ? <Badge size="xs">Action</Badge> : null}
+                      </li>
                     ))}
-                  </div>
-                ),
-              }}
-            />
-          </>
+                  </ol>
+                </Expand>
+              )
+            })}
+            <Text variant="label" theme="neutral">
+              Example configured actions. This sequence is not a precomputed
+              infrastructure plan.
+            </Text>
+          </div>
         ) : step === 'checking' ? (
           <div role="status" className="flex items-center gap-3">
             <Loading />
@@ -1626,6 +1536,7 @@ const ReconcilePrototype = ({
               deployments={deployments}
               onStart={start}
               onClose={() => setReviewRoot(undefined)}
+              inspect={inspect}
             />
           </div>
         ) : null}
