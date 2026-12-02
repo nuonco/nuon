@@ -24,9 +24,9 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 	var jobs []app.RunnerJob
 	if err := s.db.WithContext(ctx).
 		Select("DISTINCT ON (owner_id) *").
-		Where(app.RunnerJob{OrgID: st.install.OrgID, Operation: app.RunnerJobOperationTypeApplyPlan, Status: app.RunnerJobStatusFinished}).
-		Where("owner_id IN ?", ownerIDs).
-		Order("owner_id, created_at DESC, id DESC").Find(&jobs).Error; err != nil {
+		Where(app.RunnerJob{OrgID: st.install.OrgID, Status: app.RunnerJobStatusFinished}).
+		Where("owner_id IN ? AND operation IN ?", ownerIDs, []app.RunnerJobOperationType{app.RunnerJobOperationTypeApplyPlan, app.RunnerJobOperationTypeCreateApplyPlan}).
+		Order(fmt.Sprintf("owner_id, operation = '%s' DESC, created_at DESC, id DESC", app.RunnerJobOperationTypeApplyPlan)).Find(&jobs).Error; err != nil {
 		return fmt.Errorf("unable to get published outputs: %w", err)
 	}
 	jobIDs := make([]string, 0, len(jobs))
