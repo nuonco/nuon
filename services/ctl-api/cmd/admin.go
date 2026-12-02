@@ -198,6 +198,24 @@ func (c *cli) registerAdmin() {
 	orgsForgetCmd.Flags().BoolVar(&forgetConfirm, "confirm", false, "Confirm you want to forget the org, skipping the prompt")
 	orgsForgetCmd.MarkFlagRequired("org-id")
 	orgsCmd.AddCommand(orgsForgetCmd)
+	var backfillOrgID string
+	orgsBackfillRunnerCloudIdentitiesCmd := &cobra.Command{
+		Use:   "backfill-runner-cloud-identities",
+		Short: "create the runner cloud identity binding for every AWS install runner in an org that does not have one",
+		Args:  cobra.NoArgs,
+		Run: func(*cobra.Command, []string) {
+			c.runAdmin("orgs backfill-runner-cloud-identities", func(ctx context.Context, deps *adminDeps) (any, error) {
+				org, err := deps.Ops.GetOrg(ctx, backfillOrgID)
+				if err != nil {
+					return nil, err
+				}
+				return adminOutput(deps.Ops.BackfillOrgRunnerCloudIdentities(ctx, org))
+			})
+		},
+	}
+	orgsBackfillRunnerCloudIdentitiesCmd.Flags().StringVar(&backfillOrgID, "org-id", "", "The ID of the org to backfill")
+	orgsBackfillRunnerCloudIdentitiesCmd.MarkFlagRequired("org-id")
+	orgsCmd.AddCommand(orgsBackfillRunnerCloudIdentitiesCmd)
 	adminCmd.AddCommand(orgsCmd)
 
 	rootCmd.AddCommand(adminCmd)

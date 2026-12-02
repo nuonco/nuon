@@ -10,6 +10,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	orgdeprovision "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/deprovision"
+	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 )
 
 type OrgResult struct {
@@ -52,4 +53,8 @@ func (o *Ops) DeprovisionOrg(ctx context.Context, org *app.Org, force bool) (*Or
 	}
 
 	return &OrgResult{OrgID: org.ID, OrgName: org.Name, Force: force}, nil
+}
+
+func (o *Ops) BackfillOrgRunnerCloudIdentities(ctx context.Context, org *app.Org) (*runnershelpers.RunnerCloudIdentityBackfill, error) {
+	return o.runnersHelpers.BackfillOrgRunnerCloudIdentities(ctx, org.ID)
 }

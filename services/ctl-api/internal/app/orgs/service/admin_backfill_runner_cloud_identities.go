@@ -5,9 +5,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-
-	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 )
 
 type BackfillRunnerCloudIdentitiesResponse struct {
@@ -34,60 +31,11 @@ func (s *service) AdminBackfillOrgRunnerCloudIdentities(ctx *gin.Context) {
 		return
 	}
 
-	var installs []app.Install
-	if err := s.db.WithContext(ctx).
-		Preload("AWSAccount").
-		Preload("InstallStack.InstallStackOutputs").
-		Where(app.Install{OrgID: org.ID}).
-		Find(&installs).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to get installs: %w", err))
+	res, err := s.runnersHelpers.BackfillOrgRunnerCloudIdentities(ctx, org.ID)
+	if err != nil {
+		ctx.Error(err)
 		return
 	}
 
-	resp := BackfillRunnerCloudIdentitiesResponse{Skipped: []string{}, WithoutRole: []string{}}
-	installOwnerType := plugins.TableName(s.db, app.Install{})
-	for i := range installs {
-		install := &installs[i]
-		if install.AWSAccount == nil {
-			continue
-		}
-		resp.Installs++
-
-		var runners []app.Runner
-		if err := s.db.WithContext(ctx).
-			Joins("JOIN runner_groups ON runner_groups.id = runners.runner_group_id AND runner_groups.deleted_at = 0").
-			Where("runner_groups.owner_id = ? AND runner_groups.owner_type = ?", install.ID, installOwnerType).
-			Find(&runners).Error; err != nil {
-			ctx.Error(fmt.Errorf("unable to get runners for install %s: %w", install.ID, err))
-			return
-		}
-
-		for _, runner := range runners {
-			identity, err := s.runnersHelpers.EnsureInstallRunnerCloudIdentity(ctx, install, runner.ID)
-			if err != nil {
-				ctx.Error(fmt.Errorf("unable to ensure runner cloud identity for install %s: %w", install.ID, err))
-				return
-			}
-			if identity == nil {
-				resp.Skipped = append(resp.Skipped, install.ID)
-				continue
-			}
-			resp.Bound++
-
-			if install.InstallStack == nil || install.InstallStack.InstallStackOutputs.AWSStackOutputs == nil {
-				resp.WithoutRole = append(resp.WithoutRole, install.ID)
-				continue
-			}
-			update, err := s.runnersHelpers.SetRunnerCloudIdentityRole(ctx, runner.ID, install.InstallStack.InstallStackOutputs.AWSStackOutputs.RunnerIAMRoleARN)
-			if err != nil {
-				ctx.Error(fmt.Errorf("unable to set runner role for install %s: %w", install.ID, err))
-				return
-			}
-			if !update.Accepted {
-				resp.WithoutRole = append(resp.WithoutRole, install.ID)
-			}
-		}
-	}
-
-	ctx.JSON(http.StatusOK, resp)
+	ctx.JSON(http.StatusOK, BackfillRunnerCloudIdentitiesResponse(*res))
 }
