@@ -119,7 +119,7 @@ export const buildOverviewLoadingStages = ({
     },
     {
       id: 'build-components',
-      label: 'Build components',
+      label: 'Package app version',
       status: stepStageStatus(build),
     },
   ]

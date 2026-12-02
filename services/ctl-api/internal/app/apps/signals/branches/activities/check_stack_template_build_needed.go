@@ -69,37 +69,24 @@ func (a *Activities) CheckStackTemplateBuildNeeded(ctx context.Context, input *C
 		return &CheckStackTemplateBuildNeededOutput{NeedsBuild: true, ChangeReason: ChangeReasonSourceChanged}, nil
 	}
 
-	var newCfg, oldCfg app.AppConfig
-	if err := a.db.WithContext(ctx).
-		Preload("PermissionsConfig.Roles.Policies").
-		Preload("PermissionsConfig.CustomRoles.Policies").
-		Preload("BreakGlassConfig.Roles.Policies").
-		Preload("SecretsConfig").
-		Preload("StackConfig.CustomNestedStacks").
-		Preload("RunnerConfig").
-		Where(app.AppConfig{ID: input.NewAppConfigID}).First(&newCfg).Error; err != nil {
-		return &CheckStackTemplateBuildNeededOutput{NeedsBuild: true, ChangeReason: ChangeReasonSourceChanged}, nil
+	newCfg, err := a.helpers.GetFullAppConfig(ctx, input.NewAppConfigID, true)
+	if err != nil {
+		return nil, fmt.Errorf("unable to load new app config: %w", err)
 	}
-	if err := a.db.WithContext(ctx).
-		Preload("PermissionsConfig.Roles.Policies").
-		Preload("PermissionsConfig.CustomRoles.Policies").
-		Preload("BreakGlassConfig.Roles.Policies").
-		Preload("SecretsConfig").
-		Preload("StackConfig.CustomNestedStacks").
-		Preload("RunnerConfig").
-		Where(app.AppConfig{ID: input.OldAppConfigID}).First(&oldCfg).Error; err != nil {
-		return &CheckStackTemplateBuildNeededOutput{NeedsBuild: true, ChangeReason: ChangeReasonSourceChanged}, nil
+	oldCfg, err := a.helpers.GetFullAppConfig(ctx, input.OldAppConfigID, true)
+	if err != nil {
+		return nil, fmt.Errorf("unable to load old app config: %w", err)
 	}
 
 	if !oldCfg.StackTemplateID.Valid || oldCfg.StackTemplateID.String == "" {
 		return &CheckStackTemplateBuildNeededOutput{NeedsBuild: true, ChangeReason: ChangeReasonSourceChanged}, nil
 	}
 
-	newSum, err := stackInputsChecksum(&newCfg)
+	newSum, err := stackInputsChecksum(newCfg)
 	if err != nil {
 		return nil, fmt.Errorf("unable to checksum new app config stack inputs: %w", err)
 	}
-	oldSum, err := stackInputsChecksum(&oldCfg)
+	oldSum, err := stackInputsChecksum(oldCfg)
 	if err != nil {
 		return nil, fmt.Errorf("unable to checksum old app config stack inputs: %w", err)
 	}

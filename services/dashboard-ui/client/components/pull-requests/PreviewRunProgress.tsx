@@ -62,8 +62,8 @@ const stageCopy = (
       }
     case 'build-components':
       return {
-        title: 'Building components',
-        body: 'Rebuilding the components and sandbox this change touches.',
+        title: 'Packaging the app version',
+        body: 'Rebuilding the components, sandbox and Install Stack template this change touches.',
       }
     case 'plan':
       return {

@@ -38,17 +38,8 @@ type BuildAppStackTemplateOutput struct {
 // @temporal-gen-v2 activity
 // @start-to-close-timeout 15m
 func (a *Activities) BuildAppStackTemplate(ctx context.Context, input *BuildAppStackTemplateInput) (*BuildAppStackTemplateOutput, error) {
-	var cfg app.AppConfig
-	if err := a.db.WithContext(ctx).
-		Preload("PermissionsConfig.Roles.Policies").
-		Preload("PermissionsConfig.CustomRoles.Policies").
-		Preload("BreakGlassConfig.Roles.Policies").
-		Preload("SecretsConfig").
-		Preload("StackConfig.CustomNestedStacks").
-		Preload("RunnerConfig").
-		Preload("InputConfig.AppInputs").
-		Where(app.AppConfig{ID: input.AppConfigID}).
-		First(&cfg).Error; err != nil {
+	cfg, err := a.helpers.GetFullAppConfig(ctx, input.AppConfigID, true)
+	if err != nil {
 		return nil, fmt.Errorf("unable to load app config: %w", err)
 	}
 
@@ -60,7 +51,7 @@ func (a *Activities) BuildAppStackTemplate(ctx context.Context, input *BuildAppS
 	}
 
 	result, err := shared.RenderAppStackTemplate(&shared.Input{
-		AppConfig:           &cfg,
+		AppConfig:           cfg,
 		AppBranchRunID:      input.RunID,
 		Platform:            platform,
 		PhoneHomeAuthActive: phoneHomeAuthActive,
