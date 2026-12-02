@@ -21,26 +21,18 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 	if len(ownerIDs) == 0 {
 		return nil
 	}
-	var jobs []app.RunnerJob
-	if err := s.db.WithContext(ctx).
-		Select("DISTINCT ON (owner_id) *").
-		Where(app.RunnerJob{OrgID: st.install.OrgID, Status: app.RunnerJobStatusFinished}).
-		Where("owner_id IN ? AND operation IN ?", ownerIDs, []app.RunnerJobOperationType{app.RunnerJobOperationTypeApplyPlan, app.RunnerJobOperationTypeCreateApplyPlan}).
-		Order(fmt.Sprintf("owner_id, operation = '%s' DESC, created_at DESC, id DESC", app.RunnerJobOperationTypeApplyPlan)).Find(&jobs).Error; err != nil {
-		return fmt.Errorf("unable to get published outputs: %w", err)
-	}
-	jobIDs := make([]string, 0, len(jobs))
-	for _, job := range jobs {
-		jobIDs = append(jobIDs, job.ID)
-	}
 	current, err := s.installs.GetInstallOutputsState(ctx, st.install.ID)
 	if err != nil {
 		return err
 	}
 	var rows []app.InstallOutputSnapshot
-	if err := s.db.WithContext(ctx).
-		Where(app.InstallOutputSnapshot{InstallID: st.install.ID, OrgID: st.install.OrgID}).
-		Where("runner_job_id IN ?", jobIDs).Find(&rows).Error; err != nil {
+	if err := s.db.WithContext(ctx).Table("install_output_snapshots s").
+		Select("DISTINCT ON (s.owner_id) s.*").
+		Joins("JOIN runner_jobs j ON j.id = s.runner_job_id").
+		Where("s.install_id = ? AND s.org_id = ? AND s.owner_id IN ?", st.install.ID, st.install.OrgID, ownerIDs).
+		Where("j.status = ?", app.RunnerJobStatusFinished).
+		Order(fmt.Sprintf("s.owner_id, j.operation = '%s' DESC, j.created_at DESC, j.id DESC", app.RunnerJobOperationTypeApplyPlan)).
+		Find(&rows).Error; err != nil {
 		return fmt.Errorf("unable to get consumed outputs: %w", err)
 	}
 	recorded := make(map[string]map[string]state.OutputValue, len(rows))
@@ -101,6 +93,8 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 			if resource.Category == InstallResourceSyncStatusCategoryInSync {
 				resource.Category = InstallResourceSyncStatusCategoryChangesNotApplied
 				resource.Reason = "Upstream outputs changed since this resource was last applied."
+			} else if resource.Category == InstallResourceSyncStatusCategoryChangesNotApplied && resource.Reason != "" {
+				resource.Reason += " Upstream outputs have also changed since this resource was last applied."
 			}
 		}
 	}
