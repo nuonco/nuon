@@ -33,9 +33,14 @@ import (
 // @Success				200	{object}	app.RunnerJob
 // @Router					/v1/runner-jobs/{runner_job_id} [get]
 func (s *service) GetRunnerJob(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobID := ctx.Param("runner_job_id")
 
-	runnerJob, err := s.getRunnerJob(ctx, runnerJobID)
+	runnerJob, err := s.getOrgRunnerJob(ctx, runnerJobID, orgID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner job: %w", err))
 		return
@@ -82,7 +87,30 @@ func (s *service) getRunnerJob(ctx context.Context, runnerJobID string) (*app.Ru
 	return &runnerJob, nil
 }
 
+func requireOrgID(orgID string) error {
+	if orgID == "" {
+		return fmt.Errorf("org id is required")
+	}
+	return nil
+}
+
+func (s *service) requireOrgRunnerJob(ctx context.Context, runnerJobID, orgID string) error {
+	if err := requireOrgID(orgID); err != nil {
+		return err
+	}
+	var job app.RunnerJob
+	if err := s.db.WithContext(ctx).Select("id").
+		Where(app.RunnerJob{ID: runnerJobID, OrgID: orgID}).
+		First(&job).Error; err != nil {
+		return fmt.Errorf("unable to get runner job: %w", err)
+	}
+	return nil
+}
+
 func (s *service) getOrgRunnerJob(ctx context.Context, runnerJobID string, orgID string) (*app.RunnerJob, error) {
+	if err := requireOrgID(orgID); err != nil {
+		return nil, err
+	}
 	runnerJob := app.RunnerJob{}
 	res := s.db.WithContext(ctx).
 		Preload("Executions", func(db *gorm.DB) *gorm.DB {
@@ -121,15 +149,19 @@ func (s *service) getOrgRunnerJob(ctx context.Context, runnerJobID string, orgID
 // @Success				200	{object}	app.RunnerJob
 // @Router					/v1/runners/{runner_id}/jobs/{job_id} [get]
 func (s *service) GetRunnerJobV2(ctx *gin.Context) {
-	runnerID := ctx.Param("runner_id")
-	_, err := s.getRunner(ctx, runnerID)
+	orgID, err := cctx.OrgIDFromContext(ctx)
 	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	runnerID := ctx.Param("runner_id")
+	if _, err := s.getOrgRunner(ctx, runnerID, orgID); err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner: %w", err))
 		return
 	}
 	runnerJobID := ctx.Param("job_id")
 
-	runnerJob, err := s.getRunnerJob(ctx, runnerJobID)
+	runnerJob, err := s.getOrgRunnerJob(ctx, runnerJobID, orgID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner job: %w", err))
 		return
