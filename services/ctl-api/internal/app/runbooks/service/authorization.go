@@ -5,13 +5,14 @@ import (
 	"errors"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	applookup "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/lookup"
 	installlookup "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/lookup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
-	"gorm.io/gorm"
 )
 
 func (s *service) appRoute(router gin.IRouter, operation permissions.OperationID) *gin.RouterGroup {

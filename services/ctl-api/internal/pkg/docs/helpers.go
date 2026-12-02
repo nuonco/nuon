@@ -6,6 +6,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi2"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/gin-gonic/gin"
+
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
