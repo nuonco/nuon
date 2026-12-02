@@ -33,6 +33,7 @@ import { Link } from '@/components/common/Link'
 import { Loading } from '@/components/common/Loading'
 import { BreadcrumbProvider } from '@/providers/breadcrumb-provider'
 import { NotificationProvider } from '@/providers/notification-provider'
+import { CheckboxFilterDropdown } from '@/components/common/CheckboxFilterDropdown'
 import { CheckboxInput } from '@/components/common/form/CheckboxInput'
 import { ContextTooltip } from '@/components/common/ContextTooltip'
 import { RadioInput } from '@/components/common/form/RadioInput'
@@ -168,12 +169,18 @@ const driftTypesOf = (resource: TResource) =>
 const DriftTiles = ({ resource }: { resource: TResource }) => {
   const types = driftTypesOf(resource)
   if (!types.length) return null
-  const [first, ...rest] = types
+  // Two tiles fit inline; collapse only beyond that so "+1" never hides one.
+  const [first, second, ...rest] = types
   return (
     <div className="flex items-center gap-1.5 flex-wrap nodrag nopan">
       <Badge size="xs" theme={first.theme}>
         {first.label}
       </Badge>
+      {second ? (
+        <Badge size="xs" theme={second.theme}>
+          {second.label}
+        </Badge>
+      ) : null}
       {rest.length ? (
         <ContextTooltip
           title="Also drifted"
@@ -1022,6 +1029,7 @@ const ReconcilePrototype = ({
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState<string>()
   const [driftType, setDriftType] = useState<TDriftType>()
+  const [selectedLabels, setSelectedLabels] = useState<Set<string>>(new Set())
   const [operation, setOperation] = useState<TReconciliation>()
   const [deployments, setDeployments] = useState(
     hasExistingDeployments ? existingDeployments : []
@@ -1078,10 +1086,17 @@ const ReconcilePrototype = ({
       phase: deployments.length ? 'stopping' : 'planning',
     })
   }
+  const labelOptions = [
+    ...new Set(resources.flatMap(({ labels }) => labels ?? [])),
+  ]
+    .sort()
+    .map((label) => ({ value: label, label }))
   const matches = (resource: TResource) =>
     (!kind || resource.kind === kind) &&
     (!driftType ||
       driftTypesOf(resource).some(({ key }) => key === driftType)) &&
+    (selectedLabels.size === 0 ||
+      resource.labels?.some((label) => selectedLabels.has(label))) &&
     resource.id.includes(search.toLowerCase())
   const visible = resources.filter(matches)
   const inspect = (resource: TResource) => {
@@ -1403,6 +1418,13 @@ const ReconcilePrototype = ({
             { value: 'outputs', label: 'Outputs' },
             { value: 'state', label: 'State drift' },
           ]}
+        />
+        <CheckboxFilterDropdown
+          id="resource-labels"
+          label="Labels"
+          options={labelOptions}
+          selected={selectedLabels}
+          onChange={setSelectedLabels}
         />
         <ToggleButton
           label="Resource view"
