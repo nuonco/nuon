@@ -65,50 +65,21 @@ func (s *service) GetRunnerJobCompositePlanPublic(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, cp)
 }
 
-func (s *service) getRunnerJobCompositePlan(ctx context.Context, runnerJobID string) (*plantypes.CompositePlan, error) {
-	var runnerPlan app.RunnerJobPlan
-
-	res := s.db.WithContext(ctx).
-		Where(app.RunnerJobPlan{
-			RunnerJobID: runnerJobID,
-		}).First(&runnerPlan)
-	if res.Error != nil {
-		return nil, fmt.Errorf("unable to get job plan: %w", res.Error)
+func (s *service) getOrgRunnerJobCompositePlan(ctx context.Context, runnerJobID string, orgID string) (*plantypes.CompositePlan, error) {
+	if err := requireOrgID(orgID); err != nil {
+		return nil, err
 	}
-
-	cp, fromBlob := runnerPlan.GetCompositePlan(ctx, s.cfg.BlobReadEnabled)
-	if fromBlob {
-		s.l.Debug("read composite plan from blob",
-			zap.String("runner_job_id", runnerJobID),
-			zap.String("plan_id", runnerPlan.ID))
-	}
-	if !cp.IsEmpty() {
-		return helpers.ResumeBuildSource(ctx, s.db, runnerJobID, cp)
-	}
-
-	// if empty derive from plan json
-
 	var runnerJob app.RunnerJob
-	res = s.db.WithContext(ctx).
-		Where(app.RunnerJob{
-			ID: runnerJobID,
-		}).First(&runnerJob)
+	res := s.db.WithContext(ctx).
+		Where(app.RunnerJob{ID: runnerJobID, OrgID: orgID}).
+		First(&runnerJob)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get job: %w", res.Error)
 	}
 
-	cp, err := runnerPlan.DeriveCompositePlan(&runnerJob)
-	if err != nil {
-		return nil, err
-	}
-	return helpers.ResumeBuildSource(ctx, s.db, runnerJobID, cp)
-}
-
-func (s *service) getOrgRunnerJobCompositePlan(ctx context.Context, runnerJobID string, orgID string) (*plantypes.CompositePlan, error) {
 	var runnerPlan app.RunnerJobPlan
-
-	res := s.db.WithContext(ctx).
-		Where("runner_job_id = ? AND org_id = ?", runnerJobID, orgID).
+	res = s.db.WithContext(ctx).
+		Where(app.RunnerJobPlan{RunnerJobID: runnerJobID}).
 		First(&runnerPlan)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get job plan: %w", res.Error)
@@ -123,16 +94,6 @@ func (s *service) getOrgRunnerJobCompositePlan(ctx context.Context, runnerJobID 
 	}
 	if !cp.IsEmpty() {
 		return helpers.ResumeBuildSource(ctx, s.db, runnerJobID, cp)
-	}
-
-	// if empty derive from plan json
-
-	var runnerJob app.RunnerJob
-	res = s.db.WithContext(ctx).
-		Where("id = ? AND org_id = ?", runnerJobID, orgID).
-		First(&runnerJob)
-	if res.Error != nil {
-		return nil, fmt.Errorf("unable to get job: %w", res.Error)
 	}
 
 	cp, err := runnerPlan.DeriveCompositePlan(&runnerJob)

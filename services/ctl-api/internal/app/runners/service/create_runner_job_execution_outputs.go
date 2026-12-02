@@ -11,6 +11,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 type CreateRunnerJobExecutionOutputsRequest struct {
@@ -37,10 +38,15 @@ type CreateRunnerJobExecutionOutputsRequest struct {
 // @Success				201	{object}	app.RunnerJobExecutionOutputs
 // @Router					/v1/runner-jobs/{runner_job_id}/executions/{runner_job_execution_id}/outputs [POST]
 func (s *service) CreateRunnerJobExecutionOutputs(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobExecutionID := ctx.Param("runner_job_execution_id")
 	runnerJobID := ctx.Param("runner_job_id")
 
-	if _, err := s.getRunnerJobExecution(ctx, runnerJobID, runnerJobExecutionID); err != nil {
+	if _, err := s.getRunnerJobExecution(ctx, orgID, runnerJobID, runnerJobExecutionID); err != nil {
 		ctx.Error(err)
 		return
 	}
