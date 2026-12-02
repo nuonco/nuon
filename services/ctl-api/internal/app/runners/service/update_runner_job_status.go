@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/credentialcleanup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/runners/signals/jobcompleted"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/generics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
@@ -41,6 +42,11 @@ type UpdateRunnerJobRequest struct {
 //		@Success				200	{object}	app.RunnerJob
 //		@Router					/v1/runner-jobs/{runner_job_id} [PATCH]
 func (s *service) UpdateRunnerJob(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobID := ctx.Param("runner_job_id")
 
 	var req UpdateRunnerJobRequest
@@ -49,7 +55,7 @@ func (s *service) UpdateRunnerJob(ctx *gin.Context) {
 		return
 	}
 
-	job, err := s.updateRunnerJob(ctx, runnerJobID, req)
+	job, err := s.updateRunnerJob(ctx, orgID, runnerJobID, req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update runner job: %w", err))
 		return
@@ -58,21 +64,29 @@ func (s *service) UpdateRunnerJob(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, job)
 }
 
-func (s *service) updateRunnerJob(ctx context.Context, runnerJobID string, req UpdateRunnerJobRequest) (*app.RunnerJob, error) {
+func (s *service) updateRunnerJob(ctx context.Context, orgID, runnerJobID string, req UpdateRunnerJobRequest) (*app.RunnerJob, error) {
+	if err := requireOrgID(orgID); err != nil {
+		return nil, err
+	}
 	job := app.RunnerJob{}
 	res := s.db.WithContext(ctx).
-		Model(app.RunnerJob{
-			ID: runnerJobID,
-		}).
+		Model(&app.RunnerJob{}).
+		Where(app.RunnerJob{ID: runnerJobID, OrgID: orgID}).
 		Updates(app.RunnerJob{
 			Status: req.Status,
 		})
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to update runner job status: %w", res.Error)
 	}
+	if res.RowsAffected == 0 {
+		return nil, stderr.ErrNotFound{
+			Err:         fmt.Errorf("runner job %s not found", runnerJobID),
+			Description: "job not found",
+		}
+	}
 	if req.Status.IsTerminal() {
 		var existing app.RunnerJob
-		if err := s.db.WithContext(ctx).Select("id", "runner_id").Where(app.RunnerJob{ID: runnerJobID}).Take(&existing).Error; err != nil {
+		if err := s.db.WithContext(ctx).Select("id", "runner_id").Where(app.RunnerJob{ID: runnerJobID, OrgID: orgID}).Take(&existing).Error; err != nil {
 			return nil, fmt.Errorf("load job for completion: %w", err)
 		}
 		// The status update above already succeeded; a failure to enqueue the
@@ -140,14 +154,30 @@ func (s *service) enqueueJobCompleted(ctx context.Context, runnerID, jobID strin
 // @Success				200	{object}	app.RunnerJob
 // @Router					/v1/runners/{runner_id}/jobs/{job_id} [PATCH]
 func (s *service) UpdateRunnerJobV2(ctx *gin.Context) {
-	runnerID := ctx.Param("runner_id")
-	_, err := s.getRunner(ctx, runnerID)
+	orgID, err := cctx.OrgIDFromContext(ctx)
 	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	runnerID := ctx.Param("runner_id")
+	if _, err := s.getOrgRunner(ctx, runnerID, orgID); err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner: %w", err))
 		return
 	}
 
 	runnerJobID := ctx.Param("job_id")
+	runnerJob, err := s.getOrgRunnerJob(ctx, runnerJobID, orgID)
+	if err != nil {
+		ctx.Error(fmt.Errorf("unable to get runner job: %w", err))
+		return
+	}
+	if runnerJob.RunnerID != runnerID {
+		ctx.Error(stderr.ErrNotFound{
+			Err:         fmt.Errorf("job %s not found for runner %s", runnerJobID, runnerID),
+			Description: "job not found",
+		})
+		return
+	}
 
 	var req UpdateRunnerJobRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -155,7 +185,7 @@ func (s *service) UpdateRunnerJobV2(ctx *gin.Context) {
 		return
 	}
 
-	job, err := s.updateRunnerJob(ctx, runnerJobID, req)
+	job, err := s.updateRunnerJob(ctx, orgID, runnerJobID, req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update runner job: %w", err))
 		return
