@@ -268,6 +268,25 @@ export const LargeItemLists = () => (
   </div>
 )
 
+export const WrappedItems = () => (
+  <div className="flex justify-center p-8 border rounded">
+    <ContextTooltip
+      title="Policy warnings"
+      showCount
+      wrapItems
+      width="w-96"
+      maxHeight="max-h-72"
+      items={Array.from({ length: 12 }, (_, index) => ({
+        id: `warning-${index}`,
+        leftContent: <Icon variant="WarningIcon" theme="warn" size={16} />,
+        title: `'module.acme.aws_s3_bucket.bucket_${index + 1}' should enable versioning so deleted objects can be recovered`,
+      }))}
+    >
+      <Button>12 wrapped items</Button>
+    </ContextTooltip>
+  </div>
+)
+
 export const CustomConfiguration = () => (
   <div className="space-y-6">
     <div className="space-y-3">
