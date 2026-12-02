@@ -70,7 +70,7 @@ var nestedFieldContracts = []nestedFieldContract{
 	{reflect.TypeFor[OperationRolesConfig](), "Type:singleton RuleMatrix:nested"},
 	{reflect.TypeFor[OperationRoleRule](), "Principal:identity Operation:identity RoleName:role_name"},
 	{reflect.TypeFor[EntityOperationRole](), "Operation:operation RoleName:role"},
-	{reflect.TypeFor[ActionConfig](), "Name:identity Timeout:timeout Labels:labels Triggers:nested Steps:nested References:derived Dependencies:dependencies BreakGlassRole:break_glass_role Role:role EnableKubeConfig:enable_kube_config IsHealthcheck:is_healthcheck Image:image KubernetesContext:kubernetes_context"},
+	{reflect.TypeFor[ActionConfig](), "Name:identity Timeout:timeout Labels:labels Triggers:nested Steps:nested References:derived Dependencies:dependencies BreakGlassRole:break_glass_role Role:role EnableKubeConfig:enable_kube_config IsHealthcheck:is_healthcheck SkipOnFailure:skip_on_failure Image:image KubernetesContext:kubernetes_context"},
 	{reflect.TypeFor[ActionStepConfig](), "Name:identity EnvVarMap:env_vars PublicRepo:nested ConnectedRepo:nested Command:command InlineContents:inline_contents References:derived"},
 	{reflect.TypeFor[ActionTriggerConfig](), "Type:type Index:index CronSchedule:cron_schedule ComponentName:component_name"},
 	{reflect.TypeFor[StackConfig](), "Type:type Name:name Description:description VPCNestedTemplateURL:vpc_nested_template_url RunnerNestedTemplateURL:runner_nested_template_url DeploymentScope:deployment_scope UIDefinition:ui_definition UIDefinitionContents:ui_definition_contents CustomNestedStacks:nested"},

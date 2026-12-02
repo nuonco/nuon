@@ -159,7 +159,7 @@ func TestLoopbackLoginExchangesCode(t *testing.T) {
 		go func() {
 			deadline := time.Now().Add(2 * time.Second)
 			for time.Now().Before(deadline) {
-				resp, err := http.Get(callback.String())
+				resp, err := getNoRedirect(callback.String())
 				if err == nil {
 					resp.Body.Close()
 					return
@@ -261,7 +261,7 @@ func TestInteractiveLoginUsesLoopbackForGitHashVersion(t *testing.T) {
 		go func() {
 			deadline := time.Now().Add(2 * time.Second)
 			for time.Now().Before(deadline) {
-				resp, err := http.Get(callback.String())
+				resp, err := getNoRedirect(callback.String())
 				if err == nil {
 					resp.Body.Close()
 					return
@@ -378,6 +378,13 @@ func listenLocal(t *testing.T) net.Listener {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	return ln
+}
+
+func getNoRedirect(raw string) (*http.Response, error) {
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	return client.Get(raw)
 }
 
 func getCallback(t *testing.T, ln net.Listener, path string) *http.Response {
