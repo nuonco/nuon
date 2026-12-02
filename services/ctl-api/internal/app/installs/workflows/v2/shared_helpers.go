@@ -227,7 +227,7 @@ func getComponentLifecycleActionsSteps(ctx workflow.Context, dg *genCtx, comp *a
 			},
 		}
 		name := fmt.Sprintf("%s Action Run (%s)", installAction.ActionWorkflow.Name, triggerTyp)
-		step, err := dg.sg.installSignalStep(ctx, dg.installID, name, pgtype.Hstore{}, sig, dg.flw.PlanOnly, WithSkipOnFailure(true))
+		step, err := dg.sg.installSignalStep(ctx, dg.installID, name, pgtype.Hstore{}, sig, dg.flw.PlanOnly, WithSkipOnFailure(actionSkipOnFailure(dg.appCfg, installAction.ActionWorkflowID)))
 		if err != nil {
 			return nil, err
 		}
@@ -276,7 +276,7 @@ func getLifecycleActionsSteps(ctx workflow.Context, dg *genCtx, triggerTyp app.A
 			},
 		}
 		name := fmt.Sprintf("%s Action Run (%s)", installAction.ActionWorkflow.Name, triggerTyp)
-		step, err := dg.sg.installSignalStep(ctx, dg.installID, name, pgtype.Hstore{}, sig, dg.flw.PlanOnly, WithSkipOnFailure(true))
+		step, err := dg.sg.installSignalStep(ctx, dg.installID, name, pgtype.Hstore{}, sig, dg.flw.PlanOnly, WithSkipOnFailure(actionSkipOnFailure(dg.appCfg, installAction.ActionWorkflowID)))
 		if err != nil {
 			return nil, err
 		}
@@ -285,6 +285,18 @@ func getLifecycleActionsSteps(ctx workflow.Context, dg *genCtx, triggerTyp app.A
 	}
 
 	return steps, nil
+}
+
+func actionSkipOnFailure(appCfg *app.AppConfig, actionWorkflowID string) bool {
+	if appCfg == nil {
+		return false
+	}
+	for i := range appCfg.ActionWorkflowConfigs {
+		if appCfg.ActionWorkflowConfigs[i].ActionWorkflowID == actionWorkflowID {
+			return appCfg.ActionWorkflowConfigs[i].SkipOnFailure
+		}
+	}
+	return false
 }
 
 func actionImageSyncSupported(triggerTyp app.ActionWorkflowTriggerType) bool {
