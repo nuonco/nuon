@@ -43,7 +43,7 @@ func (s *service) jobRoute(router gin.IRouter, operation permissions.OperationID
 		if err != nil {
 			return permissions.Target{}, err
 		}
-		return ownership.Target(ownership.Records(ctx.Request.Context(), s.db, orgID, &app.RunnerJob{}), permissions.KindRunnerJob, ctx.Param("runner_job_id"))
+		return ownership.RecordTarget(ctx.Request.Context(), s.db, orgID, &app.RunnerJob{}, permissions.KindRunnerJob, ctx.Param("runner_job_id"))
 	}))
 }
 
@@ -76,7 +76,7 @@ func (s *service) workspaceRoute(router gin.IRouter, operation permissions.Opera
 		if id == "" {
 			return permissions.Target{}, stderr.NewInvalidRequest(errors.New("workspace_id was not set"))
 		}
-		target, err := ownership.Target(ownership.Records(ctx.Request.Context(), s.db, orgID, &app.TerraformWorkspace{}), permissions.KindOperation, id)
+		target, err := ownership.RecordTarget(ctx.Request.Context(), s.db, orgID, &app.TerraformWorkspace{}, permissions.KindOperation, id)
 		if err != nil {
 			return permissions.Target{}, err
 		}
@@ -159,7 +159,7 @@ func workloadOwnerAllowed(installID, ownerType string, target permissions.Target
 }
 
 func (s *service) logStreamTarget(ctx context.Context, orgID, id string) (permissions.Target, error) {
-	target, err := ownership.Target(ownership.Records(ctx, s.db, orgID, &app.LogStream{}), permissions.KindLogStream, id)
+	target, err := ownership.RecordTarget(ctx, s.db, orgID, &app.LogStream{}, permissions.KindLogStream, id)
 	if err != nil {
 		return permissions.Target{}, err
 	}

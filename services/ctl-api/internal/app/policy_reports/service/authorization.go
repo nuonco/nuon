@@ -16,7 +16,7 @@ func (s *service) reportTarget(ctx *gin.Context) (permissions.Target, error) {
 	if err != nil {
 		return permissions.Target{}, err
 	}
-	return ownership.Target(ownership.Records(ctx.Request.Context(), s.db, orgID, &app.PolicyReport{}), permissions.KindOperation, ctx.Param("report_id"))
+	return ownership.RecordTarget(ctx.Request.Context(), s.db, orgID, &app.PolicyReport{}, permissions.KindOperation, ctx.Param("report_id"))
 }
 
 func (s *service) reportResources(ctx *gin.Context) (*authz.Resources, error) {

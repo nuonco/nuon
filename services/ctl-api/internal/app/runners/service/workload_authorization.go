@@ -35,7 +35,7 @@ func (s *service) helmRoute(router gin.IRouter, operation permissions.OperationI
 		if err != nil {
 			return permissions.Target{}, err
 		}
-		return ownership.Target(ownership.Records(ctx.Request.Context(), s.db, orgID, &app.HelmChart{}), permissions.KindOperation, ctx.Param("helm_chart_id"))
+		return ownership.RecordTarget(ctx.Request.Context(), s.db, orgID, &app.HelmChart{}, permissions.KindOperation, ctx.Param("helm_chart_id"))
 	}))
 }
 
@@ -87,7 +87,7 @@ func (s *service) workloadJobRoute(router gin.IRouter, operation permissions.Ope
 				return permissions.Target{}, err
 			}
 		}
-		target, err := ownership.Target(ownership.Records(ctx.Request.Context(), s.db, orgID, &app.RunnerJob{}), permissions.KindRunnerJob, job.ID)
+		target, err := ownership.RecordTarget(ctx.Request.Context(), s.db, orgID, &app.RunnerJob{}, permissions.KindRunnerJob, job.ID)
 		if err != nil {
 			return permissions.Target{}, err
 		}
