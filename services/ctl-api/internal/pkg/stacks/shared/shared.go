@@ -484,7 +484,7 @@ func liftNestedStackParameters(substituted map[string]any) ([]app.AppStackTempla
 // render has no data for.
 var (
 	goTemplateActionPattern = regexp.MustCompile(`\{\{[^}]*\}\}`)
-	goTemplateRootPattern   = regexp.MustCompile(`\.([A-Za-z_][A-Za-z0-9_]*)`)
+	goTemplateRootPattern   = regexp.MustCompile(`\.([A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z0-9_]+)*`)
 )
 
 // unresolvableTemplateRefs reports the first `{{ ... }}` action in raw whose

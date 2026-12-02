@@ -864,6 +864,29 @@ func TestRenderAppStackTemplate_SubExpressibleInstallInputBecomesAParameter(t *t
 	assert.True(t, found, "the install input must surface as a declared template parameter")
 }
 
+// An IAM policy that scopes a resource to the install ID becomes an InstallId
+// reference, not a skip.
+func TestRenderAppStackTemplate_IAMPolicyReferencingInstallIDBecomesAParameter(t *testing.T) {
+	appCfg := minimalAWSAppConfig()
+	appCfg.PermissionsConfig.Roles = []app.AppAWSIAMRoleConfig{
+		{
+			CloudPlatform: "aws",
+			Type:          app.AWSIAMRoleTypeRunnerProvision,
+			Name:          "provision",
+			Policies: []app.AppAWSIAMPolicyConfig{
+				{Name: "install-bucket", Contents: []byte(`{"Statement":[{"Action":"s3:GetObject","Resource":"arn:aws:s3:::acme-{{ .nuon.install.id }}/*"}]}`)},
+			},
+		},
+	}
+
+	result, err := RenderAppStackTemplate(&Input{
+		AppConfig: appCfg, AppBranchRunID: "abr_acme_01", TemplateFetchClient: nestedStacksLocalFetchClient(), Platform: app.CloudPlatformAWS, PhoneHomeAuthActive: true,
+	})
+	require.NoError(t, err)
+	require.Empty(t, result.SkipReason)
+	assert.NotContains(t, string(result.Contents), sentinelInstallID)
+}
+
 // An IAM policy that cannot be parametrized (no !Sub expression exists for it)
 // must skip, naming the config field.
 func TestRenderAppStackTemplate_UnparametrizableIAMPolicySkipsWithFieldName(t *testing.T) {
