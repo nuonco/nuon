@@ -3781,6 +3781,11 @@ export interface components {
       references?: string[];
       refs?: components["schemas"]["refs.Ref"][];
       role?: string;
+      /**
+       * @description SkipOnFailure lets the parent workflow continue when a lifecycle run of
+       * this action exhausts its retries. Unset stops the workflow.
+       */
+      skip_on_failure?: boolean;
       steps?: components["schemas"]["app.ActionWorkflowStepConfig"][];
       timeout?: number;
       /** @description INFO: if adding new associations here, ensure they are added to the batch delete activity */
@@ -8836,6 +8841,7 @@ export interface components {
       kubernetes_context?: string;
       references?: string[];
       role?: string;
+      skip_on_failure?: boolean;
       steps: components["schemas"]["service.CreateActionWorkflowConfigStepRequest"][];
       timeout?: number;
       triggers: components["schemas"]["service.CreateActionWorkflowConfigTriggerRequest"][];
