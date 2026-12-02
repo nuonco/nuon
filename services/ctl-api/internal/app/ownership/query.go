@@ -87,12 +87,17 @@ func runnerOwners(query *gorm.DB) *gorm.DB {
 		Where("a.id IS NOT NULL OR o.id IS NOT NULL")
 }
 
-func owners(ctx context.Context, db *gorm.DB, orgID string, types []string) *gorm.DB {
+// ownerAncestry is a lateral subquery over the outer row "owned". Only the branch
+// for its owner type runs, as primary-key lookups. The aggregate returns exactly
+// one row, NULL when the owner is unresolved, so Postgres can drop the join when
+// a query does not read app_id or install_id.
+func ownerAncestry(ctx context.Context, db *gorm.DB, orgID string, types []string) *gorm.DB {
 	parts := make([]string, 0, len(types))
 	args := make([]any, 0, 2*len(types))
 	for _, typ := range types {
-		parts = append(parts, "SELECT ?::text AS owner_type, ancestry.* FROM (?) ancestry")
-		args = append(args, typ, Owner(ctx, db, orgID, typ))
+		parts = append(parts, "SELECT ancestry.app_id, ancestry.install_id FROM (?) ancestry WHERE owned.owner_type = ? AND ancestry.id = owned.owner_id")
+		args = append(args, Owner(ctx, db, orgID, typ), typ)
 	}
-	return db.WithContext(ctx).Raw(strings.Join(parts, " UNION ALL "), args...)
+	return db.WithContext(ctx).Raw("SELECT max(app_id) AS app_id, max(install_id) AS install_id FROM ("+
+		strings.Join(parts, " UNION ALL ")+") candidates", args...)
 }

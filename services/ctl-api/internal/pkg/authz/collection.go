@@ -84,7 +84,7 @@ func (a *Authority) Select(operation permissions.OperationID, resources *Resourc
 	}
 	query := resources.query.Session(&gorm.Session{NewDB: true}).
 		Table("(?) AS authz_targets", resources.query).
-		Select("DISTINCT authz_targets.id").
+		Select("authz_targets.id").
 		Where(clause.Eq{Column: clause.Column{Table: "authz_targets", Name: "org_id"}, Value: resources.orgID})
 	if len(alternatives) == 0 {
 		query = query.Where("1 = 0")

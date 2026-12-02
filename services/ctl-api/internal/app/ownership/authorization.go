@@ -2,8 +2,6 @@ package ownership
 
 import (
 	"context"
-	"errors"
-	"slices"
 
 	"gorm.io/gorm"
 
@@ -14,55 +12,8 @@ import (
 
 // Records projects live resources with tenant-verified ancestry, including
 // soft-deleted owners. Each family composes the ownership paths its producers use;
-// unresolved owners retain org membership only. Collection selection uses this
-// query; point checks use RecordTarget, which resolves the same ancestry for one row.
+// unresolved owners retain org membership only. Point and list checks share this query.
 func Records(ctx context.Context, db *gorm.DB, orgID string, model any) *gorm.DB {
-	types, columns := recordOwners(model)
-	return db.WithContext(ctx).Table(plugins.TableName(db, model)+" AS owned").
-		Select(columns).
-		Joins("LEFT JOIN (?) o ON o.id = owned.owner_id AND o.owner_type = owned.owner_type AND o.org_id = owned.org_id", owners(ctx, db, orgID, types)).
-		Where("owned.org_id = ? AND owned.deleted_at = 0", orgID)
-}
-
-// RecordTarget resolves one live record with the ancestry Records projects. It
-// reads the record's owner first, so the cost does not grow with the org's
-// other owners.
-func RecordTarget(ctx context.Context, db *gorm.DB, orgID string, model any, kind permissions.ResourceKind, id string) (permissions.Target, error) {
-	var row struct {
-		ID, OrgID, OwnerType, OwnerID string
-	}
-	err := db.WithContext(ctx).Table(plugins.TableName(db, model)).
-		Select("id, org_id, COALESCE(owner_type, '') AS owner_type, COALESCE(owner_id, '') AS owner_id").
-		Where("org_id = ? AND deleted_at = 0 AND id = ?", orgID, id).
-		Take(&row).Error
-	if err != nil {
-		return permissions.Target{}, err
-	}
-	target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
-		Scope: permissions.Scope{Kind: kind, OrgID: row.OrgID, ID: row.ID},
-	}}
-	types, _ := recordOwners(model)
-	if !slices.Contains(types, row.OwnerType) {
-		return target, nil
-	}
-	var owner struct {
-		AppID, InstallID string
-	}
-	err = db.WithContext(ctx).Table("(?) AS ancestry", Owner(ctx, db, orgID, row.OwnerType)).
-		Select("COALESCE(app_id, '') AS app_id, COALESCE(install_id, '') AS install_id").
-		Where("id = ?", row.OwnerID).
-		Take(&owner).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return target, nil
-	}
-	if err != nil {
-		return permissions.Target{}, err
-	}
-	target.AppID, target.InstallID = owner.AppID, owner.InstallID
-	return target, nil
-}
-
-func recordOwners(model any) ([]string, string) {
 	var types []string
 	columns := "owned.id, owned.org_id, o.app_id, o.install_id"
 	switch model.(type) {
@@ -92,7 +43,10 @@ func recordOwners(model any) ([]string, string) {
 	default:
 		panic("unsupported authorization resource")
 	}
-	return types, columns
+	return db.WithContext(ctx).Table(plugins.TableName(db, model)+" AS owned").
+		Select(columns).
+		Joins("LEFT JOIN LATERAL (?) o ON true", ownerAncestry(ctx, db, orgID, types)).
+		Where("owned.org_id = ? AND owned.deleted_at = 0", orgID)
 }
 
 // Target reads the same ancestry projection used by collection selection.
