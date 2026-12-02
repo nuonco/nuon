@@ -10,9 +10,17 @@ import {
   type TBuildMeta,
   type TChangedBuildRow,
 } from './changed-builds'
+import { buildComponentsStep } from './overview-loading'
 
-const isBuildStep = (name?: string) =>
-  !!name && /build/i.test(name) && !/(?:fetch|sync) app config/i.test(name)
+interface IBuildStepMetadata {
+  builds?: TBuildMeta[]
+  sandbox_build_id?: string
+}
+
+export const buildStepMetadata = (
+  steps: TInstallWorkflowStep[]
+): IBuildStepMetadata =>
+  (buildComponentsStep(steps)?.status?.metadata ?? {}) as IBuildStepMetadata
 
 const NO_META_BUILDS: TBuildMeta[] = []
 
@@ -64,11 +72,7 @@ export const useRunTemplateBuilds = ({
     // Undefined means this caller does not follow a live run.
     refetchInterval: isRunTerminal === false ? 5000 : false,
   })
-  const buildStep = workflowSteps.find((step) => isBuildStep(step.name))
-  const buildMetadata = (buildStep?.status?.metadata ?? {}) as {
-    builds?: TBuildMeta[]
-    sandbox_build_id?: string
-  }
+  const buildMetadata = buildStepMetadata(workflowSteps)
   const metaBuilds = buildMetadata.builds ?? NO_META_BUILDS
   const sandboxBuildId = buildMetadata.sandbox_build_id
   const runBuilds = useMemo(
