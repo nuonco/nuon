@@ -36,13 +36,21 @@ func (s *Helpers) EnsureInstallRegistryPruneQueue(ctx context.Context, installID
 	if err != nil {
 		return nil, err
 	}
+	return s.ensureRegistryPruneQueue(ctx, installID, plugins.TableName(s.db, app.Install{}), namespace)
+}
+
+func (s *Helpers) ensureRegistryPruneQueue(ctx context.Context, installID, ownerType, namespace string) (*app.Queue, error) {
 	spec, ok := queuenames.SpecByName(queuenames.OwnerInstalls, InstallRegistryPruneQueueName)
 	if !ok {
 		return nil, fmt.Errorf("install registry prune queue is not registered")
 	}
+	return s.ensureQueue(ctx, installID, ownerType, namespace, spec)
+}
+
+func (s *Helpers) ensureQueue(ctx context.Context, installID, ownerType, namespace string, spec queuenames.Spec) (*app.Queue, error) {
 	q, err := s.queueClient.Create(ctx, &queueclient.CreateQueueRequest{
 		OwnerID:     installID,
-		OwnerType:   plugins.TableName(s.db, app.Install{}),
+		OwnerType:   ownerType,
 		Namespace:   namespace,
 		Name:        spec.Name,
 		MaxInFlight: spec.MaxInFlight,
@@ -51,6 +59,8 @@ func (s *Helpers) EnsureInstallRegistryPruneQueue(ctx context.Context, installID
 	if err != nil {
 		return nil, fmt.Errorf("unable to ensure %s queue: %w", spec.Name, err)
 	}
+	// queueClient.Create migrates the queue workflow when its namespace
+	// changed; migrate the queue's emitters to match (no-op if unchanged).
 	if err := s.emitterClient.MigrateQueueEmitters(ctx, q.ID, namespace); err != nil {
 		return nil, fmt.Errorf("unable to migrate %s queue emitters: %w", spec.Name, err)
 	}
@@ -86,22 +96,8 @@ func (s *Helpers) EnsureInstallQueues(ctx context.Context, installID string) err
 			InstallActionCronSignalsQueueName, InstallDriftCronSignalsQueueName:
 			namespace = cronsNamespace
 		}
-		existing, err := s.queueClient.Create(ctx, &queueclient.CreateQueueRequest{
-			OwnerID:     installID,
-			OwnerType:   ownerType,
-			Namespace:   namespace,
-			Name:        q.Name,
-			MaxInFlight: q.MaxInFlight,
-			MaxDepth:    q.MaxDepth,
-		})
-		if err != nil {
-			return fmt.Errorf("unable to ensure %s queue: %w", q.Name, err)
-		}
-
-		// queueClient.Create migrates the queue workflow when its namespace
-		// changed; migrate the queue's emitters to match (no-op if unchanged).
-		if err := s.emitterClient.MigrateQueueEmitters(ctx, existing.ID, namespace); err != nil {
-			return fmt.Errorf("unable to migrate %s queue emitters: %w", q.Name, err)
+		if _, err := s.ensureQueue(ctx, installID, ownerType, namespace, q); err != nil {
+			return err
 		}
 	}
 
@@ -116,7 +112,7 @@ func (s *Helpers) EnsureInstallQueues(ctx context.Context, installID string) err
 		return fmt.Errorf("unable to check registry prune queue: %w", err)
 	}
 	if pruneQueues > 0 {
-		if _, err := s.EnsureInstallRegistryPruneQueue(ctx, installID); err != nil {
+		if _, err := s.ensureRegistryPruneQueue(ctx, installID, ownerType, cronsNamespace); err != nil {
 			return err
 		}
 	}
@@ -136,22 +132,9 @@ func (s *Helpers) ensureComponentHealthQueue(ctx context.Context, installID, own
 	if !ok {
 		return fmt.Errorf("install component health queue is not registered")
 	}
-	q, err := s.queueClient.Create(ctx, &queueclient.CreateQueueRequest{
-		OwnerID:     installID,
-		OwnerType:   ownerType,
-		Namespace:   namespace,
-		Name:        spec.Name,
-		MaxInFlight: spec.MaxInFlight,
-		MaxDepth:    spec.MaxDepth,
-	})
+	q, err := s.ensureQueue(ctx, installID, ownerType, namespace, spec)
 	if err != nil {
-		return fmt.Errorf("unable to ensure %s queue: %w", InstallComponentHealthQueueName, err)
-	}
-
-	// Create migrates the queue workflow when its namespace changed; move the
-	// emitter to match (no-op if unchanged).
-	if err := s.emitterClient.MigrateQueueEmitters(ctx, q.ID, namespace); err != nil {
-		return fmt.Errorf("unable to migrate %s queue emitters: %w", InstallComponentHealthQueueName, err)
+		return err
 	}
 
 	emitters, err := s.emitterClient.GetEmittersByQueueID(ctx, q.ID)

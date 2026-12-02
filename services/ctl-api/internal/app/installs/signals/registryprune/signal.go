@@ -117,7 +117,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	keepSetAt := workflow.Now(ctx)
 	tags, err := activities.AwaitGetRegistryPruneTags(ctx, &activities.GetRegistryPruneTagsRequest{
 		InstallID:           s.InstallID,
-		SharedRepo:          true,
+		SharedRepo:          stack.InstallStackOutputs.AWSStackOutputs != nil,
 		GracePeriodOverride: graceOverride,
 		IncludeWhenOff:      s.DryRun,
 	})
@@ -148,7 +148,6 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		InstallID:        s.InstallID,
 		DryRun:           dryRun,
 		OwnedTags:        tags.OwnedTags,
-		OwnedTagPatterns: tags.OwnedTagPatterns,
 		KeepTags:         tags.KeepTags,
 		GracePeriod:      tags.GracePeriod,
 		MaxDeletes:       MaxDeletes,

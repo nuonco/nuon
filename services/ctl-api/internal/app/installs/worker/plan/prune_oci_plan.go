@@ -19,7 +19,6 @@ type CreatePruneOCIPlanRequest struct {
 	InstallID        string
 	DryRun           bool
 	OwnedTags        []string
-	OwnedTagPatterns []string
 	KeepTags         []string
 	GracePeriod      time.Duration
 	MaxDeletes       int
@@ -126,7 +125,6 @@ func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPl
 			Registry:           registry,
 			DryRun:             req.DryRun,
 			OwnedTags:          req.OwnedTags,
-			OwnedTagPatterns:   req.OwnedTagPatterns,
 			KeepTags:           req.KeepTags,
 			GracePeriodSeconds: int64(req.GracePeriod / time.Second),
 			MaxDeletes:         req.MaxDeletes,

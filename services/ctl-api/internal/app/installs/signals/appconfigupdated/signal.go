@@ -160,17 +160,17 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 
 	// Check the more specific `drift-sandbox-` prefix BEFORE the bare `drift-`
 	// case — otherwise sandbox emitters get swept into the per-component bucket.
-	var driftEmitters, driftSandboxEmitters, legacyRegistryPruneEmitters []app.QueueEmitter
+	var driftEmitters, driftSandboxEmitters []app.QueueEmitter
 	for _, em := range driftCronEmitters {
 		switch {
-		case strings.HasPrefix(em.Name, registryPruneEmitterPrefix):
-			legacyRegistryPruneEmitters = append(legacyRegistryPruneEmitters, em)
 		case strings.HasPrefix(em.Name, driftSandboxEmitterPrefix):
 			driftSandboxEmitters = append(driftSandboxEmitters, em)
 		case strings.HasPrefix(em.Name, driftEmitterPrefix):
 			driftEmitters = append(driftEmitters, em)
 		}
 	}
+
+	pruneErr := s.reconcileRegistryPruneEmitter(ctx, l, install)
 
 	if err := s.reconcileActionCronEmitters(ctx, l, install, appCfg, actionCronQueue, actionEmitters); err != nil {
 		return fmt.Errorf("unable to reconcile action cron emitters: %w", err)
@@ -188,9 +188,8 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return fmt.Errorf("unable to reconcile sandbox drift emitter: %w", err)
 	}
 
-	stopAndDeleteEmitters(ctx, l, legacyRegistryPruneEmitters)
-	if err := s.reconcileRegistryPruneEmitter(ctx, l, install); err != nil {
-		return fmt.Errorf("unable to reconcile registry prune emitter: %w", err)
+	if pruneErr != nil {
+		return fmt.Errorf("unable to reconcile registry prune emitter: %w", pruneErr)
 	}
 
 	return nil

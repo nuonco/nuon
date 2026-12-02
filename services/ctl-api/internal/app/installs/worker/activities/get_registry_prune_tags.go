@@ -22,13 +22,12 @@ type GetRegistryPruneTagsRequest struct {
 }
 
 type GetRegistryPruneTagsResponse struct {
-	Mode             string
-	GracePeriod      time.Duration
-	OwnedTags        []string
-	OwnedTagPatterns []string
-	KeepTags         []string
-	SkipReason       string
-	SkipWarning      bool
+	Mode        string
+	GracePeriod time.Duration
+	OwnedTags   []string
+	KeepTags    []string
+	SkipReason  string
+	SkipWarning bool
 }
 
 var noImageDeployStatuses = map[app.InstallDeployStatus]bool{
@@ -117,6 +116,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	if err := a.db.WithContext(ctx).
 		Select("id", "install_component_id", "component_build_id", "status", "status_v2", "created_at").
 		Where("install_component_id IN ?", icIDs).
+		Where(map[string]any{"plan_only": false}).
 		Find(&deploys).Error; err != nil {
 		return nil, fmt.Errorf("unable to get install deploys: %w", err)
 	}

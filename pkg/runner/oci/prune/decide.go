@@ -1,7 +1,6 @@
 package prune
 
 import (
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -23,7 +22,6 @@ type Manifest struct {
 type Input struct {
 	Manifests    []Manifest
 	OwnedTags    []string
-	OwnedPattern []string
 	KeepTags     []string
 	InUseTags    []string
 	InUseDigests []string
@@ -66,26 +64,10 @@ func (d *Decision) Deletions() []Deletion {
 	return out
 }
 
-func Decide(in Input) (*Decision, error) {
+func Decide(in Input) *Decision {
 	ownedSet := toSet(in.OwnedTags)
-	patterns := make([]*regexp.Regexp, 0, len(in.OwnedPattern))
-	for _, p := range in.OwnedPattern {
-		re, err := regexp.Compile(p)
-		if err != nil {
-			return nil, fmt.Errorf("invalid owned tag pattern %q: %w", p, err)
-		}
-		patterns = append(patterns, re)
-	}
 	owned := func(tag string) bool {
-		if ownedSet[tag] {
-			return true
-		}
-		for _, re := range patterns {
-			if re.MatchString(tag) {
-				return true
-			}
-		}
-		return false
+		return ownedSet[tag]
 	}
 	keepTags := toSet(in.KeepTags)
 	inUseTags := toSet(in.InUseTags)
@@ -231,7 +213,7 @@ func Decide(in Input) (*Decision, error) {
 	}
 	decision.Truncated = len(done) < len(candidates)
 
-	return decision, nil
+	return decision
 }
 
 // selectWithinBudget picks whole manifest families that fit in budget.

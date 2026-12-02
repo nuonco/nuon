@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 var now = time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
@@ -117,16 +116,16 @@ func TestDecide(t *testing.T) {
 			wantBatches: [][]string{{"gone-sig"}, {"gone"}},
 			wantKept:    map[string]KeepReason{"kept": KeepReasonKeepTag, "kept-sig": KeepReasonSubject},
 		},
-		"legacy deploy tags are owned by pattern": {
+		"legacy deploy tags are owned only when listed": {
 			input: Input{
 				Manifests: []Manifest{
 					{Digest: "legacy", Tags: []string{"dpl0123456789abcdefghijklm"}, PushedAt: old()},
-					{Digest: "lookalike", Tags: []string{"dpl-not-an-id"}, PushedAt: old()},
+					{Digest: "unlisted", Tags: []string{"dplzzzzzzzzzzzzzzzzzzzzzzz"}, PushedAt: old()},
 				},
-				OwnedPattern: []string{`^dpl[0-9a-z]{23}$`},
+				OwnedTags: []string{"dpl0123456789abcdefghijklm"},
 			},
 			wantBatches: [][]string{{"legacy"}},
-			wantKept:    map[string]KeepReason{"lookalike": KeepReasonUnowned},
+			wantKept:    map[string]KeepReason{"unlisted": KeepReasonUnowned},
 		},
 		"index with a missing child is kept": {
 			input: Input{
@@ -260,8 +259,7 @@ func TestDecide(t *testing.T) {
 				in.MaxDeletes = 100
 			}
 
-			got, err := Decide(in)
-			require.NoError(t, err)
+			got := Decide(in)
 
 			var batches [][]string
 			for _, b := range got.Batches {
@@ -276,11 +274,6 @@ func TestDecide(t *testing.T) {
 			assert.Equal(t, tc.wantTruncated, got.Truncated)
 		})
 	}
-}
-
-func TestDecideRejectsBadPattern(t *testing.T) {
-	_, err := Decide(Input{OwnedPattern: []string{"("}, MaxDeletes: 1})
-	require.Error(t, err)
 }
 
 func TestParseImageRef(t *testing.T) {

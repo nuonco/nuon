@@ -31,7 +31,7 @@ func (a *Activities) CountInstallDeploysSince(ctx context.Context, req *CountIns
 			Select("id").
 			Where(app.InstallComponent{InstallID: req.InstallID})).
 		Where("created_at >= ?", req.Since).
-		Where("plan_only = ?", false).
+		Where(map[string]any{"plan_only": false}).
 		Count(&count).Error; err != nil {
 		return nil, fmt.Errorf("unable to count install deploys: %w", err)
 	}

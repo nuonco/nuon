@@ -61,6 +61,7 @@ type pruneDeploySpec struct {
 	wantTag   string
 
 	buildStatus app.ComponentBuildStatus
+	planOnly    bool
 }
 
 type pruneCase struct {
@@ -83,6 +84,7 @@ type pruneCase struct {
 	wantOwned    []int
 	wantKeepTags []int
 	wantKeepIDs  []int
+	wantNoIDs    []int
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -227,6 +229,20 @@ func (s *registryPruneTestSuite) TestGetRegistryPruneTags() {
 			wantMode:   "off",
 			wantSkip:   "no app config",
 			wantNoTags: true,
+		},
+		"plan-only deploys are ignored": {
+			appMode:       ptr("enforce"),
+			appRetain:     ptr(1),
+			componentName: []string{"alpha"},
+			deploys: []pruneDeploySpec{
+				{status: active, age: 3 * time.Hour},
+				{status: app.InstallDeployStatusNoDrift, age: time.Hour, planOnly: true},
+			},
+			wantMode:     "enforce",
+			wantOwned:    []int{0},
+			wantKeepTags: []int{0},
+			wantKeepIDs:  []int{0},
+			wantNoIDs:    []int{1},
 		},
 		"health-failed deploy is the live deploy": {
 			appMode:       ptr("enforce"),
@@ -469,7 +485,7 @@ func (s *registryPruneTestSuite) runCase(tc pruneCase) {
 		require.NoError(t, s.db.WithContext(ctx).
 			Model(&app.InstallDeploy{}).
 			Where(app.InstallDeploy{ID: dep.ID}).
-			Updates(map[string]any{"status": d.status, "created_at": now.Add(-d.age)}).Error)
+			Updates(map[string]any{"status": d.status, "created_at": now.Add(-d.age), "plan_only": d.planOnly}).Error)
 
 		if slices.Contains(app.AppliedDeployStatuses(), d.status) && !d.noPlan {
 			plan := d.plan
@@ -528,13 +544,20 @@ func (s *registryPruneTestSuite) runCase(tc pruneCase) {
 
 	if tc.wantNoTags {
 		require.Empty(t, got.OwnedTags)
-		require.Empty(t, got.OwnedTagPatterns)
 		require.Empty(t, got.KeepTags)
 		return
 	}
 
-	require.Empty(t, got.OwnedTagPatterns)
-	wantOwned := append(sortedPick(tags, tc.wantOwned), deployIDs...)
+	skipped := map[int]bool{}
+	for _, i := range tc.wantNoIDs {
+		skipped[i] = true
+	}
+	wantOwned := sortedPick(tags, tc.wantOwned)
+	for i, id := range deployIDs {
+		if !skipped[i] {
+			wantOwned = append(wantOwned, id)
+		}
+	}
 	sort.Strings(wantOwned)
 	require.Equal(t, wantOwned, got.OwnedTags)
 
