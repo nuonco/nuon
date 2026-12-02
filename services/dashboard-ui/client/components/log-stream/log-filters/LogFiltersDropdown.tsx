@@ -7,6 +7,7 @@ import { Menu } from '@/components/common/Menu'
 import { Text } from '@/components/common/Text'
 import { CheckboxInput } from '@/components/common/form/CheckboxInput'
 import { RadioInput } from '@/components/common/form/RadioInput'
+import { Tooltip } from '@/components/common/Tooltip'
 import type { TLogFiltersProps } from '@/hooks/use-log-filters'
 
 const LABEL_PROPS = { variant: 'body', weight: 'strong' } as const
@@ -18,6 +19,7 @@ interface ILogFiltersDropdown {
 export const LogFiltersDropdown = ({ filters }: ILogFiltersDropdown) => {
   const {
     includeSystemLogs,
+    systemLogsLocked,
     handleSystemLogsToggle,
     tool,
     setTool,
@@ -26,7 +28,8 @@ export const LogFiltersDropdown = ({ filters }: ILogFiltersDropdown) => {
     handleResetAll,
   } = filters
 
-  const activeCount = (includeSystemLogs ? 1 : 0) + (tool ? 1 : 0)
+  const activeCount =
+    (includeSystemLogs && !systemLogsLocked ? 1 : 0) + (tool ? 1 : 0)
 
   const toolOptions = Array.from(
     tool && !availableTools.has(tool)
@@ -77,14 +80,34 @@ export const LogFiltersDropdown = ({ filters }: ILogFiltersDropdown) => {
         <hr />
 
         <SectionHeading>Debug</SectionHeading>
-        <CheckboxInput
-          checked={includeSystemLogs}
-          onChange={handleSystemLogsToggle}
-          labelProps={{
-            labelText: 'Include system logs',
-            labelTextProps: LABEL_PROPS,
-          }}
-        />
+        {systemLogsLocked ? (
+          <Tooltip
+            className="block w-full cursor-not-allowed"
+            tipContent="This log stream only has system logs, so they can't be hidden."
+          >
+            <CheckboxInput
+              checked
+              disabled
+              readOnly
+              className="cursor-not-allowed"
+              labelProps={{
+                className:
+                  'cursor-not-allowed opacity-50 hover:!bg-transparent dark:hover:!bg-transparent',
+                labelText: 'Include system logs',
+                labelTextProps: LABEL_PROPS,
+              }}
+            />
+          </Tooltip>
+        ) : (
+          <CheckboxInput
+            checked={includeSystemLogs}
+            onChange={handleSystemLogsToggle}
+            labelProps={{
+              labelText: 'Include system logs',
+              labelTextProps: LABEL_PROPS,
+            }}
+          />
+        )}
 
         {isFiltered && <hr />}
         {isFiltered && (

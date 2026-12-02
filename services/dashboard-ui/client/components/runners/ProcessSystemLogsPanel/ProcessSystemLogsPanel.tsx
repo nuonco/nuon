@@ -56,7 +56,7 @@ export const ProcessSystemLogsPanel = ({
         </Text>
       </PageHeader>
       <PageSection>
-        <LogStreamProvider logStreamId={process.log_stream_id}>
+        <LogStreamProvider logStreamId={process.log_stream_id} lockSystemLogs>
           <LogViewerProvider>
             <SSELogs />
           </LogViewerProvider>
