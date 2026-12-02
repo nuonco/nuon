@@ -1,8 +1,8 @@
 'use client'
 
+import { ContextTooltip } from '@/components/common/ContextTooltip'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
-import { Tooltip } from '@/components/common/Tooltip'
 import type { TWorkflowStep } from '@/types'
 import {
   getPolicyViolationCounts,
@@ -13,32 +13,43 @@ interface IPolicyCountsBadge {
   step: TWorkflowStep
 }
 
-const ViolationList = ({
+const ViolationsTooltip = ({
   heading,
-  iconTheme,
+  theme,
   iconVariant,
   violations,
   fallback,
+  label,
 }: {
   heading: string
-  iconTheme: 'error' | 'warn'
+  theme: 'error' | 'warn'
   iconVariant: 'XCircleIcon' | 'WarningIcon'
   violations: PolicyViolation[]
   fallback: string
+  label: string
 }) => (
-  <div className="flex flex-col gap-2 text-left pb-2">
-    <Text weight="strong" flex>
-      <Icon variant={iconVariant} theme={iconTheme} size={18} />
-      {heading}
+  <ContextTooltip
+    title={heading}
+    showCount
+    wrapItems
+    width="w-96"
+    maxHeight="max-h-72"
+    position="top"
+    items={violations.map((violation, index) => ({
+      id: `${violation.policy_id}-${index}`,
+      leftContent: <Icon variant={iconVariant} theme={theme} size={16} />,
+      title: violation.message || fallback,
+    }))}
+  >
+    <Text
+      variant="subtext"
+      weight="strong"
+      theme={theme}
+      className="cursor-help"
+    >
+      {label}
     </Text>
-    <ul className="flex flex-col gap-2 list-disc pl-5">
-      {violations.map((violation, index) => (
-        <li key={`${violation.policy_id}-${index}`} className="leading-none">
-          <Text variant="subtext">{violation.message || fallback}</Text>
-        </li>
-      ))}
-    </ul>
-  </div>
+  </ContextTooltip>
 )
 
 export const PolicyCountsBadge = ({ step }: IPolicyCountsBadge) => {
@@ -57,52 +68,24 @@ export const PolicyCountsBadge = ({ step }: IPolicyCountsBadge) => {
   return (
     <div className="flex items-center gap-3">
       {denyCount > 0 ? (
-        <Tooltip
-          tipContentClassName="!whitespace-normal !w-96"
-          tipContent={
-            <ViolationList
-              heading={
-                denyCount === 1 ? 'Policy violation' : 'Policy violations'
-              }
-              iconTheme="error"
-              iconVariant="XCircleIcon"
-              violations={denyViolations}
-              fallback="Policy check failed"
-            />
-          }
-        >
-          <Text
-            variant="subtext"
-            weight="strong"
-            theme="error"
-            className="cursor-help"
-          >
-            {denyCount} {denyCount === 1 ? 'violation' : 'violations'}
-          </Text>
-        </Tooltip>
+        <ViolationsTooltip
+          heading={denyCount === 1 ? 'Policy violation' : 'Policy violations'}
+          theme="error"
+          iconVariant="XCircleIcon"
+          violations={denyViolations}
+          fallback="Policy check failed"
+          label={`${denyCount} ${denyCount === 1 ? 'violation' : 'violations'}`}
+        />
       ) : null}
       {warnCount > 0 ? (
-        <Tooltip
-          tipContentClassName="!whitespace-normal !w-96"
-          tipContent={
-            <ViolationList
-              heading={warnCount === 1 ? 'Policy warning' : 'Policy warnings'}
-              iconTheme="warn"
-              iconVariant="WarningIcon"
-              violations={warnViolations}
-              fallback="Policy warning"
-            />
-          }
-        >
-          <Text
-            variant="subtext"
-            weight="strong"
-            theme="warn"
-            className="cursor-help"
-          >
-            {warnCount} {warnCount === 1 ? 'warning' : 'warnings'}
-          </Text>
-        </Tooltip>
+        <ViolationsTooltip
+          heading={warnCount === 1 ? 'Policy warning' : 'Policy warnings'}
+          theme="warn"
+          iconVariant="WarningIcon"
+          violations={warnViolations}
+          fallback="Policy warning"
+          label={`${warnCount} ${warnCount === 1 ? 'warning' : 'warnings'}`}
+        />
       ) : null}
     </div>
   )

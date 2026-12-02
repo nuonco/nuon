@@ -54,6 +54,41 @@ const violationStep = {
   },
 } as TWorkflowStep
 
+const WARNING_RESOURCES = [
+  'aws_s3_bucket.assets',
+  'aws_s3_bucket.logs',
+  'aws_security_group.api',
+  'aws_security_group.worker',
+  'aws_db_instance.acme',
+  'aws_eks_node_group.default',
+  'aws_iam_role.runner',
+  'aws_lb.ingress',
+  'aws_cloudwatch_log_group.api',
+  'aws_kms_key.data',
+  'aws_ebs_volume.cache',
+  'aws_elasticache_cluster.sessions',
+  'aws_sqs_queue.jobs',
+  'aws_lambda_function.webhooks',
+  'aws_ecr_repository.acme_api',
+  'aws_route53_record.api',
+  'aws_iam_policy.deploy',
+  'aws_vpc_endpoint.s3',
+]
+
+const manyWarningsStep = {
+  id: 'step-many-warn',
+  status: {
+    status: 'approval-awaiting',
+    metadata: {
+      warn_violations: WARNING_RESOURCES.map((resource, index) => ({
+        policy_id: `pol-acme-${index + 1}`,
+        message: `'module.acme.${resource}' is missing the required cost-center tag - add it before the next audit`,
+        severity: 'warn',
+      })),
+    },
+  },
+} as TWorkflowStep
+
 const passedStep = {
   id: 'step-passed',
   status: {
@@ -83,6 +118,12 @@ export const SingleWarning = () => (
 export const DenyAndWarn = () => (
   <Center>
     <PolicyCountsBadge step={violationStep} />
+  </Center>
+)
+
+export const ManyWarnings = () => (
+  <Center>
+    <PolicyCountsBadge step={manyWarningsStep} />
   </Center>
 )
 
