@@ -218,8 +218,8 @@ Keep in mind:
 - **The action runs as the install's default [operation role](/concepts/operation-roles)** unless you set `role`. That
   role needs read access to the database secret. See
   [Operation roles](/guides/operation-roles#which-role-a-run-uses).
-- **A failed migration pauses the deploy.** Someone has to retry or skip it. If they skip it, or three retries fail,
-  the deploy goes ahead without the migration.
+- **A failed migration pauses the deploy.** Someone has to retry or skip it. Skipping it lets the deploy continue.
+  Once the retries are used up, the deploy stops unless the action sets `skip_on_failure = true`.
 - **The action `timeout` defaults to 5 minutes** and can be up to 1 hour.
 
 ### Hold the deploy until the migration succeeds
