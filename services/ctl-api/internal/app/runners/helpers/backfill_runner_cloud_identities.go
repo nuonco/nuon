@@ -10,6 +10,7 @@ import (
 )
 
 type RunnerCloudIdentityBackfillOptions struct {
+	InstallID string
 	Reconcile bool
 }
 
@@ -38,9 +39,12 @@ func (h *Helpers) BackfillOrgRunnerCloudIdentities(ctx context.Context, orgID st
 		Preload("AzureAccount").
 		Preload("GCPAccount").
 		Preload("InstallStack.InstallStackOutputs").
-		Where(app.Install{OrgID: orgID}).
+		Where(app.Install{OrgID: orgID, ID: opts.InstallID}).
 		Find(&installs).Error; err != nil {
 		return nil, fmt.Errorf("unable to get installs: %w", err)
+	}
+	if opts.InstallID != "" && len(installs) == 0 {
+		return nil, fmt.Errorf("install %s not found in org %s", opts.InstallID, orgID)
 	}
 
 	res := &RunnerCloudIdentityBackfill{
@@ -52,6 +56,9 @@ func (h *Helpers) BackfillOrgRunnerCloudIdentities(ctx context.Context, orgID st
 	for i := range installs {
 		install := &installs[i]
 		if install.AWSAccount == nil && (install.AzureAccount != nil || install.GCPAccount != nil) {
+			if opts.InstallID != "" {
+				res.Skipped = append(res.Skipped, RunnerCloudIdentityBackfillEntry{InstallID: install.ID, Reason: "install is not an aws install"})
+			}
 			continue
 		}
 		res.Installs++

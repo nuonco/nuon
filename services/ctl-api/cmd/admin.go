@@ -205,21 +205,18 @@ func (c *cli) registerAdmin() {
 	)
 	orgsBackfillRunnerCloudIdentitiesCmd := &cobra.Command{
 		Use:   "backfill-runner-cloud-identities",
-		Short: "create the runner cloud identity binding for every AWS install runner in an org that does not have one",
+		Short: "create the runner cloud identity binding for every AWS install runner in an org, or in one install, that does not have one",
 		Args:  cobra.NoArgs,
 		Run: func(*cobra.Command, []string) {
 			c.runAdmin("orgs backfill-runner-cloud-identities", func(ctx context.Context, deps *adminDeps) (any, error) {
-				org, err := deps.Ops.GetOrg(ctx, backfillOrgID)
-				if err != nil {
-					return nil, err
-				}
-				return adminOutput(deps.Ops.BackfillOrgRunnerCloudIdentities(ctx, org, backfillOpts))
+				return adminOutput(deps.Ops.BackfillRunnerCloudIdentities(ctx, backfillOrgID, backfillOpts))
 			})
 		},
 	}
 	orgsBackfillRunnerCloudIdentitiesCmd.Flags().StringVar(&backfillOrgID, "org-id", "", "The ID of the org to backfill")
 	orgsBackfillRunnerCloudIdentitiesCmd.Flags().BoolVar(&backfillOpts.Reconcile, "reconcile", false, "rebind runners whose binding no longer matches the install's account or region")
-	orgsBackfillRunnerCloudIdentitiesCmd.MarkFlagRequired("org-id")
+	orgsBackfillRunnerCloudIdentitiesCmd.Flags().StringVar(&backfillOpts.InstallID, "install-id", "", "Limit the backfill to one install; --org-id is then optional")
+	orgsBackfillRunnerCloudIdentitiesCmd.MarkFlagsOneRequired("org-id", "install-id")
 	orgsCmd.AddCommand(orgsBackfillRunnerCloudIdentitiesCmd)
 	adminCmd.AddCommand(orgsCmd)
 
