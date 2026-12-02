@@ -75,6 +75,7 @@ func fetch(ctx context.Context, cfg *runnerconfig.Config, process string) (*fetc
 		return fetchtoken.FetchTokenAzure(ctx, apiClient, cfg.RunnerID, true)
 	default:
 		return fetchtoken.FetchToken(ctx, apiClient, cfg.RunnerAuthMethod, cfg.RunnerID, true,
-			fetchtoken.WithTTL(fetchtoken.TokenTTLForProcess(process)))
+			fetchtoken.WithTTL(fetchtoken.TokenTTLForProcess(process)),
+			fetchtoken.WithAPIURL(cfg.RunnerAPIURL))
 	}
 }
