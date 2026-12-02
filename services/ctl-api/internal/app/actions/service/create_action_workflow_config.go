@@ -102,6 +102,8 @@ type CreateActionWorkflowConfigRequest struct {
 
 	IsHealthcheck bool `json:"is_healthcheck"`
 
+	SkipOnFailure bool `json:"skip_on_failure"`
+
 	KubernetesContext string `json:"kubernetes_context,omitempty"`
 
 	Image string `json:"image,omitempty"`
@@ -311,6 +313,7 @@ func (s *service) createActionWorkflowConfig(ctx context.Context, parentApp *app
 		KubernetesContextName: req.KubernetesContext,
 		Image:                 req.Image,
 		IsHealthcheck:         req.IsHealthcheck,
+		SkipOnFailure:         req.SkipOnFailure,
 	})
 
 	res := s.db.WithContext(ctx).

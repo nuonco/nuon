@@ -103,7 +103,7 @@ func TestDeprovisionIncludesSandboxDeprovisionActionTriggers(t *testing.T) {
 		"acme-cleanup Action Run (pre-deprovision-sandbox)",
 		"acme-cleanup Action Run (post-deprovision-sandbox)",
 	} {
-		require.False(t, steps[name].SkipOnFailure)
+		require.True(t, steps[name].SkipOnFailure)
 		require.Equal(t, app.WorkflowStepExecutionTypeSystem, steps[name].ExecutionType)
 	}
 }
@@ -147,6 +147,7 @@ func deprovisionLifecycleActions() ([]*app.InstallActionWorkflow, *app.AppConfig
 			{
 				ID:               "awc_example",
 				ActionWorkflowID: actionWorkflowID,
+				SkipOnFailure:    true,
 				Triggers: []app.ActionWorkflowTriggerConfig{
 					{Type: app.ActionWorkflowTriggerTypePreDeprovision},
 					{Type: app.ActionWorkflowTriggerTypePostDeprovision},
