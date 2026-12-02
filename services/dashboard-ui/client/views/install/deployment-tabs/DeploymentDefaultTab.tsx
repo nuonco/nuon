@@ -1,12 +1,19 @@
 import { Navigate } from 'react-router'
 import {
-  DEPLOYMENT_TABS,
-  deploymentTabOrder,
-} from '@/components/installs/DeploymentDetail/deployment-progress'
+  deploymentTabLink,
+  deploymentTabOrderWithLive,
+} from '@/components/installs/DeploymentDetail/deployment-live-tabs'
+import { deploymentTabOrder } from '@/components/installs/DeploymentDetail/deployment-progress'
+import { useOrgFeatureFlag } from '@/hooks/use-org-feature-flag'
 import { useWorkflow } from '@/hooks/use-workflow'
 
 export const DeploymentDefaultTab = () => {
   const { workflow } = useWorkflow()
-  const tab = deploymentTabOrder(workflow?.type)[0]
-  return <Navigate to={DEPLOYMENT_TABS[tab].path.slice(1)} replace />
+  const live = useOrgFeatureFlag('deployment-live-view')
+  const tab = (
+    live
+      ? deploymentTabOrderWithLive(workflow?.type, workflow?.status?.status)
+      : deploymentTabOrder(workflow?.type)
+  )[0]
+  return <Navigate to={deploymentTabLink(tab).path.slice(1)} replace />
 }

@@ -10,15 +10,17 @@ import { humanize } from '@/utils/string-utils'
 import { DeploymentMeta, type TDeploymentBranchMeta } from './DeploymentMeta'
 import { DeploymentRunStatus, ResourceScopeSummary } from './DeploymentProgress'
 import {
-  DEPLOYMENT_TABS,
   deploymentOutcomes,
   deploymentSteps,
   deploymentTabOrder,
-  type TDeploymentTab,
 } from './deployment-progress'
+import {
+  deploymentTabLink,
+  type TDeploymentLiveTab,
+} from './deployment-live-tabs'
 
 export const DEPLOYMENT_DETAIL_TABS: TNavLink[] = deploymentTabOrder().map(
-  (key) => DEPLOYMENT_TABS[key]
+  (key) => deploymentTabLink(key)
 )
 
 interface IDeploymentDetail {
@@ -29,7 +31,7 @@ interface IDeploymentDetail {
   children: ReactNode
   deployment?: TInstallDeploymentRecord
   search?: string
-  tabOrder?: TDeploymentTab[]
+  tabOrder?: TDeploymentLiveTab[]
   tabs?: TNavLink[]
   variant?: TDetailPageVariant
   workflow: TWorkflow
@@ -96,8 +98,8 @@ export const DeploymentDetail = ({
         basePath,
         tabs: (
           tabs ??
-          (tabOrder ?? deploymentTabOrder(workflow?.type)).map(
-            (key) => DEPLOYMENT_TABS[key]
+          (tabOrder ?? deploymentTabOrder(workflow?.type)).map((key) =>
+            deploymentTabLink(key)
           )
         ).map((tab) => ({
           ...tab,

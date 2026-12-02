@@ -3,7 +3,7 @@ import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
 import { ChangeCountSummary } from '@/components/approvals/plan-diffs/ChangeCountSummary'
 import type { TWorkflowStep } from '@/types'
-import type { IRunAttempt } from './run-simulation'
+import type { ILiveAttempt } from './live-attempt'
 import { getPolicyViolationCounts, getStepBadges } from '@/utils/workflow-utils'
 
 const humanize = (value: string) => {
@@ -51,7 +51,7 @@ export const StepTooltipContent = ({
 }: {
   step: TWorkflowStep
   steps: TWorkflowStep[]
-  attempts?: IRunAttempt[]
+  attempts?: ILiveAttempt[]
 }) => {
   const status = step.status?.status ?? 'unknown'
   const badges = getStepBadges(step)
