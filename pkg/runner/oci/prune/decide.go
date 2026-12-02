@@ -288,8 +288,10 @@ func subjectOf(m Manifest) string {
 // childBaseTag returns <parent> for a "<parent>--…" tag on a child of an index
 // tagged <parent>; otherwise it returns the tag unchanged.
 func childBaseTag(tag string, parents map[string]bool) string {
-	if i := strings.Index(tag, childTagSeparator); i > 0 && parents[tag[:i]] {
-		return tag[:i]
+	for parent := range parents {
+		if strings.HasPrefix(tag, parent+childTagSeparator) {
+			return parent
+		}
 	}
 	return tag
 }

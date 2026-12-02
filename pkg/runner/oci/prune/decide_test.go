@@ -100,6 +100,17 @@ func TestDecide(t *testing.T) {
 			wantBatches: [][]string{{"idx"}},
 			wantKept:    map[string]KeepReason{"backup": KeepReasonUnowned},
 		},
+		"child of a parent tag containing double-dash follows its parent": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "idx", Tags: []string{"img-api--edge"}, PushedAt: old(), Children: []string{"amd"}},
+					{Digest: "amd", Tags: []string{"img-api--edge--linux-amd64"}, PushedAt: old()},
+				},
+				OwnedTags: []string{"img-api--edge"},
+			},
+			wantBatches: [][]string{{"idx"}, {"amd"}},
+			wantKept:    map[string]KeepReason{},
+		},
 		"unknown push time is kept by grace period": {
 			input: Input{
 				Manifests: []Manifest{
