@@ -9,15 +9,16 @@
 --      psql "$DATABASE_URL" -f services/ctl-api/internal/pkg/db/viewsql/rollback_drifts_view_v7.sql
 -- 3. Run the old release's startup migrations, then start its processes.
 --
--- This removes only the drift refresh views, triggers, functions and their two
--- tables, which hold derived data the new release rebuilds. It is safe to rerun.
+-- This removes only the drift views, the producer outputs view, the drift refresh
+-- triggers, functions and their two tables, which hold derived data the new release
+-- rebuilds. It is safe to rerun.
 -- Rolling forward recreates everything.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL lock_timeout = '2s';
 DROP VIEW IF EXISTS drifted_objects_view_v7;
-DROP VIEW IF EXISTS install_drift_sources_view_v1;
 DROP VIEW IF EXISTS install_resource_drifts_view_v1;
+DROP VIEW IF EXISTS install_producer_outputs_view_v1;
 DO $$
 DECLARE t record;
 BEGIN

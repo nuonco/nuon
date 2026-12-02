@@ -308,6 +308,10 @@ func (m *Migrations) All() []migrations.Migration {
 			Name: authz.NativeCutoverMigration,
 			Fn:   m.Migration158NativeRBACCutover,
 		},
+		migrations.Migration{
+			Name: "159-drop-install-drift-refresh",
+			Fn:   m.Migration159DropInstallDriftRefresh,
+		},
 	)
-	return append(all, m.installDriftRefreshMigrations()...)
+	return all
 }

@@ -216,13 +216,17 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 	}
 	st.inputs = inputs
 
-	version := 6
+	columns := []string{
+		"resource_id", "resource_type", "expected_artifact_id", "attempt_id", "drift_check_id",
+		"attempt_workflow_id", "live_id", "live_config_id", "live_source", "live_state", "live_matches_expected",
+	}
 	if summary {
-		version = 7
+		columns = append(columns, "inputs_drift")
 	}
 	var rows []resourceSync
 	if err := s.db.WithContext(ctx).
-		Table(views.DefaultViewName(s.db, &app.DriftedObject{}, version)).
+		Table(views.DefaultViewName(s.db, &app.DriftedObject{}, 7)).
+		Select(columns).
 		Where(app.DriftedObject{InstallID: install.ID, OrgID: install.OrgID}).
 		Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("unable to get resource sync state: %w", err)
@@ -839,24 +843,8 @@ func (s *Helpers) read(ctx context.Context, install *app.Install, summary bool) 
 			res.Plan = nil
 		}
 	}
-	if summary {
-		for i := range syncStatus.Resources {
-			res := &syncStatus.Resources[i]
-			if row := st.sync[res.ID]; row != nil && row.OutputsDrift != nil {
-				outputState := "in-sync"
-				if *row.OutputsDrift {
-					outputState = "changed"
-				}
-				res.applyOutputState(outputState)
-			} else if (res.Kind == InstallResourceSyncStatusResourceKindComponent && res.AppliedDeployID != "") ||
-				(res.Kind == InstallResourceSyncStatusResourceKindSandbox && st.appliedSandbox != nil) {
-				res.OutputsState = "unknown"
-			}
-		}
-	} else {
-		if err := s.applyOutputDrift(ctx, st, syncStatus); err != nil {
-			return nil, err
-		}
+	if err := s.applyOutputDrift(ctx, st, syncStatus, summary); err != nil {
+		return nil, err
 	}
 	for i := range syncStatus.Resources {
 		res := &syncStatus.Resources[i]
@@ -1079,7 +1067,6 @@ type resourceSync struct {
 	LiveState              string
 	LiveMatchesExpected    *bool
 	InputsDrift            *bool
-	OutputsDrift           *bool
 }
 
 func (s *Helpers) latestSandboxRun(ctx context.Context, sandboxID string, planOnly bool) (*app.InstallSandboxRun, error) {

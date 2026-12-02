@@ -60,7 +60,7 @@ func (s *Helpers) loadResolveDriftTarget(ctx context.Context, install *app.Insta
 	}
 	target.resource.applyDriftEvidence(evidence)
 	status := &InstallResourceSyncStatus{Resources: []InstallResourceSyncStatusResource{target.resource}}
-	if err := s.applyOutputDrift(ctx, st, status); err != nil {
+	if err := s.applyOutputDrift(ctx, st, status, false); err != nil {
 		return nil, nil, err
 	}
 	target.resource = status.Resources[0]

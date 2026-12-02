@@ -55,11 +55,11 @@ var DriftsViewV6 string
 //go:embed drifts_view_v7.sql
 var DriftsViewV7 string
 
-//go:embed install_drift_sources_view_v1.sql
-var InstallDriftSourcesViewV1 string
-
 //go:embed install_resource_drifts_view_v1.sql
 var InstallResourceDriftsViewV1 string
+
+//go:embed install_producer_outputs_view_v1.sql
+var InstallProducerOutputsViewV1 string
 
 //go:embed app_configs_view_v2.sql
 var AppConfigViewV2 string

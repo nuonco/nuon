@@ -3,7 +3,6 @@ package syncstatus
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -26,50 +25,32 @@ type InstallResourceChanges struct {
 	ResourceID   string                  `json:"resource_id"`
 	InputsState  string                  `json:"inputs_state"`
 	OutputsState string                  `json:"outputs_state"`
-	Refreshing   bool                    `json:"refreshing"`
 	Changes      []InstallResourceChange `json:"changes"`
 	Total        int                     `json:"total"`
 } // @name service.InstallResourceChanges
 
-func (s *Helpers) currentObservations(ctx context.Context, install *app.Install) *gorm.DB {
-	return s.db.WithContext(ctx).Model(&app.InstallDriftObservation{}).
-		Joins("JOIN install_drift_sources_view_v1 sources ON sources.install_id = install_drift_observations.install_id AND sources.source_version = install_drift_observations.source_version").
-		Where(app.InstallDriftObservation{OrgID: install.OrgID, InstallID: install.ID})
-}
-
 func (s *Helpers) ReadChanges(ctx context.Context, install *app.Install, resourceID string, offset, limit int) (*InstallResourceChanges, error) {
-	var resource app.DriftedObject
-	if err := s.db.WithContext(ctx).Select("resource_id").
-		Where(app.DriftedObject{OrgID: install.OrgID, InstallID: install.ID, ResourceID: resourceID}).Take(&resource).Error; err != nil {
-		if isNotFound(err) {
-			return nil, stderr.ErrNotFound{Err: err, Description: "resource not found on this install"}
+	status, err := s.read(ctx, install, false)
+	if err != nil {
+		return nil, err
+	}
+	var resource *InstallResourceSyncStatusResource
+	for i := range status.Resources {
+		if status.Resources[i].ID == resourceID {
+			resource = &status.Resources[i]
+			break
 		}
-		return nil, fmt.Errorf("unable to get resource: %w", err)
+	}
+	if resource == nil {
+		return nil, stderr.ErrNotFound{Description: "resource not found on this install"}
 	}
 	result := &InstallResourceChanges{
-		ResourceID: resourceID, InputsState: "unknown", OutputsState: "unknown",
-		Changes: []InstallResourceChange{},
+		ResourceID:   resourceID,
+		InputsState:  resource.InputsState,
+		OutputsState: resource.OutputsState,
+		Changes:      []InstallResourceChange{},
 	}
-	var observation app.InstallDriftObservation
-	if err := s.currentObservations(ctx, install).
-		Select("install_drift_observations.*").
-		Where(app.InstallDriftObservation{ResourceID: resourceID}).Take(&observation).Error; err != nil {
-		if isNotFound(err) {
-			result.Refreshing = true
-			return result, nil
-		}
-		return nil, fmt.Errorf("unable to get resource changes: %w", err)
-	}
-	result.InputsState, result.OutputsState = observation.InputsState, observation.OutputsState
-	var inputs map[string]InstallResourceSyncStatusChangedInput
-	var outputs map[string]InstallResourceSyncStatusChangedOutput
-	if err := json.Unmarshal(observation.ChangedInputs, &inputs); err != nil {
-		return nil, fmt.Errorf("unable to decode input changes: %w", err)
-	}
-	if err := json.Unmarshal(observation.ChangedOutputs, &outputs); err != nil {
-		return nil, fmt.Errorf("unable to decode output changes: %w", err)
-	}
-	for name, input := range inputs {
+	for name, input := range resource.ChangedInputs {
 		change := InstallResourceSyncStatusChangedOutput{
 			Old: input.Old, New: input.New, OldPresent: true, NewPresent: true,
 			Masked: input.Old == "********" || input.New == "********",
@@ -79,7 +60,7 @@ func (s *Helpers) ReadChanges(ctx context.Context, install *app.Install, resourc
 		}
 		result.Changes = append(result.Changes, InstallResourceChange{Kind: "input", Name: name, InstallResourceSyncStatusChangedOutput: change})
 	}
-	for name, change := range outputs {
+	for name, change := range resource.ChangedOutputs {
 		if change.Masked {
 			change.Old, change.New = nil, nil
 		}

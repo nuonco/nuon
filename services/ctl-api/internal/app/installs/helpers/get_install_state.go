@@ -455,7 +455,9 @@ func ToComponentState(installComp app.InstallComponent) *state.ComponentState {
 		st.DeployID = installComp.InstallDeploys[0].ID
 		st.Outputs = installComp.InstallDeploys[0].Outputs
 		st.OutputSources = make(map[string]string)
-		for _, job := range installComp.InstallDeploys[0].RunnerJobs {
+		jobs := installComp.InstallDeploys[0].RunnerJobs
+		for i := len(jobs) - 1; i >= 0; i-- {
+			job := jobs[i]
 			if job.Operation == app.RunnerJobOperationTypeCreateApplyPlan {
 				continue
 			}

@@ -136,12 +136,6 @@ func (a *Activities) recordOutputSnapshot(ctx context.Context, job app.RunnerJob
 			}
 		}
 	}
-	for name, value := range values {
-		if err := value.Redact(); err != nil {
-			return err
-		}
-		values[name] = value
-	}
 	snapshot := app.InstallOutputSnapshot{
 		RunnerJobID: job.ID, OrgID: owner.OrgID, InstallID: installID,
 		OwnerID: job.OwnerID, OwnerType: job.OwnerType, Values: values,
