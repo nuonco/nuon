@@ -2,8 +2,10 @@ package activities
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"go.temporal.io/sdk/temporal"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
@@ -30,6 +32,17 @@ func (a *Activities) getAppBranchByID(ctx context.Context, appBranchID string) (
 		}).
 		First(&branch, "id = ?", appBranchID)
 	if res.Error != nil {
+		if errors.Is(res.Error, gorm.ErrRecordNotFound) {
+			var deleted app.AppBranch
+			lookup := a.db.WithContext(ctx).Unscoped().Select("deleted_at").First(&deleted, "id = ?", appBranchID)
+			if lookup.Error == nil && deleted.DeletedAt > 0 {
+				return nil, temporal.NewNonRetryableApplicationError(
+					fmt.Sprintf("app branch %s was deleted", appBranchID),
+					"APP_BRANCH_DELETED",
+					nil,
+				)
+			}
+		}
 		return nil, fmt.Errorf("unable to get app branch: %w", res.Error)
 	}
 
