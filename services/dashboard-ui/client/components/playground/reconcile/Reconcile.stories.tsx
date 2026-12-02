@@ -27,7 +27,7 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Expand } from '@/components/common/Expand'
-import { Icon } from '@/components/common/Icon'
+import { Icon, type TIconVariant } from '@/components/common/Icon'
 import { LabeledValue } from '@/components/common/LabeledValue'
 import { Link } from '@/components/common/Link'
 import { Loading } from '@/components/common/Loading'
@@ -223,9 +223,13 @@ type TResourceNode = Node<{
   inspect: () => void
   reconcile: () => void
   busy: boolean
+  scope?: 'root' | 'dependent'
 }>
 const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
-  <Card elevation="1" className="w-72 !p-3 !gap-2 pointer-events-auto">
+  <Card
+    elevation="1"
+    className={`w-72 !p-3 !gap-2 pointer-events-auto ${data.scope ? 'ring-2 ring-primary-400' : ''}`}
+  >
     <Handle type="target" position={Position.Top} />
     <div className="flex items-center justify-between gap-2">
       <Button
@@ -247,7 +251,19 @@ const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
       <ChangeStatus resource={data.resource} />
     </div>
     <RunsBehind resource={data.resource} onClick={data.inspect} />
+    {data.scope ? (
+      <Badge size="xs" theme="brand">
+        {data.scope === 'root' ? 'Starts here' : 'Included dependent'}
+      </Badge>
+    ) : null}
     <DriftTiles resource={data.resource} />
+    {data.resource.lifecycle ? (
+      <Text variant="label" theme="neutral">
+        {data.resource.lifecycle.pre.length +
+          data.resource.lifecycle.post.length}{' '}
+        lifecycle actions
+      </Text>
+    ) : null}
     <Text variant="label" theme={data.resource.drift ? 'warn' : 'neutral'}>
       {data.resource.kind === 'Stack'
         ? 'Cloud state unverified · customer applies'
@@ -300,36 +316,43 @@ const positions = (() => {
     nodesep: 40,
   })
   graph.setDefaultEdgeLabel(() => ({}))
-  resources.forEach(({ id }) => graph.setNode(id, { width: 288, height: 288 }))
+  resources.forEach(({ id }) => graph.setNode(id, { width: 288, height: 352 }))
   dependencies.forEach(([from, to]) => graph.setEdge(from, to))
   dagre.layout(graph)
   return Object.fromEntries(
     resources.map(({ id }) => {
       const { x, y } = graph.node(id)
-      return [id, { x: x - 144, y: y - 144 }]
+      return [id, { x: x - 144, y: y - 176 }]
     })
   )
 })()
 
-const CanvasControls = () => {
+const CanvasControls = ({ root }: { root?: string }) => {
   const { fitView, zoomIn, zoomOut, setViewport } = useReactFlow()
   const width = useStore((state) => state.width)
-  const initialized = useRef(false)
+  const anchor = positions[root ?? 'sandbox']
   const readableViewport = {
-    x: width / 2 - positions.sandbox.x - 144,
-    y: 24 - positions.sandbox.y,
+    x: width / 2 - anchor.x - 144,
+    y: 24 - anchor.y,
     zoom: 1,
   }
   useEffect(() => {
-    if (!width || initialized.current) return
-    initialized.current = true
-    // Initialize once; resizing and filtering must not undo the user's pan/zoom.
+    if (!width) return
+    if (root) {
+      fitView({
+        nodes: scopeFor(root).map(({ id }) => ({ id })),
+        padding: 0.15,
+        minZoom: 0.55,
+        maxZoom: 1,
+      })
+      return
+    }
     setViewport({
       x: width / 2 - positions.sandbox.x - 144,
       y: 24 - positions.sandbox.y,
       zoom: 1,
     })
-  }, [width, setViewport])
+  }, [width, root, fitView, setViewport])
   return (
     <div
       role="toolbar"
@@ -612,142 +635,277 @@ const ResourcePanel = ({
   )
 }
 
-const AllChangesPanel = ({
+const ReconcileReview = ({
   resource,
   deployments,
   onStart,
-  ...props
-}: Omit<IPanel, 'resource'> & {
+  onClose,
+}: {
   resource: TResource
   deployments: typeof existingDeployments
   onStart: (included: TResource[], autoApprove: boolean) => void
+  onClose: () => void
 }) => {
   const [autoApprove, setAutoApprove] = useState(false)
-  const included = scopeFor(resource.id)
+  const [step, setStep] = useState<'review' | 'checking' | 'confirm'>('review')
+  const headingRef = useRef<HTMLElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const included = useMemo(() => scopeFor(resource.id), [resource.id])
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
+    if (window.matchMedia('(max-width: 1279px)').matches) {
+      headingRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [step])
+  useEffect(() => {
+    if (step !== 'checking') return
+    // Simulate fetching active deployments only after the user proceeds.
+    const timer = window.setTimeout(() => {
+      if (deployments.length) setStep('confirm')
+      else onStart(included, autoApprove)
+    }, 900)
+    return () => window.clearTimeout(timer)
+  }, [step, deployments, included, autoApprove, onStart])
   return (
-    <Panel
-      {...props}
-      size="half"
-      heading={`Reconcile ${resource.id}`}
-      footer={
-        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-          <Text variant="subtext" theme="neutral">
-            Simulation only
-          </Text>
-          <Button
-            variant={deployments.length ? 'danger' : 'primary'}
-            onClick={() => onStart(included, autoApprove)}
-          >
-            {deployments.length
-              ? 'Cancel deployments and reconcile'
-              : 'Start reconciliation'}
-          </Button>
-        </div>
-      }
+    <Card
+      className="!p-4 !gap-4 min-w-0 h-200"
+      role="region"
+      aria-label="Reconciliation review"
     >
-      <div className="flex flex-col gap-6">
-        <LabeledValue label="Starting resource">
-          <Text family="mono" weight="strong">
-            {resource.id}
+      <header
+        ref={headingRef}
+        className="flex items-center justify-between gap-3 scroll-mt-20"
+      >
+        <div className="flex flex-col gap-1">
+          <Text variant="h3" weight="strong">
+            {step === 'confirm'
+              ? 'Cancel existing deployments?'
+              : `Reconcile ${resource.id}`}
           </Text>
-        </LabeledValue>
-        <Text>
-          Update {resource.id} and all its dependents to desired state: desired
-          app branch runs and pinned builds, install inputs, consumed outputs,
-          and state drift.
-        </Text>
-        <LabeledValue
-          label={`${included.length} resource${included.length === 1 ? '' : 's'} in scope`}
-        >
-          <Text family="mono">{included.map(({ id }) => id).join(', ')}</Text>
-        </LabeledValue>
-        <section aria-label="What will run" className="flex flex-col gap-4">
-          <Text weight="strong">What will run</Text>
           <Text variant="subtext" theme="neutral">
-            Run in dependency order. Each resource consumes outputs from
-            completed upstream deployments before its plan is generated.
+            {included.length} resource{included.length === 1 ? '' : 's'} · all
+            drift types
           </Text>
-          <ol className="flex flex-col gap-4 list-decimal pl-5">
-            {included.map((item, index) => (
-              <li key={item.id} data-testid={`sequence-${item.id}`}>
-                <div className="flex flex-col gap-2 pl-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Text family="mono" weight="strong">
-                      {item.id}
-                    </Text>
-                    <Badge size="xs">
-                      {index === 0 ? 'Starts here' : 'Included dependent'}
-                    </Badge>
-                  </div>
-                  <DriftTiles resource={item} />
-                  <Text variant="subtext" theme="neutral">
-                    {item.lifecycle?.pre.length
-                      ? `Pre-deploy: ${item.lifecycle.pre.join(', ')} → `
-                      : ''}
-                    Generate plan →{' '}
-                    {autoApprove ? 'Auto-approve' : 'Review and approve'} →{' '}
-                    {item.kind === 'Sandbox' ? 'Reprovision' : 'Deploy'}
-                    {item.lifecycle?.post.length
-                      ? ` → Post-deploy: ${item.lifecycle.post.join(', ')}`
-                      : ''}
-                  </Text>
-                  {!isSynced(item) ? (
-                    <Expand
-                      id={`changes-${item.id}`}
-                      heading={`View changes · ${item.id}`}
-                    >
-                      {item.file ? (
-                        <ChangePreview resource={item} category="template" />
-                      ) : null}
-                      {item.inputs ? (
-                        <ChangePreview resource={item} category="inputs" />
-                      ) : null}
-                      {item.outputs ? (
-                        <ChangePreview resource={item} category="outputs" />
-                      ) : null}
-                      {item.drift ? (
-                        <ChangePreview resource={item} category="state" />
-                      ) : null}
-                    </Expand>
-                  ) : (
+        </div>
+        <Button
+          variant="ghost"
+          aria-label="Close reconciliation review"
+          onClick={onClose}
+        >
+          <Icon variant="XIcon" />
+        </Button>
+      </header>
+      <div
+        ref={bodyRef}
+        className="flex flex-col gap-4 overflow-y-auto min-h-0 flex-1"
+      >
+        {step === 'review' ? (
+          <>
+            <Tabs
+              naturalHeight
+              tabLabels={{ sequence: 'What will run', drift: 'Drift' }}
+              tabs={{
+                sequence: (
+                  <div className="flex flex-col gap-3 pt-4">
                     <Text variant="subtext" theme="neutral">
-                      No pending changes. Check against refreshed upstream
+                      Plans are generated during execution using fresh upstream
                       outputs.
                     </Text>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
-          <Text variant="subtext" theme="neutral">
-            Configured lifecycle actions are included. Pre-deploy actions run
-            before plan review and can have side effects. Names shown here are
-            examples, not live install configuration.
-          </Text>
-        </section>
-        <LabeledValue label="What stays unchanged">
-          <Text variant="subtext">
-            {resources
-              .filter(({ id }) => !included.some((item) => item.id === id))
-              .map(({ id }) => id)
-              .join(', ') || 'No resources outside this scope'}
-            . For individual resource operations, use the Resources page.
-          </Text>
-        </LabeledValue>
-        <div className="flex flex-col gap-2">
-          <CheckboxInput
-            checked={autoApprove}
-            onChange={(event) => setAutoApprove(event.target.checked)}
-            labelProps={{ labelText: 'Pre-approve all plans' }}
-          />
-          <Text variant="subtext" theme="neutral">
-            Approve every plan in this scope, including plans generated later
-            using new upstream outputs. They will apply without individual
-            review. Planning and dependency waits still run.
-          </Text>
-        </div>
-        {deployments.length ? (
+                    {included.some((item) => item.lifecycle?.pre.length) ? (
+                      <Banner theme="warn" className="!p-3">
+                        <Text variant="subtext">
+                          Pre-deploy actions run before plan review and can have
+                          side effects.
+                        </Text>
+                      </Banner>
+                    ) : null}
+                    {included.map((item, index) => {
+                      const hooks =
+                        (item.lifecycle?.pre.length ?? 0) +
+                        (item.lifecycle?.post.length ?? 0)
+                      const steps: {
+                        label: string
+                        icon: TIconVariant
+                        action?: boolean
+                      }[] = [
+                        ...(item.lifecycle?.pre ?? []).map((name) => ({
+                          label: `Pre-deploy · ${name}`,
+                          icon: 'TerminalWindowIcon' as const,
+                          action: true,
+                        })),
+                        {
+                          label: 'Generate deployment plan',
+                          icon: 'FileTextIcon',
+                        },
+                        {
+                          label: autoApprove
+                            ? 'Automatically approve plan'
+                            : 'Review and approve plan',
+                          icon: 'CheckCircleIcon',
+                        },
+                        {
+                          label:
+                            item.kind === 'Sandbox'
+                              ? 'Apply sandbox provisioning'
+                              : 'Apply deployment',
+                          icon: 'CloudArrowUpIcon',
+                        },
+                        ...(item.lifecycle?.post ?? []).map((name) => ({
+                          label: `Post-deploy · ${name}`,
+                          icon: 'TerminalWindowIcon' as const,
+                          action: true,
+                        })),
+                      ]
+                      return (
+                        <Expand
+                          key={item.id}
+                          id={`sequence-${item.id}`}
+                          isOpen={index === 0}
+                          className="border rounded-md bg-elevation-1"
+                          headerClassName="!p-3"
+                          heading={
+                            <span className="flex items-center gap-3 text-left min-w-0">
+                              <Badge>{index + 1}</Badge>
+                              <span className="flex flex-col gap-1">
+                                <Text weight="strong" family="mono">
+                                  {item.id}
+                                </Text>
+                                <Text variant="subtext" theme="neutral">
+                                  {hooks ? `${hooks} lifecycle actions · ` : ''}
+                                  Plan ·{' '}
+                                  {autoApprove ? 'auto-approve' : 'approve'} ·
+                                  deploy
+                                </Text>
+                              </span>
+                            </span>
+                          }
+                        >
+                          <ol
+                            aria-label={`Steps for ${item.id}`}
+                            className="flex flex-col gap-3 mx-4 mb-3 pl-4 border-l"
+                          >
+                            {steps.map((entry, stepIndex) => (
+                              <li
+                                key={stepIndex}
+                                className="flex items-start gap-3"
+                              >
+                                <Icon
+                                  variant={entry.icon}
+                                  className="shrink-0 mt-1"
+                                />
+                                <Text
+                                  variant="subtext"
+                                  className="break-words min-w-0"
+                                >
+                                  {entry.label}
+                                </Text>
+                                {entry.action ? (
+                                  <Badge size="xs">Action</Badge>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ol>
+                        </Expand>
+                      )
+                    })}
+                    <Text variant="label" theme="neutral">
+                      Example configured actions. This sequence is not a
+                      precomputed infrastructure plan.
+                    </Text>
+                  </div>
+                ),
+                drift: (
+                  <div className="flex flex-col gap-4 pt-4">
+                    <Text variant="subtext" theme="neutral">
+                      Detected changes across {included.length} included
+                      resources. Outputs may change during execution.
+                    </Text>
+                    {included.map((item, index) => (
+                      <Expand
+                        key={item.id}
+                        id={`drift-${item.id}`}
+                        isOpen={index === 0}
+                        interactiveHeading
+                        headerToggle
+                        toggleLabel={`View drift for ${item.id}`}
+                        className="border rounded-md"
+                        headerClassName="!p-4"
+                        heading={
+                          <span className="flex flex-wrap items-center gap-3">
+                            <Text family="mono" weight="strong">
+                              {item.id}
+                            </Text>
+                            <DriftTiles resource={item} />
+                            {!driftTypesOf(item).length ? (
+                              <Badge size="xs">No detected changes</Badge>
+                            ) : null}
+                          </span>
+                        }
+                      >
+                        <div className="flex flex-col gap-4 p-4 min-w-0">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <LabeledValue label="Desired app branch run">
+                              <RunRef
+                                origin={{ run: runs.desired }}
+                                href="#run"
+                              />
+                            </LabeledValue>
+                            <LabeledValue label="Last applied">
+                              <RunRef
+                                origin={{ run: runs[item.applied] }}
+                                href="#run"
+                              />
+                            </LabeledValue>
+                          </div>
+                          {item.file ? <RunsBehind resource={item} /> : null}
+                          {driftTypesOf(item).length ? (
+                            <Tabs
+                              naturalHeight
+                              tabControlsClassName="overflow-x-auto"
+                              tabs={Object.fromEntries(
+                                driftTypesOf(item).map(({ key }) => [
+                                  key,
+                                  <ChangePreview
+                                    key={key}
+                                    resource={item}
+                                    category={key}
+                                  />,
+                                ])
+                              )}
+                              tabLabels={{
+                                template: 'Template',
+                                inputs: 'Inputs',
+                                outputs: 'Outputs',
+                                state: 'State drift',
+                              }}
+                            />
+                          ) : (
+                            <Text variant="subtext" theme="neutral">
+                              No pending changes in this snapshot. This resource
+                              is still included to consume refreshed upstream
+                              outputs.
+                            </Text>
+                          )}
+                        </div>
+                      </Expand>
+                    ))}
+                  </div>
+                ),
+              }}
+            />
+          </>
+        ) : step === 'checking' ? (
+          <div role="status" className="flex items-center gap-3">
+            <Loading />
+            <Text>Checking for existing deployments on this install…</Text>
+          </div>
+        ) : null}
+        {step === 'confirm' ? (
           <>
+            <Text>
+              These deployments must stop before reconciling{' '}
+              {included.map(({ id }) => id).join(', ')}.
+            </Text>
             <Text weight="strong">
               Cancel {deployments.length} existing deployments on this install
             </Text>
@@ -779,23 +937,55 @@ const AllChangesPanel = ({
                 these deployments have stopped.
               </Text>
             </Banner>
+            <Text variant="subtext" theme="neutral">
+              Competing deployments, retries, approvals, and runbooks cannot run
+              during reconciliation.{' '}
+              {autoApprove
+                ? 'All plans in this scope are pre-approved.'
+                : 'Review each resource’s plan when its dependencies are ready.'}
+            </Text>
           </>
-        ) : (
-          <Text>No existing deployments to stop.</Text>
-        )}
-        <Text variant="subtext" theme="neutral">
-          New deployments and existing retries or approvals cannot start
-          competing work during the handoff or reconciliation.{' '}
-          {autoApprove
-            ? 'Starting this reconciliation also authorizes all plans in the selected scope.'
-            : 'Review each resource’s plan when its dependencies are ready; this confirmation does not approve those plans.'}
-        </Text>
-        <Text variant="subtext" theme="neutral">
-          Demo only. No real cancellation, deployment or backend lock is
-          performed.
-        </Text>
+        ) : null}
       </div>
-    </Panel>
+      {step === 'review' ? (
+        <div className="flex flex-col gap-2 border-t pt-4 shrink-0">
+          <CheckboxInput
+            checked={autoApprove}
+            onChange={(event) => setAutoApprove(event.target.checked)}
+            labelProps={{ labelText: 'Pre-approve all plans' }}
+          />
+          <Text variant="subtext" theme="neutral">
+            Includes future plans using new upstream outputs, without individual
+            review.
+          </Text>
+        </div>
+      ) : null}
+      <footer className="border-t pt-4 flex flex-wrap items-center justify-between gap-3">
+        <Text variant="subtext" theme="neutral">
+          Simulation only
+        </Text>
+        <div className="flex flex-wrap items-center gap-3">
+          {step !== 'review' ? (
+            <Button onClick={() => setStep('review')}>Back</Button>
+          ) : null}
+          <Button
+            variant={step === 'confirm' ? 'danger' : 'primary'}
+            disabled={step === 'checking'}
+            onClick={() =>
+              step === 'confirm'
+                ? onStart(included, autoApprove)
+                : setStep('checking')
+            }
+          >
+            {step === 'checking'
+              ? 'Checking deployments…'
+              : step === 'confirm'
+                ? 'Cancel deployments and reconcile'
+                : 'Reconcile'}
+          </Button>
+        </div>
+      </footer>
+    </Card>
   )
 }
 
@@ -814,6 +1004,10 @@ const ReconcilePrototype = ({
   const [driftType, setDriftType] = useState<TDriftType>()
   const [selectedLabels, setSelectedLabels] = useState<Set<string>>(new Set())
   const [operation, setOperation] = useState<TReconciliation>()
+  const [reviewRoot, setReviewRoot] = useState<TResource>()
+  const reviewScope = reviewRoot
+    ? scopeFor(reviewRoot.id).map(({ id }) => id)
+    : []
   const [deployments, setDeployments] = useState(
     hasExistingDeployments ? existingDeployments : []
   )
@@ -862,6 +1056,7 @@ const ReconcilePrototype = ({
     if (busyRef.current) return
     busyRef.current = true
     clearPanels()
+    setReviewRoot(undefined)
     setOperation({
       included,
       autoApprove,
@@ -893,13 +1088,8 @@ const ReconcilePrototype = ({
   }
   const reconcile = (resource: TResource) => {
     if (busyRef.current) return
-    addPanel(
-      <AllChangesPanel
-        resource={resource}
-        deployments={deployments}
-        onStart={start}
-      />
-    )
+    clearPanels()
+    setReviewRoot(resource)
   }
   const approveAll = () => {
     const modalId = addModal(
@@ -945,26 +1135,37 @@ const ReconcilePrototype = ({
     id: resource.id,
     type: 'resource',
     position: positions[resource.id],
-    style: { opacity: matches(resource) ? 1 : 0.25 },
+    style: {
+      opacity:
+        matches(resource) && (!reviewRoot || reviewScope.includes(resource.id))
+          ? 1
+          : 0.25,
+    },
     data: {
       resource,
       busy,
+      scope: reviewScope.includes(resource.id)
+        ? resource.id === reviewRoot?.id
+          ? 'root'
+          : 'dependent'
+        : undefined,
       inspect: () => inspect(resource),
       reconcile: () => reconcile(resource),
     },
   }))
-  const edges = useMemo(
-    () =>
-      dependencies.map(([source, target]) => ({
-        id: `${source}-${target}`,
-        source,
-        target,
-        type: 'smoothstep',
-        markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--foreground)' },
-        style: { stroke: 'var(--foreground)', opacity: 0.4 },
-      })),
-    []
-  )
+  const edges = dependencies.map(([source, target]) => {
+    const included =
+      reviewScope.includes(source) && reviewScope.includes(target)
+    const color = included ? 'var(--color-primary-400)' : 'var(--foreground)'
+    return {
+      id: `${source}-${target}`,
+      source,
+      target,
+      type: 'smoothstep',
+      markerEnd: { type: MarkerType.ArrowClosed, color },
+      style: { stroke: color, opacity: included ? 1 : reviewRoot ? 0.15 : 0.4 },
+    }
+  })
   return (
     <PageSection className="h-full overflow-auto">
       <SectionHeader
@@ -973,7 +1174,7 @@ const ReconcilePrototype = ({
         status={<Badge>Design prototype</Badge>}
         actions={
           <Button
-            variant={busy ? 'secondary' : 'primary'}
+            variant={busy || reviewRoot ? 'secondary' : 'primary'}
             disabled={busy}
             tooltipProps={
               busy
@@ -1246,157 +1447,189 @@ const ReconcilePrototype = ({
           visibility
         </Text>
       </div>
-      {view === 'graph' ? (
-        <div className="relative h-160 shrink-0 border rounded-md">
-          <div className="absolute inset-0">
-            <ReactFlowProvider>
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                nodeTypes={nodeTypes}
-                nodesDraggable={false}
-                nodesConnectable={false}
-                elementsSelectable={false}
-                nodesFocusable={false}
-                edgesFocusable={false}
-                minZoom={0.25}
-                maxZoom={1.5}
-              >
-                <CanvasControls />
-              </ReactFlow>
-            </ReactFlowProvider>
-          </div>
-          {visible.length === 0 ? (
-            <div className="absolute top-4 left-4 right-4 bg-background rounded-md p-4">
-              <EmptyState
-                emptyTitle="No matching resources"
-                emptyMessage="Clear the search or type filter to see resources."
-                size="sm"
-              />
+      <div
+        className={`grid gap-4 min-w-0 ${reviewRoot ? 'xl:grid-cols-2' : ''}`}
+      >
+        <div className="min-w-0 overflow-x-auto">
+          {view === 'graph' ? (
+            <div
+              className={`relative shrink-0 border rounded-md ${reviewRoot ? 'h-200' : 'h-160'}`}
+            >
+              {reviewRoot ? (
+                <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center gap-2">
+                  <Badge theme="brand">{reviewScope.length} included</Badge>
+                  <Text variant="subtext" theme="neutral">
+                    {resources.length - reviewScope.length} outside scope ·
+                    unchanged
+                  </Text>
+                </div>
+              ) : null}
+              <div className={`absolute inset-0 ${reviewRoot ? 'top-16' : ''}`}>
+                <ReactFlowProvider>
+                  <ReactFlow
+                    nodes={nodes}
+                    edges={edges}
+                    nodeTypes={nodeTypes}
+                    nodesDraggable={false}
+                    nodesConnectable={false}
+                    elementsSelectable={false}
+                    nodesFocusable={false}
+                    edgesFocusable={false}
+                    minZoom={0.25}
+                    maxZoom={1.5}
+                  >
+                    <CanvasControls root={reviewRoot?.id} />
+                  </ReactFlow>
+                </ReactFlowProvider>
+              </div>
+              {visible.length === 0 ? (
+                <div className="absolute top-4 left-4 right-4 bg-background rounded-md p-4">
+                  <EmptyState
+                    emptyTitle="No matching resources"
+                    emptyMessage="Clear the search or type filter to see resources."
+                    size="sm"
+                  />
+                </div>
+              ) : null}
             </div>
-          ) : null}
-        </div>
-      ) : (
-        <Table
-          data={visible}
-          enableSearch={false}
-          enableSorting={false}
-          emptyStateProps={{
-            emptyTitle: 'No matching resources',
-            emptyMessage: 'Clear the search or type filter to see resources.',
-          }}
-          columns={[
-            {
-              header: 'Resource',
-              accessorKey: 'id',
-              cell: ({ row }) => (
-                <Button variant="ghost" onClick={() => inspect(row.original)}>
-                  <Text family="mono">{row.original.id}</Text>
-                </Button>
-              ),
-            },
-            {
-              header: 'Actions',
-              cell: ({ row }) =>
-                isSynced(row.original) ? null : (
-                  <div className="flex flex-wrap gap-2">
+          ) : (
+            <Table
+              data={visible}
+              enableSearch={false}
+              enableSorting={false}
+              emptyStateProps={{
+                emptyTitle: 'No matching resources',
+                emptyMessage:
+                  'Clear the search or type filter to see resources.',
+              }}
+              columns={[
+                {
+                  header: 'Resource',
+                  accessorKey: 'id',
+                  cell: ({ row }) => (
                     <Button
                       variant="ghost"
-                      aria-label={`View changes for ${row.original.id}`}
                       onClick={() => inspect(row.original)}
                     >
-                      View changes
+                      <Text family="mono">{row.original.id}</Text>
                     </Button>
-                    <Button
-                      aria-label={`Reconcile ${row.original.id}`}
-                      onClick={() => reconcile(row.original)}
-                      disabled={busy}
-                      tooltipProps={
-                        busy
-                          ? {
-                              tipContent:
-                                'Reconciliation has exclusive deployment access.',
-                            }
-                          : undefined
-                      }
+                  ),
+                },
+                {
+                  header: 'Actions',
+                  cell: ({ row }) =>
+                    isSynced(row.original) ? null : (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="ghost"
+                          aria-label={`View changes for ${row.original.id}`}
+                          onClick={() => inspect(row.original)}
+                        >
+                          View changes
+                        </Button>
+                        <Button
+                          aria-label={`Reconcile ${row.original.id}`}
+                          onClick={() => reconcile(row.original)}
+                          disabled={busy}
+                          tooltipProps={
+                            busy
+                              ? {
+                                  tipContent:
+                                    'Reconciliation has exclusive deployment access.',
+                                }
+                              : undefined
+                          }
+                        >
+                          Reconcile
+                        </Button>
+                      </div>
+                    ),
+                },
+                {
+                  header: 'Status',
+                  cell: ({ row }) => <ChangeStatus resource={row.original} />,
+                },
+                {
+                  header: 'App branch run',
+                  cell: ({ row }) => (
+                    <RunsBehind
+                      resource={row.original}
+                      onClick={() => inspect(row.original)}
+                    />
+                  ),
+                },
+                {
+                  header: 'Template changes',
+                  cell: ({ row }) => (
+                    <Text variant="subtext">
+                      {row.original.file ? 'Changed' : 'Unchanged'}
+                    </Text>
+                  ),
+                },
+                {
+                  header: 'Install inputs',
+                  cell: ({ row }) => (
+                    <Text variant="subtext">
+                      {row.original.inputs ? 'Changed' : 'Unchanged'}
+                    </Text>
+                  ),
+                },
+                {
+                  header: 'Outputs',
+                  cell: ({ row }) => (
+                    <Text variant="subtext">
+                      {row.original.kind === 'Stack'
+                        ? 'Not applicable'
+                        : row.original.outputs
+                          ? 'Changed'
+                          : 'Unchanged'}
+                    </Text>
+                  ),
+                },
+                {
+                  header: 'State drift',
+                  cell: ({ row }) => (
+                    <Text
+                      variant="subtext"
+                      theme={row.original.drift ? 'warn' : 'neutral'}
                     >
-                      Reconcile
-                    </Button>
-                  </div>
-                ),
-            },
-            {
-              header: 'Status',
-              cell: ({ row }) => <ChangeStatus resource={row.original} />,
-            },
-            {
-              header: 'App branch run',
-              cell: ({ row }) => (
-                <RunsBehind
-                  resource={row.original}
-                  onClick={() => inspect(row.original)}
-                />
-              ),
-            },
-            {
-              header: 'Template changes',
-              cell: ({ row }) => (
-                <Text variant="subtext">
-                  {row.original.file ? 'Changed' : 'Unchanged'}
-                </Text>
-              ),
-            },
-            {
-              header: 'Install inputs',
-              cell: ({ row }) => (
-                <Text variant="subtext">
-                  {row.original.inputs ? 'Changed' : 'Unchanged'}
-                </Text>
-              ),
-            },
-            {
-              header: 'Outputs',
-              cell: ({ row }) => (
-                <Text variant="subtext">
-                  {row.original.kind === 'Stack'
-                    ? 'Not applicable'
-                    : row.original.outputs
-                      ? 'Changed'
-                      : 'Unchanged'}
-                </Text>
-              ),
-            },
-            {
-              header: 'State drift',
-              cell: ({ row }) => (
-                <Text
-                  variant="subtext"
-                  theme={row.original.drift ? 'warn' : 'neutral'}
-                >
-                  {row.original.drift
-                    ? 'Detected · 09:15 UTC'
-                    : row.original.kind === 'Stack'
-                      ? 'Not scanned'
-                      : row.original.verified
-                        ? 'Not detected · 09:15 UTC'
-                        : 'No recent scan'}
-                </Text>
-              ),
-            },
-            {
-              header: 'Depends on',
-              cell: ({ row }) => (
-                <Text variant="subtext" family="mono">
-                  {dependencies
-                    .filter(([, to]) => to === row.original.id)
-                    .map(([from]) => from)
-                    .join(', ') || '—'}
-                </Text>
-              ),
-            },
-          ]}
-        />
-      )}
+                      {row.original.drift
+                        ? 'Detected · 09:15 UTC'
+                        : row.original.kind === 'Stack'
+                          ? 'Not scanned'
+                          : row.original.verified
+                            ? 'Not detected · 09:15 UTC'
+                            : 'No recent scan'}
+                    </Text>
+                  ),
+                },
+                {
+                  header: 'Depends on',
+                  cell: ({ row }) => (
+                    <Text variant="subtext" family="mono">
+                      {dependencies
+                        .filter(([, to]) => to === row.original.id)
+                        .map(([from]) => from)
+                        .join(', ') || '—'}
+                    </Text>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </div>
+        {reviewRoot ? (
+          <div className="min-w-0 order-first xl:order-last scroll-mt-20">
+            <ReconcileReview
+              key={reviewRoot.id}
+              resource={reviewRoot}
+              deployments={deployments}
+              onStart={start}
+              onClose={() => setReviewRoot(undefined)}
+            />
+          </div>
+        ) : null}
+      </div>
       <Text variant="subtext" theme="neutral">
         Example data only. Saved changes and observed infrastructure drift are
         separate facts. Older runs alone do not mean drift.
