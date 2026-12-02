@@ -4,7 +4,7 @@ description: "Give Nuon read-only access to private Amazon ECR, Google Artifact 
 keywords: ["private images", "image repositories", "ECR", "GAR", "Artifact Registry", "ACR", "Azure Container Registry", "pull identity", "OIDC"]
 ---
 
-Nuon pulls private images from ECR, GAR, and ACR using [cloud connections](/guides/cloud-connections). A saved **image repository** maps an exact repository to the pull identity you choose. Assignments select credentials; cloud IAM grants access. Nuon does not apply cloud writes.
+Nuon pulls private images from ECR, GAR, and ACR using [cloud connections](/guides/cloud-connections). A saved **image repository** maps an exact repository to the pull identity you choose. Assignments select credentials; cloud IAM grants access.
 
 1. Create a connection (`ecr`, `gar`, or `acr` preset).
 2. Apply the generated setup in your cloud and verify.
