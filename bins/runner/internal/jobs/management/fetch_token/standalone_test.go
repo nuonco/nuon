@@ -49,10 +49,8 @@ func TestFetchTokenGCP_SendsIdentityTokenAndRunnerIDOnly(t *testing.T) {
 
 	t.Setenv("GCE_METADATA_HOST", srv.Listener.Addr().String())
 	t.Setenv("CLOUD_PROVIDER", "gcp")
-	t.Setenv("RUNNER_API_URL", "https://runner.example.com")
-
 	client := &gcpAuthClient{}
-	result, err := FetchToken(t.Context(), client, "", "", false)
+	result, err := FetchToken(t.Context(), client, "", "", false, WithAPIURL("https://runner.example.com"))
 	if err != nil {
 		t.Fatalf("FetchToken() error = %v", err)
 	}
