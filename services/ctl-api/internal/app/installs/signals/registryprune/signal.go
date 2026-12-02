@@ -145,13 +145,13 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 
 	wfID := workflow.GetInfo(ctx).WorkflowExecution.ID
 	planResp, err := plan.AwaitCreatePruneOCIPlan(ctx, &plan.CreatePruneOCIPlanRequest{
-		InstallID:        s.InstallID,
-		DryRun:           dryRun,
-		OwnedTags:        tags.OwnedTags,
-		KeepTags:         tags.KeepTags,
-		GracePeriod:      tags.GracePeriod,
-		MaxDeletes:       MaxDeletes,
-		WorkflowID:       fmt.Sprintf("%s-create-oci-prune-plan", wfID),
+		InstallID:   s.InstallID,
+		DryRun:      dryRun,
+		OwnedTags:   tags.OwnedTags,
+		KeepTags:    tags.KeepTags,
+		GracePeriod: tags.GracePeriod,
+		MaxDeletes:  MaxDeletes,
+		WorkflowID:  fmt.Sprintf("%s-create-oci-prune-plan", wfID),
 	})
 	if err != nil {
 		return errors.Wrap(err, "unable to create prune plan")

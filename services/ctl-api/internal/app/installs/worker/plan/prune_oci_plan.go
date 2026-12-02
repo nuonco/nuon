@@ -16,12 +16,12 @@ import (
 )
 
 type CreatePruneOCIPlanRequest struct {
-	InstallID        string
-	DryRun           bool
-	OwnedTags        []string
-	KeepTags         []string
-	GracePeriod      time.Duration
-	MaxDeletes       int
+	InstallID   string
+	DryRun      bool
+	OwnedTags   []string
+	KeepTags    []string
+	GracePeriod time.Duration
+	MaxDeletes  int
 
 	WorkflowID string
 }
