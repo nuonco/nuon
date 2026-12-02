@@ -40,6 +40,9 @@ type ServiceCreateActionWorkflowConfigRequest struct {
 	// is healthcheck
 	IsHealthcheck bool `json:"is_healthcheck,omitempty"`
 
+	// skip on failure
+	SkipOnFailure bool `json:"skip_on_failure,omitempty"`
+
 	// kubernetes context
 	KubernetesContext string `json:"kubernetes_context,omitempty"`
 

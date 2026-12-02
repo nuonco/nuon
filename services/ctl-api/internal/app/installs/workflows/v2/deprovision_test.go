@@ -147,6 +147,7 @@ func deprovisionLifecycleActions() ([]*app.InstallActionWorkflow, *app.AppConfig
 			{
 				ID:               "awc_example",
 				ActionWorkflowID: actionWorkflowID,
+				SkipOnFailure:    true,
 				Triggers: []app.ActionWorkflowTriggerConfig{
 					{Type: app.ActionWorkflowTriggerTypePreDeprovision},
 					{Type: app.ActionWorkflowTriggerTypePostDeprovision},
