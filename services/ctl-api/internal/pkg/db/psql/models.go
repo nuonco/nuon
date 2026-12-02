@@ -30,6 +30,8 @@ func AllModels() []any {
 		// org basics
 		&app.Org{},
 		&app.ManagedServiceAccount{},
+		&app.RoleDefinition{},
+		&app.RoleBinding{},
 		&app.Webhook{},
 		&app.OrgInvite{},
 		&app.CloudConnection{},
