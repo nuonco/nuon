@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
-	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -47,9 +47,28 @@ func (f *fakeRegistry) Delete(ctx context.Context, deletions []prune.Deletion) (
 	return out, nil, nil
 }
 
-func newTestHandler(t *testing.T, dryRun bool, reg *fakeRegistry, scan scanClusterFn) (*handler, *nuonrunner.MockClient) {
-	ctrl := gomock.NewController(t)
-	client := nuonrunner.NewMockClient(ctrl)
+type fakeClient struct {
+	nuonrunner.Client
+	results []*models.ServiceCreateRunnerJobExecutionResultRequest
+}
+
+func (f *fakeClient) CreateJobExecutionResult(ctx context.Context, jobID, jobExecutionID string, req *models.ServiceCreateRunnerJobExecutionResultRequest) (*models.AppRunnerJobExecutionResult, error) {
+	if jobID != "job" || jobExecutionID != "exec" {
+		return nil, fmt.Errorf("unexpected job %s execution %s", jobID, jobExecutionID)
+	}
+	f.results = append(f.results, req)
+	return &models.AppRunnerJobExecutionResult{}, nil
+}
+
+func (f *fakeClient) last() *models.ServiceCreateRunnerJobExecutionResultRequest {
+	if len(f.results) == 0 {
+		return nil
+	}
+	return f.results[len(f.results)-1]
+}
+
+func newTestHandler(t *testing.T, dryRun bool, reg *fakeRegistry, scan scanClusterFn) (*handler, *fakeClient) {
+	client := &fakeClient{}
 	h := &handler{
 		apiClient: client,
 		openRegistry: func(ctx context.Context, cfg *configs.OCIRegistryRepository) (registry, error) {
@@ -91,15 +110,8 @@ func TestExecClusterScanFailureDeletesNothing(t *testing.T) {
 			return nil, scanErr
 		})
 
-		var got *models.ServiceCreateRunnerJobExecutionResultRequest
-		client.EXPECT().
-			CreateJobExecutionResult(gomock.Any(), "job", "exec", gomock.Any()).
-			DoAndReturn(func(_ context.Context, _, _ string, req *models.ServiceCreateRunnerJobExecutionResultRequest) (*models.AppRunnerJobExecutionResult, error) {
-				got = req
-				return &models.AppRunnerJobExecutionResult{}, nil
-			})
-
 		err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
+		got := client.last()
 
 		require.ErrorIs(t, err, scanErr)
 		assert.Empty(t, reg.deleted, "dry_run=%t", dryRun)
@@ -116,15 +128,8 @@ func TestExecClusterScanSuccessDeletesUnused(t *testing.T) {
 		return &prune.InUse{Tags: []string{"bld-new"}}, nil
 	})
 
-	var got *models.ServiceCreateRunnerJobExecutionResultRequest
-	client.EXPECT().
-		CreateJobExecutionResult(gomock.Any(), "job", "exec", gomock.Any()).
-		DoAndReturn(func(_ context.Context, _, _ string, req *models.ServiceCreateRunnerJobExecutionResultRequest) (*models.AppRunnerJobExecutionResult, error) {
-			got = req
-			return &models.AppRunnerJobExecutionResult{}, nil
-		})
-
 	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
+	got := client.last()
 
 	require.NoError(t, err)
 	require.Len(t, reg.deleted, 1)
@@ -154,15 +159,8 @@ func TestExecDeleteErrorKeepsRecordOfEarlierDeletes(t *testing.T) {
 		return &prune.InUse{}, nil
 	})
 
-	var got *models.ServiceCreateRunnerJobExecutionResultRequest
-	client.EXPECT().
-		CreateJobExecutionResult(gomock.Any(), "job", "exec", gomock.Any()).
-		DoAndReturn(func(_ context.Context, _, _ string, req *models.ServiceCreateRunnerJobExecutionResultRequest) (*models.AppRunnerJobExecutionResult, error) {
-			got = req
-			return &models.AppRunnerJobExecutionResult{}, nil
-		})
-
 	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
+	got := client.last()
 
 	require.NoError(t, err)
 	require.NotNil(t, got)
