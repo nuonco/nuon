@@ -36,7 +36,6 @@ import { NotificationProvider } from '@/providers/notification-provider'
 import { CheckboxFilterDropdown } from '@/components/common/CheckboxFilterDropdown'
 import { CheckboxInput } from '@/components/common/form/CheckboxInput'
 import { ContextTooltip } from '@/components/common/ContextTooltip'
-import { RadioInput } from '@/components/common/form/RadioInput'
 import { RadioFilterDropdown } from '@/components/common/RadioFilterDropdown'
 import { SearchInput } from '@/components/common/SearchInput'
 import { Status } from '@/components/common/Status'
@@ -74,7 +73,7 @@ const syncLabels = {
   outputs: 'Outputs',
   state: 'State drift reconcile',
 }
-type TSyncChoices = Record<keyof typeof syncLabels, boolean>
+type TChangeCategory = keyof typeof syncLabels
 
 type TReconciliation = {
   included: TResource[]
@@ -259,15 +258,14 @@ const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
             : 'Cloud evidence in details'}
     </Text>
     {!isSynced(data.resource) ? (
-      <div className="flex items-center justify-between gap-2 pt-2 nodrag nopan">
+      <div className="flex flex-col gap-1 pt-2 nodrag nopan">
+        <Text variant="label" theme="neutral">
+          {scopeFor(data.resource.id).length > 1
+            ? `Includes ${scopeFor(data.resource.id).length - 1} dependents · all drift types`
+            : 'All drift types · no dependents'}
+        </Text>
         <Button
-          variant="ghost"
-          aria-label={`View changes for ${data.resource.id}`}
-          onClick={data.inspect}
-        >
-          View changes
-        </Button>
-        <Button
+          className="w-full justify-center"
           aria-label={`Reconcile ${data.resource.id}`}
           onClick={data.reconcile}
           disabled={data.busy}
@@ -279,7 +277,15 @@ const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
               : undefined
           }
         >
-          Reconcile…
+          Reconcile
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full justify-center"
+          aria-label={`View changes for ${data.resource.id}`}
+          onClick={data.inspect}
+        >
+          View changes
         </Button>
       </div>
     ) : null}
@@ -294,13 +300,13 @@ const positions = (() => {
     nodesep: 40,
   })
   graph.setDefaultEdgeLabel(() => ({}))
-  resources.forEach(({ id }) => graph.setNode(id, { width: 288, height: 224 }))
+  resources.forEach(({ id }) => graph.setNode(id, { width: 288, height: 288 }))
   dependencies.forEach(([from, to]) => graph.setEdge(from, to))
   dagre.layout(graph)
   return Object.fromEntries(
     resources.map(({ id }) => {
       const { x, y } = graph.node(id)
-      return [id, { x: x - 144, y: y - 112 }]
+      return [id, { x: x - 144, y: y - 144 }]
     })
   )
 })()
@@ -359,7 +365,7 @@ const ChangePreview = ({
   category,
 }: {
   resource: TResource
-  category: keyof TSyncChoices | 'plan'
+  category: TChangeCategory | 'plan'
 }) => {
   const preferences = useDashboardPreferences()
   const [diffWrap, setDiffWrap] = useState<'scroll' | 'wrap'>('wrap')
@@ -455,7 +461,7 @@ const ChangePreview = ({
       )}
       <Text variant="subtext" theme="neutral">
         {category === 'state'
-          ? 'This scan is a snapshot, not a live guarantee. Select State drift reconcile below to plan repairs against the configuration you choose. A fresh plan and post-deployment verification are still required.'
+          ? 'This scan is a snapshot, not a live guarantee. Reconciliation includes state drift repairs against the desired configuration. A fresh plan and post-deployment verification are still required.'
           : category === 'plan'
             ? 'This plan uses available upstream outputs. Dependent plans are generated after this resource finishes.'
             : 'This comparison is not an infrastructure deployment plan.'}
@@ -474,81 +480,46 @@ const ResourcePanel = ({
   onReconcile: () => void
   busy: boolean
 }) => {
-  const [choices, setChoices] = useState<TSyncChoices>({
-    template: false,
-    inputs: false,
-    outputs: false,
-    state: false,
-  })
-  const [downstream, setDownstream] = useState(false)
-  const { addPanel } = useSurfaces()
-  const included = scopeFor(resource.id, downstream)
-  const hasDependents = scopeFor(resource.id, true).length > 1
-  // Categories with an actual diff; tabs and checkboxes hide empty ones.
   const hasChanges = {
     template: Boolean(resource.file),
     inputs: Boolean(resource.inputs),
     outputs: resource.kind !== 'Stack' && Boolean(resource.outputs),
     state: Boolean(resource.drift),
   }
-  const changeKeys = (Object.keys(hasChanges) as (keyof TSyncChoices)[]).filter(
+  const changeKeys = (Object.keys(hasChanges) as TChangeCategory[]).filter(
     (key) => hasChanges[key]
   )
-  const selected = Object.values(choices).some(Boolean)
   return (
     <Panel
       {...props}
       size="half"
-      heading={`${resource.id} · Prepare reconciliation`}
+      heading={`${resource.id} · Changes`}
       footer={
-        <div className="flex items-center justify-between gap-4 w-full">
-          <Text variant="subtext" theme="neutral">
-            Draft only · nothing will deploy
-          </Text>
-          <Button
-            variant="primary"
-            disabled={!selected}
-            tooltipProps={
-              !selected
-                ? {
-                    tipContent: changeKeys.length
-                      ? 'Choose at least one change to sync.'
-                      : 'No changes to reconcile for this resource.',
-                  }
-                : undefined
-            }
-            onClick={() =>
-              addPanel(
-                <ReviewPanel
-                  resource={resource}
-                  choices={choices}
-                  downstream={downstream}
-                />
-              )
-            }
-          >
-            Review draft
-          </Button>
-        </div>
+        !isSynced(resource) ? (
+          <div className="flex items-center justify-between gap-4 w-full">
+            <Text variant="subtext" theme="neutral">
+              Reconcile includes all dependent resources
+            </Text>
+            <Button
+              variant="primary"
+              disabled={busy}
+              tooltipProps={
+                busy
+                  ? {
+                      tipContent:
+                        'Reconciliation has exclusive deployment access.',
+                    }
+                  : undefined
+              }
+              onClick={onReconcile}
+            >
+              Reconcile
+            </Button>
+          </div>
+        ) : undefined
       }
     >
       <div className="flex flex-col gap-6">
-        <div>
-          <Button
-            onClick={onReconcile}
-            disabled={busy}
-            tooltipProps={
-              busy
-                ? {
-                    tipContent:
-                      'Reconciliation has exclusive deployment access.',
-                  }
-                : undefined
-            }
-          >
-            Reconcile all changes
-          </Button>
-        </div>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <LabeledValue label={`Last applied to ${resource.id}`}>
             <RunRef origin={{ run: runs[resource.applied] }} href="#run" />
@@ -623,257 +594,19 @@ const ResourcePanel = ({
                 }}
               />
             </section>
-            <fieldset
-              className="flex flex-col gap-2 border-t pt-4"
-              data-testid="sync-choices"
-            >
-              <legend>
-                <Text weight="strong">What to sync</Text>
-              </legend>
-              {changeKeys.map((key) => (
-                <CheckboxInput
-                  key={key}
-                  checked={choices[key]}
-                  onChange={(event) =>
-                    setChoices((current) => ({
-                      ...current,
-                      [key]: event.target.checked,
-                    }))
-                  }
-                  labelProps={{ labelText: syncLabels[key] }}
-                />
-              ))}
-              <Text variant="subtext" theme="neutral">
-                Unchecked configuration sources keep their last-applied values.
-                Builds stay pinned to the selected ACV.
-                {resource.drift
-                  ? ' Select only State drift reconcile to repair infrastructure without taking newer run, input or output changes.'
-                  : ''}
-              </Text>
-            </fieldset>
           </>
         ) : (
           <Text variant="subtext" theme="neutral">
             No changes to reconcile for this resource.
           </Text>
         )}
-        <fieldset className="flex flex-col gap-2 border-t pt-4">
-          <legend>
-            <Text weight="strong">Resources to deploy</Text>
-          </legend>
-          <RadioInput
-            name={`deploy-${resource.id}`}
-            checked={!downstream}
-            onChange={() => setDownstream(false)}
-            labelProps={{ labelText: 'This resource only' }}
-          />
-          <RadioInput
-            name={`deploy-${resource.id}`}
-            checked={downstream}
-            disabled={!hasDependents}
-            onChange={() => setDownstream(true)}
-            labelProps={{ labelText: 'This resource and its dependents' }}
-          />
+        {!isSynced(resource) ? (
           <Text variant="subtext" theme="neutral">
-            {downstream
-              ? `Also deploy: ${included
-                  .filter(({ id }) => id !== resource.id)
-                  .map(({ id }) => id)
-                  .join(
-                    ', '
-                  )}. Dependents consume new upstream outputs and keep their applied app branch runs and install inputs.`
-              : hasDependents
-                ? 'Dependents keep their previously consumed outputs until they are deployed.'
-                : 'This resource has no dependents.'}
+            All drift types will be reconciled for {resource.id} and every
+            dependent. For individual resource operations, use the Resources
+            page.
           </Text>
-        </fieldset>
-        {resource.kind === 'Stack' ? (
-          <Banner theme="warn">
-            <Text variant="subtext">
-              Generating a stack template does not apply it. The customer must
-              run the template; phone home does not verify current cloud state.
-            </Text>
-          </Banner>
         ) : null}
-      </div>
-    </Panel>
-  )
-}
-
-const ReviewPanel = ({
-  resource,
-  choices,
-  downstream,
-  ...props
-}: Omit<IPanel, 'resource'> & {
-  resource: TResource
-  choices: TSyncChoices
-  downstream: boolean
-}) => {
-  const included = scopeFor(resource.id, downstream)
-  const ids = new Set(included.map(({ id }) => id))
-  const prerequisites = [
-    ...new Set(
-      dependencies
-        .filter(([from, to]) => !ids.has(from) && ids.has(to))
-        .map(([from]) => from)
-    ),
-  ]
-  const stageFor = (id: string): number =>
-    Math.max(
-      0,
-      ...dependencies
-        .filter(([from, to]) => to === id && ids.has(from))
-        .map(([from]) => stageFor(from) + 1)
-    )
-  const stages = included.reduce<TResource[][]>((result, item) => {
-    const stage = stageFor(item.id)
-    result[stage] ??= []
-    result[stage].push(item)
-    return result
-  }, [])
-  const retained = [
-    !choices.template && 'App branch run and pinned build',
-    !choices.inputs && 'Install inputs',
-    resource.kind !== 'Stack' && !choices.outputs && 'Outputs',
-  ].filter(Boolean)
-  const unselectedDrift = included.filter(
-    ({ id, drift }) => drift && (id !== resource.id || !choices.state)
-  )
-  return (
-    <Panel {...props} size="half" heading="Review reconciliation draft">
-      <div className="flex flex-col gap-6">
-        <Banner theme="info">
-          <Text variant="subtext">Design prototype · nothing will deploy.</Text>
-        </Banner>
-        <section
-          aria-label="Deployment sequence"
-          className="flex flex-col gap-4"
-        >
-          <Text weight="strong">Deployment sequence</Text>
-          <ol className="flex flex-col gap-6 list-decimal pl-5">
-            {stages.map((stage, index) => {
-              const names = stage.map(({ id }) => id).join(', ')
-              const waitsFor = [
-                ...new Set(
-                  dependencies
-                    .filter(
-                      ([from, to]) =>
-                        ids.has(from) && stage.some(({ id }) => id === to)
-                    )
-                    .map(([from]) => from)
-                ),
-              ]
-              return (
-                <li key={index}>
-                  <div className="flex flex-col gap-2 pl-1">
-                    <Text weight="strong">
-                      {index === 0
-                        ? resource.kind === 'Stack'
-                          ? 'Prepare stack template'
-                          : choices.state &&
-                              !choices.template &&
-                              !choices.inputs &&
-                              !choices.outputs
-                            ? `Reconcile state drift on ${names}`
-                            : `Update ${names}`
-                        : stage[0].kind === 'Sandbox'
-                          ? `Reprovision ${names}`
-                          : `Redeploy ${names}`}
-                    </Text>
-                    {index === 0 ? (
-                      <>
-                        <Text variant="subtext">
-                          Sync:{' '}
-                          {(Object.keys(syncLabels) as (keyof TSyncChoices)[])
-                            .filter((key) => choices[key])
-                            .map((key) => syncLabels[key])
-                            .join(', ')}
-                          .
-                        </Text>
-                        {choices.template ? (
-                          <RunRef origin={{ run: runs.desired }} href="#run" />
-                        ) : null}
-                        {choices.state ? (
-                          <Text variant="subtext" theme="neutral">
-                            Plan repairs against the selected run, inputs and
-                            outputs, retaining last-applied values where
-                            unchecked. Review the fresh plan before applying;
-                            verify state afterward.
-                          </Text>
-                        ) : null}
-                        {resource.kind === 'Stack' ? (
-                          <Text variant="subtext" theme="neutral">
-                            The customer must apply the template. Generating it
-                            does not apply the change.
-                            {included.length > 1
-                              ? ' Confirm application before continuing to sandbox.'
-                              : ''}
-                          </Text>
-                        ) : null}
-                      </>
-                    ) : (
-                      <Text variant="subtext" theme="neutral">
-                        After {waitsFor.join(', ')}{' '}
-                        {waitsFor.length === 1 ? 'completes' : 'complete'},
-                        consume updated outputs.
-                      </Text>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        </section>
-        <LabeledValue label="What stays unchanged">
-          <div className="flex flex-col gap-3" data-testid="unchanged-summary">
-            <Text variant="subtext">
-              <strong>{resource.id}:</strong>{' '}
-              {retained.length
-                ? `${retained.join(', ')} remain as applied.`
-                : 'All configuration sources are selected.'}
-            </Text>
-            {!choices.template ? (
-              <RunRef origin={{ run: runs[resource.applied] }} href="#run" />
-            ) : null}
-            <Text variant="subtext">
-              {included.length > 1
-                ? 'Dependents keep their applied app branch runs, pinned builds and install inputs. Only consumed outputs refresh.'
-                : 'No other resources are deployed. Dependents keep their previously consumed outputs.'}
-            </Text>
-          </div>
-        </LabeledValue>
-        <Text variant="subtext" theme="neutral">
-          Unselected changes remain pending. Existing approvals still apply.
-        </Text>
-        {unselectedDrift.length ? (
-          <Banner theme="warn">
-            <Text variant="subtext">
-              State drift reconcile is not selected for{' '}
-              {unselectedDrift.map(({ id }) => id).join(', ')}. Do not silently
-              repair it. If the fresh plan cannot preserve that drift, revise
-              these selections before approval.
-            </Text>
-          </Banner>
-        ) : null}
-        <Expand id="reconcile-draft-checks" heading="Checks before deployment">
-          <div className="flex flex-col gap-3 p-2">
-            {prerequisites.length ? (
-              <Text variant="subtext">
-                Check {prerequisites.join(', ')} before starting. They are
-                prerequisites, not additional deployments.
-              </Text>
-            ) : null}
-            <Text variant="subtext">
-              Plans and policy checks must pass. Dependent plans may need to
-              wait for outputs from earlier deployments.
-            </Text>
-            <Text variant="subtext" theme="neutral">
-              This draft is not an executable plan. A successful deployment does
-              not establish current cloud state without verification.
-            </Text>
-          </div>
-        </Expand>
       </div>
     </Panel>
   )
@@ -881,22 +614,16 @@ const ReviewPanel = ({
 
 const AllChangesPanel = ({
   resource,
-  includeDependents = false,
   deployments,
   onStart,
   ...props
 }: Omit<IPanel, 'resource'> & {
   resource: TResource
-  includeDependents?: boolean
   deployments: typeof existingDeployments
   onStart: (included: TResource[], autoApprove: boolean) => void
 }) => {
-  const [downstream, setDownstream] = useState(
-    includeDependents && scopeFor(resource.id, true).length > 1
-  )
   const [autoApprove, setAutoApprove] = useState(false)
-  const included = scopeFor(resource.id, downstream)
-  const hasDependents = scopeFor(resource.id, true).length > 1
+  const included = scopeFor(resource.id)
   return (
     <Panel
       {...props}
@@ -925,31 +652,87 @@ const AllChangesPanel = ({
           </Text>
         </LabeledValue>
         <Text>
-          Reconcile desired app branch runs and pinned builds, install inputs,
-          consumed outputs and state drift.
+          Update {resource.id} and all its dependents to desired state: desired
+          app branch runs and pinned builds, install inputs, consumed outputs,
+          and state drift.
         </Text>
-        <fieldset className="flex flex-col gap-2">
-          <legend>
-            <Text weight="strong">Resources to reconcile</Text>
-          </legend>
-          <RadioInput
-            name="all-changes-scope"
-            checked={!downstream}
-            onChange={() => setDownstream(false)}
-            labelProps={{ labelText: 'This resource only' }}
-          />
-          <RadioInput
-            name="all-changes-scope"
-            checked={downstream}
-            disabled={!hasDependents}
-            onChange={() => setDownstream(true)}
-            labelProps={{ labelText: 'This resource and all dependents' }}
-          />
-        </fieldset>
         <LabeledValue
           label={`${included.length} resource${included.length === 1 ? '' : 's'} in scope`}
         >
           <Text family="mono">{included.map(({ id }) => id).join(', ')}</Text>
+        </LabeledValue>
+        <section aria-label="What will run" className="flex flex-col gap-4">
+          <Text weight="strong">What will run</Text>
+          <Text variant="subtext" theme="neutral">
+            Run in dependency order. Each resource consumes outputs from
+            completed upstream deployments before its plan is generated.
+          </Text>
+          <ol className="flex flex-col gap-4 list-decimal pl-5">
+            {included.map((item, index) => (
+              <li key={item.id} data-testid={`sequence-${item.id}`}>
+                <div className="flex flex-col gap-2 pl-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Text family="mono" weight="strong">
+                      {item.id}
+                    </Text>
+                    <Badge size="xs">
+                      {index === 0 ? 'Starts here' : 'Included dependent'}
+                    </Badge>
+                  </div>
+                  <DriftTiles resource={item} />
+                  <Text variant="subtext" theme="neutral">
+                    {item.lifecycle?.pre.length
+                      ? `Pre-deploy: ${item.lifecycle.pre.join(', ')} → `
+                      : ''}
+                    Generate plan →{' '}
+                    {autoApprove ? 'Auto-approve' : 'Review and approve'} →{' '}
+                    {item.kind === 'Sandbox' ? 'Reprovision' : 'Deploy'}
+                    {item.lifecycle?.post.length
+                      ? ` → Post-deploy: ${item.lifecycle.post.join(', ')}`
+                      : ''}
+                  </Text>
+                  {!isSynced(item) ? (
+                    <Expand
+                      id={`changes-${item.id}`}
+                      heading={`View changes · ${item.id}`}
+                    >
+                      {item.file ? (
+                        <ChangePreview resource={item} category="template" />
+                      ) : null}
+                      {item.inputs ? (
+                        <ChangePreview resource={item} category="inputs" />
+                      ) : null}
+                      {item.outputs ? (
+                        <ChangePreview resource={item} category="outputs" />
+                      ) : null}
+                      {item.drift ? (
+                        <ChangePreview resource={item} category="state" />
+                      ) : null}
+                    </Expand>
+                  ) : (
+                    <Text variant="subtext" theme="neutral">
+                      No pending changes. Check against refreshed upstream
+                      outputs.
+                    </Text>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+          <Text variant="subtext" theme="neutral">
+            Configured lifecycle actions are included. Pre-deploy actions run
+            before plan review and can have side effects. Names shown here are
+            examples, not live install configuration.
+          </Text>
+        </section>
+        <LabeledValue label="What stays unchanged">
+          <Text variant="subtext">
+            {resources
+              .filter(({ id }) => !included.some((item) => item.id === id))
+              .map(({ id }) => id)
+              .join(', ') || 'No resources outside this scope'}
+            . For individual resource operations, use the Resources page.
+          </Text>
         </LabeledValue>
         <div className="flex flex-col gap-2">
           <CheckboxInput
@@ -1104,16 +887,15 @@ const ReconcilePrototype = ({
       <ResourcePanel
         resource={resource}
         busy={busy}
-        onReconcile={() => reconcile(resource, false)}
+        onReconcile={() => reconcile(resource)}
       />
     )
   }
-  const reconcile = (resource: TResource, includeDependents = true) => {
+  const reconcile = (resource: TResource) => {
     if (busyRef.current) return
     addPanel(
       <AllChangesPanel
         resource={resource}
-        includeDependents={includeDependents}
         deployments={deployments}
         onStart={start}
       />
@@ -1187,9 +969,33 @@ const ReconcilePrototype = ({
     <PageSection className="h-full overflow-auto">
       <SectionHeader
         title="Reconcile"
-        description="acme-production · Inspect changes, then choose what to sync."
+        description="Reconcile all starts at sandbox and includes every dependent resource."
         status={<Badge>Design prototype</Badge>}
+        actions={
+          <Button
+            variant={busy ? 'secondary' : 'primary'}
+            disabled={busy}
+            tooltipProps={
+              busy
+                ? {
+                    tipContent:
+                      'Reconciliation has exclusive deployment access.',
+                  }
+                : undefined
+            }
+            onClick={() =>
+              reconcile(resources.find(({ id }) => id === 'sandbox')!)
+            }
+          >
+            Reconcile all
+          </Button>
+        }
       />
+      <Text variant="subtext" theme="neutral">
+        Reconcile a resource to update it and all its dependents to desired
+        state, including configured lifecycle actions. Review what will run
+        before starting. Filters do not limit reconciliation scope.
+      </Text>
       <LabeledValue label="Desired app branch run · main">
         <RunRef origin={{ run: runs.desired }} href="#run" />
       </LabeledValue>
@@ -1514,7 +1320,7 @@ const ReconcilePrototype = ({
                           : undefined
                       }
                     >
-                      Reconcile…
+                      Reconcile
                     </Button>
                   </div>
                 ),
