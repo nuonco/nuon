@@ -55,6 +55,10 @@ func (t ResolvedTarget) ValidateShape() error {
 	if err := t.Scope.ValidateShape(); err != nil {
 		return err
 	}
+	return t.validateAncestry()
+}
+
+func (t ResolvedTarget) validateAncestry() error {
 	if t.AppID != "" && !validScopeID(t.AppID) {
 		return fmt.Errorf("invalid target app ID")
 	}
