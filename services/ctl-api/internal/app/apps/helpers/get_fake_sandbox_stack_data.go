@@ -10,10 +10,12 @@ import (
 )
 
 // GetFakeSandboxStackData builds a fake stack output map for sandbox mode orgs,
-// using real keys from the app config with random fake values.
+// using real keys from the app config with random fake values. The cloud account
+// or project is the one the install expects when it has one, because the phone-home
+// endpoint rejects outputs from any other account.
 // stateMap is used to render templated role names (e.g. "{{.install.name}}-admin").
 // NOTE: this is a standalone function because it is used directly within workflows.
-func GetFakeSandboxStackData(appCfg *app.AppConfig, region string, stateMap map[string]interface{}) map[string]any {
+func GetFakeSandboxStackData(appCfg *app.AppConfig, install *app.Install, region string, stateMap map[string]interface{}) map[string]any {
 	installInputs := make(map[string]string)
 	for _, input := range appCfg.InputConfig.AppInputs {
 		if input.Source == app.AppInputSourceCustomer {
@@ -27,19 +29,23 @@ func GetFakeSandboxStackData(appCfg *app.AppConfig, region string, stateMap map[
 
 	switch appCfg.RunnerConfig.Type {
 	case app.AppRunnerTypeGCP:
+		fakeProject := fmt.Sprintf("fake-project-%s", generics.GetFakeObj[string]())
+		if install != nil && install.ExpectedProjectID != "" {
+			fakeProject = install.ExpectedProjectID
+		}
+
 		breakGlassSAEmails := make(map[string]string)
 		for _, role := range appCfg.BreakGlassConfig.Roles {
 			name := renderName(role.Name, stateMap)
-			breakGlassSAEmails[name] = fmt.Sprintf("%s-fake-%s@fake-project.iam.gserviceaccount.com", name, generics.GetFakeObj[string]())
+			breakGlassSAEmails[name] = fmt.Sprintf("%s-fake-%s@%s.iam.gserviceaccount.com", name, generics.GetFakeObj[string](), fakeProject)
 		}
 
 		customSAEmails := make(map[string]string)
 		for _, role := range appCfg.PermissionsConfig.CustomRoles {
 			name := renderName(role.Name, stateMap)
-			customSAEmails[name] = fmt.Sprintf("%s-fake-%s@fake-project.iam.gserviceaccount.com", name, generics.GetFakeObj[string]())
+			customSAEmails[name] = fmt.Sprintf("%s-fake-%s@%s.iam.gserviceaccount.com", name, generics.GetFakeObj[string](), fakeProject)
 		}
 
-		fakeProject := fmt.Sprintf("fake-project-%s", generics.GetFakeObj[string]())
 		data = map[string]any{
 			"project_id":                   fakeProject,
 			"region":                       region,
@@ -60,19 +66,23 @@ func GetFakeSandboxStackData(appCfg *app.AppConfig, region string, stateMap map[
 		}
 
 	default: // AWS and everything else
+		fakeAccountID := fmt.Sprintf("%012d", 100000000000+len(generics.GetFakeObj[string]()))
+		if install != nil && install.ExpectedAccountID != "" {
+			fakeAccountID = install.ExpectedAccountID
+		}
+
 		breakGlassRoleARNs := make(map[string]string)
 		for _, role := range appCfg.BreakGlassConfig.Roles {
 			name := renderName(role.Name, stateMap)
-			breakGlassRoleARNs[name] = fmt.Sprintf("arn:aws:iam::123456789012:role/%s-fake-%s", name, generics.GetFakeObj[string]())
+			breakGlassRoleARNs[name] = fmt.Sprintf("arn:aws:iam::%s:role/%s-fake-%s", fakeAccountID, name, generics.GetFakeObj[string]())
 		}
 
 		customRoleARNs := make(map[string]string)
 		for _, role := range appCfg.PermissionsConfig.CustomRoles {
 			name := renderName(role.Name, stateMap)
-			customRoleARNs[name] = fmt.Sprintf("arn:aws:iam::123456789012:role/%s-fake-%s", name, generics.GetFakeObj[string]())
+			customRoleARNs[name] = fmt.Sprintf("arn:aws:iam::%s:role/%s-fake-%s", fakeAccountID, name, generics.GetFakeObj[string]())
 		}
 
-		fakeAccountID := fmt.Sprintf("%012d", 100000000000+len(generics.GetFakeObj[string]()))
 		namedPolicyARNs := make(map[string]string)
 		for _, policy := range appCfg.PermissionsConfig.NamedPolicies {
 			name := renderName(policy.Name, stateMap)
