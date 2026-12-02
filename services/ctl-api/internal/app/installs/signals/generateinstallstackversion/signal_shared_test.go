@@ -185,7 +185,14 @@ func registerDefaultExecuteMocks(env *testsuite.TestWorkflowEnvironment, f *exec
 	env.OnActivity((*activities.Activities).GetRunner, mock.Anything, mock.Anything, mock.Anything).
 		Return(f.runner, nil).Maybe()
 	env.OnActivity((*activities.Activities).CreateInstallStackVersion, mock.Anything, mock.Anything, mock.Anything).
-		Return(&app.InstallStackVersion{ID: "isv01HZZZZZZZZZZZZZZZZZZZZ", InstallID: f.install.ID, InstallStackID: f.stack.ID}, nil).Maybe()
+		Return(&app.InstallStackVersion{
+			ID:             "isv01HZZZZZZZZZZZZZZZZZZZZ",
+			InstallID:      f.install.ID,
+			InstallStackID: f.stack.ID,
+			StackName:      f.cfg.StackConfig.Name,
+			TemplateURL:    "https://templates.example.com/templates/isv01HZZZZZZZZZZZZZZZZZZZZ.json",
+			QuickLinkURL:   "https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/quickcreate?templateUrl=https://templates.example.com/templates/isv01HZZZZZZZZZZZZZZZZZZZZ.json&stackName=" + f.cfg.StackConfig.Name,
+		}, nil).Maybe()
 	env.OnActivity((*activities.Activities).EnsureInstallStackServiceAccount, mock.Anything, mock.Anything, mock.Anything).
 		Run(func(mock.Arguments) { f.EnsureServiceAccountCalled = true }).
 		Return(&activities.EnsureInstallStackServiceAccountResponse{}, nil).Maybe()

@@ -2,6 +2,7 @@ package generateinstallstackversion
 
 import (
 	"context"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -84,4 +85,35 @@ func (s *SignalSharedEligibleParametersTestSuite) TestExecute_EligibleAWSInstall
 		s.True(ok, "SaveInstallStackVersionTemplate.ParameterValues is missing an entry for template parameter %q", p.Name)
 	}
 	env.AssertExpectations(s.T())
+}
+
+// TestExecute_EligibleAWSInstall_QuickLinkPointsAtSharedTemplate verifies the
+// quick-create link saved for a shared-template version opens the shared
+// template, not the per-install key the version was created with (which is
+// never uploaded), and pre-fills every template parameter.
+func (s *SignalSharedEligibleParametersTestSuite) TestExecute_EligibleAWSInstall_QuickLinkPointsAtSharedTemplate() {
+	f := newEligibleAWSFixture()
+
+	env := s.NewTestWorkflowEnvironment()
+	registerDefaultExecuteMocks(env, f)
+	env.OnActivity((*activities.Activities).HasOrgFeature, mock.Anything, mock.Anything, mock.Anything).
+		Return(true, nil).Maybe()
+	env.OnActivity((*activities.Activities).GetInstallActiveAppBranchConnection, mock.Anything, mock.Anything, mock.Anything).
+		Return(f.connection, nil).Maybe()
+	env.OnActivity((*activities.Activities).GetAppStackTemplateByID, mock.Anything, mock.Anything, mock.Anything).
+		Return(f.template, nil).Maybe()
+
+	capture := attachRequestCapture(env, s.T())
+
+	sig := newSignalWithTestConfig(f.installStackID)
+	env.ExecuteWorkflow(sig.Execute)
+
+	require.NoError(s.T(), env.GetWorkflowError())
+	link := capture.saveReq.QuickLinkURL
+	s.Contains(link, "https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/quickcreate")
+	s.Contains(link, "templateUrl="+f.template.TemplateURL)
+	s.Contains(link, "stackName="+f.cfg.StackConfig.Name)
+	s.NotContains(link, "isv01HZZZZZZZZZZZZZZZZZZZZ")
+	s.Contains(link, "param_InstallID="+url.QueryEscape(f.install.ID))
+	s.Contains(link, "param_RunnerID="+url.QueryEscape(f.runner.ID))
 }

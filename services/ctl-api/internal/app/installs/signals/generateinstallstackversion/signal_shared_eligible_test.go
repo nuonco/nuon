@@ -21,6 +21,7 @@ func assertNoTemplateParameters(s *SignalSharedEligibleTestSuite, capture *reque
 	s.Empty(capture.createReq.ParameterValues, "CreateInstallStackVersion must not carry ParameterValues on the per-install path")
 	s.Empty(capture.saveReq.AppStackTemplateID, "SaveInstallStackVersionTemplate must not carry an AppStackTemplateID on the per-install path")
 	s.Empty(capture.saveReq.ParameterValues, "SaveInstallStackVersionTemplate must not carry ParameterValues on the per-install path")
+	s.Empty(capture.saveReq.QuickLinkURL, "SaveInstallStackVersionTemplate must keep the version's own quick link on the per-install path")
 }
 
 // SignalSharedEligibleTestSuite exercises Signal.Execute against the plan's

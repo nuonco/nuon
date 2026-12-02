@@ -22,6 +22,10 @@ type SaveInstallStackVersionTemplateRequest struct {
 	// per-install template for CreateInstallStackVersion to point at. Empty
 	// for a per-install render, which already set TemplateURL at creation.
 	TemplateURL string `temporaljson:"template_url,omitempty"`
+
+	// QuickLinkURL replaces the quick-create link built at creation, which
+	// points at the per-install key. Set together with TemplateURL.
+	QuickLinkURL string `temporaljson:"quick_link_url,omitempty"`
 }
 
 // @temporal-gen-v2 activity
@@ -43,6 +47,10 @@ func (a *Activities) SaveInstallStackVersionTemplate(ctx context.Context, req *S
 	if req.TemplateURL != "" {
 		columns = append(columns, "TemplateURL")
 		updates.TemplateURL = req.TemplateURL
+	}
+	if req.QuickLinkURL != "" {
+		columns = append(columns, "QuickLinkURL")
+		updates.QuickLinkURL = req.QuickLinkURL
 	}
 
 	res := a.db.WithContext(ctx).

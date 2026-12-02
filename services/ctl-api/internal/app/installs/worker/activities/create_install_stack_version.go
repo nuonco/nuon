@@ -100,24 +100,26 @@ func stackTemplateLocations(configuredBaseURL, bucketKey string, req *CreateInst
 		return loc
 	}
 
-	// When the install pins a region we embed it in the quick-launch URL;
-	// otherwise emit a region-less variant that opens in whatever region the user
-	// currently has selected in the AWS console.
-	if req.Region != "" {
-		loc.quickLinkURL = fmt.Sprintf(
+	loc.quickLinkURL = AWSQuickLinkURL(req.Region, loc.templateURL, req.StackName, req.ParameterValues)
+	return loc
+}
+
+// AWSQuickLinkURL builds the CloudFormation quick-create link for a template,
+// pre-filling params. When the install pins a region it is embedded in the link,
+// otherwise the link opens in whatever region the user has selected in the AWS
+// console.
+func AWSQuickLinkURL(region, templateURL, stackName string, params map[string]string) string {
+	if region != "" {
+		return fmt.Sprintf(
 			"https://%s.console.aws.amazon.com/cloudformation/home?region=%s#/stacks/quickcreate?templateUrl=%s&stackName=%s",
-			req.Region, req.Region, loc.templateURL, req.StackName,
-		)
-		loc.quickLinkURL += awsParameterQueryString(req.ParameterValues)
-		return loc
+			region, region, templateURL, stackName,
+		) + awsParameterQueryString(params)
 	}
 
-	loc.quickLinkURL = fmt.Sprintf(
+	return fmt.Sprintf(
 		"https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate?templateUrl=%s&stackName=%s",
-		loc.templateURL, req.StackName,
-	)
-	loc.quickLinkURL += awsParameterQueryString(req.ParameterValues)
-	return loc
+		templateURL, stackName,
+	) + awsParameterQueryString(params)
 }
 
 // awsParameterQueryString renders a sorted param_<Name>=<value> query string

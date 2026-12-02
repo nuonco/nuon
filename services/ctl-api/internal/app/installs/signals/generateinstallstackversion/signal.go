@@ -467,6 +467,12 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		saveReq.AppStackTemplateID = sharedTemplate.ID
 		saveReq.ParameterValues = sharedParameterValues
 		saveReq.TemplateURL = sharedTemplate.TemplateURL
+		// The version was created before its parameter values were known, so its
+		// quick link points at a per-install key that is never uploaded. An empty
+		// link means no template bucket is configured, which stays linkless.
+		if stackVersion.QuickLinkURL != "" {
+			saveReq.QuickLinkURL = activities.AWSQuickLinkURL(region, sharedTemplate.TemplateURL, stackVersion.StackName, sharedParameterValues)
+		}
 	}
 	if err := activities.AwaitSaveInstallStackVersionTemplate(ctx, saveReq); err != nil {
 		return errors.Wrap(err, "unable to save cloudformation stack")
