@@ -22,6 +22,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/buildsource"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/compositeerrors"
 )
 
@@ -87,6 +88,11 @@ type CreateRunnerJobExecutionResultRequest struct {
 // @Success				201	{object}	app.RunnerJobExecutionResult
 // @Router					/v1/runner-jobs/{runner_job_id}/executions/{runner_job_execution_id}/result [POST]
 func (s *service) CreateRunnerJobExecutionResult(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobID := ctx.Param("runner_job_id")
 	runnerJobExecutionID := ctx.Param("runner_job_execution_id")
 
@@ -96,7 +102,7 @@ func (s *service) CreateRunnerJobExecutionResult(ctx *gin.Context) {
 		return
 	}
 	if req.SourceCapture != nil {
-		job, err := s.getRunnerJob(ctx, runnerJobID)
+		job, err := s.getOrgRunnerJob(ctx, runnerJobID, orgID)
 		if err == nil {
 			err = helpers.ClaimBuildSource(ctx, s.db, job, runnerJobExecutionID, req.SourceCapture)
 		}
@@ -110,15 +116,14 @@ func (s *service) CreateRunnerJobExecutionResult(ctx *gin.Context) {
 
 	// branch on wether or not the content received is compressed.
 	var result *app.RunnerJobExecutionResult
-	var err error
 	if req.ContentsCompressed != "" || req.ContentsDisplayCompressed != "" {
-		result, _, err = s.createRunnerJobExecutionResultFromCompressed(ctx, runnerJobID, runnerJobExecutionID, &req)
+		result, _, err = s.createRunnerJobExecutionResultFromCompressed(ctx, orgID, runnerJobID, runnerJobExecutionID, &req)
 		if err != nil {
 			ctx.Error(fmt.Errorf("unable to update runner job execution status: %w", err))
 			return
 		}
 	} else {
-		result, _, err = s.createRunnerJobExecutionResult(ctx, runnerJobID, runnerJobExecutionID, &req)
+		result, _, err = s.createRunnerJobExecutionResult(ctx, orgID, runnerJobID, runnerJobExecutionID, &req)
 		if err != nil {
 			ctx.Error(fmt.Errorf("unable to update runner job execution status: %w", err))
 			return
@@ -278,11 +283,11 @@ func (s *service) refreshOwnerCompositeError(ctx context.Context, runnerJob *app
 	}
 }
 
-func (s *service) createRunnerJobExecutionResultFromCompressed(ctx context.Context, runnerJobID, runnerJobExecutionID string, req *CreateRunnerJobExecutionResultRequest) (*app.RunnerJobExecutionResult, bool, error) {
-	if _, err := s.getRunnerJobExecution(ctx, runnerJobID, runnerJobExecutionID); err != nil {
+func (s *service) createRunnerJobExecutionResultFromCompressed(ctx context.Context, orgID, runnerJobID, runnerJobExecutionID string, req *CreateRunnerJobExecutionResultRequest) (*app.RunnerJobExecutionResult, bool, error) {
+	if _, err := s.getRunnerJobExecution(ctx, orgID, runnerJobID, runnerJobExecutionID); err != nil {
 		return nil, false, err
 	}
-	runnerJob, err := s.getRunnerJob(ctx, runnerJobID)
+	runnerJob, err := s.getOrgRunnerJob(ctx, runnerJobID, orgID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -331,11 +336,11 @@ func (s *service) persistBuildResult(ctx context.Context, job *app.RunnerJob, re
 	})
 }
 
-func (s *service) createRunnerJobExecutionResult(ctx context.Context, runnerJobID, runnerJobExecutionID string, req *CreateRunnerJobExecutionResultRequest) (*app.RunnerJobExecutionResult, bool, error) {
-	if _, err := s.getRunnerJobExecution(ctx, runnerJobID, runnerJobExecutionID); err != nil {
+func (s *service) createRunnerJobExecutionResult(ctx context.Context, orgID, runnerJobID, runnerJobExecutionID string, req *CreateRunnerJobExecutionResultRequest) (*app.RunnerJobExecutionResult, bool, error) {
+	if _, err := s.getRunnerJobExecution(ctx, orgID, runnerJobID, runnerJobExecutionID); err != nil {
 		return nil, false, err
 	}
-	runnerJob, err := s.getRunnerJob(ctx, runnerJobID)
+	runnerJob, err := s.getOrgRunnerJob(ctx, runnerJobID, orgID)
 	if err != nil {
 		return nil, false, err
 	}

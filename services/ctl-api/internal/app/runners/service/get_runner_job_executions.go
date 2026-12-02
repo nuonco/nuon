@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
@@ -32,9 +33,14 @@ import (
 // @Success				200	{array}		app.RunnerJobExecution
 // @Router					/v1/runner-jobs/{runner_job_id}/executions [get]
 func (s *service) GetRunnerJobExecutions(ctx *gin.Context) {
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	runnerJobID := ctx.Param("runner_job_id")
 
-	runnerJobs, err := s.getRunnerJobExecutions(ctx, runnerJobID)
+	runnerJobs, err := s.getRunnerJobExecutions(ctx, orgID, runnerJobID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get runner job executions: %w", err))
 		return
@@ -43,14 +49,18 @@ func (s *service) GetRunnerJobExecutions(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, runnerJobs)
 }
 
-func (s *service) getRunnerJobExecutions(ctx *gin.Context, runnerJobID string) ([]app.RunnerJobExecution, error) {
+func (s *service) getRunnerJobExecutions(ctx *gin.Context, orgID, runnerJobID string) ([]app.RunnerJobExecution, error) {
+	if err := requireOrgID(orgID); err != nil {
+		return nil, err
+	}
 	var runnerJob *app.RunnerJob
 	res := s.db.WithContext(ctx).
 		Scopes(scopes.WithOffsetPagination).
 		Preload("Executions", func(db *gorm.DB) *gorm.DB {
 			return db.Order("runner_job_executions.created_at DESC").Limit(1000)
 		}).
-		First(&runnerJob, "id = ?", runnerJobID)
+		Where(app.RunnerJob{ID: runnerJobID, OrgID: orgID}).
+		First(&runnerJob)
 
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get runner job: %w", res.Error)
