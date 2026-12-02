@@ -89,6 +89,27 @@ func TestDecide(t *testing.T) {
 			},
 			wantKept: map[string]KeepReason{"new": KeepReasonGrace},
 		},
+		"double-dash tag that is not a child of its base is unowned": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "idx", Tags: []string{"img-api-1.0"}, PushedAt: old()},
+					{Digest: "backup", Tags: []string{"img-api-1.0--backup"}, PushedAt: old()},
+				},
+				OwnedTags: []string{"img-api-1.0"},
+			},
+			wantBatches: [][]string{{"idx"}},
+			wantKept:    map[string]KeepReason{"backup": KeepReasonUnowned},
+		},
+		"unknown push time is kept by grace period": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "unknown", Tags: []string{"bld1"}},
+				},
+				OwnedTags:   []string{"bld1"},
+				GracePeriod: 30 * 24 * time.Hour,
+			},
+			wantKept: map[string]KeepReason{"unknown": KeepReasonGrace},
+		},
 		"child shared with a kept index survives": {
 			input: Input{
 				Manifests: []Manifest{

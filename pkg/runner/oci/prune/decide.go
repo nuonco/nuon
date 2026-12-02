@@ -88,9 +88,16 @@ func Decide(in Input) *Decision {
 	}
 
 	referenced := map[string]bool{}
+	parentTags := map[string]map[string]bool{}
 	for _, m := range in.Manifests {
 		for _, child := range m.Children {
 			referenced[child] = true
+			if parentTags[child] == nil {
+				parentTags[child] = map[string]bool{}
+			}
+			for _, tag := range m.Tags {
+				parentTags[child][tag] = true
+			}
 		}
 	}
 
@@ -111,14 +118,14 @@ func Decide(in Input) *Decision {
 			keep(m.Digest, KeepReasonDanglers)
 		case len(m.Tags) == 0 && !referenced[m.Digest] && !isReferrer:
 			keep(m.Digest, KeepReasonUntagged)
-		case !isReferrer && in.GracePeriod > 0 && in.Now.Sub(m.PushedAt) < in.GracePeriod:
+		case !isReferrer && in.GracePeriod > 0 && (m.PushedAt.IsZero() || in.Now.Sub(m.PushedAt) < in.GracePeriod):
 			keep(m.Digest, KeepReasonGrace)
 		}
 		for _, tag := range m.Tags {
 			if cosignTagPattern.MatchString(tag) {
 				continue
 			}
-			base := baseTag(tag)
+			base := childBaseTag(tag, parentTags[m.Digest])
 			switch {
 			case !owned(tag) && !owned(base):
 				keep(m.Digest, KeepReasonUnowned)
@@ -277,8 +284,10 @@ func subjectOf(m Manifest) string {
 	return ""
 }
 
-func baseTag(tag string) string {
-	if i := strings.Index(tag, childTagSeparator); i > 0 {
+// childBaseTag returns <parent> for a "<parent>--…" tag on a child of an index
+// tagged <parent>; otherwise it returns the tag unchanged.
+func childBaseTag(tag string, parents map[string]bool) string {
+	if i := strings.Index(tag, childTagSeparator); i > 0 && parents[tag[:i]] {
 		return tag[:i]
 	}
 	return tag
