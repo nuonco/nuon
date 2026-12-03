@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -45,8 +46,7 @@ func (s *service) CreateUser(ctx *gin.Context) {
 		return
 	}
 
-	// Add the authenticated user to the org (UserID field is ignored)
-	if err := s.acctClient.AddOrgRole(ctx, org.ID, acct.ID, app.RoleTypeOrgAdmin); err != nil {
+	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, permissions.OrgMemberAdd); err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -60,5 +60,23 @@ func (s *service) CreateUser(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusCreated, acct)
+	role, err := s.authzClient.ResolveAssignableRole(ctx, org.ID, app.RoleTypeOrgAdmin, app.RoleContextTeam)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	if err := s.authzClient.RequireOrgRoleGrant(ctx, org.ID, role.ID); err != nil {
+		ctx.Error(err)
+		return
+	}
+	if err := s.acctClient.AddCustomerOrgRole(ctx, org.ID, acct.ID, app.RoleTypeOrgAdmin); err != nil {
+		ctx.Error(err)
+		return
+	}
+	accounts := []app.Account{*acct}
+	if err := s.accountsHelpers.HydrateAccountBindings(ctx, org.ID, accounts); err != nil {
+		ctx.Error(err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, accounts[0])
 }

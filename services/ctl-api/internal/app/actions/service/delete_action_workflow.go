@@ -115,7 +115,7 @@ func (s *service) deleteActionWorkflow(ctx context.Context, orgID, awID string) 
 func (s *service) getActionWorkflowWithOrg(ctx context.Context, orgID, awID string) (*app.ActionWorkflow, error) {
 	actionWorkflow := app.ActionWorkflow{}
 	res := s.db.WithContext(ctx).
-		Where("org_id = ? AND (id = ? or name = ?)", orgID, awID, awID).
+		Where(&app.ActionWorkflow{OrgID: orgID, ID: awID}, "OrgID", "ID").
 		First(&actionWorkflow)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get action workflow: %w", res.Error)

@@ -4,22 +4,23 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 )
 
 func (s *service) RegisterMCPTools(server *mcp.Server) {
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"list_install_actions",
 		"List install actions",
 		"List actions available on an install (name or ID). Returns action workflow IDs and names that can be inspected with get_action or run with run_action.",
-	), s.mcpListInstallActions)
+	), permissions.InstallActionInspect, func(in *mcpListInstallActionsInput) *string { return &in.Install }, s.mcpListInstallActions)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"get_action",
 		"Get action",
 		"Get an install action by action_id (action_workflow_id). Pass install as name or ID. Returns whether it can be triggered manually and the install-pinned action_workflow_config_id.",
-	), s.mcpGetAction)
+	), permissions.InstallActionInspect, func(in *mcpGetActionInput) *string { return &in.Install }, s.mcpGetAction)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"run_action",
 		"Run action",
 		"WRITE OPERATION: Trigger a configured action on an install. This starts an install workflow of type action_workflow_run. Requires a manual trigger on the action config. "+
@@ -28,5 +29,5 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"Returns workflow_id and next_action. Ask the user whether they want to watch the workflow. Call next_action only if they choose to watch. Once watching, each watch returns when a step starts or finishes. After every watch result, the next user-visible message is step_progress, then call watch again with the returned cursor. A row of watch calls with no step_progress between them is wrong.",
 		false,
 		false,
-	), s.mcpRunAction)
+	), permissions.InstallExecute, func(in *mcpRunActionInput) *string { return &in.Install }, s.mcpRunAction)
 }

@@ -8,17 +8,18 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
 
-// loadAccountWithJourneys loads account with appropriate preloads based on need
-func (h *Helpers) loadAccountWithJourneys(ctx context.Context, accountID string, needsRoles bool) (*app.Account, error) {
+// loadAccountWithJourneys includes native memberships for first-org checks.
+func (h *Helpers) loadAccountWithJourneys(ctx context.Context, accountID string, needsMemberships bool) (*app.Account, error) {
 	var account app.Account
 	query := h.db.WithContext(ctx)
 
-	if needsRoles {
-		query = query.Preload("Roles").Preload("Roles.Org").Preload("Roles.Policies")
-	}
-
 	if err := query.Where("id = ?", accountID).First(&account).Error; err != nil {
 		return nil, fmt.Errorf("unable to get account: %w", err)
+	}
+	if needsMemberships {
+		if err := h.acctClient.LoadMemberships(ctx, &account); err != nil {
+			return nil, err
+		}
 	}
 
 	return &account, nil
@@ -90,7 +91,7 @@ type UpdateJourneyStepParams struct {
 
 // updateUserJourneyStepIfIncomplete is the consolidated method that handles all journey step updates
 func (h *Helpers) updateUserJourneyStepIfIncomplete(ctx context.Context, params UpdateJourneyStepParams) error {
-	// 1. Load account (with roles only if needed)
+	// 1. Load account (with memberships only if needed)
 	account, err := h.loadAccountWithJourneys(ctx, params.AccountID, params.NeedsRoleData)
 	if err != nil {
 		return err

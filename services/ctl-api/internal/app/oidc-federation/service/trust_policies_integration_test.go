@@ -10,6 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
+	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
 
 func (s *OIDCFederationTestSuite) createPolicy(idp *fakeIDP, conditions map[string]string) app.OIDCTrustPolicy {
@@ -26,6 +30,21 @@ func (s *OIDCFederationTestSuite) createPolicy(idp *fakeIDP, conditions map[stri
 	var policy app.OIDCTrustPolicy
 	require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &policy))
 	return policy
+}
+
+func (s *OIDCFederationTestSuite) assertPolicyRole(policy app.OIDCTrustPolicy, key roles.Key) {
+	var acct app.Account
+	require.NoError(s.T(), s.deps.DB.Where(app.Account{ID: policy.ServiceAccountID}).Take(&acct).Error)
+	require.Equal(s.T(), app.AccountTypeService, acct.AccountType)
+	definition, err := s.deps.AuthzClient.StandardRole(s.ctx, policy.OrgID, key)
+	require.NoError(s.T(), err)
+	var bindings []app.RoleBinding
+	require.NoError(s.T(), s.deps.DB.Where(app.RoleBinding{OrgID: policy.OrgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: acct.ID}).Find(&bindings).Error)
+	require.Len(s.T(), bindings, 1)
+	require.Equal(s.T(), definition.ID, bindings[0].RoleID)
+	var legacy int64
+	require.NoError(s.T(), s.deps.DB.Model(&app.AccountRole{}).Where(app.AccountRole{AccountID: acct.ID}).Count(&legacy).Error)
+	require.Zero(s.T(), legacy)
 }
 
 func (s *OIDCFederationTestSuite) TestFederationDisabled() {
@@ -57,11 +76,7 @@ func (s *OIDCFederationTestSuite) TestCreatePolicyCreatesServiceAccount() {
 	require.True(s.T(), policy.Enabled)
 	require.NotEmpty(s.T(), policy.ServiceAccountID)
 
-	var acct app.Account
-	require.NoError(s.T(), s.deps.DB.Preload("Roles.Org").Where("id = ?", policy.ServiceAccountID).First(&acct).Error)
-	require.Equal(s.T(), app.AccountTypeService, acct.AccountType)
-	require.Len(s.T(), acct.Roles, 1)
-	require.Equal(s.T(), app.RoleTypeOrgReadOnly, acct.Roles[0].RoleType)
+	s.assertPolicyRole(policy, roles.OrgReader)
 }
 
 func (s *OIDCFederationTestSuite) TestCreatePolicyValidation() {
@@ -124,10 +139,7 @@ func (s *OIDCFederationTestSuite) TestCreatePolicyAllowsAdminRole() {
 	require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &policy))
 	require.Equal(s.T(), string(app.RoleTypeOrgAdmin), policy.Role)
 
-	var acct app.Account
-	require.NoError(s.T(), s.deps.DB.Preload("Roles.Org").Where(app.Account{ID: policy.ServiceAccountID}).First(&acct).Error)
-	require.Len(s.T(), acct.Roles, 1)
-	require.Equal(s.T(), app.RoleTypeOrgAdmin, acct.Roles[0].RoleType)
+	s.assertPolicyRole(policy, roles.OrgAdmin)
 }
 
 func (s *OIDCFederationTestSuite) TestCreatePolicyRejectsDeprecatedBuilderRole() {
@@ -164,10 +176,7 @@ func (s *OIDCFederationTestSuite) TestUpdatePolicyRoleUpdatesServiceAccount() {
 	})
 	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
 
-	var acct app.Account
-	require.NoError(s.T(), s.deps.DB.Preload("Roles.Org").Where("id = ?", policy.ServiceAccountID).First(&acct).Error)
-	require.Len(s.T(), acct.Roles, 1)
-	require.Equal(s.T(), app.RoleTypeOrgAdmin, acct.Roles[0].RoleType)
+	s.assertPolicyRole(policy, roles.OrgAdmin)
 }
 
 func (s *OIDCFederationTestSuite) TestDeletePolicyDeletesServiceAccount() {
@@ -425,4 +434,51 @@ func (s *OIDCFederationTestSuite) TestExchangeTrimsSurroundingWhitespace() {
 	var resp ExchangeOIDCTokenResponse
 	require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &resp))
 	require.Equal(s.T(), policy.ID, resp.TrustPolicyID)
+}
+
+func (s *OIDCFederationTestSuite) TestNativeTrustPolicyGrantContainment() {
+	idp := newFakeIDP(s.T())
+	policy := s.createPolicy(idp, map[string]string{"sub": "repo:acme/app:*:*"})
+	caller := s.deps.Seeder.CreateAccount(s.ctx, s.T())
+	role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme trust manager", Description: "Trust management only",
+		Permissions: []permissions.PermissionRef{permissions.TrustPolicyCreate.Ref(), permissions.TrustPolicyUpdate.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Create(&role).Error)
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
+		PrincipalID: caller.ID, RoleID: role.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
+	require.NoError(s.T(), account.New(account.Params{DB: s.deps.DB}).AddOrgRole(s.ctx, s.testOrg.ID, caller.ID, app.RoleTypeOrgReadOnly))
+	s.router = tests.NewTestRouter(tests.RouterOptions{L: s.deps.L, DB: s.deps.DB, TestOrg: s.testOrg, TestAcc: caller, NativeAuth: true})
+	require.NoError(s.T(), s.deps.Service.RegisterPublicRoutes(s.router))
+	for name, tc := range map[string]struct {
+		method string
+		path   string
+		body   any
+		status int
+	}{
+		"create contained reader":  {http.MethodPost, "/v1/oidc/trust-policies", CreateOIDCTrustPolicyRequest{Name: "acme reader", IssuerURL: idp.issuer(), Audience: "nuon-test", ClaimConditions: map[string]string{"sub": "acme"}}, http.StatusCreated},
+		"create escalated admin":   {http.MethodPost, "/v1/oidc/trust-policies", CreateOIDCTrustPolicyRequest{Name: "acme admin", IssuerURL: idp.issuer(), Audience: "nuon-test", ClaimConditions: map[string]string{"sub": "acme"}, Role: string(app.RoleTypeOrgAdmin)}, http.StatusForbidden},
+		"update escalated admin":   {http.MethodPatch, "/v1/oidc/trust-policies/" + policy.ID, UpdateOIDCTrustPolicyRequest{Role: string(app.RoleTypeOrgAdmin)}, http.StatusForbidden},
+		"update contained subject": {http.MethodPatch, "/v1/oidc/trust-policies/" + policy.ID, UpdateOIDCTrustPolicyRequest{ClaimConditions: map[string]string{"sub": "acme"}}, http.StatusOK},
+	} {
+		s.Run(name, func() {
+			var beforePolicies []app.OIDCTrustPolicy
+			var beforeBindings []app.RoleBinding
+			var beforeAccounts int64
+			require.NoError(s.T(), s.deps.DB.Where(app.OIDCTrustPolicy{OrgID: s.testOrg.ID}).Order("id").Find(&beforePolicies).Error)
+			require.NoError(s.T(), s.deps.DB.Where(app.RoleBinding{OrgID: s.testOrg.ID}).Order("id").Find(&beforeBindings).Error)
+			require.NoError(s.T(), s.deps.DB.Model(&app.Account{}).Count(&beforeAccounts).Error)
+			rr := s.makeRequest(tc.method, tc.path, tc.body)
+			require.Equal(s.T(), tc.status, rr.Code, rr.Body.String())
+			if tc.status == http.StatusForbidden {
+				var afterPolicies []app.OIDCTrustPolicy
+				var afterBindings []app.RoleBinding
+				var afterAccounts int64
+				require.NoError(s.T(), s.deps.DB.Where(app.OIDCTrustPolicy{OrgID: s.testOrg.ID}).Order("id").Find(&afterPolicies).Error)
+				require.NoError(s.T(), s.deps.DB.Where(app.RoleBinding{OrgID: s.testOrg.ID}).Order("id").Find(&afterBindings).Error)
+				require.NoError(s.T(), s.deps.DB.Model(&app.Account{}).Count(&afterAccounts).Error)
+				require.Equal(s.T(), beforePolicies, afterPolicies)
+				require.Equal(s.T(), beforeBindings, afterBindings)
+				require.Equal(s.T(), beforeAccounts, afterAccounts)
+			}
+		})
+	}
 }

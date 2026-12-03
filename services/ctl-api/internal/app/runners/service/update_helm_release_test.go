@@ -75,7 +75,7 @@ func (s *UpdateHelmReleaseTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -129,6 +129,8 @@ func (s *UpdateHelmReleaseTestSuite) makeRequest(method, path string, body inter
 }
 
 func (s *UpdateHelmReleaseTestSuite) TestUpdateHelmReleaseValidation() {
+	chartID := domains.NewHelmChartID()
+	s.createHelmChart(cctx.SetAccountContext(context.Background(), s.testAcc), chartID)
 	testCases := []struct {
 		name         string
 		helmChartID  string
@@ -181,6 +183,9 @@ func (s *UpdateHelmReleaseTestSuite) TestUpdateHelmReleaseValidation() {
 
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
+			if tc.expectedCode == http.StatusBadRequest {
+				tc.helmChartID = chartID
+			}
 			path := "/v1/helm-releases/" + tc.helmChartID + "/releases/" + tc.namespace + "/" + tc.key
 			rr := s.makeRequest("PUT", path, tc.body)
 

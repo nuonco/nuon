@@ -57,6 +57,12 @@ func (s *service) GetAuthMe(ctx *gin.Context) {
 		}
 	}
 
+	account, err = s.accountResponse(ctx, account)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+
 	response := AuthMeResponse{
 		Account:    account,
 		Identities: filteredIdentities,

@@ -21,9 +21,13 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/pkg/metrics"
 	temporal "github.com/nuonco/nuon/pkg/temporal/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -50,20 +54,24 @@ type VCSServiceTestDeps struct {
 
 	Helpers     *vcshelpers.Helpers
 	QueueClient *queueclient.Client
+	AuthzClient *authz.Client
+	AcctClient  *account.Client
+	MW          metrics.Writer
 }
 
 // VCSServiceTestSuite is the shared testify suite for all VCS service endpoint tests.
 type VCSServiceTestSuite struct {
 	tests.BaseDBTestSuite
 
-	app     *fxtest.App
-	service VCSServiceTestDeps
-	router  *gin.Engine
-	ctx     context.Context
-	testOrg *app.Org
-	testAcc *app.Account
-	ctrl    *gomock.Controller
-	mockGH  *vcshelpers.MockGithubClient
+	app        *fxtest.App
+	service    VCSServiceTestDeps
+	router     *gin.Engine
+	ctx        context.Context
+	testOrg    *app.Org
+	testAcc    *app.Account
+	ctrl       *gomock.Controller
+	mockGH     *vcshelpers.MockGithubClient
+	vcsService *service
 }
 
 func TestVCSServiceSuite(t *testing.T) {
@@ -156,14 +164,17 @@ func (s *VCSServiceTestSuite) registerService(disableOwnershipCheck bool) {
 		ghClient:              s.mockGH,
 		helpers:               s.service.Helpers,
 		queueClient:           s.service.QueueClient,
+		authzClient:           s.service.AuthzClient,
 		disableOwnershipCheck: disableOwnershipCheck,
 	}
+	s.vcsService = svc
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
+		NativeAuth: true,
 	})
 
 	err := svc.RegisterPublicRoutes(s.router)
@@ -188,6 +199,7 @@ func (s *VCSServiceTestSuite) setupTestData() {
 	s.ctx = context.Background()
 	s.ctx, s.testAcc = s.service.Seeder.EnsureAccount(s.ctx, s.T())
 	s.ctx, s.testOrg = s.service.Seeder.EnsureOrg(s.ctx, s.T())
+	s.grant(s.ctx, s.testAcc, s.testOrg, permissions.VCSConnectionRead, permissions.VCSConnectionCreate, permissions.VCSConnectionDelete, permissions.VCSWebhookSubscribe)
 }
 
 // createTestVCSConnection creates a test VCS connection for the test org.

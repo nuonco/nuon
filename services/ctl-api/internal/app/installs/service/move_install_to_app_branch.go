@@ -145,7 +145,7 @@ func (s *service) MoveInstallToAppBranch(ctx *gin.Context) {
 		return
 	}
 
-	if err := appbranchchanged.Enqueue(ctx, s.queueClient, install.ID, branch.ID, target.InstallGroupID); err != nil {
+	if err := appbranchchanged.Enqueue(cctx.Snapshot(ctx), s.queueClient, install.ID, branch.ID, target.InstallGroupID); err != nil {
 		ctx.Error(fmt.Errorf("unable to enqueue app branch install update: %w", err))
 		return
 	}

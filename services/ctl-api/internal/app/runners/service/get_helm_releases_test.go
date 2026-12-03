@@ -73,7 +73,7 @@ func (s *GetHelmReleasesTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -113,17 +113,19 @@ func (s *GetHelmReleasesTestSuite) TestGetHelmReleases() {
 		{
 			name: "empty results returns empty array",
 			setupFunc: func() (string, string) {
-				return "hchnnonexistent123456789012", "default"
+				chart := app.HelmChart{OrgID: s.testOrg.ID, CreatedByID: s.testAcc.ID, OwnerID: domains.NewInstallComponentID(), OwnerType: "install_components"}
+				require.NoError(s.T(), s.service.DB.Create(&chart).Error)
+				return chart.ID, "default"
 			},
 			expectedCode:  http.StatusOK,
 			expectedCount: 0,
 		},
 		{
-			name: "nonexistent helm_chart_id returns empty array",
+			name: "nonexistent helm_chart_id returns not found",
 			setupFunc: func() (string, string) {
 				return domains.NewHelmChartID(), "default"
 			},
-			expectedCode:  http.StatusOK,
+			expectedCode:  http.StatusNotFound,
 			expectedCount: 0,
 		},
 	}

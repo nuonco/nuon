@@ -87,7 +87,7 @@ func (s *service) CreateAppPoliciesConfig(ctx *gin.Context) {
 		return
 	}
 
-	cfg, err := s.createAppPoliciesConfig(ctx, appID, &req)
+	cfg, err := s.createAppPoliciesConfig(ctx.Request.Context(), appID, &req)
 	if err != nil {
 		ctx.Error(err)
 		return

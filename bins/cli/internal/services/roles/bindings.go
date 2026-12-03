@@ -1,0 +1,138 @@
+package roles
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/nuonco/nuon/bins/cli/internal/ui"
+	"github.com/nuonco/nuon/sdks/nuon-go/models"
+)
+
+func (s *Service) requireOrg() error {
+	if s.cfg.OrgID == "" {
+		return &ui.CLIUserError{Msg: "current org is not set, use orgs select to set one"}
+	}
+	return nil
+}
+
+// ValidateBindingAssignment checks input shape only. Role eligibility, scope
+// ownership and permission containment remain server-side decisions.
+func ValidateBindingAssignment(assignment *models.AccountBindingAssignment) error {
+	if assignment == nil || strings.TrimSpace(assignment.RoleID) == "" || assignment.Scope == nil || strings.TrimSpace(string(assignment.Scope.Kind)) == "" || strings.TrimSpace(assignment.Scope.ID) == "" {
+		return fmt.Errorf("role_id, scope.kind and scope.id are required")
+	}
+	return nil
+}
+
+func (s *Service) Catalog(ctx context.Context, asJSON bool) error {
+	if err := s.requireOrg(); err != nil {
+		return ui.PrintError(err)
+	}
+	definitions, err := s.api.ListRoleDefinitions(ctx)
+	if err != nil {
+		return ui.PrintError(err)
+	}
+	if asJSON {
+		ui.PrintJSON(definitions)
+		return nil
+	}
+	rows := [][]string{{"ID", "SYSTEM KEY", "TITLE", "SCOPES", "MANAGED", "WORKLOAD ONLY", "PERMISSIONS", "DESCRIPTION"}}
+	for _, role := range definitions {
+		scopes := make([]string, len(role.Scopes))
+		for i, scope := range role.Scopes {
+			scopes[i] = string(scope)
+		}
+		rows = append(rows, []string{role.ID, string(role.SystemKey), role.Title, strings.Join(scopes, ", "), strconv.FormatBool(role.Managed), strconv.FormatBool(role.WorkloadOnly), strings.Join(role.Permissions, ", "), role.Description})
+	}
+	ui.NewListView().Render(rows)
+	return nil
+}
+
+func (s *Service) ListBindings(ctx context.Context, accountID string, asJSON bool) error {
+	if err := s.requireOrg(); err != nil {
+		return ui.PrintError(err)
+	}
+	if strings.TrimSpace(accountID) == "" {
+		return ui.PrintError(&ui.CLIUserError{Msg: "account-id is required"})
+	}
+	bindings, err := s.api.ListAccountBindings(ctx, accountID)
+	if err != nil {
+		return ui.PrintError(err)
+	}
+	if asJSON {
+		ui.PrintJSON(bindings)
+		return nil
+	}
+	rows := [][]string{{"ID", "PRINCIPAL", "ROLE ID", "TITLE", "SCOPE KIND", "SCOPE ID", "SOURCE"}}
+	for _, binding := range bindings {
+		title := ""
+		if binding.Role != nil {
+			title = binding.Role.Title
+		}
+		rows = append(rows, []string{binding.ID, binding.PrincipalID, binding.RoleID, title, string(binding.ScopeKind), binding.ScopeID, string(binding.Source)})
+	}
+	ui.NewListView().Render(rows)
+	return nil
+}
+
+func (s *Service) GrantBinding(ctx context.Context, accountID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
+	return s.assignBinding(ctx, accountID, "", assignment, asJSON)
+}
+
+func (s *Service) ReplaceBinding(ctx context.Context, accountID, bindingID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
+	if strings.TrimSpace(bindingID) == "" {
+		return ui.PrintError(&ui.CLIUserError{Msg: "binding-id is required"})
+	}
+	return s.assignBinding(ctx, accountID, bindingID, assignment, asJSON)
+}
+
+func (s *Service) assignBinding(ctx context.Context, accountID, bindingID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
+	if err := s.requireOrg(); err != nil {
+		return ui.PrintError(err)
+	}
+	if strings.TrimSpace(accountID) == "" {
+		return ui.PrintError(&ui.CLIUserError{Msg: "account-id is required"})
+	}
+	if err := ValidateBindingAssignment(assignment); err != nil {
+		return ui.PrintError(&ui.CLIUserError{Msg: err.Error()})
+	}
+	var binding *models.AppRoleBinding
+	var err error
+	if bindingID == "" {
+		binding, err = s.api.GrantAccountBinding(ctx, accountID, assignment)
+	} else {
+		binding, err = s.api.ReplaceAccountBinding(ctx, accountID, bindingID, assignment)
+	}
+	if err != nil {
+		return ui.PrintError(err)
+	}
+	if asJSON {
+		ui.PrintJSON(binding)
+		return nil
+	}
+	ui.NewGetView().Render([][]string{
+		{"id", binding.ID}, {"principal_id", binding.PrincipalID}, {"role_id", binding.RoleID},
+		{"scope_kind", string(binding.ScopeKind)}, {"scope_id", binding.ScopeID}, {"source", string(binding.Source)},
+	})
+	return nil
+}
+
+func (s *Service) RevokeBinding(ctx context.Context, accountID, bindingID string, asJSON bool) error {
+	if err := s.requireOrg(); err != nil {
+		return ui.PrintError(err)
+	}
+	if strings.TrimSpace(accountID) == "" || strings.TrimSpace(bindingID) == "" {
+		return ui.PrintError(&ui.CLIUserError{Msg: "account-id and binding-id are required"})
+	}
+	if err := s.api.RevokeAccountBinding(ctx, accountID, bindingID); err != nil {
+		return ui.PrintError(err)
+	}
+	if asJSON {
+		ui.PrintJSON(map[string]string{"id": bindingID, "account_id": accountID, "status": "revoked"})
+		return nil
+	}
+	ui.NewGetView().Render([][]string{{"id", bindingID}, {"account_id", accountID}, {"status", "revoked"}})
+	return nil
+}
