@@ -1,9 +1,9 @@
 import { Fragment } from 'react'
 import { Button } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
-import { Logo } from '@/components/common/Logo'
 import { Text } from '@/components/common/Text'
 import { cn } from '@/utils/classnames'
+import { OnboardingLogo } from '../OnboardingLogo'
 import { SkipOnboardingButton } from './SkipOnboarding'
 
 export interface IWizardNavStep {
@@ -44,7 +44,7 @@ export const WizardNav = ({
     >
       {showHeader ? (
         <div className="flex justify-between w-full">
-          <Logo />
+          <OnboardingLogo />
           <div className="flex items-center gap-4">
             <Button variant="ghost" href="https://docs.nuon.co" size="sm">
               <Icon variant="BookOpenIcon" size={14} /> Docs

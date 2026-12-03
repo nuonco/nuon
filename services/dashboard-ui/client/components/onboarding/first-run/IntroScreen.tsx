@@ -1,7 +1,7 @@
 import { Button } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
-import { Logo } from '@/components/common/Logo'
 import { Text } from '@/components/common/Text'
+import { OnboardingLogo } from '../OnboardingLogo'
 import { DOCS_URL } from './constants'
 import { MiniArch, NuonMark } from './shared'
 
@@ -69,7 +69,7 @@ const IntroDiagram = () => (
 export const IntroScreen = ({ onStart }: { onStart: () => void }) => (
   <div className="h-screen flex flex-col bg-background overflow-y-auto">
     <div className="flex justify-between w-full px-6 pt-4">
-      <Logo />
+      <OnboardingLogo />
       <Button variant="ghost" href={DOCS_URL} size="sm">
         <Icon variant="BookOpenIcon" size={14} /> Docs
       </Button>

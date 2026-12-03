@@ -30,7 +30,7 @@ then a wizard that creates an app template and a first test install.
 The route view is `@/views/Onboarding.tsx`. With `NUON_ONBOARDING_FIRST_RUN` set, the dashboard server sends accounts
 with no org from `/` to `/onboarding`, and returns GitHub App callbacks there when the `state` is `<orgID>:onboarding`
 (`server/internal/handlers/root.go`, `connect.go`). An account that already has an org stays on that org, including
-while first-run is unfinished. The logo and the browser back button leave onboarding. The Back button on a step still moves to the previous step. Without the flag, `/` still sends accounts with no org to
+while first-run is unfinished. The browser back button leaves onboarding. The logo in the intro and the wizard header is not a link. The Back button on a step still moves to the previous step. Without the flag, `/` still sends accounts with no org to
 `/onboarding`, and that page is the existing wizard.
 
 ## Paths
