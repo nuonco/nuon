@@ -7,10 +7,12 @@ import { Select } from '@/components/common/form/Select'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Text } from '@/components/common/Text'
 import { ConnectGithubButton } from '@/components/vcs-connections/ConnectGithub'
-import type { TVCSConnection, TVCSConnectionRepo, TVCSBranch } from '@/types'
+import type { TAppVCSConnection, TVCSConnectionRepo, TVCSBranch } from '@/types'
 
 export interface IBranchVcsConfigFields {
-  vcsConnections: TVCSConnection[]
+  vcsConnections: TAppVCSConnection[]
+  loadingConnections?: boolean
+  connectionsError?: string | null
   repos: TVCSConnectionRepo[]
   branches: TVCSBranch[]
   loadingRepos: boolean
@@ -64,6 +66,8 @@ const FieldSkeleton = ({
 
 export const BranchVcsConfigFields = ({
   vcsConnections,
+  loadingConnections = false,
+  connectionsError = null,
   repos,
   branches,
   loadingRepos,
@@ -81,7 +85,10 @@ export const BranchVcsConfigFields = ({
   isSubmitting,
 }: IBranchVcsConfigFields) => {
   const hasConnections = vcsConnections.length > 0
-  const [usePublicRepo, setUsePublicRepo] = useState(!hasConnections)
+  const [publicChoice, setPublicChoice] = useState<boolean | null>(null)
+  const usePublicRepo =
+    publicChoice ??
+    (!loadingConnections && !connectionsError && !hasConnections)
   const [publicRepoText, setPublicRepoText] = useState(
     selectedRepo?.full_name ?? ''
   )
@@ -94,7 +101,7 @@ export const BranchVcsConfigFields = ({
   }, [usePublicRepo, selectedRepo?.full_name])
 
   const switchMode = (toPublic: boolean) => {
-    setUsePublicRepo(toPublic)
+    setPublicChoice(toPublic)
     if (toPublic) {
       const keep = selectedRepo && !selectedRepo.private ? selectedRepo : null
       setPublicRepoText(keep?.full_name ?? '')
@@ -105,10 +112,15 @@ export const BranchVcsConfigFields = ({
     onRepoChange(repos[0] || null)
   }
 
+  if (loadingConnections && publicChoice === null) {
+    return <FieldSkeleton htmlFor="repo" label="Repository" />
+  }
+
   if (usePublicRepo) {
     return (
       <>
-        {!hasConnections && (
+        {connectionsError && <Banner theme="error">{connectionsError}</Banner>}
+        {!hasConnections && !connectionsError && (
           <Banner theme="warn">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Text>
@@ -186,6 +198,24 @@ export const BranchVcsConfigFields = ({
     )
   }
 
+  if (connectionsError) {
+    return (
+      <>
+        <Banner theme="error">{connectionsError}</Banner>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={TEXT_BUTTON_CLASS}
+          disabled={isSubmitting}
+          onClick={() => switchMode(true)}
+        >
+          Use a public repository instead
+        </Button>
+      </>
+    )
+  }
+
   return (
     <>
       {vcsConnections.length > 1 && (
@@ -196,19 +226,16 @@ export const BranchVcsConfigFields = ({
           disabled={isSubmitting || loadingRepos}
           options={vcsConnections.map((conn) => ({
             value: conn.id,
-            label:
-              conn.github_account_name || conn.github_install_id || conn.id,
+            label: conn.github_account_name || conn.id,
           }))}
           labelProps={{ labelText: 'VCS connection' }}
         />
       )}
 
-      {reposError && <Banner theme="error">{reposError}</Banner>}
-
       {loadingRepos ? (
         <FieldSkeleton htmlFor="repo" label="Repository" />
       ) : reposError ? (
-        <Banner theme="error">Failed to load repositories</Banner>
+        <Banner theme="error">{reposError}</Banner>
       ) : repos.length === 0 ? (
         <Banner theme="warn">
           No connected repositories found. Update your GitHub connection to

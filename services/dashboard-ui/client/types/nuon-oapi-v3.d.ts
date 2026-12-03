@@ -470,6 +470,13 @@ export interface paths {
      */
     post: operations["CreateAppBundleDownloadGrant"];
   };
+  "/v1/apps/{app_id}/cloud-connections": {
+    /**
+     * list cloud connections an app's installs can use
+     * @description Lists verified AWS stacks and custom cloud connections that new AWS installs of this app can use.
+     */
+    get: operations["GetAppCloudConnections"];
+  };
   "/v1/apps/{app_id}/component/{component_name_or_id}": {
     /**
      * get a components for a specific app
@@ -1122,6 +1129,27 @@ export interface paths {
      * @description Create an application template which provides a fully rendered config that can be modified and used to kickstart any application.
      */
     get: operations["GetAppConfigTemplate"];
+  };
+  "/v1/apps/{app_id}/vcs-connections": {
+    /**
+     * list vcs connections an app can use
+     * @description Lists the org VCS connections available for configuring this app's sources.
+     */
+    get: operations["GetAppVCSConnections"];
+  };
+  "/v1/apps/{app_id}/vcs-connections/{connection_id}/branches": {
+    /**
+     * list branches of a repository an app can use
+     * @description Lists branches of a repository owned by the VCS connection's GitHub account.
+     */
+    get: operations["GetAppVCSConnectionRepoBranches"];
+  };
+  "/v1/apps/{app_id}/vcs-connections/{connection_id}/repos": {
+    /**
+     * list repositories an app can use from a vcs connection
+     * @description Lists repositories of an org VCS connection for configuring this app's sources.
+     */
+    get: operations["GetAppVCSConnectionRepos"];
   };
   "/v1/auth/me": {
     /**
@@ -8602,6 +8630,15 @@ export interface components {
       vcs_connection_commit?: components["schemas"]["app.VCSConnectionCommit"];
       workflow_id?: string;
     };
+    "service.AppCloudConnection": {
+      id?: string;
+      name?: string;
+      /** @enum {string} */
+      platform?: "aws" | "gcp" | "azure";
+      preset?: components["schemas"]["app.CloudConnectionPreset"];
+      status?: components["schemas"]["app.CloudConnectionStatus"];
+      target_id?: string;
+    };
     "service.AppConfigDiffResponse": {
       changed?: string;
       config_id?: string;
@@ -8737,6 +8774,20 @@ export interface components {
       kubernetes_sync_targets?: components["schemas"]["service.KubernetesSyncTarget"][];
       name: string;
       required?: boolean;
+    };
+    "service.AppVCSConnection": {
+      github_account_name?: string;
+      id?: string;
+      status?: string;
+    };
+    "service.AppVCSConnectionRepo": {
+      default_branch?: string;
+      full_name?: string;
+      name?: string;
+      private?: boolean;
+    };
+    "service.AppVCSConnectionReposResponse": {
+      repositories?: components["schemas"]["service.AppVCSConnectionRepo"][];
     };
     "service.AuthMeIdentity": {
       identity_provider_id?: string;
@@ -12383,6 +12434,162 @@ export interface operations {
    * get all apps for the current org
    * @description Returns all apps for the authenticated user.
    */
+  GetAppVCSConnectionRepoBranches: {
+    parameters: {
+      query: {
+        /** @description repository owner */
+        owner: string;
+        /** @description repository name */
+        repo: string;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description connection ID */
+        connection_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.Branch"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  GetAppVCSConnectionRepos: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description connection ID */
+        connection_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppVCSConnectionReposResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  GetAppVCSConnections: {
+    parameters: {
+      query?: {
+        /** @description offset of results to return */
+        offset?: number;
+        /** @description limit of results to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppVCSConnection"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
   GetApps: {
     parameters: {
       query?: {
@@ -14987,6 +15194,60 @@ export interface operations {
    * get a components for a specific app
    * @description Return an app component by id or name.
    */
+  GetAppCloudConnections: {
+    parameters: {
+      query?: {
+        /** @description offset of results to return */
+        offset?: number;
+        /** @description limit of results to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppCloudConnection"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
   GetAppComponent: {
     parameters: {
       path: {
