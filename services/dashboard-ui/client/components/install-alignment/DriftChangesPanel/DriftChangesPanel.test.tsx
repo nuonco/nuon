@@ -11,7 +11,7 @@ import {
 import { InstallContext } from '@/providers/install-provider'
 import { OrgContext } from '@/providers/org-provider'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
-import type { TInstall, TInstallResourceChanges, TOrg } from '@/types'
+import type { TInstall, TInstallResourceDrift, TOrg } from '@/types'
 import { DriftResourceCard } from '../DriftResourceCard'
 import { DriftChangesPanel } from './DriftChangesPanel'
 
@@ -24,34 +24,40 @@ test('change details are fetched only on demand, paginate independently, and mas
         const offset = Number(
           new URL(String(url), 'http://localhost').searchParams.get('offset')
         )
-        const body: TInstallResourceChanges = {
-          resource_id: 'ic-api',
-          inputs_state: 'changed',
-          outputs_state: 'unknown',
-          total: 21,
-          changes: [
-            {
-              kind: 'input',
-              name: offset ? 'last_entry' : 'api_key',
-              old: 'secret-old',
-              new: 'secret-new',
-              old_present: true,
-              new_present: false,
-              masked: true,
-            },
-            {
-              kind: 'output',
-              name: 'components.database.outputs.endpoint',
-              old: 'old.example.com',
-              new: 'db.example.com',
-              old_present: true,
-              new_present: true,
-              masked: false,
-              source_component_id: 'cmp-database',
-              source_deploy_id: 'dpl-upstream',
-            },
-          ],
-        }
+        const inputs = String(url).includes('/inputs-drift')
+        const body: TInstallResourceDrift = inputs
+          ? {
+              resource_id: 'ic-api',
+              state: 'changed',
+              total: 21,
+              changes: [
+                {
+                  name: offset ? 'last_entry' : 'api_key',
+                  old: 'secret-old',
+                  new: 'secret-new',
+                  old_present: true,
+                  new_present: false,
+                  masked: true,
+                },
+              ],
+            }
+          : {
+              resource_id: 'ic-api',
+              state: 'changed',
+              total: 1,
+              changes: [
+                {
+                  name: 'components.database.outputs.endpoint',
+                  old: 'old.example.com',
+                  new: 'db.example.com',
+                  old_present: true,
+                  new_present: true,
+                  masked: false,
+                  source_component_id: 'cmp-database',
+                  source_deploy_id: 'dpl-upstream',
+                },
+              ],
+            }
         return new Response(JSON.stringify(body), {
           headers: { 'Content-Type': 'application/json' },
         })
@@ -121,10 +127,11 @@ test('change details are fetched only on demand, paginate independently, and mas
     expect(screen.queryByRole('table')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'View changes' }))
     await screen.findByText('api_key')
-    expect(requests).toHaveLength(1)
-    expect(requests[0]).toBe(
-      '/v1/installs/install-acme/resources/ic-api/changes?offset=0&limit=20'
-    )
+    await screen.findByText('components.database.outputs.endpoint')
+    expect(requests.toSorted()).toEqual([
+      '/v1/installs/install-acme/resources/ic-api/inputs-drift?offset=0&limit=20',
+      '/v1/installs/install-acme/resources/ic-api/outputs-drift?offset=0&limit=20',
+    ])
     expect(screen.getAllByText('********')).toHaveLength(1)
     expect(screen.getByText('Removed')).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Inputs' })).toBeTruthy()
@@ -137,15 +144,20 @@ test('change details are fetched only on demand, paginate independently, and mas
     )
     expect(screen.queryByText('secret-old')).toBeNull()
     expect(screen.queryByText('secret-new')).toBeNull()
+    expect(screen.getAllByRole('button', { name: /next/i })).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: /next/i }))
     await screen.findByText('last_entry')
-    expect(requests[1]).toEndWith('offset=20&limit=20')
+    expect(requests).toHaveLength(3)
+    expect(requests[2]).toEndWith('/inputs-drift?offset=20&limit=20')
+    expect(
+      screen.getByText('components.database.outputs.endpoint')
+    ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close panel' }))
     await waitFor(() =>
       expect(!!screen.queryByTestId('drift-changes-panel')).toBe(false)
     )
-    await client.invalidateQueries({ queryKey: ['install-resource-changes'] })
-    expect(requests).toHaveLength(2)
+    await client.invalidateQueries()
+    expect(requests).toHaveLength(3)
   } finally {
     view.unmount()
     client.clear()

@@ -185,12 +185,13 @@ type installResourceSyncStatusState struct {
 	sandboxSync           resourceSync
 	sandboxPinInvalid     bool
 	sandboxChanged        bool
+	stackDiff             bool
 	stackChanged          bool
 	stackErr              error
 }
 
-func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, install *app.Install, summary bool) (*installResourceSyncStatusState, error) {
-	st := &installResourceSyncStatusState{install: install, summary: summary}
+func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, install *app.Install, summary, stackDiff bool) (*installResourceSyncStatusState, error) {
+	st := &installResourceSyncStatusState{install: install, summary: summary, stackDiff: stackDiff}
 
 	if err := s.db.WithContext(ctx).
 		Preload("Component").
@@ -801,15 +802,15 @@ func (s *Helpers) stackVersionWorkflow(ctx context.Context, workflowID string) (
 }
 
 func (s *Helpers) Read(ctx context.Context, install *app.Install) (*InstallResourceSyncStatus, error) {
-	return s.read(ctx, install, false)
+	return s.read(ctx, install, false, true)
 }
 
 func (s *Helpers) ReadSummary(ctx context.Context, install *app.Install) (*InstallResourceSyncStatus, error) {
-	return s.read(ctx, install, true)
+	return s.read(ctx, install, true, true)
 }
 
-func (s *Helpers) read(ctx context.Context, install *app.Install, summary bool) (*InstallResourceSyncStatus, error) {
-	st, err := s.loadInstallResourceSyncStatusState(ctx, install, summary)
+func (s *Helpers) read(ctx context.Context, install *app.Install, summary, stackDiff bool) (*InstallResourceSyncStatus, error) {
+	st, err := s.loadInstallResourceSyncStatusState(ctx, install, summary, stackDiff)
 	if err != nil {
 		return nil, err
 	}

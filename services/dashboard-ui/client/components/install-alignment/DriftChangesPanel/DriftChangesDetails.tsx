@@ -6,10 +6,11 @@ import { PaginationControls } from '@/components/common/Pagination'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
 import { Diff } from '@/components/diffs/Diff'
-import type { TAPIError, TInstallResourceChanges } from '@/types'
+import type { TAPIError, TInstallResourceDrift } from '@/types'
 
 export interface IDriftChangesDetails {
-  data?: TInstallResourceChanges
+  kind: 'input' | 'output'
+  data?: TInstallResourceDrift
   error?: TAPIError | null
   isLoading?: boolean
   isFetching?: boolean
@@ -20,7 +21,7 @@ export interface IDriftChangesDetails {
   sourceDeployHref?: (change: TChange) => string | undefined
 }
 
-type TChange = NonNullable<TInstallResourceChanges['changes']>[number]
+type TChange = NonNullable<TInstallResourceDrift['changes']>[number]
 
 const changeValue = (change: TChange, side: 'old' | 'new') =>
   !change[`${side}_present`]
@@ -30,6 +31,7 @@ const changeValue = (change: TChange, side: 'old' | 'new') =>
       : JSON.stringify(change[side], null, 2)
 
 export const DriftChangesDetails = ({
+  kind,
   data,
   error,
   isLoading = false,
@@ -42,28 +44,31 @@ export const DriftChangesDetails = ({
 }: IDriftChangesDetails) => {
   const changes = data?.changes ?? []
   const total = data?.total ?? 0
-  const unknown =
-    data?.inputs_state === 'unknown' || data?.outputs_state === 'unknown'
+  const title = kind === 'input' ? 'Inputs' : 'Outputs'
+  if (
+    !isLoading &&
+    !error &&
+    !total &&
+    data?.state !== 'changed' &&
+    data?.state !== 'unknown'
+  )
+    return null
 
   return (
-    <div
-      className="flex flex-col gap-4 shrink-0"
-      data-testid="drift-changes-details"
+    <section
+      aria-label={title}
+      className="flex flex-col gap-3 shrink-0"
+      data-testid={`drift-${kind}-changes`}
     >
-      <Text variant="subtext" theme="neutral">
-        Removed lines show previously applied or consumed values. Added lines
-        show desired inputs or current upstream outputs. Sensitive input values
-        are masked.
+      <Text level={3} variant="base" weight="strong">
+        {title}
       </Text>
-      {unknown ? (
+      {data?.state === 'unknown' ? (
         <Banner theme="neutral">
           <Text variant="subtext">
-            {data?.inputs_state === 'unknown'
-              ? 'Input history is unavailable. '
-              : ''}
-            {data?.outputs_state === 'unknown'
-              ? 'Consumed output history is unavailable. '
-              : ''}
+            {kind === 'input'
+              ? 'Input history is unavailable.'
+              : 'Consumed output history is unavailable.'}{' '}
             A future deployment will record these values for comparison.
           </Text>
         </Banner>
@@ -72,7 +77,7 @@ export const DriftChangesDetails = ({
         <Banner theme="error" role="alert">
           <div className="flex flex-col items-start gap-2">
             <Text variant="subtext">
-              Changes loading failed.{' '}
+              {title} loading failed.{' '}
               {error.description || error.error || 'Try again to load changes.'}
             </Text>
             <Button onClick={onRetry} disabled={isFetching}>
@@ -81,116 +86,85 @@ export const DriftChangesDetails = ({
           </div>
         </Banner>
       ) : null}
-      {!error || data
-        ? (['input', 'output'] as const).map((kind) => {
-            const entries = changes.filter((change) => change.kind === kind)
-            if (
-              !isLoading &&
-              !entries.length &&
-              data?.[`${kind}s_state`] !== 'changed'
-            )
-              return null
-            const title = kind === 'input' ? 'Inputs' : 'Outputs'
-            return (
-              <section
-                key={kind}
-                aria-label={title}
-                className="flex flex-col gap-3"
-              >
-                <Text level={3} variant="base" weight="strong">
-                  {title}
-                </Text>
-                <Table<TChange>
-                  tableId={`install-resource-${kind}-changes`}
-                  className="[&>table]:min-w-0 [&>table]:table-fixed"
-                  data={entries}
-                  isLoading={isLoading}
-                  skeletonRows={3}
-                  enableSearch={false}
-                  enableSorting={false}
-                  emptyStateProps={{
-                    emptyTitle: 'No changes on this page',
-                    emptyMessage:
-                      'Use pagination to review the remaining changes.',
-                  }}
-                  columns={[
-                    {
-                      accessorKey: 'name',
-                      header: 'Name',
-                      enableHiding: false,
-                      meta: { card: 'title', className: 'w-2/5 align-top' },
-                      cell: ({ row }) => (
-                        <div className="flex min-w-0 flex-col items-start gap-2">
-                          <Text
-                            variant="subtext"
-                            family="mono"
-                            className="min-w-0 max-w-full break-words"
-                          >
-                            {row.original.name
-                              ?.split('.')
-                              .map((part, index) => (
-                                <Fragment key={index}>
-                                  {index ? '.' : null}
-                                  <wbr />
-                                  {part}
-                                </Fragment>
-                              ))}
-                          </Text>
-                          {sourceDeployHref?.(row.original) ? (
-                            <Link href={sourceDeployHref(row.original)}>
-                              View deploy
-                            </Link>
-                          ) : null}
-                        </div>
-                      ),
-                    },
-                    {
-                      id: 'change',
-                      header: 'Change',
-                      meta: { className: 'w-3/5 align-top' },
-                      cell: ({ row }) =>
-                        row.original.masked !== false ? (
-                          <div className="flex flex-col gap-1">
-                            <Text variant="subtext" family="mono">
-                              ********
-                            </Text>
-                            <Text variant="subtext" theme="neutral">
-                              Sensitive value changed
-                            </Text>
-                            {!row.original.old_present ||
-                            !row.original.new_present ? (
-                              <Text variant="subtext" theme="neutral">
-                                {!row.original.new_present
-                                  ? 'Removed'
-                                  : 'Added'}
-                              </Text>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <Diff
-                            before={changeValue(row.original, 'old')}
-                            after={changeValue(row.original, 'new')}
-                            search={false}
-                            lineNumbers={false}
-                            defaultWrap
-                            maxHeight={240}
-                          />
-                        ),
-                    },
-                  ]}
-                />
-              </section>
-            )
-          })
-        : null}
-      {!isLoading && !error && !changes.length && !unknown && total === 0 ? (
-        <Text variant="subtext" theme="neutral">
-          No input or output changes found.
-        </Text>
+      {(!error || data) &&
+      (isLoading || total > 0 || data?.state === 'changed') ? (
+        <Table<TChange>
+          tableId={`install-resource-${kind}-changes`}
+          className="[&>table]:min-w-0 [&>table]:table-fixed"
+          data={changes}
+          isLoading={isLoading}
+          skeletonRows={3}
+          enableSearch={false}
+          enableSorting={false}
+          emptyStateProps={{
+            emptyTitle: 'No changes on this page',
+            emptyMessage: 'Use pagination to review the remaining changes.',
+          }}
+          columns={[
+            {
+              accessorKey: 'name',
+              header: 'Name',
+              enableHiding: false,
+              meta: { card: 'title', className: 'w-2/5 align-top' },
+              cell: ({ row }) => (
+                <div className="flex min-w-0 flex-col items-start gap-2">
+                  <Text
+                    variant="subtext"
+                    family="mono"
+                    className="min-w-0 max-w-full break-words"
+                  >
+                    {row.original.name?.split('.').map((part, index) => (
+                      <Fragment key={index}>
+                        {index ? '.' : null}
+                        <wbr />
+                        {part}
+                      </Fragment>
+                    ))}
+                  </Text>
+                  {sourceDeployHref?.(row.original) ? (
+                    <Link href={sourceDeployHref(row.original)}>
+                      View deploy
+                    </Link>
+                  ) : null}
+                </div>
+              ),
+            },
+            {
+              id: 'change',
+              header: 'Change',
+              meta: { className: 'w-3/5 align-top' },
+              cell: ({ row }) =>
+                row.original.masked !== false ? (
+                  <div className="flex flex-col gap-1">
+                    <Text variant="subtext" family="mono">
+                      ********
+                    </Text>
+                    <Text variant="subtext" theme="neutral">
+                      Sensitive value changed
+                    </Text>
+                    {!row.original.old_present || !row.original.new_present ? (
+                      <Text variant="subtext" theme="neutral">
+                        {!row.original.new_present ? 'Removed' : 'Added'}
+                      </Text>
+                    ) : null}
+                  </div>
+                ) : (
+                  <Diff
+                    before={changeValue(row.original, 'old')}
+                    after={changeValue(row.original, 'new')}
+                    search={false}
+                    lineNumbers={false}
+                    defaultWrap
+                    maxHeight={240}
+                  />
+                ),
+            },
+          ]}
+        />
       ) : null}
       {total > limit || offset > 0 ? (
         <nav
-          aria-label="Changes pagination"
+          aria-label={`${title} pagination`}
           className="flex flex-wrap items-center justify-between gap-3"
         >
           <Text variant="subtext" theme="neutral">
@@ -209,6 +183,6 @@ export const DriftChangesDetails = ({
           />
         </nav>
       ) : null}
-    </div>
+    </section>
   )
 }

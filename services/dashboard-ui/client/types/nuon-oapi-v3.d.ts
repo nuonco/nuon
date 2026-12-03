@@ -2362,12 +2362,19 @@ export interface paths {
      */
     get: operations["GetInstallResources"];
   };
-  "/v1/installs/{install_id}/resources/{resource_id}/changes": {
+  "/v1/installs/{install_id}/resources/{resource_id}/inputs-drift": {
     /**
-     * Get input and upstream output changes for a resource
-     * @description Returns a page of old/new input and output values, computed on request. Sensitive input values are masked.
+     * Get input changes for a resource
+     * @description Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
      */
-    get: operations["GetInstallResourceChanges"];
+    get: operations["GetInstallResourceInputsDrift"];
+  };
+  "/v1/installs/{install_id}/resources/{resource_id}/outputs-drift": {
+    /**
+     * Get upstream output changes for a resource
+     * @description Returns a page of old/new upstream output values that changed since the resource was last applied.
+     */
+    get: operations["GetInstallResourceOutputsDrift"];
   };
   "/v1/installs/{install_id}/retry-workflow": {
     /**
@@ -10084,7 +10091,6 @@ export interface components {
       [key: string]: unknown;
     };
     "service.InstallResourceChange": {
-      kind?: string;
       masked?: boolean;
       name?: string;
       new?: unknown;
@@ -10094,11 +10100,10 @@ export interface components {
       source_component_id?: string;
       source_deploy_id?: string;
     };
-    "service.InstallResourceChanges": {
+    "service.InstallResourceDrift": {
       changes?: components["schemas"]["service.InstallResourceChange"][];
-      inputs_state?: string;
-      outputs_state?: string;
       resource_id?: string;
+      state?: string;
       total?: number;
     };
     "service.InstallResourceSyncStatus": {
@@ -28551,10 +28556,10 @@ export interface operations {
     };
   };
   /**
-   * Get input and upstream output changes for a resource
-   * @description Returns a page of old/new input and output values, computed on request. Sensitive input values are masked.
+   * Get input changes for a resource
+   * @description Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
    */
-  GetInstallResourceChanges: {
+  GetInstallResourceInputsDrift: {
     parameters: {
       query?: {
         /** @description pagination offset */
@@ -28573,7 +28578,59 @@ export interface operations {
       /** @description OK */
       200: {
         content: {
-          "application/json": components["schemas"]["service.InstallResourceChanges"];
+          "application/json": components["schemas"]["service.InstallResourceDrift"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Get upstream output changes for a resource
+   * @description Returns a page of old/new upstream output values that changed since the resource was last applied.
+   */
+  GetInstallResourceOutputsDrift: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description install component, sandbox, or stack ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallResourceDrift"];
         };
       };
       /** @description Unauthorized */
