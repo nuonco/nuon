@@ -34,6 +34,7 @@ func (d *Docs) getOAPI2PublicSpec(ctx *gin.Context) {
 		return
 	}
 
+	addAuthorization(doc, ctx)
 	ctx.JSON(http.StatusOK, doc)
 }
 
@@ -83,6 +84,7 @@ func (d *Docs) getOAPI2RunnerSpec(ctx *gin.Context) {
 		return
 	}
 
+	addAuthorization(doc, ctx)
 	ctx.JSON(http.StatusOK, doc)
 }
 

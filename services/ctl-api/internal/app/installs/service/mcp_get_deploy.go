@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -30,23 +31,34 @@ type mcpDeployDetail struct {
 }
 
 func (s *service) mcpGetDeploy(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetDeployInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	target, err := access.Target(permissions.InstallHistoryRead)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	var deploy app.InstallDeploy
-	err = s.db.WithContext(ctx).
+	query := s.db.WithContext(ctx).
 		Preload("InstallComponent").
 		Preload("InstallComponent.Component").
 		Preload("ComponentBuild").
 		Preload("ComponentBuild.VCSConnectionCommit").
 		Preload("ComponentBuild.AppBranchRun").
 		Preload("ComponentBuild.AppBranchRun.AppBranch").
-		Where(app.InstallDeploy{OrgID: orgID}).
-		Where("id = ?", in.DeployID).
-		First(&deploy).Error
-	if err != nil {
+		Where(app.InstallDeploy{OrgID: orgID, ID: target.ID})
+	if target.InstallID != "" {
+		components := s.db.WithContext(ctx).Model(&app.InstallComponent{}).Select("id").
+			Where(app.InstallComponent{OrgID: orgID, InstallID: target.InstallID})
+		query = query.Where("install_component_id IN (?)", components)
+	}
+	if err := query.First(&deploy).Error; err != nil {
 		return nil, nil, fmt.Errorf("unable to find deploy %q: %w", in.DeployID, err)
 	}
 

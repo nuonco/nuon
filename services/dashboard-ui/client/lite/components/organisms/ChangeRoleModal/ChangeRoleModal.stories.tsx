@@ -23,7 +23,7 @@ export const Overview = () => (
   <ComponentDocs
     name="ChangeRoleModal"
     tier="organism"
-    summary="A focused role change for one active team member."
+    summary="An org preset change for one active team member, preserving their other assignments."
     use={['Open it from an active member row when the caller is an org admin.']}
     avoid={[
       'Do not offer it on the current account row or to non-admins.',
@@ -31,6 +31,7 @@ export const Overview = () => (
     ]}
     rules={[
       'Role options show their configured titles and descriptions.',
+      'Changing the org preset preserves scoped and system assignments; this is not a scoped-grant editor.',
       'The save action remains disabled until the role changes.',
       'Mutation errors stay in the modal.',
     ]}

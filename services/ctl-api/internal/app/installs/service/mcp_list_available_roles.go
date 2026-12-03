@@ -25,7 +25,7 @@ type mcpAvailableRole struct {
 }
 
 func (s *service) mcpListAvailableRoles(ctx context.Context, _ *mcp.CallToolRequest, in mcpListAvailableRolesInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

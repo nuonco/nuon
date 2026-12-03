@@ -24,6 +24,8 @@ import (
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -81,13 +83,17 @@ func (s *DeleteInstallActionRunLogsTestSuite) SetupTest() {
 	s.ctx, s.testAcc = s.service.Seeder.EnsureAccount(s.ctx, s.T())
 	s.ctx, s.testOrg = s.service.Seeder.EnsureOrg(s.ctx, s.T())
 	s.testApp = s.service.Seeder.CreateApp(s.ctx, s.T())
+	require.NoError(s.T(), authz.New(authz.Params{DB: s.service.DB}).EnsureStandardRoles(s.ctx, s.testOrg.ID))
+	owner := s.service.Seeder.CreateAccount(s.ctx, s.T())
+	require.NoError(s.T(), s.service.AcctClient.AddOrgRole(s.ctx, s.testOrg.ID, owner.ID, app.RoleTypeOrgAdmin))
 	s.setOrgAdmin(true)
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 	require.NoError(s.T(), s.service.ActionsService.RegisterPublicRoutes(s.router))
 }
@@ -99,12 +105,10 @@ func (s *DeleteInstallActionRunLogsTestSuite) TearDownSuite() {
 func (s *DeleteInstallActionRunLogsTestSuite) setOrgAdmin(admin bool) {
 	roleType := app.RoleTypeOrgAdmin
 	if !admin {
-		roleType = app.RoleTypeOrgBuilder
+		roleType = app.RoleTypeOrgReadOnly
 	}
-	s.testAcc.Roles = []app.Role{{
-		RoleType: roleType,
-		OrgID:    pkg_generics.NewNullString(s.testOrg.ID),
-	}}
+	require.NoError(s.T(), authz.New(authz.Params{DB: s.service.DB}).EnsureStandardRoles(s.ctx, s.testOrg.ID))
+	require.NoError(s.T(), s.service.AcctClient.SetOrgRole(s.ctx, s.testOrg.ID, s.testAcc.ID, roleType))
 }
 
 type deleteLogsFixture struct {
@@ -219,6 +223,7 @@ func (s *DeleteInstallActionRunLogsTestSuite) TestDeletesRunLogsAndSpans() {
 	s.writeLogs(f.parentID, siblingJobID, 2)
 	s.writeSpans(f.job.RunnerID, f.job.ID, 2)
 	s.writeSpans(f.job.RunnerID, siblingJobID, 1)
+	require.NoError(s.T(), s.service.DB.Delete(f.install).Error)
 
 	rr := s.deleteLogs(f.install.ID, f.run.ID)
 	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
@@ -275,14 +280,46 @@ func (s *DeleteInstallActionRunLogsTestSuite) TestRepeatDeleteKeepsOriginalMarke
 	assert.True(s.T(), firstResp.LogsDeletedAt.Equal(*secondResp.LogsDeletedAt))
 }
 
-func (s *DeleteInstallActionRunLogsTestSuite) TestRejectsNonAdmin() {
-	f := s.createFixture(app.InstallActionRunStatusFinished)
-	s.writeLogs(f.logStream.ID, f.job.ID, 2)
+func (s *DeleteInstallActionRunLogsTestSuite) TestScopedLogDeletion() {
 	s.setOrgAdmin(false)
-
-	rr := s.deleteLogs(f.install.ID, f.run.ID)
-	require.Equal(s.T(), http.StatusForbidden, rr.Code, rr.Body.String())
-	assert.EqualValues(s.T(), 2, s.countLogs(f.logStream.ID, ""))
+	for name, kind := range map[string]permissions.ResourceKind{
+		"install": permissions.KindInstall, "app": permissions.KindApp,
+	} {
+		s.Run(name, func() {
+			t := s.T()
+			f := s.createFixture(app.InstallActionRunStatusFinished)
+			s.writeLogs(f.logStream.ID, f.job.ID, 2)
+			rr := s.deleteLogs(f.install.ID, f.run.ID)
+			require.Equal(t, http.StatusNotFound, rr.Code, rr.Body.String())
+			require.EqualValues(t, 2, s.countLogs(f.logStream.ID, ""))
+			role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme scoped log deletion",
+				Permissions: []permissions.PermissionRef{permissions.ActionRunLogsDelete.Ref()}, Scopes: []permissions.ResourceKind{kind}}
+			require.NoError(t, s.service.DB.WithContext(s.ctx).Create(&role).Error)
+			scopeID := f.install.ID
+			if kind == permissions.KindApp {
+				scopeID = s.testApp.ID
+			}
+			binding := app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: s.testAcc.ID,
+				RoleID: role.ID, ScopeKind: kind, ScopeID: scopeID, Source: app.BindingSourceCustomer}
+			require.NoError(t, s.service.DB.WithContext(s.ctx).Create(&binding).Error)
+			originalApp := s.testApp
+			s.testApp = s.service.Seeder.CreateApp(s.ctx, t)
+			sibling := s.createFixture(app.InstallActionRunStatusFinished)
+			s.testApp = originalApp
+			s.writeLogs(sibling.logStream.ID, sibling.job.ID, 1)
+			rr = s.deleteLogs(sibling.install.ID, sibling.run.ID)
+			require.Equal(t, http.StatusNotFound, rr.Code, rr.Body.String())
+			require.EqualValues(t, 1, s.countLogs(sibling.logStream.ID, ""))
+			rr = s.deleteLogs(f.install.ID, f.run.ID)
+			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+			require.Zero(t, s.countLogs(f.logStream.ID, ""))
+			var stream app.LogStream
+			require.NoError(t, s.service.DB.Where(app.LogStream{ID: f.logStream.ID}).Take(&stream).Error)
+			require.NotNil(t, stream.LogsDeletedAt)
+			require.Equal(t, s.testAcc.ID, stream.LogsDeletedByID)
+			require.NoError(t, s.service.DB.Delete(&binding).Error)
+		})
+	}
 }
 
 func (s *DeleteInstallActionRunLogsTestSuite) TestRejectsRunningRun() {

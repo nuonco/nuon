@@ -49,6 +49,8 @@ type Account struct {
 
 	Authority *permissions.AccountPermissions `json:"-" gorm:"-" temporaljson:"-"`
 
+	RoleBindings []RoleBinding `json:"role_bindings" gorm:"-" temporaljson:"-"`
+
 	IsEmployee bool `json:"-"`
 }
 

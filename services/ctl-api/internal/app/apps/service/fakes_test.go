@@ -11,11 +11,18 @@ import (
 	"testing"
 
 	"github.com/golang/mock/gomock"
+	"github.com/stretchr/testify/require"
 	tclient "go.temporal.io/sdk/client"
+	"gorm.io/gorm"
 
 	temporal "github.com/nuonco/nuon/pkg/temporal/client"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 type memBlobstore struct {
@@ -89,4 +96,16 @@ func newQueueMockTC(t *testing.T) *temporal.MockClient {
 		gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(),
 	).Return(&mockWorkflowRun{}, nil).AnyTimes()
 	return mockTC
+}
+
+func seedNativeAdmin(t *testing.T, db *gorm.DB, account *app.Account, org *app.Org) {
+	t.Helper()
+	ctx := cctx.SetAccountContext(context.Background(), account)
+	client := authz.New(authz.Params{DB: db})
+	require.NoError(t, client.EnsureStandardRoles(ctx, org.ID))
+	role, err := client.StandardRole(ctx, org.ID, roles.OrgAdmin)
+	require.NoError(t, err)
+	require.NoError(t, db.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID,
+		PrincipalType: app.BindingPrincipalAccount, PrincipalID: account.ID, RoleID: role.ID,
+		ScopeKind: permissions.KindOrg, ScopeID: org.ID, Source: app.BindingSourceCustomer}).Error)
 }

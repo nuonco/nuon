@@ -29,7 +29,7 @@ func (s *service) CompleteGetStartedStep(ctx *gin.Context) {
 		return
 	}
 
-	onboarding, err := s.getActiveOnboarding(ctx, account.ID)
+	onboarding, err := s.getActiveOrgOnboarding(ctx, account.ID)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -43,7 +43,7 @@ func (s *service) CompleteGetStartedStep(ctx *gin.Context) {
 	onboarding.Status = app.OnboardingStatusCompleted
 	onboarding.SetCompositeStatus(ctx, app.Status(app.OnboardingStatusCompleted))
 
-	if err := s.db.WithContext(ctx).Save(onboarding).Error; err != nil {
+	if err := s.db.WithContext(ctx.Request.Context()).Model(onboarding).Select("status", "status_v2").Updates(onboarding).Error; err != nil {
 		ctx.Error(fmt.Errorf("unable to update onboarding: %w", err))
 		return
 	}

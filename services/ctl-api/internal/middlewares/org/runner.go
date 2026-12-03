@@ -2,21 +2,18 @@ package org
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 var _ middlewares.Middleware = (*runnerMiddleware)(nil)
 
 type runnerMiddleware struct {
-	l *zap.Logger
+	selectOrg gin.HandlerFunc
 }
 
 func (m *runnerMiddleware) Name() string {
@@ -40,51 +37,20 @@ func (m *runnerMiddleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		if len(acct.OrgIDs) > 1 {
-			m.l.Warn("runner associated with more than one org",
-				zap.String("org_ids", strings.Join(acct.OrgIDs, ",")),
-			)
-			ctx.Error(stderr.ErrAuthorization{
-				Err:         fmt.Errorf("runner account associated with more than one org"),
-				Description: "please retry request correct runner account",
-			})
-			ctx.Abort()
-			return
+		// Existing workload clients omit the org header. Multi-org callers must
+		// select one explicitly, just as they do on the public listener.
+		if ctx.GetHeader(orgIDHeaderKey) == "" && ctx.Query("org_id") == "" {
+			if len(acct.OrgIDs) != 1 || len(acct.Orgs) != 1 {
+				ctx.Error(stderr.ErrAuthorization{Err: fmt.Errorf("an explicit organization is required"), Description: "set X-Nuon-Org-ID"})
+				ctx.Abort()
+				return
+			}
+			ctx.Request.Header.Set(orgIDHeaderKey, acct.OrgIDs[0])
 		}
-		if len(acct.OrgIDs) < 1 {
-			ctx.Error(stderr.ErrAuthorization{
-				Err:         fmt.Errorf("runner account not associated any org"),
-				Description: "please retry request correct runner account",
-			})
-			ctx.Abort()
-			return
-		}
-
-		// Orgs is filled alongside OrgIDs, so a short one means the account was
-		// loaded without its roles' orgs; indexing it would panic.
-		if len(acct.Orgs) < 1 {
-			ctx.Error(stderr.ErrAuthorization{
-				Err:         fmt.Errorf("runner account has no org loaded"),
-				Description: "please retry request correct runner account",
-			})
-			ctx.Abort()
-			return
-		}
-
-		cctx.SetOrgIDGinContext(ctx, acct.OrgIDs[0])
-		cctx.SetOrgGinContext(ctx, acct.Orgs[0])
-
-		if ctx.FullPath() != "" && !require.IsDeclared(ctx) {
-			ctx.Error(stderr.ErrSystem{
-				Err:         fmt.Errorf("runner route has no authorization declaration: %s %s", ctx.Request.Method, ctx.FullPath()),
-				Description: "invalid runner route configuration",
-			})
-			ctx.Abort()
-			return
-		}
+		m.selectOrg(ctx)
 	}
 }
 
 func NewRunner(params Params) *runnerMiddleware {
-	return &runnerMiddleware{}
+	return &runnerMiddleware{selectOrg: New(params).Handler()}
 }

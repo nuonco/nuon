@@ -53,7 +53,7 @@ func (s *service) GetInstallActionRun(ctx *gin.Context) {
 //		@Router					/v1/installs/{install_id}/action-workflows/runs/{run_id} [get]
 func (s *service) GetInstallActionWorkflowRun(ctx *gin.Context) {
 	runID := ctx.Param("run_id")
-	run, err := s.findInstallActionWorkflowRun(ctx, runID)
+	run, err := s.findInstallActionWorkflowRun(ctx, ctx.Param("install_id"), runID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get install action workflow run by id %s: %w", runID, err))
 		return
@@ -62,7 +62,7 @@ func (s *service) GetInstallActionWorkflowRun(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, run)
 }
 
-func (s *service) findInstallActionWorkflowRun(ctx context.Context, runID string) (*app.InstallActionWorkflowRun, error) {
+func (s *service) findInstallActionWorkflowRun(ctx context.Context, installID, runID string) (*app.InstallActionWorkflowRun, error) {
 	orgID, err := cctx.OrgIDFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (s *service) findInstallActionWorkflowRun(ctx context.Context, runID string
 		Preload("RunnerJob.Plan").
 		Preload("RunnerJob.InstallRoleUsage").
 		Preload("Steps").
-		Where("org_id = ? AND id = ?", orgID, runID).
+		Where(&app.InstallActionWorkflowRun{OrgID: orgID, ID: runID, InstallID: installID}, "OrgID", "ID", "InstallID").
 		First(&run)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get install action workflow runs: %w", res.Error)

@@ -65,7 +65,7 @@ func (s *service) CreateNotebook(ctx *gin.Context) {
 		Description: req.Description,
 		Status:      app.NotebookStatusActive,
 	}
-	if res := s.db.WithContext(ctx).Create(&nb); res.Error != nil {
+	if res := s.db.WithContext(ctx.Request.Context()).Create(&nb); res.Error != nil {
 		ctx.Error(fmt.Errorf("unable to create notebook: %w", res.Error))
 		return
 	}
@@ -73,7 +73,7 @@ func (s *service) CreateNotebook(ctx *gin.Context) {
 	// Bring the notebook's warm workflow online via its queue. Non-blocking:
 	// if this fails the notebook is still usable — the first cell run lazily
 	// starts the workflow via update-with-start.
-	if err := s.startNotebookWorkflow(ctx, &nb); err != nil {
+	if err := s.startNotebookWorkflow(ctx.Request.Context(), &nb); err != nil {
 		s.l.Warn("unable to start notebook workflow via queue",
 			zap.String("notebook-id", nb.ID), zap.Error(err))
 	}

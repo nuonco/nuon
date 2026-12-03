@@ -10,11 +10,9 @@ import (
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
 
-	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	orgrestart "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/restart"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -58,37 +56,12 @@ func (s *service) AdminMigrateOrg(ctx *gin.Context) {
 }
 
 func (s *service) adminMigrateOrg(ctx context.Context, org *app.Org) error {
-	// create runner role
-	policy, err := permissions.RolePolicy(permissions.RoleOrgAdmin, permissions.APIRunner)
-	if err != nil {
-		return errors.Wrap(err, "unable to create runner policy")
-	}
-	document, err := policy.MarshalJSON()
-	if err != nil {
-		return errors.Wrap(err, "unable to marshal runner policy")
-	}
-
-	role := app.Role{
-		OrgID:    generics.NewNullString(org.ID),
-		RoleType: app.RoleTypeRunner,
-		Version:  app.RoleVersionV3,
-		Policies: []app.Policy{
-			{
-				OrgID:    generics.NewNullString(org.ID),
-				Name:     "admin",
-				Document: document,
-			},
-		},
-	}
-	res := s.db.
-		WithContext(ctx).
-		Create(&role)
-	if res.Error != nil {
-		return errors.Wrap(res.Error, "unable to create role")
+	if err := s.authzClient.EnsureStandardRoles(ctx, org.ID); err != nil {
+		return errors.Wrap(err, "unable to initialize native roles")
 	}
 
 	// update org type to default
-	res = s.db.WithContext(ctx).Model(org).Updates(app.Org{
+	res := s.db.WithContext(ctx).Model(org).Updates(app.Org{
 		OrgType: app.OrgTypeDefault,
 	})
 	if res.Error != nil {

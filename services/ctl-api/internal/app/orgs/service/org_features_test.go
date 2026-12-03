@@ -89,7 +89,7 @@ func (s *OrgFeaturesTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create test router with standard middlewares
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -262,12 +262,13 @@ func (s *OrgFeaturesTestSuite) TestGetCurrentOrgFeatures() {
 				})
 
 				// Update router with new org context
-				s.router = tests.NewTestRouter(tests.RouterOptions{
+				s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 					L:       s.service.L,
 					DB:      s.service.DB,
 					TestOrg: org,
 					TestAcc: s.testAcc,
 				})
+
 				err = s.service.OrgsService.RegisterPublicRoutes(s.router)
 				require.NoError(s.T(), err)
 
@@ -306,12 +307,13 @@ func (s *OrgFeaturesTestSuite) TestGetCurrentOrgFeatures() {
 				})
 
 				// Update router with new org context
-				s.router = tests.NewTestRouter(tests.RouterOptions{
+				s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 					L:       s.service.L,
 					DB:      s.service.DB,
 					TestOrg: org,
 					TestAcc: s.testAcc,
 				})
+
 				err = s.service.OrgsService.RegisterPublicRoutes(s.router)
 				require.NoError(s.T(), err)
 
@@ -395,12 +397,13 @@ func (s *OrgFeaturesTestSuite) TestUpdateOrgFeatures() {
 				})
 
 				// Update router with new org context
-				s.router = tests.NewTestRouter(tests.RouterOptions{
+				s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 					L:       s.service.L,
 					DB:      s.service.DB,
 					TestOrg: org,
 					TestAcc: s.testAcc,
 				})
+
 				err = s.service.OrgsService.RegisterPublicRoutes(s.router)
 				require.NoError(s.T(), err)
 
@@ -460,12 +463,13 @@ func (s *OrgFeaturesTestSuite) TestUpdateOrgFeatures() {
 				})
 
 				// Update router with new org context
-				s.router = tests.NewTestRouter(tests.RouterOptions{
+				s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 					L:       s.service.L,
 					DB:      s.service.DB,
 					TestOrg: org,
 					TestAcc: s.testAcc,
 				})
+
 				err = s.service.OrgsService.RegisterPublicRoutes(s.router)
 				require.NoError(s.T(), err)
 
@@ -504,12 +508,13 @@ func (s *OrgFeaturesTestSuite) TestUpdateOrgFeatures() {
 				})
 
 				// Update router with new org context
-				s.router = tests.NewTestRouter(tests.RouterOptions{
+				s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 					L:       s.service.L,
 					DB:      s.service.DB,
 					TestOrg: org,
 					TestAcc: s.testAcc,
 				})
+
 				err = s.service.OrgsService.RegisterPublicRoutes(s.router)
 				require.NoError(s.T(), err)
 
@@ -548,12 +553,13 @@ func (s *OrgFeaturesTestSuite) TestUpdateOrgFeatures() {
 				})
 
 				// Update router with new org context
-				s.router = tests.NewTestRouter(tests.RouterOptions{
+				s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 					L:       s.service.L,
 					DB:      s.service.DB,
 					TestOrg: org,
 					TestAcc: s.testAcc,
 				})
+
 				err = s.service.OrgsService.RegisterPublicRoutes(s.router)
 				require.NoError(s.T(), err)
 
@@ -593,12 +599,13 @@ func (s *OrgFeaturesTestSuite) TestUpdateOrgFeatures() {
 				})
 
 				// Update router with new org context
-				s.router = tests.NewTestRouter(tests.RouterOptions{
+				s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 					L:       s.service.L,
 					DB:      s.service.DB,
 					TestOrg: org,
 					TestAcc: s.testAcc,
 				})
+
 				err = s.service.OrgsService.RegisterPublicRoutes(s.router)
 				require.NoError(s.T(), err)
 
@@ -636,12 +643,13 @@ func (s *OrgFeaturesTestSuite) TestUpdateOrgFeatures() {
 				})
 
 				// Update router with new org context
-				s.router = tests.NewTestRouter(tests.RouterOptions{
+				s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 					L:       s.service.L,
 					DB:      s.service.DB,
 					TestOrg: org,
 					TestAcc: s.testAcc,
 				})
+
 				err = s.service.OrgsService.RegisterPublicRoutes(s.router)
 				require.NoError(s.T(), err)
 

@@ -2,14 +2,13 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -32,40 +31,42 @@ type mcpStepLogResult struct {
 }
 
 func (s *service) mcpGetWorkflowStepLogs(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetWorkflowStepLogsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	access, err := require.MCPAccess(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
+	workflow, err := access.Target(permissions.WorkflowInspect)
+	if err != nil {
+		return nil, nil, err
+	}
+	orgID := workflow.OrgID
 
 	var step app.WorkflowStep
 	if err := s.db.WithContext(ctx).
-		Where(app.WorkflowStep{OrgID: orgID}).
-		Where("id = ?", in.StepID).
+		Where(app.WorkflowStep{ID: in.StepID, OrgID: orgID, InstallWorkflowID: workflow.ID}, "ID", "OrgID", "InstallWorkflowID").
 		First(&step).Error; err != nil {
 		return nil, nil, fmt.Errorf("unable to find step %q: %w", in.StepID, err)
 	}
 
-	if step.StepTargetID == "" || !stepTargetHasLogs(step.StepTargetType) {
+	hasStream := false
+	for _, requirement := range access.Requirements() {
+		if requirement.Operation == permissions.LogStreamRead {
+			hasStream = true
+		}
+	}
+	if !hasStream {
 		return apiPkg.MCPJSONResult(mcpStepLogResult{
 			StepName: step.Name,
-			Message:  "This step has no log stream.",
+			Message:  "This step has no log stream yet.",
 			Logs:     []mcpLogEntry{},
 		})
 	}
-
-	logStreamID, err := s.resolveStepLogStream(ctx, orgID, step.StepTargetType, step.StepTargetID)
+	stream, err := checkedLogStream(ctx)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return apiPkg.MCPJSONResult(mcpStepLogResult{
-				StepName: step.Name,
-				Message:  "This step has no log stream yet.",
-				Logs:     []mcpLogEntry{},
-			})
-		}
 		return nil, nil, err
 	}
 
-	page, err := s.queryMCPLogs(ctx, orgID, logStreamID, mcpLogFilters{
+	page, err := s.queryMCPLogs(ctx, orgID, stream.ID, mcpLogFilters{
 		Severity:     in.Severity,
 		BodyContains: in.BodyContains,
 		Cursor:       in.Cursor,

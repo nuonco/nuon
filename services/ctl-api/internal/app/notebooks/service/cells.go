@@ -107,7 +107,7 @@ func (s *service) CreateCell(ctx *gin.Context) {
 		Role:             req.Role,
 		EnableKubeConfig: enableKubeConfig(req.EnableKubeConfig),
 	}
-	if res := s.db.WithContext(ctx).Create(&cell); res.Error != nil {
+	if res := s.db.WithContext(ctx.Request.Context()).Create(&cell); res.Error != nil {
 		ctx.Error(fmt.Errorf("unable to create cell: %w", res.Error))
 		return
 	}

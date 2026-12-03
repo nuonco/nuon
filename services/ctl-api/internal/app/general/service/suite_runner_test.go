@@ -84,10 +84,13 @@ func (s *GeneralRunnerTestSuite) SetupTest() {
 
 	// Create test router with standard middlewares
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
+		NativeAuth: true,
+		// The runner listener does not classify global routes.
+		CredentialOrgListener: true,
 	})
 
 	err := s.service.GeneralService.RegisterRunnerRoutes(s.router)

@@ -16,6 +16,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/productanalytics"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 )
@@ -45,13 +46,13 @@ var _ apiPkg.Service = (*service)(nil)
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	general := api.Group("/v1/general")
 	{
-		general.GET("/current-user", s.GetCurrentUser)
+		require.IdentityRoute(general).GET("/current-user", s.GetCurrentUser)
 		general.GET("/cli-config", s.GetCLIConfig)
 		general.GET("/cloud-platform/:cloud_platform/regions", s.GetCloudPlatformRegions)
 		general.GET("/config-schema", s.GetConfigSchema)
 		general.GET("/config-schema/:type", s.GetConfigSchemaByType)
-		general.POST("/waitlist", s.CreateWaitlist)
-		general.POST("/cli-events", s.CreateCLIEvent)
+		require.IdentityRoute(general).POST("/waitlist", s.CreateWaitlist)
+		require.IdentityRoute(general).POST("/cli-events", s.CreateCLIEvent)
 	}
 
 	return nil
@@ -100,7 +101,7 @@ func (s *service) RegisterInternalRoutes(api *gin.Engine) error {
 }
 
 func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
-	api.POST("/v1/general/metrics", s.PublishMetrics)
+	require.CredentialIdentityRoute(api).POST("/v1/general/metrics", s.PublishMetrics)
 
 	return nil
 }
