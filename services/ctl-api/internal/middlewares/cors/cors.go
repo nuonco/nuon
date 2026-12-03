@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/pkg/metrics"
 	"github.com/nuonco/nuon/pkg/origin"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
 type middleware struct {
@@ -65,6 +66,7 @@ func (m *middleware) Handler() gin.HandlerFunc {
 			"X-Nuon-Page-Number",
 			"X-Nuon-API-Next",
 			"X-Nuon-API-Version",
+			require.AcceptedPermissionsHeader,
 		},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,

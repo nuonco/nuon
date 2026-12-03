@@ -31,10 +31,10 @@ export const ChangeRoleModal = ({
 
   return (
     <Modal
-      heading="Change role"
+      heading="Change org preset"
       size="sm"
       primaryAction={{
-        children: pending ? 'Saving role' : 'Save role',
+        children: pending ? 'Saving org preset' : 'Save org preset',
         variant: 'primary',
         loading: pending,
         disabled: pending || !selectedRole || selectedRole === currentRole,
@@ -46,12 +46,15 @@ export const ChangeRoleModal = ({
           {errorMessage}
         </Banner>
       ) : null}
-      <Text color="secondary">Change the role for {email}.</Text>
+      <Text color="secondary">
+        Change the org preset for {email}. Other role assignments, including
+        scoped and system assignments, are preserved.
+      </Text>
       <form.Field name="roleType">
         {(field) => (
           <FormSelect
             field={field}
-            label="Role"
+            label="Org preset"
             options={roles.map((role) => ({
               value: role.role_type,
               label: role.title || role.role_type,

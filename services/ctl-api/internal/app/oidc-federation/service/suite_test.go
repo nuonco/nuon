@@ -20,6 +20,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/metrics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -79,10 +80,11 @@ func (s *OIDCFederationTestSuite) SetupTest() {
 	s.setupTestData()
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.deps.L,
-		DB:      s.deps.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.deps.L,
+		DB:         s.deps.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.deps.Service.RegisterPublicRoutes(s.router)
@@ -100,17 +102,8 @@ func (s *OIDCFederationTestSuite) setupTestData() {
 	s.ctx, s.testAcc = s.deps.Seeder.EnsureAccount(s.ctx, s.T())
 	s.ctx, s.testOrg = s.deps.Seeder.EnsureOrg(s.ctx, s.T())
 
-	require.NoError(s.T(), s.deps.AuthzClient.CreateOrgRoles(s.ctx, s.testOrg.ID))
-	require.NoError(s.T(), s.deps.AuthzClient.AddAccountOrgRole(s.ctx, app.RoleTypeOrgAdmin, s.testOrg.ID, s.testAcc.ID))
-
-	var acct app.Account
-	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).
-		Preload("Roles").
-		Preload("Roles.Org").
-		Preload("Roles.Policies").
-		Where("id = ?", s.testAcc.ID).
-		First(&acct).Error)
-	s.testAcc = &acct
+	require.NoError(s.T(), s.deps.AuthzClient.EnsureStandardRoles(s.ctx, s.testOrg.ID))
+	require.NoError(s.T(), account.New(account.Params{DB: s.deps.DB}).AddOrgRole(s.ctx, s.testOrg.ID, s.testAcc.ID, app.RoleTypeOrgAdmin))
 }
 
 // demoteTestAccount rebuilds the router with an account that has no org roles.
@@ -118,10 +111,11 @@ func (s *OIDCFederationTestSuite) demoteTestAccount() {
 	_, nonAdmin := s.deps.Seeder.EnsureAccount(context.Background(), s.T())
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.deps.L,
-		DB:      s.deps.DB,
-		TestOrg: s.testOrg,
-		TestAcc: nonAdmin,
+		NativeAuth: true,
+		L:          s.deps.L,
+		DB:         s.deps.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    nonAdmin,
 	})
 	require.NoError(s.T(), s.deps.Service.RegisterPublicRoutes(s.router))
 }

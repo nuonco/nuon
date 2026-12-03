@@ -5,7 +5,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm/clause"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -34,15 +37,14 @@ func (s *service) GetComponentLabelKeys(ctx *gin.Context) {
 		Value string
 	}
 	var rows []kv
-	query := s.db.WithContext(ctx).
-		Raw(`SELECT DISTINCT key, value FROM (
-			SELECT (jsonb_each_text(labels)).* FROM components
-			WHERE labels IS NOT NULL AND labels != '{}'::jsonb
-			AND app_id = ? AND deleted_at = 0
-			AND EXISTS (SELECT 1 FROM apps WHERE apps.id = components.app_id AND apps.org_id = ?)
-		) AS t ORDER BY key, value`, appID, org.ID)
+	query := s.db.WithContext(ctx).Model(&app.Component{}).
+		Select("DISTINCT label_entries.key, label_entries.value").
+		Joins("CROSS JOIN LATERAL jsonb_each_text(components.labels) AS label_entries(key, value)").
+		Where(app.Component{AppID: appID, OrgID: org.ID}).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "components", Name: "id"})).
+		Order("label_entries.key, label_entries.value")
 
-	if err := query.Scan(&rows).Error; err != nil {
+	if err := query.Find(&rows).Error; err != nil {
 		ctx.Error(fmt.Errorf("unable to get component labels: %w", err))
 		return
 	}

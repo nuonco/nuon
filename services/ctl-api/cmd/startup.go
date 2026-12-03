@@ -8,7 +8,9 @@ import (
 	"github.com/spf13/cobra"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/ch"
 	chmigrations "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/ch/migrations"
@@ -57,7 +59,7 @@ func (c *cli) runStartup(cmd *cobra.Command, _ []string) {
 		fx.Provide(chmigrations.New),
 		fx.Provide(db.AsMigrator(psql.NewPSQLMigrator)),
 		fx.Provide(db.AsMigrator(ch.NewCHMigrator)),
-		fx.Invoke(db.DBMigratorParam(func(migs []*migrations.Migrator, shutdowner fx.Shutdowner, l *zap.Logger) {
+		fx.Invoke(fx.Annotate(func(migs []*migrations.Migrator, psqlDB *gorm.DB, shutdowner fx.Shutdowner, l *zap.Logger) {
 			ctx := context.Background()
 			ctx, cancelFn := context.WithTimeout(ctx, migrationsTimeout())
 			defer cancelFn()
@@ -69,11 +71,15 @@ func (c *cli) runStartup(cmd *cobra.Command, _ []string) {
 					code = 1
 				}
 			}
+			if err := authz.RequireNativeCutover(ctx, psqlDB); err != nil {
+				l.Error("native RBAC conversion has not completed", zap.Error(err))
+				code = 1
+			}
 
 			if err := shutdowner.Shutdown(fx.ExitCode(code)); err != nil {
 				l.Error("unable to shut down", zap.Error(err))
 			}
-		})),
+		}, fx.ParamTags(`group:"migrators"`, `name:"psql"`))),
 	}
 	providers = append(providers, c.providers()...)
 	fx.New(providers...).Run()

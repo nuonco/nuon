@@ -15,8 +15,8 @@ import (
 	"github.com/nuonco/nuon/pkg/oidc/githubauth"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	validatorPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/validator"
 )
@@ -78,12 +78,22 @@ func (s *service) CreateConnectionCallback(ctx *gin.Context) {
 		return
 	}
 
-	if err := acct.Authority.CanPerform(req.OrgID, permissions.PermissionCreate, false); err != nil {
-		ctx.Error(require.PermissionDeniedError(acct, req.OrgID, permissions.PermissionCreate, require.ScopeFromPath(ctx.FullPath())))
+	// The callback selects its org in the body, independently of any org header.
+	authority, err := s.authzClient.LoadAuthority(ctx.Request.Context(), authz.Identity{
+		AccountID: acct.ID, CredentialID: cctx.TokenIDFromContext(ctx), OrgID: req.OrgID,
+	})
+	if err != nil {
+		ctx.Error(err)
 		return
 	}
-
-	org, err := s.getOrg(ctx, req.OrgID)
+	target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
+		Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: req.OrgID, ID: req.OrgID},
+	}}
+	if !authority.Check(permissions.VCSConnectionCreate, target).Matched {
+		ctx.Error(stderr.ErrAuthorization{Err: authz.ErrDenied, Description: "not authorized to connect VCS to this organization"})
+		return
+	}
+	org, err := s.getOrg(ctx.Request.Context(), target.ID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get org: %w", err))
 		return
@@ -104,7 +114,7 @@ func (s *service) CreateConnectionCallback(ctx *gin.Context) {
 	ghAccountName := ghAccount.GetLogin()
 
 	// Create object
-	dbCtx := cctx.SetAccountContext(ctx, acct)
+	dbCtx := cctx.SetOrgIDContext(ctx.Request.Context(), org.ID)
 	vcsConn, err := s.createOrgConnection(dbCtx, org.ID, req.GithubInstallID, ghAccountID, ghAccountName)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create org connection: %w", err))

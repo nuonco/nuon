@@ -2,18 +2,25 @@ package account
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
 
 func (c *Client) EnsureRunner(ctx context.Context, runnerID string) (*app.Account, error) {
+	return c.ensureRunner(ctx, runnerID, false)
+}
+
+func (c *Client) ensureRunner(ctx context.Context, runnerID string, restore bool) (*app.Account, error) {
 	if runnerID == "" {
 		return nil, fmt.Errorf("runner ID is required")
 	}
@@ -35,10 +42,15 @@ func (c *Client) EnsureRunner(ctx context.Context, runnerID string) (*app.Accoun
 		if err != nil {
 			return err
 		}
-		if err := client.authzClient.EnsureRunnerRole(ctx, runner.OrgID, installID, binding.AccountID); err != nil {
+		if err := client.ensureWorkloadRole(ctx, binding, roles.Runner, permissions.BindingScope{Kind: permissions.KindRunner, ID: runner.ID}, restore); err != nil {
 			return err
 		}
-		acct, err = client.FindAccount(ctx, binding.AccountID)
+		if installID != "" {
+			if err := client.ensureWorkloadRole(ctx, binding, roles.RunnerInstall, permissions.BindingScope{Kind: permissions.KindInstall, ID: installID}, restore); err != nil {
+				return err
+			}
+		}
+		acct, err = client.findAccountIdentity(ctx, binding.AccountID)
 		return err
 	})
 	return acct, err
@@ -64,7 +76,7 @@ func (c *Client) RestoreRunner(ctx context.Context, runnerID string) error {
 		if _, err := client.restoreServiceAccount(ctx, req); err != nil {
 			return err
 		}
-		_, err := client.EnsureRunner(ctx, runnerID)
+		_, err := client.ensureRunner(ctx, runnerID, true)
 		return err
 	})
 }
@@ -137,7 +149,18 @@ func (c *Client) EnsureRunnerJob(ctx context.Context, jobID string) (*app.Manage
 		if err != nil {
 			return err
 		}
-		return client.authzClient.EnsureRunnerJobRole(ctx, job.OrgID, job.ID, installID, binding.AccountID)
+		if err := client.ensureWorkloadRole(ctx, binding, roles.RunnerJob, permissions.BindingScope{Kind: permissions.KindRunnerJob, ID: job.ID}, false); err != nil {
+			return err
+		}
+		if job.RunnerID != "" {
+			if err := client.ensureWorkloadRole(ctx, binding, roles.JobRunner, permissions.BindingScope{Kind: permissions.KindRunner, ID: job.RunnerID}, false); err != nil {
+				return err
+			}
+		}
+		if installID != "" {
+			return client.ensureWorkloadRole(ctx, binding, roles.JobInstall, permissions.BindingScope{Kind: permissions.KindInstall, ID: installID}, false)
+		}
+		return nil
 	})
 	return binding, err
 }
@@ -159,6 +182,10 @@ func (c *Client) runnerInstallID(ctx context.Context, orgID, runnerID string) (s
 }
 
 func (c *Client) EnsureStack(ctx context.Context, stackID string) (*app.ManagedServiceAccount, error) {
+	return c.ensureStack(ctx, stackID, false)
+}
+
+func (c *Client) ensureStack(ctx context.Context, stackID string, restore bool) (*app.ManagedServiceAccount, error) {
 	if stackID == "" {
 		return nil, fmt.Errorf("stack ID is required")
 	}
@@ -177,10 +204,7 @@ func (c *Client) EnsureStack(ctx context.Context, stackID string) (*app.ManagedS
 		if err != nil {
 			return err
 		}
-		if err := client.authzClient.EnsureStackInstallRole(ctx, stack.OrgID, stack.InstallID, binding.AccountID); err != nil {
-			return err
-		}
-		return client.authzClient.RemoveAccountOrgRoleByType(ctx, app.RoleTypeOrgAdmin, stack.OrgID, binding.AccountID)
+		return client.ensureWorkloadRole(ctx, binding, roles.Stack, permissions.BindingScope{Kind: permissions.KindInstall, ID: stack.InstallID}, restore)
 	})
 	return binding, err
 }
@@ -205,7 +229,7 @@ func (c *Client) RestoreStack(ctx context.Context, stackID string) error {
 		if _, err := client.restoreServiceAccount(ctx, req); err != nil {
 			return err
 		}
-		_, err := client.EnsureStack(ctx, stackID)
+		_, err := client.ensureStack(ctx, stackID, true)
 		return err
 	})
 }
@@ -263,7 +287,7 @@ func (c *Client) EnsureTelemetryCollector(ctx context.Context, orgID, installID 
 		if err != nil {
 			return err
 		}
-		return client.authzClient.EnsureTelemetryCollectorRole(ctx, orgID, installID, binding.AccountID)
+		return client.ensureWorkloadRole(ctx, binding, roles.TelemetryCollector, permissions.BindingScope{Kind: permissions.KindInstall, ID: installID}, false)
 	})
 	return binding, err
 }
@@ -323,4 +347,41 @@ func validateContextOrg(ctx context.Context, orgID string) error {
 		return fmt.Errorf("resource belongs to another org")
 	}
 	return nil
+}
+
+// ensureWorkloadRole supplies the binding needed by a workload's owning resource.
+// Revoked assignments require restore=true from the resource restoration path;
+// restoration creates a fresh binding and retains the old tombstone.
+func (c *Client) ensureWorkloadRole(ctx context.Context, owner *app.ManagedServiceAccount, key roles.Key, scope permissions.BindingScope, restore bool) error {
+	definition, err := c.authzClient.StandardRole(ctx, owner.OrgID, key)
+	if err != nil {
+		return err
+	}
+	if !definition.WorkloadOnly {
+		return fmt.Errorf("workload assignment requires a workload-only role")
+	}
+	binding := app.RoleBinding{OrgID: owner.OrgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: owner.AccountID,
+		RoleID: definition.ID, ScopeKind: scope.Kind, ScopeID: scope.ID}
+	var existing app.RoleBinding
+	err = c.db.WithContext(ctx).Where(binding).Take(&existing).Error
+	if err == nil {
+		if existing.Source != app.BindingSourceSystem && existing.Source != app.BindingSourceBackfill {
+			return fmt.Errorf("workload assignment has an invalid source")
+		}
+		return nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if !restore {
+		var revoked int64
+		if err := c.db.WithContext(ctx).Unscoped().Model(&app.RoleBinding{}).Where(binding).Count(&revoked).Error; err != nil {
+			return err
+		}
+		if revoked != 0 {
+			return fmt.Errorf("workload binding was revoked; explicit restoration is required")
+		}
+	}
+	binding.Source = app.BindingSourceSystem
+	return c.db.WithContext(ctx).Create(&binding).Error
 }

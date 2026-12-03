@@ -87,7 +87,7 @@ func (s *GetOrgStatsTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create test router with standard middlewares and org context
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,

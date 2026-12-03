@@ -13,6 +13,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/components/helpers"
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
@@ -55,60 +56,62 @@ var _ apiPkg.Service = (*service)(nil)
 
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	// show all components for an org
-	api.GET("/v1/components", s.GetOrgComponents)
-	api.GET("/v1/component-builds", s.ListOrgComponentBuilds)
+	require.NativeRoute(api, s.collectionRule(permissions.ComponentInspect, false)).GET("/v1/components", s.GetOrgComponents)
+	require.NativeRoute(api, s.collectionRule(permissions.ComponentBuildInspect, true)).GET("/v1/component-builds", s.ListOrgComponentBuilds)
 
 	// components belong to an app
 	apps := api.Group("/v1/apps/:app_id", require.AppInOrg(s.db))
 	{
 		components := apps.Group("/components")
 		{
-			components.GET("", s.GetAppComponents)
-			components.GET("/label-keys", s.GetComponentLabelKeys)
-			components.POST("", s.CreateComponent)
-			components.POST("/build-all", s.BuildAllComponents)
+			require.NativeRoute(components, s.appComponentsParent(), s.collectionRule(permissions.ComponentInspect, false)).GET("", s.GetAppComponents)
+			require.NativeRoute(components, s.appComponentsParent(), s.collectionRule(permissions.ComponentInspect, false)).GET("/label-keys", s.GetComponentLabelKeys)
+			require.NativeRoute(components, s.appRule(permissions.ComponentCreate)).POST("", s.CreateComponent)
+			require.NativeRoute(components, s.appRule(permissions.AppComponentsBuild)).POST("/build-all", s.BuildAllComponents)
 		}
 
 		// single component routes
 		component := apps.Group("/component")
 		{
-			component.GET("/:component_name_or_id", s.GetAppComponent)
+			require.NativeRoute(component, s.componentRule(permissions.ComponentInspect)).GET("/:component_name_or_id", s.GetAppComponent)
 		}
 
 		// component-specific routes
 		comp := apps.Group("/components/:component_id")
 		{
-			comp.PATCH("", s.UpdateAppComponent)
-			comp.DELETE("", s.DeleteAppComponent)
-			comp.POST("/labels", s.AddAppComponentLabels)
-			comp.DELETE("/labels", s.RemoveAppComponentLabels)
+			require.NativeRoute(comp, s.componentRule(permissions.ComponentUpdate)).PATCH("", s.UpdateAppComponent)
+			require.NativeRoute(comp, s.componentRule(permissions.ComponentDelete)).DELETE("", s.DeleteAppComponent)
+			require.NativeRoute(comp, s.componentRule(permissions.ComponentUpdate)).POST("/labels", s.AddAppComponentLabels)
+			require.NativeRoute(comp, s.componentRule(permissions.ComponentUpdate)).DELETE("/labels", s.RemoveAppComponentLabels)
 
 			// dependencies
-			comp.GET("/dependencies", s.GetAppComponentDependencies)
-			comp.GET("/dependents", s.GetAppComponentDependents)
+			require.NativeRoute(comp, s.componentRule(permissions.ComponentInspect)).GET("/dependencies", s.GetAppComponentDependencies)
+			require.NativeRoute(comp, s.componentRule(permissions.ComponentInspect)).GET("/dependents", s.GetAppComponentDependents)
 
 			// builds
 			builds := comp.Group("/builds")
 			{
-				builds.POST("", s.CreateAppComponentBuild)
-				builds.GET("/latest", s.GetAppComponentLatestBuild)
-				builds.GET("/:build_id", s.GetAppComponentBuild)
-				builds.POST("/:build_id/cancel", s.CancelAppComponentBuild)
-				builds.GET("", s.GetAppComponentBuilds)
+				require.NativeRoute(builds, s.componentRule(permissions.ComponentBuildCreate)).POST("", s.CreateAppComponentBuild)
+				require.NativeRoute(builds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildInspect, true)).GET("/latest", s.GetAppComponentLatestBuild)
+				require.NativeRoute(builds, s.buildRule(permissions.ComponentBuildInspect)).GET("/:build_id", s.GetAppComponentBuild)
+				require.NativeRoute(builds, s.buildRule(permissions.ComponentBuildCancel)).POST("/:build_id/cancel", s.CancelAppComponentBuild)
+				require.NativeRoute(builds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildInspect, true)).GET("", s.GetAppComponentBuilds)
 			}
 
 			// component configurations
 			configs := comp.Group("/configs")
 			{
-				configs.POST("/terraform-module", s.CreateAppTerraformModuleComponentConfig)
-				configs.POST("/helm", s.CreateAppHelmComponentConfig)
-				configs.POST("/external-image", s.CreateAppExternalImageComponentConfig)
-				configs.POST("/job", s.CreateAppJobComponentConfig)
-				configs.POST("/kubernetes-manifest", s.CreateAppKubernetesManifestComponentConfig)
-				configs.POST("/pulumi", s.CreateAppPulumiComponentConfig)
-				configs.GET("", s.GetAppComponentConfigs)
-				configs.GET("/:config_id", s.GetAppComponentConfig)
-				configs.GET("/latest", s.GetAppComponentLatestConfig)
+				writes := require.NativeRoute(configs, s.componentRule(permissions.ComponentConfigWrite, permissions.ComponentBuildCreate))
+				writes.POST("/terraform-module", s.CreateAppTerraformModuleComponentConfig)
+				writes.POST("/helm", s.CreateAppHelmComponentConfig)
+				writes.POST("/external-image", s.CreateAppExternalImageComponentConfig)
+				writes.POST("/job", s.CreateAppJobComponentConfig)
+				writes.POST("/kubernetes-manifest", s.CreateAppKubernetesManifestComponentConfig)
+				writes.POST("/pulumi", s.CreateAppPulumiComponentConfig)
+				reads := require.NativeRoute(configs, s.componentRule(permissions.ComponentConfigRead))
+				reads.GET("", s.GetAppComponentConfigs)
+				reads.GET("/:config_id", s.GetAppComponentConfig)
+				reads.GET("/latest", s.GetAppComponentLatestConfig)
 			}
 		}
 	}
@@ -117,40 +120,42 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	deprecatedComponents := api.Group("/v1/components/:component_id", require.ComponentInOrg(s.db))
 	{
 		// crud ops for components
-		s.GET(deprecatedComponents, "", s.GetComponent, apiPkg.APIContextTypePublic, true)
-		s.PATCH(deprecatedComponents, "", s.UpdateComponent, apiPkg.APIContextTypePublic, true)
-		s.DELETE(deprecatedComponents, "", s.DeleteComponent, apiPkg.APIContextTypePublic, true)
+		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentInspect)), "", s.GetComponent, apiPkg.APIContextTypePublic, true)
+		s.PATCH(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentUpdate)), "", s.UpdateComponent, apiPkg.APIContextTypePublic, true)
+		s.DELETE(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentDelete)), "", s.DeleteComponent, apiPkg.APIContextTypePublic, true)
 
 		// dependencies
-		s.GET(deprecatedComponents, "/dependencies", s.GetComponentDependencies, apiPkg.APIContextTypePublic, true)
-		s.GET(deprecatedComponents, "/dependents", s.GetComponentDependents, apiPkg.APIContextTypePublic, true)
+		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentInspect)), "/dependencies", s.GetComponentDependencies, apiPkg.APIContextTypePublic, true)
+		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentInspect)), "/dependents", s.GetComponentDependents, apiPkg.APIContextTypePublic, true)
 
 		// component configurations
 		deprecatedConfigs := deprecatedComponents.Group("/configs")
 		{
-			s.POST(deprecatedConfigs, "/terraform-module", s.CreateTerraformModuleComponentConfig, apiPkg.APIContextTypePublic, true)
-			s.POST(deprecatedConfigs, "/helm", s.CreateHelmComponentConfig, apiPkg.APIContextTypePublic, true)
-			s.POST(deprecatedConfigs, "/external-image", s.CreateExternalImageComponentConfig, apiPkg.APIContextTypePublic, true)
-			s.POST(deprecatedConfigs, "/job", s.CreateJobComponentConfig, apiPkg.APIContextTypePublic, true)
-			s.POST(deprecatedConfigs, "/kubernetes-manifest", s.CreateKubernetesManifestComponentConfig, apiPkg.APIContextTypePublic, true)
-			s.POST(deprecatedConfigs, "/pulumi", s.CreatePulumiComponentConfig, apiPkg.APIContextTypePublic, true)
-			s.GET(deprecatedConfigs, "", s.GetComponentConfigs, apiPkg.APIContextTypePublic, true)
-			s.GET(deprecatedConfigs, "/:config_id", s.GetComponentConfig, apiPkg.APIContextTypePublic, true)
-			s.GET(deprecatedConfigs, "/latest", s.GetComponentLatestConfig, apiPkg.APIContextTypePublic, true)
+			writes := require.NativeRoute(deprecatedConfigs, s.componentRule(permissions.ComponentConfigWrite, permissions.ComponentBuildCreate))
+			s.POST(writes, "/terraform-module", s.CreateTerraformModuleComponentConfig, apiPkg.APIContextTypePublic, true)
+			s.POST(writes, "/helm", s.CreateHelmComponentConfig, apiPkg.APIContextTypePublic, true)
+			s.POST(writes, "/external-image", s.CreateExternalImageComponentConfig, apiPkg.APIContextTypePublic, true)
+			s.POST(writes, "/job", s.CreateJobComponentConfig, apiPkg.APIContextTypePublic, true)
+			s.POST(writes, "/kubernetes-manifest", s.CreateKubernetesManifestComponentConfig, apiPkg.APIContextTypePublic, true)
+			s.POST(writes, "/pulumi", s.CreatePulumiComponentConfig, apiPkg.APIContextTypePublic, true)
+			reads := require.NativeRoute(deprecatedConfigs, s.componentRule(permissions.ComponentConfigRead))
+			s.GET(reads, "", s.GetComponentConfigs, apiPkg.APIContextTypePublic, true)
+			s.GET(reads, "/:config_id", s.GetComponentConfig, apiPkg.APIContextTypePublic, true)
+			s.GET(reads, "/latest", s.GetComponentLatestConfig, apiPkg.APIContextTypePublic, true)
 		}
 
 		// builds
 		deprecatedBuilds := deprecatedComponents.Group("/builds")
 		{
-			s.POST(deprecatedBuilds, "", s.CreateComponentBuild, apiPkg.APIContextTypePublic, true)
-			s.GET(deprecatedBuilds, "/latest", s.GetComponentLatestBuild, apiPkg.APIContextTypePublic, true)
-			s.GET(deprecatedBuilds, "/:build_id", s.GetComponentBuild, apiPkg.APIContextTypePublic, true)
+			s.POST(require.NativeRoute(deprecatedBuilds, s.componentRule(permissions.ComponentBuildCreate)), "", s.CreateComponentBuild, apiPkg.APIContextTypePublic, true)
+			s.GET(require.NativeRoute(deprecatedBuilds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildInspect, true)), "/latest", s.GetComponentLatestBuild, apiPkg.APIContextTypePublic, true)
+			s.GET(require.NativeRoute(deprecatedBuilds, s.buildRule(permissions.ComponentBuildInspect)), "/:build_id", s.GetComponentBuild, apiPkg.APIContextTypePublic, true)
 		}
 	}
 
 	// other deprecated build routes
-	s.GET(api, "/v1/builds", s.GetComponentBuilds, apiPkg.APIContextTypePublic, true)
-	s.GET(api, "/v1/components/builds/:build_id", s.GetBuild, apiPkg.APIContextTypePublic, true)
+	s.GET(require.NativeRoute(api, s.collectionRule(permissions.ComponentBuildInspect, true)), "/v1/builds", s.GetComponentBuilds, apiPkg.APIContextTypePublic, true)
+	s.GET(require.NativeRoute(api, s.buildRule(permissions.ComponentBuildInspect)), "/v1/components/builds/:build_id", s.GetBuild, apiPkg.APIContextTypePublic, true)
 
 	return nil
 }

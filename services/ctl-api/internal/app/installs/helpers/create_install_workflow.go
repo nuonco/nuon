@@ -60,6 +60,7 @@ func (s *Helpers) createWorkflow(ctx context.Context,
 	role string,
 	request *app.WorkflowRequest,
 ) (*app.Workflow, error) {
+	ctx = cctx.Snapshot(ctx)
 	installWorkflow, installName, err := s.prepareInstallWorkflow(ctx, installID, workflowType, metadata, planOnly, role, request)
 	if err != nil {
 		return nil, err

@@ -92,7 +92,7 @@ func (s *service) UpdateTerraformState(ctx *gin.Context) {
 		return
 	}
 
-	_, err = s.helpers.InsertTerraformState(ctx, workspaceID, sJobID, contents, &data)
+	_, err = s.helpers.InsertTerraformState(ctx.Request.Context(), workspaceID, sJobID, contents, &data)
 	if err != nil {
 		s.l.Error("unable to insert terraform state", zap.Error(err))
 		ctx.Error(fmt.Errorf("unable to update terraform state: %w", err))

@@ -9,8 +9,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
@@ -105,9 +107,9 @@ func (s *service) GetWorkflows(ctx *gin.Context) {
 func (s *service) getWorkflows(ctx *gin.Context, installID string, excludePlanOnly bool, workflowTypes, statuses []string, search string, finished *bool, createAtGte *time.Time, createdAtLte *time.Time) ([]app.Workflow, error) {
 	var workflows []app.Workflow
 	query := s.db.WithContext(ctx).
-		Scopes(scopes.WithOffsetPagination).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "install_workflows", Name: "id"}), scopes.WithOffsetPagination).
 		Preload("CreatedBy").
-		Where("owner_id = ?", installID).
+		Where(app.Workflow{OwnerID: installID, OwnerType: "installs"}, "OwnerID", "OwnerType").
 		Order("created_at desc")
 
 	if !excludePlanOnly {

@@ -65,18 +65,18 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	{
 		actions := apps.Group("/actions")
 		{
-			actions.POST("", s.CreateAppAction)
-			actions.GET("", s.GetAppActions)
-			actions.GET("/label-keys", s.GetActionLabelKeys)
-			actions.GET("/:action_id", s.GetAppAction)
-			actions.PATCH("/:action_id", s.UpdateAppAction)
-			actions.DELETE("/:action_id", s.DeleteAppAction)
-			actions.POST("/:action_id/labels", s.AddAppActionLabels)
-			actions.DELETE("/:action_id/labels", s.RemoveAppActionLabels)
-			actions.POST("/:action_id/configs", s.CreateAppActionConfig)
-			actions.GET("/:action_id/configs", s.GetAppActionConfigs)
-			actions.GET("/:action_id/latest-config", s.GetAppActionLatestConfig)
-			actions.GET("/configs/:action_config_id", s.GetAppActionConfig)
+			s.actionRoute(actions, permissions.ActionCreate).POST("", s.CreateAppAction)
+			s.actionRoute(actions, permissions.ActionInspect).GET("", s.GetAppActions)
+			s.actionRoute(actions, permissions.ActionInspect).GET("/label-keys", s.GetActionLabelKeys)
+			s.actionRoute(actions, permissions.ActionInspect).GET("/:action_id", s.GetAppAction)
+			s.actionRoute(actions, permissions.ActionUpdate).PATCH("/:action_id", s.UpdateAppAction)
+			s.actionRoute(actions, permissions.ActionDelete).DELETE("/:action_id", s.DeleteAppAction)
+			s.actionRoute(actions, permissions.ActionUpdate).POST("/:action_id/labels", s.AddAppActionLabels)
+			s.actionRoute(actions, permissions.ActionUpdate).DELETE("/:action_id/labels", s.RemoveAppActionLabels)
+			s.actionRoute(actions, permissions.ActionConfigCreate).POST("/:action_id/configs", s.CreateAppActionConfig)
+			s.actionRoute(actions, permissions.ActionInspect).GET("/:action_id/configs", s.GetAppActionConfigs)
+			s.actionRoute(actions, permissions.ActionInspect).GET("/:action_id/latest-config", s.GetAppActionLatestConfig)
+			s.actionRoute(actions, permissions.ActionInspect).GET("/configs/:action_config_id", s.GetAppActionConfig)
 		}
 	}
 
@@ -86,21 +86,21 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 		// install action runs
 		actionRuns := installs.Group("/actions/runs")
 		{
-			actionRuns.POST("", s.CreateInstallActionRun)
-			actionRuns.GET("", s.GetInstallActionRuns)
-			actionRuns.GET("/:run_id", s.GetInstallActionRun)
-			actionRuns.DELETE("/:run_id/logs", s.DeleteInstallActionRunLogs)
-			actionRuns.GET("/:run_id/steps/:step_id", s.GetInstallActionRunStep)
+			s.installRoute(actionRuns, permissions.InstallExecute).POST("", s.CreateInstallActionRun)
+			s.runHistoryRoute(actionRuns, permissions.InstallActionInspect).GET("", s.GetInstallActionRuns)
+			s.runHistoryRoute(actionRuns, permissions.InstallActionInspect).GET("/:run_id", s.GetInstallActionRun)
+			s.runHistoryRoute(actionRuns, permissions.ActionRunLogsDelete).DELETE("/:run_id/logs", s.DeleteInstallActionRunLogs)
+			s.runHistoryRoute(actionRuns, permissions.InstallActionInspect).GET("/:run_id/steps/:step_id", s.GetInstallActionRunStep)
 		}
 
 		// install actions
 		installActions := installs.Group("/actions")
 		{
-			installActions.POST("/adhoc-run", s.CreateAdHocAction)
-			installActions.GET("", s.GetInstallActions)
-			installActions.GET("/:action_id/recent-runs", s.GetInstallActionRecentRuns)
-			installActions.GET("/latest-runs", s.GetInstallActionsLatestRuns)
-			installActions.GET("/:action_id", s.GetInstallAction)
+			s.installRoute(installActions, permissions.ActionAdhocExecute).POST("/adhoc-run", s.CreateAdHocAction)
+			s.installRoute(installActions, permissions.InstallActionInspect).GET("", s.GetInstallActions)
+			s.installRoute(installActions, permissions.InstallActionInspect).GET("/:action_id/recent-runs", s.GetInstallActionRecentRuns)
+			s.installRoute(installActions, permissions.InstallActionInspect).GET("/latest-runs", s.GetInstallActionsLatestRuns)
+			s.installRoute(installActions, permissions.InstallActionInspect).GET("/:action_id", s.GetInstallAction)
 		}
 	}
 
@@ -108,23 +108,23 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	// work with actions apps path
 	deprecatedApps := api.Group("/v1/apps/:app_id", require.AppInOrg(s.db))
 	{
-		s.POST(deprecatedApps, "/action-workflows", s.CreateAppActionWorkflow, apiPkg.APIContextTypePublic, true)
-		s.GET(deprecatedApps, "/action-workflows", s.GetAppActionWorkflows, apiPkg.APIContextTypePublic, true)
-		s.GET(deprecatedApps, "/action-workflows/:action_workflow_id", s.GetAppActionWorkflow, apiPkg.APIContextTypePublic, true)
+		s.POST(s.actionRoute(deprecatedApps, permissions.ActionCreate), "/action-workflows", s.CreateAppActionWorkflow, apiPkg.APIContextTypePublic, true)
+		s.GET(s.actionRoute(deprecatedApps, permissions.ActionInspect), "/action-workflows", s.GetAppActionWorkflows, apiPkg.APIContextTypePublic, true)
+		s.GET(s.actionRoute(deprecatedApps, permissions.ActionInspect), "/action-workflows/:action_workflow_id", s.GetAppActionWorkflow, apiPkg.APIContextTypePublic, true)
 	}
 
 	// work with actions directly
 	actionWorkflows := api.Group("/v1/action-workflows")
 	{
-		s.PATCH(actionWorkflows, "/:action_workflow_id", s.UpdateActionWorkflow, apiPkg.APIContextTypePublic, true)
-		s.GET(actionWorkflows, "/:action_workflow_id", s.GetActionWorkflow, apiPkg.APIContextTypePublic, true)
-		s.DELETE(actionWorkflows, "/:action_workflow_id", s.DeleteActionWorkflow, apiPkg.APIContextTypePublic, true)
+		s.PATCH(s.actionRoute(actionWorkflows, permissions.ActionUpdate), "/:action_workflow_id", s.UpdateActionWorkflow, apiPkg.APIContextTypePublic, true)
+		s.GET(s.actionRoute(actionWorkflows, permissions.ActionInspect), "/:action_workflow_id", s.GetActionWorkflow, apiPkg.APIContextTypePublic, true)
+		s.DELETE(s.actionRoute(actionWorkflows, permissions.ActionDelete), "/:action_workflow_id", s.DeleteActionWorkflow, apiPkg.APIContextTypePublic, true)
 
 		// config versions
-		s.POST(actionWorkflows, "/:action_workflow_id/configs", s.CreateActionWorkflowConfig, apiPkg.APIContextTypePublic, true)
-		s.GET(actionWorkflows, "/:action_workflow_id/configs", s.GetActionWorkflowConfigs, apiPkg.APIContextTypePublic, true)
-		s.GET(actionWorkflows, "/:action_workflow_id/latest-config", s.GetActionWorkflowLatestConfig, apiPkg.APIContextTypePublic, true)
-		s.GET(actionWorkflows, "/configs/:action_workflow_config_id", s.GetActionWorkflowConfig, apiPkg.APIContextTypePublic, true)
+		s.POST(s.actionRoute(actionWorkflows, permissions.ActionConfigCreate), "/:action_workflow_id/configs", s.CreateActionWorkflowConfig, apiPkg.APIContextTypePublic, true)
+		s.GET(s.actionRoute(actionWorkflows, permissions.ActionInspect), "/:action_workflow_id/configs", s.GetActionWorkflowConfigs, apiPkg.APIContextTypePublic, true)
+		s.GET(s.actionRoute(actionWorkflows, permissions.ActionInspect), "/:action_workflow_id/latest-config", s.GetActionWorkflowLatestConfig, apiPkg.APIContextTypePublic, true)
+		s.GET(s.actionRoute(actionWorkflows, permissions.ActionInspect), "/configs/:action_workflow_config_id", s.GetActionWorkflowConfig, apiPkg.APIContextTypePublic, true)
 	}
 
 	// install runs (deprecated)
@@ -132,19 +132,19 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	{
 		actionWorkflowRuns := deprecatedInstalls.Group("/action-workflows/runs")
 		{
-			s.POST(actionWorkflowRuns, "", s.CreateInstallActionWorkflowRun, apiPkg.APIContextTypePublic, true)
-			s.GET(actionWorkflowRuns, "", s.GetInstallActionWorkflowRuns, apiPkg.APIContextTypePublic, true)
-			s.GET(actionWorkflowRuns, "/:run_id", s.GetInstallActionWorkflowRun, apiPkg.APIContextTypePublic, true)
-			s.GET(actionWorkflowRuns, "/:run_id/steps/:step_id", s.GetInstallActionWorkflowRunStep, apiPkg.APIContextTypePublic, true)
+			s.POST(s.installRoute(actionWorkflowRuns, permissions.InstallExecute), "", s.CreateInstallActionWorkflowRun, apiPkg.APIContextTypePublic, true)
+			s.GET(s.runHistoryRoute(actionWorkflowRuns, permissions.InstallActionInspect), "", s.GetInstallActionWorkflowRuns, apiPkg.APIContextTypePublic, true)
+			s.GET(s.runHistoryRoute(actionWorkflowRuns, permissions.InstallActionInspect), "/:run_id", s.GetInstallActionWorkflowRun, apiPkg.APIContextTypePublic, true)
+			s.GET(s.runHistoryRoute(actionWorkflowRuns, permissions.InstallActionInspect), "/:run_id/steps/:step_id", s.GetInstallActionWorkflowRunStep, apiPkg.APIContextTypePublic, true)
 		}
 
 		// install action workflows (deprecated)
 		installActionWorkflows := deprecatedInstalls.Group("/action-workflows")
 		{
-			s.GET(installActionWorkflows, "", s.GetInstallActionWorkflows, apiPkg.APIContextTypePublic, true)
-			s.GET(installActionWorkflows, "/:action_workflow_id/recent-runs", s.GetInstallActionWorkflowRecentRuns, apiPkg.APIContextTypePublic, true)
-			s.GET(installActionWorkflows, "/latest-runs", s.GetInstallActionWorkflowsLatestRuns, apiPkg.APIContextTypePublic, true)
-			s.GET(installActionWorkflows, "/:action_workflow_id", s.GetInstallActionWorkflow, apiPkg.APIContextTypePublic, true)
+			s.GET(s.installRoute(installActionWorkflows, permissions.InstallActionInspect), "", s.GetInstallActionWorkflows, apiPkg.APIContextTypePublic, true)
+			s.GET(s.installRoute(installActionWorkflows, permissions.InstallActionInspect), "/:action_workflow_id/recent-runs", s.GetInstallActionWorkflowRecentRuns, apiPkg.APIContextTypePublic, true)
+			s.GET(s.installRoute(installActionWorkflows, permissions.InstallActionInspect), "/latest-runs", s.GetInstallActionWorkflowsLatestRuns, apiPkg.APIContextTypePublic, true)
+			s.GET(s.installRoute(installActionWorkflows, permissions.InstallActionInspect), "/:action_workflow_id", s.GetInstallActionWorkflow, apiPkg.APIContextTypePublic, true)
 		}
 	}
 
@@ -158,18 +158,14 @@ func (s *service) RegisterInternalRoutes(api *gin.Engine) error {
 }
 
 func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
-	// Job SA has install-scoped grants, not org-level read/update.
-	actionWorkflows := require.OrgOrInstallRoute(api).Group("/v1/action-workflows")
+	actionWorkflows := require.NativeRoute(api, require.Point(permissions.ExecutionConfigRead, s.executionConfigTarget)).Group("/v1/action-workflows")
 	{
-		actionWorkflows.GET("/:workflow_id/latest-config", s.GetActionWorkflowLatestConfig)
+		actionWorkflows.GET("/:action_workflow_id/latest-config", s.GetActionWorkflowLatestConfig)
 		actionWorkflows.GET("/configs/:action_workflow_config_id", s.GetActionWorkflowConfig)
 	}
 
-	installs := require.ResourceRoute(api, permissions.KindInstall, "install_id").Group("/v1/installs/:install_id")
-	{
-		installs.PUT("/action-workflow-runs/:workflow_run_id/steps/:step_id", s.UpdateInstallActionWorkflowRunStep)
-		installs.GET("/action-workflows/runs/:run_id", s.GetInstallActionWorkflowRun)
-	}
+	require.NativeRoute(api, require.Point(permissions.ActionRunReport, s.executionStepTarget)).PUT("/v1/installs/:install_id/action-workflow-runs/:workflow_run_id/steps/:step_id", s.UpdateInstallActionWorkflowRunStep)
+	s.runHistoryRoute(api, permissions.InstallActionInspect).GET("/v1/installs/:install_id/action-workflows/runs/:run_id", s.GetInstallActionWorkflowRun)
 
 	return nil
 }

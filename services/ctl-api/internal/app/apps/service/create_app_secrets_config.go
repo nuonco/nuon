@@ -125,7 +125,7 @@ func (s *service) CreateAppSecretsConfig(ctx *gin.Context) {
 		return
 	}
 
-	cfg, err := s.createAppSecretsConfig(ctx, appID, &req)
+	cfg, err := s.createAppSecretsConfig(ctx.Request.Context(), appID, &req)
 	if err != nil {
 		ctx.Error(err)
 		return

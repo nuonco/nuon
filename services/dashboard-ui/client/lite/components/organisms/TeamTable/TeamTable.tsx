@@ -1,5 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import type { TOrgMember, TRoleInfo } from '@/types/ctl-api.types'
+import { orgPresetChangeDisabled, roleAssignments } from '@/utils/role-bindings'
 import { Avatar } from '../../atoms/Avatar'
 import { Button } from '../../atoms/Button'
 import { Card } from '../../atoms/Card'
@@ -54,6 +55,41 @@ const roleTitle = (member: TOrgMember, roles: TRoleInfo[]) => {
   const roleType = member?.role_type
   if (!roleType) return '—'
   return roles.find((role) => role.role_type === roleType)?.title ?? roleType
+}
+
+const MemberRoles = ({
+  member,
+  roles,
+}: {
+  member: TOrgMember
+  roles: TRoleInfo[]
+}) => {
+  if (member?.invite_id || member?.role_bindings == null) {
+    return <Text>{roleTitle(member, roles)}</Text>
+  }
+  const assignments = roleAssignments(member)
+  return assignments.length ? (
+    <ul className="flex min-w-0 flex-col gap-3">
+      {assignments.map((assignment) => (
+        <li key={assignment.key} className="flex min-w-0 flex-col gap-1">
+          <Text className="break-words">{assignment.title}</Text>
+          <Text variant="caption" color="secondary">
+            {assignment.scope}
+          </Text>
+          {assignment.scopeId ? (
+            <ID value={assignment.scopeId} label="Copy scope ID" />
+          ) : null}
+          {assignment.readOnly ? (
+            <Text variant="caption" color="secondary">
+              System · Not editable
+            </Text>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <Text color="secondary">No role assignments</Text>
+  )
 }
 
 const MemberIdentity = ({ member }: { member: TOrgMember }) => (
@@ -121,7 +157,9 @@ const MemberActions = ({
     <Menu>
       {member?.account_id ? (
         <>
-          {admin && member.account_id !== currentAccountId ? (
+          {admin &&
+          member.account_id !== currentAccountId &&
+          !orgPresetChangeDisabled(member) ? (
             <MenuItem onSelect={() => onChangeRole(member)}>
               Change role
             </MenuItem>
@@ -171,9 +209,9 @@ export const columnsFor = ({
   },
   {
     id: 'role',
-    header: 'Role',
-    size: 160,
-    cell: ({ row }) => <Text lines={1}>{roleTitle(row.original, roles)}</Text>,
+    header: 'Role assignments',
+    size: 260,
+    cell: ({ row }) => <MemberRoles member={row.original} roles={roles} />,
   },
   {
     id: 'status',
@@ -240,13 +278,13 @@ const TeamCard = ({
       />
     </span>
     <dl className="grid grid-cols-3 gap-3">
-      <div className="min-w-0">
+      <div className="min-w-0 col-span-3">
         <Text as="dt" variant="label" color="tertiary">
-          Role
+          Role assignments
         </Text>
-        <Text as="dd" className="mt-0.5" lines={1}>
-          {roleTitle(member, roles)}
-        </Text>
+        <dd className="mt-0.5">
+          <MemberRoles member={member} roles={roles} />
+        </dd>
       </div>
       <div className="min-w-0">
         <Text as="dt" variant="label" color="tertiary">

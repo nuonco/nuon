@@ -88,14 +88,14 @@ func (m *middleware) Handler() gin.HandlerFunc {
 		}
 
 		// fetchAccountToken returns (nil, nil) when the token is not found in the DB.
-		acctToken, err := m.fetchAccountToken(ctx, token)
+		acctToken, err := m.fetchAccountToken(ctx.Request.Context(), token)
 		if err != nil {
 			ctx.Error(err)
 			ctx.Abort()
 			return
 		}
 		if acctToken != nil {
-			acct, err := m.acctClient.FetchAccount(ctx, acctToken.AccountID)
+			acct, err := m.acctClient.FetchNativeAccount(ctx.Request.Context(), acctToken.AccountID)
 			if err != nil {
 				ctx.Error(err)
 				ctx.Abort()

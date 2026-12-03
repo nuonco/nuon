@@ -43,7 +43,7 @@ func (s *Server) authenticateToken(r *http.Request) (*app.Account, *app.Token, e
 		return nil, nil, fmt.Errorf("token is expired")
 	}
 
-	acct, err := s.acctClient.FetchAccount(r.Context(), userToken.AccountID)
+	acct, err := s.acctClient.FetchNativeAccount(r.Context(), userToken.AccountID)
 	if err != nil {
 		s.l.Warn("MCP auth: unable to fetch account", zap.Error(err))
 		return nil, nil, err

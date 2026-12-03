@@ -6,8 +6,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
@@ -56,6 +58,7 @@ func (s *service) getApps(ctx *gin.Context, orgID, q string) ([]*app.App, error)
 	}
 
 	tx := s.db.WithContext(ctx).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "apps", Name: "id"})).
 		Scopes(scopes.WithOffsetPagination).
 		Preload("AppConfigs", func(db *gorm.DB) *gorm.DB {
 			// readme and state are large blobs no list consumer reads. version must

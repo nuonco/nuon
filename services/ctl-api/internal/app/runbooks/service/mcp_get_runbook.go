@@ -10,6 +10,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -56,7 +57,7 @@ type mcpRunbookStep struct {
 }
 
 func (s *service) mcpGetRunbook(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetRunbookInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -66,6 +67,24 @@ func (s *service) mcpGetRunbook(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	if ref == "" {
 		return nil, nil, fmt.Errorf("runbook or runbook_id is required")
+	}
+
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	operation := permissions.RunbookInspect
+	if in.Install != "" {
+		operation = permissions.InstallRunbookInspect
+	}
+	target, err := access.Target(operation)
+	if err != nil {
+		return nil, nil, err
+	}
+	if in.Install != "" {
+		in.Install = target.ID
+	} else {
+		ref = target.ID
 	}
 
 	if in.Install != "" {
@@ -88,7 +107,7 @@ func (s *service) mcpGetRunbook(ctx context.Context, _ *mcp.CallToolRequest, in 
 			return tx.Order("idx ASC")
 		}).
 		Where(app.Runbook{OrgID: orgID}).
-		Where("id = ? OR name = ?", ref, ref).
+		Where(&app.Runbook{ID: ref}, "ID").
 		First(&runbook).Error
 	if err != nil {
 		return nil, nil, fmt.Errorf("unable to find runbook %q: %w", ref, err)
@@ -105,11 +124,7 @@ func (s *service) getInstallPinnedRunbook(ctx context.Context, orgID, installRef
 		return nil, err
 	}
 
-	var runbook app.Runbook
-	err = s.db.WithContext(ctx).
-		Where(app.Runbook{OrgID: orgID, AppID: install.AppID}).
-		Where(s.db.Where(app.Runbook{ID: runbookRef}).Or(app.Runbook{Name: runbookRef})).
-		First(&runbook).Error
+	runbook, err := s.appRunbook(ctx, orgID, install.AppID, runbookRef)
 	if err != nil {
 		return nil, fmt.Errorf("unable to find runbook %q: %w", runbookRef, err)
 	}
@@ -143,7 +158,7 @@ func (s *service) getInstallPinnedRunbook(ctx context.Context, orgID, installRef
 		return nil, fmt.Errorf("unable to get runbook config: %w", err)
 	}
 
-	detail := mcpRunbookDetailFrom(runbook, install)
+	detail := mcpRunbookDetailFrom(*runbook, install)
 	detail.InstallRunbookID = installRunbook.ID
 	if len(runbook.Configs) == 0 {
 		detail.Runnable = false

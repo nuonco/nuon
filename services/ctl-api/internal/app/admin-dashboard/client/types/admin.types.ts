@@ -50,6 +50,15 @@ export type TAccount = {
   created_at: string
   updated_at: string
   roles?: TRole[]
+  role_bindings?: {
+    id: string
+    org_id: string
+    role_id: string
+    scope_kind: string
+    scope_id: string
+    created_at: string
+    role?: { title: string; managed: boolean }
+  }[]
   org_ids?: string[]
   user_journeys?: TUserJourney[]
 }
@@ -569,6 +578,7 @@ export type TOrgDetailResponse = {
 
 export type TAccountDetailResponse = {
   account: TAccount
+  orgs: TOrg[] | null
   apps: TApp[]
   installs: TInstall[]
   audit_logs: TAuditLogEntry[]
