@@ -4,16 +4,18 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
 func (s *service) RegisterMCPTools(server *mcp.Server) {
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"list_installs",
 		"List installs",
 		"List installs in the current org. Optionally filter by app_id to see installs for a specific app. Returns install name, ID, app, status, and cloud platform."+apiPkg.MCPListToolHint,
-	), s.mcpListInstalls)
+	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.InstallInspect}}, s.mcpInstallsAccess), s.mcpListInstalls)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"install_summary",
 		"Install summary",
 		"Install summary for one install, laid out like the install detail page. Use this tool when the user asks for an install summary. Do not call get_install for that request. "+
@@ -23,58 +25,58 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"After that page, present next_actions and wait. Health, Resources, and Deployments match the detail-page tabs. For make_update, present its nested next_actions and wait again. Inspect failing workflow is present only when failing_workflows is non-empty. "+
 			"After an inspection finishes, offer Back to install summary or Do nothing. Back calls install_summary with the same install. "+
 			"An update choice starts a preparation flow: collect required values and role selection, then ask before calling the corresponding write tool.",
-	), s.mcpInstallSummary)
+	), permissions.InstallInspect, func(in *mcpInstallSummaryInput) *string { return &in.Install }, s.mcpInstallSummary)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"get_install",
 		"Get install",
 		"Get a compact overview of an install by name or ID, including app and branch identity, deployment and health rollups, input names, and the workflow or app-branch run that most recently updated it. For an install summary menu, call install_summary instead.",
-	), s.mcpGetInstall)
+	), permissions.InstallInspect, func(in *mcpGetInstallInput) *string { return &in.Install }, s.mcpGetInstall)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"list_install_components",
 		"List install components",
 		"List all components deployed on an install with current deploy and health status plus the latest deploy. Use this to see what's deployed and whether components are healthy.",
-	), s.mcpListInstallComponents)
+	), permissions.InstallInspect, func(in *mcpListInstallComponentsInput) *string { return &in.Install }, s.mcpListInstallComponents)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"get_install_readme",
 		"Get install README",
 		"Get the app README rendered with the current state of an install. Returns Markdown and any interpolation warnings.",
-	), s.mcpGetInstallReadme)
+	), permissions.InstallConfigRead, func(in *mcpGetInstallReadmeInput) *string { return &in.Install }, s.mcpGetInstallReadme)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"get_install_health",
 		"Get install health",
 		"Get install health as separate statuses, resource observations, and runner processes. Show statuses.runner, statuses.sandbox, statuses.components, and statuses.health separately; omit health when it is absent. Do not collapse them into one health value. Then list each resource with its own health and status fields. If resources_omitted is set, say how many were left out and use list_install_resources for the rest. Then show each runner process separately: status, connectivity, started_at, last_heartbeat, configured_version, and reported_version.",
-	), s.mcpGetInstallHealth)
+	), permissions.InstallStateRead, func(in *mcpGetInstallInput) *string { return &in.Install }, s.mcpGetInstallHealth)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"list_install_resources",
 		"List install resources",
 		"List live resources managed by an install, with optional component, kind, namespace, health, and provider filters. "+
 			"Use next_offset while has_more is true. After showing the requested resources, present next_actions for Back to install summary or Do nothing."+apiPkg.MCPListToolHint,
-	), s.mcpListInstallResources)
+	), permissions.InstallStateRead, func(in *mcpListInstallResourcesInput) *string { return &in.Install }, s.mcpListInstallResources)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"list_workflows",
 		"List workflows",
 		"List the 20 most recent workflows for an install. Returns workflow type, status, and timestamps. Use get_workflow for full step details on a specific workflow.",
-	), s.mcpListWorkflows)
+	), workflowMCPCollection[mcpListWorkflowsInput](s), s.mcpListWorkflows)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_workflow",
 		"Get workflow",
 		"Get a workflow by ID with a summary of all steps and their statuses. approval_option is prompt or approve-all. pending_approvals lists every step whose approval has no response, including stored change counts and next_actions. It does not include plan diffs. When you stop for user input (approval, retry, or any next_actions menu), do not report only completed_steps/total_steps. List every step from the steps array by name and status so the user can see what already finished before the waiting step. Keep that list compact (name and status only); do not dump stack_setup, tfvars, or outputs again unless the user is waiting on await install stack. Present each pending approval's next_actions as a menu. Do not call get_approval_plan_diff or render diffs until the user chooses review_plan_diff. Choosing review means load every diff: call get_approval_plan_diff and follow continue_review, using each response's offset, until continue_review is absent. A full page is not the end of the plan. Do not reply until every page is loaded, then show one review. Plan review is optional: if the user selects approve, reject, or approve_all from next_actions, that selection is confirmation. Call the selected tool immediately without loading diffs or asking again. Offer approve_all only when that action is present, and only once per workflow. Tell the user approve_all applies every remaining plan in this workflow before presenting that choice. A parallel group can have several entries. After one approval is resolved, call watch_workflow to find the next. When a step includes stack_setup, show that install-stack setup to the user: status, quick launch link, template URL, create and update commands, and the Terraform clone, backend, tfvars, and apply command when those fields are set. Then keep watching. That step stays in progress until the stack is applied and the runner connects. When a step is waiting for a retry, next_actions lists every menu choice: show_step_logs, retry when the step is retryable, skip when it is skippable, and cancel_workflow. Present every one of those actions. Do not show only Show step logs. Call get_workflow_step_logs when presenting the menu; showing logs does not retry, skip, or cancel, and the workflow stays parked. If the log page has has_more, offer to load older logs with next_cursor. If message says the step has no log stream, tell the user that. If the user selects retry, skip, or cancel_workflow, that selection is confirmation: call that action's tool immediately. When a step includes composite_error, show its message, type, and each section before the menu. hints.skip_auto_retry means the step parked on the first failure.",
-	), s.mcpGetWorkflow)
+	), workflowMCPResolver(s, workflowInspect, func(in mcpGetWorkflowInput) (string, string, string) { return in.WorkflowID, "", "" }), s.mcpGetWorkflow)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_pending_approvals",
 		"Get pending approvals",
 		"List pending workflow step approvals across the org (id, type, step, workflow, stored change counts, and next_actions). Does not return plan diffs. Present each approval's next_actions as a menu. Do not call get_approval_plan_diff until the user chooses review_plan_diff. Choosing review means load every diff: call get_approval_plan_diff and follow continue_review, using each response's offset, until continue_review is absent. A full page is not the end of the plan. Do not reply until every page is loaded, then show one review. Plan review is optional: selecting approve, reject, or approve_all is confirmation; call that tool immediately without loading diffs or asking again. Offer approve_all only when that action is present."+apiPkg.MCPListToolHint,
-	), s.mcpGetPendingApprovals)
+	), workflowMCPCollection[mcpGetPendingApprovalsInput](s), s.mcpGetPendingApprovals)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"watch_workflow",
 		"Watch workflow",
 		"Watch an install workflow, including a runbook_run from run_runbook or an action_workflow_run from run_action. "+
@@ -89,9 +91,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"If a step includes stack_setup, show that install-stack setup once (status, quick launch link, template URL, create and update commands, and Terraform files when present), then keep watching. "+
 			"An in-progress await-install-stack step is the customer applying the stack. A timeout there is not a stop. "+
 			"When a step is waiting for a retry, next_actions lists every menu choice: show_step_logs, retry when the step is retryable, skip when it is skippable, and cancel_workflow. Present every one of those actions. Do not show only Show step logs. Call get_workflow_step_logs when presenting the menu; showing logs does not retry, skip, or cancel. If the user selects retry, skip, or cancel_workflow, that selection is confirmation: call that action's tool immediately. When a step includes composite_error, show its message, type, and each section before the menu.",
-	), s.mcpWatchWorkflow)
+	), workflowMCPResolver(s, workflowInspect, func(in mcpWatchWorkflowInput) (string, string, string) { return in.WorkflowID, "", "" }), s.mcpWatchWorkflow)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_approval_plan_diff",
 		"Get approval plan diff",
 		"Get one page of unified diffs for a workflow step approval. Pages are for the agent, not the user. "+
@@ -104,42 +106,42 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"Then present the last page's next_actions as a menu. Those are approve, reject, stop, and approve_all when allowed. "+
 			"If too_large is true, the plan exceeded the parse cap: report the stored counts and do not invent a diff. "+
 			"Review every entry in get_workflow.pending_approvals separately. Selecting approve, reject, or approve_all from the menu is sufficient confirmation; do not ask again.",
-	), s.mcpGetApprovalPlanDiff)
+	), workflowMCPResolver(s, workflowInspect, func(in mcpGetApprovalPlanDiffInput) (string, string, string) { return "", "", in.ApprovalID }), s.mcpGetApprovalPlanDiff)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_workflow_step",
 		"Get workflow step",
 		"Get full details for a workflow step including target type, approval status, policy validation, and execution time. The await install stack step includes stack_setup: status, quick launch link, template URL, create and update commands, and Terraform files when present. Show that setup, then keep watching the workflow until the stack is applied. When a step is waiting for a retry, next_actions lists every menu choice: show_step_logs, retry when the step is retryable, skip when it is skippable, and cancel_workflow. Present every one of those actions. Do not show only Show step logs. show_step_logs is read-only. If the user selects retry, skip, or cancel_workflow, that selection is confirmation: call that action's tool immediately. When composite_error is set, show its message, type, and each section before the menu.",
-	), s.mcpGetWorkflowStep)
+	), workflowMCPResolver(s, workflowInspect, func(in mcpGetWorkflowStepInput) (string, string, string) { return "", in.StepID, "" }), s.mcpGetWorkflowStep)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"list_deploys",
 		"List deploys",
 		"List the 20 most recent deploys for an install. Present each deploy's fields in payload order and do not lead with ids. Then present that deploy's next_actions and wait.",
-	), s.mcpListDeploys)
+	), permissions.InstallHistoryRead, func(in *mcpListDeploysInput) *string { return &in.InstallID }, s.mcpListDeploys)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_deploy",
 		"Get deploy",
 		"Get one deploy. Present fields in payload order and do not lead with ids. Then present next_actions and wait.",
-	), s.mcpGetDeploy)
+	), require.MCPResolve(require.RequirementDescription{Kind: "point", Operations: []permissions.OperationID{permissions.InstallHistoryRead}}, s.mcpDeployAccess), s.mcpGetDeploy)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"get_install_inputs",
 		"Get install inputs",
 		"Get the current input values for an install by name or ID. Returns the latest input revision as a name-to-value map; sensitive values are redacted.",
-	), s.mcpGetInstallInputs)
+	), permissions.InstallConfigRead, func(in *mcpGetInstallInputsInput) *string { return &in.Install }, s.mcpGetInstallInputs)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"list_available_roles",
 		"List available roles",
 		"List IAM roles an install can assume for an operation (same as GET /v1/installs/{id}/available-roles). "+
 			"Pass operation_type matching the write you will call (reprovision, deprovision, deploy, trigger, provision, teardown). "+
 			"Pass principal_type sandbox, component, or action — and principal_id for component or action — to mark the default role. "+
 			"Use a returned name as role on write tools; omit role to use the default.",
-	), s.mcpListAvailableRoles)
+	), permissions.InstallConfigRead, func(in *mcpListAvailableRolesInput) *string { return &in.Install }, s.mcpListAvailableRoles)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"update_install_inputs",
 		"Update install inputs",
 		"WRITE OPERATION: Update install input values (partial merge over current values). Starts an input-update workflow. "+
@@ -150,9 +152,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			mcpWatchAfterStart,
 		false,
 		false,
-	), s.mcpUpdateInstallInputs)
+	), permissions.InstallConfigure, func(in *mcpUpdateInstallInputsInput) *string { return &in.Install }, s.mcpUpdateInstallInputs)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"deploy_install_components",
 		"Deploy install components",
 		"WRITE OPERATION: Deploy all components on an install. "+
@@ -160,9 +162,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			mcpWatchAfterStart,
 		true,
 		false,
-	), s.mcpDeployInstallComponents)
+	), permissions.InstallExecute, func(in *mcpDeployInstallComponentsInput) *string { return &in.Install }, s.mcpDeployInstallComponents)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"reprovision_install",
 		"Reprovision install",
 		"WRITE OPERATION: Reprovision an install (stack, sandbox, then components). "+
@@ -171,9 +173,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			mcpWatchAfterStart,
 		true,
 		false,
-	), s.mcpReprovisionInstall)
+	), permissions.InstallExecute, func(in *mcpReprovisionInstallInput) *string { return &in.Install }, s.mcpReprovisionInstall)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"reprovision_sandbox",
 		"Reprovision sandbox",
 		"WRITE OPERATION: Reprovision only the install sandbox. Set skip_components to leave components unchanged after the sandbox apply. "+
@@ -181,9 +183,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			mcpWatchAfterStart,
 		true,
 		false,
-	), s.mcpReprovisionSandbox)
+	), permissions.InstallExecute, func(in *mcpReprovisionSandboxInput) *string { return &in.Install }, s.mcpReprovisionSandbox)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"deprovision_install",
 		"Deprovision install",
 		"WRITE OPERATION: Deprovision an install (tear down components and cloud resources). This is destructive. "+
@@ -191,9 +193,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			mcpWatchAfterStart,
 		true,
 		false,
-	), s.mcpDeprovisionInstall)
+	), permissions.InstallExecute, func(in *mcpDeprovisionInstallInput) *string { return &in.Install }, s.mcpDeprovisionInstall)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"deprovision_sandbox",
 		"Deprovision sandbox",
 		"WRITE OPERATION: Deprovision only the install sandbox, leaving the stack. This is destructive. "+
@@ -202,9 +204,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			mcpWatchAfterStart,
 		true,
 		false,
-	), s.mcpDeprovisionSandbox)
+	), permissions.InstallExecute, func(in *mcpDeprovisionSandboxInput) *string { return &in.Install }, s.mcpDeprovisionSandbox)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	require.MCPTool(server, apiPkg.MCPWriteTool(
 		"approve_step",
 		"Approve step",
 		"WRITE OPERATION: Approve one pending workflow step approval. This unblocks that step and lets the workflow continue (for example terraform apply or helm install). "+
@@ -214,9 +216,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"On success, call the returned next_action (watch_workflow) immediately.",
 		true,
 		false,
-	), s.mcpApproveStep)
+	), workflowMCPResolver(s, workflowContinue, func(in mcpApproveStepInput) (string, string, string) { return "", "", in.ApprovalID }), s.mcpApproveStep)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	require.MCPTool(server, apiPkg.MCPWriteTool(
 		"approve_all",
 		"Approve all",
 		"WRITE OPERATION: Switch one workflow to approve-all, matching the dashboard Approve all button. "+
@@ -226,9 +228,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"Requires the workflow_id from get_workflow.",
 		true,
 		false,
-	), s.mcpApproveAll)
+	), workflowMCPResolver(s, workflowContinue, func(in mcpApproveAllInput) (string, string, string) { return in.WorkflowID, "", "" }), s.mcpApproveAll)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	require.MCPTool(server, apiPkg.MCPWriteTool(
 		"reject_step",
 		"Reject step",
 		"WRITE OPERATION: Reject a pending workflow step approval. This stops the workflow from proceeding. "+
@@ -239,9 +241,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"On success, call the returned next_action (watch_workflow) immediately.",
 		true,
 		false,
-	), s.mcpRejectStep)
+	), workflowMCPResolver(s, workflowContinue, func(in mcpRejectStepInput) (string, string, string) { return "", "", in.ApprovalID }), s.mcpRejectStep)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	require.MCPTool(server, apiPkg.MCPWriteTool(
 		"retry_step",
 		"Retry step",
 		"WRITE OPERATION: Retry a failed workflow step. The step must be retryable. "+
@@ -250,9 +252,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"On success, call the returned next_action (watch_workflow) immediately.",
 		false,
 		false,
-	), s.mcpRetryStep)
+	), workflowMCPResolver(s, workflowContinue, func(in mcpRetryStepInput) (string, string, string) { return in.WorkflowID, in.StepID, "" }), s.mcpRetryStep)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	require.MCPTool(server, apiPkg.MCPWriteTool(
 		"skip_step",
 		"Skip step",
 		"WRITE OPERATION: Skip a failed workflow step and continue the workflow. The step must be skippable. "+
@@ -261,9 +263,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"On success, call the returned next_action (watch_workflow) immediately.",
 		false,
 		false,
-	), s.mcpSkipStep)
+	), workflowMCPResolver(s, workflowContinue, func(in mcpSkipStepInput) (string, string, string) { return in.WorkflowID, in.StepID, "" }), s.mcpSkipStep)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	require.MCPTool(server, apiPkg.MCPWriteTool(
 		"cancel_workflow",
 		"Cancel workflow",
 		"WRITE OPERATION: Cancel an in-progress workflow. The workflow must be in a cancelable state "+
@@ -272,5 +274,5 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"On success, call the returned next_action (watch_workflow) until the workflow reaches a terminal status.",
 		true,
 		false,
-	), s.mcpCancelWorkflow)
+	), workflowMCPResolver(s, workflowCancel, func(in mcpCancelWorkflowInput) (string, string, string) { return in.WorkflowID, "", "" }), s.mcpCancelWorkflow)
 }

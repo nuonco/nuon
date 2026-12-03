@@ -13,12 +13,12 @@ import (
 
 // onComponentCreated handles the component creation signal dispatch.
 func (s *service) onComponentCreated(ctx *gin.Context, cmpID string) error {
-	q, err := s.queueClient.GetDefaultQueueByOwner(ctx, cmpID, "components")
+	q, err := s.queueClient.GetDefaultQueueByOwner(ctx.Request.Context(), cmpID, "components")
 	if err != nil {
 		return fmt.Errorf("unable to get component queue: %w", err)
 	}
 
-	if _, err := s.queueClient.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
+	if _, err := s.queueClient.EnqueueSignal(ctx.Request.Context(), &queueclient.EnqueueSignalRequest{
 		QueueID:   q.ID,
 		OwnerID:   cmpID,
 		OwnerType: "components",
@@ -29,7 +29,7 @@ func (s *service) onComponentCreated(ctx *gin.Context, cmpID string) error {
 		return fmt.Errorf("unable to enqueue created signal: %w", err)
 	}
 
-	if _, err := s.queueClient.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
+	if _, err := s.queueClient.EnqueueSignal(ctx.Request.Context(), &queueclient.EnqueueSignalRequest{
 		QueueID:   q.ID,
 		OwnerID:   cmpID,
 		OwnerType: "components",
@@ -40,7 +40,7 @@ func (s *service) onComponentCreated(ctx *gin.Context, cmpID string) error {
 		return fmt.Errorf("unable to enqueue provision signal: %w", err)
 	}
 
-	if _, err := s.queueClient.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
+	if _, err := s.queueClient.EnqueueSignal(ctx.Request.Context(), &queueclient.EnqueueSignalRequest{
 		QueueID:   q.ID,
 		OwnerID:   cmpID,
 		OwnerType: "components",

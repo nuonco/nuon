@@ -78,7 +78,7 @@ func (s *service) SyncInstallConfig(ctx *gin.Context) {
 		return
 	}
 
-	_, err = s.queueClient.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
+	_, err = s.queueClient.EnqueueSignal(cctx.Snapshot(ctx), &queueclient.EnqueueSignalRequest{
 		QueueID:   queue.ID,
 		OwnerID:   installID,
 		OwnerType: "installs",

@@ -15,6 +15,8 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/appconfigupdated"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	validatorPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/validator"
@@ -64,7 +66,7 @@ func (s *service) UpdateAppConfigInstallsV2(ctx *gin.Context) {
 		return
 	}
 
-	err := s.updateAppConfigInstalls(ctx, appID, appConfigID, &req)
+	err := s.updateAppConfigInstalls(ctx.Request.Context(), appID, appConfigID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update app config installs: %w", err))
 		return
@@ -105,7 +107,7 @@ func (s *service) UpdateAppConfigInstalls(ctx *gin.Context) {
 		return
 	}
 
-	err := s.updateAppConfigInstalls(ctx, appID, appConfigID, &req)
+	err := s.updateAppConfigInstalls(ctx.Request.Context(), appID, appConfigID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update app config installs: %w", err))
 		return
@@ -135,7 +137,7 @@ func (s *service) updateAppConfigInstalls(ctx context.Context, appRef, appConfig
 	var affectedInstalls []app.Install
 	query := s.db.WithContext(ctx).
 		Model(&app.Install{}).
-		Where(app.Install{AppID: appID})
+		Where(app.Install{AppID: appID, OrgID: orgID})
 
 	if !req.UpdateAll {
 		query = query.Where("id in ?", req.InstallIDs)
@@ -148,7 +150,21 @@ func (s *service) updateAppConfigInstalls(ctx context.Context, appRef, appConfig
 		}
 	}
 
-	// install ID -> old app_config_id
+	authority, err := authz.RequestAuthority(ctx)
+	if err != nil {
+		return err
+	}
+	installIDs := make([]string, 0, len(affectedInstalls))
+	for _, install := range affectedInstalls {
+		if _, err := authority.Require(authz.Requirement{Operation: permissions.InstallConfigure, Target: permissions.Target{
+			ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindInstall, OrgID: orgID, ID: install.ID}, AppID: appID, InstallID: install.ID},
+		}}); err != nil {
+			return stderr.ErrNotFound{Err: err, Description: "install not found"}
+		}
+		installIDs = append(installIDs, install.ID)
+	}
+
+	// Freeze the admitted set for input migration, updates and queued reconciliation.
 	installConfigMap := make(map[string]string)
 	for _, install := range affectedInstalls {
 		installConfigMap[install.ID] = install.AppConfigID
@@ -172,11 +188,8 @@ func (s *service) updateAppConfigInstalls(ctx context.Context, appRef, appConfig
 
 	// update install app_config_id
 	res := tx.Model(&app.Install{}).
-		Where(app.Install{AppID: appID})
-
-	if !req.UpdateAll {
-		res = res.Where("id in ?", req.InstallIDs)
-	}
+		Where(app.Install{AppID: appID, OrgID: orgID}).
+		Where("id in ?", installIDs)
 
 	if err := res.Updates(app.Install{AppConfigID: appConfigID}).Error; err != nil {
 		tx.Rollback()

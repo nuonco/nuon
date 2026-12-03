@@ -17,7 +17,7 @@ type mcpApproveAllInput struct {
 }
 
 func (s *service) mcpApproveAll(ctx context.Context, _ *mcp.CallToolRequest, in mcpApproveAllInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Write(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

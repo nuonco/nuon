@@ -93,7 +93,7 @@ func (s *ResendOrgInviteTestSuite) SetupTest() {
 	tests.ClearQueueSignals(s.T(), s.service.DB)
 
 	// Create test router with standard middlewares
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,

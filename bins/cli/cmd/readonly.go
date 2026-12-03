@@ -19,6 +19,7 @@ var readOnlyCommands = map[string]struct{}{
 	"noop-init":            {},
 	"noop-auth":            {},
 	"list":                 {},
+	"catalog":              {},
 	"get":                  {},
 	"health":               {},
 	"paths":                {},

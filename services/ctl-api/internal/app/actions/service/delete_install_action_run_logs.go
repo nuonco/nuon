@@ -59,14 +59,6 @@ func (s *service) DeleteInstallActionRunLogs(ctx *gin.Context) {
 		return
 	}
 
-	if !s.accountsHelpers.IsOrgAdmin(acct, org.ID) {
-		ctx.Error(stderr.ErrAuthorization{
-			Err:         fmt.Errorf("only org admins can delete action run logs"),
-			Description: "only org admins can delete action run logs",
-		})
-		return
-	}
-
 	installID := ctx.Param("install_id")
 	runID := ctx.Param("run_id")
 

@@ -92,11 +92,10 @@ func (s *GetCurrentOrgFeaturesTestSuite) makeRequest(method, path string) *httpt
 
 func (s *GetCurrentOrgFeaturesTestSuite) TestGetCurrentOrgFeaturesWithoutOrgContext() {
 	// Create router without org context
-	router := tests.NewTestRouter(tests.RouterOptions{
+	router := newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestAcc: s.testAcc,
-		// TestOrg intentionally omitted
 	})
 
 	err := s.orgsService.RegisterPublicRoutes(router)
@@ -109,7 +108,7 @@ func (s *GetCurrentOrgFeaturesTestSuite) TestGetCurrentOrgFeaturesWithoutOrgCont
 	router.ServeHTTP(rr, req)
 
 	// Should fail without org context
-	require.Equal(s.T(), http.StatusInternalServerError, rr.Code)
+	require.Equal(s.T(), http.StatusForbidden, rr.Code)
 	s.T().Logf("Status without org context: %d, Body: %s", rr.Code, rr.Body.String())
 }
 
@@ -136,12 +135,13 @@ func (s *GetCurrentOrgFeaturesTestSuite) TestGetCurrentOrgFeaturesResponseFormat
 		})
 
 		// Create router with org context
-		s.router = tests.NewTestRouter(tests.RouterOptions{
+		s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 			L:       s.service.L,
 			DB:      s.service.DB,
 			TestOrg: org,
 			TestAcc: s.testAcc,
 		})
+
 		err = s.orgsService.RegisterPublicRoutes(s.router)
 		require.NoError(s.T(), err)
 

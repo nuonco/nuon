@@ -77,7 +77,7 @@ func (s *service) CreateAppActionConfig(ctx *gin.Context) {
 		return
 	}
 
-	awc, err := s.createActionWorkflowConfig(ctx, parentApp, org.ID, aw.ID, &req)
+	awc, err := s.createActionWorkflowConfig(ctx.Request.Context(), parentApp, org.ID, aw.ID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app: %w", err))
 		return
@@ -275,7 +275,7 @@ func (s *service) CreateActionWorkflowConfig(ctx *gin.Context) {
 		return
 	}
 
-	awc, err := s.createActionWorkflowConfig(ctx, parentApp, org.ID, aw.ID, &req)
+	awc, err := s.createActionWorkflowConfig(ctx.Request.Context(), parentApp, org.ID, aw.ID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app: %w", err))
 		return

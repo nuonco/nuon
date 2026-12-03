@@ -11,10 +11,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
@@ -28,6 +30,9 @@ func (s *service) resolveServiceAccountRole(ctx *gin.Context, orgID, role string
 			Err:         err,
 			Description: err.Error(),
 		}
+	}
+	if err := s.authzClient.RequireOrgRoleGrant(ctx, orgID, resolved.ID); err != nil {
+		return "", err
 	}
 	return resolved.RoleType, nil
 }
@@ -45,30 +50,16 @@ func (s *service) resolveServiceAccountRole(ctx *gin.Context, orgID, role string
 // @Success				200	{object}	[]app.Role
 // @Router					/v1/roles [GET]
 func (s *service) ListRoles(ctx *gin.Context) {
-	org, err := cctx.OrgFromContext(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.RolesRead)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
 
-	var roles []app.Role
-	res := s.db.WithContext(ctx).
-		Where(app.Role{OrgID: generics.NewNullString(org.ID)}).
-		Order("role_type").
-		Find(&roles)
-	if res.Error != nil {
-		ctx.Error(fmt.Errorf("unable to list roles for org %s: %w", org.ID, res.Error))
+	roles, err := s.authzClient.AssignableRoles(ctx, org.ID, ctx.Query("context"))
+	if err != nil {
+		ctx.Error(err)
 		return
-	}
-
-	if roleContext := ctx.Query("context"); roleContext != "" {
-		filtered := make([]app.Role, 0, len(roles))
-		for _, role := range roles {
-			if role.AllowsContext(roleContext) {
-				filtered = append(filtered, role)
-			}
-		}
-		roles = filtered
 	}
 
 	ctx.JSON(http.StatusOK, roles)
@@ -107,25 +98,37 @@ func (c serviceAccountClasses) get(accountID string) serviceAccountClass {
 }
 
 func (s *service) classifyServiceAccounts(ctx context.Context, orgID string, accounts any) (serviceAccountClasses, error) {
-	var roles []struct {
-		AccountID string
-		RoleType  app.RoleType
+	var bindings []struct {
+		AccountID    string
+		SystemKey    roles.Key
+		WorkloadOnly bool
+		Source       app.BindingSource
 	}
 	if err := s.db.WithContext(ctx).
-		Model(&app.AccountRole{}).
-		Select("account_roles.account_id", "roles.role_type").
-		Joins("JOIN roles ON roles.id = account_roles.role_id AND roles.deleted_at = 0").
-		Where(app.AccountRole{OrgID: generics.NewNullString(orgID)}).
-		Where("account_roles.account_id IN (?)", accounts).
-		Where("roles.role_type IN ?", []app.RoleType{app.RoleTypeRunner, app.RoleTypeStack}).
-		Scan(&roles).Error; err != nil {
+		Model(&app.RoleBinding{}).
+		Select("role_bindings.principal_id AS account_id", "role_definitions.system_key", "role_definitions.workload_only", "role_bindings.source").
+		Joins("LEFT JOIN role_definitions ON role_definitions.id = role_bindings.role_id AND role_definitions.org_id = role_bindings.org_id AND role_definitions.deleted_at = 0").
+		Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount}).
+		Where("role_bindings.principal_id IN (?)", accounts).
+		Scan(&bindings).Error; err != nil {
 		return nil, fmt.Errorf("unable to load service account roles for org %s: %w", orgID, err)
 	}
-	legacyPurposes := map[string][]string{}
-	for _, role := range roles {
-		if !slices.Contains(legacyPurposes[role.AccountID], string(role.RoleType)) {
-			legacyPurposes[role.AccountID] = append(legacyPurposes[role.AccountID], string(role.RoleType))
+	classes := make(serviceAccountClasses)
+	for _, binding := range bindings {
+		class := classes.get(binding.AccountID)
+		class.System = class.System || binding.WorkloadOnly || binding.Source == app.BindingSourceSystem
+		if binding.WorkloadOnly && binding.SystemKey != "" {
+			purpose := string(binding.SystemKey)
+			switch binding.SystemKey {
+			case roles.RunnerInstall, roles.RunnerJob, roles.JobRunner, roles.JobInstall:
+				purpose = string(roles.Runner)
+			}
+			if !slices.Contains(class.Purposes, purpose) {
+				class.Purposes = append(class.Purposes, purpose)
+			}
 		}
+		slices.Sort(class.Purposes)
+		classes[binding.AccountID] = class
 	}
 
 	var managed []app.ManagedServiceAccount
@@ -146,11 +149,6 @@ func (s *service) classifyServiceAccounts(ctx context.Context, orgID string, acc
 		}
 	}
 
-	classes := make(serviceAccountClasses, len(legacyPurposes)+len(ownership))
-	for accountID, purposes := range legacyPurposes {
-		slices.Sort(purposes)
-		classes[accountID] = serviceAccountClass{System: true, Purposes: purposes}
-	}
 	for accountID, owner := range ownership {
 		classes[accountID] = serviceAccountClass{System: true, Purposes: []string{owner.Purpose}, Managed: owner}
 	}
@@ -302,7 +300,7 @@ func (s *service) searchServiceAccounts(ctx context.Context, org *app.Org, scope
 // @Success				200	{object}	[]ServiceAccount
 // @Router					/v1/service-accounts [GET]
 func (s *service) ListServiceAccounts(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountsRead)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -371,9 +369,6 @@ func (s *service) ListServiceAccounts(ctx *gin.Context) {
 			Order("accounts.email").
 			Order("accounts.id").
 			Scopes(scopes.WithOffsetPagination).
-			Preload("Roles", "org_id = ?", org.ID).
-			Preload("Roles.Org").
-			Preload("Roles.Policies").
 			Find(&accounts)
 		if res.Error != nil {
 			ctx.Error(fmt.Errorf("unable to list service accounts for org %s: %w", org.ID, res.Error))
@@ -387,6 +382,10 @@ func (s *service) ListServiceAccounts(ctx *gin.Context) {
 		return
 	}
 
+	if err := s.helpers.HydrateAccountBindings(ctx, org.ID, accounts); err != nil {
+		ctx.Error(err)
+		return
+	}
 	pageIDs := make([]string, 0, len(accounts))
 	for _, acct := range accounts {
 		pageIDs = append(pageIDs, acct.ID)
@@ -432,7 +431,7 @@ func (s *service) ListServiceAccounts(ctx *gin.Context) {
 // @Success				200	{array}		string
 // @Router					/v1/service-accounts/purposes [GET]
 func (s *service) ListServiceAccountPurposes(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountsRead)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -457,7 +456,8 @@ type CreateServiceAccountRequest struct {
 	// Name is a human-friendly label for the service account.
 	Name string `json:"name" binding:"required"`
 	// Role must be one of the service account roles returned by GET /v1/roles.
-	Role string `json:"role" binding:"required"`
+	Role     *string                     `json:"role" extensions:"x-nullable"`
+	Bindings []account.BindingAssignment `json:"bindings"`
 }
 
 // @ID						CreateServiceAccount
@@ -476,7 +476,7 @@ type CreateServiceAccountRequest struct {
 // @Success				201	{object}	app.Account
 // @Router					/v1/service-accounts [POST]
 func (s *service) CreateServiceAccount(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountCreate)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -491,19 +491,28 @@ func (s *service) CreateServiceAccount(ctx *gin.Context) {
 		return
 	}
 
-	roleType, err := s.resolveServiceAccountRole(ctx, org.ID, req.Role)
-	if err != nil {
-		ctx.Error(err)
+	if (req.Role == nil && len(req.Bindings) == 0) || (req.Role != nil && req.Bindings != nil) {
+		ctx.Error(stderr.NewInvalidRequest(fmt.Errorf("provide either role or a nonempty bindings array, not both")))
 		return
 	}
 
-	acct, err := s.acctClient.CreateOrgServiceAccount(ctx, org.ID, domains.NewAccountID(), req.Name, roleType)
+	var acct *app.Account
+	if req.Role != nil {
+		roleType, roleErr := s.resolveServiceAccountRole(ctx, org.ID, *req.Role)
+		if roleErr != nil {
+			ctx.Error(roleErr)
+			return
+		}
+		acct, err = s.acctClient.CreateCustomerServiceAccount(ctx, org.ID, domains.NewAccountID(), req.Name, roleType)
+	} else {
+		acct, err = s.acctClient.CreateScopedServiceAccount(ctx, org.ID, domains.NewAccountID(), req.Name, req.Bindings)
+	}
 	if err != nil {
-		ctx.Error(fmt.Errorf("unable to create service account: %w", err))
+		ctx.Error(bindingError(err))
 		return
 	}
 
-	acct, err = s.acctClient.FindAccount(ctx, acct.ID)
+	acct, err = s.helpers.GetOrgServiceAccount(ctx, org.ID, acct.ID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to reload service account: %w", err))
 		return
@@ -535,7 +544,7 @@ type UpdateServiceAccountRequest struct {
 // @Success				200	{object}	app.Account
 // @Router					/v1/service-accounts/{account_id} [PATCH]
 func (s *service) UpdateServiceAccount(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountUpdate)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -563,7 +572,7 @@ func (s *service) UpdateServiceAccount(ctx *gin.Context) {
 		return
 	}
 
-	acct, err = s.acctClient.FindAccount(ctx, acct.ID)
+	acct, err = s.helpers.GetOrgServiceAccount(ctx, org.ID, acct.ID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to reload service account: %w", err))
 		return
@@ -594,13 +603,22 @@ type UpdateServiceAccountRoleRequest struct {
 // @Success				200	{object}	app.Account
 // @Router					/v1/service-accounts/{account_id}/role [PATCH]
 func (s *service) UpdateServiceAccountRole(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountRoleUpdate)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
 
 	accountID := ctx.Param("account_id")
+	callerID, err := cctx.AccountIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	if accountID == callerID {
+		ctx.Error(stderr.ErrAuthorization{Err: fmt.Errorf("cannot change your own role"), Description: "cannot change your own role"})
+		return
+	}
 
 	var req UpdateServiceAccountRoleRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -623,12 +641,12 @@ func (s *service) UpdateServiceAccountRole(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.acctClient.SetOrgRole(ctx, org.ID, acct.ID, roleType); err != nil {
+	if err := s.acctClient.SetCustomerOrgRole(ctx, org.ID, acct.ID, roleType); err != nil {
 		ctx.Error(fmt.Errorf("unable to update service account role: %w", err))
 		return
 	}
 
-	acct, err = s.acctClient.FindAccount(ctx, acct.ID)
+	acct, err = s.helpers.GetOrgServiceAccount(ctx, org.ID, acct.ID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to reload service account: %w", err))
 		return
@@ -654,7 +672,7 @@ func (s *service) UpdateServiceAccountRole(ctx *gin.Context) {
 // @Success				202
 // @Router					/v1/service-accounts/{account_id} [DELETE]
 func (s *service) DeleteServiceAccount(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountDelete)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -668,7 +686,7 @@ func (s *service) DeleteServiceAccount(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.acctClient.RemoveOrgAccess(ctx, org.ID, acct.ID, true); err != nil {
+	if err := s.acctClient.RemoveCustomerOrgAccess(ctx, org.ID, acct.ID, true); err != nil {
 		ctx.Error(fmt.Errorf("unable to delete service account: %w", err))
 		return
 	}
@@ -709,7 +727,7 @@ type CreateServiceAccountTokenResponse struct {
 // @Deprecated				true
 // @Router					/v1/service-accounts/{account_id}/tokens [POST]
 func (s *service) CreateServiceAccountToken(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.TokenCreate)
 	if err != nil {
 		ctx.Error(err)
 		return

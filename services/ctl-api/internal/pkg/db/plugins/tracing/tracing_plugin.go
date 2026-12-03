@@ -99,14 +99,14 @@ func (p *tracingPlugin) Initialize(db *gorm.DB) error {
 }
 
 func (p *tracingPlugin) before(tx *gorm.DB, op operationType) {
+	tx.Statement.Context = cctx.Snapshot(tx.Statement.Context)
 	spanParent := tx.Statement.Context
-	// Handlers pass the *gin.Context to WithContext, and other callbacks (e.g. routing) may
-	// have wrapped it by now. Gin only exposes request-context values (like the root HTTP
-	// span) through Value when engine.ContextWithFallback is on, which it isn't, so recover
-	// the gin context through its self-key and parent from the request context, while keeping
-	// the original statement chain for Keys-based values like MetricContext.
-	if gc, ok := spanParent.Value(gin.ContextKey).(*gin.Context); ok && gc.Request != nil {
-		spanParent = gc.Request.Context()
+	// Routing may wrap Gin before the snapshot. Recover its HTTP span when
+	// Gin's request-context fallback is off, preserving any closer parent span.
+	if !trace.SpanContextFromContext(spanParent).IsValid() {
+		if gc, ok := spanParent.Value(gin.ContextKey).(*gin.Context); ok && gc.Request != nil {
+			spanParent = gc.Request.Context()
+		}
 	}
 
 	_, span := p.tracer.Start(spanParent, "gorm."+string(op), trace.WithSpanKind(trace.SpanKindClient))

@@ -77,7 +77,7 @@ func (s *GetRunnerTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner.inspect", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -236,12 +236,7 @@ func (s *GetRunnerTestSuite) TestGetRunner() {
 
 				return runner2.ID
 			},
-			expectedCode: http.StatusOK,
-			validateFunc: func(runner *app.Runner) {
-				// Runner routes don't enforce org scoping - can access any runner by ID
-				assert.Equal(s.T(), "runner-org2", runner.Name)
-				assert.Equal(s.T(), "Runner in Org 2", runner.DisplayName)
-			},
+			expectedCode: http.StatusNotFound,
 		},
 		{
 			name: "multiple runners exist, correct one returned by ID",

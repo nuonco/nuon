@@ -79,7 +79,7 @@ func (s *CreateHeartbeatTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner.health.report", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -288,7 +288,7 @@ func (s *CreateHeartbeatTestSuite) TestCreateHeartbeat() {
 			},
 		},
 		{
-			name: "runner in different org creates heartbeat successfully",
+			name: "runner in different org cannot create heartbeat",
 			setupFunc: func() (string, CreateRunnerHeartBeatRequest) {
 				ctx := context.Background()
 				ctx = cctx.SetAccountContext(ctx, s.testAcc)
@@ -342,10 +342,7 @@ func (s *CreateHeartbeatTestSuite) TestCreateHeartbeat() {
 					Process:   app.RunnerProcessTypeInstall,
 				}
 			},
-			expectedCode: http.StatusCreated,
-			validateFunc: func(hb *app.RunnerHeartBeat) {
-				assert.NotEmpty(s.T(), hb.RunnerID)
-			},
+			expectedCode: http.StatusNotFound,
 		},
 	}
 

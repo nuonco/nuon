@@ -12,7 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	guard "github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
 )
 
@@ -26,7 +29,7 @@ func (stubMCPService) RegisterAdminDashboardRoutes(*gin.Engine) error { return n
 func (stubMCPService) RegisterSlackRoutes(*gin.Engine) error          { return nil }
 
 func (stubMCPService) RegisterMCPTools(server *mcp.Server) {
-	mcp.AddTool(server, api.MCPReadTool(
+	guard.MCPIdentityTool(server, api.MCPReadTool(
 		"echo_org",
 		"Echo org",
 		"returns the org resolved for the calling request",
@@ -36,7 +39,8 @@ func (stubMCPService) RegisterMCPTools(server *mcp.Server) {
 }
 
 func withMCPAuth(ctx context.Context, orgID, accountID string) context.Context {
-	ctx = context.WithValue(ctx, keys.AccountIDCtxKey, accountID)
+	ctx = cctx.SetAccountContext(ctx, &app.Account{ID: accountID})
+	ctx = cctx.SetTokenIDContext(ctx, "test_token")
 	ctx = context.WithValue(ctx, keys.OrgIDCtxKey, orgID)
 	return ctx
 }

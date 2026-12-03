@@ -36,7 +36,7 @@ type mcpApprovalPlanDiffResult struct {
 }
 
 func (s *service) mcpGetApprovalPlanDiff(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetApprovalPlanDiffInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
