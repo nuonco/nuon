@@ -45,7 +45,7 @@ export const KitchenSinkPanel = ({
   }
 
   return (
-    <section className="flex flex-col rounded-md border border-dashed bg-elevation-1" aria-label={`${KITCHEN_SINK_LABEL} app`}>
+    <section className="flex flex-col rounded-md border border-dashed dark:bg-elevation-1" aria-label={`${KITCHEN_SINK_LABEL} app`}>
       <div className="flex flex-wrap items-center gap-2 p-1.5">
         <button
           type="button"

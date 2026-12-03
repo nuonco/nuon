@@ -232,7 +232,7 @@ export const StartStepView = ({
   if (expanded) {
     body = (
       <div className="flex flex-col gap-6 scroll-mt-6">
-        <Card elevation="1" className="!gap-4">
+        <Card className="!gap-4 dark:bg-elevation-1">
           <Text variant="h2" role="heading" level={2}>
             Set up
           </Text>
@@ -258,7 +258,7 @@ export const StartStepView = ({
           </div>
         </Card>
 
-        <Card elevation="1" className="!gap-4">
+        <Card className="!gap-4 dark:bg-elevation-1">
           <div className="flex flex-col gap-1">
             <Text variant="h3" role="heading" level={3}>
               Name your app template
@@ -311,7 +311,7 @@ export const StartStepView = ({
   } else {
     body = (
       <>
-        <Card elevation="1" className="!gap-4">
+        <Card className="!gap-4 dark:bg-elevation-1">
           <Text variant="h2" role="heading" level={2}>
             Deploy our Kitchen Sink app
           </Text>
@@ -336,7 +336,7 @@ export const StartStepView = ({
           </div>
         </Card>
         <Divider dividerWord="or" />
-        <Card elevation="1">
+        <Card className="dark:bg-elevation-1">
           <Text variant="h2" role="heading" level={2}>
             Deploy your app to a customer&apos;s cloud
           </Text>
