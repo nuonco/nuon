@@ -28,6 +28,7 @@ export interface IDriftResourceCard {
   metadata?: ReactNode
   nameHref?: string
   onResolve?: () => void
+  onViewChanges?: () => void
   onViewPlan?: () => void
   originHref?: (origin?: TInstallResourceSyncStatusOrigin) => string | undefined
   resolveError?: TAPIError | null
@@ -36,17 +37,25 @@ export interface IDriftResourceCard {
   view?: TCollectionView
 }
 
-const KIND_ICONS: Record<TInstallResourceSyncStatusResourceKind, TIconVariant> = {
-  component: 'CubeIcon',
-  image: 'CubeIcon',
-  sandbox: 'ShippingContainerIcon',
-  stack: 'StackIcon',
-}
+const KIND_ICONS: Record<TInstallResourceSyncStatusResourceKind, TIconVariant> =
+  {
+    component: 'CubeIcon',
+    image: 'CubeIcon',
+    sandbox: 'ShippingContainerIcon',
+    stack: 'StackIcon',
+  }
 
 const OPEN_STATUS_LABELS: Record<string, string> = {
   'failed-pending-retry': 'Failed — awaiting retry',
   'approval-awaiting': 'Awaiting approval',
 }
+
+const DRIFT_CAUSES = [
+  ['template-change', 'Template changed'],
+  ['state-drift', 'State drift'],
+  ['upstream-output-change', 'Upstream outputs changed'],
+  ['inputs-change', 'Inputs changed'],
+] as const
 
 export const DriftResourceCard = ({
   deploymentHref,
@@ -55,6 +64,7 @@ export const DriftResourceCard = ({
   metadata,
   nameHref,
   onResolve,
+  onViewChanges,
   onViewPlan,
   originHref,
   resolveError,
@@ -68,6 +78,9 @@ export const DriftResourceCard = ({
     : undefined
   const isImage = resource.kind === 'image'
   const isStateDrift = resource.category === 'state-drift-detected'
+  const hasChangeDetails = [resource.inputs_state, resource.outputs_state].some(
+    (state) => state === 'changed' || state === 'unknown'
+  )
   const summary = openDeployment
     ? isImage
       ? 'An image sync is pending or in progress.'
@@ -131,14 +144,15 @@ export const DriftResourceCard = ({
             !isGrid && 'sm:justify-end'
           )}
         >
-          {isStateDrift && !openDeployment ? (
-            <Badge size="sm" theme="warn">
-              Drift detected
-            </Badge>
-          ) : openDeployment ? (
+          {openDeployment ? (
             <Status status={openDeployment.status} variant="badge">
               {OPEN_STATUS_LABELS[openDeployment.status ?? '']}
             </Status>
+          ) : null}
+          {hasChangeDetails && onViewChanges ? (
+            <Button variant="ghost" onClick={onViewChanges}>
+              View changes
+            </Button>
           ) : null}
           {onViewPlan ? (
             <Button variant="secondary" onClick={onViewPlan}>
@@ -167,6 +181,18 @@ export const DriftResourceCard = ({
           ) : null}
         </div>
       </div>
+
+      {resource.drift_causes?.length ? (
+        <div aria-label="Drift causes" className="flex flex-wrap gap-2">
+          {DRIFT_CAUSES.filter(([cause]) =>
+            resource.drift_causes?.includes(cause)
+          ).map(([cause, label]) => (
+            <Badge key={cause} theme="warn">
+              {label}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
 
       {resolveError ? (
         <Banner theme="error" role="alert">
