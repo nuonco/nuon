@@ -5,6 +5,7 @@ import { ClickToCopyButton } from '@/components/common/ClickToCopy'
 import { Code } from '@/components/common/Code'
 import { Divider } from '@/components/common/Divider'
 import { Expand } from '@/components/common/Expand'
+import { Icon } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
 import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
@@ -249,9 +250,17 @@ const CloudFormationTab = ({
             <Text>Quick launch in AWS console</Text>
             <ClickToCopyButton textToCopy={quickLink} />
           </span>
-          <Link href={quickLink} target="_blank" rel="noopener noreferrer">
-            <Code>{quickLink}</Code>
-          </Link>
+          <Button
+            size="md"
+            variant="secondary"
+            href={quickLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-fit"
+          >
+            Quick launch
+            <Icon variant="ArrowSquareOutIcon" size="1em" />
+          </Button>
         </Card>
       ) : (
         <Card>
