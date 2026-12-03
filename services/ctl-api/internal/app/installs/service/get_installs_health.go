@@ -1,15 +1,16 @@
 package service
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -74,8 +75,9 @@ func (s *service) GetInstallsHealth(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, summarizeInstallsHealth(installs))
 }
 
-func (s *service) getInstallsForHealthSummary(ctx context.Context, orgID, appID string, lbls labels.Labels) ([]app.Install, error) {
+func (s *service) getInstallsForHealthSummary(ctx *gin.Context, orgID, appID string, lbls labels.Labels) ([]app.Install, error) {
 	tx := s.db.WithContext(ctx).
+		Scopes(require.CollectionScope(ctx, clause.Column{Name: "id"})).
 		Scopes(labels.WithLabels("labels", lbls)).
 		Preload("Org").
 		Where(app.Install{OrgID: orgID}).

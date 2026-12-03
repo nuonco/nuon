@@ -59,7 +59,7 @@ func (s *service) QueryHelmRelease(ctx *gin.Context) {
 
 	releases := make([]helm.Release, 0, len(helmReleases))
 	for _, helmRelease := range helmReleases {
-		body, err := helmRelease.Body.Get(ctx)
+		body, err := helmRelease.Body.Get(ctx.Request.Context())
 		if err != nil {
 			ctx.Error(fmt.Errorf("unable to load helm release body: %w", err))
 			return

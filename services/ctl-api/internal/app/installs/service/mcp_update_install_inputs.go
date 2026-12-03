@@ -29,7 +29,7 @@ type mcpUpdateInstallInputsResult struct {
 }
 
 func (s *service) mcpUpdateInstallInputs(ctx context.Context, _ *mcp.CallToolRequest, in mcpUpdateInstallInputsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Write(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

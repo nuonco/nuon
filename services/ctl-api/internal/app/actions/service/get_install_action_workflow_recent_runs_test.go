@@ -83,11 +83,13 @@ func (s *GetInstallActionWorkflowRecentRunsTestSuite) SetupSuite() {
 func (s *GetInstallActionWorkflowRecentRunsTestSuite) SetupTest() {
 	s.BaseDBTestSuite.SetupTest()
 	s.setupTestData()
+	seedActionAdmin(s.ctx, s.T(), s.service.DB, s.testOrg.ID, s.testAcc.ID)
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 	err := s.service.ActionsService.RegisterPublicRoutes(s.router)
 	require.NoError(s.T(), err)

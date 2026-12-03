@@ -80,7 +80,7 @@ func (s *CreateHealthCheckTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner.health.report", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -315,23 +315,14 @@ func (s *CreateHealthCheckTestSuite) TestCreateRunnerHealthCheck() {
 			},
 		},
 		{
-			name: "creates health check for non-existent runner (ClickHouse doesn't validate foreign keys)",
+			name: "rejects health check for non-existent runner",
 			setupFunc: func() (string, CreateRunnerHealthCheckRequest) {
 				nonExistentID := "rn1nonexistent123456789012"
 				return nonExistentID, CreateRunnerHealthCheckRequest{
 					Process: app.RunnerProcessTypeMng,
 				}
 			},
-			expectedCode: http.StatusCreated,
-			validateFunc: func(healthCheck *app.RunnerHealthCheck, runnerID string) {
-				// ClickHouse doesn't enforce foreign key constraints
-				assert.NotEmpty(s.T(), healthCheck.ID)
-				assert.Equal(s.T(), runnerID, healthCheck.RunnerID)
-
-				// Verify stored in ClickHouse
-				stored := s.getHealthCheckFromClickHouse(healthCheck.ID)
-				require.NotNil(s.T(), stored)
-			},
+			expectedCode: http.StatusNotFound,
 		},
 		{
 			name: "invalid JSON body returns 400",

@@ -15,6 +15,8 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/queues/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 )
 
@@ -54,22 +56,17 @@ func New(params Params) *service {
 }
 
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
-	// New list and get endpoints
-	queues := api.Group("/v1/queues")
-	{
-		queues.GET("", s.ListQueues)
-		queues.GET("/:queue_id", s.GetQueue)
-	}
+	require.NativeRoute(api, require.Collection(permissions.QueueInspect, s.queueResources)).GET("/v1/queues", s.ListQueues)
 
-	// Existing queue detail endpoints
-	queueDetail := api.Group("/v1/queues/:queue_id")
+	queueDetail := require.NativeRoute(api, require.Point(permissions.QueueInspect, s.queueTarget)).Group("/v1/queues/:queue_id")
 	{
+		queueDetail.GET("", s.GetQueue)
 		queueDetail.GET("/status", s.GetQueueStatus)
 		queueDetail.GET("/signals", s.GetQueueSignals)
 		queueDetail.GET("/signals/:signal_id", s.GetQueueSignal)
-		queueDetail.GET("/signals/:signal_id/graph", s.GetQueueSignalGraph)
 		queueDetail.GET("/signals/:signal_id/await", s.AwaitQueueSignal)
 	}
+	require.NativeRoute(api, require.Organization(permissions.QueueGraphRead)).GET("/v1/queues/:queue_id/signals/:signal_id/graph", s.GetQueueSignalGraph)
 
 	return nil
 }

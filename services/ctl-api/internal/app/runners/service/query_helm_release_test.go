@@ -75,7 +75,7 @@ func (s *QueryHelmReleaseTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -131,7 +131,9 @@ func (s *QueryHelmReleaseTestSuite) TestQueryHelmRelease() {
 		{
 			name: "empty results returns empty array",
 			setupFunc: func() (string, string, string) {
-				return "hchnnonexistent123456789012", "default", ""
+				id := domains.NewHelmChartID()
+				s.createHelmChart(cctx.SetAccountContext(context.Background(), s.testAcc), id)
+				return id, "default", ""
 			},
 			expectedCode:  http.StatusOK,
 			expectedCount: 0,

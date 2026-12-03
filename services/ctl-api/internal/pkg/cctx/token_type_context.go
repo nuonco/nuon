@@ -20,6 +20,7 @@ func IsFederatedToken(ctx ValueContext) bool {
 
 func SetTokenTypeGinContext(ctx *gin.Context, tokenType app.TokenType) {
 	ctx.Set(keys.TokenTypeCtxKey, tokenType)
+	ctx.Request = ctx.Request.WithContext(SetTokenTypeContext(ctx.Request.Context(), tokenType))
 }
 
 func SetTokenTypeContext(ctx context.Context, tokenType app.TokenType) context.Context {
@@ -33,4 +34,9 @@ func TokenIDFromContext(ctx ValueContext) string {
 
 func SetTokenIDGinContext(ctx *gin.Context, tokenID string) {
 	ctx.Set(keys.TokenIDCtxKey, tokenID)
+	ctx.Request = ctx.Request.WithContext(SetTokenIDContext(ctx.Request.Context(), tokenID))
+}
+
+func SetTokenIDContext(ctx context.Context, tokenID string) context.Context {
+	return context.WithValue(ctx, keys.TokenIDCtxKey, tokenID)
 }

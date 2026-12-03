@@ -81,7 +81,7 @@ func (s *UpdateRunnerSettingsTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with public routes (UpdateRunnerSettings is in RegisterPublicRoutes)
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -283,7 +283,7 @@ func (s *UpdateRunnerSettingsTestSuite) TestUpdateRunnerSettings() {
 			},
 			expectedCode:   http.StatusNotFound,
 			expectedError:  true,
-			errorSubstring: "runner not found",
+			errorSubstring: "resource not found",
 		},
 		{
 			name: "runner with group but no settings",
@@ -337,7 +337,7 @@ func (s *UpdateRunnerSettingsTestSuite) TestUpdateRunnerSettings() {
 			},
 			expectedCode:   http.StatusNotFound,
 			expectedError:  true,
-			errorSubstring: "runner not found",
+			errorSubstring: "resource not found",
 		},
 		{
 			name: "invalid AWS max instance lifetime - too low (deprecated)",
@@ -432,7 +432,7 @@ func (s *UpdateRunnerSettingsTestSuite) TestUpdateRunnerSettings() {
 			},
 			expectedCode:   http.StatusNotFound,
 			expectedError:  true,
-			errorSubstring: "runner not found",
+			errorSubstring: "resource not found",
 		},
 	}
 

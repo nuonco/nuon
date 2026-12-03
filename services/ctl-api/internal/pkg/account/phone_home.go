@@ -10,6 +10,8 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 )
 
@@ -75,7 +77,7 @@ func (c *Client) EnsurePhoneHomeServiceAccount(
 		if err := tx.Select("id").Where(app.InstallStackVersion{ID: stackVersionID, InstallStackID: installStackID}).Take(&version).Error; err != nil {
 			return err
 		}
-		return client.authzClient.EnsurePhoneHomeRole(ctx, orgID, stackVersionID, binding.AccountID)
+		return client.ensureWorkloadRole(ctx, binding, roles.PhoneHome, permissions.BindingScope{Kind: permissions.KindPhoneHome, ID: stackVersionID}, true)
 	})
 	if err != nil {
 		return nil, err

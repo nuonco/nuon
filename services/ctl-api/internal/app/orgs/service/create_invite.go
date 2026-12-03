@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
 	orginvitecreated "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/invite_created"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -40,6 +41,11 @@ type CreateOrgInviteRequest struct {
 func (s *service) CreateOrgInvite(ctx *gin.Context) {
 	org, err := cctx.OrgFromContext(ctx)
 	if err != nil {
+		ctx.Error(err)
+		return
+	}
+
+	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, permissions.OrgInviteCreate); err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -119,8 +125,7 @@ func (s *service) createInvite(ctx context.Context, orgID, email string, roleTyp
 		RoleType: roleType,
 	}
 
-	err := s.db.WithContext(ctx).
-		Create(&invite).Error
+	err := s.acctClient.CreateOrgInvite(ctx, &invite)
 	if err != nil {
 		return nil, fmt.Errorf("unable to create invite: %w", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -17,10 +18,13 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
+	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	orgcreated "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/created"
 	orgprovision "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/provision"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
@@ -34,6 +38,7 @@ type CreateOrgTestSuite struct {
 	router      *gin.Engine
 	testAcc     *app.Account
 	orgsService *service
+	bearer      string
 }
 
 func TestCreateOrgSuite(t *testing.T) {
@@ -74,15 +79,8 @@ func (s *CreateOrgTestSuite) SetupTest() {
 
 	tests.ClearQueueSignals(s.T(), s.service.DB)
 
-	// Create test router with standard middlewares
-	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestAcc: s.testAcc,
-	})
-
-	err := s.orgsService.RegisterPublicRoutes(s.router)
-	require.NoError(s.T(), err)
+	s.bearer = s.service.Seeder.CreateToken(s.T().Context(), s.T(), s.testAcc, time.Now().Add(time.Hour)).Token
+	s.router = orgBearerRouter(s.T(), s.orgsService)
 }
 
 func (s *CreateOrgTestSuite) TearDownSuite() {
@@ -107,6 +105,7 @@ func (s *CreateOrgTestSuite) makeRequest(method, path string, body interface{}) 
 	req, err := http.NewRequest(method, path, reqBody)
 	require.NoError(s.T(), err)
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+s.bearer)
 
 	rr := httptest.NewRecorder()
 	s.router.ServeHTTP(rr, req)
@@ -301,9 +300,10 @@ func (s *CreateOrgTestSuite) TestCreateOrgServiceAccountRestriction() {
 
 	// Create router with service account context
 	router := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestAcc: serviceAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestAcc:    serviceAcc,
 	})
 	err = s.orgsService.RegisterPublicRoutes(router)
 	require.NoError(s.T(), err)
@@ -329,9 +329,10 @@ func (s *CreateOrgTestSuite) TestCreateOrgServiceAccountRestriction() {
 
 func (s *CreateOrgTestSuite) TestCreateOrgFederatedTokenRestriction() {
 	router := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestAcc:    s.testAcc,
 		AdditionalMiddlewares: []gin.HandlerFunc{
 			func(c *gin.Context) {
 				cctx.SetTokenTypeGinContext(c, app.TokenTypeFederated)
@@ -359,7 +360,7 @@ func (s *CreateOrgTestSuite) TestCreateOrgFederatedTokenRestriction() {
 	require.Zero(s.T(), count)
 }
 
-func (s *CreateOrgTestSuite) TestCreateOrgCreatesRoles() {
+func (s *CreateOrgTestSuite) TestCreateOrgCreatesAdminBinding() {
 	request := CreateOrgRequest{
 		Name: fmt.Sprintf("test-org-roles-%s", domains.NewOrgID()[:8]),
 	}
@@ -382,19 +383,38 @@ func (s *CreateOrgTestSuite) TestCreateOrgCreatesRoles() {
 		s.service.DB.Unscoped().Delete(&app.Org{}, "id = ?", response.ID)
 	})
 
-	// Verify roles were created
-	var roles []app.Role
-	err = s.service.DB.Where("org_id = ?", response.ID).Find(&roles).Error
-	require.NoError(s.T(), err)
-	require.GreaterOrEqual(s.T(), len(roles), 1, "at least one role should be created for the org")
+	var legacyRoles int64
+	require.NoError(s.T(), s.service.DB.Model(&app.Role{}).Where(app.Role{OrgID: generics.NewNullString(response.ID)}).Count(&legacyRoles).Error)
+	require.Zero(s.T(), legacyRoles)
+	var bindings []app.RoleBinding
+	require.NoError(s.T(), s.service.DB.Where(app.RoleBinding{OrgID: response.ID}).Find(&bindings).Error)
+	require.Len(s.T(), bindings, 1)
+	require.Equal(s.T(), s.testAcc.ID, bindings[0].PrincipalID)
+	var definition app.RoleDefinition
+	require.NoError(s.T(), s.service.DB.Where(app.RoleDefinition{ID: bindings[0].RoleID, OrgID: response.ID}).Take(&definition).Error)
+	require.Equal(s.T(), generics.ToPtr(roles.OrgAdmin), definition.SystemKey)
+	var definitions int64
+	require.NoError(s.T(), s.service.DB.Model(&app.RoleDefinition{}).Where(app.RoleDefinition{OrgID: response.ID}).Count(&definitions).Error)
+	require.EqualValues(s.T(), len(roles.Definitions()), definitions)
+	require.Equal(s.T(), permissions.KindOrg, bindings[0].ScopeKind)
+	require.Equal(s.T(), response.ID, bindings[0].ScopeID)
+	require.Equal(s.T(), app.BindingSourceCustomer, bindings[0].Source)
 
-	// Verify user was assigned to org admin role
-	var accountRoles []app.AccountRole
-	err = s.service.DB.Joins("JOIN roles ON roles.id = account_roles.role_id").
-		Where("account_roles.account_id = ? AND roles.org_id = ?", s.testAcc.ID, response.ID).
-		Find(&accountRoles).Error
-	require.NoError(s.T(), err)
-	require.GreaterOrEqual(s.T(), len(accountRoles), 1, "user should be assigned to at least one org role")
+	listed := s.makeRequest(http.MethodGet, "/v1/orgs", nil)
+	require.Equal(s.T(), http.StatusOK, listed.Code, listed.Body.String())
+	var orgs []app.Org
+	require.NoError(s.T(), json.Unmarshal(listed.Body.Bytes(), &orgs))
+	require.Len(s.T(), orgs, 1)
+	require.Equal(s.T(), response.ID, orgs[0].ID)
+	req := httptest.NewRequest(http.MethodGet, "/v1/orgs/current", nil)
+	req.Header.Set("Authorization", "Bearer "+s.bearer)
+	req.Header.Set("X-Nuon-Org-ID", response.ID)
+	selected := httptest.NewRecorder()
+	s.router.ServeHTTP(selected, req)
+	require.Equal(s.T(), http.StatusOK, selected.Code, selected.Body.String())
+	var current app.Org
+	require.NoError(s.T(), json.Unmarshal(selected.Body.Bytes(), &current))
+	require.Equal(s.T(), response.ID, current.ID)
 }
 
 func (s *CreateOrgTestSuite) TestCreateOrgIntegrationAccountType() {
@@ -414,9 +434,10 @@ func (s *CreateOrgTestSuite) TestCreateOrgIntegrationAccountType() {
 
 	// Create router with integration account context
 	router := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestAcc: integrationAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestAcc:    integrationAcc,
 	})
 	err = s.orgsService.RegisterPublicRoutes(router)
 	require.NoError(s.T(), err)
@@ -510,6 +531,6 @@ func (s *CreateOrgTestSuite) TestCreateOrgWithoutAccountContext() {
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
-	require.Equal(s.T(), http.StatusInternalServerError, rr.Code, "should not successfully create org without account context")
+	require.Equal(s.T(), http.StatusForbidden, rr.Code, "should not successfully create org without account context")
 	s.T().Logf("Status without account context: %d, Body: %s", rr.Code, rr.Body.String())
 }

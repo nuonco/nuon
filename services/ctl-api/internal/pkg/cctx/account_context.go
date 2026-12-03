@@ -32,9 +32,11 @@ func SetAccountGinContext(ctx *gin.Context, acct *app.Account) {
 	ctx.Set(keys.AccountCtxKey, acct)
 	ctx.Set(keys.AccountIDCtxKey, acct.ID)
 	ctx.Set(keys.IsEmployeeCtxKey, acct.IsEmployee)
+	ctx.Request = ctx.Request.WithContext(SetAccountContext(ctx.Request.Context(), acct))
 }
 
 func SetAccountContext(ctx context.Context, acct *app.Account) context.Context {
+	ctx = Snapshot(ctx)
 	ctx = context.WithValue(ctx, keys.AccountCtxKey, acct)
 	ctx = context.WithValue(ctx, keys.AccountIDCtxKey, acct.ID)
 	ctx = context.WithValue(ctx, keys.IsEmployeeCtxKey, acct.IsEmployee)

@@ -6,10 +6,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/global"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/pagination"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/patcher"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -24,6 +26,11 @@ type RouterOptions struct {
 	TestOrg *app.Org
 	// TestAccount to inject into context (optional)
 	TestAcc *app.Account
+	// NativeAuth loads native authority for the injected identity without authenticating a bearer token.
+	NativeAuth bool
+	// CredentialOrgListener matches listeners such as the runner API, whose
+	// credentials select the org and which do not classify global routes.
+	CredentialOrgListener bool
 	// AdditionalMiddlewares to add after standard middlewares (optional)
 	AdditionalMiddlewares []gin.HandlerFunc
 }
@@ -78,6 +85,10 @@ func NewTestRouter(opts RouterOptions) *gin.Engine {
 	})
 	router.Use(paginationMW.Handler())
 
+	if opts.NativeAuth && !opts.CredentialOrgListener {
+		router.Use(global.New(opts.L).Handler())
+	}
+
 	// 4. Add any additional middlewares provided by caller
 	for _, mw := range opts.AdditionalMiddlewares {
 		router.Use(mw)
@@ -97,6 +108,20 @@ func NewTestRouter(opts RouterOptions) *gin.Engine {
 				return
 			}
 			cctx.SetAccountGinContext(c, acct)
+			if opts.NativeAuth {
+				cctx.SetTokenIDGinContext(c, "test_token")
+				if opts.TestOrg != nil && !cctx.IsGlobal(c) {
+					authority, err := authz.New(authz.Params{DB: opts.DB}).LoadAuthority(c.Request.Context(), authz.Identity{
+						AccountID: acct.ID, CredentialID: "test_token", OrgID: opts.TestOrg.ID,
+					})
+					if err != nil {
+						c.Error(err)
+						c.Abort()
+						return
+					}
+					c.Request = c.Request.WithContext(authz.WithAuthority(c.Request.Context(), authority))
+				}
+			}
 		}
 		c.Next()
 	})
@@ -105,6 +130,9 @@ func NewTestRouter(opts RouterOptions) *gin.Engine {
 }
 
 func testAccount(c *gin.Context, opts RouterOptions) (*app.Account, error) {
+	if opts.NativeAuth {
+		return account.New(account.Params{DB: opts.DB}).FetchNativeAccount(c.Request.Context(), opts.TestAcc.ID)
+	}
 	acct := *opts.TestAcc
 
 	perms := permissions.Set(permissions.NewSet())
