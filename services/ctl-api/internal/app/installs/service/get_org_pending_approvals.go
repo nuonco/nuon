@@ -5,8 +5,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	db "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
@@ -53,7 +55,8 @@ func (s *service) getOrgPendingApprovals(ctx *gin.Context, orgID string) ([]app.
 	var approvals []app.WorkflowStepApproval
 	res := s.db.WithContext(ctx).
 		Omit("contents").
-		Scopes(scopes.WithOffsetPagination, scopes.ForceReplica).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "authorized_step", Name: "install_workflow_id"}), scopes.WithOffsetPagination, scopes.ForceReplica).
+		Joins("JOIN install_workflow_steps authorized_step ON authorized_step.id = install_workflow_step_approvals.install_workflow_step_id AND authorized_step.org_id = install_workflow_step_approvals.org_id AND authorized_step.deleted_at = 0").
 		Joins("LEFT JOIN installs ON installs.id = install_workflow_step_approvals.owner_id AND install_workflow_step_approvals.owner_type = 'installs'").
 		Where("install_workflow_step_approvals.owner_type != 'installs' OR installs.deleted_at = 0").
 		Where("install_workflow_step_approvals.deleted_at = 0").

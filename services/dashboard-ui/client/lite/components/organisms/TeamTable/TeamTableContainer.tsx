@@ -15,6 +15,7 @@ import {
   updateAccountRole,
 } from '@/lib'
 import type { TOrgMember, TRoleInfo } from '@/types/ctl-api.types'
+import { orgPresetRole } from '@/utils/role-bindings'
 import { useListQueryState } from '../../../hooks/use-list-query-state'
 import { useOrgAdmin } from '../../../hooks/use-org-admin'
 import { useSurfaces } from '../../../hooks/use-surfaces'
@@ -99,7 +100,11 @@ const ChangeRoleModalContainer = ({
     <ChangeRoleModal
       email={member?.email ?? ''}
       roles={roles}
-      currentRole={member?.role_type}
+      currentRole={
+        member?.role_bindings == null
+          ? member?.role_type
+          : orgPresetRole(member)
+      }
       onSubmit={(roleType) => mutation.mutate(roleType)}
       pending={mutation.isPending}
       error={mutation.error}

@@ -15,6 +15,9 @@ func (h *Helpers) Forget(ctx context.Context, orgID string) error {
 		if err := account.New(account.Params{DB: tx}).DeleteOrgServiceAccounts(ctx, orgID); err != nil {
 			return err
 		}
+		if err := tx.Where(app.RoleBinding{OrgID: orgID}).Delete(&app.RoleBinding{}).Error; err != nil {
+			return fmt.Errorf("unable to forget org bindings: %w", err)
+		}
 		// Soft delete roles (and their join-table entries) so the Account AfterQuery
 		// hook no longer tries to dereference the now-deleted org.
 		if err := tx.Where("org_id = ?", orgID).Delete(&app.Role{}).Error; err != nil {

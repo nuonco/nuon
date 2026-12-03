@@ -1,6 +1,9 @@
 package migrations
 
-import "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
+import (
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
+)
 
 func (m *Migrations) All() []migrations.Migration {
 	all := []migrations.Migration{
@@ -300,6 +303,10 @@ func (m *Migrations) All() []migrations.Migration {
 		migrations.Migration{
 			Name: "157-app-config-child-indexes",
 			Fn:   m.Migration157AppConfigChildIndexes,
+		},
+		migrations.Migration{
+			Name: authz.NativeCutoverMigration,
+			Fn:   m.Migration158NativeRBACCutover,
 		},
 	)
 }

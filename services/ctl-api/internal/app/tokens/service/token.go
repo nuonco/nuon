@@ -13,6 +13,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
@@ -55,7 +56,7 @@ type CreateTokenResponse struct {
 // @Success				201	{object}	CreateTokenResponse
 // @Router					/v1/tokens [POST]
 func (s *service) CreateToken(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.TokenCreate)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -126,7 +127,7 @@ type TokenResponse struct {
 // @Success				200	{array}		TokenResponse
 // @Router					/v1/tokens [GET]
 func (s *service) ListTokens(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.TokensRead)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -185,9 +186,6 @@ func (s *service) ListTokens(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, resp)
 }
 
-// enrichTokensWithAccounts loads the owning accounts for a page of tokens in
-// a single query (preloading only the Roles for the current org) and merges
-// each account's name, email, and current org role onto its token.
 func (s *service) enrichTokensWithAccounts(ctx *gin.Context, orgID string, tokens []app.Token) ([]TokenResponse, error) {
 	resp := make([]TokenResponse, 0, len(tokens))
 	if len(tokens) == 0 {
@@ -205,11 +203,12 @@ func (s *service) enrichTokensWithAccounts(ctx *gin.Context, orgID string, token
 
 	var accounts []app.Account
 	if err := s.db.WithContext(ctx).
-		Preload("Roles", "org_id = ?", orgID).
-		Preload("Roles.Org").
 		Where("id IN ?", accountIDs).
 		Find(&accounts).Error; err != nil {
 		return nil, fmt.Errorf("unable to load accounts: %w", err)
+	}
+	if err := s.helpers.HydrateAccountBindings(ctx, orgID, accounts); err != nil {
+		return nil, err
 	}
 
 	accountsByID := make(map[string]app.Account, len(accounts))
@@ -247,7 +246,7 @@ func (s *service) enrichTokensWithAccounts(ctx *gin.Context, orgID string, token
 // @Success				204
 // @Router					/v1/tokens/{token_id} [DELETE]
 func (s *service) DeleteToken(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgAdmin(ctx)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.TokenDelete)
 	if err != nil {
 		ctx.Error(err)
 		return

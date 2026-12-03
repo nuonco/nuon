@@ -97,11 +97,13 @@ func (s *CreateAppTestSuite) SetupTest() {
 	// Reset mock before each test
 
 	// Create test router with standard middlewares using helper
+	seedNativeAdmin(s.T(), s.service.DB, s.testAcc, s.testOrg)
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.service.AppsService.RegisterPublicRoutes(s.router)

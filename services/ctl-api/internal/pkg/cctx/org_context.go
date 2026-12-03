@@ -22,9 +22,11 @@ func OrgFromContext(ctx ValueContext) (*app.Org, error) {
 func SetOrgGinContext(ctx *gin.Context, org *app.Org) {
 	ctx.Set(keys.OrgCtxKey, org)
 	ctx.Set(keys.OrgIDCtxKey, org.ID)
+	ctx.Request = ctx.Request.WithContext(SetOrgContext(ctx.Request.Context(), org))
 }
 
 func SetOrgContext(ctx context.Context, org *app.Org) context.Context {
+	ctx = Snapshot(ctx)
 	ctx = context.WithValue(ctx, keys.OrgIDCtxKey, org.ID)
 	return context.WithValue(ctx, keys.OrgCtxKey, org)
 }

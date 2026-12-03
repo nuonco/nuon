@@ -228,7 +228,7 @@ func (s *service) CreateHelmComponentConfig(ctx *gin.Context) {
 		return
 	}
 
-	cfg, err := s.createHelmComponentConfig(ctx, cmpID, &req)
+	cfg, err := s.createHelmComponentConfig(ctx.Request.Context(), cmpID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create component cfg: %w", err))
 		return

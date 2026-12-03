@@ -6,7 +6,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 )
 
 type mcpGetAppAllowedHostsInput struct {
@@ -14,12 +14,7 @@ type mcpGetAppAllowedHostsInput struct {
 }
 
 func (s *service) mcpGetAppAllowedHosts(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetAppAllowedHostsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	if _, err := s.findApp(ctx, orgID, in.App); err != nil {
+	if _, err := s.checkedMCPApp(ctx, permissions.AppInspect); err != nil {
 		return nil, nil, err
 	}
 

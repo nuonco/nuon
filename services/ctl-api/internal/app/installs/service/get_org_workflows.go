@@ -8,8 +8,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
@@ -101,7 +103,7 @@ func (s *service) GetOrgWorkflows(ctx *gin.Context) {
 func (s *service) getOrgWorkflows(ctx *gin.Context, orgID string, excludePlanOnly bool, workflowType string, finished *bool, createdAtGte *time.Time, createdAtLte *time.Time) ([]app.Workflow, error) {
 	var workflows []app.Workflow
 	query := s.db.WithContext(ctx).
-		Scopes(scopes.WithOffsetPagination).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "install_workflows", Name: "id"}), scopes.WithOffsetPagination).
 		Preload("CreatedBy").
 		Preload("AppBranchRuns.AppBranch").
 		Joins("LEFT JOIN installs ON installs.id = install_workflows.owner_id AND install_workflows.owner_type = 'installs'").
