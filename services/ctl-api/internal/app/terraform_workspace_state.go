@@ -47,6 +47,11 @@ type TerraformWorkspaceState struct {
 func (t *TerraformWorkspaceState) Indexes(db *gorm.DB) []migrations.Index {
 	return []migrations.Index{
 		{
+			Name:         indexes.Name(db, &TerraformWorkspaceState{}, "runner_job_id"),
+			Columns:      []string{"runner_job_id"},
+			Concurrently: true,
+		},
+		{
 			Name: indexes.Name(db, &TerraformWorkspaceState{}, "org_id"),
 			Columns: []string{
 				"org_id",

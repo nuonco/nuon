@@ -32,7 +32,7 @@ func Resolve(inputs *app.InstallInputs, cfg *app.AppConfig, redacted bool) *stat
 	return resolved
 }
 
-func Digest(names []string, inputs *state.InputsState) string {
+func DigestValues(names []string, inputs *state.InputsState) map[string]string {
 	values := make(map[string]string, len(names))
 	for _, name := range names {
 		values[name] = ""
@@ -40,7 +40,11 @@ func Digest(names []string, inputs *state.InputsState) string {
 			values[name] = inputs.Inputs[name]
 		}
 	}
-	data, _ := json.Marshal(values)
+	return values
+}
+
+func Digest(names []string, inputs *state.InputsState) string {
+	data, _ := json.Marshal(DigestValues(names, inputs))
 	return fmt.Sprintf("v1:%x", sha256.Sum256(data))
 }
 

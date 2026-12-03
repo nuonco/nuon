@@ -115,7 +115,7 @@ func (s *service) getInstallOverview(ctx context.Context, orgID, installID strin
 	if !includeAlignment {
 		return overview, nil
 	}
-	syncStatus, err := s.syncStatus.Read(ctx, &install)
+	syncStatus, err := s.syncStatus.ReadSummary(ctx, &install)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			s.l.Warn("unable to complete resource sync status",
