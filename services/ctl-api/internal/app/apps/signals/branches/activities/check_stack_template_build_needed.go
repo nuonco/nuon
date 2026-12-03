@@ -5,15 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
-
-// ErrCheckStackTemplateBuildNeededNotImplemented is returned until the shared stack
-// template reuse check is implemented in Phase 3.
-var ErrCheckStackTemplateBuildNeededNotImplemented = errors.New("CheckStackTemplateBuildNeeded not implemented")
 
 type CheckStackTemplateBuildNeededInput struct {
 	NewAppConfigID string `json:"new_app_config_id" validate:"required"`

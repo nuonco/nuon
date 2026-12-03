@@ -6,15 +6,13 @@ import (
 	"fmt"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"github.com/nuonco/nuon/pkg/aws/s3uploader"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	installsactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/shared"
 )
-
-// ErrBuildAppStackTemplateNotImplemented is returned until the stack template render,
-// create and upload flow is implemented in Phase 3.
-var ErrBuildAppStackTemplateNotImplemented = errors.New("BuildAppStackTemplate not implemented")
 
 type BuildAppStackTemplateInput struct {
 	RunID       string `json:"run_id" validate:"required"`
@@ -95,7 +93,13 @@ func (a *Activities) BuildAppStackTemplate(ctx context.Context, input *BuildAppS
 		tmpl.Parameters = result.Parameters
 	}
 
-	if err := a.db.WithContext(ctx).Create(tmpl).Error; err != nil {
+	if result.SkipReason == "" {
+		if err := checkAppStackTemplateStorage(a.cfg.AWSCloudFormationStackTemplateBucket, a.cfg.AWSCloudFormationStackTemplateBaseURL); err != nil {
+			return nil, fmt.Errorf("unable to publish app stack template: %w", err)
+		}
+	}
+
+	if _, err := ensureAppStackTemplate(ctx, a.db, tmpl); err != nil {
 		return nil, fmt.Errorf("unable to persist app stack template: %w", err)
 	}
 
@@ -112,10 +116,6 @@ func (a *Activities) BuildAppStackTemplate(ctx context.Context, input *BuildAppS
 	}
 
 	bucketKey := fmt.Sprintf("templates/%s.json", tmpl.ID)
-	if a.cfg.AWSCloudFormationStackTemplateBucket == "" {
-		return output, nil
-	}
-
 	uploader, err := s3uploader.NewS3Uploader(a.v,
 		s3uploader.WithBucketName(a.cfg.AWSCloudFormationStackTemplateBucket),
 		s3uploader.WithCredentials(a.cfg.CFTemplateUploadCreds()),
@@ -127,10 +127,7 @@ func (a *Activities) BuildAppStackTemplate(ctx context.Context, input *BuildAppS
 		return nil, fmt.Errorf("unable to upload app stack template: %w", err)
 	}
 
-	templateURL := bucketKey
-	if a.cfg.AWSCloudFormationStackTemplateBaseURL != "" {
-		templateURL = strings.TrimSuffix(a.cfg.AWSCloudFormationStackTemplateBaseURL, "/") + "/" + bucketKey
-	}
+	templateURL := strings.TrimSuffix(a.cfg.AWSCloudFormationStackTemplateBaseURL, "/") + "/" + bucketKey
 
 	if err := a.db.WithContext(ctx).Model(&app.AppStackTemplate{}).
 		Where(app.AppStackTemplate{ID: tmpl.ID}).
@@ -143,4 +140,44 @@ func (a *Activities) BuildAppStackTemplate(ctx context.Context, input *BuildAppS
 
 	output.DownloadURL = templateURL
 	return output, nil
+}
+
+// checkAppStackTemplateStorage fails when a successful AWS render could not be
+// uploaded and served: without both values the template would have no template_url.
+func checkAppStackTemplateStorage(bucket, baseURL string) error {
+	if bucket == "" {
+		return errors.New("AWS CloudFormation stack template bucket is not configured")
+	}
+	if baseURL == "" {
+		return errors.New("AWS CloudFormation stack template base URL is not configured")
+	}
+	return nil
+}
+
+// ensureAppStackTemplate persists tmpl once per (app_config_id, app_branch_run_id).
+// A Temporal retry finds the earlier row and overwrites it in place instead of
+// inserting a duplicate that would orphan the first upload.
+func ensureAppStackTemplate(ctx context.Context, db *gorm.DB, tmpl *app.AppStackTemplate) (*app.AppStackTemplate, error) {
+	var existing app.AppStackTemplate
+	err := db.WithContext(ctx).
+		Where(app.AppStackTemplate{AppConfigID: tmpl.AppConfigID, AppBranchRunID: tmpl.AppBranchRunID}).
+		First(&existing).Error
+	switch {
+	case err == nil:
+		tmpl.ID = existing.ID
+		tmpl.OrgID = existing.OrgID
+		tmpl.CreatedByID = existing.CreatedByID
+		tmpl.CreatedAt = existing.CreatedAt
+		if err := db.WithContext(ctx).Omit("CreatedBy", "Org", "App", "AppConfig", "AppBranchRun").Save(tmpl).Error; err != nil {
+			return nil, err
+		}
+		return tmpl, nil
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		if err := db.WithContext(ctx).Create(tmpl).Error; err != nil {
+			return nil, err
+		}
+		return tmpl, nil
+	default:
+		return nil, err
+	}
 }

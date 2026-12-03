@@ -2,7 +2,6 @@ package activities
 
 import (
 	"context"
-	"errors"
 
 	"gorm.io/gorm"
 
@@ -10,10 +9,6 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/buildselection"
 )
-
-// ErrPinAppConfigStackTemplateNotImplemented is returned until the pin-and-lock path
-// is implemented in Phase 3.
-var ErrPinAppConfigStackTemplateNotImplemented = errors.New("PinAppConfigStackTemplate not implemented")
 
 type PinAppConfigStackTemplateInput struct {
 	AppConfigID     string `json:"app_config_id" validate:"required"`

@@ -9,8 +9,8 @@ import (
 )
 
 // These exercise SameTemplate's existing signature (contents + *InstallStackVersion
-// on each side) against the plan's shared-template duplicate rules, using the
-// AppStackTemplateID/ParameterValues fields Phase 1 added to InstallStackVersion.
+// on each side) against the shared-template duplicate rules, using the
+// AppStackTemplateID/ParameterValues fields on InstallStackVersion.
 // SameTemplate does not look at either field today (see same_template.go): it only
 // compares AWSStackParameters and canonicalized Contents.
 
@@ -68,7 +68,7 @@ func TestSameTemplate_SameAppStackTemplateIDDifferentParameterValuesIsNotDuplica
 // shared-template version (AppStackTemplateID set) is never considered a duplicate
 // of a per-install-rendered version (AppStackTemplateID empty), even when their
 // Contents happen to be byte-identical: they were produced by two different code
-// paths, and the plan's duplicate check is meant to compare within one path, not
+// paths, and the duplicate check is meant to compare within one path, not
 // across them. SameTemplate does not look at AppStackTemplateID at all today, so two
 // versions with identical Contents (as built below) come back as a duplicate, and
 // this fails.

@@ -2,6 +2,7 @@ package builds
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -233,7 +234,7 @@ func TestStackTemplateRenderFailureFailsStepAndMarksBuildsIncomplete(t *testing.
 		env.OnActivity((*branchactivities.Activities).CheckStackTemplateBuildNeeded, mock.Anything, mock.Anything, mock.Anything).
 			Return(&branchactivities.CheckStackTemplateBuildNeededOutput{NeedsBuild: true}, nil).Once()
 		env.OnActivity((*branchactivities.Activities).BuildAppStackTemplate, mock.Anything, mock.Anything, mock.Anything).
-			Return((*branchactivities.BuildAppStackTemplateOutput)(nil), branchactivities.ErrBuildAppStackTemplateNotImplemented).Once()
+			Return((*branchactivities.BuildAppStackTemplateOutput)(nil), errors.New("render failed")).Once()
 	})
 
 	require.Error(t, result.err, "a stack template render failure must fail the step")

@@ -22,9 +22,9 @@ import (
 )
 
 // GetAppStackTemplateTestSuite covers GET
-// /v1/apps/{app_id}/configs/{config_id}/stack-template against the Phase 0
-// fixture contract (dashboard-ui's TAppStackTemplate in
-// stack-template-fixtures.ts): flat status, skip_reason, download_url and
+// /v1/apps/{app_id}/configs/{config_id}/stack-template with
+// the contract dashboard-ui consumes (TAppStackTemplate in
+// BuildStep/types.ts): flat status, skip_reason, download_url and
 // parameters on app.AppStackTemplate.
 type GetAppStackTemplateTestSuite struct {
 	tests.BaseDBTestSuite
@@ -148,8 +148,8 @@ func (s *GetAppStackTemplateTestSuite) newStackTemplateFixtures(ctx context.Cont
 }
 
 // TestGetAppStackTemplate_Built verifies that an org member fetching a
-// built template gets 200 with the metadata and download URL from the
-// Phase 0 contract.
+// built template gets 200 with the metadata and download URL the
+// dashboard expects.
 func (s *GetAppStackTemplateTestSuite) TestGetAppStackTemplate_Built() {
 	ctx := context.Background()
 	ctx, s.testAcc = s.service.Seeder.EnsureAccount(ctx, s.T())

@@ -12,7 +12,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -33,11 +32,6 @@ import (
 // maxCloudFormationParameters is CloudFormation's hard limit on the number of
 // parameters a template may declare.
 const maxCloudFormationParameters = 200
-
-var (
-	ErrRenderAppStackTemplateNotImplemented = errors.New("RenderAppStackTemplate not implemented")
-	ErrInstallParameterValuesNotImplemented = errors.New("InstallParameterValues not implemented")
-)
 
 // Input is everything RenderAppStackTemplate needs to render one app version's shared
 // template, or to decide it cannot be shared. It carries no install: the template is

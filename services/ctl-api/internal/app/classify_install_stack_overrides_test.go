@@ -9,20 +9,13 @@ import (
 	"github.com/nuonco/nuon/pkg/config"
 )
 
-// These expectations come from the override table in plans/app-branch-stacks.md
-// (under Install eligibility): AWSNestedStackParameters, RunnerImageID and
-// RunnerImageAutoUpdate are parameter-class and never structural.
+// These expectations come from the install eligibility rules:
+// AWSNestedStackParameters, RunnerImageID and RunnerImageAutoUpdate are parameter-class and never structural.
 // VPCNestedTemplateURL, RunnerNestedTemplateURL and CustomNestedStacks are
 // structural, each with its own reason. UIDefinition only affects the
 // per-install file, not the template, so it is not in this table and must not
 // make an install structural either. A nil InstallConfig (no overrides at all)
 // is not structural.
-//
-// ClassifyInstallStackOverrides is still a stub that always returns
-// (false, nil, ErrClassifyInstallStackOverridesNotImplemented), so every case
-// here that expects a non-nil error, or expects structural=true, currently
-// fails on require.NoError below instead of on the real assertions -- that is
-// the expected red-phase failure, not a test bug.
 
 func TestClassifyInstallStackOverrides_NilInstallConfigIsNotStructural(t *testing.T) {
 	install := &Install{ID: "inl_acme", InstallConfig: nil}

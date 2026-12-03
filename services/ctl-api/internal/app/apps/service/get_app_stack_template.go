@@ -32,7 +32,7 @@ import (
 func (s *service) GetAppStackTemplate(ctx *gin.Context) {
 	// The app itself is already scoped to the caller's org by the
 	// require.AppInOrg middleware on this route group, so a cross-org config
-	// ID (plan: "cross-org is a 404") is rejected before this handler runs.
+	// ID (cross-org is a 404) is rejected before this handler runs.
 	// Looking up the config and template by app_id rather than by org again
 	// here keeps that the single org check.
 	appID := ctx.Param("app_id")
