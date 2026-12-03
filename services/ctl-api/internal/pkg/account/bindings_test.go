@@ -541,6 +541,7 @@ func (s *DeleteServiceAccountTestSuite) TestNativeFederationRoleReplacement() {
 	policy := app.OIDCTrustPolicy{OrgID: org.ID, CreatedByID: admin.ID, Name: "acme", Enabled: true,
 		IssuerURL: "https://example.com", Audience: "nuon", Role: string(app.RoleTypeOrgAdmin)}
 	require.NoError(t, s.deps.Client.CreateTrustPolicy(ctx, &policy))
+	require.NoError(t, db.Where(app.OIDCTrustPolicy{ID: policy.ID}).Take(&policy).Error)
 	var legacy int64
 	require.NoError(t, db.Model(&app.AccountRole{}).Where(app.AccountRole{AccountID: policy.ServiceAccountID}).Count(&legacy).Error)
 	require.Zero(t, legacy)
@@ -561,6 +562,7 @@ func (s *DeleteServiceAccountTestSuite) TestNativeFederationRoleReplacement() {
 	_, err = s.deps.Client.IssueFederatedToken(ctx, &before)
 	require.Error(t, err)
 	require.NoError(t, db.Where(app.Token{ID: token.ID}).Take(&app.Token{}).Error)
+	require.NoError(t, db.Where(app.OIDCTrustPolicy{ID: policy.ID}).Take(&policy).Error)
 	policy.Enabled = false
 	require.NoError(t, s.deps.Client.UpdateTrustPolicy(ctx, &policy))
 	var count int64
