@@ -27,6 +27,14 @@ func (cp *CompositePlan) RedactCredentials() {
 	if cp == nil {
 		return
 	}
+	if cp.DeployPlan != nil {
+		cp.DeployPlan.DigestInputs = nil
+		cp.DeployPlan.ConsumedOutputs = nil
+	}
+	if cp.SandboxRunPlan != nil {
+		cp.SandboxRunPlan.DigestInputs = nil
+		cp.SandboxRunPlan.ConsumedOutputs = nil
+	}
 	redactValue(reflect.ValueOf(cp).Elem())
 }
 
@@ -97,6 +105,11 @@ func redactJSON(v any) bool {
 	case map[string]any:
 		changed = blankAPIToken(t)
 		for k, child := range t {
+			if (k == "digest_inputs" || k == "consumed_outputs") && child != nil {
+				t[k] = nil
+				changed = true
+				continue
+			}
 			if obj, ok := child.(map[string]any); ok {
 				switch k {
 				case "OCIAuth":
