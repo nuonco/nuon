@@ -6,7 +6,9 @@ import "github.com/nuonco/nuon/pkg/plugins/configs"
 // We define it locally to avoid import cycle issues with plantypes package.
 type FetchImageMetadataPlan struct {
 	Registry *configs.OCIRegistryRepository `json:"registry" validate:"required"`
-	Tag      string                         `json:"tag" validate:"required"`
+	Tag      string                         `json:"tag" validate:"required_without=UpdatePolicy"`
+
+	UpdatePolicy string `json:"update_policy,omitempty"`
 
 	IncludeIndex                bool `json:"include_index"`
 	IncludeAttestationManifests bool `json:"include_attestation_manifests"`
