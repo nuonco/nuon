@@ -24,7 +24,6 @@ test('change details are fetched only on demand, paginate independently, and mas
           resource_id: 'ic-api',
           inputs_state: 'changed',
           outputs_state: 'unknown',
-          refreshing: false,
           total: 21,
           changes: [
             {
@@ -110,7 +109,7 @@ test('change details are fetched only on demand, paginate independently, and mas
     )
     expect(screen.queryByText('secret-old')).toBeNull()
     expect(screen.queryByText('secret-new')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: /next/i }))
     await screen.findByText('last_entry')
     expect(requests[1]).toEndWith('offset=20&limit=20')
     fireEvent.click(screen.getByRole('button', { name: 'Close panel' }))

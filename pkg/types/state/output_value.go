@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 )
 
 type OutputValue struct {
@@ -11,6 +12,21 @@ type OutputValue struct {
 	Value       any    `json:"value"`
 	Sensitive   *bool  `json:"sensitive,omitempty"`
 	ValueDigest string `json:"value_digest,omitempty"`
+}
+
+func LookupOutput(values map[string]any, path string) OutputValue {
+	var value any = values
+	for key := range strings.SplitSeq(path, ".") {
+		object, ok := value.(map[string]any)
+		if !ok {
+			return OutputValue{}
+		}
+		value, ok = object[key]
+		if !ok {
+			return OutputValue{}
+		}
+	}
+	return OutputValue{Present: true, Value: value}
 }
 
 func (v OutputValue) Equal(other OutputValue) bool {

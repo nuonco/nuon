@@ -10101,7 +10101,6 @@ export interface components {
       changes?: components["schemas"]["service.InstallResourceChange"][];
       inputs_state?: string;
       outputs_state?: string;
-      refreshing?: boolean;
       resource_id?: string;
       total?: number;
     };

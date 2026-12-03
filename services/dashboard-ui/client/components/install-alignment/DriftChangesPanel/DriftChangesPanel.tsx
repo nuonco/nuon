@@ -37,17 +37,10 @@ export const DriftChangesPanel = ({
       }),
     enabled,
     retry: 2,
-    refetchInterval: (query) =>
-      enabled && query.state.data?.refreshing ? 3000 : false,
   })
 
   useEffect(() => {
-    if (
-      query.isSuccess &&
-      !query.data.refreshing &&
-      offset > 0 &&
-      offset >= (query.data.total ?? 0)
-    ) {
+    if (query.isSuccess && offset > 0 && offset >= (query.data.total ?? 0)) {
       setOffset(0)
     }
   }, [query.isSuccess, query.data, offset])

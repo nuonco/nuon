@@ -13,7 +13,6 @@ const data: TInstallResourceChanges = {
   resource_id: 'ic-api',
   inputs_state: 'changed',
   outputs_state: 'changed',
-  refreshing: false,
   total: 6,
   changes: [
     {
@@ -102,12 +101,6 @@ export const Error = () => (
       description: 'Try again to load changes.',
     }}
   />
-)
-export const Refreshing = () => (
-  <Details data={{ ...data, refreshing: true }} isFetching />
-)
-export const RefreshingWithoutEvidence = () => (
-  <Details data={{ ...data, refreshing: true, changes: [], total: 0 }} />
 )
 export const Empty = () => (
   <Details

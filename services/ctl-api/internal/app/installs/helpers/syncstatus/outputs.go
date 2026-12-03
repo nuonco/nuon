@@ -43,7 +43,7 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 	for _, row := range rows {
 		recorded[row.OwnerID] = row.Values
 	}
-	producerOutputs := map[string]map[string]state.OutputValue{}
+	producerOutputs := map[string]map[string]any{}
 	if summary {
 		var producers []struct {
 			ProducerPath string          `gorm:"column:producer_path"`
@@ -62,17 +62,14 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 					return fmt.Errorf("unable to decode producer outputs: %w", err)
 				}
 			}
-			values := make(map[string]state.OutputValue, len(outputs))
-			for key, value := range outputs {
-				values[key] = state.OutputValue{Present: true, Value: value}
-			}
-			producerOutputs[producer.ProducerPath] = values
+			producerOutputs[producer.ProducerPath] = outputs
 		}
 	}
 	var current *state.State
+	var deployIDs map[string]string
 	if !summary {
 		var err error
-		if current, err = s.installs.GetInstallOutputsState(ctx, st.install.ID); err != nil {
+		if current, deployIDs, err = s.installs.GetInstallOutputsState(ctx, st.install.ID); err != nil {
 			return err
 		}
 	}
@@ -115,7 +112,7 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 				if !ok {
 					continue
 				}
-				newValue = producerOutputs[prefix][key]
+				newValue = state.LookupOutput(producerOutputs[prefix], key)
 			} else {
 				newValue = desired[name]
 			}
@@ -131,7 +128,7 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 			if producerName, ok := strings.CutPrefix(prefix, "components."); ok {
 				if producer, ok := current.Components[producerName].(map[string]any); ok {
 					change.SourceComponentID, _ = producer["component_id"].(string)
-					change.SourceDeployID, _ = producer["deploy_id"].(string)
+					change.SourceDeployID = deployIDs[producerName]
 				}
 			}
 			resource.ChangedOutputs[name] = change

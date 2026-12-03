@@ -130,14 +130,28 @@ func (h *Helpers) ToComponentState(installComp app.InstallComponent) *state.Comp
 	return ToComponentState(installComp)
 }
 
-func (h *Helpers) ToComponents(installComps []app.InstallComponent) *state.ComponentsState {
-	st := state.NewComponentsState()
-	st.Populated = true
-
-	for _, instCmp := range installComps {
-		st.Components[instCmp.Component.Name] = h.ToComponentState(instCmp)
+func (h *Helpers) loadComponentState(ctx context.Context, installID string, deployIDs map[string]string) (map[string]any, error) {
+	components, err := h.getInstallComponentsState(ctx, installID)
+	if err != nil {
+		return nil, err
 	}
-	return st
+	result := make(map[string]any, len(components))
+	for _, component := range components {
+		name := component.Component.Name
+		value, err := state.AsMap(h.ToComponentState(component))
+		if err != nil {
+			return nil, errors.Wrap(err, "unable to create component map")
+		}
+		result[name] = value
+		if deployIDs != nil {
+			if len(component.InstallDeploys) > 0 {
+				deployIDs[name] = component.InstallDeploys[0].ID
+			} else {
+				delete(deployIDs, name)
+			}
+		}
+	}
+	return result, nil
 }
 
 func (h *Helpers) ToActions(installActions []app.InstallActionWorkflow) *state.ActionsState {
@@ -349,19 +363,11 @@ func (h *Helpers) regenerateStalePartial(ctx context.Context, install *app.Insta
 		}
 		is.Secrets = secrets
 	case pkgstate.PartialComponents:
-		installComps, err := h.getInstallComponentsState(ctx, install.ID)
+		components, err := h.loadComponentState(ctx, install.ID, nil)
 		if err != nil {
-			return errors.Wrap(err, "unable to get install components")
+			return err
 		}
-		comps := h.ToComponents(installComps)
-		is.Components = make(map[string]any, len(comps.Components))
-		for name, c := range comps.Components {
-			cMap, err := state.AsMap(c)
-			if err != nil {
-				return errors.Wrap(err, "unable to create component map")
-			}
-			is.Components[name] = cMap
-		}
+		is.Components = components
 	case pkgstate.PartialActions:
 		actions, err := h.getInstallActionWorkflows(ctx, install.ID, true)
 		if err != nil {
@@ -452,7 +458,6 @@ func ToComponentState(installComp app.InstallComponent) *state.ComponentState {
 	if len(installComp.InstallDeploys) > 0 {
 		st.Status = string(installComp.InstallDeploys[0].Status)
 		st.BuildID = string(installComp.InstallDeploys[0].ComponentBuildID)
-		st.DeployID = installComp.InstallDeploys[0].ID
 		st.Outputs = installComp.InstallDeploys[0].Outputs
 		st.OutputSources = make(map[string]string)
 		jobs := installComp.InstallDeploys[0].RunnerJobs

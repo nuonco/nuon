@@ -2,6 +2,7 @@ import { Fragment } from 'react'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Link } from '@/components/common/Link'
+import { PaginationControls } from '@/components/common/Pagination'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
 import { Diff } from '@/components/diffs/Diff'
@@ -42,8 +43,7 @@ export const DriftChangesDetails = ({
   const changes = data?.changes ?? []
   const total = data?.total ?? 0
   const unknown =
-    !data?.refreshing &&
-    (data?.inputs_state === 'unknown' || data?.outputs_state === 'unknown')
+    data?.inputs_state === 'unknown' || data?.outputs_state === 'unknown'
 
   return (
     <div
@@ -55,14 +55,6 @@ export const DriftChangesDetails = ({
         show desired inputs or current upstream outputs. Sensitive values are
         masked.
       </Text>
-      {data?.refreshing ? (
-        <Banner theme="info" role="status">
-          <Text variant="subtext">
-            Refreshing changes. Recorded evidence is out of date. This panel
-            updates automatically while open.
-          </Text>
-        </Banner>
-      ) : null}
       {unknown ? (
         <Banner theme="neutral">
           <Text variant="subtext">
@@ -191,12 +183,7 @@ export const DriftChangesDetails = ({
             )
           })
         : null}
-      {!isLoading &&
-      !error &&
-      !changes.length &&
-      !data?.refreshing &&
-      !unknown &&
-      total === 0 ? (
+      {!isLoading && !error && !changes.length && !unknown && total === 0 ? (
         <Text variant="subtext" theme="neutral">
           No input or output changes found.
         </Text>
@@ -209,26 +196,17 @@ export const DriftChangesDetails = ({
           <Text variant="subtext" theme="neutral">
             {isLoading
               ? 'Loading changes'
-              : data?.refreshing
-                ? 'Refreshing changes'
-                : changes.length
-                  ? `${offset + 1}–${Math.min(offset + changes.length, total)} of ${total} changes`
-                  : 'No changes on this page'}
+              : changes.length
+                ? `${offset + 1}–${Math.min(offset + changes.length, total)} of ${total} changes`
+                : 'No changes on this page'}
           </Text>
-          <div className="flex gap-2">
-            <Button
-              disabled={offset === 0 || isFetching}
-              onClick={() => onPageChange(Math.max(0, offset - limit))}
-            >
-              Previous
-            </Button>
-            <Button
-              disabled={offset + limit >= total || isFetching || !!error}
-              onClick={() => onPageChange(offset + limit)}
-            >
-              Next
-            </Button>
-          </div>
+          <PaginationControls
+            offset={offset}
+            limit={limit}
+            hasNext={offset + limit < total && !error}
+            disabled={isFetching}
+            onPageChange={onPageChange}
+          />
         </nav>
       ) : null}
     </div>

@@ -11,17 +11,22 @@ import (
 	pkgstate "github.com/nuonco/nuon/services/ctl-api/internal/pkg/state"
 )
 
-func (h *Helpers) GetInstallOutputsState(ctx context.Context, installID string) (*state.State, error) {
-	st := &state.State{}
-	for _, partial := range []pkgstate.PartialName{pkgstate.PartialComponents, pkgstate.PartialSandbox, pkgstate.PartialStack} {
+func (h *Helpers) GetInstallOutputsState(ctx context.Context, installID string) (*state.State, map[string]string, error) {
+	deployIDs := make(map[string]string)
+	components, err := h.loadComponentState(ctx, installID, deployIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	st := &state.State{Components: components}
+	for _, partial := range []pkgstate.PartialName{pkgstate.PartialSandbox, pkgstate.PartialStack} {
 		if err := h.regenerateStalePartial(ctx, &app.Install{ID: installID}, partial, st, true); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if err := h.HydrateOutputSensitivity(ctx, st); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return st, nil
+	return st, deployIDs, nil
 }
 
 func ComponentOutputValues(cfg *app.ComponentConfigConnection, st *state.State) (map[string]state.OutputValue, error) {
@@ -56,23 +61,7 @@ func OutputValues(references []refs.Ref, st *state.State) (map[string]state.Outp
 		default:
 			continue
 		}
-		var value any = data
-		present := true
-		for _, key := range strings.Split(path, ".") {
-			obj, ok := value.(map[string]any)
-			if !ok {
-				present = false
-				break
-			}
-			value, present = obj[key]
-			if !present {
-				break
-			}
-		}
-		if !present {
-			value = nil
-		}
-		output := state.OutputValue{Present: present, Value: value}
+		output := state.LookupOutput(data, path)
 		prefix, rest, _ := strings.Cut(path, ".outputs.")
 		if sensitive, ok := st.OutputSensitivity[prefix+".outputs."+strings.SplitN(rest, ".", 2)[0]]; ok {
 			output.Sensitive = &sensitive

@@ -139,23 +139,7 @@ func (s *Helpers) loadOutputChangeDeploys(ctx context.Context, install *app.Inst
 				remaining := indices[:0]
 				for _, i := range indices {
 					_, path, _ := strings.Cut(changes[i].Name, ".outputs.")
-					var value any = deploy.Outputs
-					present := true
-					for _, key := range strings.Split(path, ".") {
-						object, ok := value.(map[string]any)
-						if !ok {
-							present = false
-							break
-						}
-						value, present = object[key]
-						if !present {
-							break
-						}
-					}
-					output := state.OutputValue{Present: present, Value: value}
-					if !present {
-						output.Value = nil
-					}
+					output := state.LookupOutput(deploy.Outputs, path)
 					if first {
 						values[i] = output
 					}
