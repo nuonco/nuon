@@ -53,8 +53,9 @@ Specs: `specs/onboarding/example-app.spec.ts`, `own-app.spec.ts`, `skip.spec.ts`
 - expect: every first_run step is complete
 
 ### Skip (skip.spec.ts)
-- action: click | the Nuon logo
 - action: click | button "Skip"
+- expect: visible | dialog "Skip onboarding?"
+- action: click | button "Skip to dashboard"
 - expect: url | /<orgId>
 - expect: first_run complete, `skipped: "true"` on the start step
 - action: goto | /

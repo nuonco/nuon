@@ -24,13 +24,13 @@ then a wizard that creates an app template and a first test install.
 | `first-run/steps.tsx` | Step definitions and `buildFirstRunSteps(path, cloud)`. |
 | `first-run/*.stories.tsx` | One story file per step, built on the presentational `*View` components. |
 | `OnboardingWizard/` | Full-screen layout (nav + step view). `OnboardingWizardLayout` is the presentational shell. |
-| `WizardNav/` | Stepper and header (Docs; clicking the logo reveals Skip). Also used by `RunRunbookForm`. |
+| `WizardNav/` | Stepper and header (Docs, Skip). Skip opens a confirm dialog. Also used by `RunRunbookForm`. |
 | `WizardStepView.tsx` | Renders the current step's title, description, and component; owns the transition. |
 
 The route view is `@/views/Onboarding.tsx`. With `NUON_ONBOARDING_FIRST_RUN` set, the dashboard server sends accounts
 with no org from `/` to `/onboarding`, and returns GitHub App callbacks there when the `state` is `<orgID>:onboarding`
 (`server/internal/handlers/root.go`, `connect.go`). An account that already has an org stays on that org, including
-while first-run is unfinished. The browser back button leaves onboarding. The logo leaves it from the intro; inside the wizard it reveals Skip. The Back button on a step still moves to the previous step. Without the flag, `/` still sends accounts with no org to
+while first-run is unfinished. The logo and the browser back button leave onboarding. The Back button on a step still moves to the previous step. Without the flag, `/` still sends accounts with no org to
 `/onboarding`, and that page is the existing wizard.
 
 ## Paths
@@ -107,7 +107,7 @@ has no `posthog_key`, including local runs). `org_id` is a super property once `
 | `install_create` | Deploy | `appId`, `installId`, `path`, `cloud`, `source`, `err` (`missing_input_defaults`) |
 | `install_stack_launch` | Stack, launch or get commands | `installId`, `cloud` |
 | `onboarding_complete` | Provision, Go to deploy workflow | `installId`, `path`, `cloud` |
-| `onboarding_skip` | Skip, revealed by clicking the logo | `step` |
+| `onboarding_skip` | "Skip to dashboard" in the Skip confirm dialog | `step` |
 | `onboarding_reopen` | User menu, Re-open onboarding | none |
 
 ## Wizard API
@@ -118,7 +118,7 @@ has no `posthog_key`, including local runs). `org_id` is a super property once `
   initialStepIndex={0}          // required
   initialSharedData={{}}        // required
   onComplete={() => {}}         // advancing past the last step
-  onSkip={(stepId) => {}}       // optional; clicking the logo reveals Skip
+  onSkip={(stepId) => {}}       // optional; shows Skip in the header
 />
 ```
 

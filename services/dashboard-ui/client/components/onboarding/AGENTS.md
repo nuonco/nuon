@@ -13,7 +13,7 @@ Service-wide rules still apply: [services/dashboard-ui/AGENTS.md](../../../AGENT
 | `steps/` | The default onboarding steps. |
 | `first-run/` | The first-run flow, served when `NUON_ONBOARDING_FIRST_RUN` is set. |
 | `OnboardingWizard/` | Full-screen layout (nav + step view). `OnboardingWizardLayout` is the presentational shell. |
-| `WizardNav/` | Stepper: dots, labels, animated progress, header with Docs. Clicking the logo reveals Skip. |
+| `WizardNav/` | Stepper: dots, labels, animated progress, header with Docs and Skip. Skip opens a confirm dialog. |
 | `WizardStepView.tsx` | Renders the current step's title, description, and component; owns the transition animation. |
 
 Wizard state lives in `@/providers/onboarding-wizard-provider`; read it with `useOnboardingWizard()`. First-run
