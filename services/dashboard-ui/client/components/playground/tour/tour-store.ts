@@ -12,6 +12,7 @@ export type TTourProgress = Record<
 type TTourState = {
   progress: TTourProgress
   activeTourId: string | null
+  autoStartedThisSession: boolean
 }
 
 const read = (): TTourProgress => {
@@ -22,7 +23,11 @@ const read = (): TTourProgress => {
   }
 }
 
-let state: TTourState = { progress: read(), activeTourId: null }
+let state: TTourState = {
+  progress: read(),
+  activeTourId: null,
+  autoStartedThisSession: false,
+}
 const listeners = new Set<() => void>()
 
 const set = (next: TTourState) => {
@@ -40,8 +45,14 @@ export const tourStore = {
   },
   getState: () => state,
   start: (tourId: string) => set({ ...state, activeTourId: tourId }),
+  autoStart: (tourId: string) =>
+    set({ ...state, activeTourId: tourId, autoStartedThisSession: true }),
+  newSession: () => set({ ...state, autoStartedThisSession: false }),
+  clearAll: () =>
+    set({ progress: {}, activeTourId: null, autoStartedThisSession: false }),
   finish: (tour: TTour, status: TTourCloseReason) =>
     set({
+      ...state,
       activeTourId: null,
       progress: {
         ...state.progress,

@@ -20,22 +20,40 @@ export const tourStepSchema = z.object({
   roles: z.array(roleSchema).min(1).optional(),
 })
 
-export const tourSchema = z.object({
-  id: z
-    .string()
-    .regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers, and dashes'),
-  version: z.number().int().positive(),
-  name: z.string().min(1),
-  description: z.string().min(1).optional(),
-  audience: z
-    .object({ roles: z.array(roleSchema).min(1).optional() })
-    .default({}),
-  trigger: z.object({
-    route: z.string().startsWith('/'),
-    after: z.string().min(1).optional(),
-  }),
-  steps: z.array(tourStepSchema).min(1),
-})
+export const tourSchema = z
+  .object({
+    id: z
+      .string()
+      .regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers, and dashes'),
+    version: z.number().int().positive(),
+    kind: z.enum(['intro', 'feature']).default('intro'),
+    name: z.string().min(1),
+    description: z.string().min(1).optional(),
+    publishedAt: z.iso.date(),
+    expiresAt: z.iso.date().optional(),
+    audience: z
+      .object({
+        roles: z.array(roleSchema).min(1).optional(),
+        flags: z.array(z.string().min(1)).min(1).optional(),
+        newAccountsOnly: z.boolean().default(false),
+      })
+      .default({ newAccountsOnly: false }),
+    trigger: z.object({
+      route: z.string().startsWith('/'),
+      after: z
+        .string()
+        .regex(
+          /^journey:[a-z_]+:complete$/,
+          'Use journey:<name>:complete, for example journey:first_run:complete'
+        )
+        .optional(),
+    }),
+    steps: z.array(tourStepSchema).min(1),
+  })
+  .refine((tour) => !tour.expiresAt || tour.expiresAt > tour.publishedAt, {
+    message: 'expiresAt must be after publishedAt',
+    path: ['expiresAt'],
+  })
 
 export type TTour = z.infer<typeof tourSchema>
 export type TTourStep = z.infer<typeof tourStepSchema>

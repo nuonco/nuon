@@ -3,7 +3,7 @@ export default {
   fullBleed: true,
 }
 
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { BreadcrumbContext } from '@/providers/breadcrumb-provider'
 import { NotificationContext } from '@/providers/notification-provider'
 import { SidebarContext } from '@/providers/sidebar-provider'
@@ -18,6 +18,7 @@ import { TourAnchorMap } from './TourAnchorMap'
 import { TourApp } from './TourApp'
 import { TourDemo } from './TourDemo'
 import { TourEditor } from './TourEditor'
+import type { TTourUser } from './tour-eligibility'
 import { TOUR_ROLES, type TTourRole } from './tour-schema'
 import { tourById } from './tours'
 
@@ -103,16 +104,69 @@ export const AppBranches = ({ role = 'org_admin' }: TTourStoryArgs) => (
 AppBranches.storyName = 'App branches'
 AppBranches.argTypes = roleArgTypes
 
-export const Launcher = ({ role = 'org_admin' }: TTourStoryArgs) => (
-  <Providers>
-    <TourApp
-      role={role}
-      pages={{ dashboard: <MockDashboard />, branches: <MockBranch /> }}
-    />
-  </Providers>
-)
+type TLauncherArgs = TTourStoryArgs & {
+  account: 'new' | 'long-time'
+  onboardingFinished: boolean
+  groupApprovalsFlag: boolean
+  today: string
+}
+
+const ACCOUNTS = {
+  new: { createdAt: '2026-12-02', firstRunAt: '2026-12-02' },
+  'long-time': { createdAt: '2025-03-10', firstRunAt: '2025-03-11' },
+}
+
+export const Launcher = ({
+  role = 'org_admin',
+  account = 'new',
+  onboardingFinished = true,
+  groupApprovalsFlag = true,
+  today = '2026-12-03',
+}: TLauncherArgs) => {
+  const user = useMemo<TTourUser>(
+    () => ({
+      role,
+      accountCreatedAt: ACCOUNTS[account].createdAt,
+      completedJourneys: onboardingFinished
+        ? { first_run: ACCOUNTS[account].firstRunAt }
+        : {},
+      flags: groupApprovalsFlag ? ['group-approvals'] : [],
+    }),
+    [role, account, onboardingFinished, groupApprovalsFlag]
+  )
+  const now = useMemo(() => new Date(`${today}T12:00:00Z`), [today])
+
+  return (
+    <Providers>
+      <TourApp
+        user={user}
+        now={now}
+        pages={{ dashboard: <MockDashboard />, branches: <MockBranch /> }}
+      />
+    </Providers>
+  )
+}
 Launcher.storyName = 'Tour launcher'
-Launcher.argTypes = roleArgTypes
+Launcher.argTypes = {
+  ...roleArgTypes,
+  account: {
+    options: ['new', 'long-time'],
+    control: { type: 'select' as const },
+    defaultValue: 'new',
+  },
+  onboardingFinished: {
+    control: { type: 'boolean' as const },
+    defaultValue: true,
+  },
+  groupApprovalsFlag: {
+    control: { type: 'boolean' as const },
+    defaultValue: true,
+  },
+  today: {
+    control: { type: 'text' as const },
+    defaultValue: '2026-12-03',
+  },
+}
 
 export const Editor = ({ role = 'org_admin' }: TTourStoryArgs) => (
   <Providers>

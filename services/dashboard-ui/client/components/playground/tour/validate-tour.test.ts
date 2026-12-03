@@ -3,10 +3,12 @@ import { stepsForRole } from './tour-schema'
 import { validateTour, validateTourJSON } from './validate-tour'
 import appBranches from './tours/app-branches.json'
 import dashboardIntro from './tours/dashboard-intro.json'
+import groupApprovals from './tours/group-approvals.json'
 
 test.each([
   ['dashboard-intro', dashboardIntro],
   ['app-branches', appBranches],
+  ['group-approvals', groupApprovals],
 ])('%s is a valid tour with known anchors', (_name, json) => {
   expect(validateTour(json).errors).toStrictEqual([])
 })
@@ -25,6 +27,24 @@ test('schema errors include the field path', () => {
   const { errors } = validateTour({ ...dashboardIntro, steps: [{ title: '' }] })
   expect(errors.some((e) => e.startsWith('steps.0.title'))).toBe(true)
   expect(errors.some((e) => e.startsWith('steps.0.body'))).toBe(true)
+})
+
+test('expiry must come after publish date', () => {
+  const { errors } = validateTour({
+    ...groupApprovals,
+    expiresAt: groupApprovals.publishedAt,
+  })
+  expect(errors).toStrictEqual([
+    'expiresAt: expiresAt must be after publishedAt',
+  ])
+})
+
+test('trigger.after must name a journey', () => {
+  const { errors } = validateTour({
+    ...dashboardIntro,
+    trigger: { route: '/:orgId', after: 'first_run' },
+  })
+  expect(errors[0]).toStartWith('trigger.after:')
 })
 
 test('invalid JSON is reported instead of throwing', () => {

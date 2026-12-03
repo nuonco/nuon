@@ -5,7 +5,8 @@ import { Panel, type IPanel } from '@/components/surfaces/Panel'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import type { TTheme } from '@/types'
 import type { TTourCloseReason } from './TourPlayer'
-import { stepsForRole, type TTour, type TTourRole } from './tour-schema'
+import { canSeeTour, type TTourUser } from './tour-eligibility'
+import { stepsForRole, type TTour } from './tour-schema'
 import { tourStore, useTourStore } from './tour-store'
 import { TOURS } from './tours'
 
@@ -18,14 +19,14 @@ const STATUS: Record<
   dismissed: { label: 'Exited early', theme: 'warn' },
 }
 
-export const toursForRole = (role: TTourRole) =>
-  TOURS.filter((tour) => stepsForRole(tour, role).length > 0)
+export const toursForUser = (user: TTourUser) =>
+  TOURS.filter((tour) => canSeeTour(tour, user))
 
 export interface IToursPanel extends IPanel {
-  role: TTourRole
+  user: TTourUser
 }
 
-export const ToursPanel = ({ role, ...props }: IToursPanel) => {
+export const ToursPanel = ({ user, ...props }: IToursPanel) => {
   const { progress } = useTourStore()
   const { panels, removePanel } = useSurfaces()
 
@@ -41,9 +42,9 @@ export const ToursPanel = ({ role, ...props }: IToursPanel) => {
           Pick a tour. We'll take you to the right page and start it.
         </Text>
         <div className="flex flex-col divide-y rounded-lg border">
-          {toursForRole(role).map((tour) => {
+          {toursForUser(user).map((tour) => {
             const status = STATUS[progress[tour.id]?.status ?? 'new']
-            const stepCount = stepsForRole(tour, role).length
+            const stepCount = stepsForRole(tour, user.role).length
             return (
               <div
                 key={tour.id}

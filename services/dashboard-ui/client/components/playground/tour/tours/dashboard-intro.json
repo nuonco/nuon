@@ -1,11 +1,16 @@
 {
   "id": "dashboard-intro",
   "version": 1,
+  "kind": "intro",
   "name": "Dashboard intro",
   "description": "The main navigation, search, and what the dashboard shows.",
+  "publishedAt": "2026-12-01",
+  "audience": {
+    "newAccountsOnly": true
+  },
   "trigger": {
     "route": "/:orgId",
-    "after": "journey:evaluation:complete"
+    "after": "journey:first_run:complete"
   },
   "steps": [
     {

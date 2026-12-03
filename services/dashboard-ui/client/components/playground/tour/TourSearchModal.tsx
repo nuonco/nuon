@@ -5,8 +5,9 @@ import { SpotlightResultItem } from '@/components/spotlight/SpotlightResultItem'
 import type { SpotlightResult } from '@/components/spotlight/types'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import { toursForRole } from './ToursPanel'
-import type { TTour, TTourRole } from './tour-schema'
+import { toursForUser } from './ToursPanel'
+import type { TTourUser } from './tour-eligibility'
+import type { TTour } from './tour-schema'
 import { tourStore } from './tour-store'
 
 const matches = (tour: TTour, query: string) => {
@@ -20,12 +21,12 @@ const matches = (tour: TTour, query: string) => {
 }
 
 export interface ITourSearchModal extends IModal {
-  role: TTourRole
+  user: TTourUser
   initialQuery?: string
 }
 
 export const TourSearchModal = ({
-  role,
+  user,
   initialQuery = 'tour',
   ...props
 }: ITourSearchModal) => {
@@ -43,7 +44,7 @@ export const TourSearchModal = ({
 
   const results: SpotlightResult[] = useMemo(
     () =>
-      toursForRole(role)
+      toursForUser(user)
         .filter((tour) => matches(tour, query))
         .map((tour) => ({
           label: `Start tour: ${tour.name}`,
@@ -52,7 +53,7 @@ export const TourSearchModal = ({
           icon: 'SignpostIcon',
           action: () => tourStore.start(tour.id),
         })),
-    [role, query]
+    [user, query]
   )
 
   const select = (result: SpotlightResult) => {

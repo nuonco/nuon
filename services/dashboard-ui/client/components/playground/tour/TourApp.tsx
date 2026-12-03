@@ -1,29 +1,40 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
 import { UserPreferencesPanel } from '@/components/users/UserPreferencesPanel'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import { LADLE_CARD_CLASSES } from './TourDemo'
 import { TourPlayer } from './TourPlayer'
 import { ToursPanel } from './ToursPanel'
 import { TourSearchModal } from './TourSearchModal'
-import type { TTourRole } from './tour-schema'
+import {
+  autoStartEligibility,
+  nextAutoStartTour,
+  type TTourUser,
+} from './tour-eligibility'
 import { tourStore, useTourStore } from './tour-store'
-import { pageForTour, tourById, type TTourPage } from './tours'
+import { TOURS, pageForTour, tourById, type TTourPage } from './tours'
 
 const PAGE_LABELS: Record<TTourPage, string> = {
   dashboard: 'Dashboard',
   branches: 'App branch',
 }
 
+const CARD_CLASSES =
+  'fixed bottom-4 right-4 z-[60] w-[26rem] flex flex-col gap-3 rounded-lg border bg-background p-3 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.08),0px_10px_32px_0px_rgba(0,0,0,0.08)]'
+
+const toursOnPage = (page: TTourPage) =>
+  TOURS.filter((tour) => pageForTour(tour) === page)
+
 export interface ITourApp {
-  role: TTourRole
+  user: TTourUser
+  now: Date
   pages: Record<TTourPage, ReactNode>
 }
 
-export const TourApp = ({ role, pages }: ITourApp) => {
-  const { activeTourId } = useTourStore()
+export const TourApp = ({ user, now, pages }: ITourApp) => {
+  const { activeTourId, progress, autoStartedThisSession } = useTourStore()
   const { addPanel, addModal } = useSurfaces()
   const [page, setPage] = useState<TTourPage>('dashboard')
   const activeTour = tourById(activeTourId)
@@ -33,10 +44,21 @@ export const TourApp = ({ role, pages }: ITourApp) => {
     if (tourPage) setPage(tourPage)
   }, [tourPage])
 
+  useEffect(() => {
+    if (activeTourId) return
+    const tour = nextAutoStartTour(toursOnPage(page), {
+      user,
+      progress,
+      now,
+      autoStartedThisSession,
+    })
+    if (tour) tourStore.autoStart(tour.id)
+  }, [page, user, now, progress, autoStartedThisSession, activeTourId])
+
   const openPreferences = () =>
     addPanel(
       <UserPreferencesPanel
-        onOpenTours={() => addPanel(<ToursPanel role={role} />)}
+        onOpenTours={() => addPanel(<ToursPanel user={user} />)}
       />
     )
 
@@ -47,43 +69,93 @@ export const TourApp = ({ role, pages }: ITourApp) => {
       </div>
       {activeTour ? (
         <TourPlayer
-          key={`${activeTour.id}-${role}`}
+          key={`${activeTour.id}-${user.role}`}
           tour={activeTour}
-          role={role}
+          role={user.role}
           isOpen={tourPage === page}
           onClose={(reason) => tourStore.finish(activeTour, reason)}
         />
       ) : (
-        <div className={LADLE_CARD_CLASSES}>
-          <span className="flex flex-col">
+        <div className={CARD_CLASSES}>
+          <span className="flex items-center justify-between">
             <Text variant="label" weight="strong">
-              Ladle controls
+              Ladle controls · {PAGE_LABELS[page]}
             </Text>
-            <Text variant="label" theme="neutral">
-              On {PAGE_LABELS[page]}
-            </Text>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setPage((p) => (p === 'dashboard' ? 'branches' : 'dashboard'))
+              }
+            >
+              Go to{' '}
+              {PAGE_LABELS[page === 'dashboard' ? 'branches' : 'dashboard']}
+            </Button>
           </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              setPage((p) => (p === 'dashboard' ? 'branches' : 'dashboard'))
-            }
-          >
-            Go to {PAGE_LABELS[page === 'dashboard' ? 'branches' : 'dashboard']}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={openPreferences}>
-            <Icon variant="GearIcon" />
-            Preferences
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => addModal(<TourSearchModal role={role} />)}
-          >
-            <Icon variant="MagnifyingGlassIcon" />
-            Search
-          </Button>
+
+          <div className="flex flex-col gap-1.5">
+            <Text variant="label" theme="neutral">
+              Auto-start on this page
+            </Text>
+            {toursOnPage(page).map((tour) => {
+              const result = autoStartEligibility(tour, {
+                user,
+                progress,
+                now,
+                autoStartedThisSession,
+              })
+              return (
+                <span
+                  key={tour.id}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <span className="flex flex-col min-w-0">
+                    <Text variant="label" weight="strong">
+                      {tour.name}
+                    </Text>
+                    <Text variant="label" theme="neutral">
+                      {result.eligible ? 'Will start' : result.reason}
+                    </Text>
+                  </span>
+                  <Badge
+                    size="sm"
+                    theme={tour.kind === 'intro' ? 'info' : 'brand'}
+                  >
+                    {tour.kind}
+                  </Badge>
+                </span>
+              )
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <Button variant="secondary" size="sm" onClick={openPreferences}>
+              <Icon variant="GearIcon" />
+              Preferences
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => addModal(<TourSearchModal user={user} />)}
+            >
+              <Icon variant="MagnifyingGlassIcon" />
+              Search
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => tourStore.newSession()}
+            >
+              New session
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => tourStore.clearAll()}
+            >
+              Forget all tours
+            </Button>
+          </div>
         </div>
       )}
     </>

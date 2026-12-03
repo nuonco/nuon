@@ -2,6 +2,7 @@ import type { TTour } from '../tour-schema'
 import { validateTour } from '../validate-tour'
 import appBranches from './app-branches.json'
 import dashboardIntro from './dashboard-intro.json'
+import groupApprovals from './group-approvals.json'
 
 export type TTourPage = 'dashboard' | 'branches'
 
@@ -11,7 +12,11 @@ const load = (json: unknown) => {
   return tour
 }
 
-export const TOURS: TTour[] = [load(dashboardIntro), load(appBranches)]
+export const TOURS: TTour[] = [
+  load(dashboardIntro),
+  load(appBranches),
+  load(groupApprovals),
+]
 
 export const tourById = (id: string | null) =>
   TOURS.find((tour) => tour.id === id)

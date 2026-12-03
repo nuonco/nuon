@@ -1,8 +1,13 @@
 {
   "id": "app-branches",
   "version": 1,
+  "kind": "intro",
   "name": "App branches",
   "description": "How a push becomes a deployment and rolls out to installs.",
+  "publishedAt": "2026-12-01",
+  "audience": {
+    "newAccountsOnly": true
+  },
   "trigger": {
     "route": "/:orgId/apps/:appId/branches/:branchId"
   },
