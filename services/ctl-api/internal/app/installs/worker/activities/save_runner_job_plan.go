@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -114,20 +113,6 @@ func (a *Activities) recordOutputSnapshot(ctx context.Context, job app.RunnerJob
 	}
 	if owner.OrgID == "" || installID == "" {
 		return fmt.Errorf("missing install or org for output snapshot")
-	}
-	if job.Operation == app.RunnerJobOperationTypeApplyPlan {
-		var planned app.InstallOutputSnapshot
-		err := a.db.WithContext(ctx).Table("install_output_snapshots s").Select("s.*").
-			Joins("JOIN runner_jobs j ON j.id = s.runner_job_id").
-			Where("s.owner_id = ? AND s.owner_type = ? AND s.install_id = ? AND s.org_id = ?", job.OwnerID, job.OwnerType, installID, owner.OrgID).
-			Where("j.operation = ? AND j.status = ?", app.RunnerJobOperationTypeCreateApplyPlan, app.RunnerJobStatusFinished).
-			Order("j.created_at DESC, j.id DESC").Take(&planned).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		if err != nil || planned.Values == nil || !maps.EqualFunc(planned.Values, values, state.OutputValue.Equal) {
-			values = nil
-		}
 	}
 	snapshot := app.InstallOutputSnapshot{
 		RunnerJobID: job.ID, OrgID: owner.OrgID, InstallID: installID,

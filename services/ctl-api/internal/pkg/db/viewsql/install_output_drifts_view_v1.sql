@@ -41,14 +41,31 @@ CROSS JOIN LATERAL (
     WHERE live.install_id = i.id AND live.org_id = i.org_id
 ) o
 LEFT JOIN LATERAL (
-    SELECT s.values
+    /* an apply's values count only when they match the latest finished plan before it; otherwise
+       the applied plan may have consumed different values, so the evidence is unknown */
+    SELECT CASE
+        WHEN jsonb_typeof(s.values) IS DISTINCT FROM 'object' THEN NULL
+        WHEN j.operation <> 'apply-plan' THEN s.values
+        WHEN s.values = (
+            SELECT ps.values
+            FROM install_output_snapshots ps
+            JOIN runner_jobs pj ON pj.id = ps.runner_job_id
+            WHERE ps.install_id = i.id
+                AND ps.org_id = i.org_id
+                AND ps.owner_id = o.owner_id
+                AND pj.operation = 'create-apply-plan'
+                AND pj.status = 'finished'
+                AND (pj.created_at, pj.id) < (j.created_at, j.id)
+            ORDER BY pj.created_at DESC, pj.id DESC
+            LIMIT 1
+        ) THEN s.values
+    END AS values
     FROM install_output_snapshots s
     JOIN runner_jobs j ON j.id = s.runner_job_id
     WHERE s.install_id = i.id
         AND s.org_id = i.org_id
         AND s.owner_id = o.owner_id
         AND j.status = 'finished'
-        AND jsonb_typeof(s.values) = 'object'
     ORDER BY j.operation = 'apply-plan' DESC, j.created_at DESC, j.id DESC
     LIMIT 1
 ) snap ON true
