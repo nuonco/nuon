@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	posthog "github.com/posthog/posthog-go"
+	posthog "github.com/posthog/posthog-go/v2"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
