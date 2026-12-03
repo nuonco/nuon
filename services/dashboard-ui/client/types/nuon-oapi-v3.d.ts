@@ -432,7 +432,7 @@ export interface paths {
   "/v1/apps/{app_id}/branches/{app_branch_id}/sync-install-configs": {
     /**
      * trigger install config sync from git
-     * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+     * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
      */
     post: operations["TriggerInstallConfigSync"];
   };
@@ -14448,7 +14448,7 @@ export interface operations {
   };
   /**
    * trigger install config sync from git
-   * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+   * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
    */
   TriggerInstallConfigSync: {
     parameters: {
