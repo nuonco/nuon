@@ -15,7 +15,7 @@ type InstallResourceChanges = syncstatus.InstallResourceChanges
 
 // @ID GetInstallResourceChanges
 // @Summary Get input and upstream output changes for a resource
-// @Description Returns a page of masked old/new input and output values, computed on request.
+// @Description Returns a page of old/new input and output values, computed on request. Sensitive input values are masked.
 // @Param install_id path string true "install ID"
 // @Param resource_id path string true "install component, sandbox, or stack ID"
 // @Param offset query int false "pagination offset" Default(0) Minimum(0)

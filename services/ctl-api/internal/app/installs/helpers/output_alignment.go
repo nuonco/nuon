@@ -2,7 +2,6 @@ package helpers
 
 import (
 	"context"
-	"strings"
 
 	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/pkg/config/refs"
@@ -22,9 +21,6 @@ func (h *Helpers) GetInstallOutputsState(ctx context.Context, installID string) 
 		if err := h.regenerateStalePartial(ctx, &app.Install{ID: installID}, partial, st, true); err != nil {
 			return nil, nil, err
 		}
-	}
-	if err := h.HydrateOutputSensitivity(ctx, st); err != nil {
-		return nil, nil, err
 	}
 	return st, deployIDs, nil
 }
@@ -62,13 +58,6 @@ func OutputValues(references []refs.Ref, st *state.State) (map[string]state.Outp
 			continue
 		}
 		output := state.LookupOutput(data, path)
-		prefix, rest, _ := strings.Cut(path, ".outputs.")
-		if sensitive, ok := st.OutputSensitivity[prefix+".outputs."+strings.SplitN(rest, ".", 2)[0]]; ok {
-			output.Sensitive = &sensitive
-		}
-		if err := output.Redact(); err != nil {
-			return nil, err
-		}
 		values[path] = output
 	}
 	return values, nil

@@ -58,8 +58,7 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 	}
 
 	installState, err := activities.AwaitGetInstallState(ctx, &activities.GetInstallStateRequest{
-		InstallID:                install.ID,
-		IncludeOutputSensitivity: true,
+		InstallID: install.ID,
 	})
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "unable to get install state")

@@ -127,13 +127,6 @@ func (a *Activities) recordOutputSnapshot(ctx context.Context, job app.RunnerJob
 		}
 		if err != nil || planned.Values == nil || !maps.EqualFunc(planned.Values, values, state.OutputValue.Equal) {
 			values = nil
-		} else {
-			for name, value := range values {
-				if old := planned.Values[name]; old.Sensitive == nil || *old.Sensitive {
-					value.Sensitive = old.Sensitive
-					values[name] = value
-				}
-			}
 		}
 	}
 	snapshot := app.InstallOutputSnapshot{

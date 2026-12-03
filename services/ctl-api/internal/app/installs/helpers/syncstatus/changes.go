@@ -61,9 +61,6 @@ func (s *Helpers) ReadChanges(ctx context.Context, install *app.Install, resourc
 		result.Changes = append(result.Changes, InstallResourceChange{Kind: "input", Name: name, InstallResourceSyncStatusChangedOutput: change})
 	}
 	for name, change := range resource.ChangedOutputs {
-		if change.Masked {
-			change.Old, change.New = nil, nil
-		}
 		result.Changes = append(result.Changes, InstallResourceChange{Kind: "output", Name: name, InstallResourceSyncStatusChangedOutput: change})
 	}
 	slices.SortFunc(result.Changes, func(a, b InstallResourceChange) int {

@@ -72,11 +72,11 @@ export const UpstreamOutputChanges = () => (
           masked: false,
         },
         'components.component-a.outputs.credentials': {
-          old: null,
-          new: null,
+          old: 'user',
+          new: 'app-user',
           old_present: true,
           new_present: true,
-          masked: true,
+          masked: false,
         },
         'components.component-a.outputs.optional': {
           old: null,
@@ -93,11 +93,11 @@ export const UpstreamOutputChanges = () => (
           masked: false,
         },
         'install_stack.outputs.region': {
-          old: null,
-          new: null,
+          old: 'us-east-1',
+          new: 'us-west-2',
           old_present: true,
           new_present: true,
-          masked: true,
+          masked: false,
         },
       },
     })}

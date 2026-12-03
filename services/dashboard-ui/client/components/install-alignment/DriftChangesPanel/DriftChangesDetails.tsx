@@ -52,8 +52,8 @@ export const DriftChangesDetails = ({
     >
       <Text variant="subtext" theme="neutral">
         Removed lines show previously applied or consumed values. Added lines
-        show desired inputs or current upstream outputs. Sensitive values are
-        masked.
+        show desired inputs or current upstream outputs. Sensitive input values
+        are masked.
       </Text>
       {unknown ? (
         <Banner theme="neutral">

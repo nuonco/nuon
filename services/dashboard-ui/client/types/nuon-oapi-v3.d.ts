@@ -2365,7 +2365,7 @@ export interface paths {
   "/v1/installs/{install_id}/resources/{resource_id}/changes": {
     /**
      * Get input and upstream output changes for a resource
-     * @description Returns a page of masked old/new values from the latest background drift observation. Refreshing is true when evidence is not current; stale values are not returned.
+     * @description Returns a page of old/new input and output values, computed on request. Sensitive input values are masked.
      */
     get: operations["GetInstallResourceChanges"];
   };
@@ -7830,9 +7830,6 @@ export interface components {
       };
       name?: string;
       org?: components["schemas"]["state.OrgState"];
-      output_sensitivity?: {
-        [key: string]: boolean;
-      };
       runner?: components["schemas"]["state.RunnerState"];
       sandbox?: components["schemas"]["state.SandboxState"];
       secrets?: components["schemas"]["state.SecretsState"];
@@ -28556,7 +28553,7 @@ export interface operations {
   };
   /**
    * Get input and upstream output changes for a resource
-   * @description Returns a page of masked old/new values from the latest background drift observation. Refreshing is true when evidence is not current; stale values are not returned.
+   * @description Returns a page of old/new input and output values, computed on request. Sensitive input values are masked.
    */
   GetInstallResourceChanges: {
     parameters: {

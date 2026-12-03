@@ -17,7 +17,7 @@ import (
 // current outputs. Summary reads compare against install_producer_outputs_view_v1,
 // which computes the same job merge as the live views in SQL, so no state
 // hydration is needed. Detail reads hydrate the full outputs state so changed
-// values carry sensitivity for masking.
+// values can be compared and linked to their source deploys.
 func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncStatusState, status *InstallResourceSyncStatus, summary bool) error {
 	ownerIDs := make([]string, 0, len(st.appliedDeploys)+1)
 	for _, deploy := range st.appliedDeploys {
@@ -123,7 +123,9 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 			if summary {
 				break
 			}
-			change := changedOutput(old, newValue)
+			change := InstallResourceSyncStatusChangedOutput{
+				Old: old.Value, New: newValue.Value, OldPresent: old.Present, NewPresent: newValue.Present,
+			}
 			prefix, _, _ := strings.Cut(name, ".outputs.")
 			if producerName, ok := strings.CutPrefix(prefix, "components."); ok {
 				if producer, ok := current.Components[producerName].(map[string]any); ok {
@@ -168,17 +170,4 @@ func (resource *InstallResourceSyncStatusResource) applyOutputState(outputState 
 	} else if resource.Category == InstallResourceSyncStatusCategoryChangesNotApplied && resource.Reason != "" {
 		resource.Reason += " Upstream outputs have also changed since this resource was last applied."
 	}
-}
-
-func changedOutput(old, current state.OutputValue) InstallResourceSyncStatusChangedOutput {
-	change := InstallResourceSyncStatusChangedOutput{
-		Old: old.Value, New: current.Value, OldPresent: old.Present, NewPresent: current.Present,
-	}
-	change.Masked = (old.Present && (old.Sensitive == nil || *old.Sensitive)) ||
-		(current.Present && current.Sensitive == nil) ||
-		(current.Sensitive != nil && *current.Sensitive)
-	if change.Masked {
-		change.Old, change.New = nil, nil
-	}
-	return change
 }

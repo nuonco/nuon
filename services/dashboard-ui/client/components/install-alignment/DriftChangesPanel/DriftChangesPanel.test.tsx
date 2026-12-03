@@ -4,6 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { unappliedResource } from '@/components/__fixtures__/install-alignment'
 import { useSurfaces } from '@/hooks/use-surfaces'
+import {
+  DashboardPreferencesContext,
+  type IDashboardPreferencesContext,
+} from '@/providers/dashboard-preferences-provider'
 import { InstallContext } from '@/providers/install-provider'
 import { OrgContext } from '@/providers/org-provider'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
@@ -37,10 +41,12 @@ test('change details are fetched only on demand, paginate independently, and mas
             },
             {
               kind: 'output',
-              name: 'components.database.outputs.password',
+              name: 'components.database.outputs.endpoint',
+              old: 'old.example.com',
+              new: 'db.example.com',
               old_present: true,
               new_present: true,
-              masked: true,
+              masked: false,
               source_component_id: 'cmp-database',
               source_deploy_id: 'dpl-upstream',
             },
@@ -56,6 +62,26 @@ test('change details are fetched only on demand, paginate independently, and mas
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   })
+  const preferences: IDashboardPreferencesContext = {
+    showIds: false,
+    setShowIds: () => {},
+    isStatusBarEnabled: true,
+    setIsStatusBarEnabled: () => {},
+    isInstallsTabEnabled: true,
+    setIsInstallsTabEnabled: () => {},
+    diffViewer: 'legacy',
+    setDiffViewer: () => {},
+    diffWrap: 'scroll',
+    setDiffWrap: () => {},
+    diffView: 'unified',
+    setDiffView: () => {},
+    planSections: 'collapsed',
+    setPlanSections: () => {},
+    tableVersion: 'legacy',
+    setTableVersion: () => {},
+    resetPreferences: () => {},
+  }
+
   const Card = () => {
     const { addPanel } = useSurfaces()
     return (
@@ -80,9 +106,11 @@ test('change details are fetched only on demand, paginate independently, and mas
               refresh: () => {},
             }}
           >
-            <SurfacesProvider>
-              <Card />
-            </SurfacesProvider>
+            <DashboardPreferencesContext.Provider value={preferences}>
+              <SurfacesProvider>
+                <Card />
+              </SurfacesProvider>
+            </DashboardPreferencesContext.Provider>
           </InstallContext.Provider>
         </OrgContext.Provider>
       </QueryClientProvider>
@@ -97,7 +125,7 @@ test('change details are fetched only on demand, paginate independently, and mas
     expect(requests[0]).toBe(
       '/v1/installs/install-acme/resources/ic-api/changes?offset=0&limit=20'
     )
-    expect(screen.getAllByText('********')).toHaveLength(2)
+    expect(screen.getAllByText('********')).toHaveLength(1)
     expect(screen.getByText('Removed')).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Inputs' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Outputs' })).toBeTruthy()
