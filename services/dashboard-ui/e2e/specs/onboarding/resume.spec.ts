@@ -9,7 +9,7 @@ test.describe("Onboarding: resume", () => {
     const page = await openAs(browser, token);
 
     await startOnboarding(page);
-    await page.getByRole("button", { name: "Deploy to AWS" }).click();
+    await page.getByRole("button", { name: "Try on AWS" }).click();
     const deploy = page.getByRole("heading", { name: "Test install of Kitchen Sink demo app" });
     await expect(deploy).toBeVisible({ timeout: 60000 });
 

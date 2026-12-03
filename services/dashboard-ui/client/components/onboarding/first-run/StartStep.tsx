@@ -6,6 +6,7 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { Code } from '@/components/common/Code'
 import { CodeBlock } from '@/components/common/CodeBlock'
+import { Divider } from '@/components/common/Divider'
 import { Icon } from '@/components/common/Icon'
 import { fieldErrorMessage } from '@/components/common/form/field-error'
 import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
@@ -311,17 +312,9 @@ export const StartStepView = ({
     body = (
       <>
         <Card className="!gap-4">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex items-center gap-2">
-              <Icon variant="TireIcon" size={20} theme="neutral" />
-              <Text variant="h2" role="heading" level={2}>
-                Deploy our Kitchen Sink app
-              </Text>
-            </div>
-            <Badge size="md" theme="neutral">
-              <Icon variant="InfoIcon" size={12} /> Costs $5/day in cloud resources
-            </Badge>
-          </div>
+          <Text variant="h2" role="heading" level={2}>
+            Deploy our Kitchen Sink app
+          </Text>
           <div className="flex flex-wrap items-center gap-3">
             {EXAMPLE_CLOUDS.map((option) => (
               <Button
@@ -337,11 +330,12 @@ export const StartStepView = ({
                 ) : (
                   <Icon variant={EXAMPLE_CLOUD_MONO_ICON[option]} size={18} />
                 )}
-                Deploy to {CLOUD_LABEL[option]}
+                Try on {CLOUD_LABEL[option]}
               </Button>
             ))}
           </div>
         </Card>
+        <Divider dividerWord="or" />
         <Card>
           <Text variant="h2" role="heading" level={2}>
             Deploy your app to a customer&apos;s cloud

@@ -21,7 +21,7 @@ Specs: `specs/onboarding/example-app.spec.ts`, `own-app.spec.ts`, `skip.spec.ts`
 
 ### Example app (example-app.spec.ts, AWS and GCP)
 - expect: 4 stepper dots
-- action: click | button "Deploy to AWS" (or "Deploy to GCP")
+- action: click | button "Try on AWS" (or "Try on GCP")
 - expect: visible | heading "Test install of Kitchen Sink demo app"
 
 ### Own app (own-app.spec.ts, per cloud)
@@ -61,7 +61,7 @@ Specs: `specs/onboarding/example-app.spec.ts`, `own-app.spec.ts`, `skip.spec.ts`
 - expect: url | /<orgId>
 
 ### Resume (resume.spec.ts)
-- action: click | button "Deploy to AWS"
+- action: click | button "Try on AWS"
 - action: reload
 - expect: visible | heading "Test install of Kitchen Sink demo app" with the AWS region picker
 - action: click | button "Back"
