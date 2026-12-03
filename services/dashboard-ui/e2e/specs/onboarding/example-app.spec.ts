@@ -26,7 +26,7 @@ test.describe("Onboarding: example app", () => {
       const orgId = await currentOrgId(token);
       await expect(page.getByRole("button", { name: /^Go to step/ })).toHaveCount(4);
 
-      await page.getByRole("button", { name: `Deploy to ${cloud.label}` }).click();
+      await page.getByRole("button", { name: `Try on ${cloud.label}` }).click();
       await deployToWorkflow(page);
 
       const apps = await publicApi<{ name: string }[]>(token, "/v1/apps", { orgId });
