@@ -78,10 +78,11 @@ func (s *Service) ComponentDeployCreate(ctx context.Context, installID, componen
 		return ui.PrintError(err)
 	}
 
-	componentID, err = lookup.ComponentID(ctx, s.api, install.AppID, componentID)
+	installComponent, err := lookup.InstallComponent(ctx, s.api, installID, componentID)
 	if err != nil {
 		return ui.PrintError(err)
 	}
+	componentID = installComponent.ComponentID
 
 	if buildID == "" {
 		buildID, err = s.resolveComponentDeployBuildID(ctx, install, componentID)
@@ -119,7 +120,7 @@ const (
 // non-preview build on the install's app branch.
 func (s *Service) resolveComponentDeployBuildID(ctx context.Context, install *models.AppInstall, componentID string) (string, error) {
 	for page := 0; page < deployBuildMaxPages; page++ {
-		builds, hasMore, err := s.api.GetComponentBuilds(ctx, componentID, install.AppID, &models.GetPaginatedQuery{
+		builds, hasMore, err := s.api.GetInstallComponentBuilds(ctx, install.ID, componentID, &models.GetPaginatedQuery{
 			Offset: page * deployBuildPageSize,
 			Limit:  deployBuildPageSize,
 		})
