@@ -6,6 +6,7 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { Code } from '@/components/common/Code'
 import { CodeBlock } from '@/components/common/CodeBlock'
+import { Divider } from '@/components/common/Divider'
 import { Icon } from '@/components/common/Icon'
 import { fieldErrorMessage } from '@/components/common/form/field-error'
 import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
@@ -28,24 +29,21 @@ import {
   CLOUD_ICON,
   CLOUD_LABEL,
   EXAMPLE_CLOUDS,
-  KITCHEN_SINK_LABEL,
   KITCHEN_SINK_REPO,
-  KITCHEN_SINK_URL,
-  KITCHEN_SINK_VARIANTS,
-  TRACKED_GIT_BRANCH,
   defaultRegion,
   isCloud,
   type TCloud,
   type TExampleCloud,
 } from './constants'
 import { startSchema, type StartValues } from './schema'
-import { NextButton, RepoChip, TestCloudPicker } from './shared'
+import { NextButton, TestCloudPicker } from './shared'
 
-const OWN_APP_STEPS = [
-  { icon: 'GitHub', title: 'Connect GitHub' },
-  { icon: 'RobotIcon', title: 'Connect your app' },
-  { icon: 'CloudIcon', title: 'Create the first install' },
-] as const
+const OWN_APP_STEPS = ['Connect GitHub', 'Connect your app', 'Create the first install']
+
+const EXAMPLE_CLOUD_BUTTON = [
+  '!bg-cool-grey-950 !text-white hover:!bg-cool-grey-800 active:!bg-cool-grey-700 disabled:hover:!bg-cool-grey-950',
+  'dark:!bg-white dark:!text-cool-grey-950 dark:hover:!bg-cool-grey-200 dark:active:!bg-cool-grey-300 dark:disabled:hover:!bg-white',
+].join(' ')
 
 export const pickConfigRepo = (repos: TVCSConnectionRepo[] | undefined, appName: string) => {
   if (!repos?.length) return undefined
@@ -55,71 +53,6 @@ export const pickConfigRepo = (repos: TVCSConnectionRepo[] | undefined, appName:
 export type TGithubTile =
   | { status: 'disconnected'; error?: boolean }
   | { status: 'connected'; owner?: string; repoCount?: number }
-
-const ExampleAppDrawer = () => {
-  const [open, setOpen] = useState(false)
-  const facts: { label: string; value: ReactNode }[] = [
-    {
-      label: 'Source',
-      value: (
-        <>
-          <RepoChip repo={KITCHEN_SINK_REPO} />
-          <Code variant="inline">{TRACKED_GIT_BRANCH}</Code>
-        </>
-      ),
-    },
-    {
-      label: 'Nuon sandbox',
-      value: EXAMPLE_CLOUDS.map((option) => (
-        <RepoChip key={option} repo={KITCHEN_SINK_VARIANTS[option].sandbox} />
-      )),
-    },
-    { label: 'Components', value: 'Terraform modules, Helm charts, container images' },
-  ]
-  return (
-    <div className="flex flex-col rounded-md border border-dashed">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="example-app-drawer"
-        onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-4 py-2.5 text-left hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 dark:hover:bg-neutral-900"
-      >
-        <Text variant="subtext" weight="strong">
-          What&apos;s in the {KITCHEN_SINK_LABEL} app
-        </Text>
-        <span className={cn('flex transition-transform duration-300', open && 'rotate-180')} aria-hidden>
-          <Icon variant="CaretDownIcon" size={14} weight="bold" theme="neutral" />
-        </span>
-      </button>
-      <div
-        id="example-app-drawer"
-        className={cn(
-          'grid transition-[grid-template-rows,opacity,visibility] duration-300 ease-out',
-          open ? 'visible grid-rows-[1fr] opacity-100' : 'invisible grid-rows-[0fr] opacity-0'
-        )}
-        aria-hidden={!open}
-      >
-        <div className="overflow-hidden">
-          <dl className="grid gap-3 border-t border-dashed px-4 py-3 sm:grid-cols-3">
-            {facts.map((fact) => (
-              <div key={fact.label} className="flex flex-col gap-1.5">
-                <dt>
-                  <Text variant="subtext" theme="neutral">
-                    {fact.label}
-                  </Text>
-                </dt>
-                <dd className="flex flex-wrap items-center gap-1.5">
-                  {typeof fact.value === 'string' ? <Text variant="body">{fact.value}</Text> : fact.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 const ExampleEscapeHatch = ({ onExit }: { onExit: () => void }) => (
   <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed px-4 py-3">
@@ -304,7 +237,7 @@ export const StartStepView = ({
   if (expanded) {
     body = (
       <div className="flex flex-col gap-6 scroll-mt-6">
-        <Card className="!gap-4">
+        <Card className="!gap-4 dark:bg-elevation-1">
           <Text variant="h2" role="heading" level={2}>
             Set up
           </Text>
@@ -330,7 +263,7 @@ export const StartStepView = ({
           </div>
         </Card>
 
-        <Card className="!gap-4">
+        <Card className="!gap-4 dark:bg-elevation-1">
           <div className="flex flex-col gap-1">
             <Text variant="h3" role="heading" level={3}>
               Name your app template
@@ -383,61 +316,58 @@ export const StartStepView = ({
   } else {
     body = (
       <>
-        <Card>
+        <Card className="!gap-4 dark:bg-elevation-1">
           <Text variant="h2" role="heading" level={2}>
-            Deploy your app to a customer&apos;s cloud
+            Deploy our Kitchen Sink app
           </Text>
-          <ol className="grid gap-3 sm:grid-cols-3">
-            {OWN_APP_STEPS.map((step, index) => (
-              <li key={step.title} className="flex items-center gap-2.5 rounded-md border px-3.5 py-3">
-                <Icon variant={step.icon} size={18} theme="brand" />
-                <Text variant="body" weight="strong" className="min-w-0 flex-1">
-                  {step.title}
-                </Text>
-                <Badge size="sm" theme="brand">
-                  {index + 1}
-                </Badge>
-              </li>
-            ))}
-          </ol>
-          <div>
-            <Button type="button" variant="primary" size="lg" onClick={onExpand}>
-              Start with your app <Icon variant="CaretRightIcon" weight="bold" />
-            </Button>
-          </div>
-        </Card>
-        <Card className="!gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Icon variant="TireIcon" size={20} theme="neutral" />
-              <Text variant="h3" role="heading" level={3}>
-                Deploy an example app
-              </Text>
-            </div>
-            <Button variant="secondary" size="sm" href={KITCHEN_SINK_URL} target="_blank" rel="noreferrer">
-              <Icon variant="GitHub" size={14} /> View on GitHub
-            </Button>
-          </div>
           <div className="flex flex-wrap items-center gap-3">
             {EXAMPLE_CLOUDS.map((option) => (
               <Button
                 key={option}
                 type="button"
-                variant="secondary"
-                size="md"
+                variant="primary"
+                size="lg"
+                className={EXAMPLE_CLOUD_BUTTON}
                 disabled={!!examplePending}
                 onClick={() => onDeployExample(option)}
               >
                 {examplePending === option ? (
                   <Icon variant="Loading" size={18} />
                 ) : (
-                  <Icon variant={CLOUD_ICON[option]} size={18} />
+                  <Icon variant={CLOUD_ICON[option]} size={option === 'aws' ? 24 : 20} />
                 )}
-                Deploy to {CLOUD_LABEL[option]}
+                Try on {CLOUD_LABEL[option]}
               </Button>
             ))}
           </div>
-          <ExampleAppDrawer />
+        </Card>
+        <Divider dividerWord="or" />
+        <Card className="dark:bg-elevation-1">
+          <Text variant="h2" role="heading" level={2}>
+            Deploy your app to a customer&apos;s cloud
+          </Text>
+          <ol className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            {OWN_APP_STEPS.map((title, index) => (
+              <li key={title} className="flex items-center gap-2.5 sm:flex-1 sm:last:flex-none">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full ring-1 ring-neutral-200 dark:ring-neutral-700">
+                  <Text variant="label" weight="strong" theme="neutral">
+                    {index + 1}
+                  </Text>
+                </span>
+                <Text variant="body" nowrap>
+                  {title}
+                </Text>
+                {index < OWN_APP_STEPS.length - 1 ? (
+                  <span className="hidden h-px flex-1 bg-neutral-200 sm:block dark:bg-neutral-700" aria-hidden />
+                ) : null}
+              </li>
+            ))}
+          </ol>
+          <div>
+            <Button type="button" variant="secondary" size="lg" onClick={onExpand}>
+              Start with your app <Icon variant="CaretRightIcon" weight="bold" />
+            </Button>
+          </div>
         </Card>
       </>
     )
@@ -454,9 +384,6 @@ export const StartStepView = ({
         void form.handleSubmit()
       }}
     >
-      <Text variant="h1" role="heading" level={1}>
-        Create your first app template
-      </Text>
       <FormErrorBanner
         error={error ? { error, description: '', user_error: true } : null}
         fallback="Unable to create the app template."
