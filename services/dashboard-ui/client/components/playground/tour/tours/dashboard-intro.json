@@ -1,0 +1,68 @@
+{
+  "id": "dashboard-intro",
+  "version": 1,
+  "name": "Dashboard intro",
+  "description": "The main navigation, search, and what the dashboard shows.",
+  "trigger": {
+    "route": "/:orgId",
+    "after": "journey:evaluation:complete"
+  },
+  "steps": [
+    {
+      "title": "Welcome to your dashboard",
+      "body": "Take a quick look around. You can leave the tour at any time and replay it from your user preferences."
+    },
+    {
+      "target": "sidebar.org-switcher",
+      "title": "Switch organizations",
+      "body": "Each organization has its own apps, installs, and team. Switch between them here.",
+      "placement": "right"
+    },
+    {
+      "target": "main-nav.dashboard",
+      "title": "Dashboard",
+      "body": "Come back here to see what changed across your apps and installs.",
+      "placement": "right",
+      "shortcut": "g d"
+    },
+    {
+      "target": "main-nav.apps",
+      "title": "Apps",
+      "body": "Apps are the products you deliver. Each one has branches that roll config out to installs.",
+      "placement": "right",
+      "shortcut": "g a"
+    },
+    {
+      "target": "main-nav.team",
+      "title": "Invite your team",
+      "body": "Add teammates and choose what each of them can change.",
+      "placement": "right",
+      "roles": ["org_admin"]
+    },
+    {
+      "target": "topbar.search",
+      "title": "Jump anywhere",
+      "body": "Search apps, installs, and actions from any page.",
+      "placement": "bottom",
+      "shortcut": "mod k"
+    },
+    {
+      "target": "dashboard.recent-updates",
+      "title": "Recent updates",
+      "body": "Every update applied or in flight across your app branches, and the installs it reached.",
+      "placement": "right"
+    },
+    {
+      "target": "dashboard.announcements",
+      "title": "What's new",
+      "body": "Product updates and tips from the Nuon team show up here.",
+      "placement": "left"
+    },
+    {
+      "target": "topbar.user-menu",
+      "title": "Your preferences",
+      "body": "Change your theme, turn on extra pages, or replay this tour.",
+      "placement": "bottom"
+    }
+  ]
+}

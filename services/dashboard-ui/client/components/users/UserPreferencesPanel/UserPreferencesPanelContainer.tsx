@@ -3,7 +3,9 @@ import { useTheme } from '@/hooks/use-theme'
 import type { IPanel } from '@/components/surfaces/Panel'
 import { UserPreferencesPanel } from './UserPreferencesPanel'
 
-export const UserPreferencesPanelContainer = (props: IPanel) => {
+export const UserPreferencesPanelContainer = (
+  props: IPanel & { onOpenTours?: () => void }
+) => {
   const { preference, setPreference } = useTheme()
   const {
     showIds,
