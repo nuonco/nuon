@@ -61,7 +61,7 @@ test('a valid name and cloud submit those values', async () => {
 
 test('a valid name on the path picker does not crash', () => {
   start({ expanded: false, appName: 'kitchen-sink', cloud: 'aws' })
-  expect(screen.getByRole('heading', { name: 'Create your first app template' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: "Deploy your app to a customer's cloud" })).toBeInTheDocument()
 })
 
 test('a taken name is shown on the name field', async () => {
@@ -116,7 +116,7 @@ test('deploy shows live progress and a BYOC reference while waiting for the app 
       onCreate={() => {}}
     />
   )
-  expect(screen.getByText('Setting up your test install')).toBeInTheDocument()
+  expect(screen.getByText('Nuon is setting up the Kitchen Sink App, nothing created in AWS yet')).toBeInTheDocument()
   expect(screen.getByText('Read and validate the app template')).toBeInTheDocument()
   expect(screen.getByText('0:05')).toBeInTheDocument()
   expect(screen.getByText('Datadog')).toBeInTheDocument()
