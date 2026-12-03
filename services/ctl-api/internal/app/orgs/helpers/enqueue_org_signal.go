@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
@@ -21,6 +22,7 @@ type EnqueueOrgSignalParams struct {
 // it. Callers that only have an org ID should use this rather than looking the
 // queue up themselves, so the ensure always happens before the enqueue.
 func (h *Helpers) EnqueueOrgSignal(ctx context.Context, params EnqueueOrgSignalParams) error {
+	ctx = cctx.Snapshot(ctx)
 	queue, err := h.ensureOrgQueue(ctx, params.OrgID)
 	if err != nil {
 		return err

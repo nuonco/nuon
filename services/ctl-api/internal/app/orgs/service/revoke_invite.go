@@ -9,6 +9,7 @@ import (
 	"github.com/nuonco/nuon/pkg/analytics/events"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -35,17 +36,8 @@ func (s *service) RevokeOrgInvite(ctx *gin.Context) {
 		return
 	}
 
-	acct, err := cctx.AccountFromGinContext(ctx)
-	if err != nil {
+	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, permissions.OrgInviteRevoke); err != nil {
 		ctx.Error(err)
-		return
-	}
-
-	if !s.isOrgAdmin(acct, org.ID) {
-		ctx.Error(stderr.ErrAuthorization{
-			Err:         fmt.Errorf("only org admins can revoke invites"),
-			Description: "only org admins can revoke invites",
-		})
 		return
 	}
 
@@ -91,13 +83,4 @@ func (s *service) RevokeOrgInvite(ctx *gin.Context) {
 		"org_id":    invite.OrgID,
 		"role_type": invite.RoleType,
 	})
-}
-
-func (s *service) isOrgAdmin(acct *app.Account, orgID string) bool {
-	for _, role := range acct.Roles {
-		if role.RoleType == app.RoleTypeOrgAdmin && role.OrgID.ValueString() == orgID {
-			return true
-		}
-	}
-	return false
 }

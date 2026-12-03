@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
 const indexURI = "skill:///index.md"
@@ -32,13 +33,13 @@ func Register(server *mcp.Server) {
 		MIMEType:    "text/markdown",
 	}, readSkill)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPIdentityTool(server, apiPkg.MCPReadTool(
 		"list_skills",
 		"List skills",
 		"List available agent skills (one line each: domain/name and when to use it). Call this before writing or updating an app config, README, or runbook to check for a relevant skill, then call load_skill for the full guide.",
 	), mcpListSkills)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPIdentityTool(server, apiPkg.MCPReadTool(
 		"load_skill",
 		"Load skill",
 		"Load the full body of one skill by domain and name (from list_skills).",

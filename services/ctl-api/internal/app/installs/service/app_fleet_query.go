@@ -55,6 +55,7 @@ const fleetOrderBy = `CASE fleet.rollout WHEN 'behind' THEN 0 WHEN 'unknown' THE
 	fleet.name, fleet.id`
 
 type fleetFilters struct {
+	installIDs   []string
 	search       string
 	labels       labels.Labels
 	health       []string
@@ -242,14 +243,14 @@ func fleetRolloutSQL(view string, f fleetFilters) string {
 	END AS rollout
 FROM %[1]s f
 CROSS JOIN LATERAL (SELECT (?::jsonb) ->> f.app_branch_id AS target_config_id) t
-%[3]sWHERE f.org_id = ? AND f.app_id = ?`, view, applied, component)
+%[3]sWHERE f.org_id = ? AND f.app_id = ? AND f.id IN ?`, view, applied, component)
 }
 
 func fleetRolloutArgs(targetsJSON, orgID, appID string, f fleetFilters) []any {
 	if f.componentID != "" {
-		return []any{targetsJSON, f.componentID, orgID, appID}
+		return []any{targetsJSON, f.componentID, orgID, appID, f.installIDs}
 	}
-	return []any{targetsJSON, orgID, appID}
+	return []any{targetsJSON, orgID, appID, f.installIDs}
 }
 
 func fleetScopedSQL(view, targetsJSON, orgID, appID string, f fleetFilters) (string, []any, error) {

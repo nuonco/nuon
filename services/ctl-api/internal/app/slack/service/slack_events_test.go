@@ -1,8 +1,20 @@
 package service
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
 
 // TestSlackInnerEventChannelParse covers Slack's polymorphic `channel`
@@ -81,5 +93,36 @@ func TestSlackInnerEventUserParse(t *testing.T) {
 	}
 	if ev.User != "UBOT" {
 		t.Fatalf("user: got %q want %q", ev.User, "UBOT")
+	}
+}
+
+func (s *SlackServiceTestSuite) TestSignedEventsAdmission() {
+	for name, valid := range map[string]bool{"valid signature without bearer": true, "wrong signature": false} {
+		s.Run(name, func() {
+			t := s.T()
+			router := tests.NewTestRouter(tests.RouterOptions{L: s.deps.L, DB: s.deps.DB})
+			require.NoError(t, s.svc.RegisterSlackRoutes(router))
+			body := `{"type":"url_verification","challenge":"acme-challenge"}`
+			ts := strconv.FormatInt(time.Now().Unix(), 10)
+			secret := s.svc.cfg.SlackSigningSecret
+			if !valid {
+				secret = "wrong-secret"
+			}
+			mac := hmac.New(sha256.New, []byte(secret))
+			_, err := mac.Write([]byte("v0:" + ts + ":" + body))
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPost, "/slack/events", strings.NewReader(body))
+			req.Header.Set("X-Slack-Request-Timestamp", ts)
+			req.Header.Set("X-Slack-Signature", "v0="+hex.EncodeToString(mac.Sum(nil)))
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			if valid {
+				require.Equal(t, http.StatusOK, rr.Code)
+				require.JSONEq(t, `{"challenge":"acme-challenge"}`, rr.Body.String())
+			} else {
+				require.Equal(t, http.StatusUnauthorized, rr.Code)
+				require.NotContains(t, rr.Body.String(), "acme-challenge")
+			}
+		})
 	}
 }

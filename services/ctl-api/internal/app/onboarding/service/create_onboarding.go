@@ -35,7 +35,7 @@ func (s *service) CreateOnboarding(ctx *gin.Context) {
 
 	// Return existing active session if one exists (idempotent)
 	var existing app.Onboarding
-	res := s.db.WithContext(ctx).
+	res := s.db.WithContext(ctx.Request.Context()).
 		Where("account_id = ? AND status = ?", account.ID, app.OnboardingStatusActive).
 		First(&existing)
 	if res.Error == nil {
@@ -50,7 +50,7 @@ func (s *service) CreateOnboarding(ctx *gin.Context) {
 		CurrentStep: app.OnboardingStepOrganization,
 	}
 
-	if err := s.db.WithContext(ctx).Create(&onboarding).Error; err != nil {
+	if err := s.db.WithContext(ctx.Request.Context()).Create(&onboarding).Error; err != nil {
 		ctx.Error(fmt.Errorf("unable to create onboarding: %w", err))
 		return
 	}
@@ -60,7 +60,7 @@ func (s *service) CreateOnboarding(ctx *gin.Context) {
 		ctx.Error(fmt.Errorf("onboarding default queue is not registered"))
 		return
 	}
-	_, err = s.queueClient.Create(ctx, &queueclient.CreateQueueRequest{
+	_, err = s.queueClient.Create(ctx.Request.Context(), &queueclient.CreateQueueRequest{
 		OwnerID:     onboarding.ID,
 		OwnerType:   plugins.TableName(s.db, app.Onboarding{}),
 		Namespace:   "onboardings",

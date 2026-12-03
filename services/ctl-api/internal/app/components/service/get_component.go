@@ -50,8 +50,7 @@ func (s *service) GetComponent(ctx *gin.Context) {
 func (s *service) findComponent(ctx context.Context, orgID, componentID string) (*app.Component, error) {
 	component := app.Component{}
 	res := s.db.WithContext(ctx).
-		Where("org_id = ?", orgID).
-		Where(s.db.Where("id = ?", componentID).Or("name = ?", componentID)).
+		Where(app.Component{OrgID: orgID, ID: componentID}).
 		Preload("ComponentConfigs").
 		Preload("Dependencies").
 		Preload("App").

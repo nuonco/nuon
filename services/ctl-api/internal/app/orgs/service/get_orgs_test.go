@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -23,10 +24,42 @@ import (
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/apisurface"
+	authmw "github.com/nuonco/nuon/services/ctl-api/internal/middlewares/auth"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/global"
+	orgmw "github.com/nuonco/nuon/services/ctl-api/internal/middlewares/org"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
+
+// newOrgAdminTestRouter gives handler fixtures an explicit native admin binding.
+// Authorization tests use their own bindings and the bearer middleware instead.
+func newOrgAdminTestRouter(t testing.TB, opts tests.RouterOptions) *gin.Engine {
+	t.Helper()
+	opts.NativeAuth = true
+	if opts.TestOrg != nil && opts.TestAcc != nil {
+		ctx := cctx.SetAccountContext(context.Background(), opts.TestAcc)
+		require.NoError(t, authz.New(authz.Params{DB: opts.DB}).EnsureStandardRoles(ctx, opts.TestOrg.ID))
+		require.NoError(t, account.New(account.Params{DB: opts.DB}).AddOrgRole(ctx, opts.TestOrg.ID, opts.TestAcc.ID, app.RoleTypeOrgAdmin))
+	}
+	return tests.NewTestRouter(opts)
+}
+
+func orgBearerRouter(t testing.TB, s *service) *gin.Engine {
+	t.Helper()
+	router := tests.NewTestRouter(tests.RouterOptions{L: s.l, DB: s.db, AdditionalMiddlewares: []gin.HandlerFunc{
+		global.New(s.l).Handler(),
+		authmw.New(authmw.Params{L: s.l, DB: s.db, AcctClient: s.acctClient, MW: s.mw}).Handler(),
+		orgmw.New(orgmw.Params{L: s.l, DB: s.db, AuthzClient: s.authzClient}).Handler(),
+		apisurface.New(apisurface.Params{}).Handler(permissions.APICtl),
+	}})
+	require.NoError(t, s.RegisterPublicRoutes(router))
+	return router
+}
 
 // TestService holds all fx-injected dependencies for orgs endpoint tests.
 type TestService struct {
@@ -51,6 +84,7 @@ type OrgsTestSuite struct {
 	service TestService
 	router  *gin.Engine
 	testAcc *app.Account
+	bearer  string
 }
 
 func TestOrgsSuite(t *testing.T) {
@@ -108,6 +142,7 @@ func (s *OrgsTestSuite) setupTestData() {
 func (s *OrgsTestSuite) makeRequest(method, path string) *httptest.ResponseRecorder {
 	req, err := http.NewRequest(method, path, nil)
 	require.NoError(s.T(), err)
+	req.Header.Set("Authorization", "Bearer "+s.bearer)
 
 	rr := httptest.NewRecorder()
 	s.router.ServeHTTP(rr, req)
@@ -324,13 +359,16 @@ func (s *OrgsTestSuite) TestGetOrgs() {
 
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
-			// Setup test data
+			s.setupTestData()
 			orgIDs := tc.setupFunc()
 
-			// Update account's OrgIDs (simulates permission resolution)
-			s.testAcc.OrgIDs = orgIDs
-			err := s.service.DB.Save(s.testAcc).Error
-			require.NoError(s.T(), err)
+			ctx := cctx.SetAccountContext(s.T().Context(), s.testAcc)
+			for _, orgID := range orgIDs {
+				require.NoError(s.T(), s.service.OrgsService.authzClient.EnsureStandardRoles(ctx, orgID))
+				require.NoError(s.T(), s.service.OrgsService.acctClient.AddOrgRole(ctx, orgID, s.testAcc.ID, app.RoleTypeOrgReadOnly))
+			}
+			s.bearer = s.service.Seeder.CreateToken(ctx, s.T(), s.testAcc, time.Now().Add(time.Hour)).Token
+			s.router = orgBearerRouter(s.T(), s.service.OrgsService)
 
 			// Make request
 			rr := s.makeRequest(http.MethodGet, "/v1/orgs"+tc.queryParams)
@@ -342,7 +380,7 @@ func (s *OrgsTestSuite) TestGetOrgs() {
 
 			// Parse response
 			var response []app.Org
-			err = json.Unmarshal(rr.Body.Bytes(), &response)
+			err := json.Unmarshal(rr.Body.Bytes(), &response)
 			if err != nil {
 				s.T().Logf("Unmarshal error. Body: %s", rr.Body.String())
 			}
@@ -350,9 +388,7 @@ func (s *OrgsTestSuite) TestGetOrgs() {
 			require.NotNil(s.T(), response)
 
 			// Validate expected count
-			if tc.expectedCount > 0 {
-				require.Len(s.T(), response, tc.expectedCount)
-			}
+			require.Len(s.T(), response, tc.expectedCount)
 
 			// Run additional validations if provided
 			if tc.validateFunc != nil && len(response) > 0 {

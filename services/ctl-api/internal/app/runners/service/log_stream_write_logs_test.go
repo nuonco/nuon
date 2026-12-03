@@ -81,7 +81,7 @@ func (s *LogStreamWriteLogsTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with public routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "log_stream.append", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -290,7 +290,7 @@ func (s *LogStreamWriteLogsTestSuite) TestLogStreamWriteLogs() {
 			},
 		},
 		{
-			name: "writes logs to log stream in different org (runner routes are not org-scoped)",
+			name: "rejects log stream in different org",
 			setupFunc: func() (string, []byte) {
 				ctx := context.Background()
 				ctx = cctx.SetAccountContext(ctx, s.testAcc)
@@ -324,14 +324,13 @@ func (s *LogStreamWriteLogsTestSuite) TestLogStreamWriteLogs() {
 				})
 
 				body := s.buildOTLPLogExportRequest([]string{"Test log"})
-				// Runner routes don't validate org ownership
 				return logStream2.ID, body
 			},
-			expectedCode:     http.StatusCreated,
-			expectedLogCount: 1,
+			expectedCode:     http.StatusNotFound,
+			expectedLogCount: 0,
 			validateFunc: func(logStreamID string) {
 				count := s.countLogsInCH(logStreamID)
-				assert.Equal(s.T(), 1, count)
+				assert.Equal(s.T(), 0, count)
 			},
 		},
 		{
@@ -484,6 +483,23 @@ func (s *LogStreamWriteLogsTestSuite) TestLogStreamWriteLogs() {
 			}
 		})
 	}
+}
+
+func (s *LogStreamWriteLogsTestSuite) TestWritesControlPlaneJobLogs() {
+	ctx := cctx.SetAccountContext(context.Background(), s.testAcc)
+	logStream := &app.LogStream{ID: domains.NewLogStreamID(), OrgID: s.testOrg.ID, OwnerID: domains.NewBuildID(), OwnerType: "component_builds", Open: true}
+	require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(logStream).Error)
+	job := &app.RunnerJob{ID: domains.NewRunnerJobID(), OrgID: s.testOrg.ID, LogStreamID: &logStream.ID, OwnerID: logStream.OwnerID, OwnerType: "component_builds",
+		Type: app.RunnerJobTypeTerraformModuleBuild, Group: app.RunnerJobGroupBuild, Operation: app.RunnerJobOperationTypeBuild,
+		Executor: app.RunnerJobExecutorControlPlane, Status: app.RunnerJobStatusInProgress}
+	require.NoError(s.T(), s.service.DB.WithContext(ctx).Omit("runner_id").Create(job).Error)
+	var nullRunner bool
+	require.NoError(s.T(), s.service.DB.Raw("SELECT runner_id IS NULL FROM runner_jobs WHERE id = ?", job.ID).Scan(&nullRunner).Error)
+	require.True(s.T(), nullRunner)
+
+	rr := s.makeRequest("POST", fmt.Sprintf("/v1/log-streams/%s/logs", logStream.ID), s.buildOTLPLogExportRequest([]string{"executing build"}))
+	require.Equal(s.T(), http.StatusCreated, rr.Code, rr.Body.String())
+	assert.Equal(s.T(), 1, s.countLogsInCH(logStream.ID))
 }
 
 func (s *LogStreamWriteLogsTestSuite) TestDropsWritesToDeletedLogStream() {

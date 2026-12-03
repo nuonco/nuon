@@ -85,7 +85,7 @@ func (s *service) updateHelmRelease(ctx *gin.Context, helmChartID, namespace, ke
 	}
 	helmRelease.Body.Set(body)
 
-	res := s.db.WithContext(ctx).Model(&app.HelmRelease{}).
+	res := s.db.WithContext(ctx.Request.Context()).Model(&helmRelease).
 		Where("helm_chart_id = ? and namespace = ? and key = ?", helmChartID, namespace, key).
 		Updates(&helmRelease)
 	if res.Error != nil {

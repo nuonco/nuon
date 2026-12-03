@@ -17,6 +17,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/agentclient"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	guard "github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -76,7 +77,7 @@ type metricContextMCPService struct {
 }
 
 func (metricContextMCPService) RegisterMCPTools(server *mcp.Server) {
-	mcp.AddTool(server, api.MCPReadTool(
+	guard.MCPIdentityTool(server, api.MCPReadTool(
 		"metric_context",
 		"Metric context",
 		"return the request metric context",

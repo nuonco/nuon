@@ -14,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 )
 
@@ -162,7 +163,7 @@ func (s *service) verifyPhoneHomeCredential(
 			phoneHomeRejectExpiredToken, errors.New("token is expired"),
 		)
 	}
-	acct, err := s.acctClient.FetchAccount(ctx, token.AccountID)
+	acct, err := s.acctClient.FetchNativeAccount(ctx, token.AccountID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return phoneHomeRejectWrongAccount, rejectPhoneHome(
@@ -173,8 +174,18 @@ func (s *service) verifyPhoneHomeCredential(
 		return "", fmt.Errorf("unable to resolve token account: %w", err)
 	}
 
-	object := permissions.Object(install.OrgID, permissions.KindPhoneHome, stackVersion.ID)
-	if err := acct.Authority.CanPerform(object, permissions.PermissionCreate, false); err != nil {
+	authority, err := authz.New(authz.Params{DB: s.db}).LoadAuthority(ctx, authz.Identity{
+		AccountID: acct.ID, CredentialID: token.ID, OrgID: install.OrgID,
+	})
+	if err != nil {
+		return "", err
+	}
+	_, err = authority.Require(authz.Requirement{Operation: permissions.StackVersionReport, Target: permissions.Target{
+		ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{
+			Kind: permissions.KindPhoneHome, OrgID: install.OrgID, ID: stackVersion.ID,
+		}, AppID: install.AppID, InstallID: install.ID},
+	}})
+	if err != nil {
 		return phoneHomeRejectWrongAccount, rejectPhoneHome(phoneHomeRejectWrongAccount, err)
 	}
 

@@ -12,6 +12,9 @@ import (
 
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 var ErrJobClaimConflict = errors.New("job is not available")
@@ -27,6 +30,7 @@ func lockAccount(tx *gorm.DB, accountID string) error {
 }
 
 func (c *Client) insertToken(ctx context.Context, token *app.Token) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
 	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if token.OrgID != "" {
 			if err := lockOrg(tx, token.OrgID); err != nil {
@@ -61,6 +65,7 @@ func (c *Client) IssueOAuthAccessToken(ctx context.Context, req SessionTokenRequ
 }
 
 func (c *Client) issueAuthToken(ctx context.Context, req SessionTokenRequest, tokenType app.TokenType, role string) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
 	var token *app.Token
 	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := LockGrantSource(tx, req.AccountID, req.SourceTokenID, true); err != nil {
@@ -103,10 +108,11 @@ type StaticTokenRequest struct {
 }
 
 func (c *Client) CreateDedicatedStaticToken(ctx context.Context, req StaticTokenRequest) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
 	var token *app.Token
 	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		client := c.withDB(tx)
-		acct, err := client.CreateOrgServiceAccount(ctx, req.OrgID, DedicatedTokenSubjectPrefix(req.OrgID)+domains.NewAccountID(), req.Name, req.Role)
+		acct, err := client.createDedicatedTokenAccount(ctx, req)
 		if err != nil {
 			return err
 		}
@@ -122,6 +128,7 @@ func DedicatedTokenSubjectPrefix(orgID string) string {
 }
 
 func (c *Client) IssueStaticToken(ctx context.Context, req StaticTokenRequest) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
 	var token *app.Token
 	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if req.OrgID != "" {
@@ -148,7 +155,55 @@ func (c *Client) IssueStaticToken(ctx context.Context, req StaticTokenRequest) (
 	return token, err
 }
 
+func (c *Client) IssueCustomerStaticToken(ctx context.Context, req StaticTokenRequest) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
+	var token *app.Token
+	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		client := c.withDB(tx)
+		if err := client.lockManagementCaller(ctx, req.OrgID, req.AccountID); err != nil {
+			return err
+		}
+		if err := client.authzClient.RequireOrgOperation(ctx, req.OrgID, permissions.TokenCreate); err != nil {
+			return err
+		}
+		var acct app.Account
+		if err := tx.Select("id", "account_type").Where(app.Account{ID: req.AccountID}).Take(&acct).Error; err != nil {
+			return err
+		}
+		if acct.AccountType != app.AccountTypeService {
+			return stderr.ErrNotFound{Err: gorm.ErrRecordNotFound}
+		}
+		var foreign int64
+		if err := tx.Model(&app.RoleBinding{}).Where(app.RoleBinding{PrincipalType: app.BindingPrincipalAccount, PrincipalID: req.AccountID}).
+			Not(app.RoleBinding{OrgID: req.OrgID}).Count(&foreign).Error; err != nil {
+			return err
+		}
+		if foreign != 0 {
+			return stderr.ErrAuthorization{Err: fmt.Errorf("service account has bindings outside the selected org"), Description: "service account not found for this org"}
+		}
+		var managed app.ManagedServiceAccount
+		err := tx.Where(app.ManagedServiceAccount{AccountID: req.AccountID}).Take(&managed).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if err == nil && managed.OrgID != req.OrgID {
+			return stderr.ErrAuthorization{Err: fmt.Errorf("managed service account belongs to another organization"), Description: "service account not found for this org"}
+		}
+		grants, err := client.authzClient.LoadBindingGrants(ctx, req.OrgID, req.AccountID)
+		if err != nil {
+			return err
+		}
+		if len(grants) == 0 {
+			return stderr.ErrNotFound{Err: gorm.ErrRecordNotFound}
+		}
+		token, err = client.IssueStaticToken(ctx, req)
+		return err
+	})
+	return token, err
+}
+
 func (c *Client) IssueFederatedToken(ctx context.Context, verified *app.OIDCTrustPolicy) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
 	var token *app.Token
 	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockOrg(tx, verified.OrgID); err != nil {
@@ -186,6 +241,7 @@ func (c *Client) IssueFederatedToken(ctx context.Context, verified *app.OIDCTrus
 }
 
 func (c *Client) ClaimRunnerJobToken(ctx context.Context, orgID, runnerID, jobID string) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
 	if orgID == "" || runnerID == "" || jobID == "" {
 		return nil, fmt.Errorf("org, runner and job IDs are required")
 	}
@@ -204,7 +260,7 @@ func (c *Client) ClaimRunnerJobToken(ctx context.Context, orgID, runnerID, jobID
 			return ErrJobClaimConflict
 		}
 		client := c.withDB(tx)
-		acct, err := client.FindAccount(ctx, ServiceAccountEmail(job.ID))
+		acct, err := client.findAccountIdentity(ctx, ServiceAccountEmail(job.ID))
 		if err != nil {
 			return fmt.Errorf("job service account not provisioned: %w", err)
 		}

@@ -26,7 +26,7 @@ type AdminReconcileOrgRolesResponse struct {
 
 // @ID			AdminReconcileOrgRoles
 // @Summary		reconcile managed roles for orgs
-// @Description	Creates any missing managed roles and updates role metadata (title, description, contexts, managed) to match the standard definitions. Existing role policies are left unchanged. When org_ids is omitted or empty, every org is reconciled. Idempotent.
+// @Description	Creates missing native standard role definitions and rejects drift requiring an explicit data migration. Does not grant bindings or change legacy roles or policies. When org_ids is omitted or empty, every org is reconciled. Idempotent.
 // @Tags			orgs/admin
 // @Security		AdminEmail
 // @Accept			json
@@ -73,7 +73,7 @@ func (s *service) reconcileOrgRoles(ctx context.Context, orgIDs []string) (int, 
 
 func reconcileOrgs(ctx context.Context, db *gorm.DB, orgs []app.Org) (int, error) {
 	for i := range orgs {
-		if err := authz.ReconcileOrgRoles(ctx, db, orgs[i]); err != nil {
+		if err := authz.New(authz.Params{DB: db}).EnsureStandardRoles(ctx, orgs[i].ID); err != nil {
 			return i, fmt.Errorf("unable to reconcile roles for org %s: %w", orgs[i].ID, err)
 		}
 	}

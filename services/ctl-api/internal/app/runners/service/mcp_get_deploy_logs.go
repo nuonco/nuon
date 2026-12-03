@@ -29,7 +29,7 @@ type mcpDeployLogResult struct {
 }
 
 func (s *service) mcpGetDeployLogs(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetDeployLogsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -42,12 +42,12 @@ func (s *service) mcpGetDeployLogs(ctx context.Context, _ *mcp.CallToolRequest, 
 		return nil, nil, fmt.Errorf("unable to find deploy %q: %w", in.DeployID, err)
 	}
 
-	logStreamID, err := s.resolveOwnerLogStream(ctx, orgID, "install_deploys", deploy.ID)
+	stream, err := checkedLogStream(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	page, err := s.queryMCPLogs(ctx, orgID, logStreamID, mcpLogFilters{
+	page, err := s.queryMCPLogs(ctx, orgID, stream.ID, mcpLogFilters{
 		Severity:     in.Severity,
 		BodyContains: in.BodyContains,
 		Cursor:       in.Cursor,

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -26,7 +27,9 @@ import (
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	orginvitecreated "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/invite_created"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -57,6 +60,7 @@ type CreateOrgInviteTestSuite struct {
 	testOrg     *app.Org
 	testAcc     *app.Account
 	orgsService *service
+	bearer      string
 }
 
 func TestCreateOrgInviteSuite(t *testing.T) {
@@ -96,16 +100,8 @@ func (s *CreateOrgInviteTestSuite) SetupTest() {
 
 	tests.ClearQueueSignals(s.T(), s.service.DB)
 
-	// Create test router with standard middlewares
-	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
-	})
-
-	err := s.orgsService.RegisterPublicRoutes(s.router)
-	require.NoError(s.T(), err)
+	s.bearer = s.service.Seeder.CreateToken(s.T().Context(), s.T(), s.testAcc, time.Now().Add(time.Hour)).Token
+	s.router = orgBearerRouter(s.T(), s.orgsService)
 }
 
 func (s *CreateOrgInviteTestSuite) TearDownSuite() {
@@ -118,6 +114,7 @@ func (s *CreateOrgInviteTestSuite) setupTestData() {
 	_, s.testOrg = s.service.Seeder.EnsureOrg(ctx, s.T())
 	createOrgSignalsQueue(s.T(), s.service.DB, s.testAcc, s.testOrg.ID)
 	createOrgRoles(s.T(), s.service.AuthzClient, s.testAcc, s.testOrg.ID)
+	require.NoError(s.T(), account.New(account.Params{DB: s.service.DB}).AddOrgRole(ctx, s.testOrg.ID, s.testAcc.ID, app.RoleTypeOrgAdmin))
 }
 
 func (s *CreateOrgInviteTestSuite) makeRequest(method, path string, body interface{}) *httptest.ResponseRecorder {
@@ -133,6 +130,8 @@ func (s *CreateOrgInviteTestSuite) makeRequest(method, path string, body interfa
 	req, err := http.NewRequest(method, path, reqBody)
 	require.NoError(s.T(), err)
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+s.bearer)
+	req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
 
 	rr := httptest.NewRecorder()
 	s.router.ServeHTTP(rr, req)
@@ -346,6 +345,8 @@ func (s *CreateOrgInviteTestSuite) TestCreateOrgInvite() {
 				req, err := http.NewRequest(http.MethodPost, "/v1/orgs/current/invites", bytes.NewBufferString("{invalid json}"))
 				require.NoError(s.T(), err)
 				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Authorization", "Bearer "+s.bearer)
+				req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
 				rr = httptest.NewRecorder()
 				s.router.ServeHTTP(rr, req)
 			} else {
@@ -479,6 +480,7 @@ func (s *CreateOrgInviteTestSuite) TestCreateOrgInvite_DifferentOrgsCanInviteSam
 	require.NoError(s.T(), err)
 	createOrgSignalsQueue(s.T(), s.service.DB, acc2, org2.ID)
 	createOrgRoles(s.T(), s.service.AuthzClient, acc2, org2.ID)
+	require.NoError(s.T(), account.New(account.Params{DB: s.service.DB}).AddOrgRole(ctx, org2.ID, acc2.ID, app.RoleTypeOrgAdmin))
 	s.T().Cleanup(func() {
 		s.service.DB.Unscoped().Delete(&app.Org{}, "id = ?", org2.ID)
 	})
@@ -500,10 +502,11 @@ func (s *CreateOrgInviteTestSuite) TestCreateOrgInvite_DifferentOrgsCanInviteSam
 
 	// Create invite in second org with same email (should succeed)
 	router2 := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: org2,
-		TestAcc: acc2,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    org2,
+		TestAcc:    acc2,
 	})
 	err = s.orgsService.RegisterPublicRoutes(router2)
 	require.NoError(s.T(), err)
@@ -529,4 +532,106 @@ func (s *CreateOrgInviteTestSuite) TestCreateOrgInvite_DifferentOrgsCanInviteSam
 	s.T().Cleanup(func() {
 		s.service.DB.Unscoped().Delete(&app.OrgInvite{}, "id = ?", invite2.ID)
 	})
+}
+
+func (s *CreateOrgInviteTestSuite) TestInviteGrantContainment() {
+	ctx := cctx.SetOrgContext(cctx.SetAccountContext(context.Background(), s.testAcc), s.testOrg)
+	for name, managementOnly := range map[string]bool{"outsider": false, "invite manager without grant authority": true} {
+		s.Run(name, func() {
+			caller := s.service.Seeder.CreateAccount(ctx, s.T())
+			if managementOnly {
+				role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme invite manager", Description: "Invitations only",
+					Permissions: []permissions.PermissionRef{permissions.OrgInviteCreate.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+				require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&role).Error)
+				require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
+					PrincipalID: caller.ID, RoleID: role.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
+			}
+			router := orgBearerRouter(s.T(), s.orgsService)
+			token := s.service.Seeder.CreateToken(ctx, s.T(), caller, time.Now().Add(time.Hour))
+			for _, role := range []app.RoleType{app.RoleTypeOrgAdmin, app.RoleTypeOrgReadOnly} {
+				body, err := json.Marshal(CreateOrgInviteRequest{Email: domains.NewAccountID() + "@example.com", RoleType: role})
+				require.NoError(s.T(), err)
+				req := httptest.NewRequest(http.MethodPost, "/v1/orgs/current/invites", bytes.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Authorization", "Bearer "+token.Token)
+				req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
+				rr := httptest.NewRecorder()
+				router.ServeHTTP(rr, req)
+				require.Equal(s.T(), http.StatusForbidden, rr.Code, rr.Body.String())
+			}
+			var count int64
+			require.NoError(s.T(), s.service.DB.Model(&app.OrgInvite{}).Where(app.OrgInvite{OrgID: s.testOrg.ID, CreatedByID: caller.ID}).Count(&count).Error)
+			require.Zero(s.T(), count)
+		})
+	}
+}
+
+func (s *CreateOrgInviteTestSuite) TestNativeInvitationCapabilities() {
+	ctx := cctx.SetOrgContext(cctx.SetAccountContext(s.T().Context(), s.testAcc), s.testOrg)
+	router := orgBearerRouter(s.T(), s.orgsService)
+	for name, tc := range map[string]struct {
+		operation permissions.OperationID
+		action    string
+		foreign   bool
+		status    int
+	}{
+		"read":                 {permissions.OrgInvitesRead, "read", false, http.StatusOK},
+		"resend":               {permissions.OrgInviteCreate, "resend", false, http.StatusOK},
+		"revoke":               {permissions.OrgInviteRevoke, "revoke", false, http.StatusOK},
+		"read cannot resend":   {permissions.OrgInvitesRead, "resend", false, http.StatusForbidden},
+		"create cannot revoke": {permissions.OrgInviteCreate, "revoke", false, http.StatusForbidden},
+		"revoke cannot read":   {permissions.OrgInviteRevoke, "read", false, http.StatusForbidden},
+		"foreign resend":       {permissions.OrgInviteCreate, "resend", true, http.StatusNotFound},
+		"foreign revoke":       {permissions.OrgInviteRevoke, "revoke", true, http.StatusNotFound},
+	} {
+		s.Run(name, func() {
+			t := s.T()
+			caller := s.service.Seeder.CreateAccount(ctx, t)
+			role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme invitation capability", Description: "One invitation capability",
+				Permissions: []permissions.PermissionRef{tc.operation.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+			require.NoError(t, s.service.DB.WithContext(ctx).Create(&role).Error)
+			require.NoError(t, s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
+				PrincipalID: caller.ID, RoleID: role.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
+			inviteOrg := s.testOrg
+			if tc.foreign {
+				_, inviteOrg = s.service.Seeder.EnsureOrg(ctx, t)
+			}
+			invite := app.OrgInvite{OrgID: inviteOrg.ID, Email: domains.NewAccountID() + "@example.com", RoleType: app.RoleTypeOrgReadOnly, Status: app.OrgInviteStatusPending}
+			require.NoError(t, s.service.DB.WithContext(ctx).Create(&invite).Error)
+			beforeSignals := len(tests.GetQueueSignals(t, s.service.DB))
+			token := s.service.Seeder.CreateToken(ctx, t, caller, time.Now().Add(time.Hour))
+			method, path := http.MethodPost, "/v1/orgs/current/invites/"+invite.ID+"/"+tc.action
+			if tc.action == "read" {
+				method, path = http.MethodGet, "/v1/orgs/current/invites?limit=100"
+			}
+			req := httptest.NewRequest(method, path, nil)
+			req.Header.Set("Authorization", "Bearer "+token.Token)
+			req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			require.Equal(t, tc.status, rr.Code, rr.Body.String())
+			var stored app.OrgInvite
+			require.NoError(t, s.service.DB.Unscoped().Where(app.OrgInvite{ID: invite.ID}).Take(&stored).Error)
+			wantStatus := app.OrgInviteStatusPending
+			if tc.status == http.StatusOK && tc.action == "revoke" {
+				wantStatus = app.OrgInviteStatusRevoked
+			}
+			require.Equal(t, wantStatus, stored.Status)
+			wantSignals := beforeSignals
+			if tc.status == http.StatusOK && tc.action == "resend" {
+				wantSignals++
+			}
+			require.Len(t, tests.GetQueueSignals(t, s.service.DB), wantSignals)
+			if tc.status == http.StatusOK && tc.action == "read" {
+				var response []app.OrgInvite
+				require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &response))
+				ids := []string{}
+				for _, item := range response {
+					require.Equal(t, s.testOrg.ID, item.OrgID)
+					ids = append(ids, item.ID)
+				}
+				require.Contains(t, ids, invite.ID)
+			}
+		})
+	}
 }
