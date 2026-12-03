@@ -80,7 +80,7 @@ func (s *CreateRunnerJobExecutionTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner_job.report", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,

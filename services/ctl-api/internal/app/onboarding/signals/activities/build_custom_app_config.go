@@ -38,7 +38,7 @@ func (a *Activities) buildCustomAppConfig(ctx context.Context, onboardingID stri
 
 	onboarding.AppConfig = &app.IntermediateAppConfig{AppConfig: *cfg}
 
-	if err := a.db.WithContext(ctx).Save(&onboarding).Error; err != nil {
+	if err := a.db.WithContext(ctx).Model(&onboarding).Select("app_config").Updates(&onboarding).Error; err != nil {
 		return nil, fmt.Errorf("unable to save onboarding with app config: %w", err)
 	}
 

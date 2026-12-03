@@ -60,8 +60,7 @@ func (s *service) findAppActionWorkflow(ctx context.Context, orgID, appID, awID 
 		Preload("Configs.Steps").
 		Preload("Configs.Steps.PublicGitVCSConfig").
 		Preload("Configs.Steps.ConnectedGithubVCSConfig").
-		Where("org_id = ? and app_id = ? AND id = ?", orgID, appID, awID).
-		Or("org_id = ? and app_id = ? AND name = ?", orgID, appID, awID).
+		Where(&app.ActionWorkflow{OrgID: orgID, AppID: appID, ID: awID}, "OrgID", "AppID", "ID").
 		First(&aw)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get action workflow: %w", res.Error)

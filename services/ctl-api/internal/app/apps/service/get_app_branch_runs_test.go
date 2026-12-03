@@ -81,11 +81,13 @@ func (s *GetAppBranchRunsTestSuite) SetupTest() {
 	s.ctx, s.testOrg = s.service.Seeder.EnsureOrg(s.ctx, s.T())
 	s.testApp = s.service.Seeder.CreateApp(s.ctx, s.T())
 
+	seedNativeAdmin(s.T(), s.service.DB, s.testAcc, s.testOrg)
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	require.NoError(s.T(), s.service.AppsService.RegisterPublicRoutes(s.router))

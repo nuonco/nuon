@@ -2,7 +2,7 @@
 // endpoints an install stack uses to read its own configuration. Replaces the
 // removed /v1/stack-runs/{phone_home_id}/config, where the path was the secret.
 //
-// Routes are scoped to their install by require.Route.
+// Native capabilities scope each route to its install.
 package service
 
 import (
@@ -14,11 +14,14 @@ import (
 
 	"github.com/nuonco/nuon/pkg/metrics"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	installshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	installlookup "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/lookup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 type Params struct {
@@ -50,16 +53,16 @@ var _ api.Service = (*service)(nil)
 func registerStackRoutes(s *service, ge *gin.Engine) {
 	stacks := ge.Group("/v1/stacks/:install_id")
 	{
-		require.Route(stacks, permissions.KindStack, permissions.PermissionRead, "install_id").GET("/config", s.GetStackConfig)
-		require.Route(stacks, permissions.KindStack, permissions.PermissionCreate, "install_id").POST("/phone-home", s.PostStackPhoneHome)
+		s.installRoute(stacks, permissions.StackConfigRead).GET("/config", s.GetStackConfig)
+		s.installRoute(stacks, permissions.StackReport).POST("/phone-home", s.PostStackPhoneHome)
 	}
 }
 
 func (s *service) RegisterRunnerRoutes(ge *gin.Engine) error {
 	stacks := ge.Group("/v1/stacks/:install_id")
-	config := require.Route(stacks, permissions.KindStack, permissions.PermissionRead, "install_id")
+	config := s.installRoute(stacks, permissions.StackConfigRead)
 	s.GET(config, "/config", s.GetStackConfigRunner, api.APIContextTypeRunner, true)
-	phoneHome := require.Route(stacks, permissions.KindStack, permissions.PermissionCreate, "install_id")
+	phoneHome := s.installRoute(stacks, permissions.StackReport)
 	s.POST(phoneHome, "/phone-home", s.PostStackPhoneHomeRunner, api.APIContextTypeRunner, true)
 	return nil
 }
@@ -74,7 +77,7 @@ func (s *service) RegisterStackRoutes(ge *gin.Engine) error {
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	stacks := ge.Group("/v1/stacks/:install_id")
 	{
-		stacks.GET("/service-account", s.GetStackServiceAccount)
+		s.installRoute(stacks, permissions.InstallConfigRead).GET("/service-account", s.GetStackServiceAccount)
 	}
 
 	return nil
@@ -82,6 +85,20 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 
 func (s *service) RegisterInternalRoutes(api *gin.Engine) error {
 	return nil
+}
+
+func (s *service) installRoute(router gin.IRouter, operation permissions.OperationID) *gin.RouterGroup {
+	return require.NativeRoute(router, require.Point(operation, func(ctx *gin.Context) (permissions.Target, error) {
+		orgID, err := cctx.OrgIDFromContext(ctx)
+		if err != nil {
+			return permissions.Target{}, err
+		}
+		var install app.Install
+		if err := s.db.WithContext(ctx.Request.Context()).Where(app.Install{ID: ctx.Param("install_id"), OrgID: orgID}, "ID", "OrgID").Take(&install).Error; err != nil {
+			return permissions.Target{}, err
+		}
+		return installlookup.Target(ctx.Request.Context(), s.db, &install)
+	}))
 }
 
 func (s *service) RegisterAuthRoutes(api *gin.Engine) error {

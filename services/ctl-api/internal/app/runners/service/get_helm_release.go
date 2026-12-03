@@ -59,7 +59,7 @@ func (s *service) GetHelmRelease(ctx *gin.Context) {
 		return
 	}
 
-	body, err := helmRelease.Body.Get(ctx)
+	body, err := helmRelease.Body.Get(ctx.Request.Context())
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to load helm release body: %w", err))
 		return

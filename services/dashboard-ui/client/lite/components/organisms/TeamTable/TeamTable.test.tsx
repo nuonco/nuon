@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { TOrgMember, TRoleInfo } from '@/types/ctl-api.types'
+import { nativeRoleBindings } from '@/lib/fixtures/role-bindings'
 import { UserPreferencesProvider } from '../../../providers/user-preferences-provider'
 import { TeamTable, type ITeamFilter } from './TeamTable'
 
@@ -80,6 +81,39 @@ afterEach(() => {
 })
 
 describe('TeamTable', () => {
+  test('native assignments replace legacy role_type and retain every scope', () => {
+    renderTable({ members: [{ ...ACTIVE, role_bindings: nativeRoleBindings }] })
+    expect(screen.queryByText('Org admin')).toBeNull()
+    expect(screen.getByText('Org Admin')).toBeInTheDocument()
+    expect(screen.getByText('app-acme-payments')).toBeInTheDocument()
+    expect(screen.getByText('Install · All of this kind')).toBeInTheDocument()
+    expect(screen.getByText('System · Not editable')).toBeInTheDocument()
+    openActions('active@example.com')
+    expect(
+      screen.getByRole('menuitem', { name: 'Change role' })
+    ).toBeInTheDocument()
+  })
+
+  test('native empty assignments do not fall back to legacy access', () => {
+    renderTable({ members: [{ ...ACTIVE, role_bindings: [] }] })
+    expect(screen.getByText('No role assignments')).toBeInTheDocument()
+    expect(screen.queryByText('Org admin')).toBeNull()
+  })
+
+  test('system-only assignments have no role change action', () => {
+    renderTable({
+      members: [{ ...ACTIVE, role_bindings: [nativeRoleBindings[3]] }],
+    })
+    openActions('active@example.com')
+    expect(screen.queryByRole('menuitem', { name: 'Change role' })).toBeNull()
+  })
+
+  test('pending invites still display their proposed legacy preset', () => {
+    renderTable({ members: [{ ...INVITED, role_bindings: [] }] })
+    expect(screen.getByText('Read only')).toBeInTheDocument()
+    expect(screen.queryByText('No role assignments')).toBeNull()
+  })
+
   test('renders one row per member keyed by member id', () => {
     renderTable()
 

@@ -105,7 +105,7 @@ func (s *service) GetInstallRunbookRun(ctx *gin.Context) {
 		Preload("RunbookConfig.Steps").
 		Preload("RunbookConfig.Inputs").
 		Preload("InstallWorkflow").
-		Where(app.InstallRunbookRun{OrgID: org.ID}).
+		Where(&app.InstallRunbookRun{OrgID: org.ID, InstallID: ctx.Param("install_id")}, "OrgID", "InstallID").
 		First(&run, "id = ?", runID)
 	if res.Error != nil {
 		ctx.Error(fmt.Errorf("unable to get runbook run: %w", res.Error))

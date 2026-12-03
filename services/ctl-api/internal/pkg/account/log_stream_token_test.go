@@ -12,16 +12,16 @@ import (
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 )
 
-// A log stream account from before log streams had bindings keeps the API
-// restriction of the role it already holds when it is adopted.
-func (s *DeleteServiceAccountTestSuite) TestLogStreamAdoptionKeepsAPIRestriction() {
+func (s *DeleteServiceAccountTestSuite) TestLogStreamNativeAdoptionPreservesLegacyEvidence() {
 	t := s.T()
 	ctx := context.Background()
 
 	creatorCtx, creator := s.deps.Seeder.EnsureAccount(ctx, t)
 	org := s.deps.Seeder.CreateOrg(ctx, t)
+	ids := s.standardRoleIDs(creatorCtx, org.ID)
 	stream := &app.LogStream{ID: domains.NewLogStreamID(), OrgID: org.ID, CreatedByID: creator.ID, Open: true}
 	require.NoError(t, s.deps.DB.WithContext(creatorCtx).Create(stream).Error)
 
@@ -43,8 +43,14 @@ func (s *DeleteServiceAccountTestSuite) TestLogStreamAdoptionKeepsAPIRestriction
 
 	var binding app.ManagedServiceAccount
 	require.NoError(t, s.deps.DB.Where(app.ManagedServiceAccount{AccountID: acct.ID}).Take(&binding).Error)
-	require.NotNil(t, binding.PrivateRoleID)
-	assert.Equal(t, role.ID, *binding.PrivateRoleID, "the existing role must be adopted")
+	require.Nil(t, binding.PrivateRoleID)
+	var assignments []app.RoleBinding
+	require.NoError(t, s.deps.DB.Where(app.RoleBinding{PrincipalID: acct.ID, OrgID: org.ID}).Find(&assignments).Error)
+	require.Len(t, assignments, 1)
+	assert.Equal(t, ids[roles.LogStream], assignments[0].RoleID)
+	assert.Equal(t, permissions.KindLogStream, assignments[0].ScopeKind)
+	assert.Equal(t, stream.ID, assignments[0].ScopeID)
+	assert.Equal(t, app.BindingSourceSystem, assignments[0].Source)
 
 	var policy app.Policy
 	require.NoError(t, s.deps.DB.Where(app.Policy{RoleID: role.ID}).Take(&policy).Error)

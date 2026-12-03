@@ -23,6 +23,7 @@ import (
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -79,7 +80,7 @@ func (s *GetRunnerJobsCtlAPITestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with public routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -684,4 +685,39 @@ func (s *GetRunnerJobsCtlAPITestSuite) TestGetRunnerJobsCrossOrgIsolation() {
 	s.service.DB.Unscoped().Delete(runner2)
 	s.service.DB.Unscoped().Delete(runnerGrp2)
 	s.service.DB.Unscoped().Delete(org2)
+}
+
+func (s *GetRunnerJobsCtlAPITestSuite) TestRunnerScopedJobCollections() {
+	t := s.T()
+	ctx := cctx.SetAccountContext(context.Background(), s.testAcc)
+	newJob := func(runnerID string) *app.RunnerJob {
+		job := &app.RunnerJob{ID: domains.NewRunnerJobID(), OrgID: s.testOrg.ID, RunnerID: runnerID, LogStreamID: generics.ToPtr(s.testLogStream.ID),
+			Status: app.RunnerJobStatusAvailable, Group: app.RunnerJobGroupBuild, Type: app.RunnerJobTypeContainerImageBuild,
+			Operation: app.RunnerJobOperationTypeBuild, Executor: app.RunnerJobExecutorControlPlane, QueueTimeout: time.Minute, AvailableTimeout: time.Minute, ExecutionTimeout: time.Minute, MaxExecutions: 1}
+		require.NoError(t, s.service.DB.WithContext(ctx).Create(job).Error)
+		return job
+	}
+	other := &app.Runner{ID: domains.NewRunnerID(), OrgID: s.testOrg.ID, Name: "other-runner", DisplayName: "Other Runner",
+		Status: app.RunnerStatusActive, RunnerGroupID: s.testRunnerGrp.ID}
+	require.NoError(t, s.service.DB.WithContext(ctx).Create(other).Error)
+	visible, hidden := newJob(s.testRunner.ID), newJob(other.ID)
+	require.NoError(t, s.service.DB.Model(s.testRunnerGrp).Update("owner_type", "orgs").Error)
+	require.NoError(t, s.service.DB.Where(app.RoleBinding{PrincipalID: s.testAcc.ID}).Delete(&app.RoleBinding{}).Error)
+	role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme runner reader",
+		Permissions: []permissions.PermissionRef{permissions.RunnerInspect.Ref(), permissions.RunnerJobInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindRunner}}
+	require.NoError(t, s.service.DB.WithContext(ctx).Create(&role).Error)
+	require.NoError(t, s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
+		PrincipalID: s.testAcc.ID, RoleID: role.ID, ScopeKind: permissions.KindRunner, ScopeID: s.testRunner.ID, Source: app.BindingSourceCustomer}).Error)
+	for _, path := range []string{"/v1/runner-jobs?executor=control-plane&groups=build", "/v1/runners/" + s.testRunner.ID + "/jobs?groups=build"} {
+		rr := s.makeRequest(http.MethodGet, path)
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+		var jobs []app.RunnerJob
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &jobs))
+		ids := make([]string, len(jobs))
+		for i := range jobs {
+			ids[i] = jobs[i].ID
+		}
+		require.Contains(t, ids, visible.ID, path)
+		require.NotContains(t, ids, hidden.ID, path)
+	}
 }

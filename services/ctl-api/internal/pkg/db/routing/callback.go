@@ -5,6 +5,8 @@ import (
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 type Plugin struct {
@@ -37,7 +39,7 @@ func (p *Plugin) decide(tx *gorm.DB) {
 	if tx.Statement == nil {
 		return
 	}
-	ctx := tx.Statement.Context
+	ctx := cctx.Snapshot(tx.Statement.Context)
 	if ctx == nil {
 		ctx = context.Background()
 	}

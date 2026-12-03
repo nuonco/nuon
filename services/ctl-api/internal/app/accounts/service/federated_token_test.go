@@ -18,8 +18,8 @@ import (
 
 func (s *AccountsServiceTestSuite) makeOrgAdmin() *app.Account {
 	ctx := cctx.SetAccountContext(s.ctx, s.testAcc)
-	require.NoError(s.T(), s.service.AccountsService.authzClient.CreateOrgRoles(ctx, s.testOrg.ID))
-	require.NoError(s.T(), s.service.AccountsService.authzClient.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, s.testOrg.ID, s.testAcc.ID))
+	require.NoError(s.T(), s.service.AccountsService.authzClient.EnsureStandardRoles(ctx, s.testOrg.ID))
+	require.NoError(s.T(), s.service.AccountsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, s.testAcc.ID, app.RoleTypeOrgAdmin))
 
 	admin, err := s.service.AccountsService.acctClient.FetchAccount(ctx, s.testAcc.ID)
 	require.NoError(s.T(), err)
@@ -28,10 +28,11 @@ func (s *AccountsServiceTestSuite) makeOrgAdmin() *app.Account {
 
 func (s *AccountsServiceTestSuite) routerWithTokenType(admin *app.Account, tokenType app.TokenType) *gin.Engine {
 	router := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: admin,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    admin,
+		NativeAuth: true,
 		AdditionalMiddlewares: []gin.HandlerFunc{
 			func(c *gin.Context) {
 				cctx.SetTokenTypeGinContext(c, tokenType)

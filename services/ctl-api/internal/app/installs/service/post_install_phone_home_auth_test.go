@@ -17,6 +17,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
 
@@ -126,6 +127,13 @@ func (s *InstallsServiceTestSuite) TestAuthorizePhoneHomeRejectsPreviousToken() 
 	)
 	assert.Equal(s.T(), phoneHomeAuthOK, reason)
 	assert.NoError(s.T(), err)
+
+	require.NoError(s.T(), s.deps.DB.Where(app.RoleBinding{PrincipalID: serviceAccount.ID}).Delete(&app.RoleBinding{}).Error)
+	reason, err = s.installsService.authorizePhoneHome(
+		s.ctx, install, stackVersion, "Bearer "+current.Token,
+	)
+	assert.Equal(s.T(), phoneHomeRejectWrongAccount, reason)
+	assert.Error(s.T(), err)
 }
 
 // A version made ineligible loses its account; becoming eligible again must
@@ -151,11 +159,16 @@ func (s *InstallsServiceTestSuite) TestEnsurePhoneHomeServiceAccountRestoresDele
 	require.NoError(s.T(), s.deps.DB.Where(app.Account{ID: again.AccountID}).Take(&acct).Error)
 	var binding app.ManagedServiceAccount
 	require.NoError(s.T(), s.deps.DB.Where(app.ManagedServiceAccount{AccountID: again.AccountID}).Take(&binding).Error)
-	require.NotNil(s.T(), binding.PrivateRoleID)
-	var held int64
-	require.NoError(s.T(), s.deps.DB.Model(&app.AccountRole{}).
-		Where(app.AccountRole{AccountID: again.AccountID, RoleID: *binding.PrivateRoleID}).Count(&held).Error)
-	assert.EqualValues(s.T(), 1, held, "the restored account holds a fresh phone-home role")
+	require.Nil(s.T(), binding.PrivateRoleID)
+	authzClient := authz.New(authz.Params{DB: s.deps.DB})
+	grants, err := authzClient.LoadBindingGrants(s.ctx, stackVersion.OrgID, again.AccountID)
+	require.NoError(s.T(), err)
+	catalog, err := permissions.DefaultCatalog()
+	require.NoError(s.T(), err)
+	assert.True(s.T(), catalog.Match(permissions.Check{Operation: permissions.StackVersionReport, Grants: grants,
+		Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{
+			Kind: permissions.KindPhoneHome, OrgID: stackVersion.OrgID, ID: stackVersion.ID,
+		}}}}).Matched, "the restored account can report for its stack version")
 }
 
 // The stack's custom resource calls without an org or account, so the route must reach

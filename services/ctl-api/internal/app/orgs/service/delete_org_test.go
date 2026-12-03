@@ -92,7 +92,7 @@ func (s *DeleteOrgTestSuite) SetupTest() {
 	tests.ClearQueueSignals(s.T(), s.service.DB)
 
 	// Create test router with standard middlewares
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -194,13 +194,17 @@ func (s *DeleteOrgTestSuite) TestDeleteOrg() {
 		s.Run(tc.name, func() {
 			// Setup test data
 			org := tc.setupFunc()
+			ctx := cctx.SetOrgIDContext(cctx.SetAccountContext(context.Background(), s.testAcc), org.ID)
+			require.NoError(s.T(), s.orgsService.authzClient.EnsureStandardRoles(ctx, org.ID))
+			require.NoError(s.T(), s.orgsService.acctClient.AddOrgRole(ctx, org.ID, s.testAcc.ID, app.RoleTypeOrgAdmin))
 
 			// Update router context to use the test org
 			s.router = tests.NewTestRouter(tests.RouterOptions{
-				L:       s.service.L,
-				DB:      s.service.DB,
-				TestOrg: org,
-				TestAcc: s.testAcc,
+				NativeAuth: true,
+				L:          s.service.L,
+				DB:         s.service.DB,
+				TestOrg:    org,
+				TestAcc:    s.testAcc,
 			})
 			err := s.orgsService.RegisterPublicRoutes(s.router)
 			require.NoError(s.T(), err)
@@ -239,6 +243,10 @@ func (s *DeleteOrgTestSuite) TestDeleteOrg() {
 				err := s.service.DB.Unscoped().Model(&app.Org{}).Where("id = ?", org.ID).Count(&count).Error
 				require.NoError(s.T(), err)
 				assert.Equal(s.T(), int64(0), count, "integration org should be hard deleted from database")
+				require.NoError(s.T(), s.service.DB.Unscoped().Model(&app.RoleBinding{}).Where(app.RoleBinding{OrgID: org.ID}).Count(&count).Error)
+				require.Zero(s.T(), count)
+				require.NoError(s.T(), s.service.DB.Unscoped().Model(&app.RoleDefinition{}).Where(app.RoleDefinition{OrgID: org.ID}).Count(&count).Error)
+				require.Zero(s.T(), count)
 			}
 		})
 	}

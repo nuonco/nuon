@@ -7,6 +7,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// InstallOwnerTypes lists the owner types that ResolveInstallID maps to an install.
+var InstallOwnerTypes = []string{"install", "installs", "install_components", "install_sandboxes", "install_sandbox_runs",
+	"install_action_workflow_runs", "install_deploys", "install_workflow_steps"}
+
 // ResolveInstallID maps a resource owner (owner_type, owner_id) to an install id
 // for install-scoped runnerguard checks. It is not Gin middleware.
 // owner_type=runner_processes is runner-scoped; use authorizeLogStream instead.

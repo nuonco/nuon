@@ -233,7 +233,7 @@ func (s *service) CreateTerraformModuleComponentConfig(ctx *gin.Context) {
 		return
 	}
 
-	cfg, err := s.createTerraformModuleComponentConfig(ctx, cmpID, &req)
+	cfg, err := s.createTerraformModuleComponentConfig(ctx.Request.Context(), cmpID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create component cfg: %w", err))
 		return
