@@ -1,9 +1,7 @@
-// Typed contract for the app branch stack template feature. This is the API
-// contract Phases 1-4 of plans/app-branch-stacks.md build against: it names
-// the shape of the "stack" row in a build step's metadata, the endpoint
-// response for GET /v1/apps/{app_id}/configs/{app_config_id}/stack-template,
-// and the install-side link to a shared template. None of these types are
-// wired to a real API client yet — ctl-api and the SDKs are Phase 1.
+// Types for the app branch stack template feature: the "stack" row in a
+// build step's metadata, the response of
+// GET /v1/apps/{app_id}/configs/{app_config_id}/stack-template, and the
+// install-side link to a shared template.
 
 export type TStackTemplatePlatform = 'aws' | 'azure' | 'gcp'
 

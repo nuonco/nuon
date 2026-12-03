@@ -34,7 +34,7 @@ import {
 } from '@/lib'
 import type { TAppSandboxBuild, TBuild, TComponentType } from '@/types'
 import { changeReasonBadgeTheme, changeReasonLabel } from '../../shared/format'
-import type { TStackTemplateBuildRow } from './stack-template-fixtures'
+import type { TStackTemplateBuildRow } from './types'
 
 interface IBuildStep {
   metadata: Record<string, any>

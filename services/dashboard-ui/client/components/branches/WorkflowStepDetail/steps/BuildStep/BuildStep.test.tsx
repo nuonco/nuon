@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StackBuildRowDetail } from './BuildStep'
-import type { TStackTemplateBuildRow } from './stack-template-fixtures'
+import type { TStackTemplateBuildRow } from './types'
 
 afterEach(cleanup)
 
-// Fixture states from the Phase 0 mockup (BuildStep.stories.tsx):
+// Fixture states mirroring BuildStep.stories.tsx:
 // StackTemplateBuilt, StackTemplateReused, StackTemplateSkippedRunnerToken,
 // StackTemplateSkippedPhoneHome, StackTemplateSkippedUnparametrizedField,
 // StackTemplateFailed and StackTemplateInProgress.

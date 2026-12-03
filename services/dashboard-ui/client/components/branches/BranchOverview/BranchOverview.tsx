@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { ColumnDef } from '@tanstack/react-table'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
@@ -8,7 +7,6 @@ import { Duration } from '@/components/common/Duration'
 import { Link } from '@/components/common/Link'
 import { Loading } from '@/components/common/Loading'
 import { Status } from '@/components/common/Status'
-import { Table } from '@/components/common/Table'
 import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
 import { DeploymentStageRail } from '@/components/branches/DeploymentStageRail'
@@ -29,6 +27,7 @@ import { useSurfaces } from '@/hooks/use-surfaces'
 import { cn } from '@/utils/classnames'
 import type { IBranchOverview } from './overview-shared'
 import type { TChangedBuildRow } from './changed-builds'
+import { BuildTable } from './BuildTable'
 import { GroupApprovedVersion } from './GroupApprovedVersion'
 import { OverviewLoadingTrack } from './OverviewLoadingTrack'
 import type { TGroupApprovedVersion } from './group-approved-version'
@@ -424,82 +423,6 @@ const ActiveGroup = ({
   )
 }
 
-const buildCauseLabel = (row: TChangedBuildRow) => {
-  if (row.kind === 'stack') {
-    if (row.skipReason) return 'Not shareable'
-    if (row.changeReason === 'no_changes') return 'Reused'
-    return ''
-  }
-  const reason = row.changeReason
-  if (reason === 'config_changed') return 'Config'
-  if (reason === 'source_changed') return 'Source'
-  if (reason === 'source_and_config') return 'Source and config'
-  return ''
-}
-
-const buildColumns = (
-  onSelectBuild?: (build: TChangedBuildRow) => void
-): ColumnDef<TChangedBuildRow>[] => [
-  {
-    accessorKey: 'name',
-    header: 'Component name',
-    cell: (info) =>
-      info.row.original.href ? (
-        <Link href={info.row.original.href} variant="inline">
-          {info.getValue() as string}
-        </Link>
-      ) : (
-        <Text variant="body">{info.getValue() as string}</Text>
-      ),
-  },
-  {
-    id: 'cause',
-    header: 'Cause',
-    cell: (info) => (
-      <Text variant="body" title={info.row.original.skipReason}>
-        {buildCauseLabel(info.row.original)}
-      </Text>
-    ),
-  },
-  {
-    accessorKey: 'status',
-    header: 'Status',
-    cell: (info) => <Status status={info.getValue() as string} />,
-  },
-  {
-    id: 'details',
-    header: '',
-    enableSorting: false,
-    meta: { className: 'text-right' },
-    cell: (info) => {
-      const row = info.row.original
-      if (row.kind === 'stack') {
-        return row.href ? (
-          <Button href={row.href} size="sm" variant="secondary">
-            Download template
-          </Button>
-        ) : null
-      }
-      if (onSelectBuild && row.componentId) {
-        return (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => onSelectBuild(row)}
-          >
-            View build
-          </Button>
-        )
-      }
-      return row.href ? (
-        <Button href={row.href} size="sm" variant="secondary">
-          View build
-        </Button>
-      ) : null
-    },
-  },
-]
-
 const ActiveBuilds = ({
   rows = [],
   isLoading,
@@ -509,15 +432,7 @@ const ActiveBuilds = ({
   isLoading?: boolean
   onSelectBuild?: (build: TChangedBuildRow) => void
 }) => (
-  <Table<TChangedBuildRow>
-    columns={buildColumns(onSelectBuild)}
-    data={rows}
-    isLoading={isLoading && rows.length === 0}
-    enableSearch={false}
-    enableSorting={false}
-    skeletonRows={3}
-    emptyStateProps={{ emptyMessage: 'No builds for this run.' }}
-  />
+  <BuildTable rows={rows} isLoading={isLoading} onSelectBuild={onSelectBuild} />
 )
 
 const GroupColumnHeader = () => (
