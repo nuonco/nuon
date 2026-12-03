@@ -35,22 +35,36 @@ export const Pagination = ({
     return `${pathname}?${params.toString()}`
   }
 
-  const handlePrev = () => {
+  const handlePageChange = (newOffset: number) => {
     setIsPaginating(true)
     startTransition(() => {
-      const newOffset = Math.max(offset - limit, 0)
       navigate(buildPathWithOffset(newOffset))
     })
   }
 
-  const handleNext = () => {
-    setIsPaginating(true)
-    startTransition(() => {
-      const newOffset = offset + limit
-      navigate(buildPathWithOffset(newOffset))
-    })
-  }
+  return (
+    <PaginationControls
+      hasNext={hasNext}
+      limit={limit}
+      offset={offset}
+      position={position}
+      disabled={isPaginating}
+      onPageChange={handlePageChange}
+    />
+  )
+}
 
+export const PaginationControls = ({
+  hasNext = false,
+  limit = 10,
+  offset = 0,
+  position = 'center',
+  disabled = false,
+  onPageChange,
+}: Omit<IPagination, 'param'> & {
+  disabled?: boolean
+  onPageChange: (offset: number) => void
+}) => {
   return (
     <div
       className={cn('flex items-center gap-3', {
@@ -60,16 +74,16 @@ export const Pagination = ({
       })}
     >
       <Button
-        disabled={offset === 0 || isPaginating}
-        onClick={handlePrev}
+        disabled={offset === 0 || disabled}
+        onClick={() => onPageChange(Math.max(offset - limit, 0))}
         title="previous"
       >
         <Icon variant="ArrowLeftIcon" />
       </Button>
 
       <Button
-        disabled={!hasNext || isPaginating}
-        onClick={handleNext}
+        disabled={!hasNext || disabled}
+        onClick={() => onPageChange(offset + limit)}
         title="next"
       >
         <Icon variant="ArrowRightIcon" />
