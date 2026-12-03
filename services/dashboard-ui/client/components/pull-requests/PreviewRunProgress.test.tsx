@@ -6,16 +6,17 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { PreviewRunProgress } from './PreviewRunProgress'
+import type { TOverviewStage } from '@/components/branches/BranchOverview/overview-loading'
+import { PreviewRunProgress, type TPreviewRunBuild } from './PreviewRunProgress'
 
 afterEach(cleanup)
 
 const stages = [
   { id: 'build-components', label: 'Build components', status: 'in-progress' },
   { id: 'plan', label: 'Plan', status: 'pending' },
-] as any
+] satisfies TOverviewStage[]
 
-const builds: any[] = [
+const builds: TPreviewRunBuild[] = [
   {
     component_id: 'cmp-api',
     component_name: 'api',

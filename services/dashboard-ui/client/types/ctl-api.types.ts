@@ -1221,6 +1221,7 @@ export type TResolveInstallDriftBody =
   components['schemas']['service.ResolveInstallDriftRequest']
 
 export type TInstallStack = components['schemas']['app.InstallStack']
+export type TAppStackTemplate = components['schemas']['app.AppStackTemplate']
 export type TInstallStackVersion =
   components['schemas']['app.InstallStackVersion']
 export type TInstallStackVersionRun =

@@ -10,11 +10,8 @@ import { Link } from '@/components/common/Link'
 import { Text } from '@/components/common/Text'
 import { objectToKeyValueArray } from '@/utils/data-utils'
 
-// Where an install's await-stack step got its template from: the app
-// version's shared template (built once per app config, during the App
-// Branch run), or a per-install render because the install has a structural
-// override. This sits above AwaitAWSDetails, which renders the template itself
-// either way. Shared templates are AWS only.
+// Where an install's await-stack step got its template: the app version's
+// shared template (AWS only) or a per-install render.
 
 interface IAppStackTemplateSource {
   templateUrl?: string

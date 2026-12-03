@@ -99,15 +99,7 @@ export const AwaitAWSDetails = ({
   )
   const hasTerraform = tfvars.inputs.length > 0 || tfvars.secrets.length > 0
 
-  // AppStackTemplateID/ParameterValues aren't in the regenerated OpenAPI
-  // types yet either; bridge with the same local widening cast as above.
-  const sharedTemplateVersion = version as
-    | (typeof version & {
-        app_stack_template_id?: string
-        parameter_values?: Record<string, string>
-      })
-    | undefined
-  const isSharedTemplate = !!sharedTemplateVersion?.app_stack_template_id
+  const isSharedTemplate = !!version?.app_stack_template_id
 
   if (loading) {
     return (
@@ -141,7 +133,7 @@ export const AwaitAWSDetails = ({
       {isSharedTemplate ? (
         <AppStackTemplateSource
           templateUrl={version?.template_url}
-          parameterValues={sharedTemplateVersion?.parameter_values}
+          parameterValues={version?.parameter_values}
         />
       ) : null}
 

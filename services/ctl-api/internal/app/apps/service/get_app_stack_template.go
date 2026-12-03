@@ -30,18 +30,14 @@ import (
 // @Success				200	{object}	app.AppStackTemplate
 // @Router					/v1/apps/{app_id}/configs/{config_id}/stack-template [get]
 func (s *service) GetAppStackTemplate(ctx *gin.Context) {
-	// The app itself is already scoped to the caller's org by the
-	// require.AppInOrg middleware on this route group, so a cross-org config
-	// ID (cross-org is a 404) is rejected before this handler runs.
-	// Looking up the config and template by app_id rather than by org again
-	// here keeps that the single org check.
+	// require.AppInOrg on this route group is the org check, so lookups scope by app_id only.
 	appID := ctx.Param("app_id")
 	appConfigID := ctx.Param("config_id")
 
 	var cfg app.AppConfig
 	res := s.db.WithContext(ctx).
-		Where(app.AppConfig{AppID: appID}).
-		First(&cfg, "id = ?", appConfigID)
+		Where(app.AppConfig{ID: appConfigID, AppID: appID}).
+		First(&cfg)
 	if res.Error != nil {
 		ctx.Error(fmt.Errorf("unable to get app config: %w", res.Error))
 		return
@@ -57,8 +53,8 @@ func (s *service) GetAppStackTemplate(ctx *gin.Context) {
 
 	var template app.AppStackTemplate
 	res = s.db.WithContext(ctx).
-		Where(app.AppStackTemplate{AppID: appID}).
-		First(&template, "id = ?", cfg.StackTemplateID.String)
+		Where(app.AppStackTemplate{ID: cfg.StackTemplateID.String, AppID: appID}).
+		First(&template)
 	if res.Error != nil {
 		ctx.Error(fmt.Errorf("unable to get app stack template: %w", res.Error))
 		return

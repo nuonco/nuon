@@ -298,3 +298,36 @@ func (s *GetAppStackTemplateTestSuite) TestGetAppStackTemplate_ConfigInAnotherOr
 	}
 	assert.Equal(s.T(), http.StatusNotFound, rr.Code)
 }
+
+// TestGetAppStackTemplate_MissingConfig verifies that an unknown app config ID
+// returns 404.
+func (s *GetAppStackTemplateTestSuite) TestGetAppStackTemplate_MissingConfig() {
+	ctx := context.Background()
+
+	rr := s.makeRequest(ctx, "/v1/apps/"+s.testApp.ID+"/configs/"+domains.NewAppStackTemplateID()+"/stack-template")
+	if rr.Code != http.StatusNotFound {
+		s.T().Logf("Status: %d, Body: %s", rr.Code, rr.Body.String())
+	}
+	assert.Equal(s.T(), http.StatusNotFound, rr.Code)
+}
+
+// TestGetAppStackTemplate_MissingTemplate verifies that an app config whose
+// StackTemplateID names a row that does not exist returns 404.
+func (s *GetAppStackTemplateTestSuite) TestGetAppStackTemplate_MissingTemplate() {
+	ctx := context.Background()
+	ctx, s.testAcc = s.service.Seeder.EnsureAccount(ctx, s.T())
+	ctx, s.testOrg = s.service.Seeder.EnsureOrg(ctx, s.T())
+
+	fixtures := s.newStackTemplateFixtures(ctx, s.testOrg, s.testAcc, s.testApp)
+	cfg := fixtures.cfg
+
+	cfg.StackTemplateID = generics.NewNullString(domains.NewAppStackTemplateID())
+	err := s.service.DB.WithContext(ctx).Save(cfg).Error
+	require.NoError(s.T(), err)
+
+	rr := s.makeRequest(ctx, "/v1/apps/"+s.testApp.ID+"/configs/"+cfg.ID+"/stack-template")
+	if rr.Code != http.StatusNotFound {
+		s.T().Logf("Status: %d, Body: %s", rr.Code, rr.Body.String())
+	}
+	assert.Equal(s.T(), http.StatusNotFound, rr.Code)
+}

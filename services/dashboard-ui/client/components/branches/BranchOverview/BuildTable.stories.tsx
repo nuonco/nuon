@@ -1,71 +1,13 @@
 export default {
-  title: 'Features / Branches / Build table mockup',
+  title: 'Features / Branches / Branch overview / Build table',
 }
 
-import type { ColumnDef } from '@tanstack/react-table'
-import { Button } from '@/components/common/Button'
-import { Status } from '@/components/common/Status'
-import { Table } from '@/components/common/Table'
-import { Text } from '@/components/common/Text'
-import { BuildRow } from '@/components/branches/WorkflowStepDetail/steps/BuildStep'
+import { BuildTable } from './BuildTable'
+import {
+  PreviewRunProgress,
+  type TPreviewRunBuild,
+} from '@/components/pull-requests/PreviewRunProgress'
 import type { TChangedBuildRow } from './changed-builds'
-import { orderBuildRows } from './partition-build-rows'
-
-const cause = (row: TChangedBuildRow) => {
-  if (row.kind === 'stack') {
-    if (row.skipReason) return 'Not shareable'
-    if (row.changeReason === 'no_changes') return 'Reused'
-    return ''
-  }
-  if (row.changeReason === 'config_changed') return 'Config'
-  if (row.changeReason === 'source_changed') return 'Source'
-  if (row.changeReason === 'source_and_config') return 'Source and config'
-  return ''
-}
-
-const columns: ColumnDef<TChangedBuildRow>[] = [
-  { accessorKey: 'name', header: 'Name' },
-  {
-    id: 'cause',
-    header: 'Cause',
-    cell: (i) => (
-      <Text variant="body" title={i.row.original.skipReason}>
-        {cause(i.row.original)}
-      </Text>
-    ),
-  },
-  {
-    accessorKey: 'status',
-    header: 'Status',
-    cell: (i) => <Status status={i.getValue() as string} />,
-  },
-  {
-    id: 'action',
-    header: '',
-    meta: { className: 'text-right' },
-    cell: (i) =>
-      i.row.original.kind === 'stack' ? (
-        i.row.original.href ? (
-          <Button size="sm" variant="secondary" href={i.row.original.href}>
-            Download template
-          </Button>
-        ) : null
-      ) : (
-        <Button size="sm" variant="secondary">
-          View build
-        </Button>
-      ),
-  },
-]
-
-const BuildTable = ({ rows }: { rows: TChangedBuildRow[] }) => (
-  <Table<TChangedBuildRow>
-    columns={columns}
-    data={orderBuildRows(rows)}
-    enableSearch={false}
-    enableSorting={false}
-  />
-)
 
 const OverviewSections = BuildTable
 
@@ -148,7 +90,7 @@ export const OverviewNoSandbox = () => (
 export const OverviewStackOnly = () => <OverviewSections rows={[stack()]} />
 
 // Pull request preview: same sections, rows stay BuildRow expanders.
-const previewRows = [
+const previewRows: TPreviewRunBuild[] = [
   {
     component_id: 'cmp-api',
     component_name: 'api',
@@ -181,21 +123,17 @@ const previewRows = [
   },
 ]
 
-const PreviewSections = ({ rows }: { rows: any[] }) => (
-  <div className="w-full max-w-2xl overflow-hidden rounded-[10px] border text-left divide-y">
-    {orderBuildRows(rows).map((b, i) => (
-      <BuildRow
-        key={b.component_id ?? i}
-        rowId={String(b.component_id ?? i)}
-        build={b}
-        type={
-          b.component_type === 'sandbox' || b.component_type === 'stack'
-            ? undefined
-            : b.component_type
-        }
-      />
-    ))}
-  </div>
+const PreviewSections = ({ rows }: { rows: TPreviewRunBuild[] }) => (
+  <PreviewRunProgress
+    stages={[
+      {
+        id: 'build-components',
+        label: 'Build components',
+        status: 'in-progress',
+      },
+    ]}
+    builds={rows}
+  />
 )
 
 export const PreviewBuilding = () => <PreviewSections rows={previewRows} />

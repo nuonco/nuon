@@ -1,7 +1,4 @@
-// Types for the app branch stack template feature: the "stack" row in a
-// build step's metadata, the response of
-// GET /v1/apps/{app_id}/configs/{app_config_id}/stack-template, and the
-// install-side link to a shared template.
+// The "stack" row in a build step's metadata. Not part of the OpenAPI spec.
 
 export type TStackTemplatePlatform = 'aws' | 'azure' | 'gcp'
 
@@ -31,44 +28,4 @@ export interface TStackTemplateBuildRow {
   // Present only when status is 'error'.
   error_message?: string
   build_id?: string
-}
-
-export type TStackTemplateParameterSource =
-  | 'install'
-  | 'runner'
-  | 'phone_home'
-  | 'config'
-
-export interface TStackTemplateParameter {
-  name: string
-  type: string
-  secret: boolean
-  source: TStackTemplateParameterSource
-}
-
-// GET /v1/apps/{app_id}/configs/{app_config_id}/stack-template
-export interface TAppStackTemplate {
-  id: string
-  app_config_id: string
-  app_branch_run_id: string
-  platform: TStackTemplatePlatform
-  status: TStackTemplateRowStatus
-  // Present only when status is 'skipped'.
-  skip_reason?: string
-  checksum?: string
-  // CloudFormation template URL. Unset when skipped: shared templates are AWS
-  // only, so Azure and GCP app versions always skip.
-  template_url?: string
-  download_url?: string
-  parameters: TStackTemplateParameter[]
-  created_at: string
-}
-
-// The install's link to a shared template, or the reason it fell back to a
-// per-install render.
-export interface TInstallStackTemplateLink {
-  app_stack_template_id?: string
-  parameter_values?: Record<string, string>
-  // Set only when the install could not use the shared template.
-  fallback_reason?: string
 }
