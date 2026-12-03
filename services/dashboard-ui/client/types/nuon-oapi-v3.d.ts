@@ -2362,6 +2362,20 @@ export interface paths {
      */
     get: operations["GetInstallResources"];
   };
+  "/v1/installs/{install_id}/resources/{resource_id}/inputs-drift": {
+    /**
+     * Get input changes for a resource
+     * @description Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
+     */
+    get: operations["GetInstallResourceInputsDrift"];
+  };
+  "/v1/installs/{install_id}/resources/{resource_id}/outputs-drift": {
+    /**
+     * Get upstream output changes for a resource
+     * @description Returns a page of old/new upstream output values that changed since the resource was last applied.
+     */
+    get: operations["GetInstallResourceOutputsDrift"];
+  };
   "/v1/installs/{install_id}/retry-workflow": {
     /**
      * rerun the workflow steps starting from input step id, can be used to retry a failed step
@@ -10076,6 +10090,22 @@ export interface components {
     "service.InstallPhoneHomeRequest": {
       [key: string]: unknown;
     };
+    "service.InstallResourceChange": {
+      masked?: boolean;
+      name?: string;
+      new?: unknown;
+      new_present?: boolean;
+      old?: unknown;
+      old_present?: boolean;
+      source_component_id?: string;
+      source_deploy_id?: string;
+    };
+    "service.InstallResourceDrift": {
+      changes?: components["schemas"]["service.InstallResourceChange"][];
+      resource_id?: string;
+      state?: string;
+      total?: number;
+    };
     "service.InstallResourceSyncStatus": {
       error?: string;
       resources?: components["schemas"]["service.InstallResourceSyncStatusResource"][];
@@ -10090,6 +10120,10 @@ export interface components {
     };
     /** @enum {string} */
     "service.InstallResourceSyncStatusCategory": "changes-not-applied" | "state-drift-detected" | "in-sync" | "unknown" | "disabled" | "torn-down";
+    "service.InstallResourceSyncStatusChangedInput": {
+      new?: string;
+      old?: string;
+    };
     "service.InstallResourceSyncStatusExplanation": {
       status?: string;
       step_id?: string;
@@ -10129,17 +10163,26 @@ export interface components {
       applied_deploy_at?: string;
       applied_deploy_id?: string;
       category?: components["schemas"]["service.InstallResourceSyncStatusCategory"];
+      changed_inputs?: {
+        [key: string]: components["schemas"]["service.InstallResourceSyncStatusChangedInput"];
+      };
+      changed_outputs?: {
+        [key: string]: components["schemas"]["syncstatus.InstallResourceSyncStatusChangedOutput"];
+      };
       component_id?: string;
       component_type?: string;
+      drift_causes?: string[];
       expected_build_id?: string;
       expected_config_id?: string;
       explanation?: components["schemas"]["service.InstallResourceSyncStatusExplanation"];
       id?: string;
+      inputs_state?: string;
       kind?: components["schemas"]["service.InstallResourceSyncStatusResourceKind"];
       last_attempt?: components["schemas"]["service.InstallResourceSyncStatusAttempt"];
       name?: string;
       newer_branch_runs?: number | null;
       open_deployment?: components["schemas"]["service.InstallResourceSyncStatusOpenDeployment"];
+      outputs_state?: string;
       plan?: components["schemas"]["service.InstallResourceSyncStatusPlan"];
       reason?: string;
       stack?: components["schemas"]["service.InstallResourceSyncStatusStack"];
@@ -11052,6 +11095,15 @@ export interface components {
       description?: string;
       error?: string;
       user_error?: boolean;
+    };
+    "syncstatus.InstallResourceSyncStatusChangedOutput": {
+      masked?: boolean;
+      new?: unknown;
+      new_present?: boolean;
+      old?: unknown;
+      old_present?: boolean;
+      source_component_id?: string;
+      source_deploy_id?: string;
     };
     "types.StringBoolMap": {
       [key: string]: boolean;
@@ -14573,10 +14625,12 @@ export interface operations {
         app_config_id?: string;
         /** @description publish status */
         status?: "queued" | "publishing" | "active" | "error";
-        /** @description pagination offset */
+        /** @description offset of results to return */
         offset?: number;
-        /** @description page size */
+        /** @description limit of results to return */
         limit?: number;
+        /** @description page number of results to return */
+        page?: number;
       };
       path: {
         /** @description app ID */
@@ -28473,6 +28527,110 @@ export interface operations {
       400: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Get input changes for a resource
+   * @description Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
+   */
+  GetInstallResourceInputsDrift: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description install component, sandbox, or stack ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallResourceDrift"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Get upstream output changes for a resource
+   * @description Returns a page of old/new upstream output values that changed since the resource was last applied.
+   */
+  GetInstallResourceOutputsDrift: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description install component, sandbox, or stack ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallResourceDrift"];
         };
       };
       /** @description Unauthorized */
