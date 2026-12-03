@@ -15,7 +15,7 @@
 BEGIN;
 SET LOCAL lock_timeout = '2s';
 DROP VIEW IF EXISTS drifted_objects_view_v7;
-DROP VIEW IF EXISTS install_resource_drifts_view_v1;
+DROP VIEW IF EXISTS inputs_drift_view_v1;
 DROP VIEW IF EXISTS install_output_change_deploys_view_v1;
 DROP VIEW IF EXISTS install_output_drifts_view_v1;
 DROP VIEW IF EXISTS install_producer_outputs_view_v1;

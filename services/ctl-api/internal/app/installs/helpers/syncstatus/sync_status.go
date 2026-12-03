@@ -175,7 +175,7 @@ type installResourceSyncStatusState struct {
 	stackWorkflow   *app.Workflow
 	inputs          *app.InstallInputs
 	appConfigs      map[string]*app.AppConfig
-	inputDrift      map[string]*app.InstallResourceDrift
+	inputDrift      map[string]*app.InputsDrift
 
 	appliedBuilds         map[string]*app.ComponentBuild
 	consumedBuilds        map[string]*app.ComponentBuild
@@ -390,13 +390,13 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 	}
 
 	if !summary {
-		var inputRows []app.InstallResourceDrift
-		if err := s.db.WithContext(ctx).
-			Where(app.InstallResourceDrift{InstallID: install.ID, OrgID: install.OrgID}).
+		var inputRows []app.InputsDrift
+		if err := s.db.WithContext(ctx).Table(app.InputsDriftView).
+			Where(app.InputsDrift{InstallID: install.ID, OrgID: install.OrgID}).
 			Find(&inputRows).Error; err != nil {
 			return nil, fmt.Errorf("unable to get install input comparison: %w", err)
 		}
-		st.inputDrift = make(map[string]*app.InstallResourceDrift, len(inputRows))
+		st.inputDrift = make(map[string]*app.InputsDrift, len(inputRows))
 		for i := range inputRows {
 			st.inputDrift[inputRows[i].ResourceID] = &inputRows[i]
 		}

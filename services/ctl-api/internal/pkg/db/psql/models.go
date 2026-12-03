@@ -222,7 +222,7 @@ func AllModels() []any {
 
 		// drifts
 		&app.DriftedObject{},
-		&app.InstallResourceDrift{},
+		&app.InputsDrift{},
 
 		// app label keys (query-only view)
 		&app.AppLabelKey{},

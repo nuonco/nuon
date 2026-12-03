@@ -9,7 +9,9 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/viewsql"
 )
 
-type InstallResourceDrift struct {
+const InputsDriftView = "inputs_drift_view_v1"
+
+type InputsDrift struct {
 	ResourceType       string        `gorm:"->;-:migration"`
 	OrgID              string        `gorm:"->;-:migration"`
 	InstallID          string        `gorm:"->;-:migration"`
@@ -22,11 +24,7 @@ type InstallResourceDrift struct {
 	SensitiveInputs    pgtype.Hstore `gorm:"type:hstore;->;-:migration"`
 }
 
-func (d *InstallResourceDrift) UseView() bool { return true }
-
-func (d *InstallResourceDrift) ViewVersion() string { return "v1" }
-
-func (d *InstallResourceDrift) Views(db *gorm.DB) []migrations.View {
+func (d *InputsDrift) Views(db *gorm.DB) []migrations.View {
 	return []migrations.View{
 		{
 			Name:          "install_run_outputs_view_v1",
@@ -49,8 +47,8 @@ func (d *InstallResourceDrift) Views(db *gorm.DB) []migrations.View {
 			AlwaysReapply: true,
 		},
 		{
-			Name:          views.DefaultViewName(db, &InstallResourceDrift{}, 1),
-			SQL:           viewsql.InstallResourceDriftsViewV1,
+			Name:          InputsDriftView,
+			SQL:           viewsql.InputsDriftViewV1,
 			AlwaysReapply: true,
 		},
 		{

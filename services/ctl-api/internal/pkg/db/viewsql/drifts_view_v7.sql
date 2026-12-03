@@ -293,7 +293,7 @@ FROM (
         ) desired_wf ON true
     WHERE s.deleted_at = 0
 ) drifted
-LEFT JOIN install_resource_drifts_view_v1 inputs
+LEFT JOIN inputs_drift_view_v1 inputs
     ON inputs.org_id = drifted.org_id AND inputs.install_id = drifted.install_id AND inputs.resource_id = drifted.resource_id
 LEFT JOIN install_output_drifts_view_v1 outputs
     ON outputs.org_id = drifted.org_id AND outputs.install_id = drifted.install_id AND outputs.resource_id = drifted.resource_id
