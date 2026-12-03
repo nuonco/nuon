@@ -47,7 +47,10 @@ export const runs = {
   initial: { sha: 'a21b7c3', message: 'Initial database setup' },
   worker: { sha: 'b5d8e20', message: 'Add worker service' },
   desired: { sha: 'c9e4a12', message: 'Increase database capacity' },
+  next: { sha: '8f13bc2', message: 'Increase database storage to 250 GB' },
 } satisfies Record<string, NonNullable<TInstallResourceSyncStatusOrigin['run']>>
+
+export const pinnedInputs = 14
 
 const runOrder = ['initial', 'worker', 'desired'] as const
 
@@ -57,7 +60,7 @@ export const runsBehind = (resource: TResource) =>
 export type TResource = {
   id: string
   kind: 'Stack' | 'Sandbox' | 'Component'
-  applied: keyof typeof runs
+  applied: (typeof runOrder)[number]
   appliedAt: string
   observation: string
   verified?: boolean
@@ -232,6 +235,13 @@ export const dependencies = [
   ['api', 'web'],
 ]
 
+export const outputDependencies = [
+  ['sandbox', 'api', 'namespace'],
+  ['database', 'api', 'endpoint'],
+  ['database', 'worker', 'endpoint'],
+  ['api', 'web', 'service URL'],
+]
+
 export const existingDeployments = [
   { resource: 'api', operation: 'Deploy api', status: 'running' },
   {
@@ -239,7 +249,19 @@ export const existingDeployments = [
     operation: 'Deploy worker',
     status: 'pending_approval',
   },
-  { resource: 'web', operation: 'Deploy web', status: 'queued' },
+  {
+    resource: 'web',
+    operation: 'Runbook · Roll out web (deploys web)',
+    status: 'queued',
+  },
+]
+
+export const actionOnlyRunbooks = [
+  {
+    id: 'rotate-keys',
+    operation: 'Runbook · Rotate API keys',
+    status: 'running',
+  },
 ]
 
 export const scopeFor = (root: string) => {
@@ -254,4 +276,13 @@ export const scopeFor = (root: string) => {
   }
   visit(root)
   return resources.filter(({ id }) => included.has(id))
+}
+
+export const policyDenials: Record<string, string> = {
+  web: 'deny-public-ingress: the plan adds a public load balancer to web.',
+}
+
+export const keepsDrifting = {
+  worker:
+    'Reconciled 3 times in the last hour, and something outside Nuon changed it back each time.',
 }

@@ -1,18 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import {
-  ReactFlow,
-  ReactFlowProvider,
-  Handle,
-  Position,
-  MarkerType,
-  useReactFlow,
-  useStore,
-  type Node,
-  type NodeProps,
-} from '@xyflow/react'
-import dagre from '@dagrejs/dagre'
-import '@xyflow/react/dist/style.css'
+import { DateTime } from 'luxon'
 import { TemplateChangesContent } from '@/components/branches/ConfigChanges/TemplateChangesButton'
 import { RunRef } from '@/components/install-alignment/LiveBuild/LiveBuild'
 import { NewInstallHeader } from '@/components/installs/NewInstallHeader/NewInstallHeader'
@@ -27,6 +15,9 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Expand } from '@/components/common/Expand'
+import { Input } from '@/components/common/form/Input'
+import { RadioInput } from '@/components/common/form/RadioInput'
+import { Textarea } from '@/components/common/form/Textarea'
 import { Icon, type TIconVariant } from '@/components/common/Icon'
 import { LabeledValue } from '@/components/common/LabeledValue'
 import { Link } from '@/components/common/Link'
@@ -34,16 +25,14 @@ import { Loading } from '@/components/common/Loading'
 import { BreadcrumbProvider } from '@/providers/breadcrumb-provider'
 import { NotificationProvider } from '@/providers/notification-provider'
 import { CheckboxFilterDropdown } from '@/components/common/CheckboxFilterDropdown'
-import { CheckboxInput } from '@/components/common/form/CheckboxInput'
 import { ContextTooltip } from '@/components/common/ContextTooltip'
 import { RadioFilterDropdown } from '@/components/common/RadioFilterDropdown'
 import { SearchInput } from '@/components/common/SearchInput'
 import { Status } from '@/components/common/Status'
-import { Table } from '@/components/common/Table'
 import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
-import { ToggleButton } from '@/components/common/ToggleButton'
+import { Tooltip } from '@/components/common/Tooltip'
 import { PageSection } from '@/components/layout/PageSection'
 import { SectionHeader } from '@/components/layout/SectionHeader'
 import { Panel, type IPanel } from '@/components/surfaces/Panel'
@@ -56,12 +45,16 @@ import {
   installNavLinks,
   mockInstall,
   dependencies,
+  actionOnlyRunbooks,
   existingDeployments,
+  keepsDrifting,
+  policyDenials,
+  outputDependencies,
+  pinnedInputs,
   resources,
   reconcilePlans,
   runs,
   runsBehind,
-  scopeFor,
   type TResource,
 } from './fixtures'
 
@@ -75,43 +68,45 @@ const syncLabels = {
 }
 type TChangeCategory = keyof typeof syncLabels
 
+type TFreeze = { note: string; until?: string }
+const exampleFreeze: Record<string, TFreeze> = {
+  database: {
+    note: 'Waiting for the customer maintenance window. The RDS upgrade needs downtime.',
+    until: '2026-12-14',
+  },
+}
+const freezeUntil = (freeze: TFreeze) =>
+  freeze.until
+    ? ` until ${DateTime.fromISO(freeze.until).toFormat('LLL d')}`
+    : ''
+
+type TPlanTarget = { run: 'desired' | 'next'; inputRevision: number }
+const initialTarget: TPlanTarget = {
+  run: 'desired',
+  inputRevision: pinnedInputs,
+}
+
 type TReconciliation = {
   included: TResource[]
   autoApprove: boolean
+  target: TPlanTarget
   phase:
-    | 'stopping'
-    | 'blocked'
     | 'planning'
     | 'review'
     | 'applying'
     | 'stopping_reconcile'
     | 'cancelled'
     | 'complete'
+    | 'failed'
   index: number
 }
 
-const RunsBehind = ({
-  resource,
-  onClick,
-}: {
-  resource: TResource
-  onClick?: () => void
-}) => {
+const RunsBehind = ({ resource }: { resource: TResource }) => {
   const behind = runsBehind(resource)
   // Without a template diff the behind count is not actionable, so hide it.
   if (!resource.file && resource.applied !== 'desired') return null
   return behind ? (
-    <Link
-      href="#run"
-      className="nodrag nopan"
-      onClick={(event) => {
-        event.stopPropagation()
-        if (onClick) {
-          event.preventDefault()
-          onClick()
-        }
-      }}
-    >
+    <Link href="#run">
       {behind} app branch {behind === 1 ? 'run' : 'runs'} behind
     </Link>
   ) : (
@@ -194,201 +189,62 @@ const DriftTiles = ({ resource }: { resource: TResource }) => {
   )
 }
 
-const ChangeStatus = ({ resource }: { resource: TResource }) => {
-  const changed = resource.file || resource.inputs || resource.outputs
-  return (
-    <Badge
-      size="sm"
-      theme={
-        changed || resource.drift
-          ? 'warn'
-          : resource.verified
-            ? 'success'
-            : 'neutral'
-      }
-    >
-      {resource.drift
-        ? 'State drift'
-        : changed
-          ? 'Changes not applied'
-          : resource.verified
-            ? 'Synced'
-            : 'Unverified'}
-    </Badge>
-  )
+const stageOf: Record<string, number> = {}
+for (const { id } of resources) {
+  stageOf[id] =
+    1 +
+    Math.max(
+      0,
+      ...dependencies
+        .filter(([, child]) => child === id)
+        .map(([parent]) => stageOf[parent])
+    )
 }
-
-type TResourceNode = Node<{
-  resource: TResource
-  inspect: () => void
-  reconcile: () => void
-  busy: boolean
-  scope?: 'root' | 'dependent'
-}>
-const ResourceNode = ({ data }: NodeProps<TResourceNode>) => (
-  <Card
-    elevation="1"
-    className={`w-72 !p-3 !gap-2 pointer-events-auto ${data.scope ? 'ring-2 ring-primary-400' : ''}`}
-  >
-    <Handle type="target" position={Position.Top} />
-    <div className="flex items-center justify-between gap-2">
-      <Button
-        variant="ghost"
-        className="nodrag nopan"
-        aria-label={`Inspect ${data.resource.id}`}
-        onClick={(event) => {
-          event.stopPropagation()
-          data.inspect()
-        }}
-      >
-        <Icon
-          variant={data.resource.kind === 'Stack' ? 'StackIcon' : 'CubeIcon'}
-        />
-        <Text family="mono" weight="strong">
-          {data.resource.id}
-        </Text>
-      </Button>
-      <ChangeStatus resource={data.resource} />
-    </div>
-    <RunsBehind resource={data.resource} onClick={data.inspect} />
-    {data.scope ? (
-      <Badge size="xs" theme="brand">
-        {data.scope === 'root' ? 'Starts here' : 'Included dependent'}
-      </Badge>
-    ) : null}
-    <DriftTiles resource={data.resource} />
-    {data.resource.lifecycle ? (
-      <Text variant="label" theme="neutral">
-        {data.resource.lifecycle.pre.length +
-          data.resource.lifecycle.post.length}{' '}
-        lifecycle actions
-      </Text>
-    ) : null}
-    <Text variant="label" theme={data.resource.drift ? 'warn' : 'neutral'}>
-      {data.resource.kind === 'Stack'
-        ? 'Cloud state unverified · customer applies'
-        : data.resource.drift
-          ? 'State drift detected · 09:15 UTC'
-          : data.resource.verified
-            ? 'No drift detected · 09:15 UTC'
-            : 'Cloud evidence in details'}
-    </Text>
-    {!isSynced(data.resource) ? (
-      <div className="flex flex-col gap-1 pt-2 nodrag nopan">
-        <Text variant="label" theme="neutral">
-          {scopeFor(data.resource.id).length > 1
-            ? `Includes ${scopeFor(data.resource.id).length - 1} dependents · all drift types`
-            : 'All drift types · no dependents'}
-        </Text>
-        <Button
-          className="w-full justify-center"
-          aria-label={`Reconcile ${data.resource.id}`}
-          onClick={data.reconcile}
-          disabled={data.busy}
-          tooltipProps={
-            data.busy
-              ? {
-                  tipContent: 'Reconciliation has exclusive deployment access.',
-                }
-              : undefined
-          }
-        >
-          Reconcile
-        </Button>
-      </div>
-    ) : null}
-    <Handle type="source" position={Position.Bottom} />
-  </Card>
-)
-const nodeTypes = { resource: ResourceNode }
-const positions = (() => {
-  const graph = new dagre.graphlib.Graph().setGraph({
-    rankdir: 'TB',
-    ranksep: 48,
-    nodesep: 40,
-  })
-  graph.setDefaultEdgeLabel(() => ({}))
-  resources.forEach(({ id }) => graph.setNode(id, { width: 288, height: 352 }))
-  dependencies.forEach(([from, to]) => graph.setEdge(from, to))
-  dagre.layout(graph)
-  return Object.fromEntries(
-    resources.map(({ id }) => {
-      const { x, y } = graph.node(id)
-      return [id, { x: x - 144, y: y - 176 }]
-    })
-  )
-})()
-
-const CanvasControls = ({ root }: { root?: string }) => {
-  const { fitView, zoomIn, zoomOut, setViewport } = useReactFlow()
-  const width = useStore((state) => state.width)
-  const anchor = positions[root ?? 'sandbox']
-  const readableViewport = {
-    x: width / 2 - anchor.x - 144,
-    y: 24 - anchor.y,
-    zoom: 1,
-  }
-  useEffect(() => {
-    if (!width) return
-    if (root) {
-      fitView({
-        nodes: scopeFor(root).map(({ id }) => ({ id })),
-        padding: 0.15,
-        minZoom: 0.55,
-        maxZoom: 1,
-      })
-      return
-    }
-    setViewport({
-      x: width / 2 - positions.sandbox.x - 144,
-      y: 24 - positions.sandbox.y,
-      zoom: 1,
-    })
-  }, [width, root, fitView, setViewport])
-  return (
-    <div
-      role="toolbar"
-      aria-label="Graph controls"
-      className="absolute bottom-8 right-3 z-10 flex gap-1 bg-background rounded-md border"
-    >
-      <Button variant="ghost" onClick={() => zoomOut()} aria-label="Zoom out">
-        <Icon variant="MinusIcon" />
-      </Button>
-      <Button
-        variant="ghost"
-        onClick={() => setViewport(readableViewport)}
-        aria-label="Readable view at 100 percent"
-      >
-        100%
-      </Button>
-      <Button
-        variant="ghost"
-        onClick={() => fitView({ padding: 0.08 })}
-        aria-label="Fit graph"
-      >
-        <Icon variant="CornersOutIcon" />
-      </Button>
-      <Button variant="ghost" onClick={() => zoomIn()} aria-label="Zoom in">
-        <Icon variant="PlusIcon" />
-      </Button>
-    </div>
-  )
-}
+const stageScope = (stage: number) =>
+  resources.filter(({ id }) => stageOf[id] >= stage)
 
 const ChangePreview = ({
   resource,
   category,
+  refreshedOutputs = [],
+  target = initialTarget,
 }: {
   resource: TResource
   category: TChangeCategory | 'plan'
+  refreshedOutputs?: string[][]
+  target?: TPlanTarget
 }) => {
   const preferences = useDashboardPreferences()
   const [diffWrap, setDiffWrap] = useState<'scroll' | 'wrap'>('wrap')
+  const plan = reconcilePlans[resource.id]
+  let planned = plan?.after ?? ''
+  if (resource.id === 'database' && target.run === 'next') {
+    planned = planned.replace(
+      'allocated_storage = 200',
+      'allocated_storage = 250'
+    )
+  }
+  if (resource.id === 'sandbox' && target.inputRevision > pinnedInputs) {
+    planned = planned.replace(
+      'availability_zones = 3',
+      'availability_zones = 4'
+    )
+  }
   const content =
     category === 'template'
       ? resource.file
       : category === 'plan'
-        ? reconcilePlans[resource.id]
+        ? plan && {
+            before: plan.before,
+            after:
+              planned +
+              refreshedOutputs
+                .map(
+                  ([parent, , output]) =>
+                    `${parent}.${output.replaceAll(' ', '_')} = "${parent}-after-reconcile"\n`
+                )
+                .join(''),
+          }
         : category === 'state'
           ? resource.drift && {
               before: resource.drift.expected,
@@ -478,7 +334,7 @@ const ChangePreview = ({
         {category === 'state'
           ? 'This scan is a snapshot, not a live guarantee. Reconciliation includes state drift repairs against the desired configuration. A fresh plan and post-deployment verification are still required.'
           : category === 'plan'
-            ? 'This plan uses available upstream outputs. Dependent plans are generated after this resource finishes.'
+            ? 'This plan uses the outputs available when it was prepared. Dependent plans can change after this resource finishes.'
             : 'This comparison is not an infrastructure deployment plan.'}
       </Text>
     </div>
@@ -487,13 +343,9 @@ const ChangePreview = ({
 
 const ResourcePanel = ({
   resource,
-  onReconcile,
-  busy,
   ...props
 }: Omit<IPanel, 'resource'> & {
   resource: TResource
-  onReconcile: () => void
-  busy: boolean
 }) => {
   const hasChanges = {
     template: Boolean(resource.file),
@@ -505,35 +357,7 @@ const ResourcePanel = ({
     (key) => hasChanges[key]
   )
   return (
-    <Panel
-      {...props}
-      size="half"
-      heading={`${resource.id} · Changes`}
-      footer={
-        !isSynced(resource) ? (
-          <div className="flex items-center justify-between gap-4 w-full">
-            <Text variant="subtext" theme="neutral">
-              Reconcile includes all dependent resources
-            </Text>
-            <Button
-              variant="primary"
-              disabled={busy}
-              tooltipProps={
-                busy
-                  ? {
-                      tipContent:
-                        'Reconciliation has exclusive deployment access.',
-                    }
-                  : undefined
-              }
-              onClick={onReconcile}
-            >
-              Reconcile
-            </Button>
-          </div>
-        ) : undefined
-      }
-    >
+    <Panel {...props} size="half" heading={`${resource.id} · Changes`}>
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <LabeledValue label={`Last applied to ${resource.id}`}>
@@ -550,6 +374,22 @@ const ResourcePanel = ({
           <LabeledValue label="Desired app branch run · main">
             <RunRef origin={{ run: runs.desired }} href="#run" />
           </LabeledValue>
+          <LabeledValue label="Depends on">
+            <Text family="mono">
+              {dependencies
+                .filter(([, child]) => child === resource.id)
+                .map(([parent]) => parent)
+                .join(', ') || 'Nothing'}
+            </Text>
+          </LabeledValue>
+          <LabeledValue label="Dependents">
+            <Text family="mono">
+              {dependencies
+                .filter(([parent]) => parent === resource.id)
+                .map(([, child]) => child)
+                .join(', ') || 'None'}
+            </Text>
+          </LabeledValue>
           {resource.file || resource.applied === 'desired' ? (
             <LabeledValue label="Runs behind">
               <RunsBehind resource={resource} />
@@ -557,112 +397,132 @@ const ResourcePanel = ({
           ) : null}
         </div>
         {changeKeys.length ? (
-          <>
-            <section aria-label="Preview changes" data-testid="change-previews">
-              <Tabs
-                naturalHeight
-                tabControlsClassName="overflow-x-auto"
-                tabLabels={{
-                  template: 'Template changes',
-                  inputs: 'Install inputs',
-                  outputs: 'Outputs',
-                  state: 'State drift',
-                }}
-                tabs={{
-                  ...(hasChanges.template
-                    ? {
-                        template: (
-                          <ChangePreview
-                            resource={resource}
-                            category="template"
-                          />
-                        ),
-                      }
-                    : {}),
-                  ...(hasChanges.inputs
-                    ? {
-                        inputs: (
-                          <ChangePreview
-                            resource={resource}
-                            category="inputs"
-                          />
-                        ),
-                      }
-                    : {}),
-                  ...(hasChanges.outputs
-                    ? {
-                        outputs: (
-                          <ChangePreview
-                            resource={resource}
-                            category="outputs"
-                          />
-                        ),
-                      }
-                    : {}),
-                  ...(hasChanges.state
-                    ? {
-                        state: (
-                          <ChangePreview resource={resource} category="state" />
-                        ),
-                      }
-                    : {}),
-                }}
-              />
-            </section>
-          </>
+          <section aria-label="Preview changes" data-testid="change-previews">
+            <Tabs
+              naturalHeight
+              tabControlsClassName="overflow-x-auto"
+              tabLabels={{
+                template: 'Template changes',
+                inputs: 'Install inputs',
+                outputs: 'Outputs',
+                state: 'State drift',
+              }}
+              tabs={{
+                ...(hasChanges.template
+                  ? {
+                      template: (
+                        <ChangePreview
+                          resource={resource}
+                          category="template"
+                        />
+                      ),
+                    }
+                  : {}),
+                ...(hasChanges.inputs
+                  ? {
+                      inputs: (
+                        <ChangePreview resource={resource} category="inputs" />
+                      ),
+                    }
+                  : {}),
+                ...(hasChanges.outputs
+                  ? {
+                      outputs: (
+                        <ChangePreview resource={resource} category="outputs" />
+                      ),
+                    }
+                  : {}),
+                ...(hasChanges.state
+                  ? {
+                      state: (
+                        <ChangePreview resource={resource} category="state" />
+                      ),
+                    }
+                  : {}),
+              }}
+            />
+          </section>
         ) : (
           <Text variant="subtext" theme="neutral">
             No changes to reconcile for this resource.
           </Text>
         )}
-        {!isSynced(resource) ? (
-          <Text variant="subtext" theme="neutral">
-            All drift types will be reconciled for {resource.id} and every
-            dependent. For individual resource operations, use the Resources
-            page.
-          </Text>
-        ) : null}
+        <Text variant="subtext" theme="neutral">
+          Reconcile from this resource’s stage on the Reconcile page. For
+          individual resource operations, use the Resources page.
+        </Text>
       </div>
     </Panel>
   )
 }
 
+const driftingOutputParents = (id: string, included: TResource[]) =>
+  outputDependencies.filter(
+    ([parent, child]) =>
+      child === id &&
+      included.some((item) => item.id === parent && !isSynced(item))
+  )
+
+const mayChangeReason = (id: string, frozen: Record<string, TFreeze>) => {
+  const parents = driftingOutputParents(id, resources)
+  const uses = parents
+    .map(([parent, , output]) => `${output} from ${parent}`)
+    .join(' and ')
+  const frozenParent = parents.find(([parent]) => frozen[parent])
+  if (frozenParent) {
+    const [parent] = frozenParent
+    return `Uses the ${uses}. ${parent} is frozen${freezeUntil(frozen[parent])}: ${frozen[parent].note} This plan uses ${parent}’s current outputs and can change after ${parent} is reconciled.`
+  }
+  return `Uses the ${uses}. ${
+    parents.length === 1 ? 'That resource hasn’t' : 'Those resources haven’t'
+  } been reconciled yet, so this plan is refreshed if the output changes.`
+}
+
 const ReconcileReview = ({
-  resource,
-  deployments,
+  stage,
+  target,
+  frozen,
   onStart,
   onClose,
-  inspect,
 }: {
-  resource: TResource
-  deployments: typeof existingDeployments
-  onStart: (included: TResource[], autoApprove: boolean) => void
+  stage: number
+  target: TPlanTarget
+  frozen: Record<string, TFreeze>
+  onStart: (included: TResource[]) => void
   onClose: () => void
-  inspect: (resource: TResource) => void
 }) => {
-  const [autoApprove, setAutoApprove] = useState(false)
-  const [step, setStep] = useState<'review' | 'checking' | 'confirm'>('review')
+  const [confirmedScope, setConfirmedScope] = useState(stage === 1)
   const headingRef = useRef<HTMLElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const included = useMemo(() => scopeFor(resource.id), [resource.id])
+  const skipped = stageScope(stage).filter(({ id }) => frozen[id])
+  const included = stageScope(stage).filter(({ id }) => !frozen[id])
+  const lastStage = Math.max(...stageScope(stage).map(({ id }) => stageOf[id]))
+  const skippedBanner = skipped.length ? (
+    <Banner theme="warn" className="!p-3">
+      <Text variant="subtext">
+        {skipped.map(({ id }) => id).join(', ')}{' '}
+        {skipped.length === 1 ? 'is' : 'are'} frozen and won’t be reconciled.
+        Dependents use {skipped.length === 1 ? 'its' : 'their'} current outputs.
+        Unfreeze from the resource row to include{' '}
+        {skipped.length === 1 ? 'it' : 'them'}.
+      </Text>
+    </Banner>
+  ) : null
+  const first = included.find((item) => reconcilePlans[item.id])
+  const externalOutputs = outputDependencies.filter(
+    ([parent, child]) =>
+      included.some(({ id }) => id === child) &&
+      !included.some(({ id }) => id === parent)
+  )
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0
-    if (window.matchMedia('(max-width: 1279px)').matches) {
+    if (window.matchMedia('(width < 96rem)').matches) {
       headingRef.current?.scrollIntoView({ block: 'start' })
     }
-  }, [step])
-  useEffect(() => {
-    if (step !== 'checking') return
-    // Simulate fetching active deployments only after the user proceeds.
-    const timer = window.setTimeout(() => {
-      if (deployments.length) setStep('confirm')
-      else onStart(included, autoApprove)
-    }, 900)
-    return () => window.clearTimeout(timer)
-  }, [step, deployments, included, autoApprove, onStart])
+  }, [confirmedScope])
   return (
     <Card
-      className="!p-4 !gap-4 min-w-0 h-200"
+      className={`!p-4 !gap-4 min-w-0 ${confirmedScope ? 'h-200' : ''}`}
       role="region"
       aria-label="Reconciliation review"
     >
@@ -672,9 +532,11 @@ const ReconcileReview = ({
       >
         <div className="flex flex-col gap-1">
           <Text variant="h3" weight="strong">
-            {step === 'confirm'
-              ? 'Cancel existing deployments?'
-              : `Reconcile ${resource.id}`}
+            {!confirmedScope
+              ? `Reconcile from stage ${stage}?`
+              : stage === 1
+                ? 'Plans · all stages'
+                : `Plans · stages ${stage}–${lastStage}`}
           </Text>
           <Text variant="subtext" theme="neutral">
             {included.length} resource{included.length === 1 ? '' : 's'} · all
@@ -693,20 +555,25 @@ const ReconcileReview = ({
         ref={bodyRef}
         className="flex flex-col gap-4 overflow-y-auto min-h-0 flex-1"
       >
-        {step === 'review' ? (
+        {confirmedScope ? (
           <div className="flex flex-col gap-3">
             <Text variant="subtext" theme="neutral">
-              Plans are generated during execution using fresh upstream outputs.
+              Review the first plan to start. Plans use currently published
+              outputs and are refreshed before deployment if those outputs
+              change.
             </Text>
+            {skippedBanner}
             {included.some((item) => item.lifecycle?.pre.length) ? (
               <Banner theme="warn" className="!p-3">
                 <Text variant="subtext">
-                  Pre-deploy actions run before plan review and can have side
-                  effects.
+                  Deployment can run configured lifecycle actions. Previewing
+                  plans does not run these actions in this story.
                 </Text>
               </Banner>
             ) : null}
             {included.map((item, index) => {
+              const parents = driftingOutputParents(item.id, resources)
+              const ready = Boolean(reconcilePlans[item.id])
               const hooks =
                 (item.lifecycle?.pre.length ?? 0) +
                 (item.lifecycle?.post.length ?? 0)
@@ -721,13 +588,13 @@ const ReconcileReview = ({
                   action: true,
                 })),
                 {
-                  label: 'Generate deployment plan',
+                  label: ready
+                    ? 'Use prepared deployment plan'
+                    : 'Generate deployment plan',
                   icon: 'FileTextIcon',
                 },
                 {
-                  label: autoApprove
-                    ? 'Automatically approve plan'
-                    : 'Review and approve plan',
+                  label: 'Review and approve plan',
                   icon: 'CheckCircleIcon',
                 },
                 {
@@ -747,7 +614,6 @@ const ReconcileReview = ({
                 <Expand
                   key={item.id}
                   id={`sequence-${item.id}`}
-                  isOpen={index === 0}
                   interactiveHeading
                   headerToggle
                   toggleLabel={`Toggle ${item.id} steps`}
@@ -761,137 +627,106 @@ const ReconcileReview = ({
                           {item.id}
                         </Text>
                         <Text variant="subtext" theme="neutral">
-                          {hooks ? `${hooks} lifecycle actions · ` : ''}
-                          Plan · {autoApprove ? 'auto-approve' : 'approve'} ·
-                          deploy
+                          {!reconcilePlans[item.id]
+                            ? 'No changes'
+                            : ready
+                              ? 'Plan ready'
+                              : 'Preparing plan…'}
+                          {parents.length ? ' · May change' : ''}
+                          {hooks ? ` · ${hooks} lifecycle actions` : ''}
                         </Text>
                       </span>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="ml-auto shrink-0"
-                        aria-label={`View changes for ${item.id}`}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          inspect(item)
-                        }}
-                      >
-                        <Icon variant="EyeIcon" />
-                        View changes
-                      </Button>
                     </span>
                   }
                 >
-                  <ol
-                    aria-label={`Steps for ${item.id}`}
-                    className="flex flex-col gap-3 mx-4 mb-3 pl-4 border-l"
-                  >
-                    {steps.map((entry, stepIndex) => (
-                      <li key={stepIndex} className="flex items-start gap-3">
-                        <Icon variant={entry.icon} className="shrink-0 mt-1" />
-                        <Text variant="subtext" className="break-words min-w-0">
-                          {entry.label}
-                        </Text>
-                        {entry.action ? <Badge size="xs">Action</Badge> : null}
-                      </li>
-                    ))}
-                  </ol>
+                  {parents.length ? (
+                    <Banner theme="warn" className="mx-4 mb-3">
+                      <Text variant="subtext">
+                        {mayChangeReason(item.id, frozen)}
+                      </Text>
+                    </Banner>
+                  ) : null}
+                  {ready ? (
+                    <div className="flex flex-col gap-2 mx-4 mb-3">
+                      <ChangePreview
+                        resource={item}
+                        category="plan"
+                        target={target}
+                      />
+                    </div>
+                  ) : null}
+                  {reconcilePlans[item.id] ? (
+                    <ol
+                      aria-label={`Steps for ${item.id}`}
+                      className="flex flex-col gap-3 mx-4 mb-3 pl-4 border-l"
+                    >
+                      {steps.map((entry, stepIndex) => (
+                        <li key={stepIndex} className="flex items-start gap-3">
+                          <Icon
+                            variant={entry.icon}
+                            className="shrink-0 mt-1"
+                          />
+                          <Text
+                            variant="subtext"
+                            className="break-words min-w-0"
+                          >
+                            {entry.label}
+                          </Text>
+                          {entry.action ? (
+                            <Badge size="xs">Action</Badge>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : null}
                 </Expand>
               )
             })}
-            <Text variant="label" theme="neutral">
-              Example configured actions. This sequence is not a precomputed
-              infrastructure plan.
-            </Text>
           </div>
-        ) : step === 'checking' ? (
-          <div role="status" className="flex items-center gap-3">
-            <Loading />
-            <Text>Checking for existing deployments on this install…</Text>
-          </div>
-        ) : null}
-        {step === 'confirm' ? (
+        ) : (
           <>
             <Text>
-              These deployments must stop before reconciling{' '}
-              {included.map(({ id }) => id).join(', ')}.
+              Reconcile stages {stage}–{lastStage}:{' '}
+              {included.map(({ id }) => id).join(', ')}. Earlier stages stay
+              unchanged.
             </Text>
-            <Text weight="strong">
-              Cancel {deployments.length} existing deployments on this install
-            </Text>
-            <ul
-              aria-label="Deployments to cancel"
-              className="flex flex-col gap-4"
-            >
-              {deployments.map((deployment) => (
-                <li
-                  key={deployment.resource}
-                  className="flex flex-wrap items-center justify-between gap-2"
-                >
-                  <div className="flex flex-col gap-1">
-                    <Text weight="strong">{deployment.operation}</Text>
-                    {!included.some(({ id }) => id === deployment.resource) ? (
-                      <Text variant="subtext" theme="neutral">
-                        Outside the reconcile scope · still cancelled
-                      </Text>
-                    ) : null}
-                  </div>
-                  <Status status={deployment.status} />
-                </li>
-              ))}
-            </ul>
+            {skippedBanner}
+            {externalOutputs.length ? (
+              <Text variant="subtext">
+                Plans use currently published outputs from{' '}
+                {[...new Set(externalOutputs.map(([parent]) => parent))].join(
+                  ', '
+                )}
+                . They won’t include outputs from future parent reconciliations.
+              </Text>
+            ) : null}
             <Banner theme="warn">
               <Text variant="subtext">
-                Cancellation does not roll back completed changes and may leave
-                partially applied resources. Reconciliation starts only after
-                these deployments have stopped.
+                Reconciling only part of the install can leave resources at
+                different versions and make changes across your fleet harder to
+                track.
               </Text>
             </Banner>
-            <Text variant="subtext" theme="neutral">
-              Competing deployments, retries, approvals, and runbooks cannot run
-              during reconciliation.{' '}
-              {autoApprove
-                ? 'All plans in this scope are pre-approved.'
-                : 'Review each resource’s plan when its dependencies are ready.'}
-            </Text>
           </>
-        ) : null}
+        )}
       </div>
-      {step === 'review' ? (
-        <div className="flex flex-col gap-2 border-t pt-4 shrink-0">
-          <CheckboxInput
-            checked={autoApprove}
-            onChange={(event) => setAutoApprove(event.target.checked)}
-            labelProps={{ labelText: 'Pre-approve all plans' }}
-          />
-          <Text variant="subtext" theme="neutral">
-            Includes future plans using new upstream outputs, without individual
-            review.
-          </Text>
-        </div>
-      ) : null}
-      <footer className="border-t pt-4 flex flex-wrap items-center justify-between gap-3">
+      <footer className="border-t pt-4 flex flex-wrap items-center justify-between gap-3 -mx-4 px-4">
         <Text variant="subtext" theme="neutral">
           Simulation only
         </Text>
         <div className="flex flex-wrap items-center gap-3">
-          {step !== 'review' ? (
-            <Button onClick={() => setStep('review')}>Back</Button>
-          ) : null}
           <Button
-            variant={step === 'confirm' ? 'danger' : 'primary'}
-            disabled={step === 'checking'}
+            variant="primary"
+            disabled={confirmedScope && !first}
             onClick={() =>
-              step === 'confirm'
-                ? onStart(included, autoApprove)
-                : setStep('checking')
+              confirmedScope ? onStart(included) : setConfirmedScope(true)
             }
           >
-            {step === 'checking'
-              ? 'Checking deployments…'
-              : step === 'confirm'
-                ? 'Cancel deployments and reconcile'
-                : 'Reconcile'}
+            {!confirmedScope
+              ? 'Review plans'
+              : first
+                ? `Approve ${first.id} and start`
+                : 'No plan to approve'}
           </Button>
         </div>
       </footer>
@@ -899,80 +734,302 @@ const ReconcileReview = ({
   )
 }
 
+type TReconcileKind = 'manual' | 'continuous'
+
+const EnterModeModal = ({
+  deployments,
+  showChoice,
+  onConfirm,
+  ...props
+}: {
+  deployments: typeof existingDeployments
+  showChoice: boolean
+  onConfirm: (kind: TReconcileKind) => void
+}) => {
+  const [kind, setKind] = useState<TReconcileKind>('manual')
+  const kindLabel = kind === 'manual' ? 'Manual' : 'Continuous'
+  return (
+    <Modal
+      {...props}
+      heading="Enter Reconcile mode?"
+      primaryActionTrigger={{
+        children: deployments.length
+          ? showChoice
+            ? `Cancel ${deployments.length} runs and start ${kindLabel}`
+            : `Cancel ${deployments.length} runs and enter mode`
+          : showChoice
+            ? `Start ${kindLabel}`
+            : 'Enter Reconcile mode',
+        variant: deployments.length ? 'danger' : 'primary',
+        onClick: () => onConfirm(kind),
+      }}
+    >
+      {showChoice ? (
+        <fieldset className="flex flex-col gap-1">
+          <legend>
+            <Text weight="strong">Choose how to reconcile</Text>
+          </legend>
+          {(
+            [
+              [
+                'manual',
+                'Manual',
+                'Plans are prepared whenever the desired state changes. You choose a stage, review the plans and approve them.',
+              ],
+              [
+                'continuous',
+                'Continuous',
+                'Reconciles automatically when app branch runs, install inputs, upstream outputs or state drift change. Plans are approved automatically when policies pass. A policy failure fails the run, as it does today. Frozen resources are skipped, and resources that keep drifting are paused and flagged.',
+              ],
+            ] as const
+          ).map(([value, label, description]) => (
+            <RadioInput
+              key={value}
+              name="reconcile-kind"
+              value={value}
+              checked={kind === value}
+              onChange={() => setKind(value)}
+              labelProps={{
+                className: '!items-start',
+                labelText: (
+                  <span className="flex flex-col gap-1">
+                    <Text weight="strong">{label}</Text>
+                    <Text variant="subtext" theme="neutral">
+                      {description}
+                    </Text>
+                  </span>
+                ),
+              }}
+            />
+          ))}
+        </fieldset>
+      ) : null}
+      <Text>
+        Deployments and runbooks with deploy steps are paused while Reconcile
+        mode is on. Runbooks made only of actions, stack workflows, and action
+        workflows keep running.
+      </Text>
+      {deployments.length ? (
+        <>
+          <Text>These runs must stop before plans can be prepared:</Text>
+          <ul aria-label="Runs to cancel" className="flex flex-col gap-3">
+            {deployments.map((run) => (
+              <li
+                key={run.resource}
+                className="flex items-center justify-between gap-3"
+              >
+                <Text>{run.operation}</Text>
+                <Status status={run.status} />
+              </li>
+            ))}
+          </ul>
+          <Text variant="subtext" theme="neutral">
+            Canceling does not undo changes already applied.
+          </Text>
+        </>
+      ) : null}
+      <Text>These keep running because they only run actions:</Text>
+      <ul aria-label="Runs that keep running" className="flex flex-col gap-3">
+        {actionOnlyRunbooks.map((run) => (
+          <li key={run.id} className="flex items-center justify-between gap-3">
+            <Text>{run.operation}</Text>
+            <Status status={run.status} />
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  )
+}
+
 const ReconcilePrototype = ({
-  initialView = 'graph',
   cancellationBlocked = false,
   hasExistingDeployments = true,
+  freezable = false,
+  continuous = false,
+  onTargetRunChange,
 }: {
-  initialView?: string
   cancellationBlocked?: boolean
   hasExistingDeployments?: boolean
+  freezable?: boolean
+  continuous?: boolean
+  onTargetRunChange?: (run: TPlanTarget['run']) => void
 }) => {
-  const [view, setView] = useState(initialView)
+  const [frozen, setFrozen] = useState<Record<string, TFreeze>>(
+    freezable ? exampleFreeze : {}
+  )
+  const [reconcileKind, setReconcileKind] = useState<TReconcileKind>('manual')
+  const [autoRun, setAutoRun] = useState(0)
+  const [drifting, setDrifting] = useState<Record<string, string>>(
+    continuous ? keepsDrifting : {}
+  )
+  const denials = continuous ? policyDenials : {}
+  const autoMode = continuous && reconcileKind === 'continuous'
+  const freezeNote = useRef<HTMLTextAreaElement>(null)
+  const freezeDate = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState<string>()
   const [driftType, setDriftType] = useState<TDriftType>()
   const [selectedLabels, setSelectedLabels] = useState<Set<string>>(new Set())
   const [operation, setOperation] = useState<TReconciliation>()
-  const [reviewRoot, setReviewRoot] = useState<TResource>()
+  const [reviewStage, setReviewStage] = useState<number>()
+  const [hoverStage, setHoverStage] = useState<number>()
+  const [mode, setMode] = useState<
+    'off' | 'stopping' | 'blocked' | 'preparing' | 'on'
+  >('off')
   const [showIntro, setShowIntro] = useState(true)
-  const reviewScope = reviewRoot
-    ? scopeFor(reviewRoot.id).map(({ id }) => id)
-    : []
+  const [target, setTarget] = useState(initialTarget)
+  const [preparingFor, setPreparingFor] = useState<'template' | 'inputs'>()
+  const modeEnabled = mode === 'on' || mode === 'preparing'
+  const highlightStage = reviewStage ?? hoverStage
   const [deployments, setDeployments] = useState(
     hasExistingDeployments ? existingDeployments : []
   )
   const { addPanel, clearPanels, addModal, removeModal } = useSurfaces()
   const busy =
-    !!operation && !['cancelled', 'complete'].includes(operation.phase)
+    !!operation &&
+    !['cancelled', 'complete', 'failed'].includes(operation.phase)
   const busyRef = useRef(false)
   const current = operation?.included[operation.index]
   useEffect(() => {
+    if (mode !== 'stopping' && mode !== 'preparing') return
+    const timer = window.setTimeout(() => {
+      if (mode === 'preparing') {
+        setMode('on')
+        setPreparingFor(undefined)
+        if (autoMode) setAutoRun((count) => count + 1)
+      } else if (cancellationBlocked) {
+        setDeployments((runs) =>
+          runs.filter(({ resource }) => resource === 'api')
+        )
+        setMode('blocked')
+      } else {
+        setDeployments([])
+        setMode('preparing')
+      }
+    }, 1400)
+    return () => window.clearTimeout(timer)
+  }, [mode, cancellationBlocked, autoMode])
+  useEffect(() => {
+    if (!autoRun || busyRef.current) return
+    const included = resources.filter(({ id }) => !frozen[id] && !drifting[id])
+    const index = included.findIndex((item) => reconcilePlans[item.id])
+    if (index < 0) return
+    busyRef.current = true
+    clearPanels()
+    setReviewStage(undefined)
+    setOperation({
+      included,
+      autoApprove: true,
+      target,
+      index,
+      phase: 'applying',
+    })
+    // Only a new trigger starts a run; later state changes must not restart it.
+  }, [autoRun])
+  useEffect(() => {
     if (
       !operation ||
-      !['stopping', 'planning', 'applying', 'stopping_reconcile'].includes(
-        operation.phase
-      )
+      !['planning', 'applying', 'stopping_reconcile'].includes(operation.phase)
     )
       return
     const timer = window.setTimeout(() => {
-      if (operation.phase === 'stopping') {
-        if (!cancellationBlocked) setDeployments([])
-        setOperation({
-          ...operation,
-          phase: cancellationBlocked ? 'blocked' : 'planning',
-        })
-      } else if (operation.phase === 'stopping_reconcile') {
+      if (operation.phase === 'stopping_reconcile') {
         busyRef.current = false
         setOperation({ ...operation, phase: 'cancelled' })
+      } else if (operation.phase === 'applying' && denials[current.id]) {
+        busyRef.current = false
+        setOperation({ ...operation, phase: 'failed' })
       } else if (operation.phase === 'planning' && reconcilePlans[current.id]) {
         setOperation({
           ...operation,
           phase: operation.autoApprove ? 'applying' : 'review',
         })
       } else {
-        const index = operation.index + 1
-        const complete = index === operation.included.length
+        const index = operation.included.findIndex(
+          (item, index) => index > operation.index && reconcilePlans[item.id]
+        )
+        const complete = index === -1
         if (complete) busyRef.current = false
+        const needsPlan =
+          !complete &&
+          driftingOutputParents(
+            operation.included[index].id,
+            operation.included
+          ).length > 0
         setOperation({
           ...operation,
-          index,
-          phase: complete ? 'complete' : 'planning',
+          index: complete ? operation.included.length : index,
+          phase: complete
+            ? 'complete'
+            : needsPlan
+              ? 'planning'
+              : operation.autoApprove
+                ? 'applying'
+                : 'review',
         })
       }
     }, 3000)
     return () => window.clearTimeout(timer)
-  }, [operation, current, cancellationBlocked])
-  const start = (included: TResource[], autoApprove: boolean) => {
-    if (busyRef.current) return
+  }, [operation, current])
+  const freeze = (resource: TResource) => {
+    const consumers = outputDependencies
+      .filter(([parent]) => parent === resource.id)
+      .map(([, child]) => child)
+    const modalId = addModal(
+      <Modal
+        heading={`Freeze deploys to ${resource.id}?`}
+        primaryActionTrigger={{
+          children: 'Freeze deploys',
+          variant: 'primary',
+          onClick: () => {
+            setFrozen((current) => ({
+              ...current,
+              [resource.id]: {
+                note: freezeNote.current?.value.trim() || 'No reason given.',
+                until: freezeDate.current?.value || undefined,
+              },
+            }))
+            removeModal(modalId)
+          },
+        }}
+      >
+        <Text>
+          Reconciliation skips {resource.id} on this install until you unfreeze
+          it, including reconciliation started by a new app branch run.
+        </Text>
+        {consumers.length ? (
+          <Text variant="subtext" theme="neutral">
+            {consumers.join(', ')} keep reconciling against {resource.id}’s
+            current outputs, and their plans are marked “May change”.
+          </Text>
+        ) : null}
+        <Textarea
+          ref={freezeNote}
+          labelProps={{ labelText: 'Reason' }}
+          placeholder="Waiting for the customer maintenance window"
+          minRows={2}
+        />
+        <Input
+          ref={freezeDate}
+          type="date"
+          labelProps={{ labelText: 'Until (optional)' }}
+          helperText="Only a reminder. Unfreezing is always manual."
+        />
+      </Modal>
+    )
+  }
+  const start = (included: TResource[]) => {
+    const index = included.findIndex((item) => reconcilePlans[item.id])
+    if (mode !== 'on' || busyRef.current || index < 0) return
     busyRef.current = true
     clearPanels()
-    setReviewRoot(undefined)
+    setReviewStage(undefined)
     setOperation({
       included,
-      autoApprove,
-      index: 0,
-      phase: deployments.length ? 'stopping' : 'planning',
+      autoApprove: false,
+      target,
+      index,
+      phase: 'applying',
     })
   }
   const labelOptions = [
@@ -988,19 +1045,75 @@ const ReconcilePrototype = ({
       resource.labels?.some((label) => selectedLabels.has(label))) &&
     resource.id.includes(search.toLowerCase())
   const visible = resources.filter(matches)
+  const rowColumns = freezable
+    ? continuous
+      ? 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.4fr)_20rem]'
+      : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.4fr)_15rem]'
+    : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.4fr)_8rem]'
   const inspect = (resource: TResource) => {
-    addPanel(
-      <ResourcePanel
-        resource={resource}
-        busy={busy}
-        onReconcile={() => reconcile(resource)}
+    addPanel(<ResourcePanel resource={resource} />)
+  }
+  const reconcile = (stage: number) => {
+    if (mode !== 'on' || busyRef.current) return
+    clearPanels()
+    setReviewStage(stage)
+  }
+  const simulateUpdate = (source: 'template' | 'inputs') => {
+    if (mode !== 'on') return
+    clearPanels()
+    setReviewStage(undefined)
+    setPreparingFor(source)
+    if (source === 'template') {
+      setTarget({ ...target, run: 'next' })
+      onTargetRunChange?.('next')
+    } else {
+      setTarget({ ...target, inputRevision: pinnedInputs + 1 })
+    }
+    setMode('preparing')
+  }
+  const enterMode = () => {
+    const modalId = addModal(
+      <EnterModeModal
+        deployments={deployments}
+        showChoice={continuous}
+        onConfirm={(kind) => {
+          removeModal(modalId)
+          setReconcileKind(kind)
+          setMode(deployments.length ? 'stopping' : 'preparing')
+        }}
       />
     )
   }
-  const reconcile = (resource: TResource) => {
-    if (busyRef.current) return
-    clearPanels()
-    setReviewRoot(resource)
+  const planStatus = (resource: TResource) => {
+    if ((mode !== 'on' && mode !== 'preparing') || !reconcilePlans[resource.id])
+      return
+    if (frozen[resource.id]) return 'Held · deploy freeze'
+    if (drifting[resource.id]) return 'Paused · keeps drifting'
+    const included = reviewStage
+      ? stageScope(reviewStage)
+      : (operation?.included ?? resources)
+    if (!included.some(({ id }) => id === resource.id)) return
+    const index =
+      operation?.included.findIndex(({ id }) => id === resource.id) ?? -1
+    if (!reviewStage && operation && index >= 0 && index < operation.index)
+      return 'Applied'
+    const remaining =
+      !reviewStage && operation
+        ? operation.included.slice(operation.index)
+        : included
+    if (
+      mode === 'preparing' ||
+      (current?.id === resource.id && operation?.phase === 'planning')
+    )
+      return 'Preparing plan…'
+    if (
+      driftingOutputParents(resource.id, reviewStage ? resources : remaining)
+        .length
+    )
+      return 'Plan may change'
+    if (current?.id === resource.id && operation?.phase === 'applying')
+      return 'Applying…'
+    return 'Plan ready'
   }
   const approveAll = () => {
     const modalId = addModal(
@@ -1042,65 +1155,64 @@ const ReconcilePrototype = ({
       </Modal>
     )
   }
-  const nodes = resources.map((resource) => ({
-    id: resource.id,
-    type: 'resource',
-    position: positions[resource.id],
-    style: {
-      opacity:
-        matches(resource) && (!reviewRoot || reviewScope.includes(resource.id))
-          ? 1
-          : 0.25,
-    },
-    data: {
-      resource,
-      busy,
-      scope: reviewScope.includes(resource.id)
-        ? resource.id === reviewRoot?.id
-          ? 'root'
-          : 'dependent'
-        : undefined,
-      inspect: () => inspect(resource),
-      reconcile: () => reconcile(resource),
-    },
-  }))
-  const edges = dependencies.map(([source, target]) => {
-    const included =
-      reviewScope.includes(source) && reviewScope.includes(target)
-    const color = included ? 'var(--color-primary-400)' : 'var(--foreground)'
-    return {
-      id: `${source}-${target}`,
-      source,
-      target,
-      type: 'smoothstep',
-      markerEnd: { type: MarkerType.ArrowClosed, color },
-      style: { stroke: color, opacity: included ? 1 : reviewRoot ? 0.15 : 0.4 },
-    }
-  })
   return (
     <PageSection className="h-full overflow-auto">
       <SectionHeader
         title="Reconcile"
-        description="Reconcile all starts at sandbox and includes every dependent resource."
-        status={<Badge>Design prototype</Badge>}
+        description="Review deployment plans and reconcile the install in dependency order."
+        status={
+          <Badge theme={modeEnabled ? 'info' : 'neutral'}>
+            Reconcile mode{' '}
+            {!modeEnabled
+              ? 'off'
+              : !continuous
+                ? 'on'
+                : autoMode
+                  ? '· Continuous'
+                  : '· Manual'}
+          </Badge>
+        }
         actions={
-          <Button
-            variant={busy || reviewRoot ? 'secondary' : 'primary'}
-            disabled={busy}
-            tooltipProps={
-              busy
-                ? {
-                    tipContent:
-                      'Reconciliation has exclusive deployment access.',
-                  }
-                : undefined
-            }
-            onClick={() =>
-              reconcile(resources.find(({ id }) => id === 'sandbox')!)
-            }
-          >
-            Reconcile all
-          </Button>
+          modeEnabled ? (
+            <div className="flex flex-wrap gap-2">
+              {continuous ? (
+                <Button
+                  disabled={mode === 'preparing'}
+                  onClick={() => {
+                    if (autoMode) {
+                      setReconcileKind('manual')
+                      setOperation((active) =>
+                        active ? { ...active, autoApprove: false } : active
+                      )
+                    } else {
+                      setReconcileKind('continuous')
+                      setAutoRun((count) => count + 1)
+                    }
+                  }}
+                >
+                  Switch to {autoMode ? 'Manual' : 'Continuous'}
+                </Button>
+              ) : null}
+              <Button
+                disabled={busy || mode === 'preparing'}
+                onClick={() => {
+                  clearPanels()
+                  setReviewStage(undefined)
+                  setMode('off')
+                }}
+              >
+                Exit Reconcile mode
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={mode !== 'off'}
+              onClick={enterMode}
+            >
+              Enter Reconcile mode
+            </Button>
+          )
         }
       />
       {showIntro ? (
@@ -1112,42 +1224,101 @@ const ReconcilePrototype = ({
           <div className="flex flex-col gap-1">
             <Text weight="strong">How reconciliation works</Text>
             <Text variant="subtext">
-              Pick any resource — reconcile updates it and everything downstream
-              to the desired app branch run, resolving template changes, inputs,
-              outputs, and state drift together. Nothing outside the subtree is
-              touched. State drift is as of the latest scan.
+              Enter Reconcile mode to prepare plans. Reconcile all from stage 1,
+              or start at a later stage to include it and every stage after it.
+              State drift is as of the latest scan.
             </Text>
           </div>
         </Banner>
       ) : null}
-      <Text variant="subtext" theme="neutral">
-        Reconcile a resource to update it and all its dependents to desired
-        state, including configured lifecycle actions. Review what will run
-        before starting. Filters do not limit reconciliation scope.
-      </Text>
-      <LabeledValue label="Desired app branch run · main">
-        <RunRef origin={{ run: runs.desired }} href="#run" />
-      </LabeledValue>
+      {mode !== 'off' ? (
+        <Banner theme={mode === 'blocked' ? 'warn' : 'info'}>
+          <div role="status" className="flex flex-wrap items-center gap-3">
+            {mode === 'stopping' || mode === 'preparing' ? <Loading /> : null}
+            <Text variant="subtext">
+              {mode === 'stopping'
+                ? 'Waiting for deployments and deploy runbooks to stop…'
+                : mode === 'blocked'
+                  ? 'Deploy api has not stopped. Reconcile mode is still off.'
+                  : mode === 'preparing'
+                    ? `${
+                        preparingFor === 'template'
+                          ? 'New app branch run. Preparing plans for template changes, starting at sandbox…'
+                          : preparingFor === 'inputs'
+                            ? 'Install inputs updated. Preparing plans for input changes, starting at sandbox…'
+                            : 'Preparing plans from currently published outputs.'
+                      }${autoMode ? ' Reconciliation starts automatically.' : preparingFor ? '' : ' No reconciliation has started.'}`
+                    : autoMode
+                      ? 'Continuous reconcile is on. App branch runs, install input updates, upstream outputs and state drift start reconciliation automatically. Plans are approved automatically when policies pass.'
+                      : 'Plans are ready. Choose a stage to review them. Deployments and runbooks with deploy steps are paused until you exit Reconcile mode. Action-only runbooks still run.'}
+            </Text>
+            {mode === 'blocked' ? (
+              <Button onClick={() => setMode('off')}>Back</Button>
+            ) : null}
+          </div>
+        </Banner>
+      ) : null}
+      <div className="flex flex-wrap gap-6">
+        <LabeledValue
+          label={
+            modeEnabled
+              ? 'Pinned app branch run · main'
+              : 'Desired app branch run · main'
+          }
+        >
+          <RunRef origin={{ run: runs[target.run] }} href="#run" />
+        </LabeledValue>
+        <LabeledValue
+          label={modeEnabled ? 'Pinned install inputs' : 'Install inputs'}
+        >
+          <Text>Revision {target.inputRevision}</Text>
+        </LabeledValue>
+        {modeEnabled ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Text variant="label" theme="neutral">
+              Simulate an update
+            </Text>
+            <Button
+              size="sm"
+              disabled={mode !== 'on' || busy || target.run === 'next'}
+              onClick={() => simulateUpdate('template')}
+            >
+              New app branch run
+            </Button>
+            <Button
+              size="sm"
+              disabled={
+                mode !== 'on' || busy || target.inputRevision > pinnedInputs
+              }
+              onClick={() => simulateUpdate('inputs')}
+            >
+              Update install inputs
+            </Button>
+          </div>
+        ) : null}
+      </div>
       {operation ? (
         <Card aria-label="Reconciliation progress">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Text weight="strong">
-              {operation.phase === 'stopping'
-                ? 'Stopping existing deployments'
-                : operation.phase === 'blocked'
-                  ? 'Reconciliation blocked'
-                  : operation.phase === 'complete'
-                    ? 'Reconciliation completed · demo'
-                    : operation.phase === 'cancelled'
-                      ? 'Reconciliation stopped · demo'
-                      : operation.phase === 'stopping_reconcile'
-                        ? 'Stopping reconciliation'
-                        : 'Reconciliation in progress'}
+              {operation.phase === 'complete'
+                ? 'Reconciliation completed · demo'
+                : operation.phase === 'cancelled'
+                  ? 'Reconciliation stopped · demo'
+                  : operation.phase === 'failed'
+                    ? 'Reconciliation failed · demo'
+                    : operation.phase === 'stopping_reconcile'
+                      ? 'Stopping reconciliation'
+                      : 'Reconciliation in progress'}
             </Text>
             {['planning', 'review', 'applying'].includes(operation.phase) ? (
               <div className="flex flex-wrap items-center gap-3">
                 {operation.autoApprove ? (
-                  <Badge theme="info">All plans pre-approved</Badge>
+                  <Badge theme="info">
+                    {autoMode
+                      ? 'Auto-approved when policies pass'
+                      : 'All plans pre-approved'}
+                  </Badge>
                 ) : (
                   <Button onClick={approveAll}>Approve all</Button>
                 )}
@@ -1162,59 +1333,49 @@ const ReconcilePrototype = ({
               </div>
             ) : null}
           </div>
-          {['stopping', 'blocked'].includes(operation.phase) ? (
+          <Text variant="subtext" theme="neutral">
+            Run target: {runs[operation.target.run].sha} · Input revision{' '}
+            {operation.target.inputRevision}
+            {(() => {
+              const skipped = resources.filter(
+                ({ id }) =>
+                  !operation.included.some((item) => item.id === id) &&
+                  (frozen[id] || drifting[id])
+              )
+              return skipped.length
+                ? ` · Skipped: ${skipped
+                    .map(({ id }) =>
+                      frozen[id] ? `${id} (frozen)` : `${id} (keeps drifting)`
+                    )
+                    .join(', ')}`
+                : ''
+            })()}
+          </Text>
+          {operation.phase === 'failed' ? (
             <>
-              <Text variant="subtext">
-                Deployment access is reserved for reconciliation. No new
-                deployments, retries or approvals can start competing work.
-              </Text>
-              <ul
-                aria-label="Cancellation progress"
-                className="flex flex-col gap-3"
-              >
-                {deployments.map((deployment) => (
-                  <li
-                    key={deployment.resource}
-                    className="flex flex-wrap justify-between gap-2"
-                  >
-                    <Text>{deployment.operation}</Text>
-                    <Status
-                      status={
-                        operation.phase === 'blocked' &&
-                        deployment.resource !== 'api'
-                          ? 'cancelled'
-                          : 'pending'
-                      }
-                    >
-                      {deployment.resource === 'api'
-                        ? 'Waiting for execution to stop'
-                        : operation.phase === 'blocked'
-                          ? 'Cancelled'
-                          : 'Cancelling'}
-                    </Status>
-                  </li>
-                ))}
-              </ul>
-              {operation.phase === 'blocked' ? (
-                <Banner theme="warn">
-                  <Text variant="subtext">
-                    The API deployment has not stopped. Reconciliation has not
-                    started, and deployment access remains reserved. Resolve the
-                    ongoing execution before continuing.
-                  </Text>
-                </Banner>
-              ) : (
-                <Text variant="subtext" theme="neutral">
-                  Cancellation requested is not cancellation completed. Waiting
-                  for all existing deployment work to stop before planning.
+              <Banner theme="error">
+                <Text variant="subtext">
+                  {current.id}: Policy check failed. {denials[current.id]}
                 </Text>
-              )}
+              </Banner>
+              <Text variant="subtext" theme="neutral">
+                The deployment failed like any other policy failure. Resources
+                after {current.id} were not reconciled. Applied:{' '}
+                {operation.included
+                  .slice(0, operation.index)
+                  .filter((item) => reconcilePlans[item.id])
+                  .map(({ id }) => id)
+                  .join(', ') || 'none'}
+                .
+              </Text>
             </>
           ) : ['complete', 'cancelled'].includes(operation.phase) ? (
             <>
               <Text>
-                No deployment work remains active in this simulation. Deployment
-                access is released.
+                No reconciliation work remains active.{' '}
+                {modeEnabled
+                  ? 'Reconcile mode stays on until you exit it.'
+                  : 'Deployments and deploy runbooks are available again.'}
               </Text>
               <Text variant="subtext" theme="neutral">
                 {operation.phase === 'cancelled'
@@ -1235,10 +1396,12 @@ const ReconcilePrototype = ({
           ) : (
             <>
               <Text variant="subtext" theme="neutral">
-                Existing deployments have stopped. Plans are generated in
-                sequence, using outputs from completed upstream resources.
+                Ready plans are reused. Plans affected by new upstream outputs
+                are refreshed before deployment.
                 {operation.autoApprove
-                  ? ' All plans in this scope are authorized to apply without individual review.'
+                  ? autoMode
+                    ? ' Plans apply without individual review when policies pass.'
+                    : ' All plans in this scope are authorized to apply without individual review.'
                   : ''}
               </Text>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -1263,9 +1426,11 @@ const ReconcilePrototype = ({
                               ? 'success'
                               : index > operation.index
                                 ? 'pending'
-                                : operation.phase === 'review'
-                                  ? 'pending_approval'
-                                  : 'running'
+                                : operation.phase === 'failed'
+                                  ? 'error'
+                                  : operation.phase === 'review'
+                                    ? 'pending_approval'
+                                    : 'running'
                           }
                         >
                           {index < operation.index
@@ -1273,12 +1438,16 @@ const ReconcilePrototype = ({
                               ? 'Applied'
                               : 'No changes'
                             : index > operation.index
-                              ? 'Waiting · plan not generated'
+                              ? (planStatus(item) ?? 'No changes')
                               : operation.phase === 'planning'
                                 ? 'Generating plan…'
-                                : operation.phase === 'review'
-                                  ? 'Awaiting approval'
-                                  : 'Applying…'}
+                                : operation.phase === 'failed'
+                                  ? 'Policy check failed'
+                                  : operation.phase === 'review'
+                                    ? 'Awaiting approval'
+                                    : denials[item.id]
+                                      ? 'Checking policies…'
+                                      : 'Applying…'}
                         </Status>
                       </div>
                     </li>
@@ -1286,8 +1455,8 @@ const ReconcilePrototype = ({
                 </ol>
                 {operation.phase === 'planning' ? (
                   <Text variant="subtext" className="lg:col-span-2">
-                    Generating the plan for {current.id}. This can take a few
-                    minutes; no changes are applying yet.
+                    Refreshing the plan for {current.id} with updated upstream
+                    outputs. No changes are applying yet.
                   </Text>
                 ) : operation.phase === 'review' ? (
                   <section
@@ -1295,8 +1464,21 @@ const ReconcilePrototype = ({
                     className="flex flex-col gap-4 min-w-0 lg:col-span-2"
                   >
                     <Text weight="strong">Review plan · {current.id}</Text>
-                    <Text>{reconcilePlans[current.id]?.summary}</Text>
-                    <ChangePreview resource={current} category="plan" />
+                    {driftingOutputParents(current.id, operation.included)
+                      .length ? (
+                      <Badge theme="info">
+                        Refreshed with upstream outputs
+                      </Badge>
+                    ) : null}
+                    <ChangePreview
+                      resource={current}
+                      category="plan"
+                      target={operation.target}
+                      refreshedOutputs={driftingOutputParents(
+                        current.id,
+                        operation.included
+                      )}
+                    />
                     <div>
                       <Button
                         variant="primary"
@@ -1310,8 +1492,8 @@ const ReconcilePrototype = ({
                   </section>
                 ) : (
                   <Text variant="subtext" className="lg:col-span-2">
-                    Applying {current.id}. Dependent plans wait for this
-                    deployment and its outputs.
+                    Applying {current.id}. Dependent plans may change after this
+                    deployment publishes its outputs.
                   </Text>
                 )}
               </div>
@@ -1361,200 +1543,296 @@ const ReconcilePrototype = ({
           selected={selectedLabels}
           onChange={setSelectedLabels}
         />
-        <ToggleButton
-          label="Resource view"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'graph', label: 'Graph' },
-            { value: 'list', label: 'List' },
-          ]}
-        />
         <Text variant="subtext" theme="neutral">
           {visible.length} of {resources.length} resources · Filters only change
           visibility
         </Text>
       </div>
       <div
-        className={`grid gap-4 min-w-0 ${reviewRoot ? 'xl:grid-cols-2' : ''}`}
+        className={`grid gap-4 min-w-0 ${reviewStage ? '2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}`}
       >
-        <div className="min-w-0 overflow-x-auto">
-          {view === 'graph' ? (
-            <div
-              className={`relative shrink-0 border rounded-md ${reviewRoot ? 'h-200' : 'h-160'}`}
-            >
-              {reviewRoot ? (
-                <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center gap-2">
-                  <Badge theme="brand">{reviewScope.length} included</Badge>
-                  <Text variant="subtext" theme="neutral">
-                    {resources.length - reviewScope.length} outside scope ·
-                    unchanged
-                  </Text>
-                </div>
-              ) : null}
-              <div className={`absolute inset-0 ${reviewRoot ? 'top-16' : ''}`}>
-                <ReactFlowProvider>
-                  <ReactFlow
-                    nodes={nodes}
-                    edges={edges}
-                    nodeTypes={nodeTypes}
-                    nodesDraggable={false}
-                    nodesConnectable={false}
-                    elementsSelectable={false}
-                    nodesFocusable={false}
-                    edgesFocusable={false}
-                    minZoom={0.25}
-                    maxZoom={1.5}
-                  >
-                    <CanvasControls root={reviewRoot?.id} />
-                  </ReactFlow>
-                </ReactFlowProvider>
+        <div className="min-w-0 flex flex-col gap-3">
+          <div
+            aria-label="Resources by stage"
+            className="overflow-x-auto rounded-lg border"
+          >
+            <div className="min-w-[760px]">
+              <div
+                aria-hidden="true"
+                className={`grid ${rowColumns} gap-4 px-4 py-2 bg-cool-grey-100 dark:bg-dark-grey-700`}
+              >
+                {['Resource', 'Drift', modeEnabled ? 'Plan' : '', ''].map(
+                  (label, i) => (
+                    <Text key={i} variant="label" theme="neutral">
+                      {label}
+                    </Text>
+                  )
+                )}
               </div>
               {visible.length === 0 ? (
-                <div className="absolute top-4 left-4 right-4 bg-background rounded-md p-4">
+                <div className="py-8">
                   <EmptyState
+                    variant="table"
                     emptyTitle="No matching resources"
                     emptyMessage="Clear the search or type filter to see resources."
-                    size="sm"
                   />
                 </div>
               ) : null}
-            </div>
-          ) : (
-            <Table
-              data={visible}
-              enableSearch={false}
-              enableSorting={false}
-              emptyStateProps={{
-                emptyTitle: 'No matching resources',
-                emptyMessage:
-                  'Clear the search or type filter to see resources.',
-              }}
-              columns={[
-                {
-                  header: 'Resource',
-                  accessorKey: 'id',
-                  cell: ({ row }) => (
-                    <Button
-                      variant="ghost"
-                      onClick={() => inspect(row.original)}
+              {[...new Set(visible.map(({ id }) => stageOf[id]))]
+                .sort()
+                .map((stage) => {
+                  const members = visible.filter(
+                    ({ id }) => stageOf[id] === stage
+                  )
+                  const scope = stageScope(stage)
+                  const lastStage = Math.max(
+                    ...scope.map(({ id }) => stageOf[id])
+                  )
+                  const inScope =
+                    highlightStage !== undefined && stage >= highlightStage
+                  const dimmed = highlightStage !== undefined && !inScope
+                  const hasWork = scope.some((resource) => !isSynced(resource))
+                  return (
+                    <section
+                      key={stage}
+                      aria-label={`Stage ${stage}`}
+                      data-in-scope={inScope ? '' : undefined}
+                      className={`border-t transition-opacity ${dimmed ? 'opacity-55' : ''} ${inScope ? 'bg-primary-50/60 dark:bg-primary-900/20 shadow-[inset_2px_0_0_var(--color-primary-500)]' : ''}`}
                     >
-                      <Text family="mono">{row.original.id}</Text>
-                    </Button>
-                  ),
-                },
-                {
-                  header: 'Actions',
-                  cell: ({ row }) =>
-                    isSynced(row.original) ? null : (
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant="ghost"
-                          aria-label={`View changes for ${row.original.id}`}
-                          onClick={() => inspect(row.original)}
-                        >
-                          View changes
-                        </Button>
-                        <Button
-                          aria-label={`Reconcile ${row.original.id}`}
-                          onClick={() => reconcile(row.original)}
-                          disabled={busy}
-                          tooltipProps={
-                            busy
-                              ? {
-                                  tipContent:
-                                    'Reconciliation has exclusive deployment access.',
-                                }
-                              : undefined
-                          }
-                        >
-                          Reconcile
-                        </Button>
+                      <div className="flex items-center gap-3 px-4 pt-3 pb-1">
+                        <span className="flex size-6 items-center justify-center rounded-full border text-xs font-strong">
+                          {stage}
+                        </span>
+                        <Text weight="strong">Stage {stage}</Text>
+                        <Text variant="subtext" theme="neutral">
+                          {members.length} resource
+                          {members.length === 1 ? '' : 's'}
+                        </Text>
+                        {mode === 'on' && hasWork ? (
+                          <span
+                            onMouseEnter={() => setHoverStage(stage)}
+                            onMouseLeave={() => setHoverStage(undefined)}
+                            onFocus={() => setHoverStage(stage)}
+                            onBlur={() => setHoverStage(undefined)}
+                          >
+                            <Button
+                              size="sm"
+                              variant={stage === 1 ? 'primary' : 'secondary'}
+                              aria-label={
+                                stage === 1
+                                  ? 'Reconcile all'
+                                  : `Reconcile stage ${stage}`
+                              }
+                              disabled={busy}
+                              onClick={() => reconcile(stage)}
+                              tooltipProps={{
+                                position: 'bottom',
+                                tipContent: busy
+                                  ? 'Reconciliation has exclusive deployment access.'
+                                  : `${
+                                      stage === lastStage
+                                        ? `Reconciles stage ${stage} · ${scope.length} resource${scope.length === 1 ? '' : 's'}`
+                                        : `Reconciles stages ${stage}–${lastStage} · ${scope.length} resources`
+                                    }${scope
+                                      .filter(({ id }) => frozen[id])
+                                      .map(({ id }) => ` · ${id} is frozen`)
+                                      .join('')}`,
+                              }}
+                            >
+                              <Icon variant="ArrowsClockwiseIcon" />
+                              {stage === 1 ? 'Reconcile all' : 'Reconcile'}
+                            </Button>
+                          </span>
+                        ) : null}
                       </div>
-                    ),
-                },
-                {
-                  header: 'Status',
-                  cell: ({ row }) => <ChangeStatus resource={row.original} />,
-                },
-                {
-                  header: 'App branch run',
-                  cell: ({ row }) => (
-                    <RunsBehind
-                      resource={row.original}
-                      onClick={() => inspect(row.original)}
-                    />
-                  ),
-                },
-                {
-                  header: 'Template changes',
-                  cell: ({ row }) => (
-                    <Text variant="subtext">
-                      {row.original.file ? 'Changed' : 'Unchanged'}
-                    </Text>
-                  ),
-                },
-                {
-                  header: 'Install inputs',
-                  cell: ({ row }) => (
-                    <Text variant="subtext">
-                      {row.original.inputs ? 'Changed' : 'Unchanged'}
-                    </Text>
-                  ),
-                },
-                {
-                  header: 'Outputs',
-                  cell: ({ row }) => (
-                    <Text variant="subtext">
-                      {row.original.kind === 'Stack'
-                        ? 'Not applicable'
-                        : row.original.outputs
-                          ? 'Changed'
-                          : 'Unchanged'}
-                    </Text>
-                  ),
-                },
-                {
-                  header: 'State drift',
-                  cell: ({ row }) => (
-                    <Text
-                      variant="subtext"
-                      theme={row.original.drift ? 'warn' : 'neutral'}
-                    >
-                      {row.original.drift
-                        ? 'Detected · 09:15 UTC'
-                        : row.original.kind === 'Stack'
-                          ? 'Not scanned'
-                          : row.original.verified
-                            ? 'Not detected · 09:15 UTC'
-                            : 'No recent scan'}
-                    </Text>
-                  ),
-                },
-                {
-                  header: 'Depends on',
-                  cell: ({ row }) => (
-                    <Text variant="subtext" family="mono">
-                      {dependencies
-                        .filter(([, to]) => to === row.original.id)
-                        .map(([from]) => from)
-                        .join(', ') || '—'}
-                    </Text>
-                  ),
-                },
-              ]}
-            />
-          )}
+                      <div className="ml-7 border-l pl-6 pb-2">
+                        {members.map((resource, index) => {
+                          const status = planStatus(resource)
+                          return (
+                            <div
+                              key={resource.id}
+                              data-resource={resource.id}
+                              className={`grid ${rowColumns} items-center gap-4 py-2 pr-4 -ml-6 pl-6 ${index ? 'border-t' : ''}`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => inspect(resource)}
+                                >
+                                  <Text family="mono" weight="strong">
+                                    {resource.id}
+                                  </Text>
+                                </Button>
+                                {frozen[resource.id] ? (
+                                  <Tooltip
+                                    position="bottom"
+                                    tipContentClassName="!whitespace-normal !w-72"
+                                    tipContent={`Frozen by Jane Doe${freezeUntil(frozen[resource.id])}. ${frozen[resource.id].note}`}
+                                  >
+                                    <span tabIndex={0} className="cursor-help">
+                                      <Badge size="xs" theme="warn">
+                                        <Icon variant="LockIcon" size="10" />{' '}
+                                        Frozen
+                                      </Badge>
+                                    </span>
+                                  </Tooltip>
+                                ) : null}
+                                {drifting[resource.id] ? (
+                                  <Tooltip
+                                    position="bottom"
+                                    tipContentClassName="!whitespace-normal !w-72"
+                                    tipContent={`${drifting[resource.id]} Continuous reconcile is paused for ${resource.id}. Freeze it or fix the cause, then resume.`}
+                                  >
+                                    <span tabIndex={0} className="cursor-help">
+                                      <Badge size="xs" theme="error">
+                                        Keeps drifting
+                                      </Badge>
+                                    </span>
+                                  </Tooltip>
+                                ) : null}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {isSynced(resource) ? (
+                                  <Status status="success">In sync</Status>
+                                ) : (
+                                  <>
+                                    <DriftTiles resource={resource} />
+                                    {!resource.drift && !resource.verified ? (
+                                      <Text variant="label" theme="neutral">
+                                        No recent state scan
+                                      </Text>
+                                    ) : null}
+                                  </>
+                                )}
+                              </div>
+                              <div>
+                                {!modeEnabled ? null : status ===
+                                  'Plan may change' ? (
+                                  <Tooltip
+                                    position="bottom"
+                                    tipContentClassName="!whitespace-normal !w-72"
+                                    tipContent={mayChangeReason(
+                                      resource.id,
+                                      frozen
+                                    )}
+                                  >
+                                    <span
+                                      tabIndex={0}
+                                      className="cursor-help underline decoration-dotted underline-offset-4"
+                                    >
+                                      <Status status="warn">{status}</Status>
+                                    </span>
+                                  </Tooltip>
+                                ) : status ? (
+                                  <Status
+                                    status={
+                                      status === 'Applied'
+                                        ? 'success'
+                                        : status === 'Held · deploy freeze' ||
+                                            status === 'Paused · keeps drifting'
+                                          ? 'warn'
+                                          : 'running'
+                                    }
+                                  >
+                                    {status}
+                                  </Status>
+                                ) : (
+                                  <Text variant="subtext" theme="neutral">
+                                    —
+                                  </Text>
+                                )}
+                              </div>
+                              <div className="flex justify-end gap-1">
+                                {driftTypesOf(resource).length === 0 ? null : (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={`View changes for ${resource.id}`}
+                                    onClick={() => inspect(resource)}
+                                  >
+                                    <Icon variant="EyeIcon" />
+                                    View changes
+                                  </Button>
+                                )}
+                                {drifting[resource.id] ? (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={`Resume ${resource.id}`}
+                                    onClick={() =>
+                                      setDrifting(
+                                        ({ [resource.id]: _, ...rest }) => rest
+                                      )
+                                    }
+                                  >
+                                    <Icon variant="PlayIcon" />
+                                    Resume
+                                  </Button>
+                                ) : null}
+                                {freezable ? (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={busy}
+                                    aria-label={`${frozen[resource.id] ? 'Unfreeze' : 'Freeze'} ${resource.id}`}
+                                    tooltipProps={
+                                      busy
+                                        ? {
+                                            tipContent:
+                                              'Available after this reconciliation finishes.',
+                                          }
+                                        : undefined
+                                    }
+                                    onClick={() =>
+                                      frozen[resource.id]
+                                        ? setFrozen(
+                                            ({ [resource.id]: _, ...rest }) =>
+                                              rest
+                                          )
+                                        : freeze(resource)
+                                    }
+                                  >
+                                    <Icon
+                                      variant={
+                                        frozen[resource.id]
+                                          ? 'LockOpenIcon'
+                                          : 'LockIcon'
+                                      }
+                                    />
+                                    {frozen[resource.id]
+                                      ? 'Unfreeze'
+                                      : 'Freeze'}
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )
+                })}
+              <div className="flex flex-wrap justify-between gap-2 border-t px-4 py-3">
+                <Text variant="subtext" theme="neutral">
+                  Reconciling a stage includes every later stage.
+                </Text>
+                <Text variant="subtext" theme="neutral">
+                  State checked 09:15 UTC
+                </Text>
+              </div>
+            </div>
+          </div>
         </div>
-        {reviewRoot ? (
-          <div className="min-w-0 order-first xl:order-last scroll-mt-20">
+        {reviewStage ? (
+          <div className="min-w-0 order-first 2xl:order-last scroll-mt-20">
             <ReconcileReview
-              key={reviewRoot.id}
-              resource={reviewRoot}
-              deployments={deployments}
+              key={reviewStage}
+              stage={reviewStage}
+              target={target}
+              frozen={frozen}
               onStart={start}
-              onClose={() => setReviewRoot(undefined)}
-              inspect={inspect}
+              onClose={() => setReviewStage(undefined)}
             />
           </div>
         ) : null}
@@ -1567,8 +1845,7 @@ const ReconcilePrototype = ({
   )
 }
 
-export const Graph = () => <ReconcilePrototype />
-export const List = () => <ReconcilePrototype initialView="list" />
+export const Stages = () => <ReconcilePrototype />
 export const CancellationBlocked = () => (
   <ReconcilePrototype cancellationBlocked />
 )
@@ -1587,8 +1864,15 @@ const NotInPrototype = () => (
 )
 
 // Reuse Ladle's MemoryRouter; nesting another router breaks the global surfaces.
-export const InstallPage = () => {
+const InstallShell = ({
+  freezable = false,
+  continuous = false,
+}: {
+  freezable?: boolean
+  continuous?: boolean
+}) => {
   const navigate = useNavigate()
+  const [run, setRun] = useState<TPlanTarget['run']>('desired')
   const didStart = useRef(false)
   useEffect(() => {
     if (didStart.current) return
@@ -1607,7 +1891,7 @@ export const InstallPage = () => {
                 orgId="org-mock-001"
                 installPath={installBase}
                 latestCommit={
-                  <RunRef origin={{ run: runs.desired }} href="#run" />
+                  <RunRef origin={{ run: runs[run] }} href="#run" />
                 }
                 latestCommitLabel="Desired app branch run"
               />
@@ -1623,7 +1907,11 @@ export const InstallPage = () => {
                 />
                 <div className="flex flex-col flex-1 min-w-0">
                   {pathname === `${installBase}/reconcile` ? (
-                    <ReconcilePrototype />
+                    <ReconcilePrototype
+                      freezable={freezable}
+                      continuous={continuous}
+                      onTargetRunChange={setRun}
+                    />
                   ) : (
                     <NotInPrototype />
                   )}
@@ -1636,4 +1924,12 @@ export const InstallPage = () => {
     </BreadcrumbProvider>
   )
 }
+export const InstallPage = () => <InstallShell />
 InstallPage.storyName = 'Install page'
+export const InstallPageDeployFreeze = () => <InstallShell freezable />
+InstallPageDeployFreeze.storyName = 'Install page with deploy freeze'
+export const InstallPageContinuousReconcile = () => (
+  <InstallShell freezable continuous />
+)
+InstallPageContinuousReconcile.storyName =
+  'Install page with deploy freeze and continuous reconcile'
