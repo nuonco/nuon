@@ -86,7 +86,7 @@ export const DashboardPreferencesProvider = ({
     () => getStatusBarEnabled() ?? statusBarAutoEnabled ?? true
   )
   const [isInstallsTabEnabled, setIsInstallsTabEnabledState] = useState(
-    () => getInstallsTabEnabled() ?? installsTabAutoEnabled ?? true
+    () => getInstallsTabEnabled() ?? installsTabAutoEnabled ?? false
   )
   const [diffViewer, setDiffViewer] = useStoredViewMode<TDiffViewer>(
     'nuon-diff-viewer',
