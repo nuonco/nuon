@@ -21,11 +21,14 @@ const sharedTemplateVersion = "generate-install-stack-version-shared-template-v1
 // override -- and also whenever an activity needed to decide that returns an
 // error: falling back to a per-install render is safer than failing the whole
 // signal over an eligibility check.
-func resolveSharedAppStackTemplate(ctx workflow.Context, install *app.Install, cfg *app.AppConfig) *app.AppStackTemplate {
+func resolveSharedAppStackTemplate(ctx workflow.Context, install *app.Install, cfg *app.AppConfig, settings *app.RunnerGroupSettings) *app.AppStackTemplate {
 	if cfg.RunnerConfig.Type != app.AppRunnerTypeAWS {
 		return nil
 	}
 	if !cfg.BuildsPinned || !cfg.BuildsLocked || !cfg.StackTemplateID.Valid || cfg.StackTemplateID.String == "" {
+		return nil
+	}
+	if settings != nil && len(settings.AWSTags) > 0 {
 		return nil
 	}
 

@@ -180,7 +180,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	// not start doing so on replay.
 	var sharedTemplate *app.AppStackTemplate
 	if workflow.GetVersion(ctx, sharedTemplateVersion, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
-		sharedTemplate = resolveSharedAppStackTemplate(ctx, install, cfg)
+		sharedTemplate = resolveSharedAppStackTemplate(ctx, install, cfg, &runner.RunnerGroup.Settings)
 	}
 
 	createStackVersionReq := &activities.CreateInstallStackVersionRequest{

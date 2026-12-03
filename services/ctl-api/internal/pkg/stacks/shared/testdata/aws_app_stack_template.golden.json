@@ -1,1 +1,749 @@
-{"AWSTemplateFormatVersion":"2010-09-09","Conditions":{"PhoneHomeS3Enabled":{"Fn::Not":[{"Fn::Equals":[{"Ref":"PhoneHomeS3Bucket"},""]}]}},"Metadata":{"AWS::CloudFormation::Interface":{"ParameterGroups":[{"Label":{"default":"Runner Configuration"},"Parameters":["RunnerAmiAutoUpdate","RunnerAmiId","RunnerInstanceType","RunnerRootVolumeSize"]},{"Label":{"default":"VPC Configuration"},"Parameters":["VpcCidr"]},{"Label":{"default":"Access Permissions"},"Parameters":null}],"ParameterLabels":{}}},"Outputs":{"TelemetryEndpoint":{"Description":"Private OTLP HTTP endpoint, empty when not provisioned","Value":""}},"Parameters":{"AppID":{"Type":"String"},"InstallID":{"Type":"String"},"OrgID":{"Type":"String"},"PhoneHomeID":{"Type":"String"},"PhoneHomeS3Bucket":{"Default":"","Description":"S3 bucket the phone-home Lambda writes stack outputs to, for offline customer-managed installs. Empty keeps the default control-plane phone-home.","Type":"String"},"PhoneHomeS3Key":{"Default":"","Description":"S3 object key for the phone-home stack outputs JSON, for offline customer-managed installs.","Type":"String"},"PhoneHomeSecretARN":{"Type":"String"},"PhoneHomeSecretRegion":{"Type":"String"},"PhoneHomeURL":{"Type":"String"},"RunnerAutoScalingGroupRunnerAmiAutoUpdate":{"Default":"true","Type":"String"},"RunnerAutoScalingGroupRunnerAmiId":{"Default":"ami-acme-default","Type":"String"},"RunnerID":{"Type":"String"},"RunnerInstanceType":{"AllowedValues":["t3.medium","t3.large","t3a.medium","t3a.large","c4.large","c5.large"],"Default":"t3.medium","Description":"EC2 instance type for the runner","Type":"String"},"RunnerRootVolumeSize":{"Default":"30","Description":"Root EBS volume size (GiB) for the runner","MaxValue":100,"MinValue":8,"Type":"Number"},"VPCVpcCidr":{"Default":"10.128.0.0/16","Type":"String"}},"Resources":{"PhoneHomeProps":{"Properties":{"ServiceToken":{"Fn::GetAtt":["RunnerPhoneHome","Arn"]},"account_id":{"Ref":"AWS::AccountId"},"break_glass_role_arns":{},"custom_nested_stacks":{},"custom_role_arns":{},"deprovision_iam_role_arn":null,"install_inputs":{},"maintenance_iam_role_arn":null,"named_policy_arns":{},"phone_home_type":"aws","private_subnets":{"Fn::GetAtt":["VPC","Outputs.PrivateSubnets"]},"provision_iam_role_arn":null,"public_subnets":{"Fn::GetAtt":["VPC","Outputs.PublicSubnets"]},"region":{"Ref":"AWS::Region"},"runner_iam_role_arn":{"Fn::GetAtt":["RunnerAutoScalingGroup","Outputs.RunnerInstanceRoleARN"]},"runner_subnet":{"Fn::GetAtt":["VPC","Outputs.RunnerSubnet"]},"telemetry_endpoint":"","url":{"Ref":"PhoneHomeURL"},"vpc_id":{"Fn::GetAtt":["VPC","Outputs.VPC"]}},"Type":"AWS::CloudFormation::CustomResource","Version":""},"RunnerAutoScalingGroup":{"Properties":{"Parameters":{"InstallId":{"Ref":"InstallID"},"InstanceType":{"Ref":"RunnerInstanceType"},"RootVolumeSize":{"Ref":"RunnerRootVolumeSize"},"RunnerAmiAutoUpdate":{"Ref":"RunnerAutoScalingGroupRunnerAmiAutoUpdate"},"RunnerAmiId":{"Ref":"RunnerAutoScalingGroupRunnerAmiId"},"RunnerApiUrl":"","RunnerEgressGroupId":{"Ref":"RunnerSecurityGroup"},"RunnerId":{"Ref":"RunnerID"},"RunnerInitScriptUrl":"https://example.com/init.sh","SubnetId":{"Fn::GetAtt":["VPC","Outputs.RunnerSubnet"]}},"Tags":[{"Key":"Name","Value":{"Fn::Sub":"${InstallID}-runner"}},{"Key":"app.nuon.co/id","Value":{"Ref":"AppID"}},{"Key":"install.nuon.co/id","Value":{"Ref":"InstallID"}},{"Key":"nuon_install_id","Value":{"Ref":"InstallID"}},{"Key":"nuon_runner_api_url"},{"Key":"nuon_runner_id","Value":{"Ref":"RunnerID"}},{"Key":"org.nuon.co/id","Value":{"Ref":"OrgID"}},{"Key":"runner.nuon.co/id","Value":{"Ref":"RunnerID"}}],"TemplateURL":{"Fn::Join":["",["https://example.com/acme/runner.yaml"]]}},"Type":"AWS::CloudFormation::Stack"},"RunnerCloudWatchLogGroup":{"Properties":{"LogGroupName":{"Fn::Sub":"runner-${RunnerID}"},"RetentionInDays":7,"Tags":[{"Key":"Name","Value":{"Fn::Sub":"${InstallID}-runner-cw-lg"}},{"Key":"app.nuon.co/id","Value":{"Ref":"AppID"}},{"Key":"install.nuon.co/id","Value":{"Ref":"InstallID"}},{"Key":"nuon_install_id","Value":{"Ref":"InstallID"}},{"Key":"org.nuon.co/id","Value":{"Ref":"OrgID"}}]},"Type":"AWS::Logs::LogGroup"},"RunnerCloudWatchLogPolicy":{"Properties":{"PolicyDocument":{"Statement":[{"Action":["logs:CreateLogStream","logs:PutLogEvents"],"Effect":"Allow","Resource":[{"Fn::GetAtt":["RunnerCloudWatchLogGroup","Arn"]}]}],"Version":"2012-10-17"},"PolicyName":{"Fn::Sub":"nuon-install-${InstallID}-cw-logs-access"},"Roles":[{"Fn::GetAtt":["RunnerAutoScalingGroup","Outputs.RunnerInstanceRole"]}]},"Type":"AWS::IAM::Policy"},"RunnerCloudWatchLogStream":{"Properties":{"LogGroupName":{"Ref":"RunnerCloudWatchLogGroup"},"LogStreamName":{"Fn::Sub":"runner-${RunnerID}"}},"Type":"AWS::Logs::LogStream"},"RunnerPhoneHome":{"Properties":{"Code":{"ZipFile":"print('phone home')"},"Description":"Notify the Nuon API of the stack state.","Environment":{"Variables":{"NUON_PHONE_HOME_ID":{"Ref":"PhoneHomeID"},"NUON_PHONE_HOME_S3_BUCKET":{"Ref":"PhoneHomeS3Bucket"},"NUON_PHONE_HOME_S3_KEY":{"Ref":"PhoneHomeS3Key"},"NUON_PHONE_HOME_SECRET_ARN":{"Ref":"PhoneHomeSecretARN"},"NUON_PHONE_HOME_SECRET_REGION":{"Ref":"PhoneHomeSecretRegion"}}},"Handler":"index.lambda_handler","MemorySize":512,"Role":{"Fn::GetAtt":["RunnerPhoneHomeRole","Arn"]},"Runtime":"python3.12","Tags":[{"Key":"Name","Value":{"Fn::Sub":"${InstallID}-phone-home-lambda"}},{"Key":"app.nuon.co/id","Value":{"Ref":"AppID"}},{"Key":"install.nuon.co/id","Value":{"Ref":"InstallID"}},{"Key":"nuon_install_id","Value":{"Ref":"InstallID"}},{"Key":"org.nuon.co/id","Value":{"Ref":"OrgID"}}],"Timeout":60},"Type":"AWS::Lambda::Function"},"RunnerPhoneHomeRole":{"Properties":{"AssumeRolePolicyDocument":{"Statement":[{"Action":"sts:AssumeRole","Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"}}]},"ManagedPolicyArns":["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],"Policies":[{"PolicyDocument":{"Statement":[{"Action":["logs:CreateLogGroup","logs:CreateLogStream","logs:PutLogEvents"],"Effect":"Allow","Resource":"*"}],"Version":"2012-10-17"},"PolicyName":"CloudwatchPolicy"},{"PolicyDocument":{"Statement":[{"Action":["secretsmanager:GetSecretValue"],"Effect":"Allow","Resource":{"Ref":"PhoneHomeSecretARN"}}],"Version":"2012-10-17"},"PolicyName":"PhoneHomeSecretPolicy"},{"PolicyDocument":{"Statement":[{"Action":["s3:PutObject"],"Effect":"Allow","Resource":{"Fn::If":["PhoneHomeS3Enabled",{"Fn::Sub":"arn:aws:s3:::${PhoneHomeS3Bucket}/${PhoneHomeS3Key}"},{"Fn::Sub":"arn:aws:s3:::${AWS::StackName}-phone-home-disabled"}]}}],"Version":"2012-10-17"},"PolicyName":"PhoneHomeS3Policy"}],"RoleName":{"Fn::Sub":"${InstallID}-phone-home"},"Tags":[{"Key":"Name","Value":{"Fn::Sub":"${InstallID}-phone-home-lambda"}},{"Key":"app.nuon.co/id","Value":{"Ref":"AppID"}},{"Key":"install.nuon.co/id","Value":{"Ref":"InstallID"}},{"Key":"nuon_install_id","Value":{"Ref":"InstallID"}},{"Key":"org.nuon.co/id","Value":{"Ref":"OrgID"}}]},"Type":"AWS::IAM::Role"},"RunnerSecurityGroup":{"Properties":{"GroupDescription":"Egress security group for the runner - allow all outbound traffic","SecurityGroupEgress":[{"CidrIp":"0.0.0.0/0","FromPort":-1,"IpProtocol":"-1","ToPort":-1}],"Tags":[{"Key":"Name","Value":{"Fn::Sub":"${InstallID}-egress-sg"}},{"Key":"app.nuon.co/id","Value":{"Ref":"AppID"}},{"Key":"install.nuon.co/id","Value":{"Ref":"InstallID"}},{"Key":"network.nuon.co/domain","Value":"runner"},{"Key":"nuon_install_id","Value":{"Ref":"InstallID"}},{"Key":"org.nuon.co/id","Value":{"Ref":"OrgID"}}],"VpcId":{"Fn::GetAtt":["VPC","Outputs.VPC"]}},"Type":"AWS::EC2::SecurityGroup"},"TelemetryExportSecret":{"Properties":{"Name":{"Fn::Sub":"nuon/${InstallID}/telemetry-export-config"},"Tags":[{"Key":"Name","Value":{"Fn::Sub":"${InstallID}-telemetry-export-config"}},{"Key":"app.nuon.co/id","Value":{"Ref":"AppID"}},{"Key":"install.nuon.co/id","Value":{"Ref":"InstallID"}},{"Key":"nuon_install_id","Value":{"Ref":"InstallID"}},{"Key":"org.nuon.co/id","Value":{"Ref":"OrgID"}}]},"Type":"AWS::SecretsManager::Secret"},"TelemetryExportSecretPolicy":{"Properties":{"PolicyDocument":{"Statement":[{"Action":["secretsmanager:GetSecretValue","secretsmanager:DescribeSecret"],"Effect":"Allow","Resource":[{"Fn::Sub":{"Fn::Sub":"arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:nuon/${InstallID}/telemetry-export-config-*"}}]}],"Version":"2012-10-17"},"PolicyName":{"Fn::Sub":"nuon-install-${InstallID}-telemetry-export-config-access"},"Roles":[{"Fn::GetAtt":["RunnerAutoScalingGroup","Outputs.RunnerInstanceRole"]}]},"Type":"AWS::IAM::Policy"},"VPC":{"Properties":{"Parameters":{"NuonAppID":{"Ref":"AppID"},"NuonInstallID":{"Ref":"InstallID"},"NuonOrgID":{"Ref":"OrgID"},"VpcCidr":{"Ref":"VPCVpcCidr"}},"Tags":[{"Key":"Name","Value":{"Fn::Sub":"${InstallID}-vpc"}},{"Key":"app.nuon.co/id","Value":{"Ref":"AppID"}},{"Key":"install.nuon.co/id","Value":{"Ref":"InstallID"}},{"Key":"nuon_install_id","Value":{"Ref":"InstallID"}},{"Key":"org.nuon.co/id","Value":{"Ref":"OrgID"}}],"TemplateURL":{"Fn::Join":["",["https://example.com/acme/vpc.yaml"]]}},"Type":"AWS::CloudFormation::Stack"}}}
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Conditions": {
+    "PhoneHomeS3Enabled": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "PhoneHomeS3Bucket"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Metadata": {
+    "AWS::CloudFormation::Interface": {
+      "ParameterGroups": [
+        {
+          "Label": {
+            "default": "Runner Configuration"
+          },
+          "Parameters": [
+            "RunnerAmiAutoUpdate",
+            "RunnerAmiId",
+            "RunnerInstanceType",
+            "RunnerRootVolumeSize"
+          ]
+        },
+        {
+          "Label": {
+            "default": "VPC Configuration"
+          },
+          "Parameters": [
+            "VpcCidr"
+          ]
+        },
+        {
+          "Label": {
+            "default": "Access Permissions"
+          },
+          "Parameters": null
+        }
+      ],
+      "ParameterLabels": {}
+    }
+  },
+  "Outputs": {
+    "TelemetryEndpoint": {
+      "Description": "Private OTLP HTTP endpoint, empty when not provisioned",
+      "Value": ""
+    }
+  },
+  "Parameters": {
+    "AppID": {
+      "Type": "String"
+    },
+    "InstallID": {
+      "Type": "String"
+    },
+    "OrgID": {
+      "Type": "String"
+    },
+    "PhoneHomeID": {
+      "Type": "String"
+    },
+    "PhoneHomeS3Bucket": {
+      "Default": "",
+      "Description": "S3 bucket the phone-home Lambda writes stack outputs to, for offline customer-managed installs. Empty keeps the default control-plane phone-home.",
+      "Type": "String"
+    },
+    "PhoneHomeS3Key": {
+      "Default": "",
+      "Description": "S3 object key for the phone-home stack outputs JSON, for offline customer-managed installs.",
+      "Type": "String"
+    },
+    "PhoneHomeSecretARN": {
+      "Type": "String"
+    },
+    "PhoneHomeSecretRegion": {
+      "Type": "String"
+    },
+    "PhoneHomeURL": {
+      "Type": "String"
+    },
+    "RunnerApiUrl": {
+      "Type": "String"
+    },
+    "RunnerAutoScalingGroupRunnerAmiAutoUpdate": {
+      "Default": "true",
+      "Type": "String"
+    },
+    "RunnerAutoScalingGroupRunnerAmiId": {
+      "Default": "ami-acme-default",
+      "Type": "String"
+    },
+    "RunnerID": {
+      "Type": "String"
+    },
+    "RunnerInstanceType": {
+      "AllowedValues": [
+        "t3.medium",
+        "t3.large",
+        "t3a.medium",
+        "t3a.large",
+        "c4.large",
+        "c5.large"
+      ],
+      "Default": "t3.medium",
+      "Description": "EC2 instance type for the runner",
+      "Type": "String"
+    },
+    "RunnerRootVolumeSize": {
+      "Default": "30",
+      "Description": "Root EBS volume size (GiB) for the runner",
+      "MaxValue": 100,
+      "MinValue": 8,
+      "Type": "Number"
+    },
+    "VPCVpcCidr": {
+      "Default": "10.128.0.0/16",
+      "Type": "String"
+    }
+  },
+  "Resources": {
+    "PhoneHomeProps": {
+      "Properties": {
+        "ServiceToken": {
+          "Fn::GetAtt": [
+            "RunnerPhoneHome",
+            "Arn"
+          ]
+        },
+        "account_id": {
+          "Ref": "AWS::AccountId"
+        },
+        "break_glass_role_arns": {},
+        "custom_nested_stacks": {},
+        "custom_role_arns": {},
+        "deprovision_iam_role_arn": "",
+        "install_inputs": {},
+        "maintenance_iam_role_arn": "",
+        "named_policy_arns": {},
+        "phone_home_type": "aws",
+        "private_subnets": {
+          "Fn::GetAtt": [
+            "VPC",
+            "Outputs.PrivateSubnets"
+          ]
+        },
+        "provision_iam_role_arn": "",
+        "public_subnets": {
+          "Fn::GetAtt": [
+            "VPC",
+            "Outputs.PublicSubnets"
+          ]
+        },
+        "region": {
+          "Ref": "AWS::Region"
+        },
+        "runner_iam_role_arn": {
+          "Fn::GetAtt": [
+            "RunnerAutoScalingGroup",
+            "Outputs.RunnerInstanceRoleARN"
+          ]
+        },
+        "runner_subnet": {
+          "Fn::GetAtt": [
+            "VPC",
+            "Outputs.RunnerSubnet"
+          ]
+        },
+        "telemetry_endpoint": "",
+        "url": {
+          "Ref": "PhoneHomeURL"
+        },
+        "vpc_id": {
+          "Fn::GetAtt": [
+            "VPC",
+            "Outputs.VPC"
+          ]
+        }
+      },
+      "Type": "AWS::CloudFormation::CustomResource",
+      "Version": ""
+    },
+    "RunnerAutoScalingGroup": {
+      "Properties": {
+        "Parameters": {
+          "InstallId": {
+            "Ref": "InstallID"
+          },
+          "InstanceType": {
+            "Ref": "RunnerInstanceType"
+          },
+          "RootVolumeSize": {
+            "Ref": "RunnerRootVolumeSize"
+          },
+          "RunnerAmiAutoUpdate": {
+            "Ref": "RunnerAutoScalingGroupRunnerAmiAutoUpdate"
+          },
+          "RunnerAmiId": {
+            "Ref": "RunnerAutoScalingGroupRunnerAmiId"
+          },
+          "RunnerApiUrl": {
+            "Ref": "RunnerApiUrl"
+          },
+          "RunnerEgressGroupId": {
+            "Ref": "RunnerSecurityGroup"
+          },
+          "RunnerId": {
+            "Ref": "RunnerID"
+          },
+          "RunnerInitScriptUrl": "https://example.com/init.sh",
+          "SubnetId": {
+            "Fn::GetAtt": [
+              "VPC",
+              "Outputs.RunnerSubnet"
+            ]
+          }
+        },
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${InstallID}-runner"
+            }
+          },
+          {
+            "Key": "app.nuon.co/id",
+            "Value": {
+              "Ref": "AppID"
+            }
+          },
+          {
+            "Key": "install.nuon.co/id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "nuon_install_id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "nuon_runner_api_url",
+            "Value": {
+              "Ref": "RunnerApiUrl"
+            }
+          },
+          {
+            "Key": "nuon_runner_id",
+            "Value": {
+              "Ref": "RunnerID"
+            }
+          },
+          {
+            "Key": "org.nuon.co/id",
+            "Value": {
+              "Ref": "OrgID"
+            }
+          },
+          {
+            "Key": "runner.nuon.co/id",
+            "Value": {
+              "Ref": "RunnerID"
+            }
+          }
+        ],
+        "TemplateURL": {
+          "Fn::Join": [
+            "",
+            [
+              "https://example.com/acme/runner.yaml"
+            ]
+          ]
+        }
+      },
+      "Type": "AWS::CloudFormation::Stack"
+    },
+    "RunnerCloudWatchLogGroup": {
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "runner-${RunnerID}"
+        },
+        "RetentionInDays": 7,
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${InstallID}-runner-cw-lg"
+            }
+          },
+          {
+            "Key": "app.nuon.co/id",
+            "Value": {
+              "Ref": "AppID"
+            }
+          },
+          {
+            "Key": "install.nuon.co/id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "nuon_install_id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "org.nuon.co/id",
+            "Value": {
+              "Ref": "OrgID"
+            }
+          }
+        ]
+      },
+      "Type": "AWS::Logs::LogGroup"
+    },
+    "RunnerCloudWatchLogPolicy": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "RunnerCloudWatchLogGroup",
+                    "Arn"
+                  ]
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": {
+          "Fn::Sub": "nuon-install-${InstallID}-cw-logs-access"
+        },
+        "Roles": [
+          {
+            "Fn::GetAtt": [
+              "RunnerAutoScalingGroup",
+              "Outputs.RunnerInstanceRole"
+            ]
+          }
+        ]
+      },
+      "Type": "AWS::IAM::Policy"
+    },
+    "RunnerCloudWatchLogStream": {
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "RunnerCloudWatchLogGroup"
+        },
+        "LogStreamName": {
+          "Fn::Sub": "runner-${RunnerID}"
+        }
+      },
+      "Type": "AWS::Logs::LogStream"
+    },
+    "RunnerPhoneHome": {
+      "Properties": {
+        "Code": {
+          "ZipFile": "print('phone home')"
+        },
+        "Description": "Notify the Nuon API of the stack state.",
+        "Environment": {
+          "Variables": {
+            "NUON_INSTALL_ID": {
+              "Ref": "InstallID"
+            },
+            "NUON_PHONE_HOME_ID": {
+              "Ref": "PhoneHomeID"
+            },
+            "NUON_PHONE_HOME_S3_BUCKET": {
+              "Ref": "PhoneHomeS3Bucket"
+            },
+            "NUON_PHONE_HOME_S3_KEY": {
+              "Ref": "PhoneHomeS3Key"
+            },
+            "NUON_PHONE_HOME_SECRET_ARN": {
+              "Ref": "PhoneHomeSecretARN"
+            },
+            "NUON_PHONE_HOME_SECRET_REGION": {
+              "Ref": "PhoneHomeSecretRegion"
+            }
+          }
+        },
+        "Handler": "index.lambda_handler",
+        "MemorySize": 512,
+        "Role": {
+          "Fn::GetAtt": [
+            "RunnerPhoneHomeRole",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.12",
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${InstallID}-phone-home-lambda"
+            }
+          },
+          {
+            "Key": "app.nuon.co/id",
+            "Value": {
+              "Ref": "AppID"
+            }
+          },
+          {
+            "Key": "install.nuon.co/id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "nuon_install_id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "org.nuon.co/id",
+            "Value": {
+              "Ref": "OrgID"
+            }
+          }
+        ],
+        "Timeout": 60
+      },
+      "Type": "AWS::Lambda::Function"
+    },
+    "RunnerPhoneHomeRole": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        ],
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "logs:CreateLogGroup",
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": "*"
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "CloudwatchPolicy"
+          },
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "secretsmanager:GetSecretValue"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Ref": "PhoneHomeSecretARN"
+                  }
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "PhoneHomeSecretPolicy"
+          },
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "s3:PutObject"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::If": [
+                      "PhoneHomeS3Enabled",
+                      {
+                        "Fn::Sub": "arn:aws:s3:::${PhoneHomeS3Bucket}/${PhoneHomeS3Key}"
+                      },
+                      {
+                        "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-phone-home-disabled"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "PhoneHomeS3Policy"
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "${InstallID}-phone-home"
+        },
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${InstallID}-phone-home-lambda"
+            }
+          },
+          {
+            "Key": "app.nuon.co/id",
+            "Value": {
+              "Ref": "AppID"
+            }
+          },
+          {
+            "Key": "install.nuon.co/id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "nuon_install_id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "org.nuon.co/id",
+            "Value": {
+              "Ref": "OrgID"
+            }
+          }
+        ]
+      },
+      "Type": "AWS::IAM::Role"
+    },
+    "RunnerSecurityGroup": {
+      "Properties": {
+        "GroupDescription": "Egress security group for the runner - allow all outbound traffic",
+        "SecurityGroupEgress": [
+          {
+            "CidrIp": "0.0.0.0/0",
+            "FromPort": -1,
+            "IpProtocol": "-1",
+            "ToPort": -1
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${InstallID}-egress-sg"
+            }
+          },
+          {
+            "Key": "app.nuon.co/id",
+            "Value": {
+              "Ref": "AppID"
+            }
+          },
+          {
+            "Key": "install.nuon.co/id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "network.nuon.co/domain",
+            "Value": "runner"
+          },
+          {
+            "Key": "nuon_install_id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "org.nuon.co/id",
+            "Value": {
+              "Ref": "OrgID"
+            }
+          }
+        ],
+        "VpcId": {
+          "Fn::GetAtt": [
+            "VPC",
+            "Outputs.VPC"
+          ]
+        }
+      },
+      "Type": "AWS::EC2::SecurityGroup"
+    },
+    "TelemetryExportSecret": {
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "nuon/${InstallID}/telemetry-export-config"
+        },
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${InstallID}-telemetry-export-config"
+            }
+          },
+          {
+            "Key": "app.nuon.co/id",
+            "Value": {
+              "Ref": "AppID"
+            }
+          },
+          {
+            "Key": "install.nuon.co/id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "nuon_install_id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "org.nuon.co/id",
+            "Value": {
+              "Ref": "OrgID"
+            }
+          }
+        ]
+      },
+      "Type": "AWS::SecretsManager::Secret"
+    },
+    "TelemetryExportSecretPolicy": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "secretsmanager:GetSecretValue",
+                "secretsmanager:DescribeSecret"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:nuon/${InstallID}/telemetry-export-config-*"
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": {
+          "Fn::Sub": "nuon-install-${InstallID}-telemetry-export-config-access"
+        },
+        "Roles": [
+          {
+            "Fn::GetAtt": [
+              "RunnerAutoScalingGroup",
+              "Outputs.RunnerInstanceRole"
+            ]
+          }
+        ]
+      },
+      "Type": "AWS::IAM::Policy"
+    },
+    "VPC": {
+      "Properties": {
+        "Parameters": {
+          "NuonAppID": {
+            "Ref": "AppID"
+          },
+          "NuonInstallID": {
+            "Ref": "InstallID"
+          },
+          "NuonOrgID": {
+            "Ref": "OrgID"
+          },
+          "VpcCidr": {
+            "Ref": "VPCVpcCidr"
+          }
+        },
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${InstallID}-vpc"
+            }
+          },
+          {
+            "Key": "app.nuon.co/id",
+            "Value": {
+              "Ref": "AppID"
+            }
+          },
+          {
+            "Key": "install.nuon.co/id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "nuon_install_id",
+            "Value": {
+              "Ref": "InstallID"
+            }
+          },
+          {
+            "Key": "org.nuon.co/id",
+            "Value": {
+              "Ref": "OrgID"
+            }
+          }
+        ],
+        "TemplateURL": {
+          "Fn::Join": [
+            "",
+            [
+              "https://example.com/acme/vpc.yaml"
+            ]
+          ]
+        }
+      },
+      "Type": "AWS::CloudFormation::Stack"
+    }
+  }
+}

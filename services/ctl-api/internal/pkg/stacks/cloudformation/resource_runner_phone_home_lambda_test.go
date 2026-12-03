@@ -52,8 +52,8 @@ func TestGetRunnerPhoneHomeLambda_SecretEnvVars(t *testing.T) {
 	assert.Equal(t, "phv7g2k9x4m1qz8w3n6b5t0jrc", fn.Environment.Variables["NUON_PHONE_HOME_ID"])
 }
 
-// Backwards compatibility: an install without phone-home auth must render exactly as
-// before, so the script's "send the header only when the env vars are present" branch
+// Backwards compatibility: an install without phone-home auth must omit the secret
+// env vars, so the script's "send the header only when the env vars are present" branch
 // keeps one script version serving both flagged and unflagged orgs.
 func TestGetRunnerPhoneHomeLambda_NoEnvWithoutSecret(t *testing.T) {
 	tpl := &Templates{cfg: &internal.Config{}}
@@ -61,7 +61,8 @@ func TestGetRunnerPhoneHomeLambda_NoEnvWithoutSecret(t *testing.T) {
 
 	fn := tpl.getRunnerPhoneHomeLambda(inp, tagBuilder{installID: inp.Install.ID})
 
-	assert.Nil(t, fn.Environment, "no phone-home secret means no environment block")
+	require.NotNil(t, fn.Environment)
+	assert.Equal(t, map[string]string{"NUON_INSTALL_ID": "instabcdefghijklmnopqrstuv"}, fn.Environment.Variables)
 }
 
 // The identity half of the cross-account read. Without kms:Decrypt the read fails no

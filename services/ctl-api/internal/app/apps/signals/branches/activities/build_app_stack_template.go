@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/aws/s3uploader"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	installsactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/shared"
 )
 
@@ -50,11 +51,26 @@ func (a *Activities) BuildAppStackTemplate(ctx context.Context, input *BuildAppS
 		return nil, fmt.Errorf("unable to check phone-home auth feature: %w", err)
 	}
 
+	var phoneHomeScript []byte
+	if platform == app.CloudPlatformAWS && cfg.RunnerConfig.PhoneHomeScriptURL == "" {
+		phoneHomeScript, err = installsactivities.FetchPhoneHomeScriptRaw(
+			installsactivities.WithPhoneHomeRedirectCheck(ctx, a.cfg.URLPolicy, ""),
+			"",
+			a.cfg.PhoneHomeScriptURL,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("unable to fetch phone-home script: %w", err)
+		}
+	}
+
 	result, err := shared.RenderAppStackTemplate(&shared.Input{
-		AppConfig:           cfg,
-		AppBranchRunID:      input.RunID,
-		Platform:            platform,
-		PhoneHomeAuthActive: phoneHomeAuthActive,
+		AppConfig:               cfg,
+		AppBranchRunID:          input.RunID,
+		Platform:                platform,
+		Cfg:                     a.cfg,
+		PhoneHomeAuthActive:     phoneHomeAuthActive,
+		PhoneHomeScript:         string(phoneHomeScript),
+		RunnerContainerImageTag: a.cfg.RunnerContainerImageTag,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("unable to render app stack template: %w", err)

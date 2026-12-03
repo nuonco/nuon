@@ -28,27 +28,34 @@ type CheckStackTemplateBuildNeededOutput struct {
 	ChangeReason            string `json:"change_reason,omitempty"`
 }
 
+const stackTemplateRendererVersion = "v2"
+
 // stackInputFields is the subset of an AppConfig that affects whether the
 // rendered shared stack template changes: permissions, break glass, secrets,
-// stack config (nested stack URLs/params) and the runner type/platform. Any
-// other config change (components, actions, readme, ...) never changes the
-// template, so CheckStackTemplateBuildNeeded ignores AppConfig.Checksum,
-// which covers the whole config.
+// stack config (nested stack URLs/params), the runner type/platform, the
+// phone-home script URL, and the renderer version. Any other config change
+// (components, actions, readme, ...) never changes the template, so
+// CheckStackTemplateBuildNeeded ignores AppConfig.Checksum, which covers the
+// whole config.
 type stackInputFields struct {
-	Permissions app.AppPermissionsConfig `json:"permissions"`
-	BreakGlass  app.AppBreakGlassConfig  `json:"break_glass"`
-	Secrets     app.AppSecretsConfig     `json:"secrets"`
-	Stack       app.AppStackConfig       `json:"stack"`
-	RunnerType  app.AppRunnerType        `json:"runner_type"`
+	RendererVersion    string                   `json:"renderer_version"`
+	Permissions        app.AppPermissionsConfig `json:"permissions"`
+	BreakGlass         app.AppBreakGlassConfig  `json:"break_glass"`
+	Secrets            app.AppSecretsConfig     `json:"secrets"`
+	Stack              app.AppStackConfig       `json:"stack"`
+	RunnerType         app.AppRunnerType        `json:"runner_type"`
+	PhoneHomeScriptURL string                   `json:"phone_home_script_url,omitempty"`
 }
 
 func stackInputsChecksum(cfg *app.AppConfig) (string, error) {
 	raw, err := json.Marshal(stackInputFields{
-		Permissions: cfg.PermissionsConfig,
-		BreakGlass:  cfg.BreakGlassConfig,
-		Secrets:     cfg.SecretsConfig,
-		Stack:       cfg.StackConfig,
-		RunnerType:  cfg.RunnerConfig.Type,
+		RendererVersion:    stackTemplateRendererVersion,
+		Permissions:        cfg.PermissionsConfig,
+		BreakGlass:         cfg.BreakGlassConfig,
+		Secrets:            cfg.SecretsConfig,
+		Stack:              cfg.StackConfig,
+		RunnerType:         cfg.RunnerConfig.Type,
+		PhoneHomeScriptURL: cfg.RunnerConfig.PhoneHomeScriptURL,
 	})
 	if err != nil {
 		return "", err

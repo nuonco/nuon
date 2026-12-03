@@ -50,7 +50,11 @@ func (a *Templates) getRunnerPhoneHomeProps(inp *stacks.TemplateInput, customSta
 	// Build conditional role ARN references so that disabling a role
 	// (e.g. EnableRunnerProvision=false) doesn't create an unresolvable
 	// Fn::GetAtt on a resource that doesn't exist.
-	roleArnByType := make(map[string]any)
+	roleArnByType := map[string]any{
+		string(app.AWSIAMRoleTypeRunnerMaintenance): "",
+		string(app.AWSIAMRoleTypeRunnerProvision):   "",
+		string(app.AWSIAMRoleTypeRunnerDeprovision): "",
+	}
 	for _, role := range inp.AppCfg.PermissionsConfig.Roles {
 		roleArnByType[string(role.Type)] = cloudformation.If(
 			role.CloudFormationStackParamName,
@@ -226,6 +230,9 @@ func (a *Templates) getRunnerPhoneHomeLambda(inp *stacks.TemplateInput, t tagBui
 	// phone-home body and lands in InstallStackVersionRun.Data. Env vars are read
 	// via os.environ and are never echoed.
 	variables := map[string]string{}
+	if inp.Install != nil && inp.Install.ID != "" {
+		variables["NUON_INSTALL_ID"] = inp.Install.ID
+	}
 	if inp.BundleCompile {
 		variables["NUON_PHONE_HOME_S3_BUCKET"] = cloudformation.Ref(phoneHomeS3BucketParam)
 		variables["NUON_PHONE_HOME_S3_KEY"] = cloudformation.Ref(phoneHomeS3KeyParam)

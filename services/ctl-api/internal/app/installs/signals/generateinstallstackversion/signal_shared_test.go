@@ -1,13 +1,17 @@
 package generateinstallstackversion
 
 import (
+	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/nuonco/nuon/pkg/generics"
 	dataconverter "github.com/nuonco/nuon/pkg/temporal/dataconverter"
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
@@ -221,4 +225,35 @@ func registerDefaultExecuteMocks(env *testsuite.TestWorkflowEnvironment, f *exec
 		Return(nil).Maybe()
 	env.OnActivity((*statusactivities.Activities).PkgStatusUpdateInstallStackVersionStatus, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil).Maybe()
+}
+
+// TestExecute_AWSInstallWithRunnerGroupAWSTags_FallsBackToPerInstall verifies
+// that an otherwise-eligible AWS install whose runner group configures AWSTags
+// falls back to the per-install render path rather than reusing the shared
+// template.
+func TestExecute_AWSInstallWithRunnerGroupAWSTags_FallsBackToPerInstall(t *testing.T) {
+	f := newEligibleAWSFixture()
+	f.runner.RunnerGroup.Settings.AWSTags = pgtype.Hstore{
+		"env": generics.ToPtr("prod"),
+	}
+
+	var ts testsuite.WorkflowTestSuite
+	env := ts.NewTestWorkflowEnvironment()
+	registerDefaultExecuteMocks(env, f)
+	env.OnActivity((*activities.Activities).HasOrgFeature, mock.Anything, mock.Anything, mock.Anything).
+		Return(true, nil).Maybe()
+	env.OnActivity((*activities.Activities).GetInstallActiveAppBranchConnection, mock.Anything, mock.Anything, mock.Anything).
+		Return(f.connection, nil).Maybe()
+	env.OnActivity((*activities.Activities).GetAppStackTemplateByID, mock.Anything, mock.Anything, mock.Anything).
+		Return(f.template, nil).Maybe()
+	capture := attachRequestCapture(env, t)
+
+	sig := newSignalWithTestConfig(f.installStackID)
+	env.ExecuteWorkflow(sig.Execute)
+
+	require.NoError(t, env.GetWorkflowError())
+	require.True(t, f.RenderAWSCalled, "per-install render must run when runner group has AWSTags")
+	require.Empty(t, capture.createReq.AppStackTemplateID, "CreateInstallStackVersion must not carry an AppStackTemplateID on the per-install path")
+	require.Empty(t, capture.saveReq.AppStackTemplateID, "SaveInstallStackVersionTemplate must not carry an AppStackTemplateID on the per-install path")
+	env.AssertExpectations(t)
 }

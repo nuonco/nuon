@@ -47,11 +47,16 @@ type Input struct {
 	AppConfig      *app.AppConfig    `validate:"required"`
 	AppBranchRunID string            `validate:"required"`
 	Platform       app.CloudPlatform `validate:"required"`
+	Cfg            *internal.Config
 
 	// PhoneHomeAuthActive reports whether phone-home auth is active for the platform.
 	// Without it the runner cannot fetch its token, and the runner token is never
 	// allowed in the shared template, so the render skips.
 	PhoneHomeAuthActive bool
+
+	// PhoneHomeScript is the inline source for the phone-home Lambda. Empty uses
+	// defaultPhoneHomeScript.
+	PhoneHomeScript string
 
 	// RunnerContainerImageTag is the ctl-api default runner image tag, used when the
 	// runner config does not pin one.
@@ -98,6 +103,7 @@ const (
 	paramOrgID                 = "OrgID"
 	paramAppID                 = "AppID"
 	paramRunnerID              = "RunnerID"
+	paramRunnerAPIURL          = "RunnerApiUrl"
 	paramPhoneHomeID           = "PhoneHomeID"
 	paramPhoneHomeURL          = "PhoneHomeURL"
 	paramPhoneHomeSecretARN    = "PhoneHomeSecretARN"
@@ -119,6 +125,7 @@ const (
 	sentinelOrgID                 = "nuon-shared-tpl-sentinel-org-id"
 	sentinelAppID                 = "nuon-shared-tpl-sentinel-app-id"
 	sentinelRunnerID              = "nuon-shared-tpl-sentinel-runner-id"
+	sentinelRunnerAPIURL          = "https://nuon-shared-tpl.invalid/runner-api"
 	sentinelPhoneHomeID           = "nuon-shared-tpl-sentinel-phone-home-id"
 	sentinelPhoneHomeURL          = "https://nuon-shared-tpl.invalid/phone-home"
 	sentinelPhoneHomeSecretARN    = "arn:aws:secretsmanager:us-east-1:000000000000:secret:nuon-shared-tpl-sentinel"
@@ -152,6 +159,7 @@ func identitySubs() []paramSub {
 		{sentinelOrgID, paramOrgID},
 		{sentinelAppID, paramAppID},
 		{sentinelRunnerID, paramRunnerID},
+		{sentinelRunnerAPIURL, paramRunnerAPIURL},
 		{sentinelPhoneHomeID, paramPhoneHomeID},
 		{sentinelPhoneHomeURL, paramPhoneHomeURL},
 		{sentinelPhoneHomeSecretARN, paramPhoneHomeSecretARN},
@@ -165,6 +173,7 @@ func identityParameters() []app.AppStackTemplateParameter {
 		{Name: paramOrgID, Type: "String", Source: app.AppStackTemplateParameterSourceInstall},
 		{Name: paramAppID, Type: "String", Source: app.AppStackTemplateParameterSourceInstall},
 		{Name: paramRunnerID, Type: "String", Source: app.AppStackTemplateParameterSourceRunner},
+		{Name: paramRunnerAPIURL, Type: "String", Source: app.AppStackTemplateParameterSourceRunner},
 		{Name: paramPhoneHomeID, Type: "String", Source: app.AppStackTemplateParameterSourcePhoneHome},
 		{Name: paramPhoneHomeURL, Type: "String", Source: app.AppStackTemplateParameterSourcePhoneHome},
 		{Name: paramPhoneHomeSecretARN, Type: "String", Secret: true, Source: app.AppStackTemplateParameterSourcePhoneHome},
@@ -198,7 +207,23 @@ func RenderAppStackTemplate(input *Input) (*Result, error) {
 	}
 
 	cfg := input.AppConfig
-	tpl := cloudformation.NewTemplates(cloudformation.Params{Cfg: &internal.Config{}}).WithTemplateFetchClient(input.TemplateFetchClient)
+	if cfg.RunnerConfig.PhoneHomeScriptURL != "" {
+		return &Result{
+			Platform:   input.Platform,
+			SkipReason: "custom phone_home_script_url is not supported for shared stack templates",
+		}, nil
+	}
+
+	internalCfg := input.Cfg
+	if internalCfg == nil {
+		internalCfg = &internal.Config{}
+	}
+	phoneHomeScript := input.PhoneHomeScript
+	if phoneHomeScript == "" {
+		phoneHomeScript = defaultPhoneHomeScript
+	}
+
+	tpl := cloudformation.NewTemplates(cloudformation.Params{Cfg: internalCfg}).WithTemplateFetchClient(input.TemplateFetchClient)
 
 	if url := cfg.StackConfig.RunnerNestedTemplateURL; url != "" {
 		declaresToken, err := tpl.DeclaresParameter(url, "RunnerApiToken")
@@ -244,10 +269,11 @@ func RenderAppStackTemplate(input *Input) (*Result, error) {
 		InstallState:          &state.State{},
 		AppCfg:                renderedCfg,
 		Runner:                &app.Runner{ID: sentinelRunnerID, OrgID: sentinelOrgID},
-		Settings:              &app.RunnerGroupSettings{},
+		Settings:              &app.RunnerGroupSettings{RunnerAPIURL: sentinelRunnerAPIURL},
+		RunnerEnvVars:         stacks.FormatRunnerEnvVars(&cfg.RunnerConfig, input.RunnerContainerImageTag),
 		APIToken:              sentinelAPIToken,
 		RunnerInitScriptURL:   runnerInitScriptURL,
-		PhonehomeScript:       defaultPhoneHomeScript,
+		PhonehomeScript:       phoneHomeScript,
 		PhoneHomeSecretARN:    sentinelPhoneHomeSecretARN,
 		PhoneHomeSecretRegion: sentinelPhoneHomeSecretRegion,
 		BundleCompile:         true,
@@ -315,7 +341,7 @@ func RenderAppStackTemplate(input *Input) (*Result, error) {
 	}
 	substituted["Parameters"] = params
 
-	contents, err := json.Marshal(substituted)
+	contents, err := json.MarshalIndent(substituted, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshal substituted template: %w", err)
 	}
@@ -611,6 +637,22 @@ func substituteSentinels(v any, subs []paramSub) any {
 	case string:
 		return substituteString(val, subs)
 	case map[string]any:
+		if len(val) == 1 {
+			if subVal, hasSub := val["Fn::Sub"]; hasSub {
+				switch s := subVal.(type) {
+				case string:
+					return map[string]any{"Fn::Sub": replaceSentinelsInPattern(s, subs)}
+				case []any:
+					if len(s) == 2 {
+						p := s[0]
+						if pStr, ok := p.(string); ok {
+							p = replaceSentinelsInPattern(pStr, subs)
+						}
+						return map[string]any{"Fn::Sub": []any{p, substituteSentinels(s[1], subs)}}
+					}
+				}
+			}
+		}
 		out := make(map[string]any, len(val))
 		for k, vv := range val {
 			out[k] = substituteSentinels(vv, subs)
@@ -627,6 +669,15 @@ func substituteSentinels(v any, subs []paramSub) any {
 	}
 }
 
+func replaceSentinelsInPattern(pattern string, subs []paramSub) string {
+	for _, sub := range subs {
+		if strings.Contains(pattern, sub.token) {
+			pattern = strings.ReplaceAll(pattern, sub.token, "${"+sub.name+"}")
+		}
+	}
+	return pattern
+}
+
 func substituteString(s string, subs []paramSub) any {
 	for _, sub := range subs {
 		if s == sub.token {
@@ -634,15 +685,16 @@ func substituteString(s string, subs []paramSub) any {
 		}
 	}
 
-	pattern := s
 	found := false
 	for _, sub := range subs {
-		if strings.Contains(pattern, sub.token) {
+		if strings.Contains(s, sub.token) {
 			found = true
-			pattern = strings.ReplaceAll(pattern, sub.token, "${"+sub.name+"}")
+			break
 		}
 	}
 	if found {
+		pattern := strings.ReplaceAll(s, "${", "${!")
+		pattern = replaceSentinelsInPattern(pattern, subs)
 		return map[string]any{"Fn::Sub": pattern}
 	}
 
@@ -711,11 +763,19 @@ func InstallParameterValues(inp *stacks.TemplateInput, template *app.AppStackTem
 	// stack version phone-home ID/URL, phone-home secret ARN/region" list. Each is
 	// only added when the template actually declares it, so a template rendered
 	// before one of these existed cannot gain a value it never declared.
+	var runnerAPIURL string
+	if inp.Settings != nil && inp.Settings.RunnerAPIURL != "" {
+		runnerAPIURL = inp.Settings.RunnerAPIURL
+	} else if inp.AppCfg != nil {
+		runnerAPIURL = inp.AppCfg.RunnerConfig.RunnerAPIURL
+	}
+
 	identityValues := map[string]string{
-		paramInstallID: install.ID,
-		paramOrgID:     install.OrgID,
-		paramAppID:     install.AppID,
-		paramRunnerID:  install.RunnerID,
+		paramInstallID:    install.ID,
+		paramOrgID:        install.OrgID,
+		paramAppID:        install.AppID,
+		paramRunnerID:     install.RunnerID,
+		paramRunnerAPIURL: runnerAPIURL,
 	}
 	if inp.CloudFormationStackVersion != nil {
 		identityValues[paramPhoneHomeID] = inp.CloudFormationStackVersion.PhoneHomeID
