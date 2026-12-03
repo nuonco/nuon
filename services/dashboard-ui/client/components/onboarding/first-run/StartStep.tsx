@@ -26,8 +26,8 @@ import {
   APP_NAME_PATTERN,
   APP_NAME_RULE,
   CLI_SETUP,
+  CLOUD_ICON,
   CLOUD_LABEL,
-  EXAMPLE_CLOUD_MONO_ICON,
   EXAMPLE_CLOUDS,
   KITCHEN_SINK_REPO,
   defaultRegion,
@@ -39,6 +39,11 @@ import { startSchema, type StartValues } from './schema'
 import { NextButton, TestCloudPicker } from './shared'
 
 const OWN_APP_STEPS = ['Connect GitHub', 'Connect your app', 'Create the first install']
+
+const EXAMPLE_CLOUD_BUTTON = [
+  '!bg-cool-grey-950 !text-white hover:!bg-cool-grey-800 active:!bg-cool-grey-700 disabled:hover:!bg-cool-grey-950',
+  'dark:!bg-white dark:!text-cool-grey-950 dark:hover:!bg-cool-grey-200 dark:active:!bg-cool-grey-300 dark:disabled:hover:!bg-white',
+].join(' ')
 
 export const pickConfigRepo = (repos: TVCSConnectionRepo[] | undefined, appName: string) => {
   if (!repos?.length) return undefined
@@ -322,13 +327,14 @@ export const StartStepView = ({
                 type="button"
                 variant="primary"
                 size="lg"
+                className={EXAMPLE_CLOUD_BUTTON}
                 disabled={!!examplePending}
                 onClick={() => onDeployExample(option)}
               >
                 {examplePending === option ? (
                   <Icon variant="Loading" size={18} />
                 ) : (
-                  <Icon variant={EXAMPLE_CLOUD_MONO_ICON[option]} size={18} />
+                  <Icon variant={CLOUD_ICON[option]} size={option === 'aws' ? 24 : 20} />
                 )}
                 Try on {CLOUD_LABEL[option]}
               </Button>
