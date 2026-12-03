@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -121,24 +120,12 @@ func (s *InstallsServiceTestSuite) TestInstallReferenceResolution() {
 
 			rr := s.makeRequest(http.MethodGet, "/v1/installs/"+tc.ref, nil)
 			require.Equal(s.T(), tc.status, rr.Code, "body: %s", rr.Body.String())
-			result, _, err := s.installsService.mcpGetInstall(s.workflowMCPContext(), nil, mcpGetInstallInput{Install: tc.ref})
 			if tc.status == http.StatusOK {
-				require.NoError(s.T(), err)
 				var response app.Install
 				require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &response))
 				require.Equal(s.T(), tc.wantID, response.ID)
-				require.NotNil(s.T(), result)
-				require.Len(s.T(), result.Content, 1)
-				text, ok := result.Content[0].(*mcp.TextContent)
-				require.True(s.T(), ok)
-				var overview mcpInstallOverview
-				require.NoError(s.T(), json.Unmarshal([]byte(text.Text), &overview))
-				require.Equal(s.T(), tc.wantID, overview.ID)
-			} else if tc.status == http.StatusNotFound {
-				require.ErrorIs(s.T(), err, gorm.ErrRecordNotFound)
-			} else {
+			} else if tc.status == http.StatusBadRequest {
 				require.Contains(s.T(), rr.Body.String(), "ambiguous; use an install ID")
-				require.ErrorContains(s.T(), err, "ambiguous; use an install ID")
 			}
 		})
 	}

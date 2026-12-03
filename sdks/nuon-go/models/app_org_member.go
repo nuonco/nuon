@@ -8,6 +8,7 @@ package models
 import (
 	"context"
 	stderrors "errors"
+	"strconv"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -40,6 +41,9 @@ type AppOrgMember struct {
 	// name
 	Name string `json:"name,omitempty"`
 
+	// role bindings
+	RoleBindings []*AppRoleBinding `json:"role_bindings"`
+
 	// role type
 	RoleType AppRoleType `json:"role_type,omitempty"`
 
@@ -50,6 +54,10 @@ type AppOrgMember struct {
 // Validate validates this app org member
 func (m *AppOrgMember) Validate(formats strfmt.Registry) error {
 	var res []error
+
+	if err := m.validateRoleBindings(formats); err != nil {
+		res = append(res, err)
+	}
 
 	if err := m.validateRoleType(formats); err != nil {
 		res = append(res, err)
@@ -62,6 +70,36 @@ func (m *AppOrgMember) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AppOrgMember) validateRoleBindings(formats strfmt.Registry) error {
+	if swag.IsZero(m.RoleBindings) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.RoleBindings); i++ {
+		if swag.IsZero(m.RoleBindings[i]) { // not required
+			continue
+		}
+
+		if m.RoleBindings[i] != nil {
+			if err := m.RoleBindings[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("role_bindings" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("role_bindings" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -111,6 +149,10 @@ func (m *AppOrgMember) validateStatus(formats strfmt.Registry) error {
 func (m *AppOrgMember) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateRoleBindings(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateRoleType(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -122,6 +164,35 @@ func (m *AppOrgMember) ContextValidate(ctx context.Context, formats strfmt.Regis
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AppOrgMember) contextValidateRoleBindings(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.RoleBindings); i++ {
+
+		if m.RoleBindings[i] != nil {
+
+			if swag.IsZero(m.RoleBindings[i]) { // not required
+				return nil
+			}
+
+			if err := m.RoleBindings[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("role_bindings" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("role_bindings" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

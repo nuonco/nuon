@@ -76,6 +76,11 @@ type Client interface {
 
 	// roles and service accounts
 	ListRoles(ctx context.Context) ([]*models.AppRole, error)
+	ListRoleDefinitions(ctx context.Context) ([]*models.AppRoleDefinition, error)
+	ListAccountBindings(ctx context.Context, accountID string) ([]*models.AppRoleBinding, error)
+	GrantAccountBinding(ctx context.Context, accountID string, req *models.AccountBindingAssignment) (*models.AppRoleBinding, error)
+	ReplaceAccountBinding(ctx context.Context, accountID, bindingID string, req *models.AccountBindingAssignment) (*models.AppRoleBinding, error)
+	RevokeAccountBinding(ctx context.Context, accountID, bindingID string) error
 	ListServiceAccounts(ctx context.Context, includeRunners, includeStacks bool, query *models.GetPaginatedQuery) ([]*models.ServiceServiceAccount, bool, error)
 	CreateServiceAccount(ctx context.Context, req *models.ServiceCreateServiceAccountRequest) (*models.AppAccount, error)
 	UpdateServiceAccount(ctx context.Context, accountID string, req *models.ServiceUpdateServiceAccountRequest) (*models.AppAccount, error)

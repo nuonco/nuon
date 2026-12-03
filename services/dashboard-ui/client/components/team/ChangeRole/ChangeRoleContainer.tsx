@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { updateAccountRole } from '@/lib'
 import type { TAccount } from '@/types'
+import { orgPresetRole, orgPresetChangeDisabled } from '@/utils/role-bindings'
 import { ChangeRoleModal } from './ChangeRole'
 
 const ChangeRoleModalContainer = ({
@@ -22,7 +23,7 @@ const ChangeRoleModalContainer = ({
   const { roleOptions } = useRoleOptions('team')
   const roleTitles = useRoleTitles()
 
-  const currentRole = account.roles?.[0]?.role_type || ''
+  const currentRole = orgPresetRole(account)
 
   const { mutate, isPending, error } = useMutation({
     mutationFn: ({ roleType }: { roleType: string }) =>
@@ -69,6 +70,7 @@ export const ChangeRoleButton = ({
 }: { account: TAccount } & Omit<IButtonAsButton, 'children'>) => {
   const { addModal } = useSurfaces()
   const modal = <ChangeRoleModalContainer account={account} />
+  const locked = orgPresetChangeDisabled(account)
 
   return (
     <Button
@@ -76,8 +78,17 @@ export const ChangeRoleButton = ({
       className="!p-2 w-full justify-between"
       onClick={() => addModal(modal)}
       {...props}
+      disabled={props.disabled || locked}
+      tooltipProps={
+        locked
+          ? {
+              tipContent:
+                'Cannot change org preset — system assignments are not editable',
+            }
+          : props.tooltipProps
+      }
     >
-      Change role
+      Change org preset
       {props?.isMenuButton ? <Icon variant="UserCheckIcon" /> : null}
     </Button>
   )

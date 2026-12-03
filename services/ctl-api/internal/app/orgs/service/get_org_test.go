@@ -64,7 +64,7 @@ func (s *GetOrgTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create test router with standard middlewares
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -187,12 +187,13 @@ func (s *GetOrgTestSuite) TestGetOrg() {
 			org := tc.setupFunc()
 
 			// Update router context to use the test org
-			s.router = tests.NewTestRouter(tests.RouterOptions{
+			s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 				L:       s.service.L,
 				DB:      s.service.DB,
 				TestOrg: org,
 				TestAcc: s.testAcc,
 			})
+
 			err := s.orgsService.RegisterPublicRoutes(s.router)
 			require.NoError(s.T(), err)
 
@@ -222,11 +223,10 @@ func (s *GetOrgTestSuite) TestGetOrg() {
 
 func (s *GetOrgTestSuite) TestGetOrgWithoutOrgContext() {
 	// Create router without org context
-	router := tests.NewTestRouter(tests.RouterOptions{
+	router := newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestAcc: s.testAcc,
-		// TestOrg intentionally omitted
 	})
 
 	err := s.orgsService.RegisterPublicRoutes(router)
@@ -239,5 +239,5 @@ func (s *GetOrgTestSuite) TestGetOrgWithoutOrgContext() {
 	router.ServeHTTP(rr, req)
 
 	// Should fail without org context
-	require.Equal(s.T(), http.StatusInternalServerError, rr.Code)
+	require.Equal(s.T(), http.StatusForbidden, rr.Code)
 }

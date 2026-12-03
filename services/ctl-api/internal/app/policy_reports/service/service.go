@@ -10,6 +10,7 @@ import (
 	"github.com/nuonco/nuon/pkg/metrics"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -38,14 +39,14 @@ type service struct {
 var _ api.Service = (*service)(nil)
 
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
-	policyReports := ge.Group("/v1/policy-reports")
+	require.NativeRoute(ge, require.Collection(permissions.PolicyReportInspect, s.reportResources)).GET("/v1/policy-reports", s.GetPolicyReports)
+	policyReports := require.NativeRoute(ge, require.Point(permissions.PolicyReportInspect, s.reportTarget)).Group("/v1/policy-reports")
 	{
-		policyReports.GET("", s.GetPolicyReports)
 		policyReports.GET("/:report_id", s.GetPolicyReport)
 		policyReports.GET("/:report_id/export", s.ExportPolicyReport)
 	}
 
-	analytics := ge.Group("/v1/apps/:app_id/policy-analytics", require.AppInOrg(s.db))
+	analytics := require.NativeRoute(ge, require.Point(permissions.PolicyAnalyticsRead, s.analyticsTarget)).Group("/v1/apps/:app_id/policy-analytics")
 	{
 		analytics.GET("/summary", s.GetPolicyAnalyticsSummary)
 		analytics.GET("/timeseries", s.GetPolicyAnalyticsTimeseries)

@@ -22,6 +22,7 @@ import (
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -83,11 +84,12 @@ func (s *GetOrgFeaturesTestSuite) SetupTest() {
 	s.BaseDBTestSuite.SetupTest()
 	s.setupTestData()
 
-	// Create test router with standard middlewares
-	// Note: No TestOrg needed - GetOrgFeatures is a global endpoint
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	ctx := cctx.SetAccountContext(s.T().Context(), s.testAcc)
+	_, org := s.service.Seeder.EnsureOrg(ctx, s.T())
+	s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
+		TestOrg: org,
 		TestAcc: s.testAcc,
 	})
 
@@ -221,13 +223,13 @@ func (s *GetOrgFeaturesTestSuite) TestGetOrgFeatures() {
 	}
 }
 
-func (s *GetOrgFeaturesTestSuite) TestGetOrgFeaturesNoOrgContextRequired() {
-	s.Run("succeeds without org context", func() {
-		// Create router without TestOrg to verify endpoint works without org context
+func (s *GetOrgFeaturesTestSuite) TestGetOrgFeaturesRequiresOrgContext() {
+	s.Run("denies without org context", func() {
 		routerNoOrg := tests.NewTestRouter(tests.RouterOptions{
-			L:       s.service.L,
-			DB:      s.service.DB,
-			TestAcc: s.testAcc,
+			NativeAuth: true,
+			L:          s.service.L,
+			DB:         s.service.DB,
+			TestAcc:    s.testAcc,
 			// Explicitly no TestOrg
 		})
 
@@ -240,15 +242,7 @@ func (s *GetOrgFeaturesTestSuite) TestGetOrgFeaturesNoOrgContextRequired() {
 		rr := httptest.NewRecorder()
 		routerNoOrg.ServeHTTP(rr, req)
 
-		if rr.Code != http.StatusOK {
-			s.T().Logf("Status: %d, Body: %s", rr.Code, rr.Body.String())
-		}
-		require.Equal(s.T(), http.StatusOK, rr.Code)
-
-		var features []app.OrgFeatureInfo
-		err = json.Unmarshal(rr.Body.Bytes(), &features)
-		require.NoError(s.T(), err)
-		assert.NotEmpty(s.T(), features, "should return features without org context")
+		require.Equal(s.T(), http.StatusForbidden, rr.Code, rr.Body.String())
 	})
 }
 

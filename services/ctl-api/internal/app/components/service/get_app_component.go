@@ -49,11 +49,7 @@ func (s *service) getAppComponent(ctx context.Context, appID, componentNameOrID 
 
 	component := app.Component{}
 	res := s.db.WithContext(ctx).
-		Where("app_id = ? AND org_id = ?", appID, orgID).
-		Where(
-			s.db.Where("id = ?", componentNameOrID).
-				Or("name = ?", componentNameOrID),
-		).
+		Where(app.Component{AppID: appID, OrgID: orgID, ID: componentNameOrID}).
 		First(&component)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get component: %w", res.Error)

@@ -100,7 +100,7 @@ func (m *metricsWriterPlugin) Initialize(db *gorm.DB) error {
 }
 
 func (m *metricsWriterPlugin) beforeAll(tx *gorm.DB, operationType OperationType) {
-	ctx := tx.Statement.Context
+	ctx := cctx.Snapshot(tx.Statement.Context)
 	ts := time.Now()
 
 	ctx = context.WithValue(ctx, defaultContextKey, ts)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -28,7 +29,11 @@ type mcpBuildDetail struct {
 }
 
 func (s *service) mcpGetBuild(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetBuildInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	target, err := access.Target(permissions.ComponentBuildInspect)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -38,8 +43,7 @@ func (s *service) mcpGetBuild(ctx context.Context, _ *mcp.CallToolRequest, in mc
 		Preload("ComponentConfigConnection").
 		Preload("ComponentConfigConnection.Component").
 		Preload("LogStream").
-		Where(app.ComponentBuild{OrgID: orgID}).
-		Where("id = ?", in.BuildID).
+		Where(app.ComponentBuild{OrgID: target.OrgID, ID: target.ID}).
 		First(&build).Error
 	if err != nil {
 		return nil, nil, fmt.Errorf("unable to find build %q: %w", in.BuildID, err)

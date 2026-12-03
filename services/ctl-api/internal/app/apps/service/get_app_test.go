@@ -68,11 +68,13 @@ func (s *AppCRUDTestSuite) SetupTest() {
 
 	// Reset mock before each test
 
+	seedNativeAdmin(s.T(), s.service.DB, s.testAcc, s.testOrg)
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.service.AppsService.RegisterPublicRoutes(s.router)

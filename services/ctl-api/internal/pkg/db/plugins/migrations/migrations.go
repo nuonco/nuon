@@ -288,7 +288,10 @@ func (a *Migrator) execMigration(ctx context.Context, migration Migration) error
 			zap.String("db_type", a.dbType),
 			zap.Error(cause))
 
-		if updateErr := a.updateMigrationStatus(ctx, migration.Name, MigrationStatusError, cause); updateErr != nil {
+		// Persist failure after a timeout so the next startup can retry immediately.
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if updateErr := a.updateMigrationStatus(cleanup, migration.Name, MigrationStatusError, cause); updateErr != nil {
 			a.l.Warn("unable to update migration status", zap.Error(updateErr))
 		}
 

@@ -38,12 +38,13 @@ func (c *Client) EnsureServiceAccount(ctx context.Context, svcAcctID, name strin
 	if svcAcctID == "" {
 		return nil, errors.New("service account subject is required")
 	}
-	acct, err := c.FindAccount(ctx, ServiceAccountEmail(svcAcctID))
+	var acct app.Account
+	err := c.db.WithContext(ctx).Where(app.Account{Email: ServiceAccountEmail(svcAcctID)}).Take(&acct).Error
 	if err == nil {
 		if acct.AccountType != app.AccountTypeService || acct.Subject != svcAcctID {
 			return nil, errors.New("account does not match the service identity")
 		}
-		return acct, nil
+		return &acct, nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, errors.Wrap(err, "unable to look up service account")

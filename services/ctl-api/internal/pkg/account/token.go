@@ -13,6 +13,9 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 )
 
@@ -37,7 +40,8 @@ func (c *Client) CreateToken(ctx context.Context, subjectOrEmail string, dur tim
 }
 
 func (c *Client) IssueToken(ctx context.Context, subjectOrEmail string, dur time.Duration, req IssueTokenRequest) (*app.Token, error) {
-	acct, err := c.FindAccount(ctx, subjectOrEmail)
+	ctx = cctx.Snapshot(ctx)
+	acct, err := c.findAccountIdentity(ctx, subjectOrEmail)
 	if err != nil {
 		return nil, pkgerrors.Wrap(err, "unable to get account")
 	}
@@ -77,7 +81,8 @@ func (c *Client) IssueToken(ctx context.Context, subjectOrEmail string, dur time
 }
 
 func (c *Client) InvalidateTokens(ctx context.Context, subjectOrEmail string) error {
-	acct, err := c.FindAccount(ctx, subjectOrEmail)
+	ctx = cctx.Snapshot(ctx)
+	acct, err := c.findAccountIdentity(ctx, subjectOrEmail)
 	if err != nil {
 		return pkgerrors.Wrap(err, "unable to get account")
 	}
@@ -90,6 +95,7 @@ func (c *Client) InvalidateTokens(ctx context.Context, subjectOrEmail string) er
 // Restores rather than recreates: (deleted_at, email, subject) is unique and
 // deleted_at has second precision, so a second soft-deleted row can collide.
 func (c *Client) IssueLogStreamToken(ctx context.Context, orgID, logStreamID string, dur time.Duration) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
 	if orgID == "" || logStreamID == "" {
 		return nil, pkgerrors.New("org and log stream IDs are required")
 	}
@@ -110,7 +116,7 @@ func (c *Client) IssueLogStreamToken(ctx context.Context, orgID, logStreamID str
 		if err != nil {
 			return err
 		}
-		if err := client.authzClient.EnsureLogStreamRole(ctx, orgID, logStreamID, binding.AccountID); err != nil {
+		if err := client.ensureWorkloadRole(ctx, binding, roles.LogStream, permissions.BindingScope{Kind: permissions.KindLogStream, ID: logStreamID}, true); err != nil {
 			return err
 		}
 		token, err = client.CreateToken(ctx, binding.AccountID, dur)
@@ -120,7 +126,7 @@ func (c *Client) IssueLogStreamToken(ctx context.Context, orgID, logStreamID str
 }
 
 func (c *Client) InvalidateOldTokens(ctx context.Context, subjectOrEmail string) (int64, error) {
-	acct, err := c.FindAccount(ctx, subjectOrEmail)
+	acct, err := c.findAccountIdentity(ctx, subjectOrEmail)
 	if err != nil {
 		return 0, pkgerrors.Wrap(err, "unable to get account")
 	}
@@ -141,7 +147,7 @@ func (c *Client) InvalidateOldTokens(ctx context.Context, subjectOrEmail string)
 }
 
 func (c *Client) RevokeTokenCreatedBefore(ctx context.Context, subjectOrEmail, tokenID string, cutoff time.Time) (int64, error) {
-	acct, err := c.FindAccount(ctx, subjectOrEmail)
+	acct, err := c.findAccountIdentity(ctx, subjectOrEmail)
 	if err != nil {
 		return 0, pkgerrors.Wrap(err, "unable to get account")
 	}
@@ -157,7 +163,7 @@ func (c *Client) RevokeTokenCreatedBefore(ctx context.Context, subjectOrEmail, t
 }
 
 func (c *Client) RevokeTokensExcept(ctx context.Context, subjectOrEmail string, keepIDs []string, cutoff time.Time) (int64, error) {
-	acct, err := c.FindAccount(ctx, subjectOrEmail)
+	acct, err := c.findAccountIdentity(ctx, subjectOrEmail)
 	if err != nil {
 		return 0, pkgerrors.Wrap(err, "unable to get account")
 	}
@@ -199,6 +205,7 @@ func (c *Client) RevokeToken(ctx context.Context, tokenID string) error {
 }
 
 func (c *Client) DeleteStaticToken(ctx context.Context, orgID, tokenID string) error {
+	ctx = cctx.Snapshot(ctx)
 	if tokenID == "" {
 		return gorm.ErrRecordNotFound
 	}
@@ -233,6 +240,7 @@ func (c *Client) DeleteStaticToken(ctx context.Context, orgID, tokenID string) e
 }
 
 func (c *Client) revokeTokens(ctx context.Context, where *gorm.DB) (int64, error) {
+	ctx = cctx.Snapshot(ctx)
 	var revoked int64
 	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var ids []string
@@ -259,6 +267,7 @@ func (c *Client) revokeTokens(ctx context.Context, where *gorm.DB) (int64, error
 }
 
 func (c *Client) RevokeOrgTokens(ctx context.Context, orgID, accountID string) error {
+	ctx = cctx.Snapshot(ctx)
 	if orgID == "" || accountID == "" {
 		return gorm.ErrRecordNotFound
 	}
@@ -289,7 +298,7 @@ func (c *Client) EndSession(ctx context.Context, value string) error {
 }
 
 func (c *Client) ExtendToken(ctx context.Context, subjectOrEmail string, dur time.Duration) error {
-	acct, err := c.FindAccount(ctx, subjectOrEmail)
+	acct, err := c.findAccountIdentity(ctx, subjectOrEmail)
 	if err != nil {
 		return pkgerrors.Wrap(err, "unable to get account")
 	}

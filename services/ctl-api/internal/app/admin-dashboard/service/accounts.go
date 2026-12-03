@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
@@ -42,7 +44,6 @@ func (s *service) getAccounts(ctx context.Context, search string, filter string,
 	// Build base query
 	query := s.readDB().WithContext(ctx).
 		Model(&app.Account{}).
-		Preload("Roles.Org").
 		Where("account_type IN ?", []app.AccountType{app.AccountTypeAuth0, app.AccountTypeAuth})
 
 	// Apply account type filter
@@ -88,6 +89,32 @@ func (s *service) getAccounts(ctx context.Context, search string, filter string,
 	if res.Error != nil {
 		return nil, 0, fmt.Errorf("unable to get accounts: %w", res.Error)
 	}
+	for _, acct := range accounts {
+		if err := s.loadAccountBindings(ctx, acct); err != nil {
+			return nil, 0, err
+		}
+	}
 
 	return accounts, totalPages, nil
+}
+
+func (s *service) loadAccountBindings(ctx context.Context, acct *app.Account) error {
+	acct.RoleBindings = []app.RoleBinding{}
+	if err := s.readDB().WithContext(ctx).Where(app.RoleBinding{
+		PrincipalType: app.BindingPrincipalAccount, PrincipalID: acct.ID,
+	}).Order("org_id, created_at, id").Find(&acct.RoleBindings).Error; err != nil {
+		return err
+	}
+	for i := range acct.RoleBindings {
+		binding := &acct.RoleBindings[i]
+		role, err := binding.ResolveRoleIdentity(s.readDB().WithContext(ctx))
+		if errors.Is(err, app.ErrInvalidRoleBinding) || errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		binding.Role = role
+	}
+	return nil
 }

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -10,7 +9,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 type mcpListOrgsInput struct {
@@ -33,14 +32,9 @@ type mcpListOrgsResult struct {
 }
 
 func (s *service) mcpListOrgs(ctx context.Context, _ *mcp.CallToolRequest, in mcpListOrgsInput) (*mcp.CallToolResult, any, error) {
-	accountID := keys.CreatedByIDFromContext(ctx)
-
-	var acct app.Account
-	if res := s.db.WithContext(ctx).
-		Preload("Roles").
-		Preload("Roles.Org").
-		First(&acct, "id = ?", accountID); res.Error != nil {
-		return nil, nil, fmt.Errorf("unable to fetch account: %w", res.Error)
+	acct, err := cctx.AccountFromContext(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	limit, offset, err := apiPkg.MCPListPage(in.Limit, in.Offset)
@@ -48,7 +42,7 @@ func (s *service) mcpListOrgs(ctx context.Context, _ *mcp.CallToolRequest, in mc
 		return nil, nil, err
 	}
 
-	matched := filterOrgs(accountOrgs(acct), in.Query)
+	matched := filterOrgs(accountOrgs(*acct), in.Query)
 	page := []app.Org{}
 	if offset < len(matched) {
 		page = matched[offset:]

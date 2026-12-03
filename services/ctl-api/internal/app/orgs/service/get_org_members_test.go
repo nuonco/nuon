@@ -26,7 +26,10 @@ import (
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -86,10 +89,11 @@ func (s *GetOrgMembersTestSuite) SetupTest() {
 	s.setupTestData()
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.service.OrgsService.RegisterPublicRoutes(s.router)
@@ -102,7 +106,8 @@ func (s *GetOrgMembersTestSuite) TearDownSuite() {
 
 func (s *GetOrgMembersTestSuite) setupTestData() {
 	ctx := context.Background()
-	ctx, s.testAcc = s.service.Seeder.EnsureAccount(ctx, s.T())
+	s.testAcc = s.service.Seeder.CreateServiceAccount(ctx, s.T(), domains.NewAccountID())
+	ctx = cctx.SetAccountContext(ctx, s.testAcc)
 	_, s.testOrg = s.service.Seeder.EnsureOrg(ctx, s.T())
 }
 
@@ -116,22 +121,13 @@ func (s *GetOrgMembersTestSuite) makeRequest(method, path string) *httptest.Resp
 }
 
 func (s *GetOrgMembersTestSuite) cleanupOrgRoles() {
-	err := s.service.DB.Exec(
-		"DELETE FROM account_roles WHERE role_id IN (SELECT id FROM roles WHERE org_id = ?)",
-		s.testOrg.ID,
-	).Error
-	require.NoError(s.T(), err)
-
-	err = s.service.DB.Unscoped().Where("org_id = ?", s.testOrg.ID).Delete(&app.Policy{}).Error
-	require.NoError(s.T(), err)
-
-	err = s.service.DB.Unscoped().Where("org_id = ?", s.testOrg.ID).Delete(&app.Role{}).Error
+	err := s.service.DB.Unscoped().Where(app.RoleBinding{OrgID: s.testOrg.ID}).Delete(&app.RoleBinding{}).Error
 	require.NoError(s.T(), err)
 }
 
 func (s *GetOrgMembersTestSuite) cleanupAccount(acc *app.Account) {
 	s.T().Cleanup(func() {
-		s.service.DB.Exec("DELETE FROM account_roles WHERE account_id = ?", acc.ID)
+		s.service.DB.Unscoped().Where(app.RoleBinding{PrincipalID: acc.ID}).Delete(&app.RoleBinding{})
 		s.service.DB.Unscoped().Delete(&app.Account{}, "id = ?", acc.ID)
 	})
 }
@@ -144,31 +140,26 @@ func (s *GetOrgMembersTestSuite) cleanupInvite(invite *app.OrgInvite) {
 }
 
 func (s *GetOrgMembersTestSuite) accountCtx() context.Context {
-	return cctx.SetAccountContext(context.Background(), s.testAcc)
+	return cctx.SetOrgIDContext(cctx.SetAccountContext(context.Background(), s.testAcc), s.testOrg.ID)
 }
 
 func (s *GetOrgMembersTestSuite) ensureOrgRoles() {
 	err := s.service.DB.Unscoped().Where(app.OrgInvite{OrgID: s.testOrg.ID}).Delete(&app.OrgInvite{}).Error
 	require.NoError(s.T(), err)
 	s.cleanupOrgRoles()
-	err = s.service.AuthzClient.CreateOrgRoles(s.accountCtx(), s.testOrg.ID)
+	err = s.service.AuthzClient.EnsureStandardRoles(s.accountCtx(), s.testOrg.ID)
 	require.NoError(s.T(), err)
+	require.NoError(s.T(), s.service.OrgsService.acctClient.AddOrgRole(s.accountCtx(), s.testOrg.ID, s.testAcc.ID, app.RoleTypeOrgAdmin))
 }
 
 func (s *GetOrgMembersTestSuite) createMember(email, name string, roleType app.RoleType) *app.Account {
-	accID := domains.NewAccountID()
-	acc := &app.Account{
-		ID:          accID,
-		Email:       email,
-		Name:        name,
-		Subject:     accID,
-		AccountType: app.AccountTypeAuth0,
-	}
-	err := s.service.DB.Create(acc).Error
+	_, acc := s.service.Seeder.EnsureAccount(context.Background(), s.T())
+	err := s.service.DB.Model(acc).Updates(map[string]any{"email": email, "name": name}).Error
 	require.NoError(s.T(), err)
+	acc.Email, acc.Name = email, name
 	s.cleanupAccount(acc)
 
-	err = s.service.AuthzClient.AddAccountOrgRole(s.accountCtx(), roleType, s.testOrg.ID, acc.ID)
+	err = s.service.OrgsService.acctClient.AddOrgRole(s.accountCtx(), s.testOrg.ID, acc.ID, roleType)
 	require.NoError(s.T(), err)
 	return acc
 }
@@ -187,20 +178,24 @@ func (s *GetOrgMembersTestSuite) createInvite(email string, status app.OrgInvite
 }
 
 func (s *GetOrgMembersTestSuite) setCaller(acc *app.Account) {
+	if acc.ID != s.testAcc.ID {
+		require.NoError(s.T(), s.service.OrgsService.acctClient.AddOrgRole(s.accountCtx(), s.testOrg.ID, acc.ID, app.RoleTypeOrgAdmin))
+	}
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: acc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    acc,
 	})
 	err := s.service.OrgsService.RegisterPublicRoutes(s.router)
 	require.NoError(s.T(), err)
 }
 
-func (s *GetOrgMembersTestSuite) firstAccountRole(accountID string) app.AccountRole {
-	var role app.AccountRole
+func (s *GetOrgMembersTestSuite) firstAccountRole(accountID string) app.RoleBinding {
+	var role app.RoleBinding
 	err := s.service.DB.
-		Where(app.AccountRole{AccountID: accountID}).
+		Where(app.RoleBinding{PrincipalID: accountID, OrgID: s.testOrg.ID}).
 		Order("created_at ASC").
 		First(&role).Error
 	require.NoError(s.T(), err)
@@ -276,7 +271,7 @@ func (s *GetOrgMembersTestSuite) TestGetOrgMembers() {
 				s.createMember("human@example.com", "Human", app.RoleTypeOrgAdmin)
 				svc := s.service.Seeder.CreateServiceAccount(s.accountCtx(), s.T(), domains.NewAccountID())
 				s.cleanupAccount(svc)
-				err := s.service.AuthzClient.AddAccountOrgRole(s.accountCtx(), app.RoleTypeRunner, s.testOrg.ID, svc.ID)
+				err := s.service.OrgsService.acctClient.AddOrgRole(s.accountCtx(), s.testOrg.ID, svc.ID, app.RoleTypeOrgReadOnly)
 				require.NoError(s.T(), err)
 			},
 			queryParams:   "",
@@ -308,7 +303,7 @@ func (s *GetOrgMembersTestSuite) TestGetOrgMembers() {
 				s.createInvite(fmt.Sprintf("invite-staff-%s@nuon.co", domains.NewAccountID()[:8]), app.OrgInviteStatusPending, app.RoleTypeOrgAdmin)
 			},
 			queryParams:   "",
-			expectedCount: 2,
+			expectedCount: 3,
 			expectedCode:  http.StatusOK,
 			validateFunc: func(members []app.OrgMember, _ *httptest.ResponseRecorder) {
 				for _, m := range members {
@@ -338,7 +333,7 @@ func (s *GetOrgMembersTestSuite) TestGetOrgMembers() {
 				s.createInvite(fmt.Sprintf("visible-invite-staff-%s@nuon.co", domains.NewAccountID()[:8]), app.OrgInviteStatusPending, app.RoleTypeOrgAdmin)
 			},
 			queryParams:   "",
-			expectedCount: 4,
+			expectedCount: 5,
 			expectedCode:  http.StatusOK,
 			validateFunc: func(members []app.OrgMember, _ *httptest.ResponseRecorder) {
 				var hasNuonMember, hasNuonInvite bool
@@ -372,7 +367,7 @@ func (s *GetOrgMembersTestSuite) TestGetOrgMembers() {
 			},
 		},
 		{
-			name: "joined_at is account_roles.created_at for members and null for invites",
+			name: "joined_at is role_bindings.created_at for members and null for invites",
 			setupFunc: func() {
 				s.ensureOrgRoles()
 				s.createMember("joined@example.com", "Joined", app.RoleTypeOrgAdmin)
@@ -447,9 +442,9 @@ func (s *GetOrgMembersTestSuite) TestGetOrgMembers() {
 				acc := s.createMember("tworoles@example.com", "Two Roles", app.RoleTypeOrgAdmin)
 				first := s.firstAccountRole(acc.ID)
 				older := first.CreatedAt.Add(-2 * time.Hour)
-				err := s.service.DB.Model(&app.AccountRole{}).Where(app.AccountRole{ID: first.ID}).Update("created_at", older).Error
+				err := s.service.DB.Model(&first).Update("created_at", older).Error
 				require.NoError(s.T(), err)
-				err = s.service.AuthzClient.AddAccountOrgRole(s.accountCtx(), app.RoleTypeOrgReadOnly, s.testOrg.ID, acc.ID)
+				err = s.service.OrgsService.acctClient.AddOrgRole(s.accountCtx(), s.testOrg.ID, acc.ID, app.RoleTypeOrgReadOnly)
 				require.NoError(s.T(), err)
 			},
 			queryParams:   "",
@@ -622,4 +617,49 @@ func (s *GetOrgMembersTestSuite) TestGetOrgMembers() {
 			}
 		})
 	}
+}
+
+func (s *GetOrgMembersTestSuite) TestNativeScopeOnlyMembers() {
+	s.ensureOrgRoles()
+	ctx := s.accountCtx()
+	resource := s.service.Seeder.CreateApp(ctx, s.T())
+	role, err := s.service.AuthzClient.StandardRole(ctx, s.testOrg.ID, roles.AppReader)
+	require.NoError(s.T(), err)
+	var ids []string
+	for _, name := range []string{"acme-a", "acme-b"} {
+		_, member := s.service.Seeder.EnsureAccount(context.Background(), s.T())
+		require.NoError(s.T(), s.service.DB.Model(member).Updates(map[string]any{"email": name + "@example.com", "name": name}).Error)
+		binding := app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: member.ID,
+			RoleID: role.ID, ScopeKind: permissions.KindApp, ScopeID: resource.ID, Source: app.BindingSourceCustomer}
+		require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&binding).Error)
+		ids = append(ids, member.ID)
+	}
+	s.createInvite("acme-a@example.com", app.OrgInviteStatusPending, app.RoleTypeOrgReadOnly)
+	for name, route := range map[string]string{"members": "/v1/orgs/current/members", "accounts": "/v1/orgs/current/accounts"} {
+		s.Run(name, func() {
+			for offset, id := range ids {
+				rr := s.makeRequest(http.MethodGet, fmt.Sprintf("%s?limit=1&offset=%d", route, offset))
+				s.T().Logf("Status: %d, Body: %s", rr.Code, rr.Body.String())
+				require.Equal(s.T(), http.StatusOK, rr.Code)
+				var response []struct {
+					ID       string            `json:"id"`
+					RoleType app.RoleType      `json:"role_type"`
+					Roles    []app.Role        `json:"roles"`
+					Bindings []app.RoleBinding `json:"role_bindings"`
+				}
+				require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &response))
+				require.Len(s.T(), response, 1)
+				require.Equal(s.T(), id, response[0].ID)
+				require.Empty(s.T(), response[0].RoleType)
+				require.Empty(s.T(), response[0].Roles)
+				require.Len(s.T(), response[0].Bindings, 1)
+				require.Equal(s.T(), role.ID, response[0].Bindings[0].Role.ID)
+			}
+		})
+	}
+	rr := s.makeRequest(http.MethodGet, "/v1/orgs/current/members?role_type=org_read_only")
+	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
+	require.JSONEq(s.T(), "[]", rr.Body.String())
+	_, err = s.service.OrgsService.acctClient.GrantBinding(ctx, s.testOrg.ID, ids[0], account.BindingAssignment{RoleID: role.ID, Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: resource.ID}})
+	require.NoError(s.T(), err)
 }
