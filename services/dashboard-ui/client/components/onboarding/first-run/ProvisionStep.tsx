@@ -191,7 +191,7 @@ export const ProvisionStepView = ({
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="!gap-3 !p-4">
+        <Card elevation="1" className="!gap-3 !p-4">
           <div className="flex flex-col gap-1">
             <Text variant="body" weight="strong" flex className="items-center gap-2">
               <Icon variant="TerminalWindowIcon" size={16} /> Watch it from the CLI
@@ -208,7 +208,7 @@ export const ProvisionStepView = ({
             </Link>
           </Text>
         </Card>
-        <Card className="!gap-3 !p-4">
+        <Card elevation="1" className="!gap-3 !p-4">
           <div className="flex flex-col gap-1">
             <Text variant="body" weight="strong" flex className="items-center gap-2">
               <Icon variant="RobotIcon" size={16} /> Watch it from your agent
@@ -227,7 +227,7 @@ export const ProvisionStepView = ({
         </Card>
       </div>
       {path === 'own' ? (
-        <Card className="!gap-0 !p-0">
+        <Card elevation="1" className="!gap-0 !p-0">
           <button
             type="button"
             aria-expanded={showBuild}

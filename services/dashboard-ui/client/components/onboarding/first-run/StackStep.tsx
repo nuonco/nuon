@@ -120,7 +120,7 @@ export const StackStepView = ({
 
   return (
     <div className="flex flex-col gap-6">
-      <Card className="!gap-0 !p-4 !flex-row items-center justify-between">
+      <Card elevation="1" className="!gap-0 !p-4 !flex-row items-center justify-between">
         <div className="flex items-center gap-3">
           <Icon variant={CLOUD_ICON[cloud]} size={24} />
           <div className="flex flex-col">
@@ -311,7 +311,7 @@ export const StackStep = ({ sharedData, setSharedData, onAdvance, onGoBack }: IW
   const details = showDetails ? (
     <InstallProvider installId={installId}>
       <InstallAppConfigProvider>
-        <Card className="!gap-4">
+        <Card elevation="1" className="!gap-4">
           {cloud === 'gcp' ? <AwaitGCPDetails stack={stack} /> : <AwaitAzureDetails stack={stack} />}
         </Card>
       </InstallAppConfigProvider>

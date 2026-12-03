@@ -95,7 +95,7 @@ const InstallSummaryCard = ({
   ]
 
   return (
-    <Card className="!gap-5">
+    <Card elevation="1" className="!gap-5">
       <div className="flex items-center gap-3">
         <Icon variant={own ? 'GitBranchIcon' : 'TireIcon'} size={24} theme="brand" />
         <div className="flex flex-col">
@@ -206,7 +206,7 @@ export const DeployStepView = ({
         void form.handleSubmit()
       }}
     >
-      <Card className="!gap-4 !p-5">
+      <Card elevation="1" className="!gap-4 !p-5">
         <div className="flex flex-col gap-1">
           <Text variant="base" weight="strong">
             Install settings

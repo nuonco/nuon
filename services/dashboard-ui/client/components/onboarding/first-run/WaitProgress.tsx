@@ -47,7 +47,7 @@ export const WaitProgress = ({
   const slow = !!since && !!slowAfterMs && now - since > slowAfterMs && !items.some((i) => i.state === 'error')
 
   return (
-    <Card className="!gap-4 !p-5">
+    <Card elevation="1" className="!gap-4 !p-5">
       <div className="flex items-center justify-between gap-3">
         <Text variant="base" weight="strong">
           {title}
@@ -112,7 +112,7 @@ export const ByocReferences = ({ start = 0 }: { start?: number }) => {
   const ref = BYOC_REFERENCES[index]
 
   return (
-    <Card className="!gap-3 !p-5" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+    <Card elevation="1" className="!gap-3 !p-5" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <div className="flex items-center justify-between gap-3">
         <Text variant="subtext" theme="neutral">
           Shipping in their customers&apos; clouds
