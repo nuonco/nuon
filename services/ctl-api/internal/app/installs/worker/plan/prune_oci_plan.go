@@ -57,6 +57,9 @@ func registryNamedAfterInstall(cfg *configs.OCIRegistryRepository, installID str
 	case configs.OCIRegistryTypeGAR:
 		ref, err := prune.ParseGARRepository(cfg.Repository)
 		return err == nil && strings.Contains(ref.Repository, installID)
+	case configs.OCIRegistryTypeACR:
+		name, _, ok := strings.Cut(cfg.Repository, "/")
+		return ok && strings.Contains(name, installID)
 	}
 	return false
 }
@@ -138,7 +141,7 @@ func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPl
 		if !repositoryNamedAfterInstall(registry.Repository, install.ID) {
 			return &CreatePruneOCIPlanResponse{SkipReason: fmt.Sprintf("install registry %s is not named after the install, so it may be shared", registry.Repository)}, nil
 		}
-	case configs.OCIRegistryTypeGAR:
+	case configs.OCIRegistryTypeGAR, configs.OCIRegistryTypeACR:
 		if !registryNamedAfterInstall(registry, install.ID) {
 			return &CreatePruneOCIPlanResponse{SkipReason: fmt.Sprintf("install registry %s is not named after the install, so it may be shared", registry.Repository)}, nil
 		}
