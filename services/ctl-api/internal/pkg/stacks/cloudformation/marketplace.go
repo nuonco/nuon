@@ -1,0 +1,356 @@
+package cloudformation
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// MarketplaceSecretParam is the only per-buyer parameter of a marketplace template. AWS
+// Marketplace Quick Launch writes the buyer's deployment parameters into a Secrets Manager
+// secret in the buyer account and passes its ARN in by parameter name.
+const MarketplaceSecretParam = "NuonInstallSecretArn"
+
+const phoneHomeURLEnvVar = "NUON_PHONE_HOME_URL"
+
+// MarketplaceIdentity maps a sentinel rendered into the template to the key of the buyer
+// secret that carries the real value.
+type MarketplaceIdentity struct {
+	Sentinel  string
+	SecretKey string
+}
+
+// ToMarketplaceTemplate turns a template rendered against sentinel identities into one
+// static template for every buyer. Each sentinel becomes a secretsmanager dynamic reference
+// against MarketplaceSecretParam.
+//
+// CloudFormation resolves those references in resource properties but not in custom resource
+// properties or in the tags of a nested stack resource, so install-scoped nested stack tags are
+// dropped (the nested stacks receive the install ID as a parameter and tag their own resources)
+// and the phone-home URL is handed to the phone-home Lambda as an environment variable.
+func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity) ([]byte, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(contents, &doc); err != nil {
+		return nil, fmt.Errorf("decode template: %w", err)
+	}
+
+	m := marketplaceRewriter{identities: identities}
+
+	params, _ := doc["Parameters"].(map[string]any)
+	if params == nil {
+		params = map[string]any{}
+		doc["Parameters"] = params
+	}
+	params[MarketplaceSecretParam] = map[string]any{
+		"Type":           "String",
+		"Description":    "ARN of the Secrets Manager secret that holds this install's deployment parameters.",
+		"AllowedPattern": `^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$`,
+	}
+
+	resources, _ := doc["Resources"].(map[string]any)
+	for _, logicalID := range sortedKeys(resources) {
+		if m.contains(logicalID) {
+			return nil, fmt.Errorf("resource logical ID %q contains an install identity", logicalID)
+		}
+		rsrc, ok := resources[logicalID].(map[string]any)
+		if !ok {
+			continue
+		}
+		if err := m.rewriteResource(resources, logicalID, rsrc); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := addWorkloadBoundary(resources); err != nil {
+		return nil, err
+	}
+
+	for _, section := range []string{"Outputs", "Metadata", "Conditions", "Rules", "Mappings"} {
+		if m.containsAny(doc[section]) {
+			return nil, fmt.Errorf("template %s reference an install identity, which CloudFormation cannot resolve from a secret there", section)
+		}
+	}
+	for name, param := range params {
+		if name != MarketplaceSecretParam && m.containsAny(param) {
+			return nil, fmt.Errorf("parameter %q references an install identity", name)
+		}
+	}
+
+	return json.Marshal(doc)
+}
+
+type marketplaceRewriter struct {
+	identities []MarketplaceIdentity
+}
+
+func (m marketplaceRewriter) contains(s string) bool {
+	for _, id := range m.identities {
+		if strings.Contains(s, id.Sentinel) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m marketplaceRewriter) containsAny(v any) bool {
+	switch node := v.(type) {
+	case string:
+		return m.contains(node)
+	case map[string]any:
+		for k, child := range node {
+			if m.contains(k) || m.containsAny(child) {
+				return true
+			}
+		}
+	case []any:
+		for _, child := range node {
+			if m.containsAny(child) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (m marketplaceRewriter) rewriteResource(resources map[string]any, logicalID string, rsrc map[string]any) error {
+	props, _ := rsrc["Properties"].(map[string]any)
+	if props == nil {
+		return nil
+	}
+
+	typ, _ := rsrc["Type"].(string)
+	switch {
+	case typ == "AWS::CloudFormation::Stack":
+		if tags, ok := props["Tags"].([]any); ok {
+			kept := make([]any, 0, len(tags))
+			for _, tag := range tags {
+				if !m.containsAny(tag) {
+					kept = append(kept, tag)
+				}
+			}
+			props["Tags"] = kept
+		}
+	case typ == "AWS::CloudFormation::CustomResource" || strings.HasPrefix(typ, "Custom::"):
+		if err := m.moveURLToFunctionEnv(resources, logicalID, props); err != nil {
+			return err
+		}
+		if m.containsAny(props) {
+			return fmt.Errorf("custom resource %q passes an install identity as a property, which CloudFormation does not resolve from a secret", logicalID)
+		}
+	}
+
+	rsrc["Properties"] = m.rewrite(props)
+	return nil
+}
+
+func (m marketplaceRewriter) moveURLToFunctionEnv(resources map[string]any, logicalID string, props map[string]any) error {
+	url, ok := props["url"].(string)
+	if !ok || !m.contains(url) {
+		return nil
+	}
+
+	fnID, err := serviceTokenFunction(props["ServiceToken"])
+	if err != nil {
+		return fmt.Errorf("custom resource %q: %w", logicalID, err)
+	}
+	fn, _ := resources[fnID].(map[string]any)
+	fnProps, _ := fn["Properties"].(map[string]any)
+	if fnProps == nil {
+		return fmt.Errorf("custom resource %q: service token function %q not found", logicalID, fnID)
+	}
+
+	env, _ := fnProps["Environment"].(map[string]any)
+	if env == nil {
+		env = map[string]any{}
+		fnProps["Environment"] = env
+	}
+	vars, _ := env["Variables"].(map[string]any)
+	if vars == nil {
+		vars = map[string]any{}
+		env["Variables"] = vars
+	}
+	vars[phoneHomeURLEnvVar] = url
+	props["url"] = ""
+	return nil
+}
+
+func serviceTokenFunction(token any) (string, error) {
+	getAtt, _ := token.(map[string]any)["Fn::GetAtt"].([]any)
+	if len(getAtt) != 2 {
+		return "", fmt.Errorf("service token must be Fn::GetAtt of a Lambda function")
+	}
+	id, _ := getAtt[0].(string)
+	if id == "" {
+		return "", fmt.Errorf("service token must be Fn::GetAtt of a Lambda function")
+	}
+	return id, nil
+}
+
+func (m marketplaceRewriter) rewrite(v any) any {
+	switch node := v.(type) {
+	case string:
+		if !m.contains(node) {
+			return node
+		}
+		body, vars := m.sub(escapeSub(node))
+		return map[string]any{"Fn::Sub": []any{body, vars}}
+	case map[string]any:
+		if sub, ok := node["Fn::Sub"]; ok && len(node) == 1 {
+			return map[string]any{"Fn::Sub": m.rewriteSub(sub)}
+		}
+		for k, child := range node {
+			node[k] = m.rewrite(child)
+		}
+		return node
+	case []any:
+		for i, child := range node {
+			node[i] = m.rewrite(child)
+		}
+		return node
+	}
+	return v
+}
+
+func (m marketplaceRewriter) rewriteSub(sub any) any {
+	switch s := sub.(type) {
+	case string:
+		if !m.contains(s) {
+			return s
+		}
+		body, vars := m.sub(s)
+		return []any{body, vars}
+	case []any:
+		if len(s) != 2 {
+			return s
+		}
+		body, _ := s[0].(string)
+		existing, _ := s[1].(map[string]any)
+		if existing == nil {
+			existing = map[string]any{}
+		}
+		for k, child := range existing {
+			existing[k] = m.rewrite(child)
+		}
+		if !m.contains(body) {
+			return []any{body, existing}
+		}
+		body, vars := m.sub(body)
+		for k, val := range vars {
+			existing[k] = val
+		}
+		return []any{body, existing}
+	}
+	return sub
+}
+
+func (m marketplaceRewriter) sub(body string) (string, map[string]any) {
+	vars := map[string]any{}
+	for _, id := range m.identities {
+		if !strings.Contains(body, id.Sentinel) {
+			continue
+		}
+		name := subVarName(id.SecretKey)
+		body = strings.ReplaceAll(body, id.Sentinel, "${"+name+"}")
+		vars[name] = map[string]any{
+			"Fn::Sub": fmt.Sprintf("{{resolve:secretsmanager:${%s}:SecretString:%s}}", MarketplaceSecretParam, id.SecretKey),
+		}
+	}
+	return body, vars
+}
+
+func escapeSub(s string) string {
+	return strings.ReplaceAll(s, "${", "${!")
+}
+
+func subVarName(secretKey string) string {
+	parts := strings.Split(secretKey, "_")
+	for i, p := range parts {
+		if p != "" {
+			parts[i] = strings.ToUpper(p[:1]) + p[1:]
+		}
+	}
+	return "Marketplace" + strings.Join(parts, "")
+}
+
+// addWorkloadBoundary is the ceiling on every role this stack creates. It allows the
+// role's own policies through, and refuses two things: a role created without this
+// boundary, and any change to the runner role or to the boundary itself. The runner
+// role lives in the nested stack and is matched by its name suffix.
+func addWorkloadBoundary(resources map[string]any) error {
+	const logicalID = "WorkloadPermissionBoundary"
+	if _, exists := resources[logicalID]; exists {
+		return fmt.Errorf("template already defines %s", logicalID)
+	}
+
+	boundaryARN := map[string]any{
+		"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${AWS::StackName}-workload-boundary",
+	}
+	resources[logicalID] = map[string]any{
+		"Type": "AWS::IAM::ManagedPolicy",
+		"Properties": map[string]any{
+			"Description":       "Ceiling for roles this install creates. Terraform roles must set this as their permissions boundary.",
+			"ManagedPolicyName": map[string]any{"Fn::Sub": "${AWS::StackName}-workload-boundary"},
+			"PolicyDocument": map[string]any{
+				"Version": "2012-10-17",
+				"Statement": []any{
+					map[string]any{"Effect": "Allow", "Action": "*", "Resource": "*"},
+					map[string]any{
+						"Sid":      "DenyRoleWithoutBoundary",
+						"Effect":   "Deny",
+						"Action":   []string{"iam:CreateRole", "iam:PutRolePermissionsBoundary"},
+						"Resource": "*",
+						"Condition": map[string]any{
+							"StringNotEquals": map[string]any{"iam:PermissionsBoundary": boundaryARN},
+						},
+					},
+					map[string]any{
+						"Sid":    "DenyRunnerRoleChanges",
+						"Effect": "Deny",
+						"Action": []string{
+							"iam:AttachRolePolicy", "iam:DeleteRole", "iam:DeleteRolePermissionsBoundary",
+							"iam:DeleteRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePermissionsBoundary",
+							"iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole", "iam:UpdateAssumeRolePolicy",
+							"iam:UpdateRole", "iam:UpdateRoleDescription",
+						},
+						"Resource": []any{
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-runner-instance"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-phone-home"},
+						},
+					},
+					map[string]any{
+						"Sid":    "DenyBoundaryChanges",
+						"Effect": "Deny",
+						"Action": []string{
+							"iam:CreatePolicyVersion", "iam:DeletePolicy", "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion",
+						},
+						"Resource": boundaryARN,
+					},
+				},
+			},
+		},
+	}
+
+	for _, logicalID := range sortedKeys(resources) {
+		rsrc, ok := resources[logicalID].(map[string]any)
+		if !ok || rsrc["Type"] != "AWS::IAM::Role" {
+			continue
+		}
+		props, _ := rsrc["Properties"].(map[string]any)
+		if props == nil {
+			props = map[string]any{}
+			rsrc["Properties"] = props
+		}
+		props["PermissionsBoundary"] = map[string]any{"Ref": "WorkloadPermissionBoundary"}
+	}
+	return nil
+}
+
+func sortedKeys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}

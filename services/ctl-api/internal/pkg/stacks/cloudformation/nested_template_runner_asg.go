@@ -53,7 +53,16 @@ func (a *Templates) getRunnerASGNestedStack(inp *stacks.TemplateInput, t tagBuil
 		"RunnerApiUrl":        a.runnerAPIURL(inp),
 		"InstanceType":        cloudformation.Ref("RunnerInstanceType"),
 		"RootVolumeSize":      cloudformation.Ref("RunnerRootVolumeSize"),
-		"RunnerInitScriptUrl": inp.RunnerInitScriptURL, // NOTE(fd): this is user- (provided/configurable)
+	}
+
+	if _, ok := tmpl.Parameters["RunnerInitScriptUrl"]; ok {
+		params["RunnerInitScriptUrl"] = inp.RunnerInitScriptURL // NOTE(fd): this is user- (provided/configurable)
+	}
+
+	// The image is a buyer-account parameter. A marketplace runner template has no
+	// default for it, and the nested template rejects an unknown parameter.
+	if _, ok := tmpl.Parameters["RunnerImage"]; ok {
+		params["RunnerImage"] = cloudformation.Ref("RunnerImage")
 	}
 
 	// conditionally include RunnerApiToken if the nested template defines it as a parameter
@@ -122,10 +131,17 @@ const (
 func (a *Templates) getRunnerParameters(inp *stacks.TemplateInput) map[string]cloudformation.Parameter {
 	tmplParams := a.runnerTemplateParameters(inp)
 
-	return map[string]cloudformation.Parameter{
+	params := map[string]cloudformation.Parameter{
 		"RunnerInstanceType":   a.runnerInstanceTypeParameter(inp, tmplParams["InstanceType"]),
 		"RunnerRootVolumeSize": a.runnerRootVolumeSizeParameter(tmplParams["RootVolumeSize"]),
 	}
+	if _, ok := tmplParams["RunnerImage"]; ok {
+		params["RunnerImage"] = cloudformation.Parameter{
+			Type:        "String",
+			Description: generics.ToPtr("Runner container image, pulled by the instance. The image carries the runner binary."),
+		}
+	}
+	return params
 }
 
 // runnerTemplateParameters returns the parameters declared by the runner nested
