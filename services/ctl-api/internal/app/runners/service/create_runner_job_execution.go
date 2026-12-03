@@ -64,7 +64,7 @@ func (s *service) CreateRunnerJobExecution(ctx *gin.Context) {
 		return
 	}
 
-	execution, err := s.claimRunnerJob(ctx, orgID, runnerJobID, clientVersion)
+	execution, err := s.claimRunnerJob(ctx.Request.Context(), orgID, runnerJobID, clientVersion)
 	if err != nil {
 		ctx.Error(err)
 		return

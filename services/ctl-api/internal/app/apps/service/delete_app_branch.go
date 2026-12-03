@@ -9,8 +9,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	flowclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/client"
 )
@@ -56,15 +60,38 @@ func (s *service) DeleteAppBranch(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.cancelOpenAppBranchWorkflows(ctx, &branch); err != nil {
+	authority, err := authz.RequestAuthority(ctx.Request.Context())
+	if err != nil {
 		ctx.Error(err)
 		return
 	}
-
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	if err := s.db.WithContext(ctx.Request.Context()).Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
+		var connections []app.InstallAppBranchConnection
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where(app.InstallAppBranchConnection{OrgID: org.ID, AppBranchID: branch.ID, Active: true}).Find(&connections).Error; err != nil {
+			return err
+		}
+		ids := make([]string, 0, len(connections))
+		for _, connection := range connections {
+			var install app.Install
+			if err := tx.Where(app.Install{ID: connection.InstallID, OrgID: org.ID, AppID: appID}).Take(&install).Error; err != nil {
+				return err
+			}
+			if _, err := authority.Require(authz.Requirement{Operation: permissions.InstallConfigure, Target: permissions.Target{
+				ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindInstall, OrgID: org.ID, ID: install.ID}, AppID: appID, InstallID: install.ID},
+			}}); err != nil {
+				return stderr.ErrNotFound{Err: err, Description: "install not found"}
+			}
+			ids = append(ids, connection.ID)
+		}
+
+		if err := s.cancelOpenAppBranchWorkflows(ctx, &branch); err != nil {
+			return err
+		}
 
 		if err := tx.Model(&app.InstallAppBranchConnection{}).
+			Where("id IN ?", ids).
 			Where(app.InstallAppBranchConnection{
 				AppBranchID: appBranchID,
 				Active:      true,

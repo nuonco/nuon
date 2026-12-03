@@ -54,13 +54,22 @@ func (s *service) AccountDetail(c *gin.Context) {
 
 	var account app.Account
 	res := s.readDB().WithContext(ctx).
-		Preload("Roles.Org").
 		Where("id = ?", accountID).
 		First(&account)
 
 	if res.Error != nil {
 		s.l.Error("failed to get account", zap.Error(res.Error), zap.String("account_id", accountID))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to fetch account: %v", res.Error)})
+		return
+	}
+	if err := s.acctClient.LoadMemberships(ctx, &account); err != nil {
+		s.l.Error("failed to fetch account memberships", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch account memberships"})
+		return
+	}
+	if err := s.loadAccountBindings(ctx, &account); err != nil {
+		s.l.Error("failed to fetch account assignments", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch account assignments"})
 		return
 	}
 
@@ -125,6 +134,7 @@ func (s *service) AccountDetail(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"account":                &account,
+		"orgs":                   account.Orgs,
 		"apps":                   apps,
 		"installs":               installs,
 		"audit_logs":             auditLogs,

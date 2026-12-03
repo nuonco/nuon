@@ -75,7 +75,7 @@ func (s *GetHelmReleaseTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -171,7 +171,9 @@ func (s *GetHelmReleaseTestSuite) TestGetHelmRelease() {
 		{
 			name: "nonexistent release returns error",
 			setupFunc: func() (string, string, string) {
-				return "hchnonexistent123456789012", "default", "nonexistent-key"
+				id := domains.NewHelmChartID()
+				s.createHelmChart(cctx.SetAccountContext(context.Background(), s.testAcc), id)
+				return id, "default", "nonexistent-key"
 			},
 			expectedCode: http.StatusInternalServerError,
 		},

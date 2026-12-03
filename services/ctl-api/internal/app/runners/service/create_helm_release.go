@@ -91,7 +91,7 @@ func (s *service) createHelmRelease(ctx *gin.Context, helmChartID, namespace, ke
 	}
 	helmRelease.Body.Set(body)
 
-	res := s.db.WithContext(ctx).Model(&app.HelmRelease{}).Create(&helmRelease)
+	res := s.db.WithContext(ctx.Request.Context()).Model(&app.HelmRelease{}).Create(&helmRelease)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to create helm release: %w", res.Error)
 	}

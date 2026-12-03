@@ -9,10 +9,12 @@ import (
 	"github.com/lib/pq"
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	appshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
@@ -77,13 +79,16 @@ func (s *service) getAppComponents(ctx *gin.Context, appID, branchID, q string, 
 			return nil, err
 		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return []app.Component{}, nil
+			var empty []app.Component
+			err := s.db.WithContext(ctx).Scopes(require.CollectionScope(ctx, clause.Column{Table: "components", Name: "id"})).Where("1 = 0").Find(&empty).Error
+			return empty, err
 		}
 		return nil, errors.Wrap(err, "unable to get latest app config")
 	}
 
 	var components []app.Component
 	tx := s.db.WithContext(ctx).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "components", Name: "id"})).
 		Scopes(scopes.WithOffsetPagination).
 		Scopes(labels.WithLabels("components.labels", lbls)).
 		Where(&app.Component{AppID: appCfg.AppID, OrgID: appCfg.OrgID}, "AppID", "OrgID").

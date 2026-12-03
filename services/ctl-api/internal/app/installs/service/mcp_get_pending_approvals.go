@@ -6,6 +6,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
@@ -37,7 +38,15 @@ type mcpGetPendingApprovalsResult struct {
 }
 
 func (s *service) mcpGetPendingApprovals(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetPendingApprovalsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	selection, err := access.Collection()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -49,14 +58,16 @@ func (s *service) mcpGetPendingApprovals(ctx context.Context, _ *mcp.CallToolReq
 
 	var approvals []app.WorkflowStepApproval
 	err = s.db.WithContext(ctx).
-		Select("id", "org_id", "type", "install_workflow_step_id", "created_at", "changes_state", "changes_create", "changes_update", "changes_delete", "changes_replace", "changes_noop").
+		Scopes(selection.Scope(clause.Column{Table: "authorized_step", Name: "install_workflow_id"})).
+		Joins("JOIN install_workflow_steps authorized_step ON authorized_step.id = install_workflow_step_approvals.install_workflow_step_id AND authorized_step.org_id = install_workflow_step_approvals.org_id AND authorized_step.deleted_at = 0").
+		Select("install_workflow_step_approvals.id", "install_workflow_step_approvals.org_id", "type", "install_workflow_step_id", "install_workflow_step_approvals.created_at", "changes_state", "changes_create", "changes_update", "changes_delete", "changes_replace", "changes_noop").
 		Omit("contents").
 		Preload("InstallWorkflowStep", func(db *gorm.DB) *gorm.DB {
 			return db.Select("id", "name", "install_workflow_id")
 		}).
 		Where(app.WorkflowStepApproval{OrgID: orgID}).
-		Where("id NOT IN (SELECT install_workflow_step_approval_id FROM install_workflow_step_approval_responses WHERE deleted_at = 0)").
-		Order("created_at DESC").
+		Where("install_workflow_step_approvals.id NOT IN (SELECT install_workflow_step_approval_id FROM install_workflow_step_approval_responses WHERE deleted_at = 0)").
+		Order("install_workflow_step_approvals.created_at DESC").
 		Limit(limit + 1).
 		Offset(offset).
 		Find(&approvals).Error

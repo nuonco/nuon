@@ -5,7 +5,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm/clause"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -53,7 +56,24 @@ func (s *service) CancelWorkflows(ctx *gin.Context) {
 
 	resp := CancelWorkflowsResponse{}
 
+	var permitted []app.Workflow
+	if err := s.db.WithContext(ctx.Request.Context()).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "install_workflows", Name: "id"})).
+		Where("id IN ?", req.WorkflowIDs).Find(&permitted).Error; err != nil {
+		ctx.Error(err)
+		return
+	}
+	byID := make(map[string]*app.Workflow, len(permitted))
+	for i := range permitted {
+		byID[permitted[i].ID] = &permitted[i]
+	}
 	for _, workflowID := range req.WorkflowIDs {
+		workflow, ok := byID[workflowID]
+		if !ok {
+			resp.Errors = append(resp.Errors, CancelWorkflowError{WorkflowID: workflowID, Error: "workflow not found"})
+			continue
+		}
+		cctx.SetResolvedWorkflowGinContext(ctx, workflow)
 		if err := s.cancelSingleWorkflow(ctx, org.ID, workflowID); err != nil {
 			resp.Errors = append(resp.Errors, CancelWorkflowError{
 				WorkflowID: workflowID,

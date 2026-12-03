@@ -137,7 +137,7 @@ func (s *service) updateWorkflow(ctx *gin.Context, installWorkflowID string, req
 
 	// Label the approval source and release steps already waiting when approve-all is set.
 	if req.ApprovalOption != nil && *req.ApprovalOption == app.InstallApprovalOptionApproveAll {
-		s.markWorkflowApproveAll(ctx, currentWorkflow)
+		s.markWorkflowApproveAll(ctx.Request.Context(), currentWorkflow)
 		s.logFlowAPIAction(ctx, "workflow.approve_all_requested",
 			zap.String("workflow_id", installWorkflowID),
 		)

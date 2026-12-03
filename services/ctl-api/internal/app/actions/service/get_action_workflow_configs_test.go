@@ -94,11 +94,13 @@ func (s *GetAppActionConfigsTestSuite) SetupTest() {
 	s.BaseDBTestSuite.SetupTest()
 	s.setupTestData()
 
+	seedActionAdmin(s.ctx, s.T(), s.service.DB, s.testOrg.ID, s.testAcc.ID)
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.service.ActionsService.RegisterPublicRoutes(s.router)
@@ -259,7 +261,7 @@ func (s *GetAppActionConfigsTestSuite) TestGetActionConfigsNotFound() {
 		{
 			name:         "non-existent action",
 			actionID:     domains.NewActionWorkflowID(),
-			expectedCode: http.StatusOK, // Returns empty array
+			expectedCode: http.StatusNotFound,
 		},
 	}
 
@@ -273,10 +275,6 @@ func (s *GetAppActionConfigsTestSuite) TestGetActionConfigsNotFound() {
 			}
 			assert.Equal(s.T(), tc.expectedCode, rr.Code)
 
-			var configs []*app.ActionWorkflowConfig
-			err := json.Unmarshal(rr.Body.Bytes(), &configs)
-			require.NoError(s.T(), err)
-			assert.Len(s.T(), configs, 0)
 		})
 	}
 }

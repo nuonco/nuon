@@ -47,6 +47,9 @@ type ServiceServiceAccount struct {
 	// purposes
 	Purposes []string `json:"purposes"`
 
+	// role bindings
+	RoleBindings []*AppRoleBinding `json:"role_bindings"`
+
 	// roles
 	Roles []*AppRole `json:"roles"`
 
@@ -76,6 +79,10 @@ func (m *ServiceServiceAccount) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validatePermissions(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateRoleBindings(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -160,6 +167,36 @@ func (m *ServiceServiceAccount) validatePermissions(formats strfmt.Registry) err
 	return nil
 }
 
+func (m *ServiceServiceAccount) validateRoleBindings(formats strfmt.Registry) error {
+	if swag.IsZero(m.RoleBindings) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.RoleBindings); i++ {
+		if swag.IsZero(m.RoleBindings[i]) { // not required
+			continue
+		}
+
+		if m.RoleBindings[i] != nil {
+			if err := m.RoleBindings[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("role_bindings" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("role_bindings" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *ServiceServiceAccount) validateRoles(formats strfmt.Registry) error {
 	if swag.IsZero(m.Roles) { // not required
 		return nil
@@ -233,6 +270,10 @@ func (m *ServiceServiceAccount) ContextValidate(ctx context.Context, formats str
 	}
 
 	if err := m.contextValidatePermissions(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateRoleBindings(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -314,6 +355,35 @@ func (m *ServiceServiceAccount) contextValidatePermissions(ctx context.Context, 
 		}
 
 		return err
+	}
+
+	return nil
+}
+
+func (m *ServiceServiceAccount) contextValidateRoleBindings(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.RoleBindings); i++ {
+
+		if m.RoleBindings[i] != nil {
+
+			if swag.IsZero(m.RoleBindings[i]) { // not required
+				return nil
+			}
+
+			if err := m.RoleBindings[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("role_bindings" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("role_bindings" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil
