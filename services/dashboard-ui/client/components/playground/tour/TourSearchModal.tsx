@@ -5,10 +5,8 @@ import { SpotlightResultItem } from '@/components/spotlight/SpotlightResultItem'
 import type { SpotlightResult } from '@/components/spotlight/types'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import { toursForUser } from './ToursPanel'
-import type { TTourUser } from './tour-eligibility'
-import type { TTour } from './tour-schema'
-import { tourStore } from './tour-store'
+import { toursForUser } from '@/components/tours/ToursPanel'
+import { tourStore, type TTour, type TTourUser } from '@/lib/tours'
 
 const matches = (tour: TTour, query: string) => {
   const q = query.trim().toLowerCase()

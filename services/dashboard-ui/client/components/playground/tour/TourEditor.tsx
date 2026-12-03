@@ -4,10 +4,14 @@ import { Button } from '@/components/common/Button'
 import { Editor } from '@/components/common/Editor'
 import { Text } from '@/components/common/Text'
 import { SectionHeader } from '@/components/layout/SectionHeader'
-import { TourPlayer } from './TourPlayer'
-import { TOUR_ANCHORS } from './tour-anchors'
-import { stepsForRole, type TTour, type TTourRole } from './tour-schema'
-import { validateTourJSON } from './validate-tour'
+import { TourPlayer } from '@/components/tours/TourPlayer'
+import {
+  TOUR_ANCHORS,
+  stepsForRole,
+  validateTourJSON,
+  type TTour,
+  type TTourRole,
+} from '@/lib/tours'
 
 export interface ITourEditor {
   initialTour: TTour

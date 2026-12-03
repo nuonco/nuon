@@ -5,16 +5,18 @@ import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
 import { UserPreferencesPanel } from '@/components/users/UserPreferencesPanel'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import { TourPlayer } from './TourPlayer'
-import { ToursPanel } from './ToursPanel'
-import { TourSearchModal } from './TourSearchModal'
+import { TourPlayer } from '@/components/tours/TourPlayer'
+import { ToursPanel } from '@/components/tours/ToursPanel'
+import { TOURS, tourById } from '@/content/tours'
 import {
   autoStartEligibility,
   nextAutoStartTour,
+  tourStore,
+  useTourStore,
   type TTourUser,
-} from './tour-eligibility'
-import { tourStore, useTourStore } from './tour-store'
-import { TOURS, pageForTour, tourById, type TTourPage } from './tours'
+} from '@/lib/tours'
+import { TourSearchModal } from './TourSearchModal'
+import { pageForTour, type TTourPage } from './tour-pages'
 
 const PAGE_LABELS: Record<TTourPage, string> = {
   dashboard: 'Dashboard',

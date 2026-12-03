@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Badge } from '@/components/common/Badge'
 import { Text } from '@/components/common/Text'
-import { TOUR_ANCHORS } from './tour-anchors'
+import { TOUR_ANCHORS } from '@/lib/tours'
 
 type TFoundAnchor = { name: string; rect: DOMRect | null }
 

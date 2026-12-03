@@ -82,4 +82,8 @@ export const TOUR_ANCHORS: Record<string, TTourAnchor> = {
 }
 
 export const resolveAnchor = (name?: string) =>
-  name ? (TOUR_ANCHORS[name]?.resolve() ?? null) : null
+  name
+    ? (document.querySelector(`[data-tour="${CSS.escape(name)}"]`) ??
+      TOUR_ANCHORS[name]?.resolve() ??
+      null)
+    : null

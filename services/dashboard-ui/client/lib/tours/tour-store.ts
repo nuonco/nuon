@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import type { TTourCloseReason } from './TourPlayer'
 import type { TTour } from './tour-schema'
 
-const STORAGE_KEY = 'nuon-playground-tour-progress'
+const STORAGE_KEY = 'nuon-tour-progress'
+
+export type TTourCloseReason = 'completed' | 'dismissed'
 
 export type TTourProgress = Record<
   string,

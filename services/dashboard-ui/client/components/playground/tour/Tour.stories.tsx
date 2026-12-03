@@ -18,9 +18,8 @@ import { TourAnchorMap } from './TourAnchorMap'
 import { TourApp } from './TourApp'
 import { TourDemo } from './TourDemo'
 import { TourEditor } from './TourEditor'
-import type { TTourUser } from './tour-eligibility'
-import { TOUR_ROLES, type TTourRole } from './tour-schema'
-import { tourById } from './tours'
+import { tourById } from '@/content/tours'
+import { TOUR_ROLES, type TTourRole, type TTourUser } from '@/lib/tours'
 
 const dashboardIntro = tourById('dashboard-intro')
 const appBranches = tourById('app-branches')

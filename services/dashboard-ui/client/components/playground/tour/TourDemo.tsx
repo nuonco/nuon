@@ -1,9 +1,15 @@
 import { useEffect, type ReactNode } from 'react'
 import { Button } from '@/components/common/Button'
 import { Text } from '@/components/common/Text'
-import { TourPlayer, type TTourCloseReason } from './TourPlayer'
-import type { TTour, TTourRole } from './tour-schema'
-import { hasSeenTour, tourStore, useTourStore } from './tour-store'
+import { TourPlayer } from '@/components/tours/TourPlayer'
+import {
+  hasSeenTour,
+  tourStore,
+  useTourStore,
+  type TTour,
+  type TTourCloseReason,
+  type TTourRole,
+} from '@/lib/tours'
 
 const STATUS_COPY: Record<TTourCloseReason, string> = {
   completed: 'Finished',

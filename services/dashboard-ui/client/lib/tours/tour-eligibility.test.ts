@@ -6,7 +6,7 @@ import {
   type TTourContext,
   type TTourUser,
 } from './tour-eligibility'
-import { tourById } from './tours'
+import { tourById } from '@/content/tours'
 
 const dashboardIntro = tourById('dashboard-intro')
 const appBranches = tourById('app-branches')

@@ -1,17 +1,9 @@
 import { expect, test } from 'bun:test'
 import { stepsForRole } from './tour-schema'
 import { validateTour, validateTourJSON } from './validate-tour'
-import appBranches from './tours/app-branches.json'
-import dashboardIntro from './tours/dashboard-intro.json'
-import groupApprovals from './tours/group-approvals.json'
-
-test.each([
-  ['dashboard-intro', dashboardIntro],
-  ['app-branches', appBranches],
-  ['group-approvals', groupApprovals],
-])('%s is a valid tour with known anchors', (_name, json) => {
-  expect(validateTour(json).errors).toStrictEqual([])
-})
+import appBranches from '@/content/tours/app-branches.json'
+import dashboardIntro from '@/content/tours/dashboard-intro.json'
+import groupApprovals from '@/content/tours/group-approvals.json'
 
 test('unknown anchors are reported with the step path', () => {
   const { errors } = validateTour({

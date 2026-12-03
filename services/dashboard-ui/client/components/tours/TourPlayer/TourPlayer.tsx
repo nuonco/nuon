@@ -12,16 +12,15 @@ import { Button } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { KbdShortcut } from '@/components/common/Kbd'
 import { Text } from '@/components/common/Text'
-import { cn } from '@/utils/classnames'
-import { resolveAnchor } from './tour-anchors'
 import {
+  resolveAnchor,
   stepsForRole,
   type TTour,
+  type TTourCloseReason,
   type TTourRole,
   type TTourStep,
-} from './tour-schema'
-
-export type TTourCloseReason = 'completed' | 'dismissed'
+} from '@/lib/tours'
+import { cn } from '@/utils/classnames'
 
 export interface ITourPlayer {
   tour: TTour
