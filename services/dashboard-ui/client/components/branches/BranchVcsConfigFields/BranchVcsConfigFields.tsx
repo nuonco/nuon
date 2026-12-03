@@ -100,6 +100,11 @@ export const BranchVcsConfigFields = ({
     }
   }, [usePublicRepo, selectedRepo?.full_name])
 
+  useEffect(() => {
+    if (usePublicRepo || selectedRepo || loadingRepos || !repos[0]) return
+    onRepoChange(repos[0])
+  }, [usePublicRepo, selectedRepo, loadingRepos, repos[0]?.full_name])
+
   const switchMode = (toPublic: boolean) => {
     setPublicChoice(toPublic)
     if (toPublic) {

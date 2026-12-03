@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   getAppVCSConnections,
@@ -54,7 +54,7 @@ export function useVcsRepoBrowser({
   initialConnectionId,
   initialRepo,
   initialRepoPrivate = false,
-  initialBranch = 'main',
+  initialBranch,
 }: {
   orgId: string
   appId: string
@@ -83,7 +83,7 @@ export function useVcsRepoBrowser({
   const [selectedRepo, setSelectedRepo] = useState<TVCSConnectionRepo | null>(
     initialRepo ? savedRepoEntry(initialRepo, initialRepoPrivate) : null
   )
-  const [selectedBranch, setSelectedBranch] = useState(initialBranch)
+  const [selectedBranch, setSelectedBranch] = useState(initialBranch ?? 'main')
 
   useEffect(() => {
     if (vcsConnectionId || vcsConnections.length === 0) return
@@ -93,6 +93,12 @@ export function useVcsRepoBrowser({
     )
     setVcsConnectionId((match ?? vcsConnections[0]).id)
   }, [vcsConnections, vcsConnectionId, initialRepo])
+
+  const selectRepo = (repo: TVCSConnectionRepo | null) => {
+    if (repo?.default_branch && repo.full_name !== selectedRepo?.full_name)
+      setSelectedBranch(repo.default_branch)
+    setSelectedRepo(repo)
+  }
 
   const selectConnection = (id: string) => {
     if (id === vcsConnectionId) return
@@ -117,19 +123,6 @@ export function useVcsRepoBrowser({
         .sort((a, b) => a.full_name.localeCompare(b.full_name))
         .map((r) => r as TVCSConnectionRepo)
     : []
-
-  useEffect(() => {
-    if (!reposData) return
-    if (selectedRepo) {
-      const match = repos.find(
-        (r) =>
-          r.full_name.toLowerCase() === selectedRepo.full_name.toLowerCase()
-      )
-      if (match && match !== selectedRepo) setSelectedRepo(match)
-      return
-    }
-    if (repos.length > 0) setSelectedRepo(repos[0])
-  }, [reposData])
 
   const [owner, ...nameParts] = selectedRepo?.full_name?.split('/') ?? []
   const repoName = nameParts.join('/')
@@ -165,10 +158,12 @@ export function useVcsRepoBrowser({
 
   useEffect(() => {
     if (branches.length === 0) return
-    const target = initialBranch || selectedRepo?.default_branch || 'main'
-    const match = branches.find((b) => b.name === target)
-    setSelectedBranch(match ? match.name : branches[0].name)
-  }, [branches, initialBranch])
+    if (branches.some((b) => b.name === selectedBranch)) return
+    const fallback = [initialBranch, selectedRepo?.default_branch].find(
+      (name) => name && branches.some((b) => b.name === name)
+    )
+    setSelectedBranch(fallback ?? branches[0].name)
+  }, [branches])
 
   return {
     vcsConnections,
@@ -192,7 +187,7 @@ export function useVcsRepoBrowser({
       'Failed to load branches. Please try again.'
     ),
     selectedRepo,
-    setSelectedRepo,
+    setSelectedRepo: selectRepo,
     selectedBranch,
     setSelectedBranch,
   }
