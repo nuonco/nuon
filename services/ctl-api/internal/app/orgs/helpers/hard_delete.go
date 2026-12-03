@@ -12,6 +12,7 @@ import (
 
 func (h *Helpers) HardDelete(ctx context.Context, orgID string) error {
 	childObjs := []interface{}{
+		&app.RoleBinding{},
 		&app.ManagedServiceAccount{},
 		&app.EventDispatch{},
 		&app.TriggerRule{},
@@ -97,6 +98,9 @@ func (h *Helpers) HardDelete(ctx context.Context, orgID string) error {
 			}
 		}
 
+		if err := tx.Session(&gorm.Session{SkipHooks: true}).Unscoped().Where(app.RoleDefinition{OrgID: orgID}).Delete(&app.RoleDefinition{}).Error; err != nil {
+			return fmt.Errorf("unable to delete org role definitions: %w", err)
+		}
 		res := tx.Unscoped().Delete(&app.Org{ID: orgID})
 		if res.Error != nil {
 			return fmt.Errorf("unable to delete org: %w", res.Error)

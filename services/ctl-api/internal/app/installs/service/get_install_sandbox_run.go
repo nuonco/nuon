@@ -71,6 +71,7 @@ func (s *service) getInstallSandboxRun(ctx *gin.Context, runID string) (*app.Ins
 
 	var installSandboxRun app.InstallSandboxRun
 	res := s.db.WithContext(ctx).
+		Where(app.InstallSandboxRun{InstallID: ctx.Param("install_id")}).
 		Preload("AppSandboxConfig").
 		Preload("AppSandboxConfig").
 		Preload("AppSandboxConfig.PublicGitVCSConfig").

@@ -7,7 +7,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	createorg "github.com/nuonco/nuon/services/ctl-api/internal/app/onboarding/signals/create_org"
@@ -35,6 +37,7 @@ type CompleteOrganizationStepRequest struct {
 // @Success				200	{object}	app.Onboarding
 // @Failure				400	{object}	stderr.ErrResponse
 // @Failure				401	{object}	stderr.ErrResponse
+// @Failure				409	{object}	stderr.ErrResponse
 // @Failure				500	{object}	stderr.ErrResponse
 // @Router					/v1/onboarding/current/steps/organization [POST]
 func (s *service) CompleteOrganizationStep(ctx *gin.Context) {
@@ -61,9 +64,7 @@ func (s *service) CompleteOrganizationStep(ctx *gin.Context) {
 		return
 	}
 
-	// Switching an existing org is allowed before any resources have been
-	// provisioned in this onboarding session (i.e. no app/install yet), even
-	// if the current step has advanced past "organization".
+	// The write below checks that setup has not been accepted by another request.
 	canReAttachExistingOrg := req.OrgID != "" && onboarding.AppID == nil && onboarding.InstallID == nil
 	if onboarding.CurrentStep != app.OnboardingStepOrganization && !canReAttachExistingOrg {
 		ctx.Error(fmt.Errorf("expected step %s but current step is %s", app.OnboardingStepOrganization, onboarding.CurrentStep))
@@ -139,8 +140,19 @@ func (s *service) attachExistingOrg(ctx *gin.Context, account *app.Account, onbo
 	onboarding.StepStatus = app.OnboardingStepStatusActive
 	onboarding.SetCompositeStatus(ctx, app.Status(app.OnboardingStepStatusActive))
 
-	if err := s.db.WithContext(ctx).Save(onboarding).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to update onboarding: %w", err))
+	res := s.db.WithContext(ctx.Request.Context()).Model(onboarding).
+		Where(app.Onboarding{Status: app.OnboardingStatusActive}).
+		Where(map[string]any{"app_id": nil, "install_id": nil}).
+		Where("(app_type IS NULL OR app_type = ?)", "").
+		Not(app.Onboarding{StepStatus: app.OnboardingStepStatusInProgress}).
+		Select("org_id", "current_step", "step_status", "status_v2").Updates(onboarding)
+	if res.Error != nil {
+		ctx.Error(fmt.Errorf("unable to update onboarding: %w", res.Error))
+		return
+	}
+	if res.RowsAffected != 1 {
+		ctx.Error(stderr.ErrConflict{Err: fmt.Errorf("onboarding org selection is closed"),
+			Description: "organization selection is unavailable after setup starts; start a new onboarding session to use another organization"})
 		return
 	}
 
@@ -169,31 +181,47 @@ func (s *service) createNewOrg(ctx *gin.Context, account *app.Account, onboardin
 	onboarding.StepStatus = app.OnboardingStepStatusInProgress
 	onboarding.SetCompositeStatus(ctx, app.StatusInProgress)
 
-	if err := s.db.WithContext(ctx).Save(onboarding).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to update onboarding: %w", err))
-		return
-	}
-
-	// Get queue and enqueue signal
-	queue, err := s.queueClient.GetDefaultQueueByOwner(ctx, onboarding.ID, plugins.TableName(s.db, app.Onboarding{}))
+	requestCtx := ctx.Request.Context()
+	queue, err := s.queueClient.GetDefaultQueueByOwner(requestCtx, onboarding.ID, plugins.TableName(s.db, app.Onboarding{}))
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get onboarding queue: %w", err))
 		return
 	}
 
-	_, err = s.queueClient.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
-		QueueID:   queue.ID,
-		OwnerID:   onboarding.ID,
-		OwnerType: plugins.TableName(s.db, app.Onboarding{}),
+	enqueueReq := &queueclient.EnqueueSignalRequest{
+		QueueID:        queue.ID,
+		OwnerID:        onboarding.ID,
+		OwnerType:      plugins.TableName(s.db, app.Onboarding{}),
+		IdempotencyKey: domains.NewQueueSignalID(),
 		Signal: &createorg.Signal{
 			OnboardingID: onboarding.ID,
 			AccountID:    account.ID,
 			OrgName:      orgName,
 		},
+	}
+	err = s.db.WithContext(requestCtx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(onboarding).
+			Where(app.Onboarding{Status: app.OnboardingStatusActive, CurrentStep: app.OnboardingStepOrganization}).
+			Where(map[string]any{"org_id": nil, "app_id": nil, "install_id": nil}).
+			Where("(app_type IS NULL OR app_type = ?)", "").
+			Not(app.Onboarding{StepStatus: app.OnboardingStepStatusInProgress}).
+			Select("step_status", "status_v2").Updates(onboarding)
+		if res.Error != nil {
+			return fmt.Errorf("unable to update onboarding: %w", res.Error)
+		}
+		if res.RowsAffected != 1 {
+			return stderr.ErrConflict{Err: fmt.Errorf("onboarding changed before organization setup was accepted"),
+				Description: "onboarding changed or organization setup is already in progress; reload the session"}
+		}
+		_, err := s.queueClient.EnqueueSignalInTransaction(requestCtx, tx, enqueueReq)
+		return err
 	})
 	if err != nil {
-		ctx.Error(fmt.Errorf("unable to enqueue create org signal: %w", err))
+		ctx.Error(err)
 		return
+	}
+	if _, err := s.queueClient.EnqueueSignal(requestCtx, enqueueReq); err != nil {
+		s.l.Warn("unable to wake onboarding org signal", zap.String("onboarding_id", onboarding.ID), zap.Error(err))
 	}
 
 	ctx.JSON(http.StatusOK, onboarding)

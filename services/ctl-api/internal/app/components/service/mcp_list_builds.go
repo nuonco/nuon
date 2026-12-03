@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
@@ -25,13 +26,22 @@ type mcpBuildSummary struct {
 }
 
 func (s *service) mcpListBuilds(ctx context.Context, _ *mcp.CallToolRequest, in mcpListBuildsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	selection, err := access.Collection()
 	if err != nil {
 		return nil, nil, err
 	}
 
 	var builds []app.ComponentBuild
 	err = s.db.WithContext(ctx).
+		Scopes(selection.Scope(clause.Column{Table: "component_builds", Name: "id"})).
 		Preload("ComponentConfigConnection").
 		Preload("ComponentConfigConnection.Component").
 		Where(app.ComponentBuild{OrgID: orgID}).

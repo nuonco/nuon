@@ -11,6 +11,7 @@ import (
 	installhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	runbookshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runbooks/helpers"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 )
@@ -63,13 +64,13 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	{
 		runbooks := apps.Group("/runbooks")
 		{
-			runbooks.POST("", s.CreateRunbook)
-			runbooks.GET("", s.GetRunbooks)
-			runbooks.GET("/:runbook_id", s.GetRunbook)
-			runbooks.PATCH("/:runbook_id", s.UpdateRunbook)
-			runbooks.DELETE("/:runbook_id", s.DeleteRunbook)
-			runbooks.POST("/:runbook_id/configs", s.CreateRunbookConfig)
-			runbooks.GET("/:runbook_id/configs", s.GetRunbookConfigs)
+			s.appRoute(runbooks, permissions.RunbookCreate).POST("", s.CreateRunbook)
+			s.appRoute(runbooks, permissions.RunbookInspect).GET("", s.GetRunbooks)
+			s.appRoute(runbooks, permissions.RunbookInspect).GET("/:runbook_id", s.GetRunbook)
+			s.appRoute(runbooks, permissions.RunbookUpdate).PATCH("/:runbook_id", s.UpdateRunbook)
+			s.appRoute(runbooks, permissions.RunbookDelete).DELETE("/:runbook_id", s.DeleteRunbook)
+			s.appRoute(runbooks, permissions.RunbookConfigCreate).POST("/:runbook_id/configs", s.CreateRunbookConfig)
+			s.appRoute(runbooks, permissions.RunbookInspect).GET("/:runbook_id/configs", s.GetRunbookConfigs)
 		}
 	}
 
@@ -77,15 +78,15 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	{
 		installRunbooks := installs.Group("/runbooks")
 		{
-			installRunbooks.GET("", s.GetInstallRunbooks)
-			installRunbooks.GET("/:runbook_id", s.GetInstallRunbook)
-			installRunbooks.POST("/:runbook_id/runs", s.CreateRunbookRun)
+			s.installRoute(installRunbooks, permissions.InstallRunbookInspect).GET("", s.GetInstallRunbooks)
+			s.installRoute(installRunbooks, permissions.InstallRunbookInspect).GET("/:runbook_id", s.GetInstallRunbook)
+			s.installRoute(installRunbooks, permissions.InstallExecute).POST("/:runbook_id/runs", s.CreateRunbookRun)
 		}
 
 		runbookRuns := installs.Group("/runbook-runs")
 		{
-			runbookRuns.GET("", s.GetInstallRunbookRuns)
-			runbookRuns.GET("/:run_id", s.GetInstallRunbookRun)
+			s.runHistoryRoute(runbookRuns).GET("", s.GetInstallRunbookRuns)
+			s.runHistoryRoute(runbookRuns).GET("/:run_id", s.GetInstallRunbookRun)
 		}
 	}
 

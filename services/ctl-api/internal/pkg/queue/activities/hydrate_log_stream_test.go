@@ -14,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/activities"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -62,6 +63,7 @@ func (s *HydrateLogStreamTestSuite) TestHydratesCredentialsWithoutPersistingThem
 	t := s.T()
 	ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	require.NoError(t, authz.New(authz.Params{DB: s.deps.DB}).EnsureStandardRoles(ctx, org.ID))
 
 	stream := &app.LogStream{OwnerType: "test", Open: true}
 	require.NoError(t, s.deps.DB.WithContext(ctx).Create(stream).Error)

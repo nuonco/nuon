@@ -38,6 +38,7 @@ func (s *service) GetInstallGroupRun(ctx *gin.Context) {
 
 	appID := ctx.Param("app_id")
 	appBranchID := ctx.Param("app_branch_id")
+	runID := ctx.Param("run_id")
 	installGroupRunID := ctx.Param("install_group_run_id")
 
 	var branch app.AppBranch
@@ -49,10 +50,19 @@ func (s *service) GetInstallGroupRun(ctx *gin.Context) {
 		return
 	}
 
+	var run app.AppBranchRun
+	res = s.db.WithContext(ctx).
+		Where(app.AppBranchRun{OrgID: org.ID, AppBranchID: appBranchID}).
+		First(&run, "id = ?", runID)
+	if res.Error != nil {
+		ctx.Error(fmt.Errorf("unable to find app branch run: %w", res.Error))
+		return
+	}
+
 	var groupRun app.InstallGroupRun
 	res = s.db.WithContext(ctx).
 		Preload("InstallGroup").
-		Where(app.InstallGroupRun{OrgID: org.ID}).
+		Where(app.InstallGroupRun{OrgID: org.ID, AppBranchRunID: runID}).
 		First(&groupRun, "id = ?", installGroupRunID)
 	if res.Error != nil {
 		ctx.Error(fmt.Errorf("unable to find install group run: %w", res.Error))

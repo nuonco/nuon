@@ -19,7 +19,9 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
+	accountsservice "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/service"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -33,6 +35,7 @@ type TokensServiceTestDeps struct {
 	AcctClient      *account.Client
 	AuthzClient     *authz.Client
 	AccountsHelpers *accountshelpers.Helpers
+	AccountsService api.Service `name:"token_test_accounts"`
 	TokensService   *service
 	Seeder          *testseed.Seeder
 }
@@ -64,6 +67,7 @@ func (s *TokensServiceTestSuite) SetupSuite() {
 	options := append(
 		tests.CtlApiFXOptions(s.T()),
 		fx.Provide(New),
+		fx.Provide(fx.Annotate(accountsservice.New, fx.As(new(api.Service)), fx.ResultTags(`name:"token_test_accounts"`))),
 		fx.Populate(&s.service),
 	)
 
@@ -78,10 +82,11 @@ func (s *TokensServiceTestSuite) SetupTest() {
 	s.setupTestData()
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
+		NativeAuth: true,
 	})
 
 	require.NoError(s.T(), s.service.TokensService.RegisterPublicRoutes(s.router))

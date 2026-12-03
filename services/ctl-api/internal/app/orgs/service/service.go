@@ -17,6 +17,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
@@ -70,45 +71,45 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	// global routes
 	orgs := ge.Group("/v1/orgs")
 	{
-		require.NotFederatedTokenRoute(orgs, "create organizations").POST("", s.CreateOrg)
-		orgs.GET("", s.GetCurrentUserOrgs)
-		orgs.GET("/features", s.GetOrgFeatures)
+		require.IdentityRoute(require.NotFederatedTokenRoute(orgs, "create organizations")).POST("", s.CreateOrg)
+		require.IdentityRoute(orgs).GET("", s.GetCurrentUserOrgs)
+		require.NativeRoute(orgs, require.Organization(permissions.OrgFeaturesRead)).GET("/features", s.GetOrgFeatures)
 
 		// update your current org
 		current := orgs.Group("/current")
 		{
-			current.GET("", s.GetOrg)
-			current.DELETE("", s.DeleteOrg)
-			current.PATCH("", s.UpdateOrg)
-			current.PATCH("/telemetry", s.UpdateOrgTelemetry)
-			current.POST("/user", s.CreateUser)
-			current.POST("/remove-user", s.RemoveUser)
+			require.NativeRoute(current, require.Organization(permissions.OrgInspect)).GET("", s.GetOrg)
+			require.NativeRoute(current, require.Organization(permissions.OrgDelete)).DELETE("", s.DeleteOrg)
+			require.NativeRoute(current, require.Organization(permissions.OrgUpdate)).PATCH("", s.UpdateOrg)
+			require.NativeRoute(current, require.Organization(permissions.OrgTelemetryUpdate)).PATCH("/telemetry", s.UpdateOrgTelemetry)
+			require.NativeRoute(current, require.Organization(permissions.OrgMemberAdd)).POST("/user", s.CreateUser)
+			require.NativeRoute(current, require.AnyOrganization(permissions.OrgMemberRemove, permissions.ServiceAccountDelete)).POST("/remove-user", s.RemoveUser)
 
 			// accounts
-			current.GET("/accounts", s.GetOrgAccounts)
-			current.GET("/members", s.GetOrgMembers)
-			current.PATCH("/accounts/:account_id/role", s.UpdateOrgAccountRole)
+			require.NativeRoute(current, require.Organization(permissions.OrgMembersRead)).GET("/accounts", s.GetOrgAccounts)
+			require.NativeRoute(current, require.Organization(permissions.OrgMembersRead)).GET("/members", s.GetOrgMembers)
+			require.NativeRoute(current, require.AnyOrganization(permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate)).PATCH("/accounts/:account_id/role", s.UpdateOrgAccountRole)
 
 			// invites
 			invites := current.Group("/invites")
 			{
-				invites.GET("", s.GetOrgInvites)
-				invites.POST("", s.CreateOrgInvite)
-				invites.POST("/:invite_id/resend", s.ResendOrgInvite)
-				invites.POST("/:invite_id/revoke", s.RevokeOrgInvite)
+				require.NativeRoute(invites, require.Organization(permissions.OrgInvitesRead)).GET("", s.GetOrgInvites)
+				require.NativeRoute(invites, require.Organization(permissions.OrgInviteCreate)).POST("", s.CreateOrgInvite)
+				require.NativeRoute(invites, require.Organization(permissions.OrgInviteCreate)).POST("/:invite_id/resend", s.ResendOrgInvite)
+				require.NativeRoute(invites, require.Organization(permissions.OrgInviteRevoke)).POST("/:invite_id/revoke", s.RevokeOrgInvite)
 			}
 
-			current.GET("/stats", s.GetOrgStats)
+			require.NativeRoute(current, require.Organization(permissions.OrgStatsRead)).GET("/stats", s.GetOrgStats)
 
 			// features
-			current.GET("/features", s.GetCurrentOrgFeatures)
-			current.PATCH("/features", s.UpdateOrgFeatures) // requires user-managed-features flag
+			require.NativeRoute(current, require.Organization(permissions.OrgFeaturesRead)).GET("/features", s.GetCurrentOrgFeatures)
+			require.NativeRoute(current, require.Organization(permissions.OrgFeaturesUpdate)).PATCH("/features", s.UpdateOrgFeatures) // requires user-managed-features flag
 
 			// webhooks
-			current.GET("/webhooks", s.GetCurrentOrgWebhooks)
-			current.POST("/webhooks", s.CreateCurrentOrgWebhook)
-			current.PATCH("/webhooks/:webhook_id", s.UpdateCurrentOrgWebhook)
-			current.DELETE("/webhooks/:webhook_id", s.DeleteCurrentOrgWebhook)
+			require.NativeRoute(current, require.Organization(permissions.OrgWebhooksRead)).GET("/webhooks", s.GetCurrentOrgWebhooks)
+			require.NativeRoute(current, require.Organization(permissions.OrgWebhookCreate)).POST("/webhooks", s.CreateCurrentOrgWebhook)
+			require.NativeRoute(current, require.Organization(permissions.OrgWebhookUpdate)).PATCH("/webhooks/:webhook_id", s.UpdateCurrentOrgWebhook)
+			require.NativeRoute(current, require.Organization(permissions.OrgWebhookDelete)).DELETE("/webhooks/:webhook_id", s.DeleteCurrentOrgWebhook)
 		}
 	}
 
@@ -177,7 +178,7 @@ func (s *service) RegisterInternalRoutes(api *gin.Engine) error {
 }
 
 func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
-	require.OrgRoute(api).GET("/v1/orgs/current", s.GetOrg)
+	require.NativeRoute(api, require.Organization(permissions.OrgInspect)).GET("/v1/orgs/current", s.GetOrg)
 	return nil
 }
 

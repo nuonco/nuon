@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
@@ -35,7 +36,15 @@ type mcpListComponentsResult struct {
 }
 
 func (s *service) mcpListComponents(ctx context.Context, _ *mcp.CallToolRequest, in mcpListComponentsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	selection, err := access.Collection()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -47,6 +56,7 @@ func (s *service) mcpListComponents(ctx context.Context, _ *mcp.CallToolRequest,
 
 	var components []app.Component
 	tx := s.db.WithContext(ctx).
+		Scopes(selection.Scope(clause.Column{Table: "components", Name: "id"})).
 		Where(app.Component{OrgID: orgID}).
 		Order("name ASC").
 		Limit(limit + 1).

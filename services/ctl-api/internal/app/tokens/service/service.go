@@ -8,6 +8,7 @@ import (
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -38,9 +39,9 @@ func New(params Params) *service {
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	tokens := ge.Group("/v1/tokens")
 	{
-		require.NotFederatedTokenRoute(tokens, "create API tokens").POST("", s.CreateToken)
-		tokens.GET("", s.ListTokens)
-		tokens.DELETE("/:token_id", s.DeleteToken)
+		require.NativeRoute(require.NotFederatedTokenRoute(tokens, "create API tokens"), require.Organization(permissions.TokenCreate)).POST("", s.CreateToken)
+		require.NativeRoute(tokens, require.Organization(permissions.TokensRead)).GET("", s.ListTokens)
+		require.NativeRoute(tokens, require.Organization(permissions.TokenDelete)).DELETE("/:token_id", s.DeleteToken)
 	}
 
 	return nil

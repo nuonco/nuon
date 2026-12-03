@@ -27,9 +27,6 @@ func (a *Activities) SendTrialSignup(ctx context.Context, req SendTrialSignupReq
 
 	var account app.Account
 	res := a.db.WithContext(ctx).
-		Preload("Roles").
-		Preload("Roles.Org").
-		Preload("Roles.Policies").
 		Preload("Identities").
 		First(&account, "id = ?", org.CreatedByID)
 	if res.Error != nil {
@@ -39,6 +36,9 @@ func (a *Activities) SendTrialSignup(ctx context.Context, req SendTrialSignupReq
 	switch account.AccountType {
 	case app.AccountTypeService, app.AccountTypeCanary, app.AccountTypeIntegration:
 		return false, nil
+	}
+	if err := a.acctClient.LoadMemberships(ctx, &account); err != nil {
+		return false, err
 	}
 
 	if len(account.OrgIDs) != 1 {

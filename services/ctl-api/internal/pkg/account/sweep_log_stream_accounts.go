@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 )
 
 type SweepLogStreamAccountsRequest struct {
@@ -72,11 +72,15 @@ func (c *Client) SweepLogStreamAccounts(ctx context.Context, req SweepLogStreamA
 				ids = append(ids, id)
 			}
 		}
-		blocked, err := authz.PrivateRoleBlockedAccounts(tx, ids)
-		if err != nil {
+		var blocked []string
+		if err := tx.Model(&app.RoleBinding{}).Where("principal_id IN ?", ids).
+			Where(`NOT EXISTS (SELECT 1 FROM role_definitions WHERE role_definitions.id = role_bindings.role_id
+				AND role_definitions.org_id = role_bindings.org_id AND role_definitions.deleted_at = 0
+				AND role_definitions.system_key = ? AND role_definitions.workload_only AND role_definitions.managed)`, roles.LogStream).
+			Distinct("principal_id").Pluck("principal_id", &blocked).Error; err != nil {
 			return err
 		}
-		for id := range blocked {
+		for _, id := range blocked {
 			skip[id] = struct{}{}
 		}
 
