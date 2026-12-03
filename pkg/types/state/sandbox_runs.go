@@ -10,12 +10,11 @@ func NewSandboxState() *SandboxState {
 type SandboxState struct {
 	Populated bool `json:"populated"`
 
-	BuildID       string                 `json:"build_id,omitempty"`
-	Status        string                 `json:"status"`
-	Type          string                 `json:"type"`
-	Version       string                 `json:"version"`
-	Outputs       map[string]interface{} `json:"outputs" faker:"-"`
-	OutputSources map[string]string      `json:"output_sources,omitempty"`
+	BuildID string                 `json:"build_id,omitempty"`
+	Status  string                 `json:"status"`
+	Type    string                 `json:"type"`
+	Version string                 `json:"version"`
+	Outputs map[string]interface{} `json:"outputs" faker:"-"`
 
 	RecentRuns []*SandboxState `json:"recent_runs"`
 }

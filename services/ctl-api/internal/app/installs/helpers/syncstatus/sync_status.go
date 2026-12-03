@@ -221,7 +221,7 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 		"attempt_workflow_id", "live_id", "live_config_id", "live_source", "live_state", "live_matches_expected",
 	}
 	if summary {
-		columns = append(columns, "inputs_drift")
+		columns = append(columns, "inputs_drift", "outputs_drift")
 	}
 	var rows []resourceSync
 	if err := s.db.WithContext(ctx).
@@ -1067,6 +1067,7 @@ type resourceSync struct {
 	LiveState              string
 	LiveMatchesExpected    *bool
 	InputsDrift            *bool
+	OutputsDrift           *bool
 }
 
 func (s *Helpers) latestSandboxRun(ctx context.Context, sandboxID string, planOnly bool) (*app.InstallSandboxRun, error) {

@@ -1,29 +1,11 @@
 package helpers
 
 import (
-	"context"
-
 	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/pkg/config/refs"
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	pkgstate "github.com/nuonco/nuon/services/ctl-api/internal/pkg/state"
 )
-
-func (h *Helpers) GetInstallOutputsState(ctx context.Context, installID string) (*state.State, map[string]string, error) {
-	deployIDs := make(map[string]string)
-	components, err := h.loadComponentState(ctx, installID, deployIDs)
-	if err != nil {
-		return nil, nil, err
-	}
-	st := &state.State{Components: components}
-	for _, partial := range []pkgstate.PartialName{pkgstate.PartialSandbox, pkgstate.PartialStack} {
-		if err := h.regenerateStalePartial(ctx, &app.Install{ID: installID}, partial, st, true); err != nil {
-			return nil, nil, err
-		}
-	}
-	return st, deployIDs, nil
-}
 
 func ComponentOutputValues(cfg *app.ComponentConfigConnection, st *state.State) (map[string]state.OutputValue, error) {
 	references := append([]refs.Ref(nil), cfg.Refs...)

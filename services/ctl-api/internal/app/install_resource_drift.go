@@ -29,8 +29,23 @@ func (d *InstallResourceDrift) ViewVersion() string { return "v1" }
 func (d *InstallResourceDrift) Views(db *gorm.DB) []migrations.View {
 	return []migrations.View{
 		{
+			Name:          "install_run_outputs_view_v1",
+			SQL:           viewsql.InstallRunOutputsViewV1,
+			AlwaysReapply: true,
+		},
+		{
 			Name:          "install_producer_outputs_view_v1",
 			SQL:           viewsql.InstallProducerOutputsViewV1,
+			AlwaysReapply: true,
+		},
+		{
+			Name:          "install_output_drifts_view_v1",
+			SQL:           viewsql.InstallOutputDriftsViewV1,
+			AlwaysReapply: true,
+		},
+		{
+			Name:          "install_output_change_deploys_view_v1",
+			SQL:           viewsql.InstallOutputChangeDeploysViewV1,
 			AlwaysReapply: true,
 		},
 		{

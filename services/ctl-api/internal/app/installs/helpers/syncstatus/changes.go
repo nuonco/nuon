@@ -5,14 +5,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
-	"gorm.io/gorm"
-
-	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/views"
 )
 
 type InstallResourceChange struct {
@@ -69,97 +64,42 @@ func (s *Helpers) ReadChanges(ctx context.Context, install *app.Install, resourc
 	result.Total = len(result.Changes)
 	offset = min(offset, result.Total)
 	result.Changes = result.Changes[offset:min(offset+limit, result.Total)]
-	if err := s.loadOutputChangeDeploys(ctx, install, result.Changes); err != nil {
+	if err := s.loadOutputChangeDeploys(ctx, install, resourceID, result.Changes); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
 
-func (s *Helpers) loadOutputChangeDeploys(ctx context.Context, install *app.Install, changes []InstallResourceChange) error {
-	groups := make(map[string][]int)
+func (s *Helpers) loadOutputChangeDeploys(ctx context.Context, install *app.Install, resourceID string, changes []InstallResourceChange) error {
+	var names []string
 	for i := range changes {
 		if changes[i].Kind == "output" && changes[i].SourceDeployID != "" {
-			groups[changes[i].SourceDeployID] = append(groups[changes[i].SourceDeployID], i)
-			changes[i].SourceDeployID = ""
+			names = append(names, changes[i].Name)
+		}
+		changes[i].SourceDeployID = ""
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	var rows []struct {
+		Name           string
+		SourceDeployID *string
+	}
+	if err := s.db.WithContext(ctx).Table("install_output_change_deploys_view_v1").
+		Select("name", "source_deploy_id").
+		Where("install_id = ? AND org_id = ? AND resource_id = ? AND name IN ?", install.ID, install.OrgID, resourceID, names).
+		Scan(&rows).Error; err != nil {
+		return fmt.Errorf("unable to get output source deploys: %w", err)
+	}
+	sources := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if row.SourceDeployID != nil {
+			sources[row.Name] = *row.SourceDeployID
 		}
 	}
-	for sourceID, indices := range groups {
-		var source app.InstallDeploy
-		if err := s.db.WithContext(ctx).
-			Joins("JOIN install_components ic ON ic.id = install_deploys.install_component_id").
-			Where(app.InstallDeploy{ID: sourceID, OrgID: install.OrgID}).
-			Where("ic.install_id = ? AND ic.component_id = ?", install.ID, changes[indices[0]].SourceComponentID).
-			Take(&source).Error; err != nil {
-			if isNotFound(err) {
-				continue
-			}
-			return fmt.Errorf("unable to get output source deploy: %w", err)
-		}
-		values := make(map[int]state.OutputValue)
-		candidates := make(map[int]string)
-		cursor := source
-		first := true
-		for len(indices) > 0 {
-			var deploys []app.InstallDeploy
-			query := s.db.WithContext(ctx).Unscoped().
-				Where(app.InstallDeploy{OrgID: install.OrgID, InstallComponentID: source.InstallComponentID}).
-				Where("status IN ?", []app.InstallDeployStatus{app.InstallDeployStatusActive, app.InstallDeployStatusInactive}).
-				Order("created_at DESC, id DESC").Limit(25).
-				Preload("RunnerJobs", func(db *gorm.DB) *gorm.DB {
-					return db.Where(views.TableOrViewName(db, &app.RunnerJob{}, ".deleted_at = 0")).
-						Order(views.TableOrViewName(db, &app.RunnerJob{}, ".created_at DESC"))
-				})
-			if first {
-				query = query.Where("(created_at, id) <= (?, ?)", cursor.CreatedAt, cursor.ID)
-			} else {
-				query = query.Where("(created_at, id) < (?, ?)", cursor.CreatedAt, cursor.ID)
-			}
-			if err := query.Find(&deploys).Error; err != nil {
-				return fmt.Errorf("unable to get output deployment history: %w", err)
-			}
-			for _, deploy := range deploys {
-				if first && deploy.ID != sourceID {
-					indices = nil
-					break
-				}
-				known := false
-				for _, job := range deploy.RunnerJobs {
-					if job.Operation != app.RunnerJobOperationTypeCreateApplyPlan && job.ParsedOutputs != nil {
-						known = true
-						break
-					}
-				}
-				if !known || deploy.DeletedAt != 0 {
-					indices = nil
-					break
-				}
-				remaining := indices[:0]
-				for _, i := range indices {
-					_, path, _ := strings.Cut(changes[i].Name, ".outputs.")
-					output := state.LookupOutput(deploy.Outputs, path)
-					if first {
-						values[i] = output
-					}
-					if output.Equal(values[i]) {
-						candidates[i] = deploy.ID
-						remaining = append(remaining, i)
-					} else {
-						changes[i].SourceDeployID = candidates[i]
-					}
-				}
-				indices = remaining
-				first = false
-				if len(indices) == 0 {
-					break
-				}
-			}
-			if len(deploys) < 25 {
-				for _, i := range indices {
-					changes[i].SourceDeployID = candidates[i]
-				}
-				break
-			}
-			cursor = deploys[len(deploys)-1]
+	for i := range changes {
+		if changes[i].Kind == "output" {
+			changes[i].SourceDeployID = sources[changes[i].Name]
 		}
 	}
 	return nil
