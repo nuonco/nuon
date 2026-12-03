@@ -94,8 +94,8 @@ var orderedPatterns = []struct {
 	{RefTypeSecrets, regexp.MustCompile(`nuon\.secrets\.([^.}\s]+)`)},
 	{RefTypeInputs, regexp.MustCompile(`nuon\.inputs\.inputs\.([^.}\s]+)`)},
 	{RefTypeInstallInputs, regexp.MustCompile(`nuon\.install\.inputs\.([^.}\s]+)`)},
-	{RefTypeInstallStack, regexp.MustCompile(`nuon\.install_stack\.outputs\.([^.}\s]+)`)},
-	{RefTypeSandbox, regexp.MustCompile(`nuon\.sandbox\.outputs\.([^.}\s]+)`)},
+	{RefTypeInstallStack, regexp.MustCompile(`nuon\.install_stack\.outputs\.([^}\s]+)`)},
+	{RefTypeSandbox, regexp.MustCompile(`nuon\.sandbox\.outputs\.([^}\s]+)`)},
 }
 
 // NOTE(jm): this was the fastest way to build out a list of all references, however long term we would like to switch

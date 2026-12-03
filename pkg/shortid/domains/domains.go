@@ -269,6 +269,10 @@ func NewInstallConfigID() string {
 	return shortid.NewNanoID("icg")
 }
 
+func NewInstallInputSnapshotID() string {
+	return shortid.NewNanoID("iis")
+}
+
 func NewAppRepoID() string {
 	return shortid.NewNanoID("apr")
 }

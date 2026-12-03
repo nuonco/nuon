@@ -52,6 +52,10 @@ func InputsDigest(names []string, inputs *state.InputsState) string {
 	return inputstate.Digest(names, inputs)
 }
 
+func DigestInputs(names []string, inputs *state.InputsState) map[string]string {
+	return inputstate.DigestValues(names, inputs)
+}
+
 func FillInputDefaults(st *state.State, cfg *app.AppConfig) {
 	inputstate.FillDefaults(st, cfg)
 }
