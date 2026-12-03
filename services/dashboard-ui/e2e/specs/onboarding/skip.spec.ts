@@ -11,7 +11,9 @@ test.describe("Onboarding: skip", () => {
     await startOnboarding(page);
     const orgId = await currentOrgId(token);
 
-    await page.getByRole("button", { name: /Skip/ }).click();
+    await page.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText("Skip onboarding?");
+    await page.getByRole("button", { name: "Skip to dashboard" }).click();
     await expect(page).toHaveURL(new RegExp(`/${orgId}$`), { timeout: 30000 });
 
     const journey = await firstRun(token);
