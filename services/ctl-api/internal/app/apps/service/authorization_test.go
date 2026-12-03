@@ -35,15 +35,18 @@ func (s *AppConfigsTestSuite) TestNativeAppAdmissionAndFanout() {
 	sibling := s.service.Seeder.CreateApp(ctx, t)
 	_, principal := s.service.Seeder.EnsureAccount(ctx, t)
 	token := s.service.Seeder.CreateToken(ctx, t, principal, time.Now().Add(time.Hour))
+	bind := func(kind permissions.ResourceKind, id string, refs ...permissions.PermissionRef) {
+		role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme scoped operator", Permissions: refs, Scopes: []permissions.ResourceKind{kind}}
+		require.NoError(t, s.service.DB.WithContext(ctx).Create(&role).Error)
+		require.NoError(t, s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
+			PrincipalID: principal.ID, RoleID: role.ID, ScopeKind: kind, ScopeID: id, Source: app.BindingSourceCustomer}).Error)
+	}
 	grant := func(kind permissions.ResourceKind, id string, ops ...permissions.OperationID) {
 		refs := make([]permissions.PermissionRef, len(ops))
 		for i, op := range ops {
 			refs[i] = op.Ref()
 		}
-		role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme scoped operator", Permissions: refs, Scopes: []permissions.ResourceKind{kind}}
-		require.NoError(t, s.service.DB.WithContext(ctx).Create(&role).Error)
-		require.NoError(t, s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
-			PrincipalID: principal.ID, RoleID: role.ID, ScopeKind: kind, ScopeID: id, Source: app.BindingSourceCustomer}).Error)
+		bind(kind, id, refs...)
 	}
 	grant(permissions.KindApp, s.testApp.ID, permissions.AppInspect, permissions.AppConfigWrite, permissions.AppConfigApply, permissions.AppBranchDelete)
 	grant(permissions.KindInstall, first.ID, permissions.InstallConfigure)
@@ -140,10 +143,10 @@ func (s *AppConfigsTestSuite) TestNativeAppAdmissionAndFanout() {
 	require.Equal(t, 200, rr.Code, rr.Body.String())
 	require.NoError(t, svc.db.Model(&app.InstallAppBranchConnection{}).Where(app.InstallAppBranchConnection{AppBranchID: branch.ID, Active: true}).Count(&live).Error)
 	require.Zero(t, live)
-	grant(permissions.KindApp, sibling.ID, permissions.AppAutomationManage)
+	bind(permissions.KindApp, sibling.ID, permissions.AppEditor.Ref())
 	rr = request(http.MethodPatch, fmt.Sprintf("/v1/apps/%s/configs/%s", s.testApp.ID, next.ID), UpdateAppConfigRequest{Status: app.AppConfigStatusActive})
 	require.Equal(t, 404, rr.Code, rr.Body.String())
-	grant(permissions.KindApp, s.testApp.ID, permissions.AppAutomationManage)
+	bind(permissions.KindApp, s.testApp.ID, permissions.AppEditor.Ref())
 	rr = request(http.MethodPatch, fmt.Sprintf("/v1/apps/%s/configs/%s", s.testApp.ID, next.ID), UpdateAppConfigRequest{Status: app.AppConfigStatusActive})
 	require.Equal(t, 201, rr.Code, rr.Body.String())
 	var saved app.AppConfig
