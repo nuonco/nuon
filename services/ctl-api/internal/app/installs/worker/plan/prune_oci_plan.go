@@ -2,12 +2,14 @@ package plan
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
 	"go.temporal.io/sdk/workflow"
 
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
+	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/pkg/runner/oci/prune"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
@@ -20,6 +22,7 @@ type CreatePruneOCIPlanRequest struct {
 	DryRun      bool
 	OwnedTags   []string
 	KeepTags    []string
+	Images      []activities.RegistryPruneImageTags
 	GracePeriod time.Duration
 	MaxDeletes  int
 
@@ -44,6 +47,18 @@ func CreatePruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPlanRequest) (*
 func repositoryNamedAfterInstall(repository, installID string) bool {
 	ref, err := prune.ParseECRRepository(repository)
 	return err == nil && installID != "" && ref.Name == installID
+}
+
+func registryNamedAfterInstall(cfg *configs.OCIRegistryRepository, installID string) bool {
+	if installID == "" {
+		return false
+	}
+	switch cfg.RegistryType {
+	case configs.OCIRegistryTypeGAR:
+		ref, err := prune.ParseGARRepository(cfg.Repository)
+		return err == nil && strings.Contains(ref.Repository, installID)
+	}
+	return false
 }
 
 func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPlanRequest) (*CreatePruneOCIPlanResponse, error) {
@@ -99,17 +114,51 @@ func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPl
 		return nil, errors.Wrap(err, "state data")
 	}
 
-	registry, err := p.RenderInstallRegistryRepository(l, &RenderInstallRegistryRepositoryInput{
-		InstallDeploy: &app.InstallDeploy{InstallID: install.ID},
-		Stack:         stack,
-		StateData:     stateData,
-		CloudAuth:     cloudAuth,
-	})
-	if err != nil {
-		return nil, errors.Wrap(err, "unable to render install registry")
+	renderRegistry := func(image string) (*configs.OCIRegistryRepository, error) {
+		cfg, err := p.RenderInstallRegistryRepository(l, &RenderInstallRegistryRepositoryInput{
+			InstallDeploy: &app.InstallDeploy{InstallID: install.ID, ComponentName: image},
+			Stack:         stack,
+			StateData:     stateData,
+			CloudAuth:     cloudAuth,
+		})
+		if err != nil {
+			return nil, errors.Wrap(err, "unable to render install registry")
+		}
+		return cfg, nil
 	}
-	if !repositoryNamedAfterInstall(registry.Repository, install.ID) {
-		return &CreatePruneOCIPlanResponse{SkipReason: fmt.Sprintf("install registry %s is not named after the install, so it may be shared", registry.Repository)}, nil
+
+	registry, err := renderRegistry("")
+	if err != nil {
+		return nil, err
+	}
+	ownedTags, keepTags := req.OwnedTags, req.KeepTags
+	var repositories []plantypes.PruneOCIRepository
+	switch registry.RegistryType {
+	case configs.OCIRegistryTypeECR:
+		if !repositoryNamedAfterInstall(registry.Repository, install.ID) {
+			return &CreatePruneOCIPlanResponse{SkipReason: fmt.Sprintf("install registry %s is not named after the install, so it may be shared", registry.Repository)}, nil
+		}
+	case configs.OCIRegistryTypeGAR:
+		if !registryNamedAfterInstall(registry, install.ID) {
+			return &CreatePruneOCIPlanResponse{SkipReason: fmt.Sprintf("install registry %s is not named after the install, so it may be shared", registry.Repository)}, nil
+		}
+		if len(req.Images) == 0 {
+			return &CreatePruneOCIPlanResponse{SkipReason: "install has no synced images"}, nil
+		}
+		for _, img := range req.Images {
+			cfg, err := renderRegistry(img.Image)
+			if err != nil {
+				return nil, err
+			}
+			repositories = append(repositories, plantypes.PruneOCIRepository{
+				Registry:  cfg,
+				OwnedTags: img.OwnedTags,
+				KeepTags:  img.KeepTags,
+			})
+		}
+		registry, ownedTags, keepTags = nil, nil, nil
+	default:
+		return &CreatePruneOCIPlanResponse{SkipReason: fmt.Sprintf("registry pruning does not support registry type %q", registry.RegistryType)}, nil
 	}
 
 	clusterInfo, err := p.resolveKubernetesContextByName(ctx, "", appCfg, stack, installState, cloudAuth)
@@ -123,9 +172,10 @@ func (p *Planner) createPruneOCIPlan(ctx workflow.Context, req *CreatePruneOCIPl
 	return &CreatePruneOCIPlanResponse{
 		Plan: &plantypes.PruneOCIPlan{
 			Registry:           registry,
+			OwnedTags:          ownedTags,
+			KeepTags:           keepTags,
+			Repositories:       repositories,
 			DryRun:             req.DryRun,
-			OwnedTags:          req.OwnedTags,
-			KeepTags:           req.KeepTags,
 			GracePeriodSeconds: int64(req.GracePeriod / time.Second),
 			MaxDeletes:         req.MaxDeletes,
 			ClusterInfo:        clusterInfo,

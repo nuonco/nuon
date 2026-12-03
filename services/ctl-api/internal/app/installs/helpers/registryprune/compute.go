@@ -98,6 +98,23 @@ func Compute(in ComputeInput) TagSets {
 	return TagSets{Owned: sortedKeys(owned), Keep: sortedKeys(keep)}
 }
 
+// ComputeByImage computes tag sets separately for each image, for registries
+// with one repository per image. imageOf maps a component ID to its image.
+func ComputeByImage(in ComputeInput, imageOf map[string]string) map[string]TagSets {
+	byImage := map[string][]Deploy{}
+	for _, d := range in.Deploys {
+		image := imageOf[d.ComponentID]
+		byImage[image] = append(byImage[image], d)
+	}
+	out := make(map[string]TagSets, len(byImage))
+	for image, deploys := range byImage {
+		sub := in
+		sub.Deploys = deploys
+		out[image] = Compute(sub)
+	}
+	return out
+}
+
 func sortedKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -111,11 +128,13 @@ type matcher struct {
 	next []map[byte]int
 	fail []int
 	out  [][]int
+	lens []int
 }
 
 func newMatcher(patterns []string) *matcher {
-	m := &matcher{next: []map[byte]int{{}}, fail: []int{0}, out: [][]int{nil}}
+	m := &matcher{next: []map[byte]int{{}}, fail: []int{0}, out: [][]int{nil}, lens: make([]int, len(patterns))}
 	for i, p := range patterns {
+		m.lens[i] = len(p)
 		if p == "" {
 			continue
 		}
@@ -173,7 +192,23 @@ func (m *matcher) mark(text string, found []bool) {
 			node = child
 		}
 		for _, idx := range m.out[node] {
-			found[idx] = true
+			if tokenAt(text, i+1-m.lens[idx], i+1) {
+				found[idx] = true
+			}
 		}
 	}
+}
+
+// tokenAt reports whether text[start:end] is a whole image tag: not preceded
+// by a tag character, and not followed by one other than "-", so "<tag>--…"
+// child tags still count.
+func tokenAt(text string, start, end int) bool {
+	if start > 0 && isTagChar(text[start-1]) {
+		return false
+	}
+	return end == len(text) || text[end] == '-' || !isTagChar(text[end])
+}
+
+func isTagChar(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-'
 }

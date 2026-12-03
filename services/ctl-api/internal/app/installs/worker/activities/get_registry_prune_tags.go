@@ -26,8 +26,15 @@ type GetRegistryPruneTagsResponse struct {
 	GracePeriod time.Duration
 	OwnedTags   []string
 	KeepTags    []string
+	Images      []RegistryPruneImageTags
 	SkipReason  string
 	SkipWarning bool
+}
+
+type RegistryPruneImageTags struct {
+	Image     string
+	OwnedTags []string
+	KeepTags  []string
 }
 
 var noImageDeployStatuses = map[app.InstallDeployStatus]bool{
@@ -158,6 +165,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 	}
 
 	pruneDeploys := make([]registryprune.Deploy, 0, len(deploys))
+	imageByComponent := map[string]string{}
 	for _, d := range deploys {
 		ic := componentByIC[d.InstallComponentID]
 		tag := d.ComponentBuildID
@@ -166,6 +174,7 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 			tag = installregistry.Tag(ic.Component.Name, d.ComponentBuildID, b.SourceDigest, b.ResolvedTag, req.SharedRepo)
 			noImage = noImage || b.Status == app.ComponentBuildStatusError || b.Status == app.ComponentBuildStatusPolicyFailed
 		}
+		imageByComponent[ic.ComponentID] = installregistry.ImageNameSegment(ic.Component.Name)
 		pruneDeploys = append(pruneDeploys, registryprune.Deploy{
 			ID:          d.ID,
 			ComponentID: ic.ComponentID,
@@ -187,16 +196,34 @@ func (a *Activities) GetRegistryPruneTags(ctx context.Context, req *GetRegistryP
 		return resp, nil
 	}
 
-	sets := registryprune.Compute(registryprune.ComputeInput{
+	in := registryprune.ComputeInput{
 		Deploys:      pruneDeploys,
 		RetainCounts: retainCounts,
 		DefaultCount: defaultCount,
 		LivePlans:    livePlans,
 		GracePeriod:  resp.GracePeriod,
 		Now:          time.Now(),
-	})
+	}
+	sets := registryprune.Compute(in)
 	resp.OwnedTags = sets.Owned
 	resp.KeepTags = sets.Keep
+	if req.SharedRepo {
+		return resp, nil
+	}
+
+	byImage := registryprune.ComputeByImage(in, imageByComponent)
+	images := make([]string, 0, len(byImage))
+	for image := range byImage {
+		images = append(images, image)
+	}
+	sort.Strings(images)
+	for _, image := range images {
+		s := byImage[image]
+		if len(s.Owned) == 0 {
+			continue
+		}
+		resp.Images = append(resp.Images, RegistryPruneImageTags{Image: image, OwnedTags: s.Owned, KeepTags: s.Keep})
+	}
 	return resp, nil
 }
 

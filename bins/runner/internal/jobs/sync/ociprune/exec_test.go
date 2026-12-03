@@ -23,6 +23,7 @@ import (
 )
 
 type fakeRegistry struct {
+	url        string
 	manifests  []prune.Manifest
 	deleted    [][]prune.Deletion
 	failOnCall int
@@ -30,7 +31,22 @@ type fakeRegistry struct {
 	failDigest string
 }
 
-func (f *fakeRegistry) RepositoryURL() string { return "123.dkr.ecr.us-east-1.amazonaws.com/inst" }
+func (f *fakeRegistry) RepositoryURL() string {
+	if f.url != "" {
+		return f.url
+	}
+	return "123.dkr.ecr.us-east-1.amazonaws.com/inst"
+}
+
+func inUseEverywhere(in *prune.InUse) scanClusterFn {
+	return func(ctx context.Context, ci *kube.ClusterInfo, repos []string) (map[string]*prune.InUse, error) {
+		out := map[string]*prune.InUse{}
+		for _, r := range repos {
+			out[r] = in
+		}
+		return out, nil
+	}
+}
 
 func (f *fakeRegistry) ListManifests(ctx context.Context) ([]prune.Manifest, error) {
 	return f.manifests, nil
@@ -112,7 +128,7 @@ func TestExecClusterScanFailureDeletesNothing(t *testing.T) {
 	for _, dryRun := range []bool{false, true} {
 		reg := &fakeRegistry{manifests: oldManifests()}
 		scanErr := errors.New("Unauthorized")
-		h, client := newTestHandler(t, dryRun, reg, func(ctx context.Context, ci *kube.ClusterInfo, repo string) (*prune.InUse, error) {
+		h, client := newTestHandler(t, dryRun, reg, func(ctx context.Context, ci *kube.ClusterInfo, repos []string) (map[string]*prune.InUse, error) {
 			return nil, scanErr
 		})
 
@@ -130,16 +146,14 @@ func TestExecClusterScanFailureDeletesNothing(t *testing.T) {
 
 func TestExecClusterScanSuccessDeletesUnused(t *testing.T) {
 	reg := &fakeRegistry{manifests: oldManifests()}
-	h, client := newTestHandler(t, false, reg, func(ctx context.Context, ci *kube.ClusterInfo, repo string) (*prune.InUse, error) {
-		return &prune.InUse{Tags: []string{"bld-new"}}, nil
-	})
+	h, client := newTestHandler(t, false, reg, inUseEverywhere(&prune.InUse{Tags: []string{"bld-new"}}))
 
 	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
 	got := client.last()
 
 	require.NoError(t, err)
 	require.Len(t, reg.deleted, 1)
-	assert.Equal(t, []prune.Deletion{{Digest: "sha256:old", Tags: []string{"bld-old"}}}, reg.deleted[0])
+	assert.Equal(t, []prune.Deletion{{Repository: reg.RepositoryURL(), Digest: "sha256:old", Tags: []string{"bld-old"}}}, reg.deleted[0])
 
 	require.NotNil(t, got)
 	assert.True(t, got.Success)
@@ -161,9 +175,7 @@ func TestExecDeleteErrorKeepsRecordOfEarlierDeletes(t *testing.T) {
 		failOnCall: 2,
 		deleteErr:  deleteErr,
 	}
-	h, client := newTestHandler(t, false, reg, func(ctx context.Context, ci *kube.ClusterInfo, repo string) (*prune.InUse, error) {
-		return &prune.InUse{}, nil
-	})
+	h, client := newTestHandler(t, false, reg, inUseEverywhere(&prune.InUse{}))
 
 	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
 	got := client.last()
@@ -189,9 +201,7 @@ func TestExecImageFailureSkipsOnlyItsChildren(t *testing.T) {
 		},
 		failDigest: "sha256:bad",
 	}
-	h, client := newTestHandler(t, false, reg, func(ctx context.Context, ci *kube.ClusterInfo, repo string) (*prune.InUse, error) {
-		return &prune.InUse{}, nil
-	})
+	h, client := newTestHandler(t, false, reg, inUseEverywhere(&prune.InUse{}))
 
 	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
 	got := client.last()
@@ -205,4 +215,67 @@ func TestExecImageFailureSkipsOnlyItsChildren(t *testing.T) {
 	assert.Equal(t, []string{"sha256:bad-child"}, res.Skipped)
 	require.Len(t, res.Failures, 1)
 	assert.Equal(t, "sha256:bad", res.Failures[0].Digest)
+}
+
+func TestExecPrunesEachRepositoryWithItsOwnTagsAndSharedBudget(t *testing.T) {
+	old := time.Now().Add(-90 * 24 * time.Hour)
+	api := &fakeRegistry{url: "us-docker.pkg.dev/p/inst/api", manifests: []prune.Manifest{
+		{Digest: "sha256:a1", Tags: []string{"1.0"}, PushedAt: old},
+		{Digest: "sha256:a2", Tags: []string{"2.0"}, PushedAt: old},
+	}}
+	web := &fakeRegistry{url: "us-docker.pkg.dev/p/inst/web", manifests: []prune.Manifest{
+		{Digest: "sha256:w1", Tags: []string{"1.0"}, PushedAt: old},
+		{Digest: "sha256:w2", Tags: []string{"3.0"}, PushedAt: old},
+	}}
+	regs := map[string]*fakeRegistry{"api": api, "web": web}
+
+	h, client := newTestHandler(t, false, api, func(ctx context.Context, ci *kube.ClusterInfo, repos []string) (map[string]*prune.InUse, error) {
+		assert.Equal(t, []string{api.url, web.url}, repos)
+		return map[string]*prune.InUse{web.url: {Tags: []string{"3.0"}}}, nil
+	})
+	h.openRegistry = func(ctx context.Context, cfg *configs.OCIRegistryRepository) (registry, error) {
+		return regs[cfg.Repository], nil
+	}
+	h.state.plan.MaxDeletes = 2
+	h.state.plan.Repositories = []plantypes.PruneOCIRepository{
+		{Registry: &configs.OCIRegistryRepository{Repository: "api"}, OwnedTags: []string{"1.0", "2.0"}, KeepTags: []string{"2.0"}},
+		{Registry: &configs.OCIRegistryRepository{Repository: "web"}, OwnedTags: []string{"1.0", "3.0"}},
+	}
+
+	err := h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"})
+	require.NoError(t, err)
+
+	var res Result
+	require.NoError(t, json.Unmarshal([]byte(client.last().Contents), &res))
+	assert.Equal(t, OutcomePruned, res.Outcome)
+	assert.Equal(t, []string{"sha256:a1", "sha256:w1"}, res.Deleted)
+	assert.Equal(t, 4, res.Manifests)
+	require.Len(t, api.deleted, 1)
+	assert.Equal(t, api.url, api.deleted[0][0].Repository)
+	require.Len(t, web.deleted, 1)
+	assert.Equal(t, "sha256:w1", web.deleted[0][0].Digest)
+}
+
+func TestExecSharedBudgetTruncatesLaterRepositories(t *testing.T) {
+	old := time.Now().Add(-90 * 24 * time.Hour)
+	api := &fakeRegistry{url: "api", manifests: []prune.Manifest{{Digest: "sha256:a1", Tags: []string{"1.0"}, PushedAt: old}}}
+	web := &fakeRegistry{url: "web", manifests: []prune.Manifest{{Digest: "sha256:w1", Tags: []string{"1.0"}, PushedAt: old}}}
+	regs := map[string]*fakeRegistry{"api": api, "web": web}
+
+	h, client := newTestHandler(t, true, api, inUseEverywhere(&prune.InUse{}))
+	h.openRegistry = func(ctx context.Context, cfg *configs.OCIRegistryRepository) (registry, error) {
+		return regs[cfg.Repository], nil
+	}
+	h.state.plan.MaxDeletes = 1
+	h.state.plan.Repositories = []plantypes.PruneOCIRepository{
+		{Registry: &configs.OCIRegistryRepository{Repository: "api"}, OwnedTags: []string{"1.0"}},
+		{Registry: &configs.OCIRegistryRepository{Repository: "web"}, OwnedTags: []string{"1.0"}},
+	}
+
+	require.NoError(t, h.Exec(testCtx(), &models.AppRunnerJob{ID: "job"}, &models.AppRunnerJobExecution{ID: "exec"}))
+	var res Result
+	require.NoError(t, json.Unmarshal([]byte(client.last().Contents), &res))
+	require.Len(t, res.Planned, 1)
+	assert.Equal(t, "api", res.Planned[0].Repository)
+	assert.True(t, res.Truncated)
 }

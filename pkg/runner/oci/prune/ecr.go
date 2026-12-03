@@ -201,9 +201,10 @@ func (r *ECRRepository) fillReferences(ctx context.Context, manifests []Manifest
 }
 
 type DeleteFailure struct {
-	Digest string `json:"digest"`
-	Code   string `json:"code"`
-	Reason string `json:"reason"`
+	Repository string `json:"repository,omitempty"`
+	Digest     string `json:"digest"`
+	Code       string `json:"code"`
+	Reason     string `json:"reason"`
 }
 
 func (r *ECRRepository) Delete(ctx context.Context, deletions []Deletion) ([]string, []DeleteFailure, error) {

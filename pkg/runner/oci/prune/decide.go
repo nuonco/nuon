@@ -45,9 +45,10 @@ const (
 )
 
 type Deletion struct {
-	Digest string   `json:"digest"`
-	Tags   []string `json:"tags,omitempty"`
-	After  []string `json:"-"`
+	Repository string   `json:"repository,omitempty"`
+	Digest     string   `json:"digest"`
+	Tags       []string `json:"tags,omitempty"`
+	After      []string `json:"-"`
 }
 
 type Decision struct {

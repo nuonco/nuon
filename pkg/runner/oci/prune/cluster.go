@@ -22,7 +22,7 @@ type InUse struct {
 	Digests []string
 }
 
-func ScanCluster(ctx context.Context, ci *kube.ClusterInfo, repositoryURL string) (*InUse, error) {
+func ScanCluster(ctx context.Context, ci *kube.ClusterInfo, repositoryURLs []string) (map[string]*InUse, error) {
 	restCfg, err := clientcfg.ConfigForCluster(ctx, ci)
 	if err != nil {
 		return nil, fmt.Errorf("unable to build kube config: %w", err)
@@ -32,7 +32,7 @@ func ScanCluster(ctx context.Context, ci *kube.ClusterInfo, repositoryURL string
 		return nil, fmt.Errorf("unable to create kube client: %w", err)
 	}
 
-	c := &collector{repo: repositoryURL, tags: map[string]bool{}, digests: map[string]bool{}}
+	c := newCollector(repositoryURLs)
 
 	if err := paginate(ctx, func(opts metav1.ListOptions) (string, error) {
 		list, err := client.CoreV1().Pods("").List(ctx, opts)
@@ -146,9 +146,18 @@ func paginate(ctx context.Context, fn func(metav1.ListOptions) (string, error)) 
 }
 
 type collector struct {
-	repo    string
-	tags    map[string]bool
-	digests map[string]bool
+	repos   []string
+	tags    map[string]map[string]bool
+	digests map[string]map[string]bool
+}
+
+func newCollector(repos []string) *collector {
+	c := &collector{repos: repos, tags: map[string]map[string]bool{}, digests: map[string]map[string]bool{}}
+	for _, r := range repos {
+		c.tags[r] = map[string]bool{}
+		c.digests[r] = map[string]bool{}
+	}
+	return c
 }
 
 func (c *collector) addPodSpec(spec corev1.PodSpec) {
@@ -164,25 +173,31 @@ func (c *collector) addPodSpec(spec corev1.PodSpec) {
 }
 
 func (c *collector) add(ref string) {
-	tag, digest, ok := parseImageRef(c.repo, ref)
-	if !ok {
-		return
-	}
-	if tag != "" {
-		c.tags[tag] = true
-	}
-	if digest != "" {
-		c.digests[digest] = true
+	for _, repo := range c.repos {
+		tag, digest, ok := parseImageRef(repo, ref)
+		if !ok {
+			continue
+		}
+		if tag != "" {
+			c.tags[repo][tag] = true
+		}
+		if digest != "" {
+			c.digests[repo][digest] = true
+		}
 	}
 }
 
-func (c *collector) result() *InUse {
-	out := &InUse{}
-	for t := range c.tags {
-		out.Tags = append(out.Tags, t)
-	}
-	for d := range c.digests {
-		out.Digests = append(out.Digests, d)
+func (c *collector) result() map[string]*InUse {
+	out := make(map[string]*InUse, len(c.repos))
+	for _, repo := range c.repos {
+		in := &InUse{}
+		for t := range c.tags[repo] {
+			in.Tags = append(in.Tags, t)
+		}
+		for d := range c.digests[repo] {
+			in.Digests = append(in.Digests, d)
+		}
+		out[repo] = in
 	}
 	return out
 }

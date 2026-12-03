@@ -42,7 +42,7 @@ func New(params HandlerParams) (*handler, error) {
 		apiClient:   params.APIClient,
 		errRecorder: params.ErrRecorder,
 
-		openRegistry: openECRRegistry,
+		openRegistry: openRegistry,
 		scanCluster:  prune.ScanCluster,
 	}, nil
 }

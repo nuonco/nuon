@@ -102,9 +102,9 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		}
 		return errors.Wrap(err, "unable to get install stack")
 	}
-	// TODO: allow GCP and Azure installs once the runner has Artifact Registry and ACR registry implementations.
-	if stack.InstallStackOutputs.AWSStackOutputs == nil {
-		l.Info("registry pruning only supports aws installs, skipping registry prune")
+	outputs := stack.InstallStackOutputs
+	if outputs.AWSStackOutputs == nil && outputs.GCPStackOutputs == nil {
+		l.Info("registry pruning supports aws and gcp installs only, skipping registry prune")
 		return nil
 	}
 
@@ -117,7 +117,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	keepSetAt := workflow.Now(ctx)
 	tags, err := activities.AwaitGetRegistryPruneTags(ctx, &activities.GetRegistryPruneTagsRequest{
 		InstallID:           s.InstallID,
-		SharedRepo:          stack.InstallStackOutputs.AWSStackOutputs != nil,
+		SharedRepo:          outputs.AWSStackOutputs != nil,
 		GracePeriodOverride: graceOverride,
 		IncludeWhenOff:      s.DryRun,
 	})
@@ -149,6 +149,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		DryRun:      dryRun,
 		OwnedTags:   tags.OwnedTags,
 		KeepTags:    tags.KeepTags,
+		Images:      tags.Images,
 		GracePeriod: tags.GracePeriod,
 		MaxDeletes:  MaxDeletes,
 		WorkflowID:  fmt.Sprintf("%s-create-oci-prune-plan", wfID),
