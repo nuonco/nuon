@@ -140,7 +140,10 @@ func (s *AppConfigsTestSuite) TestNativeAppAdmissionAndFanout() {
 	require.Equal(t, 200, rr.Code, rr.Body.String())
 	require.NoError(t, svc.db.Model(&app.InstallAppBranchConnection{}).Where(app.InstallAppBranchConnection{AppBranchID: branch.ID, Active: true}).Count(&live).Error)
 	require.Zero(t, live)
-	grant(permissions.KindOrg, s.testOrg.ID, permissions.AppAutomationManage)
+	grant(permissions.KindApp, sibling.ID, permissions.AppAutomationManage)
+	rr = request(http.MethodPatch, fmt.Sprintf("/v1/apps/%s/configs/%s", s.testApp.ID, next.ID), UpdateAppConfigRequest{Status: app.AppConfigStatusActive})
+	require.Equal(t, 404, rr.Code, rr.Body.String())
+	grant(permissions.KindApp, s.testApp.ID, permissions.AppAutomationManage)
 	rr = request(http.MethodPatch, fmt.Sprintf("/v1/apps/%s/configs/%s", s.testApp.ID, next.ID), UpdateAppConfigRequest{Status: app.AppConfigStatusActive})
 	require.Equal(t, 201, rr.Code, rr.Body.String())
 	var saved app.AppConfig

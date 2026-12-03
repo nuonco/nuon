@@ -120,6 +120,7 @@ func BranchInstallsWithDB(ctx context.Context, db *gorm.DB, branchID string) ([]
 	installIDCol := views.TableOrViewName(db, &app.Install{}, ".id")
 	if err := db.WithContext(ctx).
 		Joins("JOIN install_app_branch_connections ON install_app_branch_connections.install_id = "+installIDCol+" AND install_app_branch_connections.active = ? AND install_app_branch_connections.deleted_at = 0", true).
+		Joins("JOIN app_branches ON app_branches.id = install_app_branch_connections.app_branch_id AND app_branches.app_id = "+views.TableOrViewName(db, &app.Install{}, ".app_id")).
 		Where("install_app_branch_connections.app_branch_id = ?", branchID).
 		Find(&installs).Error; err != nil {
 		return nil, fmt.Errorf("unable to load installs for branch %s: %w", branchID, err)

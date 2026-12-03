@@ -66,6 +66,14 @@ func TestBindingScopeMatching(t *testing.T) {
 			assert.Equal(t, PermissionMatch{Matched: tc.want == ReasonMatched, Reason: tc.want}, got)
 		})
 	}
+	automation, err := catalog.Compile("org_one", BindingScope{KindApp, "app_one"}, AppAutomationManage.Ref())
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		target Target
+		want   bool
+	}{{install("org_one", "app_one", "install_future"), true}, {install("org_one", "app_two", "install_two"), false}} {
+		assert.Equal(t, tc.want, catalog.Match(Check{Operation: AppAutomationManage, Target: tc.target, Grants: []*CompiledGrant{automation}}).Matched)
+	}
 }
 
 func TestBindingUnionKeepsOperationScopePairs(t *testing.T) {
