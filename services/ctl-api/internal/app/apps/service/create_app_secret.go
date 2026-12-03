@@ -64,7 +64,7 @@ func (s *service) CreateAppSecretV2(ctx *gin.Context) {
 		return
 	}
 
-	app, err := s.createAppSecret(ctx, org.ID, appID, &req)
+	app, err := s.createAppSecret(ctx.Request.Context(), org.ID, appID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app secret: %w", err))
 		return
@@ -111,7 +111,7 @@ func (s *service) CreateAppSecret(ctx *gin.Context) {
 		return
 	}
 
-	app, err := s.createAppSecret(ctx, org.ID, appID, &req)
+	app, err := s.createAppSecret(ctx.Request.Context(), org.ID, appID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app secret: %w", err))
 		return

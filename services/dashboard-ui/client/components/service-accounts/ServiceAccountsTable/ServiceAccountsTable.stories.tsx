@@ -3,12 +3,10 @@ export default {
 }
 
 import { useState } from 'react'
-import type {
-  TServiceAccount,
-  TServiceAccountManagement,
-} from '@/types'
+import type { TServiceAccount, TServiceAccountManagement } from '@/types'
 import { ServiceAccountFilters } from '@/components/service-accounts/ServiceAccountFilters/ServiceAccountFilters'
 import { ServiceAccountsTable } from './ServiceAccountsTable'
+import { nativeRoleBindings } from '@/lib/fixtures/role-bindings'
 
 const ORG_ID = 'org-acme'
 
@@ -265,6 +263,20 @@ export const LoadError = () => (
     orgId={ORG_ID}
     isLoading={false}
     error="Refresh the page to try again."
+    pagination={pagination}
+  />
+)
+
+export const NativeAssignments = () => (
+  <ServiceAccountsTable
+    data={[
+      { ...userManaged, role_bindings: nativeRoleBindings },
+      { ...managedStack, role_bindings: [nativeRoleBindings[3]] },
+      { ...unnamed, role_bindings: [] },
+    ]}
+    orgId={ORG_ID}
+    isLoading={false}
+    management="all"
     pagination={pagination}
   />
 )

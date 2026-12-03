@@ -6,6 +6,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
@@ -39,7 +40,15 @@ type mcpListInstallsResult struct {
 }
 
 func (s *service) mcpListInstalls(ctx context.Context, _ *mcp.CallToolRequest, in mcpListInstallsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	selection, err := access.Collection()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -51,6 +60,7 @@ func (s *service) mcpListInstalls(ctx context.Context, _ *mcp.CallToolRequest, i
 
 	var installs []app.Install
 	tx := s.db.WithContext(ctx).
+		Scopes(selection.Scope(clause.Column{Name: "id"})).
 		Preload("App").
 		Preload("AppRunnerConfig").
 		Preload("AppConfig", func(db *gorm.DB) *gorm.DB {

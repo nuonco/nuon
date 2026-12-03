@@ -4,7 +4,9 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm/clause"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -25,7 +27,7 @@ func (s *service) GetInstallLabelKeys(ctx *gin.Context) {
 		return
 	}
 
-	result, err := s.getDistinctLabels(ctx, "installs", "org_id = ? AND deleted_at = 0", org.ID)
+	result, err := s.getDistinctLabels(ctx, org.ID)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -34,9 +36,9 @@ func (s *service) GetInstallLabelKeys(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, result)
 }
 
-// getDistinctLabels queries a table for all distinct label key→values.
+// getDistinctLabels queries visible installs for distinct label key→values.
 // Returns map[string][]string where keys are label keys and values are sorted distinct values.
-func (s *service) getDistinctLabels(ctx *gin.Context, table, where string, args ...any) (map[string][]string, error) {
+func (s *service) getDistinctLabels(ctx *gin.Context, orgID string) (map[string][]string, error) {
 	type kv struct {
 		Key   string
 		Value string
@@ -44,7 +46,12 @@ func (s *service) getDistinctLabels(ctx *gin.Context, table, where string, args 
 
 	var rows []kv
 	query := s.db.WithContext(ctx).
-		Raw("SELECT DISTINCT key, value FROM (SELECT (jsonb_each_text(labels)).* FROM "+table+" WHERE labels IS NOT NULL AND labels != '{}'::jsonb AND "+where+") AS t ORDER BY key, value", args...)
+		Table("installs").
+		Select("DISTINCT kv.key, kv.value").
+		Joins("CROSS JOIN LATERAL jsonb_each_text(installs.labels) AS kv").
+		Where("installs.org_id = ? AND installs.deleted_at = 0", orgID).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "installs", Name: "id"})).
+		Order("kv.key, kv.value")
 
 	if err := query.Scan(&rows).Error; err != nil {
 		return nil, err

@@ -14,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/pkg/metrics"
 	temporalclient "github.com/nuonco/nuon/pkg/temporal/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 )
 
 type WorkerHealthcheckParams struct {
@@ -158,7 +159,14 @@ func (w *WorkerHealthcheckServer) livezHandler(rw http.ResponseWriter, r *http.R
 	})
 }
 
-func (w *WorkerHealthcheckServer) readyzHandler(rw http.ResponseWriter, _ *http.Request) {
+func (w *WorkerHealthcheckServer) readyzHandler(rw http.ResponseWriter, r *http.Request) {
+	if err := authz.RequireNativeCutover(r.Context(), w.db); err != nil {
+		writeJSON(rw, http.StatusServiceUnavailable, map[string]any{
+			"status":   "not_ready",
+			"degraded": []string{"native_rbac_cutover"},
+		})
+		return
+	}
 	writeJSON(rw, http.StatusOK, map[string]any{
 		"status": "ok",
 	})

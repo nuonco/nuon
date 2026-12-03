@@ -330,14 +330,19 @@ func (a *Activities) resolvePusherAccount(ctx context.Context, orgID string, ema
 		if email == "" {
 			continue
 		}
-		var account app.Account
+		var accounts []app.Account
 		err := a.db.WithContext(ctx).
 			// emails are stored lowercased; compare on the raw column so idx_accounts_email is used
 			Where("accounts.email = LOWER(?)", email).
-			Joins("JOIN account_roles ON account_roles.account_id = accounts.id").
-			Joins("JOIN roles ON roles.id = account_roles.role_id AND roles.org_id = ?", orgID).
-			First(&account).Error
-		if err == nil {
+			Order("accounts.id").Find(&accounts).Error
+		if err != nil {
+			continue
+		}
+		for _, account := range accounts {
+			grants, err := a.authzClient.LoadBindingGrants(ctx, orgID, account.ID)
+			if err != nil || len(grants) == 0 {
+				continue
+			}
 			a.l.Info("resolved pusher account",
 				zap.String("matched_email", email),
 				zap.String("account_id", account.ID),

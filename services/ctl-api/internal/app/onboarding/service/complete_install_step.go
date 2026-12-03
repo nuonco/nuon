@@ -58,7 +58,7 @@ func (s *service) CompleteInstallStep(ctx *gin.Context) {
 		return
 	}
 
-	onboarding, err := s.getActiveOnboarding(ctx, account.ID)
+	onboarding, err := s.getActiveOrgOnboarding(ctx, account.ID)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -100,7 +100,8 @@ func (s *service) CompleteInstallStep(ctx *gin.Context) {
 		onboarding.CurrentStep = app.OnboardingStepDeploy
 		onboarding.StepStatus = app.OnboardingStepStatusActive
 		onboarding.SetCompositeStatus(ctx, app.Status(app.OnboardingStepStatusActive))
-		if err := s.db.WithContext(ctx).Save(onboarding).Error; err != nil {
+		if err := s.db.WithContext(ctx.Request.Context()).Model(onboarding).
+			Select("install_mode", "current_step", "step_status", "status_v2").Updates(onboarding).Error; err != nil {
 			ctx.Error(fmt.Errorf("unable to update onboarding: %w", err))
 			return
 		}
@@ -224,7 +225,8 @@ func (s *service) CompleteInstallStep(ctx *gin.Context) {
 	onboarding.StepError = nil
 	onboarding.SetCompositeStatus(ctx, app.Status(app.OnboardingStepStatusActive))
 
-	if err := s.db.WithContext(ctx).Save(onboarding).Error; err != nil {
+	if err := s.db.WithContext(ctx.Request.Context()).Model(onboarding).
+		Select("install_id", "workflow_id", "install_mode", "current_step", "step_status", "step_error", "status_v2").Updates(onboarding).Error; err != nil {
 		ctx.Error(fmt.Errorf("unable to update onboarding: %w", err))
 		return
 	}

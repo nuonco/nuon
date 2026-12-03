@@ -6,8 +6,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -58,6 +61,21 @@ func (s *service) GetWorkflowQueuePosition(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
+	authority, err := authz.RequestAuthority(ctx.Request.Context())
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	resources, err := s.workflowCollection(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	selection, err := authority.Select(permissions.WorkflowInspect, resources)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 
 	// Find the queue signal for this workflow.
 	var qs app.QueueSignal
@@ -94,8 +112,11 @@ func (s *service) GetWorkflowQueuePosition(ctx *gin.Context) {
 	}
 	workflowOwnerTypes := []string{"install_workflows", "install_action_workflows"}
 
+	// Position, depth and displayed entries all use the caller's visible workflows.
 	inQueue := func(db *gorm.DB) *gorm.DB {
 		return db.
+			Scopes(selection.Scope(clause.Column{Table: "queue_signals", Name: "owner_id"})).
+			Where(app.QueueSignal{OrgID: &org.ID}).
 			Where("queue_id = ?", qs.QueueID).
 			Where("owner_type IN ?", workflowOwnerTypes).
 			Where("status->>'status' NOT IN ?", terminalStatuses)
@@ -103,21 +124,30 @@ func (s *service) GetWorkflowQueuePosition(ctx *gin.Context) {
 
 	// Total workflows still waiting in this queue (includes this one).
 	var queueDepth int64
-	inQueue(s.db.WithContext(ctx).Model(&app.QueueSignal{})).Count(&queueDepth)
+	if err := inQueue(s.db.WithContext(ctx).Model(&app.QueueSignal{})).Count(&queueDepth).Error; err != nil {
+		ctx.Error(err)
+		return
+	}
 
 	// Workflows ahead of this one — those enqueued before it that are still in the queue.
 	var aheadCount int64
-	inQueue(s.db.WithContext(ctx).Model(&app.QueueSignal{})).
+	if err := inQueue(s.db.WithContext(ctx).Model(&app.QueueSignal{})).
 		Where("created_at < ? AND id != ?", qs.CreatedAt, qs.ID).
-		Count(&aheadCount)
+		Count(&aheadCount).Error; err != nil {
+		ctx.Error(err)
+		return
+	}
 
 	// Fetch the signals immediately ahead for display, front to back.
 	var signalsAhead []app.QueueSignal
-	inQueue(s.db.WithContext(ctx)).
+	if err := inQueue(s.db.WithContext(ctx)).
 		Where("created_at < ? AND id != ?", qs.CreatedAt, qs.ID).
 		Order("created_at ASC").
 		Limit(20).
-		Find(&signalsAhead)
+		Find(&signalsAhead).Error; err != nil {
+		ctx.Error(err)
+		return
+	}
 
 	// Batch-load the workflows for the signals ahead to enrich the display items.
 	ownerIDs := make([]string, 0, len(signalsAhead))
@@ -143,8 +173,6 @@ func (s *service) GetWorkflowQueuePosition(ctx *gin.Context) {
 			Status:     sig.Status.Status,
 			CreatedAt:  sig.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		}
-		// Action workflows live in a different table and won't resolve here; they
-		// still count toward position but display without an enriched type.
 		if wf, ok := workflowsByID[sig.OwnerID]; ok {
 			item.WorkflowType = wf.Type
 			item.Status = wf.Status.Status

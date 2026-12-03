@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	githubclient "github.com/google/go-github/v50/github"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
@@ -18,10 +19,14 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/heartbeater"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/kafka"
+	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
 
 func resetQueueSignals(t testing.TB, db *gorm.DB) {
@@ -116,6 +121,35 @@ func withOrgAccess(acc *app.Account, org *app.Org) *app.Account {
 		Sources: map[string]permissions.PermissionSource{org.ID: {Permission: permissions.PermissionAll}},
 	}
 	return acc
+}
+
+func nativePublicTestRouter(t *testing.T, opts tests.RouterOptions) *gin.Engine {
+	t.Helper()
+	ctx := cctx.SetAccountContext(context.Background(), opts.TestAcc)
+	client := authz.New(authz.Params{DB: opts.DB})
+	require.NoError(t, client.EnsureStandardRoles(ctx, opts.TestOrg.ID))
+	role, err := client.StandardRole(ctx, opts.TestOrg.ID, roles.OrgAdmin)
+	require.NoError(t, err)
+	require.NoError(t, opts.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: opts.TestOrg.ID,
+		PrincipalType: app.BindingPrincipalAccount, PrincipalID: opts.TestAcc.ID, RoleID: role.ID,
+		ScopeKind: permissions.KindOrg, ScopeID: opts.TestOrg.ID, Source: app.BindingSourceCustomer}).Error)
+	opts.NativeAuth = true
+	return tests.NewTestRouter(opts)
+}
+
+// Handler fixtures grant only the operation under test. Workload identity and
+// subject restrictions are exercised separately through the full middleware stack.
+func nativeProtocolTestRouter(t *testing.T, operation permissions.OperationID, opts tests.RouterOptions) *gin.Engine {
+	t.Helper()
+	ctx := cctx.SetAccountContext(context.Background(), opts.TestAcc)
+	role := app.RoleDefinition{OrgID: opts.TestOrg.ID, Title: "Acme protocol fixture",
+		Permissions: []permissions.PermissionRef{operation.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+	require.NoError(t, opts.DB.WithContext(ctx).Create(&role).Error)
+	require.NoError(t, opts.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: opts.TestOrg.ID,
+		PrincipalType: app.BindingPrincipalAccount, PrincipalID: opts.TestAcc.ID, RoleID: role.ID,
+		ScopeKind: permissions.KindOrg, ScopeID: opts.TestOrg.ID, Source: app.BindingSourceCustomer}).Error)
+	opts.NativeAuth = true
+	return tests.NewTestRouter(opts)
 }
 
 type memBlobStore struct {

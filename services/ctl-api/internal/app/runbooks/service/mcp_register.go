@@ -4,22 +4,28 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
 func (s *service) RegisterMCPTools(server *mcp.Server) {
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	readDescription := require.RequirementDescription{Kind: "dynamic", Conditional: []require.ConditionalOperation{
+		{Operation: permissions.InstallRunbookInspect, When: "install is supplied"},
+		{Operation: permissions.RunbookInspect, When: "install is omitted"},
+	}}
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"list_runbooks",
 		"List runbooks",
 		"List runbooks. Pass install (name or ID) to list runbooks pinned to that install's current app config, including runbook_config_id and step_count. Pass app_id to list the app catalog. synced defaults to true for an install; false lists runbooks no longer in the install's app config. Use get_runbook before run_runbook."+apiPkg.MCPListToolHint,
-	), s.mcpListRunbooks)
+	), require.MCPResolve(readDescription, s.mcpListAccess), s.mcpListRunbooks)
 
-	mcp.AddTool(server, apiPkg.MCPReadTool(
+	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_runbook",
 		"Get runbook",
 		"Get a runbook with the ordered inputs and steps needed to run it. Pass install (name or ID) plus runbook (name or ID) to load the config pinned to that install. Each step includes step_id, name, and type. runnable is false when the runbook is not in the install's app config. Without install, step IDs come from the latest app config and may not match an install.",
-	), s.mcpGetRunbook)
+	), require.MCPResolve(readDescription, s.mcpGetAccess), s.mcpGetRunbook)
 
-	mcp.AddTool(server, apiPkg.MCPWriteTool(
+	require.MCPTool(server, apiPkg.MCPWriteTool(
 		"run_runbook",
 		"Run runbook",
 		"WRITE OPERATION: Run a configured runbook on an install. This starts an install workflow of type runbook_run. "+
@@ -29,5 +35,5 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"Returns run_id, workflow_id, and next_action. Ask the user whether they want to watch the workflow. Call next_action only if they choose to watch. Once watching, each watch returns when a step starts or finishes. After every watch result, the next user-visible message is step_progress, then call watch again with the returned cursor. A row of watch calls with no step_progress between them is wrong.",
 		true,
 		false,
-	), s.mcpRunRunbook)
+	), require.MCPResolve(require.RequirementDescription{Kind: "point", Operations: []permissions.OperationID{permissions.InstallExecute}}, s.mcpRunAccess), s.mcpRunRunbook)
 }

@@ -12,6 +12,9 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	buildsignal "github.com/nuonco/nuon/services/ctl-api/internal/app/components/signals/build"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	validatorPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/validator"
 )
@@ -56,26 +59,27 @@ func (s *service) BuildAllComponents(ctx *gin.Context) {
 
 	}
 
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
 	var comp []*app.Component
-	limit := 10
-	offset := 0
-
-	for {
-		var batch []*app.Component
-		res := s.db.WithContext(ctx).
-			Limit(limit).
-			Offset(offset).
-			Where("app_id = ?", appID).
-			Find(&batch)
-		if res.Error != nil {
-			ctx.Error(fmt.Errorf("unable to list components: %w", res.Error))
+	if err := s.db.WithContext(ctx.Request.Context()).Where(app.Component{AppID: appID, OrgID: orgID}).Find(&comp).Error; err != nil {
+		ctx.Error(fmt.Errorf("unable to list components: %w", err))
+		return
+	}
+	authority, err := authz.RequestAuthority(ctx.Request.Context())
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	// Validate the entire captured set before creating the first build or signal.
+	for _, c := range comp {
+		if _, err := authority.Require(authz.Requirement{Operation: permissions.ComponentBuildCreate, Target: componentTarget(c)}); err != nil {
+			ctx.Error(stderr.ErrNotFound{Err: err, Description: "component not found"})
 			return
 		}
-		if len(batch) == 0 {
-			break
-		}
-		comp = append(comp, batch...)
-		offset += limit
 	}
 
 	var blds []*app.ComponentBuild

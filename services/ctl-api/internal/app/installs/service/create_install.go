@@ -17,6 +17,8 @@ import (
 	installscreated "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/created"
 	polldependencies "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/polldependencies"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	executeflow "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/signals/executeflow"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/request"
@@ -64,7 +66,7 @@ func (c *CreateInstallV2Request) Validate(v *validator.Validate) error {
 // @Router					/v1/installs [post]
 func (s *service) CreateInstallV2(ctx *gin.Context) {
 	var req CreateInstallV2Request
-	if err := ctx.ShouldBindJSON(&req); err != nil {
+	if err := ctx.ShouldBindBodyWithJSON(&req); err != nil {
 		ctx.Error(stderr.NewInvalidRequest(err))
 		return
 	}
@@ -79,6 +81,18 @@ func (s *service) CreateInstallV2(ctx *gin.Context) {
 		return
 	}
 	req.SandboxMode = org.SandboxMode
+
+	access, err := require.Access(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	target, err := access.Target(permissions.InstallCreate)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	req.AppID = target.ID
 
 	workflowRequest, done := s.returnExistingProvisionInstall(ctx, org.ID, req.AppID, &req.CreateInstallParams)
 	if done {

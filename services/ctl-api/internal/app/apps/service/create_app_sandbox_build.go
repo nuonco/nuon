@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	sandboxbuildsignal "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/sandboxbuild"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/request"
 )
@@ -49,7 +50,12 @@ func (s *service) CreateAppSandboxBuild(ctx *gin.Context) {
 		return
 	}
 
-	currentApp, err := s.getApp(ctx, appID)
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	currentApp, err := s.findApp(ctx, orgID, appID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get app: %w", err))
 		return

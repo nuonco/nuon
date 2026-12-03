@@ -26,7 +26,7 @@ type mcpActionDetail struct {
 }
 
 func (s *service) mcpGetAction(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetActionInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

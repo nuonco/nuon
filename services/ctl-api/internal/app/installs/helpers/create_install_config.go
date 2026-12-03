@@ -46,6 +46,7 @@ func ValidateStackOverrides(vpcURL, runnerURL *string, stacks []config.CustomNes
 }
 
 func (h *Helpers) CreateInstallConfig(ctx context.Context, installID string, req *CreateInstallConfigParams) (*app.InstallConfig, error) {
+	ctx = cctx.Snapshot(ctx)
 	if err := ValidateStackOverrides(req.VPCNestedTemplateURL, req.RunnerNestedTemplateURL, req.CustomNestedStacks); err != nil {
 		return nil, fmt.Errorf("invalid stack overrides: %w", err)
 	}

@@ -70,11 +70,13 @@ func (s *AppInstallInputConfigTestSuite) SetupTest() {
 	s.testCtx = ctx
 	s.testApp = s.service.Seeder.CreateApp(ctx, s.T())
 
+	seedNativeAdmin(s.T(), s.service.DB, s.testAcc, s.testOrg)
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.service.AppsService.RegisterPublicRoutes(s.router)

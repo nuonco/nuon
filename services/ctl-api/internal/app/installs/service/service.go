@@ -89,76 +89,78 @@ var _ api.Service = (*service)(nil)
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	s.POST(ge, "/v1/installs/:install_id/phone-home/:phone_home_id", s.InstallPhoneHome, api.APIContextTypePublic, true)
 
-	org := require.OrgRoute(ge)
+	org := require.NativeRoute(ge, require.Collection(permissions.InstallInspect, s.installCollection))
 
 	// get all installs across orgs
 	org.GET("/v1/installs", s.GetOrgInstalls)
 	org.GET("/v1/installs/label-keys", s.GetInstallLabelKeys)
 	org.GET("/v1/installs/health", s.GetInstallsHealth)
-	org.POST("/v1/installs", s.CreateInstallV2)
+	require.NativeRoute(ge, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/v1/installs", s.CreateInstallV2)
 
 	// get / create installs for an app
-	apps := require.OrgRoute(ge).Group("/v1/apps/:app_id", require.AppInOrg(s.db))
+	apps := ge.Group("/v1/apps/:app_id")
 	{
-		apps.GET("/installs", s.GetAppInstalls)
-		s.POST(apps, "/installs", s.CreateInstall, api.APIContextTypePublic, true) // Deprecated
+		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/installs", s.GetAppInstalls)
+		s.POST(require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)), "/installs", s.CreateInstall, api.APIContextTypePublic, true) // Deprecated
 
-		apps.GET("/fleet", s.GetAppFleet)
-		apps.GET("/fleet/installs", s.GetAppFleetInstalls)
+		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/fleet", s.GetAppFleet)
+		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/fleet/installs", s.GetAppFleetInstalls)
 	}
 
 	// deprecated sandbox run route
-	s.GET(org, "/v1/installs/sandbox-runs/:run_id", s.GetInstallSandboxRun, api.APIContextTypePublic, true) // Deprecated
+	s.GET(require.NativeRoute(ge, require.Point(permissions.InstallHistoryRead, s.installHistoryTarget)), "/v1/installs/sandbox-runs/:run_id", s.GetInstallSandboxRun, api.APIContextTypePublic, true) // Deprecated
 
-	installs := require.ResourceRoute(ge, permissions.KindInstall, "install_id").Group("/v1/installs/:install_id")
+	s.POST(require.NativeRoute(ge, require.All(s.installWorkflowRetryRequirements).Describe(workflowDescription(workflowContinue))), "/v1/installs/:install_id/retry-workflow", s.RetryWorkflow, api.APIContextTypePublic, true)
+	require.NativeRoute(ge, s.installWorkflowsParent(), require.Collection(permissions.WorkflowInspect, s.workflowCollection)).GET("/v1/installs/:install_id/workflows", s.GetWorkflows)
+
+	installs := ge.Group("/v1/installs/:install_id")
 	{
-		installs.GET("", s.GetInstall)
-		installs.PATCH("", s.UpdateInstall)
-		installs.DELETE("", s.DeleteInstall)
-		installs.POST("/labels", s.AddInstallLabels)
-		installs.DELETE("/labels", s.RemoveInstallLabels)
-		installs.PATCH("/app-branch", s.MoveInstallToAppBranch)
-		installs.POST("/reprovision", s.ReprovisionInstall)
-		installs.POST("/reprovision-stack", s.ReprovisionInstallStack)
-		installs.POST("/deprovision", s.DeprovisionInstall)
-		installs.POST("/forget", s.ForgetInstall)
-		s.POST(installs, "/retry-workflow", s.RetryWorkflow, api.APIContextTypePublic, true) // Deprecated
+		s.installRoute(installs, permissions.InstallInspect).GET("", s.GetInstall)
+		s.installRoute(installs, permissions.InstallConfigure).PATCH("", s.UpdateInstall)
+		s.installRoute(installs, permissions.InstallAdminister, permissions.InstallExecute).DELETE("", s.DeleteInstall)
+		s.installRoute(installs, permissions.InstallConfigure).POST("/labels", s.AddInstallLabels)
+		s.installRoute(installs, permissions.InstallConfigure).DELETE("/labels", s.RemoveInstallLabels)
+		s.installRoute(installs, permissions.InstallConfigure).PATCH("/app-branch", s.MoveInstallToAppBranch)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reprovision", s.ReprovisionInstall)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reprovision-stack", s.ReprovisionInstallStack)
+		s.installRoute(installs, permissions.InstallExecute).POST("/deprovision", s.DeprovisionInstall)
+		s.installRoute(installs, permissions.InstallAdminister).POST("/forget", s.ForgetInstall)
 
 		// install deploys
-		s.GET(installs, "/deploys", s.GetInstallDeploys, api.APIContextTypePublic, true)             // Deprecated
-		s.POST(installs, "/deploys", s.CreateInstallDeploy, api.APIContextTypePublic, true)          // Deprecated
-		s.GET(installs, "/deploys/latest", s.GetInstallLatestDeploy, api.APIContextTypePublic, true) // Deprecated
-		s.GET(installs, "/deploys/:deploy_id", s.GetInstallDeploy, api.APIContextTypePublic, true)   // Deprecated
-		installs.GET("/components/deploys", s.GetInstallComponentsDeploys)
-		installs.GET("/components/:component_id/deploys/:deploy_id", s.GetInstallComponentDeploy)
+		s.GET(s.installRoute(installs, permissions.InstallHistoryRead), "/deploys", s.GetInstallDeploys, api.APIContextTypePublic, true)             // Deprecated
+		s.POST(s.installRoute(installs, permissions.InstallExecute), "/deploys", s.CreateInstallDeploy, api.APIContextTypePublic, true)              // Deprecated
+		s.GET(s.installRoute(installs, permissions.InstallHistoryRead), "/deploys/latest", s.GetInstallLatestDeploy, api.APIContextTypePublic, true) // Deprecated
+		s.GET(s.installRoute(installs, permissions.InstallHistoryRead), "/deploys/:deploy_id", s.GetInstallDeploy, api.APIContextTypePublic, true)   // Deprecated
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/components/deploys", s.GetInstallComponentsDeploys)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/components/:component_id/deploys/:deploy_id", s.GetInstallComponentDeploy)
 
 		// install readme
-		installs.GET("/readme", s.GetInstallReadme)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/readme", s.GetInstallReadme)
 
 		// install drifts
-		installs.GET("/drifted-objects", s.GetDriftedObjects)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/drifted-objects", s.GetDriftedObjects)
 
 		// live component resource explorer
-		installs.GET("/status", s.GetInstallStatus)
-		installs.GET("/resources", s.GetInstallResources)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/status", s.GetInstallStatus)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/resources", s.GetInstallResources)
 
 		// install-level component health rollup
-		installs.GET("/health/timeline", s.GetInstallHealthTimeline)
-		installs.POST("/health/baseline", s.ResetInstallHealthBaseline)
-		installs.POST("/health/cluster-access", s.RefreshInstallHealthClusterAccess)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/health/timeline", s.GetInstallHealthTimeline)
+		s.installRoute(installs, permissions.InstallConfigure).POST("/health/baseline", s.ResetInstallHealthBaseline)
+		s.installRoute(installs, permissions.InstallExecute).POST("/health/cluster-access", s.RefreshInstallHealthClusterAccess)
 
 		// install state
-		installs.GET("/state", s.GetInstallState)
-		installs.GET("/state-history", s.GetInstallStateHistory)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/state", s.GetInstallState)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/state-history", s.GetInstallStateHistory)
 
 		// install dns delegation check
-		installs.GET("/dns/check", s.CheckInstallDNSDelegation)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/dns/check", s.CheckInstallDNSDelegation)
 
 		// install sandbox
-		installs.POST("/reprovision-sandbox", s.ReprovisionInstallSandbox)
-		installs.POST("/deprovision-sandbox", s.DeprovisionInstallSandbox)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reprovision-sandbox", s.ReprovisionInstallSandbox)
+		s.installRoute(installs, permissions.InstallExecute).POST("/deprovision-sandbox", s.DeprovisionInstallSandbox)
 
-		sandboxRuns := installs.Group("/sandbox-runs")
+		sandboxRuns := s.installRoute(installs, permissions.InstallHistoryRead).Group("/sandbox-runs")
 		{
 			sandboxRuns.GET("", s.GetInstallSandboxRuns)
 			sandboxRuns.GET("/:run_id", s.GetInstallSandboxRunV2)
@@ -167,40 +169,40 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		// install inputs
 		inputs := installs.Group("/inputs")
 		{
-			inputs.GET("", s.GetInstallInputs)
-			inputs.POST("", s.CreateInstallInputs)
-			inputs.GET("/current", s.GetInstallCurrentInputs)
-			inputs.PATCH("", s.UpdateInstallInputs)
+			s.installRoute(inputs, permissions.InstallConfigRead).GET("", s.GetInstallInputs)
+			s.installRoute(inputs, permissions.InstallConfigure).POST("", s.CreateInstallInputs)
+			s.installRoute(inputs, permissions.InstallConfigRead).GET("/current", s.GetInstallCurrentInputs)
+			s.installRoute(inputs, permissions.InstallConfigure).PATCH("", s.UpdateInstallInputs)
 		}
 
 		// install components
 		components := installs.Group("/components")
 		{
-			components.GET("", s.GetInstallComponents)
-			components.POST("/teardown-all", s.TeardownInstallComponents)
-			components.POST("/deploy-all", s.DeployInstallComponents)
+			s.installRoute(components, permissions.InstallInspect).GET("", s.GetInstallComponents)
+			s.installRoute(components, permissions.InstallExecute).POST("/teardown-all", s.TeardownInstallComponents)
+			s.installRoute(components, permissions.InstallExecute).POST("/deploy-all", s.DeployInstallComponents)
 
 			component := components.Group("/:component_id")
 			{
-				component.GET("", s.GetInstallComponent)
-				component.POST("/teardown", s.TeardownInstallComponent)
-				component.POST("/toggle", s.ToggleInstallComponent)
-				component.POST("/forget", s.ForgetInstallComponent)
-				component.GET("/deploys", s.GetInstallComponentDeploys)
-				component.GET("/outputs", s.GetInstallComponentOutputs)
-				component.GET("/deploys/latest", s.GetInstallComponentLatestDeploy)
-				component.POST("/deploys", s.CreateInstallComponentDeploy)
-				component.POST("/recover-helm-release", s.RecoverInstallComponentHelmRelease)
+				s.installRoute(component, permissions.InstallInspect).GET("", s.GetInstallComponent)
+				s.installRoute(component, permissions.InstallExecute).POST("/teardown", s.TeardownInstallComponent)
+				s.installRoute(component, permissions.InstallConfigure).POST("/toggle", s.ToggleInstallComponent)
+				s.installRoute(component, permissions.InstallAdminister).POST("/forget", s.ForgetInstallComponent)
+				s.installRoute(component, permissions.InstallHistoryRead).GET("/deploys", s.GetInstallComponentDeploys)
+				s.installRoute(component, permissions.InstallStateRead).GET("/outputs", s.GetInstallComponentOutputs)
+				s.installRoute(component, permissions.InstallHistoryRead).GET("/deploys/latest", s.GetInstallComponentLatestDeploy)
+				s.installRoute(component, permissions.InstallExecute).POST("/deploys", s.CreateInstallComponentDeploy)
+				s.installRoute(component, permissions.InstallExecute).POST("/recover-helm-release", s.RecoverInstallComponentHelmRelease)
 
 				// component health: gin can't mix wildcard names at the same path
 				// depth, so these reuse the ":component_id" node above, but the
 				// value they expect is the install_component's own ID (matching
 				// the ClickHouse rows), not the catalog component ID the sibling
 				// routes above use. The Swagger docs name it install_component_id.
-				component.GET("/health/timeline", s.GetInstallComponentHealthTimeline)
-				component.GET("/health/incident", s.GetInstallComponentHealthIncident)
-				component.GET("/health/checks", s.GetInstallComponentHealthChecks)
-				component.PUT("/health/checks/:check_name", s.PutInstallComponentHealthCheck)
+				s.installRoute(component, permissions.InstallStateRead).GET("/health/timeline", s.GetInstallComponentHealthTimeline)
+				s.installRoute(component, permissions.InstallStateRead).GET("/health/incident", s.GetInstallComponentHealthIncident)
+				s.installRoute(component, permissions.InstallConfigRead).GET("/health/checks", s.GetInstallComponentHealthChecks)
+				s.installRoute(component, permissions.InstallConfigure).PUT("/health/checks/:check_name", s.PutInstallComponentHealthCheck)
 			}
 		}
 
@@ -209,100 +211,98 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		{
 			action := actions.Group("/:action_id")
 			{
-				action.GET("/outputs", s.GetInstallActionWorkflowOutputs)
+				s.installRoute(action, permissions.InstallActionInspect).GET("/outputs", s.GetInstallActionWorkflowOutputs)
 			}
 		}
 
-		installs.POST("/sync-secrets", s.SyncSecrets)
-		installs.POST("/sync-config", s.SyncInstallConfig)
+		s.installRoute(installs, permissions.InstallConfigure).POST("/sync-secrets", s.SyncSecrets)
+		s.installRoute(installs, permissions.InstallConfigure).POST("/sync-config", s.SyncInstallConfig)
 
 		// install events
-		events := installs.Group("/events")
+		events := s.installRoute(installs, permissions.InstallHistoryRead).Group("/events")
 		{
 			events.GET("", s.GetInstallEvents)
 			events.GET("/:event_id", s.GetInstallEvent)
 		}
 
-		// workflows for install
-		installs.GET("/workflows", s.GetWorkflows)
-
 		// install runner group
-		installs.GET("/runner-group", s.GetInstallRunnerGroup)
-		installs.GET("/telemetry", s.GetInstallTelemetrySettings)
-		installs.POST("/telemetry/collector", s.EnsureInstallTelemetryCollector)
-		installs.GET("/telemetry/collector", s.GetInstallTelemetryCollector)
-		installs.DELETE("/telemetry/collector", s.DeleteInstallTelemetryCollector)
+		s.installRoute(installs, permissions.InstallInspect).GET("/runner-group", s.GetInstallRunnerGroup)
+		s.installRoute(installs, permissions.TelemetrySettingsRead).GET("/telemetry", s.GetInstallTelemetrySettings)
+		s.installRoute(installs, permissions.InstallCollectorManage).POST("/telemetry/collector", s.EnsureInstallTelemetryCollector)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/telemetry/collector", s.GetInstallTelemetryCollector)
+		s.installRoute(installs, permissions.InstallCollectorManage).DELETE("/telemetry/collector", s.DeleteInstallTelemetryCollector)
 
 		// runner bootstrap token
-		installs.POST("/runner-bootstrap-token", s.CreateRunnerBootstrapToken)
+		s.installRoute(installs, permissions.InstallRunnerBootstrap).POST("/runner-bootstrap-token", s.CreateRunnerBootstrapToken)
 
 		// install stacks
-		installs.GET("/stack", s.GetInstallStackByInstallID)
-		installs.GET("/stack-runs", s.GetInstallStackRuns)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/stack", s.GetInstallStackByInstallID)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/stack-runs", s.GetInstallStackRuns)
 
 		// available roles
-		installs.GET("/available-roles", s.GetAvailableRoles)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/available-roles", s.GetAvailableRoles)
 
 		// app permissions config with provisioning status
-		installs.GET("/app-permissions-config", s.GetInstallAppPermissionsConfig)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/app-permissions-config", s.GetInstallAppPermissionsConfig)
 
 		// install roles
 		roles := installs.Group("/roles")
 		{
-			roles.GET("", s.GetInstallRoles)
-			roles.GET("/latest", s.GetLatestInstallRoles)
-			roles.GET("/usages", s.GetInstallRoleUsages)
-			roles.PATCH("/:role_id", s.UpdateInstallRole)
+			s.installRoute(roles, permissions.InstallConfigRead).GET("", s.GetInstallRoles)
+			s.installRoute(roles, permissions.InstallConfigRead).GET("/latest", s.GetLatestInstallRoles)
+			s.installRoute(roles, permissions.InstallHistoryRead).GET("/usages", s.GetInstallRoleUsages)
+			s.installRoute(roles, permissions.InstallConfigure).PATCH("/:role_id", s.UpdateInstallRole)
 		}
 
 		// install config
 		configs := installs.Group("/configs")
 		{
-			configs.POST("", s.CreateInstallConfig)
-			configs.PATCH("/:config_id", s.UpdateInstallConfig)
+			s.installRoute(configs, permissions.InstallConfigure).POST("", s.CreateInstallConfig)
+			s.installRoute(configs, permissions.InstallConfigure).PATCH("/:config_id", s.UpdateInstallConfig)
 		}
 
 		// install app config versions
-		installs.GET("/app-config-versions", s.GetInstallAppConfigVersions)
-		installs.GET("/app-config-versions/:version_id/diff", s.GetInstallAppConfigVersionDiff)
-		installs.GET("/app-configs/:config_id/diff", s.GetInstallAppConfigTreeDiff)
-		installs.GET("/deployments", s.GetInstallDeployments)
-		installs.GET("/deployments/:workflow_id", s.GetInstallDeployment)
-		installs.GET("/deployments/:workflow_id/source-diff", s.GetInstallDeploymentSourceDiff)
-		installs.GET("/deployment-summaries", s.GetInstallDeploymentSummaries)
-		installs.GET("/overview", s.GetInstallOverview)
-		installs.POST("/resolve-drift", s.ResolveInstallDrift)
-		installs.GET("/activity", s.GetInstallActivity)
-		installs.GET("/updates", s.GetInstallUpdates)
-		installs.GET("/config-versions", s.GetInstallConfigVersions)
-		installs.GET("/config-versions/:version_id/diff", s.GetInstallConfigVersionDiff)
-		installs.GET("/config-syncs", s.GetInstallConfigSyncs)
-		installs.POST("/app-config-updates", s.CreateInstallAppConfigUpdate)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/app-config-versions", s.GetInstallAppConfigVersions)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/app-config-versions/:version_id/diff", s.GetInstallAppConfigVersionDiff)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/app-configs/:config_id/diff", s.GetInstallAppConfigTreeDiff)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployments", s.GetInstallDeployments)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployments/:workflow_id", s.GetInstallDeployment)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployments/:workflow_id/source-diff", s.GetInstallDeploymentSourceDiff)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployment-summaries", s.GetInstallDeploymentSummaries)
+		s.installRoute(installs, permissions.InstallInspect).GET("/overview", s.GetInstallOverview)
+		s.installRoute(installs, permissions.InstallExecute).POST("/resolve-drift", s.ResolveInstallDrift)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/activity", s.GetInstallActivity)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/updates", s.GetInstallUpdates)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/config-versions", s.GetInstallConfigVersions)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/config-versions/:version_id/diff", s.GetInstallConfigVersionDiff)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/config-syncs", s.GetInstallConfigSyncs)
+		s.installRoute(installs, permissions.InstallConfigure).POST("/app-config-updates", s.CreateInstallAppConfigUpdate)
 
 		// install audit logs
-		installs.GET("/audit_logs", s.GetInstallAuditLogs)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/audit_logs", s.GetInstallAuditLogs)
 
 		// install cli config
-		installs.GET("/generate-cli-install-config", s.GenerateCLIInstallConfig)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/generate-cli-install-config", s.GenerateCLIInstallConfig)
 	}
 
 	// stack lookup by stack_id
-	org.GET("/v1/installs/stacks/:stack_id", s.GetInstallStackByStackID)
+	require.NativeRoute(ge, require.Point(permissions.InstallConfigRead, s.installHistoryTarget)).GET("/v1/installs/stacks/:stack_id", s.GetInstallStackByStackID)
 
 	// org-level workflow queries (must be registered before /:workflow_id group)
-	org.GET("/v1/workflows/pending-approvals", s.GetOrgPendingApprovals)
-	org.GET("/v1/workflows", s.GetOrgWorkflows)
-	org.POST("/v1/workflows/cancel", s.CancelWorkflows)
+	workflowLists := require.NativeRoute(ge, require.Collection(permissions.WorkflowInspect, s.workflowCollection))
+	workflowLists.GET("/v1/workflows/pending-approvals", s.GetOrgPendingApprovals)
+	workflowLists.GET("/v1/workflows", s.GetOrgWorkflows)
+	require.NativeRoute(ge, require.Collection(permissions.InstallExecute, s.workflowCollection)).POST("/v1/workflows/cancel", s.CancelWorkflows)
 
 	// workflows (standalone)
-	workflows := require.OrgRoute(ge).Group("/v1/workflows/:workflow_id", require.WorkflowInOrg(s.db))
+	workflows := ge.Group("/v1/workflows/:workflow_id")
 	{
-		workflows.GET("", s.GetWorkflow)
-		workflows.PATCH("", s.UpdateWorkflow)
-		workflows.POST("/cancel", s.CancelWorkflow)
-		workflows.GET("/queue-position", s.GetWorkflowQueuePosition)
+		s.workflowRoute(workflows, workflowInspect).GET("", s.GetWorkflow)
+		s.workflowRoute(workflows, workflowContinue).PATCH("", s.UpdateWorkflow)
+		s.workflowRoute(workflows, workflowCancel).POST("/cancel", s.CancelWorkflow)
+		s.workflowRoute(workflows, workflowInspect).GET("/queue-position", s.GetWorkflowQueuePosition)
 
-		stepGroups := workflows.Group("/step-groups")
+		stepGroups := s.workflowRoute(workflows, workflowInspect).Group("/step-groups")
 		{
 			stepGroups.GET("", s.GetWorkflowStepGroups)
 			stepGroups.GET("/:step_group_id", s.GetWorkflowStepGroup)
@@ -310,30 +310,30 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 
 		steps := workflows.Group("/steps")
 		{
-			steps.GET("", s.GetWorkflowSteps)
-			steps.GET("/:step_id", s.GetWorkflowStep)
-			steps.GET("/:step_id/await", s.AwaitWorkflowStep)
-			steps.POST("/:step_id/retry", s.RetryWorkflowStep)
-			steps.POST("/:step_id/skip", s.SkipWorkflowStep)
-			steps.POST("/:step_id/cancel", s.CancelWorkflowStep)
+			s.workflowRoute(steps, workflowInspect).GET("", s.GetWorkflowSteps)
+			s.workflowRoute(steps, workflowInspect).GET("/:step_id", s.GetWorkflowStep)
+			s.workflowRoute(steps, workflowInspect).GET("/:step_id/await", s.AwaitWorkflowStep)
+			s.workflowRoute(steps, workflowContinue).POST("/:step_id/retry", s.RetryWorkflowStep)
+			s.workflowRoute(steps, workflowContinue).POST("/:step_id/skip", s.SkipWorkflowStep)
+			s.workflowRoute(steps, workflowCancel).POST("/:step_id/cancel", s.CancelWorkflowStep)
 
 			approvals := steps.Group("/:step_id/approvals/:approval_id")
 			{
-				approvals.GET("", s.GetWorkflowStepApproval)
-				approvals.POST("/response", s.CreateWorkflowStepApprovalResponse)
-				approvals.GET("/contents", s.GetWorkflowStepApprovalContents)
+				s.workflowRoute(approvals, workflowInspect).GET("", s.GetWorkflowStepApproval)
+				s.workflowRoute(approvals, workflowContinue).POST("/response", s.CreateWorkflowStepApprovalResponse)
+				s.workflowRoute(approvals, workflowInspect).GET("/contents", s.GetWorkflowStepApprovalContents)
 			}
 		}
 	}
 
 	// deprecated install-workflows
-	installWorkflows := org.Group("/v1/install-workflows/:install_workflow_id", require.InstallWorkflowInOrg(s.db))
-	s.GET(installWorkflows, "", s.GetInstallWorkflow, api.APIContextTypePublic, true)
-	s.PATCH(installWorkflows, "", s.UpdateInstallWorkflow, api.APIContextTypePublic, true)
-	s.GET(installWorkflows, "/steps", s.GetInstallWorkflowSteps, api.APIContextTypePublic, true)
-	s.GET(installWorkflows, "/steps/:install_workflow_step_id", s.GetInstallWorkflowStep, api.APIContextTypePublic, true)
-	s.POST(installWorkflows, "/cancel", s.CancelInstallWorkflow, api.APIContextTypePublic, true)
-	s.GET(installWorkflows, "/steps/:install_workflow_step_id/approvals/:approval_id", s.GetInstallWorkflowStepApproval, api.APIContextTypePublic, true)
+	installWorkflows := ge.Group("/v1/install-workflows/:install_workflow_id")
+	s.GET(s.workflowRoute(installWorkflows, workflowInspect), "", s.GetInstallWorkflow, api.APIContextTypePublic, true)
+	s.PATCH(s.workflowRoute(installWorkflows, workflowContinue), "", s.UpdateInstallWorkflow, api.APIContextTypePublic, true)
+	s.GET(s.workflowRoute(installWorkflows, workflowInspect), "/steps", s.GetInstallWorkflowSteps, api.APIContextTypePublic, true)
+	s.GET(s.workflowRoute(installWorkflows, workflowInspect), "/steps/:install_workflow_step_id", s.GetInstallWorkflowStep, api.APIContextTypePublic, true)
+	s.POST(s.workflowRoute(installWorkflows, workflowCancel), "/cancel", s.CancelInstallWorkflow, api.APIContextTypePublic, true)
+	s.GET(s.workflowRoute(installWorkflows, workflowInspect), "/steps/:install_workflow_step_id/approvals/:approval_id", s.GetInstallWorkflowStepApproval, api.APIContextTypePublic, true)
 
 	return nil
 }
@@ -392,9 +392,9 @@ func (s *service) RegisterInternalRoutes(api *gin.Engine) error {
 
 func (s *service) RegisterRunnerRoutes(engine *gin.Engine) error {
 	s.POST(engine, "/v1/installs/:install_id/phone-home/:phone_home_id", s.InstallPhoneHomeRunner, api.APIContextTypeRunner, true)
-	require.Route(engine, permissions.KindTelemetry, permissions.PermissionRead, "install_id").
+	s.installRoute(engine, permissions.TelemetrySettingsRead).
 		GET("/v1/installs/:install_id/telemetry/collector-settings", s.GetInstallTelemetryCollectorSettings)
-	require.Route(engine, permissions.KindTelemetry, permissions.PermissionCreate, "install_id").
+	s.installRoute(engine, permissions.TelemetryTokenCreate).
 		POST("/v1/installs/:install_id/telemetry/access-token", s.CreateInstallTelemetryAccessToken)
 	return nil
 }
