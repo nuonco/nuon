@@ -7,6 +7,8 @@ package models
 
 import (
 	"context"
+	stderrors "errors"
+	"strconv"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -19,30 +21,62 @@ import (
 // swagger:model service.CreateServiceAccountRequest
 type ServiceCreateServiceAccountRequest struct {
 
+	// bindings
+	Bindings []*AccountBindingAssignment `json:"bindings"`
+
 	// Name is a human-friendly label for the service account.
 	// Required: true
 	Name *string `json:"name"`
 
 	// Role must be one of the service account roles returned by GET /v1/roles.
-	// Required: true
-	Role *string `json:"role"`
+	Role *string `json:"role,omitempty"`
 }
 
 // Validate validates this service create service account request
 func (m *ServiceCreateServiceAccountRequest) Validate(formats strfmt.Registry) error {
 	var res []error
 
-	if err := m.validateName(formats); err != nil {
+	if err := m.validateBindings(formats); err != nil {
 		res = append(res, err)
 	}
 
-	if err := m.validateRole(formats); err != nil {
+	if err := m.validateName(formats); err != nil {
 		res = append(res, err)
 	}
 
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ServiceCreateServiceAccountRequest) validateBindings(formats strfmt.Registry) error {
+	if swag.IsZero(m.Bindings) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Bindings); i++ {
+		if swag.IsZero(m.Bindings[i]) { // not required
+			continue
+		}
+
+		if m.Bindings[i] != nil {
+			if err := m.Bindings[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("bindings" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("bindings" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -55,17 +89,46 @@ func (m *ServiceCreateServiceAccountRequest) validateName(formats strfmt.Registr
 	return nil
 }
 
-func (m *ServiceCreateServiceAccountRequest) validateRole(formats strfmt.Registry) error {
+// ContextValidate validate this service create service account request based on the context it is used
+func (m *ServiceCreateServiceAccountRequest) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
 
-	if err := validate.Required("role", "body", m.Role); err != nil {
-		return err
+	if err := m.contextValidateBindings(ctx, formats); err != nil {
+		res = append(res, err)
 	}
 
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this service create service account request based on context it is used
-func (m *ServiceCreateServiceAccountRequest) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+func (m *ServiceCreateServiceAccountRequest) contextValidateBindings(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Bindings); i++ {
+
+		if m.Bindings[i] != nil {
+
+			if swag.IsZero(m.Bindings[i]) { // not required
+				return nil
+			}
+
+			if err := m.Bindings[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("bindings" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("bindings" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

@@ -57,6 +57,7 @@ func (s *InstallsServiceTestSuite) TestGetWorkflowOmitsGroupStepsAndApprovalCont
 	// Contents is json:"-", so the omit can only be asserted against the
 	// query result directly.
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, path, nil).WithContext(s.ctx)
 	loaded, err := s.installsService.getWorkflow(c, s.testOrg.ID, workflow.ID)
 	require.NoError(s.T(), err)
 	require.Len(s.T(), loaded.Steps, 1)

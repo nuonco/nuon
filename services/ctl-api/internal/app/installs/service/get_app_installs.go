@@ -6,10 +6,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	applookup "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/lookup"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/views"
@@ -78,6 +80,7 @@ func (s *service) findAppByNameOrID(ctx *gin.Context, orgID, appID string) (*app
 func (s *service) getAppInstalls(ctx *gin.Context, orgID, appID string, q, appBranchID string, lbls labels.Labels) ([]app.Install, error) {
 	var installs []app.Install
 	tx := s.db.WithContext(ctx).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: views.TableOrViewName(s.db, &app.Install{}, ""), Name: "id"})).
 		Scopes(scopes.WithOffsetPagination).
 		Scopes(labels.WithLabels("labels", lbls))
 

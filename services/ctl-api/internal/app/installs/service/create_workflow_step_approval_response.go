@@ -107,7 +107,7 @@ func (s *service) CreateWorkflowStepApprovalResponse(ctx *gin.Context) {
 	}
 
 	// create the response
-	wfsaResponse, err := s.createWorkflowStepApprovalResponse(ctx, approval, &req)
+	wfsaResponse, err := s.createWorkflowStepApprovalResponse(ctx.Request.Context(), approval, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create workflow step approval response: %w", err))
 		return
@@ -117,14 +117,14 @@ func (s *service) CreateWorkflowStepApprovalResponse(ctx *gin.Context) {
 	if req.ResponseType == app.WorkflowStepApprovalResponseTypeRetryPlan {
 		// Retry is handled by the step-group (which clones and re-dispatches),
 		// not by the approval flow inside the step signal.
-		if _, err := s.flowsClient.RetryStep(ctx, &flowclient.RetryStepRequest{
+		if _, err := s.flowsClient.RetryStep(ctx.Request.Context(), &flowclient.RetryStepRequest{
 			InstallWorkflowID: target.workflow.ID,
 			StepID:            target.step.ID,
 		}); err != nil {
 			s.l.Warn("failed to send retry-step update for approval retry", zap.Error(err))
 		}
 	} else {
-		if err := s.dispatchApprovalResponseSignal(ctx, target, wfsaResponse); err != nil {
+		if err := s.dispatchApprovalResponseSignal(ctx.Request.Context(), target, wfsaResponse); err != nil {
 			s.l.Warn("failed to dispatch workflow-step-approval-response signal", zap.Error(err))
 		}
 	}

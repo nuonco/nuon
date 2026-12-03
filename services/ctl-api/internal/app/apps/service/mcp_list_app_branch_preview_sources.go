@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -17,7 +18,7 @@ type mcpListAppBranchPreviewSourcesInput struct {
 }
 
 func (s *service) mcpListAppBranchPreviewSources(ctx context.Context, _ *mcp.CallToolRequest, in mcpListAppBranchPreviewSourcesInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -28,7 +29,7 @@ func (s *service) mcpListAppBranchPreviewSources(ctx context.Context, _ *mcp.Cal
 		return nil, nil, fmt.Errorf("branch is required")
 	}
 
-	a, err := s.findAppRef(ctx, orgID, in.App)
+	a, err := s.checkedMCPApp(ctx, permissions.AppBranchRead)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -80,7 +80,7 @@ func (s *service) CreateOrg(ctx *gin.Context) {
 		zap.Bool("disable_org_creation", s.cfg.DisableOrgCreation),
 	)
 
-	newOrg, err := s.helpers.CreateOrg(ctx, acct, &orgshelpers.CreateOrgParams{
+	newOrg, err := s.helpers.CreateOrg(cctx.Snapshot(ctx), acct, &orgshelpers.CreateOrgParams{
 		Name:           req.Name,
 		UseSandboxMode: req.UseSandboxMode,
 		Tags:           req.Tags,

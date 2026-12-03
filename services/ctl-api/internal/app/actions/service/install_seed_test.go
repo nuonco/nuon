@@ -10,8 +10,23 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/compositeerrors"
 )
+
+func seedActionAdmin(ctx context.Context, t *testing.T, db *gorm.DB, orgID, accountID string) {
+	t.Helper()
+	client := authz.New(authz.Params{DB: db})
+	require.NoError(t, client.EnsureStandardRoles(ctx, orgID))
+	role, err := client.StandardRole(ctx, orgID, roles.OrgAdmin)
+	require.NoError(t, err)
+	require.NoError(t, db.WithContext(ctx).Create(&app.RoleBinding{
+		OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID,
+		RoleID: role.ID, ScopeKind: permissions.KindOrg, ScopeID: orgID, Source: app.BindingSourceCustomer,
+	}).Error)
+}
 
 func seedRunnableInstall(ctx context.Context, t *testing.T, db *gorm.DB, installID string) {
 	t.Helper()

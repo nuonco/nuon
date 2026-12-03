@@ -62,7 +62,7 @@ export const AccountsList = () => {
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">ID</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Roles</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Assignments</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created</th>
             </tr>
           </thead>
@@ -78,7 +78,7 @@ export const AccountsList = () => {
                 <td className="whitespace-nowrap px-4 py-3 text-sm">
                   <Badge>{account.account_type}</Badge>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-900 dark:text-gray-100">{account.roles?.length ?? 0}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-900 dark:text-gray-100">{account.role_bindings?.length ?? 0}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-500 dark:text-gray-400">{formatDate(account.created_at)}</td>
               </tr>
             ))}

@@ -97,6 +97,7 @@ func (s *service) UpdateInstall(ctx *gin.Context) {
 }
 
 func (s *service) updateInstall(ctx context.Context, installID string, req *UpdateInstallRequest) (*app.Install, error) {
+	ctx = cctx.Snapshot(ctx)
 	// Scope every read and write to the caller's org so this handler stays safe even
 	// if the installauth middleware is bypassed (NUO-1150).
 	orgID, err := cctx.OrgIDFromContext(ctx)

@@ -10,6 +10,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -53,7 +54,7 @@ type mcpNextAction struct {
 }
 
 func (s *service) mcpPreviewAppBranch(ctx context.Context, _ *mcp.CallToolRequest, in mcpPreviewAppBranchInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Write(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -94,7 +95,7 @@ func (s *service) mcpPreviewAppBranch(ctx context.Context, _ *mcp.CallToolReques
 		}
 	}
 
-	a, err := s.findAppRef(ctx, orgID, in.App)
+	a, err := s.checkedMCPApp(ctx, permissions.AppAutomationManage)
 	if err != nil {
 		return nil, nil, err
 	}

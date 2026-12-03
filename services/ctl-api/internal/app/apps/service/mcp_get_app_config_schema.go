@@ -11,7 +11,6 @@ import (
 
 	"github.com/nuonco/nuon/pkg/config/schema"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
 type mcpGetAppConfigSchemaInput struct {
@@ -28,10 +27,6 @@ type mcpGetAppConfigSchemaResult struct {
 }
 
 func (s *service) mcpGetAppConfigSchema(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetAppConfigSchemaInput) (*mcp.CallToolResult, any, error) {
-	if _, err := require.Read(ctx); err != nil {
-		return nil, nil, err
-	}
-
 	types := schema.GetSchemaTypes()
 	sort.Strings(types)
 

@@ -15,6 +15,7 @@ func (d *Docs) getOAPI3publicSpec(ctx *gin.Context) {
 		return
 	}
 
+	addAuthorization(doc, ctx)
 	oapi3Doc, err := openapi2conv.ToV3(doc)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to convert open api spec to v3: %w", err))
@@ -47,6 +48,7 @@ func (d *Docs) getOAPI3RunnerSpec(ctx *gin.Context) {
 		return
 	}
 
+	addAuthorization(doc, ctx)
 	oapi3Doc, err := openapi2conv.ToV3(doc)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to convert open api spec to v3: %w", err))

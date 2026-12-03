@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/pkg/workflows/worker"
 	"github.com/nuonco/nuon/services/ctl-api/internal/fxmodules"
 	"github.com/nuonco/nuon/services/ctl-api/internal/health"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 )
 
@@ -55,6 +56,16 @@ func (c *cli) runWorker(cmd *cobra.Command, _ []string) {
 func (c *cli) workerProviders() []fx.Option {
 	providers := []fx.Option{}
 	providers = append(providers, c.providers()...)
+	providers = append(providers, fx.Invoke(fx.Annotate(
+		func(lc fx.Lifecycle, db *gorm.DB) {
+			lc.Append(fx.Hook{
+				OnStart: func(ctx context.Context) error {
+					return authz.RequireNativeCutover(ctx, db)
+				},
+			})
+		},
+		fx.ParamTags("", `name:"psql"`),
+	)))
 
 	profilerOptions := profiles.LoadOptionsFromEnv()
 	providers = append(providers, profiles.Module(profilerOptions))

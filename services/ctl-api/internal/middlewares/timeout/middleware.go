@@ -1,8 +1,7 @@
 package timeout
 
 import (
-	"context"
-	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
@@ -26,43 +25,24 @@ func (m *middleware) Name() string {
 // but will NOT cancel the request.
 func (m *middleware) Handler() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Create a timeout context for monitoring only (don't replace the request context)
-		timeoutCtx, cancel := context.WithTimeout(context.Background(), m.cfg.MaxRequestDuration)
-		defer cancel()
-
+		logger := cctx.GetLogger(c, m.l)
+		path, method := c.Request.URL.Path, c.Request.Method
 		finished := make(chan struct{})
-		var once sync.Once
-
-		// Start monitoring goroutine
-		go func() {
-			select {
-			case <-finished:
-				// Request completed normally
-				return
-			case <-timeoutCtx.Done():
-				cl := cctx.GetLogger(c, m.l)
-				cl.Error("request timed out",
-					zap.Duration("max_duration", m.cfg.MaxRequestDuration),
-					zap.String("path", c.Request.URL.Path),
-					zap.String("method", c.Request.Method))
-
-				metricsCtx, err := cctx.MetricsContextFromGinContext(c)
-				if err != nil {
-					cl.Error("no metrics context found")
-					return
+		timer := time.AfterFunc(m.cfg.MaxRequestDuration, func() {
+			defer close(finished)
+			logger.Error("request timed out",
+				zap.Duration("max_duration", m.cfg.MaxRequestDuration),
+				zap.String("path", path), zap.String("method", method))
+		})
+		defer func() {
+			if !timer.Stop() {
+				<-finished
+				if metricCtx, err := cctx.MetricsContextFromGinContext(c); err == nil {
+					metricCtx.IsTimeout = true
 				}
-				metricsCtx.IsTimeout = true
-				return
 			}
 		}()
-
-		// Execute the request handlers
 		c.Next()
-
-		// Signal that the request is finished
-		once.Do(func() {
-			close(finished)
-		})
 	}
 }
 

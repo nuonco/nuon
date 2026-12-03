@@ -10,12 +10,14 @@ import { Time } from '@/components/common/Time'
 import type { TAccount } from '@/types'
 import { RemoveUserButton } from '@/components/team/RemoveUser'
 import { ChangeRoleButton } from '@/components/team/ChangeRole'
+import { RoleAssignments } from '@/components/team/RoleAssignments'
+import { roleAssignments, type TRoleAssignment } from '@/utils/role-bindings'
 
 export type TTeamMemberRow = {
   id: string
   name: string
   email: string
-  role: string
+  roles: TRoleAssignment[]
   status: string
   accountCreatedAt?: string
   account: TAccount
@@ -26,12 +28,11 @@ export function parseAccountToTableData(
   roleTitles: (roleType: string | undefined) => string
 ): TTeamMemberRow[] {
   return members.map((member) => {
-    const roleType = member.roles?.[0]?.role_type || ''
     return {
       id: member.id || '',
       name: member.email?.split('@')[0] || 'Unknown',
       email: member.email || '',
-      role: roleTitles(roleType),
+      roles: roleAssignments(member, roleTitles),
       status: 'active',
       accountCreatedAt: member.created_at,
       account: member,
@@ -106,15 +107,11 @@ export const TeamTable = ({
         ),
       },
       {
-        header: 'Role',
-        accessorKey: 'role',
+        header: 'Role assignments',
+        accessorKey: 'roles',
+        enableSorting: false,
         cell: (props) => (
-          <Text
-            variant="body"
-            className="text-primary-600 dark:text-primary-400"
-          >
-            {props.getValue<string>()}
-          </Text>
+          <RoleAssignments assignments={props.row.original.roles} />
         ),
       },
       {

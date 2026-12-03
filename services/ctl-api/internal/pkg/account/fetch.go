@@ -14,22 +14,48 @@ func (m *Client) FetchAccount(ctx context.Context, acctID string) (*app.Account,
 	return m.loadAccount(ctx, m.db.Where(&app.Account{ID: acctID}, "ID"), fmt.Sprintf("unable to fetch account %s", acctID))
 }
 
+// FetchNativeAccount loads identity and memberships backed by live native grants.
+// Accounts with no grants still authenticate, but have no organization access.
+func (c *Client) FetchNativeAccount(ctx context.Context, accountID string) (*app.Account, error) {
+	return c.FetchAccount(ctx, accountID)
+}
+
+// LoadMemberships replaces derived membership with live native grants, preserving
+// identity and other preloaded account data.
+func (c *Client) LoadMemberships(ctx context.Context, acct *app.Account) error {
+	acct.OrgIDs = []string{}
+	acct.Orgs = nil
+	var orgs []*app.Org
+	bindings := c.db.Model(&app.RoleBinding{}).Select("org_id").Where(app.RoleBinding{
+		PrincipalType: app.BindingPrincipalAccount, PrincipalID: acct.ID,
+	})
+	if err := c.db.WithContext(ctx).Where("id IN (?)", bindings).Order("id").Find(&orgs).Error; err != nil {
+		return err
+	}
+	for _, org := range orgs {
+		grants, err := c.authzClient.LoadBindingGrants(ctx, org.ID, acct.ID)
+		if err != nil {
+			return err
+		}
+		if len(grants) != 0 {
+			acct.OrgIDs = append(acct.OrgIDs, org.ID)
+			acct.Orgs = append(acct.Orgs, org)
+		}
+	}
+	return nil
+}
+
 func (m *Client) loadAccount(ctx context.Context, query *gorm.DB, lookupDescription string) (*app.Account, error) {
 	acct := app.Account{}
 	res := query.WithContext(ctx).
-		Preload("Roles").
-		Preload("Roles.Org").
-		Preload("Roles.Policies").
 		First(&acct)
 	if res.Error != nil {
 		return nil, fmt.Errorf("%s: %w", lookupDescription, res.Error)
 	}
 
-	authority, err := m.authzClient.LoadAccountPermissions(ctx, &acct)
-	if err != nil {
-		return nil, fmt.Errorf("unable to load account permissions: %w", err)
+	if err := m.LoadMemberships(ctx, &acct); err != nil {
+		return nil, fmt.Errorf("unable to load account memberships: %w", err)
 	}
-	acct.Authority = authority
 
 	return &acct, nil
 }

@@ -8,15 +8,12 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 )
 
-// DeleteServiceAccount removes an account's role bindings, private roles, tokens, and
-// the row itself. A missing account is success — delete workflows retry.
 func (c *Client) DeleteServiceAccount(ctx context.Context, svcAcctID string) error {
 	email := ServiceAccountEmail(svcAcctID)
 
-	acct, err := c.FindAccount(ctx, email)
+	acct, err := c.findAccountIdentity(ctx, email)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil
@@ -36,7 +33,7 @@ func (c *Client) DeleteServiceAccount(ctx context.Context, svcAcctID string) err
 }
 
 func (c *Client) RevokeServiceAccountCredentials(ctx context.Context, svcAcctID string) error {
-	acct, err := c.FindAccount(ctx, ServiceAccountEmail(svcAcctID))
+	acct, err := c.findAccountIdentity(ctx, ServiceAccountEmail(svcAcctID))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil
@@ -75,26 +72,17 @@ func deleteServiceAccounts(tx *gorm.DB, accountIDs []string) error {
 	if err := deleteAccountCredentials(tx, ids); err != nil {
 		return err
 	}
-	if err := authz.DeleteManagedServiceAccountRoles(tx, ids); err != nil {
-		return err
-	}
-	if err := authz.DeletePrivateRoles(tx, ids); err != nil {
-		return err
-	}
 	if err := tx.Where("account_id IN ?", ids).Delete(&app.ManagedServiceAccount{}).Error; err != nil {
 		return errors.Wrap(err, "unable to remove managed service account bindings")
 	}
 	return deleteAccountRecords(tx, ids)
 }
 
-// Role bindings are hard-deleted: the many2many's OnDelete:CASCADE never fires on a
-// soft delete. Soft-deleting tokens and the account is enough to break auth, since
-// FindAccount cannot see soft-deleted rows.
 func deleteAccountRecords(tx *gorm.DB, accountIDs []string) error {
-	if res := tx.Unscoped().
-		Where("account_id IN ?", accountIDs).
-		Delete(&app.AccountRole{}); res.Error != nil {
-		return errors.Wrap(res.Error, "unable to remove account roles")
+	if res := tx.Where(app.RoleBinding{PrincipalType: app.BindingPrincipalAccount}).
+		Where("principal_id IN ?", accountIDs).
+		Delete(&app.RoleBinding{}); res.Error != nil {
+		return errors.Wrap(res.Error, "unable to revoke account bindings")
 	}
 
 	if res := tx.Where("id IN ?", accountIDs).Delete(&app.Account{}); res.Error != nil {

@@ -9,7 +9,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	installlookup "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/lookup"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/views"
@@ -41,7 +40,7 @@ type mcpInstallLatestDeploy struct {
 }
 
 func (s *service) mcpListInstallComponents(ctx context.Context, _ *mcp.CallToolRequest, in mcpListInstallComponentsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -49,8 +48,8 @@ func (s *service) mcpListInstallComponents(ctx context.Context, _ *mcp.CallToolR
 		return nil, nil, fmt.Errorf("install is required")
 	}
 
-	install, err := installlookup.ByRef(ctx, s.db, orgID, in.Install)
-	if err != nil {
+	var install app.Install
+	if err := s.db.WithContext(ctx).Where(app.Install{ID: in.Install, OrgID: orgID}).Take(&install).Error; err != nil {
 		return nil, nil, fmt.Errorf("unable to find install %q: %w", in.Install, err)
 	}
 

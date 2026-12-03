@@ -49,7 +49,7 @@ func (s *service) GetRunbook(ctx *gin.Context) {
 			return tx.Order("idx ASC")
 		}).
 		Where(app.Runbook{OrgID: org.ID, AppID: appID}).
-		Where("id = ? OR name = ?", runbookIDOrName, runbookIDOrName).
+		Where(&app.Runbook{ID: runbookIDOrName}, "ID").
 		First(&runbook)
 	if res.Error != nil {
 		ctx.Error(fmt.Errorf("unable to get runbook: %w", res.Error))

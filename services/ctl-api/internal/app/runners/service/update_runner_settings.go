@@ -92,7 +92,7 @@ func (s *service) UpdateRunnerSettings(ctx *gin.Context) {
 		return
 	}
 
-	settings, err := s.updateRunnerSettings(ctx, runnerID, org.ID, &req)
+	settings, err := s.updateRunnerSettings(cctx.Snapshot(ctx), runnerID, org.ID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update settings: %w", err))
 		return

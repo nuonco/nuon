@@ -13,7 +13,6 @@ import (
 
 	"github.com/nuonco/nuon/pkg/render"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	installlookup "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/lookup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
@@ -97,12 +96,12 @@ func (s *service) GetInstallActionWorkflowRecentRuns(ctx *gin.Context) {
 }
 
 func (s *service) findInstall(ctx context.Context, orgID, installID string) (*app.Install, error) {
-	install, err := installlookup.ByRef(ctx, s.db, orgID, installID)
-	if err != nil {
+	var install app.Install
+	if err := s.db.WithContext(ctx).Where(&app.Install{ID: installID, OrgID: orgID}, "ID", "OrgID").Take(&install).Error; err != nil {
 		return nil, fmt.Errorf("unable to get install: %w", err)
 	}
 
-	return install, nil
+	return &install, nil
 }
 
 func (s *service) getRecentRuns(ctx *gin.Context, orgID, installID, actionWorkflowID string) (*app.InstallActionWorkflow, error) {

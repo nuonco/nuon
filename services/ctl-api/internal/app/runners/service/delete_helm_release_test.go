@@ -73,7 +73,7 @@ func (s *DeleteHelmReleaseTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -169,7 +169,9 @@ func (s *DeleteHelmReleaseTestSuite) TestDeleteHelmRelease() {
 		{
 			name: "delete nonexistent release returns 200 (no rows affected)",
 			setupFunc: func() (string, string, string) {
-				return "hchnonexistent123456789012", "default", "nonexistent-key"
+				id := domains.NewHelmChartID()
+				s.createHelmChart(cctx.SetAccountContext(context.Background(), s.testAcc), id)
+				return id, "default", "nonexistent-key"
 			},
 			expectedCode: http.StatusOK,
 		},

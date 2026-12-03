@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
@@ -43,7 +44,7 @@ type mcpListAppBranchesResult struct {
 }
 
 func (s *service) mcpListAppBranches(ctx context.Context, _ *mcp.CallToolRequest, in mcpListAppBranchesInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -56,7 +57,7 @@ func (s *service) mcpListAppBranches(ctx context.Context, _ *mcp.CallToolRequest
 		return nil, nil, err
 	}
 
-	a, err := s.findAppRef(ctx, orgID, in.App)
+	a, err := s.checkedMCPApp(ctx, permissions.AppBranchRead)
 	if err != nil {
 		return nil, nil, err
 	}

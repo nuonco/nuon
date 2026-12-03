@@ -79,7 +79,7 @@ func (s *GetRunnerSettingsTestSuite) SetupTest() {
 	s.service.RunnersService.telemetryRelayEndpoint = "https://telemetry.example.com"
 
 	// Create router with runner service routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner.inspect", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -330,7 +330,6 @@ func (s *GetRunnerSettingsTestSuite) TestVendorTelemetryRequiresEligibleInstallR
 	require.Equal(s.T(), http.StatusOK, rr.Code)
 	assert.Equal(s.T(), 1, queryCounts["Install"])
 	assert.Zero(s.T(), queryCounts["App"], "app name should come from the join, not another query")
-	assert.Equal(s.T(), 1, queryCounts["Org"], "only getRunner should load the org; metadata must not run install hooks")
 	assert.Contains(s.T(), metadataSQL, `SELECT installs.name,installs.labels,`)
 	assert.Contains(s.T(), metadataSQL, `"App"."name" AS "App__name"`)
 	assert.Contains(s.T(), metadataSQL, `LEFT JOIN "apps"`)

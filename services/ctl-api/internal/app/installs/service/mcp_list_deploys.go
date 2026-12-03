@@ -53,7 +53,7 @@ type mcpListDeploysResult struct {
 }
 
 func (s *service) mcpListDeploys(ctx context.Context, _ *mcp.CallToolRequest, in mcpListDeploysInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
