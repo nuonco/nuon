@@ -52,20 +52,8 @@ export const AccountDetail = () => {
   if (!data) return null
 
   const { account, apps = [], installs: accountInstalls = [] } = data
-
-  // Derive unique orgs from roles
-  const orgsMap = new Map<string, { org_id: string; org_name: string; role_type: string; created_at: string }>()
-  for (const role of account.roles || []) {
-    if (role.org_id && !orgsMap.has(role.org_id)) {
-      orgsMap.set(role.org_id, {
-        org_id: role.org_id,
-        org_name: role.org?.name || truncateId(role.org_id),
-        role_type: role.role_type,
-        created_at: role.created_at,
-      })
-    }
-  }
-  const orgsList = Array.from(orgsMap.values())
+  const orgsList = data.orgs || []
+  const bindings = account.role_bindings || []
 
   return (
     <div className="space-y-6">
@@ -165,27 +153,23 @@ export const AccountDetail = () => {
             <thead className="">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Org Name</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role Type</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
               {orgsList.map((o) => (
-                <tr key={o.org_id}>
+                <tr key={o.id}>
                   <td className="whitespace-nowrap px-4 py-3 text-sm">
-                    <Link to={`/orgs/${o.org_id}`} className="text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200 font-medium">
-                      {o.org_name}
+                    <Link to={`/orgs/${o.id}`} className="text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200 font-medium">
+                      {o.name}
                     </Link>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-sm">
-                    <Badge>{o.role_type}</Badge>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-500 dark:text-gray-400">{formatDate(o.created_at)}</td>
                 </tr>
               ))}
               {orgsList.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">No organizations</td>
+                  <td colSpan={2} className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">No organizations</td>
                 </tr>
               )}
             </tbody>
@@ -195,33 +179,37 @@ export const AccountDetail = () => {
 
       {/* Roles */}
       <div className="table-card p-4">
-        <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Roles</h2>
+        <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Role assignments</h2>
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Stored assignments; stale targets or invalid definitions do not grant access.</p>
         <div className="mt-2 overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-800">
             <thead className="">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role Type</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Org</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Scope</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Created</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-              {(account.roles || []).map((role: any) => (
-                <tr key={role.id}>
+              {bindings.map((binding) => (
+                <tr key={binding.id}>
                   <td className="whitespace-nowrap px-4 py-3 text-sm">
-                    <Badge>{role.role_type}</Badge>
+                    <Badge>{binding.role?.title || `Unavailable role (${binding.role_id})`}</Badge>
+                    {binding.role?.managed && <span className="ml-2 text-xs text-gray-500 dark:text-gray-400">Managed</span>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-sm">
-                    <Link to={`/orgs/${role.org_id}`} className="text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200">
-                      {role.org?.name || truncateId(role.org_id)}
+                    <Link to={`/orgs/${binding.org_id}`} className="text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200">
+                      {orgsList.find((org) => org.id === binding.org_id)?.name || truncateId(binding.org_id)}
                     </Link>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-500 dark:text-gray-400">{formatDate(role.created_at)}</td>
+                  <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 font-mono">{binding.scope_kind}: {binding.scope_id}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-500 dark:text-gray-400">{formatDate(binding.created_at)}</td>
                 </tr>
               ))}
-              {(!account.roles || account.roles.length === 0) && (
+              {bindings.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">No roles</td>
+                  <td colSpan={4} className="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">No role assignments</td>
                 </tr>
               )}
             </tbody>

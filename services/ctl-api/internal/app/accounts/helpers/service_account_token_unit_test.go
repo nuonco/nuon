@@ -7,69 +7,35 @@ import (
 
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 )
 
-func TestIsOrgAdmin(t *testing.T) {
-	const orgID = "org_abc"
-
-	adminRole := app.Role{OrgID: generics.NewNullString(orgID), RoleType: app.RoleTypeOrgAdmin}
-	otherOrgAdmin := app.Role{OrgID: generics.NewNullString("org_other"), RoleType: app.RoleTypeOrgAdmin}
-	sameOrgInstaller := app.Role{OrgID: generics.NewNullString(orgID), RoleType: app.RoleTypeInstaller}
-
-	testCases := []struct {
-		name  string
-		roles []app.Role
-		want  bool
-	}{
-		{name: "admin for the org", roles: []app.Role{adminRole}, want: true},
-		{name: "admin only for a different org", roles: []app.Role{otherOrgAdmin}, want: false},
-		{name: "non-admin role for the org", roles: []app.Role{sameOrgInstaller}, want: false},
-		{name: "no roles", roles: nil, want: false},
-		{name: "admin among several roles", roles: []app.Role{sameOrgInstaller, otherOrgAdmin, adminRole}, want: true},
-	}
-
-	h := &Helpers{}
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			acct := &app.Account{Roles: tc.roles}
-			assert.Equal(t, tc.want, h.IsOrgAdmin(acct, orgID))
-		})
-	}
-}
-
 func TestOrgRoleType(t *testing.T) {
-	const orgID = "org_abc"
-
-	testCases := []struct {
-		name  string
-		roles []app.Role
-		want  app.RoleType
-	}{
-		{
-			name:  "role in the org",
-			roles: []app.Role{{OrgID: generics.NewNullString(orgID), RoleType: app.RoleTypeOrgAdmin}},
-			want:  app.RoleTypeOrgAdmin,
-		},
-		{
-			name:  "role only in another org is not borrowed",
-			roles: []app.Role{{OrgID: generics.NewNullString("org_other"), RoleType: app.RoleTypeOrgAdmin}},
-			want:  "",
-		},
-		{
-			name: "picks the role scoped to this org",
-			roles: []app.Role{
-				{OrgID: generics.NewNullString("org_other"), RoleType: app.RoleTypeOrgAdmin},
-				{OrgID: generics.NewNullString(orgID), RoleType: app.RoleTypeOrgReadOnly},
-			},
-			want: app.RoleTypeOrgReadOnly,
-		},
-		{name: "no roles", roles: nil, want: ""},
+	const orgID, accountID = "org_abc", "account_abc"
+	admin, reader, scoped := roles.OrgAdmin, roles.OrgReader, roles.AppReader
+	binding := func(org string, key roles.Key, kind permissions.ResourceKind) app.RoleBinding {
+		return app.RoleBinding{OrgID: org, PrincipalID: accountID, PrincipalType: app.BindingPrincipalAccount,
+			ScopeKind: kind, ScopeID: org, Role: &app.RoleDefinition{OrgID: org, SystemKey: &key}}
 	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			acct := &app.Account{Roles: tc.roles}
+	testCases := map[string]struct {
+		bindings []app.RoleBinding
+		want     app.RoleType
+	}{
+		"admin":                        {bindings: []app.RoleBinding{binding(orgID, admin, permissions.KindOrg)}, want: app.RoleTypeOrgAdmin},
+		"reader":                       {bindings: []app.RoleBinding{binding(orgID, reader, permissions.KindOrg)}, want: app.RoleTypeOrgReadOnly},
+		"other org":                    {bindings: []app.RoleBinding{binding("other", admin, permissions.KindOrg)}},
+		"scope only":                   {bindings: []app.RoleBinding{binding(orgID, scoped, permissions.KindApp)}},
+		"admin wins":                   {bindings: []app.RoleBinding{binding(orgID, reader, permissions.KindOrg), binding(orgID, admin, permissions.KindOrg)}, want: app.RoleTypeOrgAdmin},
+		"legacy role is not authority": {},
+	}
+	h := &Helpers{}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			acct := &app.Account{ID: accountID, RoleBindings: tc.bindings,
+				Roles: []app.Role{{OrgID: generics.NewNullString(orgID), RoleType: app.RoleTypeOrgAdmin}}}
 			assert.Equal(t, tc.want, OrgRoleType(acct, orgID))
+			assert.Equal(t, tc.want == app.RoleTypeOrgAdmin, h.IsOrgAdmin(acct, orgID))
 		})
 	}
 }

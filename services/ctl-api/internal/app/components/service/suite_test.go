@@ -24,6 +24,9 @@ import (
 	temporal "github.com/nuonco/nuon/pkg/temporal/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	componenthelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/components/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -120,10 +123,11 @@ func (s *ComponentsServiceTestSuite) SetupTest() {
 
 	// Create test router with standard middlewares
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.deps.L,
-		DB:      s.deps.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.deps.L,
+		DB:         s.deps.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.componentsService.RegisterPublicRoutes(s.router)
@@ -138,6 +142,13 @@ func (s *ComponentsServiceTestSuite) setupTestData() {
 	s.ctx = context.Background()
 	s.ctx, s.testAcc = s.deps.Seeder.EnsureAccount(s.ctx, s.T())
 	s.ctx, s.testOrg = s.deps.Seeder.EnsureOrg(s.ctx, s.T())
+	client := authz.New(authz.Params{DB: s.deps.DB})
+	require.NoError(s.T(), client.EnsureStandardRoles(s.ctx, s.testOrg.ID))
+	role, err := client.StandardRole(s.ctx, s.testOrg.ID, roles.OrgAdmin)
+	require.NoError(s.T(), err)
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID,
+		PrincipalType: app.BindingPrincipalAccount, PrincipalID: s.testAcc.ID, RoleID: role.ID,
+		ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
 	s.testApp = s.deps.Seeder.CreateApp(s.ctx, s.T())
 	s.testAppConfig = s.deps.Seeder.CreateAppConfig(s.ctx, s.T(), s.testApp.ID)
 	for _, ccc := range s.testAppConfig.ComponentConfigConnections {

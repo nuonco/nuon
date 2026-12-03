@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	authrequire "github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -134,9 +136,15 @@ func (s *InstallsServiceTestSuite) TestGetOrgPendingApprovalsOmitsContents() {
 
 	// Contents is json:"-", so the omit can only be asserted against the
 	// query result directly.
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	approvals, err := s.installsService.getOrgPendingApprovals(c, s.testOrg.ID)
-	require.NoError(s.T(), err)
+	var approvals []app.WorkflowStepApproval
+	authrequire.NativeRoute(s.router, authrequire.Collection(permissions.WorkflowInspect, s.installsService.workflowCollection)).GET("/test-pending", func(c *gin.Context) {
+		var err error
+		approvals, err = s.installsService.getOrgPendingApprovals(c, s.testOrg.ID)
+		require.NoError(s.T(), err)
+		c.Status(http.StatusOK)
+	})
+	rr := s.makeRequest(http.MethodGet, "/test-pending", nil)
+	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
 
 	found := false
 	for _, a := range approvals {
@@ -191,14 +199,19 @@ func (s *InstallsServiceTestSuite) TestGetOrgPendingApprovalsIsolation() {
 	otherOrgApproval := s.deps.Seeder.CreateWorkflowStepApproval(s.ctx, s.T(), step.ID, app.TerraformPlanApprovalType, "other org plan")
 
 	ctx2, acc2 := s.deps.Seeder.EnsureAccount(context.Background(), s.T())
-	_, org2 := s.deps.Seeder.EnsureOrg(ctx2, s.T())
+	ctx2, org2 := s.deps.Seeder.EnsureOrg(ctx2, s.T())
 	seedOrgQueues(s.T(), s.deps.DB, org2)
+	role := app.RoleDefinition{OrgID: org2.ID, Title: "Acme workflow reader", Permissions: []permissions.PermissionRef{permissions.WorkflowInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+	require.NoError(s.T(), s.deps.DB.WithContext(ctx2).Create(&role).Error)
+	require.NoError(s.T(), s.deps.DB.WithContext(ctx2).Create(&app.RoleBinding{OrgID: org2.ID, PrincipalType: app.BindingPrincipalAccount,
+		PrincipalID: acc2.ID, RoleID: role.ID, ScopeKind: permissions.KindOrg, ScopeID: org2.ID, Source: app.BindingSourceCustomer}).Error)
 
 	router2 := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.deps.L,
-		DB:      s.deps.DB,
-		TestOrg: org2,
-		TestAcc: acc2,
+		L:          s.deps.L,
+		DB:         s.deps.DB,
+		TestOrg:    org2,
+		TestAcc:    acc2,
+		NativeAuth: true,
 	})
 	require.NoError(s.T(), s.installsService.RegisterPublicRoutes(router2))
 

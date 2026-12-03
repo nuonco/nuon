@@ -7,9 +7,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/views"
@@ -53,7 +55,8 @@ func (s *service) GetOrgInstalls(ctx *gin.Context) {
 	branches := ctx.Query("branches")
 	includeComponents := ctx.Query("include_components") != "false"
 
-	install, err := s.getOrgInstalls(ctx, org.ID, q, lbls, runnerID, branches, ctx.Query("cloud_connection_id"), includeComponents)
+	install, err := s.getOrgInstalls(ctx, org.ID, q, lbls, runnerID, branches, ctx.Query("cloud_connection_id"), includeComponents,
+		require.CollectionScope(ctx, clause.Column{Table: views.TableOrViewName(s.db, &app.Install{}, ""), Name: "id"}))
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get installs for org %s: %w", org.ID, err))
 		return
@@ -82,9 +85,10 @@ func parseBranchesFilter(raw string) (names []string, none bool) {
 	return names, none
 }
 
-func (s *service) getOrgInstalls(ctx *gin.Context, orgID, q string, lbls labels.Labels, runnerID, branches, cloudConnectionID string, includeComponents bool) ([]app.Install, error) {
+func (s *service) getOrgInstalls(ctx *gin.Context, orgID, q string, lbls labels.Labels, runnerID, branches, cloudConnectionID string, includeComponents bool, filters ...func(*gorm.DB) *gorm.DB) ([]app.Install, error) {
 	var installs []app.Install
 	tx := s.db.WithContext(ctx).
+		Scopes(filters...).
 		Scopes(scopes.WithOffsetPagination).
 		Scopes(labels.WithLabels(views.TableOrViewName(s.db, &app.Install{}, ".labels"), lbls)).
 		Preload("AppSandboxConfig").

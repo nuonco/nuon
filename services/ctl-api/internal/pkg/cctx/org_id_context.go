@@ -21,10 +21,11 @@ func OrgIDFromContext(ctx ValueContext) (string, error) {
 
 func SetOrgIDGinContext(ctx *gin.Context, orgID string) {
 	ctx.Set(keys.OrgIDCtxKey, orgID)
+	ctx.Request = ctx.Request.WithContext(SetOrgIDContext(ctx.Request.Context(), orgID))
 }
 
 func SetOrgIDContext(ctx context.Context, orgID string) context.Context {
-	return context.WithValue(ctx, keys.OrgIDCtxKey, orgID)
+	return context.WithValue(Snapshot(ctx), keys.OrgIDCtxKey, orgID)
 }
 
 func SetOrgIDWorkflowContext(ctx workflow.Context, orgID string) workflow.Context {

@@ -4,11 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	cloudconnectionsservice "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections/service"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
 
 func (s *InstallsServiceTestSuite) TestGetOrgInstallsEmpty() {
@@ -21,6 +25,21 @@ func (s *InstallsServiceTestSuite) TestGetOrgInstallsEmpty() {
 }
 
 func (s *InstallsServiceTestSuite) TestCloudConnectionLiveInstallReferences() {
+	role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme connection management", Description: "Read and delete cloud connections",
+		Permissions: []permissions.PermissionRef{permissions.CloudConnectionRead.Ref(), permissions.CloudConnectionDelete.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Create(&role).Error)
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID,
+		PrincipalType: app.BindingPrincipalAccount, PrincipalID: s.testAcc.ID, RoleID: role.ID,
+		ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
+	router := tests.NewTestRouter(tests.RouterOptions{L: s.deps.L, DB: s.deps.DB, TestOrg: s.testOrg, TestAcc: s.testAcc, NativeAuth: true})
+	connections, err := cloudconnectionsservice.New(cloudconnectionsservice.Params{DB: s.deps.DB, Helpers: s.deps.CCHelpers})
+	require.NoError(s.T(), err)
+	require.NoError(s.T(), connections.RegisterPublicRoutes(router))
+	connectionRequest := func(method, path string) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		router.ServeHTTP(rr, httptest.NewRequest(method, path, nil))
+		return rr
+	}
 	for name, tt := range map[string]struct {
 		liveInstalls int
 		wantStatus   int
@@ -47,14 +66,14 @@ func (s *InstallsServiceTestSuite) TestCloudConnectionLiveInstallReferences() {
 			require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &installs))
 			require.Len(s.T(), installs, tt.liveInstalls)
 			path := "/v1/cloud-connections/" + connection.ID
-			rr = s.makeRequest(http.MethodGet, path, nil)
+			rr = connectionRequest(http.MethodGet, path)
 			require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
 			var response struct {
 				UsedBy struct{ Installs int } `json:"used_by"`
 			}
 			require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &response))
 			require.Equal(s.T(), tt.liveInstalls, response.UsedBy.Installs)
-			rr = s.makeRequest(http.MethodDelete, path, nil)
+			rr = connectionRequest(http.MethodDelete, path)
 			require.Equal(s.T(), tt.wantStatus, rr.Code, rr.Body.String())
 			var stored app.CloudConnection
 			require.NoError(s.T(), s.deps.DB.Unscoped().First(&stored, "id = ?", connection.ID).Error)

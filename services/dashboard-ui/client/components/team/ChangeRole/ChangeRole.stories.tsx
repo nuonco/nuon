@@ -3,6 +3,8 @@ export default {
 }
 
 import { ModalStory } from '@/components/__stories__/helpers'
+import { nativeRoleBindings } from '@/lib/fixtures/role-bindings'
+import { orgPresetRole } from '@/utils/role-bindings'
 import { ChangeRoleModal } from './ChangeRole'
 
 const noop = () => {}
@@ -39,6 +41,37 @@ export const ExistingSupportMember = () => (
   </ModalStory>
 )
 
+export const ReaderBeforeAdmin = () => (
+  <ModalStory>
+    <ChangeRoleModal
+      accountEmail="user@example.com"
+      currentRole={orgPresetRole({
+        role_bindings: [
+          { ...nativeRoleBindings[0], role: { system_key: 'org_reader' } },
+          nativeRoleBindings[0],
+        ],
+      })}
+      roleOptions={roleOptions}
+      isPending={false}
+      error={null}
+      onSubmit={noop}
+    />
+  </ModalStory>
+)
+
+export const NoOrgPreset = () => (
+  <ModalStory>
+    <ChangeRoleModal
+      accountEmail="scoped-user@example.com"
+      currentRole=""
+      roleOptions={roleOptions}
+      isPending={false}
+      error={null}
+      onSubmit={noop}
+    />
+  </ModalStory>
+)
+
 export const Pending = () => (
   <ModalStory>
     <ChangeRoleModal
@@ -59,7 +92,11 @@ export const WithError = () => (
       currentRole="org_admin"
       roleOptions={roleOptions}
       isPending={false}
-      error={{ error: 'Cannot demote the last org admin', description: '', user_error: true }}
+      error={{
+        error: 'Cannot demote the last org admin',
+        description: '',
+        user_error: true,
+      }}
       onSubmit={noop}
     />
   </ModalStory>

@@ -56,8 +56,7 @@ func (s *service) GetAppConfigV2(ctx *gin.Context) {
 			ctx.Error(err)
 			return
 		}
-		// Validate org ownership
-		if appConfig.OrgID != org.ID {
+		if appConfig.OrgID != org.ID || appConfig.AppID != appID {
 			ctx.Error(fmt.Errorf("app config not found: %w", gorm.ErrRecordNotFound))
 			return
 		}
@@ -124,8 +123,7 @@ func (s *service) GetAppConfig(ctx *gin.Context) {
 			ctx.Error(err)
 			return
 		}
-		// Validate org ownership
-		if appConfig.OrgID != org.ID {
+		if appConfig.OrgID != org.ID || appConfig.AppID != appID {
 			ctx.Error(fmt.Errorf("app config not found: %w", gorm.ErrRecordNotFound))
 			return
 		}

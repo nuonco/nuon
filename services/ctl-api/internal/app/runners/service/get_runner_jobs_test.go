@@ -77,7 +77,7 @@ func (s *GetRunnerJobsTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner.queue.read", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -250,11 +250,11 @@ func (s *GetRunnerJobsTestSuite) TestGetRunnerJobs() {
 			expectedCode: http.StatusBadRequest,
 		},
 		{
-			name: "runner not found still returns empty array",
+			name: "runner not found",
 			setupFunc: func() string {
 				return "runnonexistent123456789012"
 			},
-			expectedCode:  http.StatusOK,
+			expectedCode:  http.StatusNotFound,
 			expectedCount: 0,
 			validateFunc: func(jobs []*app.RunnerJob) {
 				assert.Empty(s.T(), jobs)

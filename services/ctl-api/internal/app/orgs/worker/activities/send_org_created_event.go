@@ -30,8 +30,6 @@ func (a *Activities) SendOrgCreatedEvent(ctx context.Context, req SendOrgCreated
 
 	var account app.Account
 	res := a.db.WithContext(ctx).
-		Preload("Roles").
-		Preload("Roles.Org").
 		Preload("Identities").
 		First(&account, "id = ?", org.CreatedByID)
 	if res.Error != nil {
@@ -41,6 +39,9 @@ func (a *Activities) SendOrgCreatedEvent(ctx context.Context, req SendOrgCreated
 	switch account.AccountType {
 	case app.AccountTypeService, app.AccountTypeCanary, app.AccountTypeIntegration:
 		return false, nil
+	}
+	if err := a.acctClient.LoadMemberships(ctx, &account); err != nil {
+		return false, err
 	}
 
 	groupIdentify, capture := buildOrgCreatedEvents(&account, org, req.Source)

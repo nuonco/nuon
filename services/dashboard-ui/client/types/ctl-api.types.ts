@@ -1049,7 +1049,10 @@ export type TStackServiceAccount =
 
 export type TWaitlist = components['schemas']['app.Waitlist']
 
-export type TAccount = components['schemas']['app.Account'] & { name?: string }
+export type TRoleBinding = components['schemas']['app.RoleBinding']
+export type TRoleDefinition = components['schemas']['app.RoleDefinition']
+
+export type TAccount = components['schemas']['app.Account']
 
 export type TServiceAccountManagement = 'user' | 'system' | 'all'
 

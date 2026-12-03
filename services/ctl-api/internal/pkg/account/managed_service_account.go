@@ -99,10 +99,9 @@ func (c *Client) EnsureManagedServiceAccount(ctx context.Context, req ManagedSer
 
 func validateServiceAccountOrg(tx *gorm.DB, accountID, orgID string) error {
 	var conflictingRoles int64
-	if err := tx.Model(&app.AccountRole{}).
-		Joins("JOIN roles ON roles.id = account_roles.role_id AND roles.deleted_at = 0").
-		Where(app.AccountRole{AccountID: accountID}).
-		Where("roles.org_id IS DISTINCT FROM ? OR account_roles.org_id IS DISTINCT FROM ?", orgID, orgID).
+	if err := tx.Model(&app.RoleBinding{}).
+		Where(app.RoleBinding{PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).
+		Not(app.RoleBinding{OrgID: orgID}).
 		Count(&conflictingRoles).Error; err != nil {
 		return fmt.Errorf("validate service account tenant: %w", err)
 	}

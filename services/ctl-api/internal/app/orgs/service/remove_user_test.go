@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -25,7 +26,12 @@ import (
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/apisurface"
+	authmw "github.com/nuonco/nuon/services/ctl-api/internal/middlewares/auth"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/global"
+	orgmw "github.com/nuonco/nuon/services/ctl-api/internal/middlewares/org"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -95,10 +101,11 @@ func (s *RemoveUserTestSuite) SetupTest() {
 
 	// Create test router with standard middlewares
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.orgsService.RegisterPublicRoutes(s.router)
@@ -112,7 +119,10 @@ func (s *RemoveUserTestSuite) TearDownSuite() {
 func (s *RemoveUserTestSuite) setupTestData() {
 	ctx := context.Background()
 	ctx, s.testAcc = s.service.Seeder.EnsureAccount(ctx, s.T())
-	_, s.testOrg = s.service.Seeder.EnsureOrg(ctx, s.T())
+	ctx, s.testOrg = s.service.Seeder.EnsureOrg(ctx, s.T())
+	require.NoError(s.T(), s.service.AuthzClient.EnsureStandardRoles(ctx, s.testOrg.ID))
+	require.NoError(s.T(), s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, s.testAcc.ID, app.RoleTypeOrgAdmin))
+	createOrgSignalsQueue(s.T(), s.service.DB, s.testAcc, s.testOrg.ID)
 
 	// The integration database is shared and not truncated. An unrelated managed
 	// service account must not change the result of a call with an empty user id.
@@ -193,12 +203,8 @@ func (s *RemoveUserTestSuite) TestRemoveUser() {
 					s.service.DB.Unscoped().Delete(&app.Account{}, "id = ?", userToRemove.ID)
 				})
 
-				// Create org roles
-				err = s.service.AuthzClient.CreateOrgRoles(ctx, s.testOrg.ID)
-				require.NoError(s.T(), err)
-
 				// Add role
-				err = s.service.AuthzClient.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, s.testOrg.ID, userToRemove.ID)
+				err = s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, userToRemove.ID, app.RoleTypeOrgAdmin)
 				require.NoError(s.T(), err)
 
 				// Create invite
@@ -239,8 +245,8 @@ func (s *RemoveUserTestSuite) TestRemoveUser() {
 
 				// Verify role was removed
 				var roleCount int64
-				err = s.service.DB.Unscoped().Model(&app.AccountRole{}).
-					Where("account_id = ? AND org_id = ?", userID, s.testOrg.ID).
+				err = s.service.DB.Model(&app.RoleBinding{}).
+					Where(app.RoleBinding{PrincipalID: userID, OrgID: s.testOrg.ID}).
 					Count(&roleCount).Error
 				require.NoError(s.T(), err)
 				assert.Equal(s.T(), int64(0), roleCount, "role should be removed")
@@ -266,21 +272,17 @@ func (s *RemoveUserTestSuite) TestRemoveUser() {
 					s.service.DB.Unscoped().Delete(&app.Account{}, "id = ?", userToRemove.ID)
 				})
 
-				// Create org roles
-				err = s.service.AuthzClient.CreateOrgRoles(ctx, s.testOrg.ID)
-				require.NoError(s.T(), err)
-
 				// Add multiple roles
-				err = s.service.AuthzClient.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, s.testOrg.ID, userToRemove.ID)
+				err = s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, userToRemove.ID, app.RoleTypeOrgAdmin)
 				require.NoError(s.T(), err)
 
-				err = s.service.AuthzClient.AddAccountOrgRole(ctx, app.RoleTypeInstaller, s.testOrg.ID, userToRemove.ID)
+				err = s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, userToRemove.ID, app.RoleTypeOrgReadOnly)
 				require.NoError(s.T(), err)
 
 				// Verify multiple roles exist
 				var roleCount int64
-				err = s.service.DB.Model(&app.AccountRole{}).
-					Where("account_id = ? AND org_id = ?", userToRemove.ID, s.testOrg.ID).
+				err = s.service.DB.Model(&app.RoleBinding{}).
+					Where(app.RoleBinding{PrincipalID: userToRemove.ID, OrgID: s.testOrg.ID}).
 					Count(&roleCount).Error
 				require.NoError(s.T(), err)
 				require.Equal(s.T(), int64(2), roleCount, "should have 2 roles before removal")
@@ -293,8 +295,8 @@ func (s *RemoveUserTestSuite) TestRemoveUser() {
 			validateFunc: func(userID string) {
 				// Verify all roles were removed
 				var roleCount int64
-				err := s.service.DB.Unscoped().Model(&app.AccountRole{}).
-					Where("account_id = ? AND org_id = ?", userID, s.testOrg.ID).
+				err := s.service.DB.Model(&app.RoleBinding{}).
+					Where(app.RoleBinding{PrincipalID: userID, OrgID: s.testOrg.ID}).
 					Count(&roleCount).Error
 				require.NoError(s.T(), err)
 				assert.Equal(s.T(), int64(0), roleCount, "all roles should be removed")
@@ -306,7 +308,7 @@ func (s *RemoveUserTestSuite) TestRemoveUser() {
 				return ""
 			},
 			requestBody:    map[string]interface{}{},
-			expectedStatus: http.StatusNotFound, // Endpoint attempts lookup with empty ID, returns not found
+			expectedStatus: http.StatusBadRequest,
 			validateFunc:   nil,
 		},
 		{
@@ -317,7 +319,7 @@ func (s *RemoveUserTestSuite) TestRemoveUser() {
 			requestBody: map[string]interface{}{
 				"user_id": "",
 			},
-			expectedStatus: http.StatusNotFound, // Endpoint attempts lookup with empty ID, returns not found
+			expectedStatus: http.StatusBadRequest,
 			validateFunc:   nil,
 		},
 		// Removed "handles non-existent user gracefully" test case - was failing
@@ -341,12 +343,8 @@ func (s *RemoveUserTestSuite) TestRemoveUser() {
 					s.service.DB.Unscoped().Delete(&app.Account{}, "id = ?", userToRemove.ID)
 				})
 
-				// Create org roles
-				err = s.service.AuthzClient.CreateOrgRoles(ctx, s.testOrg.ID)
-				require.NoError(s.T(), err)
-
 				// Add role
-				err = s.service.AuthzClient.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, s.testOrg.ID, userToRemove.ID)
+				err = s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, userToRemove.ID, app.RoleTypeOrgAdmin)
 				require.NoError(s.T(), err)
 
 				// Create invite
@@ -495,9 +493,10 @@ func (s *RemoveUserTestSuite) TestRemoveUserWithoutOrgContext() {
 
 	// Create router without org context
 	router := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestAcc:    s.testAcc,
 		// TestOrg intentionally omitted
 	})
 
@@ -517,7 +516,64 @@ func (s *RemoveUserTestSuite) TestRemoveUserWithoutOrgContext() {
 	router.ServeHTTP(rr, req)
 
 	// Should fail without org context
-	require.Equal(s.T(), http.StatusInternalServerError, rr.Code)
+	require.Equal(s.T(), http.StatusForbidden, rr.Code)
+}
+
+func (s *RemoveUserTestSuite) TestNativeRemovalCapabilities() {
+	ctx := cctx.SetOrgContext(cctx.SetAccountContext(s.T().Context(), s.testAcc), s.testOrg)
+	router := tests.NewTestRouter(tests.RouterOptions{L: s.service.L, DB: s.service.DB, AdditionalMiddlewares: []gin.HandlerFunc{
+		global.New(s.service.L).Handler(),
+		authmw.New(authmw.Params{L: s.service.L, DB: s.service.DB, AcctClient: s.orgsService.acctClient, MW: s.orgsService.mw}).Handler(),
+		orgmw.New(orgmw.Params{DB: s.service.DB, AuthzClient: s.orgsService.authzClient}).Handler(),
+		apisurface.New(apisurface.Params{}).Handler(permissions.APICtl),
+	}})
+	require.NoError(s.T(), s.orgsService.RegisterPublicRoutes(router))
+	for name, tc := range map[string]struct {
+		operation permissions.OperationID
+		service   bool
+		status    int
+	}{
+		"remove member": {permissions.OrgMemberRemove, false, http.StatusAccepted},
+		"member permission cannot remove service": {permissions.OrgMemberRemove, true, http.StatusForbidden},
+		"remove service": {permissions.ServiceAccountDelete, true, http.StatusAccepted},
+		"service permission cannot remove member": {permissions.ServiceAccountDelete, false, http.StatusForbidden},
+		"read cannot remove":                      {permissions.OrgMembersRead, false, http.StatusForbidden},
+	} {
+		s.Run(name, func() {
+			t := s.T()
+			caller := s.service.Seeder.CreateAccount(ctx, t)
+			definition := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme membership manager", Description: "One removal capability",
+				Permissions: []permissions.PermissionRef{tc.operation.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+			require.NoError(t, s.service.DB.WithContext(ctx).Create(&definition).Error)
+			require.NoError(t, s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID,
+				PrincipalType: app.BindingPrincipalAccount, PrincipalID: caller.ID, RoleID: definition.ID,
+				ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
+			var target *app.Account
+			if tc.service {
+				target = s.service.Seeder.CreateServiceAccount(ctx, t, domains.NewAccountID())
+			} else {
+				target = s.service.Seeder.CreateAccount(ctx, t)
+			}
+			require.NoError(t, s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, target.ID, app.RoleTypeOrgReadOnly))
+			credential := s.service.Seeder.CreateToken(ctx, t, caller, time.Now().Add(time.Hour))
+			body, err := json.Marshal(RemoveOrgUserRequest{UserID: target.ID})
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPost, "/v1/orgs/current/remove-user", bytes.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+credential.Token)
+			req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
+			req.Header.Set("Content-Type", "application/json")
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			require.Equal(t, tc.status, rr.Code, rr.Body.String())
+			var remaining int64
+			require.NoError(t, s.service.DB.Model(&app.RoleBinding{}).Where(app.RoleBinding{OrgID: s.testOrg.ID, PrincipalID: target.ID}).Count(&remaining).Error)
+			if tc.status == http.StatusAccepted {
+				require.Zero(t, remaining)
+			} else {
+				require.EqualValues(t, 1, remaining)
+			}
+		})
+	}
 }
 
 func (s *RemoveUserTestSuite) TestRemoveUserAcrossOrgs() {
@@ -570,17 +626,17 @@ func (s *RemoveUserTestSuite) TestRemoveUserAcrossOrgs() {
 	})
 
 	// Create roles for both orgs
-	err = s.service.AuthzClient.CreateOrgRoles(ctx, s.testOrg.ID)
+	err = s.service.AuthzClient.EnsureStandardRoles(ctx, s.testOrg.ID)
 	require.NoError(s.T(), err)
 
-	err = s.service.AuthzClient.CreateOrgRoles(ctx2, org2.ID)
+	err = s.service.AuthzClient.EnsureStandardRoles(ctx2, org2.ID)
 	require.NoError(s.T(), err)
 
 	// Add user to both orgs
-	err = s.service.AuthzClient.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, s.testOrg.ID, sharedUser.ID)
+	err = s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, sharedUser.ID, app.RoleTypeOrgAdmin)
 	require.NoError(s.T(), err)
 
-	err = s.service.AuthzClient.AddAccountOrgRole(ctx2, app.RoleTypeOrgAdmin, org2.ID, sharedUser.ID)
+	err = s.orgsService.acctClient.AddOrgRole(ctx2, org2.ID, sharedUser.ID, app.RoleTypeOrgAdmin)
 	require.NoError(s.T(), err)
 
 	// Remove user from first org only
@@ -591,16 +647,16 @@ func (s *RemoveUserTestSuite) TestRemoveUserAcrossOrgs() {
 
 	// Verify user removed from first org
 	var org1RoleCount int64
-	err = s.service.DB.Model(&app.AccountRole{}).
-		Where("account_id = ? AND org_id = ?", sharedUser.ID, s.testOrg.ID).
+	err = s.service.DB.Model(&app.RoleBinding{}).
+		Where(app.RoleBinding{PrincipalID: sharedUser.ID, OrgID: s.testOrg.ID}).
 		Count(&org1RoleCount).Error
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(0), org1RoleCount, "user should be removed from first org")
 
 	// Verify user still has access to second org
 	var org2RoleCount int64
-	err = s.service.DB.Model(&app.AccountRole{}).
-		Where("account_id = ? AND org_id = ?", sharedUser.ID, org2.ID).
+	err = s.service.DB.Model(&app.RoleBinding{}).
+		Where(app.RoleBinding{PrincipalID: sharedUser.ID, OrgID: org2.ID}).
 		Count(&org2RoleCount).Error
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(1), org2RoleCount, "user should still have access to second org")

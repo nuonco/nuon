@@ -69,7 +69,7 @@ func (s *service) CreateBundle(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	bundle, status, err := s.createBundle(ctx, org.ID, ctx.Param("app_id"), req)
+	bundle, status, err := s.createBundle(ctx.Request.Context(), org.ID, ctx.Param("app_id"), req)
 	if err != nil {
 		if report, ok := err.(qualificationError); ok {
 			ctx.JSON(http.StatusUnprocessableEntity, report.report)

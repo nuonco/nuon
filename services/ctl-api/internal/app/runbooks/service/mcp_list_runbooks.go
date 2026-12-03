@@ -9,6 +9,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
@@ -44,12 +45,30 @@ type mcpListRunbooksResult struct {
 }
 
 func (s *service) mcpListRunbooks(ctx context.Context, _ *mcp.CallToolRequest, in mcpListRunbooksInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	if in.AppID == "" && in.Install == "" {
 		return nil, nil, fmt.Errorf("install or app_id is required")
+	}
+
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	operation := permissions.RunbookInspect
+	if in.Install != "" {
+		operation = permissions.InstallRunbookInspect
+	}
+	target, err := access.Target(operation)
+	if err != nil {
+		return nil, nil, err
+	}
+	if in.Install != "" {
+		in.Install = target.ID
+	} else {
+		in.AppID = target.ID
 	}
 
 	limit, offset, err := apiPkg.MCPListPage(in.Limit, in.Offset)

@@ -16,6 +16,8 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/pkg/shortid/domains"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -32,9 +34,10 @@ type DeleteTerraformStateTestService struct {
 
 type DeleteTerraformStateTestSuite struct {
 	tests.BaseDBTestSuite
-	app     *fxtest.App
-	service DeleteTerraformStateTestService
-	router  *gin.Engine
+	app         *fxtest.App
+	service     DeleteTerraformStateTestService
+	router      *gin.Engine
+	workspaceID string
 }
 
 func TestDeleteTerraformStateSuite(t *testing.T) {
@@ -66,9 +69,12 @@ func (s *DeleteTerraformStateTestSuite) SetupTest() {
 
 	ctx, acc := s.service.Seeder.EnsureAccount(context.Background(), s.T())
 	org := s.service.Seeder.CreateOrg(ctx, s.T())
+	workspace := app.TerraformWorkspace{OrgID: org.ID, OwnerID: org.ID, OwnerType: "orgs"}
+	require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&workspace).Error)
+	s.workspaceID = workspace.ID
 
 	// Create router with runner routes (DELETE endpoint is only registered here)
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: org,
@@ -92,24 +98,18 @@ func (s *DeleteTerraformStateTestSuite) makeRequest(method, path string) *httpte
 }
 
 func (s *DeleteTerraformStateTestSuite) TestDeleteTerraformState() {
-	// This is a no-op handler that always returns 200
-	testCases := []struct {
-		name         string
+	testCases := map[string]struct {
+		query        string
 		expectedCode int
 	}{
-		{
-			name:         "always returns 200 (no-op handler)",
-			expectedCode: http.StatusOK,
-		},
-		{
-			name:         "returns 200 with any query params",
-			expectedCode: http.StatusOK,
-		},
+		"authorized no-op":  {"?workspace_id=" + s.workspaceID, http.StatusOK},
+		"missing workspace": {"", http.StatusBadRequest},
+		"unknown workspace": {"?workspace_id=" + domains.NewTerraformWorkspaceID(), http.StatusNotFound},
 	}
 
-	for _, tc := range testCases {
-		s.Run(tc.name, func() {
-			rr := s.makeRequest("DELETE", "/v1/terraform-backend")
+	for name, tc := range testCases {
+		s.Run(name, func() {
+			rr := s.makeRequest("DELETE", "/v1/terraform-backend"+tc.query)
 
 			if rr.Code != tc.expectedCode {
 				s.T().Logf("Status: %d, Body: %s", rr.Code, rr.Body.String())
