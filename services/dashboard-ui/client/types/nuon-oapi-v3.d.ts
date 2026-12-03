@@ -11074,9 +11074,6 @@ export interface components {
     };
     "state.SandboxState": {
       build_id?: string;
-      output_sources?: {
-        [key: string]: string;
-      };
       outputs?: {
         [key: string]: unknown;
       };
@@ -14623,10 +14620,12 @@ export interface operations {
         app_config_id?: string;
         /** @description publish status */
         status?: "queued" | "publishing" | "active" | "error";
-        /** @description pagination offset */
+        /** @description offset of results to return */
         offset?: number;
-        /** @description page size */
+        /** @description limit of results to return */
         limit?: number;
+        /** @description page number of results to return */
+        page?: number;
       };
       path: {
         /** @description app ID */

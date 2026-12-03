@@ -18,8 +18,9 @@ type InstallResourceChanges = syncstatus.InstallResourceChanges
 // @Description Returns a page of old/new input and output values, computed on request. Sensitive input values are masked.
 // @Param install_id path string true "install ID"
 // @Param resource_id path string true "install component, sandbox, or stack ID"
-// @Param offset query int false "pagination offset" Default(0) Minimum(0)
-// @Param limit query int false "page size" Default(20) Minimum(1) Maximum(100)
+// @Param offset query int false "offset of results to return" Default(0)
+// @Param limit query int false "limit of results to return" Default(10)
+// @Param page query int false "page number of results to return" Default(0)
 // @Tags installs
 // @Accept json
 // @Produce json
@@ -42,8 +43,11 @@ func (s *service) GetInstallResourceChanges(ctx *gin.Context) {
 		ctx.Error(fmt.Errorf("unable to get install: %w", err))
 		return
 	}
-	changes, err := s.syncStatus.ReadChanges(ctx, &install, ctx.Param("resource_id"),
-		queryInt(ctx, "offset", 0, 0, 1_000_000), queryInt(ctx, "limit", 20, 1, 100))
+	offset, limit := 0, 10
+	if page := cctx.OffsetPaginationFromContext(ctx); page != nil {
+		offset, limit = page.Offset, max(page.Limit, 1)
+	}
+	changes, err := s.syncStatus.ReadChanges(ctx, &install, ctx.Param("resource_id"), offset, limit)
 	if err != nil {
 		ctx.Error(err)
 		return
