@@ -22,11 +22,119 @@ const links = {
   deploymentHref: '#deployment',
   nameHref: '#component',
   onResolve: () => {},
+  onViewChanges: () => {},
   onViewPlan: () => {},
 }
 
 export const NoOpenDeployment = () => (
   <DriftResourceCard {...links} resource={unappliedResource()} />
+)
+
+export const InputChanges = () => (
+  <DriftResourceCard
+    {...links}
+    onViewPlan={undefined}
+    resource={unappliedResource({
+      reason: 'Saved input changes haven’t been applied.',
+      drift_causes: ['inputs-change'],
+      inputs_state: 'changed',
+      changed_inputs: {
+        region: { old: 'us-east-1', new: 'eu-west-1' },
+        api_key: { old: '********', new: '********' },
+        extra_config: { old: 'enabled: true\nreplicas: 2', new: '' },
+      },
+    })}
+  />
+)
+
+export const InputHistoryUnavailable = () => (
+  <DriftResourceCard
+    {...links}
+    resource={unappliedResource({ drift_causes: [], inputs_state: 'unknown' })}
+  />
+)
+
+export const UpstreamOutputChanges = () => (
+  <DriftResourceCard
+    {...links}
+    onViewPlan={undefined}
+    resource={unappliedResource({
+      name: 'component-b',
+      reason: 'Upstream outputs changed since this resource was last applied.',
+      drift_causes: ['upstream-output-change'],
+      outputs_state: 'changed',
+      changed_outputs: {
+        'components.component-a.outputs.endpoint': {
+          old: 'https://old.example.com',
+          new: 'https://api.example.com',
+          old_present: true,
+          new_present: true,
+          masked: false,
+        },
+        'components.component-a.outputs.credentials': {
+          old: 'user',
+          new: 'app-user',
+          old_present: true,
+          new_present: true,
+          masked: false,
+        },
+        'components.component-a.outputs.optional': {
+          old: null,
+          new: null,
+          old_present: true,
+          new_present: false,
+          masked: false,
+        },
+        'sandbox.outputs.vpc.id': {
+          old: 'vpc-0123',
+          new: 'vpc-0456',
+          old_present: true,
+          new_present: true,
+          masked: false,
+        },
+        'install_stack.outputs.region': {
+          old: 'us-east-1',
+          new: 'us-west-2',
+          old_present: true,
+          new_present: true,
+          masked: false,
+        },
+      },
+    })}
+  />
+)
+
+export const OutputHistoryUnavailable = () => (
+  <DriftResourceCard
+    {...links}
+    resource={unappliedResource({ drift_causes: [], outputs_state: 'unknown' })}
+  />
+)
+
+export const CombinedChanges = () => (
+  <DriftResourceCard
+    {...links}
+    resource={unappliedResource({
+      drift_causes: [
+        'template-change',
+        'state-drift',
+        'upstream-output-change',
+        'inputs-change',
+      ],
+      inputs_state: 'changed',
+      changed_inputs: { replicas: { old: '2', new: '3' } },
+      outputs_state: 'changed',
+      changed_outputs: {
+        'components.database.outputs.endpoint': {
+          old: 'old.example.com',
+          new: 'db.example.com',
+          old_present: true,
+          new_present: true,
+          masked: false,
+        },
+      },
+    })}
+  />
 )
 
 export const Resolving = () => (

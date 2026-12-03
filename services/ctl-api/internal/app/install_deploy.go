@@ -218,7 +218,8 @@ func (c *InstallDeploy) AfterQuery(tx *gorm.DB) error {
 	c.Workflow = c.InstallWorkflow
 
 	outputs := make(map[string]any, 0)
-	for _, rj := range c.RunnerJobs {
+	for j := len(c.RunnerJobs) - 1; j >= 0; j-- {
+		rj := c.RunnerJobs[j]
 		// NOTE: omit the create-apply-plan jobs from the outputs
 		if rj.Operation != RunnerJobOperationTypeCreateApplyPlan {
 			outputs = generics.MergeMaps(outputs, rj.ParsedOutputs)
