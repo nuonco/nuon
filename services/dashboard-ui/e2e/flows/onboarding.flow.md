@@ -16,12 +16,12 @@ Specs: `specs/onboarding/example-app.spec.ts`, `own-app.spec.ts`, `skip.spec.ts`
 - action: goto | /onboarding
 - expect: visible | heading "Your account is set up"
 - expect: exactly one org exists for the account
-- action: click | button "Create your first app template"
-- expect: visible | heading "Create your first app template"
+- action: click | button "Start"
+- expect: visible | heading "Deploy your app to a customer's cloud"
 
 ### Example app (example-app.spec.ts, AWS and GCP)
 - expect: 4 stepper dots
-- action: click | button "Deploy to AWS" (or "Deploy to GCP")
+- action: click | button "Try on AWS" (or "Try on GCP")
 - expect: visible | heading "Test install of Kitchen Sink demo app"
 
 ### Own app (own-app.spec.ts, per cloud)
@@ -54,15 +54,17 @@ Specs: `specs/onboarding/example-app.spec.ts`, `own-app.spec.ts`, `skip.spec.ts`
 
 ### Skip (skip.spec.ts)
 - action: click | button "Skip"
+- expect: visible | dialog "Skip onboarding?"
+- action: click | button "Skip to dashboard"
 - expect: url | /<orgId>
 - expect: first_run complete, `skipped: "true"` on the start step
 - action: goto | /
 - expect: url | /<orgId>
 
 ### Resume (resume.spec.ts)
-- action: click | button "Deploy to AWS"
+- action: click | button "Try on AWS"
 - action: reload
 - expect: visible | heading "Test install of Kitchen Sink demo app" with the AWS region picker
 - action: click | button "Back"
-- expect: visible | heading "Create your first app template"
+- expect: visible | heading "Deploy your app to a customer's cloud"
 - expect: start complete, deploy not complete

@@ -28,7 +28,9 @@ import {
   defaultRegion,
   isCloud,
   type TCloud,
+  type TPath,
 } from './constants'
+import { KitchenSinkPanel } from './KitchenSinkPanel'
 import { waitItems, type IWaitItem } from './progress'
 import { CopyTextButton, FirstRunCloudRegion } from './shared'
 import { ByocReferences, WaitProgress } from './WaitProgress'
@@ -48,6 +50,7 @@ export const phaseFromStatus = (status: string | undefined, launched: boolean): 
 }
 
 export interface IStackStepView {
+  path: TPath
   cloud: TCloud
   appName: string
   region: string
@@ -64,6 +67,7 @@ export interface IStackStepView {
 }
 
 export const StackStepView = ({
+  path,
   cloud,
   appName,
   region,
@@ -116,7 +120,7 @@ export const StackStepView = ({
 
   return (
     <div className="flex flex-col gap-6">
-      <Card className="!gap-0 !p-4 !flex-row items-center justify-between">
+      <Card className="!gap-0 !p-4 !flex-row items-center justify-between dark:bg-elevation-1">
         <div className="flex items-center gap-3">
           <Icon variant={CLOUD_ICON[cloud]} size={24} />
           <div className="flex flex-col">
@@ -180,6 +184,8 @@ export const StackStepView = ({
 
       {details}
 
+      <KitchenSinkPanel path={path} cloud={cloud} />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         {onBack && (generating || ready || done) ? (
           <Button variant="secondary" size="lg" onClick={onBack}>
@@ -239,8 +245,8 @@ export const StackStep = ({ sharedData, setSharedData, onAdvance, onGoBack }: IW
   const cloud: TCloud = isCloud(sharedData.cloud) ? sharedData.cloud : 'aws'
   const installId = readString(sharedData.install_id)
   const region = readString(sharedData.region) || defaultRegion(cloud)
-  const appName =
-    sharedData.path === 'own' ? readString(sharedData.app_name) : KITCHEN_SINK_LABEL
+  const path: TPath = sharedData.path === 'own' ? 'own' : 'example'
+  const appName = path === 'own' ? readString(sharedData.app_name) : KITCHEN_SINK_LABEL
   const [launched, setLaunched] = useState(false)
   const advanced = useRef(false)
 
@@ -305,7 +311,7 @@ export const StackStep = ({ sharedData, setSharedData, onAdvance, onGoBack }: IW
   const details = showDetails ? (
     <InstallProvider installId={installId}>
       <InstallAppConfigProvider>
-        <Card className="!gap-4">
+        <Card className="!gap-4 dark:bg-elevation-1">
           {cloud === 'gcp' ? <AwaitGCPDetails stack={stack} /> : <AwaitAzureDetails stack={stack} />}
         </Card>
       </InstallAppConfigProvider>
@@ -314,6 +320,7 @@ export const StackStep = ({ sharedData, setSharedData, onAdvance, onGoBack }: IW
 
   return (
     <StackStepView
+      path={path}
       cloud={cloud}
       appName={appName}
       region={region}

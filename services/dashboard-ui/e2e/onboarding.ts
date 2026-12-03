@@ -69,8 +69,8 @@ export async function startOnboarding(page: Page) {
   await expect(page.getByRole("heading", { name: "Your account is set up" })).toBeVisible({
     timeout: 30000,
   });
-  await page.getByRole("button", { name: /Create your first app template/ }).click();
-  await expect(page.getByRole("heading", { name: "Create your first app template" })).toBeVisible();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Deploy your app to a customer's cloud" })).toBeVisible();
 }
 
 export async function deployToWorkflow(page: Page) {
