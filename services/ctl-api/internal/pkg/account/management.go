@@ -98,7 +98,7 @@ func (c *Client) AddCustomerOrgRole(ctx context.Context, orgID, accountID string
 
 func (c *Client) SetCustomerOrgRole(ctx context.Context, orgID, accountID string, role app.RoleType) error {
 	ctx = cctx.Snapshot(ctx)
-	return c.manageBindings(ctx, orgID, accountID, func(tx *gorm.DB, _ []*permissions.CompiledGrant) error {
+	return c.manageBindings(ctx, orgID, accountID, "org_role_set", func(tx *gorm.DB, _ []*permissions.CompiledGrant) error {
 		client := c.withDB(tx)
 		var member app.RoleBinding
 		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Take(&member).Error; err != nil {
@@ -110,7 +110,7 @@ func (c *Client) SetCustomerOrgRole(ctx context.Context, orgID, accountID string
 		if err := client.requirePresetGrant(ctx, orgID, role); err != nil {
 			return err
 		}
-		return client.SetOrgRole(ctx, orgID, accountID, role)
+		return client.SetOrgRole(tx.Statement.Context, orgID, accountID, role)
 	})
 }
 
