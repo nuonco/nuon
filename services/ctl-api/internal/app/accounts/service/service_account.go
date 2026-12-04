@@ -31,7 +31,7 @@ func (s *service) resolveServiceAccountRole(ctx *gin.Context, orgID, role string
 			Description: err.Error(),
 		}
 	}
-	if err := s.authzClient.RequireOrgRoleGrant(ctx, orgID, resolved.ID); err != nil {
+	if err := s.authzClient.RequireRequestOrgRoleGrant(cctx.Snapshot(ctx), orgID, resolved.ID); err != nil {
 		return "", err
 	}
 	return resolved.RoleType, nil

@@ -76,14 +76,10 @@ func (c *Client) GetAccountAccess(ctx context.Context, orgID, accountID string) 
 	if err := validateContextOrg(ctx, orgID); err != nil {
 		return nil, err
 	}
-	callerID, err := cctx.AccountIDFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var result *AccountAccess
-	err = c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		client := c.withDB(tx)
-		grants, err := client.authzClient.LoadBindingGrants(ctx, orgID, callerID)
+		authority, err := client.authzClient.LoadManagementAuthority(ctx, orgID)
 		if err != nil {
 			return err
 		}
@@ -91,14 +87,14 @@ func (c *Client) GetAccountAccess(ctx context.Context, orgID, accountID string) 
 		if err != nil {
 			return err
 		}
-		result, err = client.accessSnapshot(ctx, orgID, accountID, false, grants, roleCatalog)
+		result, err = client.accessSnapshot(ctx, orgID, accountID, false, authority, roleCatalog)
 		return err
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	return result, err
 }
 
-// accessSnapshot expects grants and roleCatalog read in the same transaction.
-func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, write bool, grants []*permissions.CompiledGrant, roleCatalog *authz.RoleCatalog) (*AccountAccess, error) {
+// accessSnapshot expects authority and roleCatalog read in the same transaction.
+func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, write bool, authority *authz.Authority, roleCatalog *authz.RoleCatalog) (*AccountAccess, error) {
 	callerID, err := cctx.AccountIDFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -108,7 +104,7 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 		return nil, err
 	}
 	canManage := func(operation permissions.OperationID) bool {
-		return catalog.Match(permissions.Check{Operation: operation, Grants: grants, Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}}}}).Matched
+		return authority.Check(operation, permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}}}).Matched
 	}
 	memberOp, serviceOp := permissions.OrgMembersRead, permissions.ServiceAccountsRead
 	if write {
@@ -168,7 +164,7 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 			result.Manage = AccessCapability{Reason: "service_account_org_mismatch"}
 		}
 	}
-	scopes, err := c.accessScopes(orgID, bindings, write, catalog, grants)
+	scopes, err := c.accessScopes(orgID, bindings, write, authority)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +216,7 @@ type accessScope struct {
 	valid bool
 }
 
-func (c *Client) accessScopes(orgID string, bindings []app.RoleBinding, lock bool, catalog *permissions.Catalog, grants []*permissions.CompiledGrant) (map[permissions.BindingScope]accessScope, error) {
+func (c *Client) accessScopes(orgID string, bindings []app.RoleBinding, lock bool, authority *authz.Authority) (map[permissions.BindingScope]accessScope, error) {
 	result := map[permissions.BindingScope]accessScope{}
 	resourceDB := func() *gorm.DB {
 		db := c.db.Session(&gorm.Session{NewDB: true}).Scopes(scopes.WithDisableViews)
@@ -262,7 +258,7 @@ func (c *Client) accessScopes(orgID string, bindings []app.RoleBinding, lock boo
 		}
 	}
 	canRead := func(operation permissions.OperationID, target permissions.ResolvedTarget) bool {
-		return catalog.Match(permissions.Check{Operation: operation, Grants: grants, Target: permissions.Target{ResolvedTarget: target}}).Matched
+		return authority.Check(operation, permissions.Target{ResolvedTarget: target}).Matched
 	}
 	parents := map[string]bool{}
 	for _, resource := range apps {
@@ -313,7 +309,7 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Take(&membership).Error; err != nil {
 			return err
 		}
-		grants, err := client.bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
+		authority, err := client.bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
 		if err != nil {
 			var denied stderr.ErrAuthorization
 			if !errors.As(err, &denied) {
@@ -333,7 +329,7 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 		if err != nil {
 			return err
 		}
-		before, err := client.accessSnapshot(ctx, orgID, accountID, true, grants, roleCatalog)
+		before, err := client.accessSnapshot(ctx, orgID, accountID, true, authority, roleCatalog)
 		if err != nil {
 			return err
 		}
@@ -353,17 +349,17 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 			return err
 		}
 		return client.auditAccess(ctx, orgID, accountID, "account_access_replace", func(ctx context.Context, client *Client) error {
-			if err := client.replaceAccess(ctx, orgID, accountID, before, req.Bindings, grants); err != nil {
+			if err := client.replaceAccess(ctx, orgID, accountID, before, req.Bindings, authority); err != nil {
 				return err
 			}
-			result, err = client.accessSnapshot(ctx, orgID, accountID, true, grants, roleCatalog)
+			result, err = client.accessSnapshot(ctx, orgID, accountID, true, authority, roleCatalog)
 			return err
 		})
 	})
 	return result, err
 }
 
-func (c *Client) replaceAccess(ctx context.Context, orgID, accountID string, before *AccountAccess, desired []AccessAssignment, grants []*permissions.CompiledGrant) error {
+func (c *Client) replaceAccess(ctx context.Context, orgID, accountID string, before *AccountAccess, desired []AccessAssignment, authority *authz.Authority) error {
 	existing := map[string]AccessBinding{}
 	for _, binding := range before.Bindings {
 		existing[binding.ID] = binding
@@ -392,7 +388,7 @@ func (c *Client) replaceAccess(ctx context.Context, orgID, accountID string, bef
 		if !role.Managed || role.SystemKey == nil || role.WorkloadOnly {
 			return AccessError{Status: http.StatusBadRequest, Code: "role_not_assignable", Description: "new assignments require a standard, non-workload role", BindingIndex: &index}
 		}
-		binding, err := c.grantBinding(ctx, orgID, accountID, BindingAssignment{RoleID: assignment.RoleID, Scope: assignment.Scope}, grants)
+		binding, err := c.grantBinding(ctx, orgID, accountID, BindingAssignment{RoleID: assignment.RoleID, Scope: assignment.Scope}, authority)
 		if err != nil {
 			var missing authz.GrantAuthorityError
 			if errors.As(err, &missing) {
