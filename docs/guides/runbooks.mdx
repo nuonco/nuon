@@ -23,6 +23,10 @@ Each step has a `type` that determines what it does:
 * **`sandbox_reprovision`** — Reprovision the install's sandbox infrastructure. Set `skip_component_deploys` to reprovision the infrastructure only, without redeploying components on top, or `plan_only` to check for drift without applying or redeploying components.
 * **`sandbox_deprovision`** — Deprovision the install's sandbox infrastructure.
 
+Set `run_lifecycle_actions = true` on a component deploy, component tear-down, or sandbox step to run the lifecycle triggers that wrap that step. A component deploy runs `pre-deploy-component` and `post-deploy-component` for each component it deploys. A component tear-down runs `pre-teardown-component` and `post-teardown-component` for each component it tears down. A sandbox deprovision runs `pre-deprovision-sandbox` and `post-deprovision-sandbox`. A sandbox reprovision runs `pre-reprovision-sandbox` and `post-reprovision-sandbox`. Plan-only steps skip these triggers.
+
+A sandbox reprovision that redeploys components also runs `pre-deploy-all-components`, `post-deploy-all-components`, and the per-component deploy triggers on that redeploy. Those deploy triggers run whether or not `run_lifecycle_actions` is set.
+
 Steps run in order, and every run is recorded in the install's workflow history: a durable, auditable record of what ran, when, and against which install.
 
 ## Where runbooks live
@@ -88,6 +92,7 @@ timeout = "5m"
 | `tear_down_dependents` | bool | No | When true, also tears down the component's transitive dependents (downstream subgraph), with dependents torn down first. Only applies to `component_tear_down` steps. |
 | `plan_only` | bool | No | When true, generates the plan without applying it. Applies to `component_deploy` and `sandbox_reprovision`; plan-only sandbox steps also skip component redeployment. |
 | `skip_component_deploys` | bool | No | When true, only the sandbox infrastructure is reprovisioned; components are not redeployed on top. Only applies to `sandbox_reprovision` steps. |
+| `run_lifecycle_actions` | bool | No | When true, runs the triggers that wrap the step: `pre-deploy-component` and `post-deploy-component` for each deployed component, `pre-teardown-component` and `post-teardown-component` for each torn-down component, `pre-reprovision-sandbox` and `post-reprovision-sandbox` for a sandbox reprovision, and `pre-deprovision-sandbox` and `post-deprovision-sandbox` for a sandbox deprovision. Defaults to false. Plan-only steps skip these triggers. A sandbox reprovision that redeploys components always runs `pre-deploy-all-components`, `post-deploy-all-components`, and the per-component deploy triggers on that redeploy, with or without this field. |
 | `action_name` | string | action steps | Name of an existing [action](/guides/actions) to run. Mutually exclusive with the inline fields below. |
 | `command` | string | action steps | Shell command for an inline action. Supports Go templating. |
 | `inline_contents` | string | action steps | Inline script contents, or a reference to an external file. Supports templating and external sources. |
