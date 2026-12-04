@@ -63,6 +63,7 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionDelete)).DELETE("/:connection_id", s.Delete)
 	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionVerify)).POST("/:connection_id/verify", s.Verify)
 	require.NativeRoute(routes, require.Organization(permissions.CloudConnectionRead)).GET("/:connection_id/setup", s.Setup)
+	require.NativeRoute(api.Group("/v1/apps/:app_id/cloud-connections"), require.Point(permissions.InstallCreate, s.appTarget)).GET("", s.ListAppCloudConnections)
 	repositories := api.Group("/v1/image-repositories")
 	require.NativeRoute(repositories, require.Organization(permissions.ImageRepositoryCreate)).POST("", s.CreateImageRepository)
 	require.NativeRoute(repositories, require.Organization(permissions.ImageRepositoryRead)).GET("", s.ListImageRepositories)
