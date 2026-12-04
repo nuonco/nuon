@@ -39,7 +39,12 @@ func (s *service) GetCurrentUserOrgs(ctx *gin.Context) {
 		return
 	}
 
-	orgs, err := s.getOrgs(ctx, account.OrgIDs, q)
+	membershipAccount := *account
+	if err := s.acctClient.LoadMemberships(ctx, &membershipAccount); err != nil {
+		ctx.Error(err)
+		return
+	}
+	orgs, err := s.getOrgs(ctx, membershipAccount.OrgIDs, q)
 	if err != nil {
 		ctx.Error(err)
 		return

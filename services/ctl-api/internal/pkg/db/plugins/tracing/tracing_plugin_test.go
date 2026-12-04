@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/callbacks"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
 )
@@ -47,9 +48,10 @@ func TestQuerySpanParent(t *testing.T) {
 				parent = applicationSpan.SpanContext()
 			}
 			db, err := gorm.Open(postgres.Open("host=127.0.0.1 user=test dbname=test"), &gorm.Config{
-				DryRun: true, DisableAutomaticPing: true,
+				DisableAutomaticPing: true,
 			})
 			require.NoError(t, err)
+			require.NoError(t, db.Callback().Query().Replace("gorm:query", callbacks.BuildQuerySQL))
 			sqlDB, err := db.DB()
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
