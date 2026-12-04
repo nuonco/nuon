@@ -29,7 +29,14 @@ func TestRoleBindingsHTTP(t *testing.T) {
 		"catalog null":          {http.MethodGet, "/v1/role-definitions", "", "null", http.StatusOK, func(ctx context.Context, c Client) (any, error) { return c.ListRoleDefinitions(ctx) }},
 		"catalog empty":         {http.MethodGet, "/v1/role-definitions", "", "[]", http.StatusOK, func(ctx context.Context, c Client) (any, error) { return c.ListRoleDefinitions(ctx) }},
 		"catalog null entry":    {http.MethodGet, "/v1/role-definitions", "", "[null]", http.StatusOK, func(ctx context.Context, c Client) (any, error) { return c.ListRoleDefinitions(ctx) }},
-		"catalog metadata": {http.MethodGet, "/v1/role-definitions", "", `[{"id":"role-acme","system_key":"app_reader","assignment":{"catalog_revision":"catalog-acme","family":"app","level":"reader","eligible":true,"supported_scopes":["app"],"operations":["app.inspect"],"warnings":["review scope"]}}]`, http.StatusOK, func(ctx context.Context, c Client) (any, error) {
+		"catalog metadata": {http.MethodGet, "/v1/role-definitions", "", `[{"id":"role-acme","system_key":"install_editor","assignment":{
+			"catalog_revision":"catalog-acme","presentation":{"grid":{"row":"install","column":"editor"}},
+			"eligible":true,"supported_scopes":["install"],"operations":["install.execute"],
+			"permission_details":{
+				"bundles":[{"id":"install:editor","title":"Install Editor","description":"Execute configured operations","members":["install.execute"],"scopes":["install"]}],
+				"operations":[{"id":"install.execute","title":"Execute install operations","description":"Run configured install operations","scopes":["install"],"targets":["install","workflow"],"cautions":[{"code":"infrastructure_teardown","description":"Includes teardown and deprovisioning."}]}]
+			},"warnings":["standard_definition_drift"]
+		}}]`, http.StatusOK, func(ctx context.Context, c Client) (any, error) {
 			return c.ListRoleDefinitionViews(ctx)
 		}},
 		"service account detail": {http.MethodGet, "/v1/service-accounts/account%2Facme", "", `{"id":"account-acme","name":"acme automation","system_account":true,"purposes":["install_telemetry_collector"],"managed_service_account":{"owner_type":"install","owner_id":"install-acme","purpose":"install_telemetry_collector"}}`, http.StatusOK, func(ctx context.Context, c Client) (any, error) {
@@ -129,6 +136,18 @@ func TestRoleBindingsHTTP(t *testing.T) {
 				}
 				if !reflect.DeepEqual(result, want.Elem().Interface()) {
 					t.Fatalf("response = %s, want %s", encoded, tc.response)
+				}
+				if name == "catalog metadata" {
+					var gotJSON, wantJSON []map[string]any
+					if err := json.Unmarshal(encoded, &gotJSON); err != nil {
+						t.Fatal(err)
+					}
+					if err := json.Unmarshal([]byte(tc.response), &wantJSON); err != nil {
+						t.Fatal(err)
+					}
+					if !reflect.DeepEqual(gotJSON[0]["assignment"], wantJSON[0]["assignment"]) {
+						t.Fatalf("assignment metadata changed during decoding: got %s, want %s", encoded, tc.response)
+					}
 				}
 				if name == "catalog" && result.([]*models.AppRoleDefinition)[0].SystemKey != "" {
 					t.Fatal("null system key should decode as the generated zero value")

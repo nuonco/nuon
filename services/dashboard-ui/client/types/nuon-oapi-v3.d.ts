@@ -7670,12 +7670,10 @@ export interface components {
       catalog_revision?: string;
       eligibility_basis?: string;
       eligible?: boolean;
-      family?: string;
-      family_label?: string;
-      level?: string;
-      level_label?: string;
       management_authorization_required?: boolean;
       operations?: components["schemas"]["permissions.OperationID"][];
+      permission_details?: components["schemas"]["authz.RolePermissionDetails"];
+      presentation?: components["schemas"]["authz.RolePresentation"];
       reason?: string;
       supported_scopes?: components["schemas"]["permissions.ResourceKind"][];
       warnings?: string[];
@@ -7697,6 +7695,17 @@ export interface components {
       updated_at?: string;
       /** @description WorkloadOnly restricts assignment to workload service accounts. */
       workload_only?: boolean;
+    };
+    "authz.RoleGridPlacement": {
+      column?: string;
+      row?: string;
+    };
+    "authz.RolePermissionDetails": {
+      bundles?: components["schemas"]["permissions.BundleDefinition"][];
+      operations?: components["schemas"]["permissions.OperationDefinition"][];
+    };
+    "authz.RolePresentation": {
+      grid?: components["schemas"]["authz.RoleGridPlacement"];
     };
     "blobstore.Blob": Record<string, never>;
     "blobstore.BlobMetadata": {
@@ -8156,6 +8165,30 @@ export interface components {
     "permissions.BindingScope": {
       id?: string;
       kind?: components["schemas"]["permissions.ResourceKind"];
+    };
+    "permissions.BundleDefinition": {
+      description?: string;
+      id?: components["schemas"]["permissions.BundleID"];
+      members?: string[];
+      /** @description Every member must support every advertised binding scope. */
+      scopes?: components["schemas"]["permissions.ResourceKind"][];
+      title?: string;
+    };
+    /** @enum {string} */
+    "permissions.BundleID": "org:read" | "org:write" | "app:read" | "install:read" | "install:write" | "install:editor" | "install:admin" | "org_access:read" | "org_reader:compatibility" | "runner:protocol" | "runner_install:protocol" | "runner_job:protocol" | "job_runner:protocol" | "job_install:protocol" | "stack:protocol" | "collector:protocol" | "phone_home:protocol" | "log_writer:protocol" | "runner_job:read" | "app_definition:read" | "app_definition:write" | "app:editor" | "app:admin" | "org:edit";
+    "permissions.OperationCaution": {
+      code?: string;
+      description?: string;
+    };
+    "permissions.OperationDefinition": {
+      cautions?: components["schemas"]["permissions.OperationCaution"][];
+      description?: string;
+      id?: components["schemas"]["permissions.OperationID"];
+      /** @description Scopes lists the resource kinds at which this permission can be bound. */
+      scopes?: components["schemas"]["permissions.ResourceKind"][];
+      /** @description Targets lists the resource kinds this operation acts on. */
+      targets?: components["schemas"]["permissions.ResourceKind"][];
+      title?: string;
     };
     "permissions.OperationID": "action.inspect" | "action.create" | "action.update" | "action.delete" | "action.config.create" | "install.action.inspect" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.inspect" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.create" | "install.runbook.inspect" | "notebook.inspect" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credentials.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.inspect" | "app.inspect" | "install.inspect" | "install.create" | "install.configure" | "install.execute" | "runner_job.inspect" | "runner_job.cancel" | "log_stream.append" | "workflow.inspect" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.inspect" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.inspect" | "queue.graph.read" | "org.update" | "org.delete" | "org.telemetry.update" | "org.members.read" | "org.member.add" | "org.member.remove" | "org.member.role.update" | "org.invites.read" | "org.invite.create" | "org.invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "org.webhooks.read" | "org.webhook.create" | "org.webhook.update" | "org.webhook.delete" | "onboarding.manage" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack.read" | "slack.connect" | "slack.disconnect" | "slack.subscription.write" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secrets.read" | "app.secrets.write" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.build.read" | "app.build.create" | "component.inspect" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.components.build" | "component.build.create" | "component_build.inspect" | "component_build.cancel" | "runner.inspect" | "runner.control" | "runner.settings.update" | "runner.tokens.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create";
     /** @enum {string} */

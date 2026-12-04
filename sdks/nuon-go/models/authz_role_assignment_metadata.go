@@ -29,23 +29,17 @@ type AuthzRoleAssignmentMetadata struct {
 	// eligible
 	Eligible bool `json:"eligible,omitempty"`
 
-	// family
-	Family string `json:"family,omitempty"`
-
-	// family label
-	FamilyLabel string `json:"family_label,omitempty"`
-
-	// level
-	Level string `json:"level,omitempty"`
-
-	// level label
-	LevelLabel string `json:"level_label,omitempty"`
-
 	// management authorization required
 	ManagementAuthorizationRequired bool `json:"management_authorization_required,omitempty"`
 
 	// operations
 	Operations []PermissionsOperationID `json:"operations"`
+
+	// permission details
+	PermissionDetails *AuthzRolePermissionDetails `json:"permission_details,omitempty"`
+
+	// presentation
+	Presentation *AuthzRolePresentation `json:"presentation,omitempty"`
 
 	// reason
 	Reason string `json:"reason,omitempty"`
@@ -62,6 +56,14 @@ func (m *AuthzRoleAssignmentMetadata) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateOperations(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePermissionDetails(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePresentation(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -100,6 +102,52 @@ func (m *AuthzRoleAssignmentMetadata) validateOperations(formats strfmt.Registry
 	return nil
 }
 
+func (m *AuthzRoleAssignmentMetadata) validatePermissionDetails(formats strfmt.Registry) error {
+	if swag.IsZero(m.PermissionDetails) { // not required
+		return nil
+	}
+
+	if m.PermissionDetails != nil {
+		if err := m.PermissionDetails.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("permission_details")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("permission_details")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *AuthzRoleAssignmentMetadata) validatePresentation(formats strfmt.Registry) error {
+	if swag.IsZero(m.Presentation) { // not required
+		return nil
+	}
+
+	if m.Presentation != nil {
+		if err := m.Presentation.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("presentation")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("presentation")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (m *AuthzRoleAssignmentMetadata) validateSupportedScopes(formats strfmt.Registry) error {
 	if swag.IsZero(m.SupportedScopes) { // not required
 		return nil
@@ -130,6 +178,14 @@ func (m *AuthzRoleAssignmentMetadata) ContextValidate(ctx context.Context, forma
 	var res []error
 
 	if err := m.contextValidateOperations(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePermissionDetails(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePresentation(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -164,6 +220,56 @@ func (m *AuthzRoleAssignmentMetadata) contextValidateOperations(ctx context.Cont
 			return err
 		}
 
+	}
+
+	return nil
+}
+
+func (m *AuthzRoleAssignmentMetadata) contextValidatePermissionDetails(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.PermissionDetails != nil {
+
+		if swag.IsZero(m.PermissionDetails) { // not required
+			return nil
+		}
+
+		if err := m.PermissionDetails.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("permission_details")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("permission_details")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *AuthzRoleAssignmentMetadata) contextValidatePresentation(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Presentation != nil {
+
+		if swag.IsZero(m.Presentation) { // not required
+			return nil
+		}
+
+		if err := m.Presentation.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("presentation")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("presentation")
+			}
+
+			return err
+		}
 	}
 
 	return nil

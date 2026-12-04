@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
@@ -24,18 +23,42 @@ type RoleDefinitionView struct {
 }
 
 type RoleAssignmentMetadata struct {
-	Family                          string                     `json:"family"`
-	FamilyLabel                     string                     `json:"family_label"`
-	Level                           string                     `json:"level"`
-	LevelLabel                      string                     `json:"level_label"`
+	Presentation                    *RolePresentation          `json:"presentation,omitempty"`
 	SupportedScopes                 []permissions.ResourceKind `json:"supported_scopes"`
 	Operations                      []permissions.OperationID  `json:"operations"`
+	PermissionDetails               RolePermissionDetails      `json:"permission_details"`
 	Eligible                        bool                       `json:"eligible"`
 	Reason                          string                     `json:"reason"`
 	EligibilityBasis                string                     `json:"eligibility_basis"`
 	ManagementAuthorizationRequired bool                       `json:"management_authorization_required"`
 	Warnings                        []string                   `json:"warnings"`
 	CatalogRevision                 string                     `json:"catalog_revision"`
+}
+
+type RolePresentation struct {
+	Grid *RoleGridPlacement `json:"grid,omitempty"`
+}
+
+type RoleGridPlacement struct {
+	Row    string `json:"row"`
+	Column string `json:"column"`
+}
+
+type RolePermissionDetails struct {
+	Bundles    []permissions.BundleDefinition    `json:"bundles"`
+	Operations []permissions.OperationDefinition `json:"operations"`
+}
+
+var standardRoleGrid = map[roles.Key]RoleGridPlacement{
+	roles.OrgReader:     {Row: "org", Column: "reader"},
+	roles.OrgEditor:     {Row: "org", Column: "editor"},
+	roles.OrgAdmin:      {Row: "org", Column: "admin"},
+	roles.AppReader:     {Row: "app", Column: "reader"},
+	roles.AppEditor:     {Row: "app", Column: "editor"},
+	roles.AppAdmin:      {Row: "app", Column: "admin"},
+	roles.InstallReader: {Row: "install", Column: "reader"},
+	roles.InstallEditor: {Row: "install", Column: "editor"},
+	roles.InstallAdmin:  {Row: "install", Column: "admin"},
 }
 
 type assignmentCatalogRow struct {
@@ -88,9 +111,10 @@ func (c *Client) loadAssignmentCatalog(ctx context.Context, orgID string, catalo
 		return nil, "", err
 	}
 	state, err := json.Marshal(struct {
-		Revision string                 `json:"revision"`
-		Rows     []assignmentCatalogRow `json:"rows"`
-	}{Revision: catalog.Revision(), Rows: rows})
+		Revision     string                          `json:"revision"`
+		Rows         []assignmentCatalogRow          `json:"rows"`
+		Presentation map[roles.Key]RoleGridPlacement `json:"presentation"`
+	}{Revision: catalog.Revision(), Rows: rows, Presentation: standardRoleGrid})
 	if err != nil {
 		return nil, "", err
 	}
@@ -141,40 +165,51 @@ func (c *Client) AssignmentCatalog(ctx context.Context, orgID string) ([]RoleDef
 
 func assignmentMetadata(catalog *permissions.Catalog, definition app.RoleDefinition, grants []*permissions.CompiledGrant) (RoleAssignmentMetadata, error) {
 	metadata := RoleAssignmentMetadata{
-		Family: "custom", FamilyLabel: "Custom", SupportedScopes: slices.Clone(definition.Scopes),
-		Operations: make([]permissions.OperationID, 0), Warnings: make([]string, 0),
-		EligibilityBasis: "role_grant_authority_only", ManagementAuthorizationRequired: true,
+		SupportedScopes: slices.Clone(definition.Scopes),
+		Operations:      make([]permissions.OperationID, 0), Warnings: make([]string, 0),
+		PermissionDetails: RolePermissionDetails{Bundles: make([]permissions.BundleDefinition, 0), Operations: make([]permissions.OperationDefinition, 0)},
+		EligibilityBasis:  "role_grant_authority_only", ManagementAuthorizationRequired: true,
 	}
 	var standard roles.Role
 	if definition.SystemKey != nil {
 		if template, err := roles.Lookup(*definition.SystemKey); err == nil {
 			standard = template
-			if template.WorkloadOnly {
-				metadata.Family, metadata.FamilyLabel = "workload", "Workload"
-			} else {
-				metadata.Family, metadata.Level, _ = strings.Cut(string(template.Key), "_")
-				switch metadata.Family {
-				case "org":
-					metadata.FamilyLabel = "Organization"
-				case "app":
-					metadata.FamilyLabel = "App"
-				case "install":
-					metadata.FamilyLabel = "Install"
-				}
-				switch metadata.Level {
-				case "admin":
-					metadata.LevelLabel = "Admin"
-				case "editor":
-					metadata.LevelLabel = "Editor"
-				case "reader":
-					metadata.LevelLabel = "Reader"
-				}
+			if grid, ok := standardRoleGrid[template.Key]; ok && definition.Managed && !definition.WorkloadOnly {
+				metadata.Presentation = &RolePresentation{Grid: &grid}
 			}
 		}
 	}
 	operations, expandErr := catalog.Expand(definition.Permissions...)
 	if expandErr == nil {
 		metadata.Operations = operations
+		for _, operation := range catalog.Operations() {
+			if slices.Contains(operations, operation.ID) {
+				metadata.PermissionDetails.Operations = append(metadata.PermissionDetails.Operations, operation)
+			}
+		}
+		bundles := catalog.Bundles()
+		byRef := make(map[permissions.PermissionRef]permissions.BundleDefinition, len(bundles))
+		for _, bundle := range bundles {
+			byRef[bundle.ID.Ref()] = bundle
+		}
+		included := make(map[permissions.PermissionRef]bool)
+		pending := slices.Clone(definition.Permissions)
+		for len(pending) > 0 {
+			ref := pending[0]
+			pending = pending[1:]
+			if included[ref] {
+				continue
+			}
+			included[ref] = true
+			if bundle, ok := byRef[ref]; ok {
+				pending = append(pending, bundle.Members...)
+			}
+		}
+		for _, bundle := range bundles {
+			if included[bundle.ID.Ref()] {
+				metadata.PermissionDetails.Bundles = append(metadata.PermissionDetails.Bundles, bundle)
+			}
+		}
 	}
 	if definition.ValidateIdentity() != nil || definition.Definition().Validate(catalog) != nil || expandErr != nil {
 		metadata.Reason = "invalid_definition"
