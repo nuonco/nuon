@@ -139,3 +139,12 @@ func (s *EnsureInstallActionsTestSuite) TestReconcileAfterMovingToNewConfig() {
 	s.False(removed(got[s.kept.ID]))
 	s.True(removed(got[s.oldOnly.ID]))
 }
+
+func (s *EnsureInstallActionsTestSuite) TestNoActionsInNewConfigCreatesNothing() {
+	bare := s.deps.Seed.CreateBareAppConfig(s.ctx, s.T(), s.install.AppID)
+	before := s.installActions()
+
+	require.NoError(s.T(), s.deps.Helpers.EnsureInstallActions(s.ctx, s.install.ID, bare.ID))
+
+	s.Equal(before, s.installActions())
+}
