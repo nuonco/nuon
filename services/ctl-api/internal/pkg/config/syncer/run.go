@@ -98,7 +98,7 @@ func Run(ctx context.Context, deps RunDeps, req RunRequest) (res *RunResult, ret
 	}()
 
 	var appConfig app.AppConfig
-	if res := deps.DB.WithContext(ctx).First(&appConfig, "id = ?", req.AppConfigID); res.Error != nil {
+	if res := deps.DB.WithContext(ctx).Where(app.AppConfig{ID: req.AppConfigID, AppID: req.AppID}).First(&appConfig); res.Error != nil {
 		return nil, fmt.Errorf("unable to load app config: %w", res.Error)
 	}
 

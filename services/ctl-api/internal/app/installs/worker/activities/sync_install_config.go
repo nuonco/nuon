@@ -25,6 +25,7 @@ import (
 
 type SyncInstallConfigInput struct {
 	AppID               string          `json:"app_id" validate:"required"`
+	InstallID           string          `json:"install_id,omitempty"`
 	InstallConfig       *config.Install `json:"install_config" validate:"required"`
 	InstallConfigSyncID string          `json:"install_config_sync_id" validate:"required"`
 	FilePath            string          `json:"file_path"`
@@ -76,6 +77,9 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 		}
 	}
 	result, err := installs.SyncInstall(ctx, a.db, a.helpers, input.AppID, input.InstallConfig, func(db *gorm.DB, planned *sync.InstallSyncResult) error {
+		if input.InstallID != "" && (planned.Created || planned.InstallID != input.InstallID) {
+			return fmt.Errorf("install config %q no longer names install %s", input.InstallConfig.Name, input.InstallID)
+		}
 		if version.ID != "" {
 			return nil
 		}
@@ -105,6 +109,9 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 	})
 	if err != nil {
 		return nil, fmt.Errorf("unable to sync install config %s: %w", input.InstallConfig.Name, err)
+	}
+	if input.InstallID != "" && result.InstallID != input.InstallID {
+		return nil, fmt.Errorf("install config %q no longer names install %s", input.InstallConfig.Name, input.InstallID)
 	}
 
 	if version.ID == "" {
