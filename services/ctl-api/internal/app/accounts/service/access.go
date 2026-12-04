@@ -28,7 +28,7 @@ type AccessErrorResponse struct {
 // @Security OrgID
 // @Param account_id path string true "Account ID"
 // @Success 200 {object} account.AccountAccess
-// @Header 200 {string} ETag "Strong snapshot validator required by SetAccountAccess"
+// @Header 200 {string} ETag "Opaque snapshot validator for this caller, required by SetAccountAccess. It also covers caller-visible labels and the manage capability, so a rename or a change to the caller's own access returns 412."
 // @Failure 403 {object} stderr.ErrResponse
 // @Failure 404 {object} stderr.ErrResponse
 // @Failure 500 {object} stderr.ErrResponse

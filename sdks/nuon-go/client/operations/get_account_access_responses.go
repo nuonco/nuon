@@ -66,7 +66,7 @@ OK
 */
 type GetAccountAccessOK struct {
 
-	/* Strong snapshot validator required by SetAccountAccess
+	/* Opaque snapshot validator for this caller, required by SetAccountAccess. It also covers caller-visible labels and the manage capability, so a rename or a change to the caller's own access returns 412.
 	 */
 	ETag string
 

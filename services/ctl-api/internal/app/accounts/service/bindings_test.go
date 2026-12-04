@@ -558,6 +558,20 @@ func (s *AccountsServiceTestSuite) TestAccountAccessHTTP() {
 	s.useBearerAccount(serviceReader)
 	member := s.makeRequest(http.MethodGet, "/v1/service-accounts/"+target.ID, nil)
 	require.Equal(t, http.StatusNotFound, member.Code, member.Body.String())
+	serviceManager := s.service.Seeder.CreateAccount(s.ctx, t)
+	managerRole := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme service account manager", Description: "Service account access only",
+		Permissions: []permissions.PermissionRef{permissions.ServiceAccountRoleUpdate.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+	require.NoError(t, s.service.DB.WithContext(s.ctx).Create(&managerRole).Error)
+	require.NoError(t, s.service.DB.WithContext(s.ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
+		PrincipalID: serviceManager.ID, RoleID: managerRole.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
+	s.useBearerAccount(serviceManager)
+	wrongType := put(`"stale"`, request)
+	require.Equal(t, http.StatusForbidden, wrongType.Code, wrongType.Body.String())
+	var wrongTypeFailure map[string]any
+	require.NoError(t, json.Unmarshal(wrongType.Body.Bytes(), &wrongTypeFailure))
+	require.Equal(t, "missing_management_permission", wrongTypeFailure["code"])
+	require.Equal(t, string(permissions.OrgMemberRoleUpdate), wrongTypeFailure["required_permission"])
+	s.useBearerAccount(serviceReader)
 	detail = s.makeRequest(http.MethodGet, "/v1/service-accounts/"+service.ID, nil)
 	require.Equal(t, http.StatusOK, detail.Code, detail.Body.String())
 	reader := s.service.Seeder.CreateAccount(s.ctx, t)

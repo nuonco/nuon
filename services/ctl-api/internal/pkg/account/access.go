@@ -315,7 +315,19 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 		}
 		grants, err := client.bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
 		if err != nil {
-			return err
+			var denied stderr.ErrAuthorization
+			if !errors.As(err, &denied) {
+				return err
+			}
+			var target app.Account
+			if err := tx.Select("account_type").Where(app.Account{ID: accountID}).Take(&target).Error; err != nil {
+				return err
+			}
+			required := permissions.OrgMemberRoleUpdate
+			if target.AccountType == app.AccountTypeService {
+				required = permissions.ServiceAccountRoleUpdate
+			}
+			return AccessError{Status: http.StatusForbidden, Code: "missing_management_permission", Description: fmt.Sprintf("%s is required to edit this account's access", required), RequiredPermission: required}
 		}
 		roleCatalog, err := client.withDB(tx.Clauses(clause.Locking{Strength: "SHARE"})).authzClient.LoadRoleCatalog(ctx, orgID)
 		if err != nil {
