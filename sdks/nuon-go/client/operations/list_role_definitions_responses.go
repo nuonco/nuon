@@ -65,7 +65,12 @@ ListRoleDefinitionsOK describes a response with status code 200, with default he
 OK
 */
 type ListRoleDefinitionsOK struct {
-	Payload []*models.AppRoleDefinition
+
+	/* Reviewed role assignment catalog revision
+	 */
+	XNuonRoleCatalogRevision string
+
+	Payload []*models.AuthzRoleDefinitionView
 }
 
 // IsSuccess returns true when this list role definitions o k response has a 2xx status code
@@ -108,11 +113,18 @@ func (o *ListRoleDefinitionsOK) String() string {
 	return fmt.Sprintf("[GET /v1/role-definitions][%d] listRoleDefinitionsOK %s", 200, payload)
 }
 
-func (o *ListRoleDefinitionsOK) GetPayload() []*models.AppRoleDefinition {
+func (o *ListRoleDefinitionsOK) GetPayload() []*models.AuthzRoleDefinitionView {
 	return o.Payload
 }
 
 func (o *ListRoleDefinitionsOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	// hydrates response header X-Nuon-Role-Catalog-Revision
+	hdrXNuonRoleCatalogRevision := response.GetHeader("X-Nuon-Role-Catalog-Revision")
+
+	if hdrXNuonRoleCatalogRevision != "" {
+		o.XNuonRoleCatalogRevision = hdrXNuonRoleCatalogRevision
+	}
 
 	// response payload
 	if err := consumer.Consume(response.Body(), &o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
