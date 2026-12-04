@@ -32,7 +32,7 @@ type AppRoleDefinition struct {
 	// id
 	ID string `json:"id,omitempty"`
 
-	// managed
+	// Managed marks a Nuon-maintained standard definition, updated through migrations.
 	Managed bool `json:"managed,omitempty"`
 
 	// org id
@@ -53,7 +53,7 @@ type AppRoleDefinition struct {
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
 
-	// workload only
+	// WorkloadOnly restricts assignment to workload service accounts.
 	WorkloadOnly bool `json:"workload_only,omitempty"`
 }
 

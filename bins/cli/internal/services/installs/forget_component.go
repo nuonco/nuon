@@ -20,19 +20,19 @@ func (s *Service) ForgetComponent(ctx context.Context, installID, componentID st
 		return ui.PrintError(err)
 	}
 
-	componentID, err = lookup.ComponentID(ctx, s.api, install.AppID, componentID)
+	installComponent, err := lookup.InstallComponent(ctx, s.api, install.ID, componentID)
 	if err != nil {
 		return ui.PrintError(err)
 	}
-
-	component, err := s.api.GetAppComponent(ctx, install.AppID, componentID)
-	if err != nil {
-		return ui.PrintError(err)
+	componentID = installComponent.ComponentID
+	componentName := componentID
+	if installComponent.Component != nil {
+		componentName = installComponent.Component.Name
 	}
 
 	if !skipConfirm {
 		ok, err := bubbles.ShowConfirmDialog(
-			fmt.Sprintf("Forget %s? This removes it from Nuon's tracking without destroying its infrastructure and cannot be undone.", component.Name),
+			fmt.Sprintf("Forget %s? This removes it from Nuon's tracking without destroying its infrastructure and cannot be undone.", componentName),
 			s.cfg.Interactive,
 		)
 		if err != nil {

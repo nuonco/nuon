@@ -1702,6 +1702,7 @@ func diffRunbookSteps(old, new []*RunbookStepConfig) []*diff.Diff {
 			diff.NewDiff(diff.WithKey("deploy_dependents"), diff.WithBoolDiff(os.DeployDependents, s.DeployDependents)),
 			diff.NewDiff(diff.WithKey("tear_down_dependents"), diff.WithBoolDiff(os.TearDownDependents, s.TearDownDependents)),
 			diff.NewDiff(diff.WithKey("skip_component_deploys"), diff.WithBoolDiff(os.SkipComponentDeploys, s.SkipComponentDeploys)),
+			diff.NewDiff(diff.WithKey("run_lifecycle_actions"), diff.WithBoolDiff(os.RunLifecycleActions, s.RunLifecycleActions)),
 			diff.NewDiff(diff.WithKey("action_name"), diff.WithStringDiff(os.ActionName, s.ActionName)),
 			diff.NewDiff(diff.WithKey("command"), diff.WithStringDiff(os.Command, s.Command)),
 			diff.NewDiff(diff.WithKey("inline_contents"), diff.WithContentDiff(os.InlineContents, s.InlineContents)),

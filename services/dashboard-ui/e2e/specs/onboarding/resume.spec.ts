@@ -9,7 +9,7 @@ test.describe("Onboarding: resume", () => {
     const page = await openAs(browser, token);
 
     await startOnboarding(page);
-    await page.getByRole("button", { name: "Deploy to AWS" }).click();
+    await page.getByRole("button", { name: "Try on AWS" }).click();
     const deploy = page.getByRole("heading", { name: "Test install of Kitchen Sink demo app" });
     await expect(deploy).toBeVisible({ timeout: 60000 });
 
@@ -19,7 +19,7 @@ test.describe("Onboarding: resume", () => {
     await expect(page.getByText("AWS region")).toBeVisible();
 
     await page.getByRole("button", { name: /Back/ }).click();
-    await expect(page.getByRole("heading", { name: "Create your first app template" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Deploy your app to a customer's cloud" })).toBeVisible();
 
     const journey = await firstRun(token);
     expect(journey?.steps.find((s) => s.name === "start")?.complete).toBe(true);

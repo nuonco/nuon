@@ -121,6 +121,8 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.installRoute(installs, permissions.InstallConfigure).POST("/labels", s.AddInstallLabels)
 		s.installRoute(installs, permissions.InstallConfigure).DELETE("/labels", s.RemoveInstallLabels)
 		s.installRoute(installs, permissions.InstallConfigure).PATCH("/app-branch", s.MoveInstallToAppBranch)
+		s.installRoute(installs, permissions.InstallConfigure).GET("/app-branches", s.GetInstallAppBranches)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/input-config", s.GetInstallInputConfig)
 		s.installRoute(installs, permissions.InstallExecute).POST("/reprovision", s.ReprovisionInstall)
 		s.installRoute(installs, permissions.InstallExecute).POST("/reprovision-stack", s.ReprovisionInstallStack)
 		s.installRoute(installs, permissions.InstallExecute).POST("/deprovision", s.DeprovisionInstall)
@@ -143,6 +145,8 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		// live component resource explorer
 		s.installRoute(installs, permissions.InstallStateRead).GET("/status", s.GetInstallStatus)
 		s.installRoute(installs, permissions.InstallStateRead).GET("/resources", s.GetInstallResources)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/resources/:resource_id/inputs-drift", s.GetInstallResourceInputsDrift)
+		s.installRoute(installs, permissions.InstallStateRead).GET("/resources/:resource_id/outputs-drift", s.GetInstallResourceOutputsDrift)
 
 		// install-level component health rollup
 		s.installRoute(installs, permissions.InstallStateRead).GET("/health/timeline", s.GetInstallHealthTimeline)
@@ -188,6 +192,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 				s.installRoute(component, permissions.InstallExecute).POST("/teardown", s.TeardownInstallComponent)
 				s.installRoute(component, permissions.InstallConfigure).POST("/toggle", s.ToggleInstallComponent)
 				s.installRoute(component, permissions.InstallAdminister).POST("/forget", s.ForgetInstallComponent)
+				s.installRoute(component, permissions.InstallConfigRead).GET("/builds", s.GetInstallComponentBuilds)
 				s.installRoute(component, permissions.InstallHistoryRead).GET("/deploys", s.GetInstallComponentDeploys)
 				s.installRoute(component, permissions.InstallStateRead).GET("/outputs", s.GetInstallComponentOutputs)
 				s.installRoute(component, permissions.InstallHistoryRead).GET("/deploys/latest", s.GetInstallComponentLatestDeploy)

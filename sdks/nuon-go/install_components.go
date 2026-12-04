@@ -41,6 +41,24 @@ func (c *client) GetInstallComponents(ctx context.Context, installID string, que
 	return resp.Payload, hasNextPage(hr), nil
 }
 
+func (c *client) GetInstallComponentBuilds(ctx context.Context, installID, componentID string, query *models.GetPaginatedQuery) ([]*models.AppComponentBuild, bool, error) {
+	params := &operations.GetInstallComponentBuildsParams{
+		InstallID:   installID,
+		ComponentID: componentID,
+		Context:     ctx,
+	}
+
+	params.Offset, params.Limit = applyPaginationQuery(query)
+
+	hr := newResponseHeaderReader(&operations.GetInstallComponentBuildsReader{})
+	resp, err := c.genClient.Operations.GetInstallComponentBuilds(params, c.getOrgIDAuthInfo(), hr.ClientOption())
+	if err != nil {
+		return nil, false, err
+	}
+
+	return resp.Payload, hasNextPage(hr), nil
+}
+
 func (c *client) GetInstallComponentDeploys(ctx context.Context, installID string, componentID string, query *models.GetPaginatedQuery) ([]*models.AppInstallDeploy, bool, error) {
 	params := &operations.GetInstallComponentDeploysParams{
 		InstallID:   installID,

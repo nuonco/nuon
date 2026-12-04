@@ -33,7 +33,7 @@ func (d *DriftedObject) UseView() bool {
 }
 
 func (d *DriftedObject) ViewVersion() string {
-	return "v6"
+	return "v7"
 }
 
 func (d *DriftedObject) Views(db *gorm.DB) []migrations.View {

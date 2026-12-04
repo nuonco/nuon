@@ -15,7 +15,7 @@ func ServiceAccountEmail(id string) string {
 }
 
 func (c *Client) FindAccount(ctx context.Context, emailOrSubjectOrID string) (*app.Account, error) {
-	return c.loadAccount(ctx, c.accountQuery(emailOrSubjectOrID), fmt.Sprintf("unable to find account %s", emailOrSubjectOrID))
+	return c.loadAccount(ctx, c.accountQuery(emailOrSubjectOrID), fmt.Sprintf("unable to find account %s", emailOrSubjectOrID), true)
 }
 
 func (c *Client) findAccountIdentity(ctx context.Context, emailOrSubjectOrID string) (*app.Account, error) {

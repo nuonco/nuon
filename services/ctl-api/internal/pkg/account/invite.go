@@ -55,7 +55,9 @@ func (h *Client) AcceptInvite(ctx context.Context, invite *app.OrgInvite, acct *
 		if roleType == "" {
 			roleType = app.RoleTypeOrgAdmin
 		}
-		if err := h.withDB(tx).AddOrgRole(ctx, current.OrgID, member.ID, roleType); err != nil {
+		if err := h.withDB(tx).auditAccess(ctx, current.OrgID, member.ID, "invite_accept", func(ctx context.Context, client *Client) error {
+			return client.AddOrgRole(ctx, current.OrgID, member.ID, roleType)
+		}); err != nil {
 			return fmt.Errorf("unable to add account role: %w", err)
 		}
 		res := tx.Model(&current).Updates(app.OrgInvite{Status: app.OrgInviteStatusAccepted})
