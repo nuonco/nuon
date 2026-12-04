@@ -65,6 +65,9 @@ type AppRunbookStepConfig struct {
 	// role
 	Role string `json:"role,omitempty"`
 
+	// run lifecycle actions
+	RunLifecycleActions bool `json:"run_lifecycle_actions,omitempty"`
+
 	// runbook config id
 	RunbookConfigID string `json:"runbook_config_id,omitempty"`
 
