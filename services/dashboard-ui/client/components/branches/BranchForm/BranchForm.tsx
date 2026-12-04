@@ -11,7 +11,7 @@ import type {
   TAPIError,
   TVCSConnectionRepo,
   TVCSBranch,
-  TVCSConnection,
+  TAppVCSConnection,
 } from '@/types'
 import {
   branchFormSchema,
@@ -22,7 +22,9 @@ import {
 
 interface IBranchFormModal extends Omit<IModal, 'onSubmit'> {
   mode: BranchFormMode
-  vcsConnections: TVCSConnection[]
+  vcsConnections: TAppVCSConnection[]
+  loadingConnections: boolean
+  connectionsError: string | null
   repos: TVCSConnectionRepo[]
   branches: TVCSBranch[]
   loadingRepos: boolean
@@ -50,6 +52,8 @@ interface IBranchFormModal extends Omit<IModal, 'onSubmit'> {
 export const BranchFormModal = ({
   mode,
   vcsConnections,
+  loadingConnections,
+  connectionsError,
   repos,
   branches,
   loadingRepos,
@@ -208,6 +212,8 @@ export const BranchFormModal = ({
         {values.useVcs && (
           <BranchVcsConfigFields
             vcsConnections={vcsConnections}
+            loadingConnections={loadingConnections}
+            connectionsError={connectionsError}
             repos={repos}
             branches={branches}
             loadingRepos={loadingRepos}

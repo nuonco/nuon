@@ -71,3 +71,33 @@ func (c *client) DeleteVCSConnection(ctx context.Context, connID string) error {
 
 	return nil
 }
+
+func (c *client) GetAppVCSConnections(ctx context.Context, appID string, query *models.GetPaginatedQuery) ([]*models.ServiceAppVCSConnection, bool, error) {
+	params := &operations.GetAppVCSConnectionsParams{
+		AppID:   appID,
+		Context: ctx,
+	}
+
+	params.Offset, params.Limit = applyPaginationQuery(query)
+
+	hr := newResponseHeaderReader(&operations.GetAppVCSConnectionsReader{})
+	resp, err := c.genClient.Operations.GetAppVCSConnections(params, c.getOrgIDAuthInfo(), hr.ClientOption())
+	if err != nil {
+		return nil, false, err
+	}
+
+	return resp.Payload, hasNextPage(hr), nil
+}
+
+func (c *client) GetAppVCSConnectionRepos(ctx context.Context, appID, connID string) (*models.ServiceAppVCSConnectionReposResponse, error) {
+	resp, err := c.genClient.Operations.GetAppVCSConnectionRepos(&operations.GetAppVCSConnectionReposParams{
+		AppID:        appID,
+		ConnectionID: connID,
+		Context:      ctx,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+
+	return resp.Payload, nil
+}
