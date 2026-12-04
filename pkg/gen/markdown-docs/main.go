@@ -508,19 +508,8 @@ func formatDescription(desc string) string {
 		return "-"
 	}
 
-	// Replace newlines with spaces for table format
-	desc = strings.ReplaceAll(desc, "\n", " ")
-
-	// Escape special MDX characters
 	desc = mdast.EscapeMDX(desc)
-
-	// Limit length if too long
-	if len(desc) > 200 {
-		runes := []rune(desc)
-		if len(runes) > 197 {
-			desc = string(runes[:197]) + "..."
-		}
-	}
+	desc = strings.ReplaceAll(desc, "\n", "<br/>")
 	return desc
 }
 
