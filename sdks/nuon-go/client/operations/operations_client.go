@@ -22709,7 +22709,7 @@ func (a *Client) TriggerAppInstallSync(params *TriggerAppInstallSyncParams, auth
 /*
 TriggerInstallConfigSync triggers install config sync from git
 
-Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
 */
 func (a *Client) TriggerInstallConfigSync(params *TriggerInstallConfigSyncParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*TriggerInstallConfigSyncAccepted, error) {
 	// NOTE: parameters are not validated before sending

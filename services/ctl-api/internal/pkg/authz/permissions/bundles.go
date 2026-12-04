@@ -22,6 +22,9 @@ const (
 	RunnerJobRead          BundleID = "runner_job:read"
 	AppDefinitionRead      BundleID = "app_definition:read"
 	AppDefinitionWrite     BundleID = "app_definition:write"
+	AppEditor              BundleID = "app:editor"
+	AppAdmin               BundleID = "app:admin"
+	OrgEdit                BundleID = "org:edit"
 )
 
 func BundleDefinitions() []BundleDefinition {
@@ -31,11 +34,23 @@ func BundleDefinitions() []BundleDefinition {
 	return []BundleDefinition{
 		{ID: RunnerJobRead, Title: "Job Reader", Description: "Read jobs and their validated associated streams.", Scopes: []ResourceKind{KindOrg, KindApp, KindInstall, KindRunnerJob}, Members: []PermissionRef{RunnerJobInspect.Ref(), LogStreamRead.Ref()}},
 		{ID: InstallRead, Title: "Install Reader", Description: "Read installs and their owned state, configuration (including stack input values), Helm releases, runner health/configuration, telemetry settings, history, workflows, jobs and logs, plus basic org details and features.", Scopes: install, Members: []PermissionRef{OrgInspect.Ref(), OrgFeaturesRead.Ref(), InstallInspect.Ref(), InstallStateRead.Ref(), InstallConfigRead.Ref(), InstallHistoryRead.Ref(), InstallActionInspect.Ref(), InstallRunbookInspect.Ref(), NotebookInspect.Ref(), WorkflowInspect.Ref(), RunnerInspect.Ref(), RunnerJobRead.Ref(), LogStreamRead.Ref(), PolicyReportInspect.Ref(), QueueInspect.Ref(), TerraformRead.Ref(), TelemetrySettingsRead.Ref(), StackConfigRead.Ref(), RunnerComponentHealthRead.Ref(), RunnerSandboxConfigRead.Ref(), HelmReleaseRead.Ref()}},
-		{ID: InstallEditor, Title: "Install Editor", Description: "Read and configure installs, execute configured operations and control workflows. Configured execution can deploy and tear down infrastructure.", Scopes: install, Members: []PermissionRef{InstallRead.Ref(), InstallConfigure.Ref(), InstallExecute.Ref()}},
+		{ID: InstallEditor, Title: "Install Editor", Description: "Read and configure installs, execute configured operations, control workflows and restart, update or shut down runners. Configured execution can deploy and tear down infrastructure.", Scopes: install, Members: []PermissionRef{InstallRead.Ref(), InstallConfigure.Ref(), InstallExecute.Ref(), RunnerControl.Ref()}},
 		{ID: InstallAdmin, Title: "Install Admin", Description: "Edit installs and administer their control-plane records, including deletion and forgetting resources.", Scopes: install, Members: []PermissionRef{InstallEditor.Ref(), InstallAdminister.Ref()}},
 		{ID: InstallWrite, Title: "Install write", Description: "Broad existing management authority, including administrative cleanup, arbitrary code, runner bootstrap, collector identities and state backends.", Scopes: install, Members: []PermissionRef{InstallConfigure.Ref(), InstallExecute.Ref(), InstallAdminister.Ref(), InstallRunnerBootstrap.Ref(), InstallCollectorManage.Ref(), ActionAdhocExecute.Ref(), NotebookCreate.Ref(), NotebookUpdate.Ref(), NotebookDelete.Ref(), NotebookExecute.Ref(), RunnerJobCancel.Ref(), RunnerControl.Ref(), RunnerSettingsUpdate.Ref(), RunnerTokensPrune.Ref(), TerraformCreate.Ref(), TerraformDelete.Ref(), TerraformLock.Ref(), TerraformStateWrite.Ref()}},
 		{ID: AppRead, Title: "App Reader", Description: "Read apps and their supported owned installs, workflows, jobs and logs.", Scopes: app, Members: []PermissionRef{AppInspect.Ref(), AppDefinitionRead.Ref(), AppBundleRead.Ref(), ActionInspect.Ref(), RunbookInspect.Ref(), InstallRead.Ref(), WorkflowInspect.Ref(), RunnerJobRead.Ref(), LogStreamRead.Ref(), PolicyReportInspect.Ref(), PolicyAnalyticsRead.Ref()}},
 		{ID: OrgRead, Title: "Org Reader", Description: "Read the org and supported owned apps, installs, workflows, jobs and logs.", Scopes: org, Members: []PermissionRef{OrgInspect.Ref(), OrgMembersRead.Ref(), OrgInvitesRead.Ref(), OrgStatsRead.Ref(), OrgFeaturesRead.Ref(), OrgWebhooksRead.Ref(), RolesRead.Ref(), AppRead.Ref(), InstallRead.Ref(), WorkflowInspect.Ref(), RunnerJobRead.Ref(), LogStreamRead.Ref(), QueueInspect.Ref(), QueueGraphRead.Ref(), CloudConnectionRead.Ref(), ImageRepositoryRead.Ref(), VCSConnectionRead.Ref(), SlackRead.Ref(), TriggerRead.Ref(), ExecutionConfigRead.Ref(), StackConfigRead.Ref(), TelemetrySettingsRead.Ref(), RunnerComponentHealthRead.Ref(), RunnerSandboxConfigRead.Ref(), HelmReleaseRead.Ref()}},
+		{ID: AppEditor, Title: "App Editor", Description: "Author app definitions, actions and runbooks; activate configuration and run branch automation; create installs and operate them with Install Editor authority, for current and future targets within the app. Cannot delete or forget install records, delete the app or manage access.", Scopes: app, Members: []PermissionRef{
+			AppRead.Ref(), AppDefinitionWrite.Ref(), AppAutomationManage.Ref(), AppBundleCreate.Ref(), AppBundleDownload.Ref(),
+			ActionCreate.Ref(), ActionUpdate.Ref(), ActionDelete.Ref(), ActionConfigCreate.Ref(),
+			RunbookCreate.Ref(), RunbookUpdate.Ref(), RunbookDelete.Ref(), RunbookConfigCreate.Ref(),
+			InstallCreate.Ref(), InstallEditor.Ref(),
+		}},
+		{ID: AppAdmin, Title: "App Admin", Description: "App Editor plus deleting and forgetting the app's install and component records. Cannot delete the app or manage access.", Scopes: app, Members: []PermissionRef{AppEditor.Ref(), InstallAdminister.Ref()}},
+		{ID: OrgEdit, Title: "Org Editor", Description: "Create and operate apps and installs across the organization, including org-owned runner control, Slack and webhook delivery, and the full trigger lifecycle including ingress credentials. Excludes app deletion, install record administration, direct break-glass operations, cloud/VCS/image-repository administration, Nuon credential administration, org settings and access management.", Scopes: org, Members: []PermissionRef{
+			OrgRead.Ref(), AppCreate.Ref(), AppEditor.Ref(), OnboardingManage.Ref(),
+			OrgWebhookCreate.Ref(), OrgWebhookUpdate.Ref(), OrgWebhookDelete.Ref(), SlackConnect.Ref(), SlackDisconnect.Ref(), SlackSubscriptionWrite.Ref(),
+			TriggerCreate.Ref(), TriggerDelete.Ref(), TriggerCredentials.Ref(), TriggerUpdate.Ref(), TriggerReplay.Ref(), TriggerRetry.Ref(),
+		}},
 		{ID: OrgWrite, Title: "Org write", Description: "Organization-wide writes, including deletion, automation, credential issuance and access administration. Not an Editor preset.", Scopes: org, Members: []PermissionRef{
 			OrgUpdate.Ref(), OrgDelete.Ref(), OrgTelemetryUpdate.Ref(), OrgMemberAdd.Ref(), OrgMemberRemove.Ref(), OrgMemberRoleUpdate.Ref(),
 			OrgInviteCreate.Ref(), OrgInviteRevoke.Ref(), OrgFeaturesUpdate.Ref(), OrgWebhookCreate.Ref(), OrgWebhookUpdate.Ref(), OrgWebhookDelete.Ref(),
