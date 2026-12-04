@@ -25,7 +25,7 @@ Each step has a `type` that determines what it does:
 
 Set `run_lifecycle_actions = true` on a component deploy, component tear-down, or sandbox step to run the lifecycle triggers that wrap that step. A component deploy runs `pre-deploy-component` and `post-deploy-component` for each component it deploys. A component tear-down runs `pre-teardown-component` and `post-teardown-component` for each component it tears down. A sandbox deprovision runs `pre-deprovision-sandbox` and `post-deprovision-sandbox`. A sandbox reprovision runs `pre-reprovision-sandbox` and `post-reprovision-sandbox`. Plan-only steps skip these triggers.
 
-A sandbox reprovision that redeploys components also runs `pre-deploy-all-components`, `post-deploy-all-components`, and the per-component deploy triggers on that redeploy. Those deploy triggers run whether or not `run_lifecycle_actions` is set. The runbook step does not sync secrets, reprovision DNS, or run `pre-secrets-sync` and `post-secrets-sync`.
+A sandbox reprovision that redeploys components also runs `pre-deploy-all-components`, `post-deploy-all-components`, and the per-component deploy triggers on that redeploy. Those deploy triggers run whether or not `run_lifecycle_actions` is set.
 
 Steps run in order, and every run is recorded in the install's workflow history: a durable, auditable record of what ran, when, and against which install.
 
