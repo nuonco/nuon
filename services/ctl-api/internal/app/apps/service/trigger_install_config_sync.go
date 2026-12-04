@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/installconfigsync"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 )
@@ -22,7 +23,7 @@ type TriggerInstallConfigSyncRequest struct {
 
 // @ID						TriggerInstallConfigSync
 // @Summary				trigger install config sync from git
-// @Description			Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+// @Description			Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
 // @Tags					apps
 // @Accept					json
 // @Param					req				body	TriggerInstallConfigSyncRequest	true	"Input"
@@ -102,18 +103,20 @@ func (s *service) TriggerInstallConfigSync(ctx *gin.Context) {
 		return
 	}
 
-	var installs []app.Install
-	query := s.db.WithContext(ctx).Where(app.Install{AppID: appID, OrgID: org.ID})
-	if req.InstallName != "" {
-		query = query.Where(app.Install{Name: req.InstallName})
-	}
-	if err := query.Find(&installs).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to get installs: %w", err))
+	branchInstalls, err := s.helpers.BranchInstalls(ctx, branch.ID)
+	if err != nil {
+		ctx.Error(err)
 		return
+	}
+	installs := make([]app.Install, 0, len(branchInstalls))
+	for _, install := range branchInstalls {
+		if req.InstallName == "" || install.Name == req.InstallName {
+			installs = append(installs, install)
+		}
 	}
 
 	if len(installs) == 0 {
-		ctx.Error(fmt.Errorf("no installs found for app"))
+		ctx.Error(stderr.ErrNotFound{Err: fmt.Errorf("no matching installs on app branch %s", branch.ID), Description: "no matching installs found on this app branch"})
 		return
 	}
 

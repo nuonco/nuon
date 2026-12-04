@@ -12,8 +12,11 @@ type Key string
 
 const (
 	OrgAdmin           Key = "org_admin"
+	OrgEditor          Key = "org_editor"
 	OrgReader          Key = "org_reader"
 	AppReader          Key = "app_reader"
+	AppEditor          Key = "app_editor"
+	AppAdmin           Key = "app_admin"
 	InstallReader      Key = "install_reader"
 	InstallEditor      Key = "install_editor"
 	InstallAdmin       Key = "install_admin"
@@ -51,6 +54,21 @@ var builtins = map[Key]Role{
 		Permissions: []permissions.PermissionRef{permissions.OrgRead.Ref(), permissions.OrgReaderCompatibility.Ref()},
 		Scopes:      []permissions.ResourceKind{permissions.KindOrg},
 	},
+	OrgEditor: {
+		Key: OrgEditor, Title: "Org Editor", Description: "Create and operate apps and installs across the org, including runner control and the full trigger lifecycle with ingress credentials. Cannot delete apps, delete or forget install records, use break-glass operations, administer cloud/VCS/image repositories or Nuon credentials, change org settings or manage access.",
+		Permissions: []permissions.PermissionRef{permissions.OrgEdit.Ref()},
+		Scopes:      []permissions.ResourceKind{permissions.KindOrg},
+	},
+	AppEditor: {
+		Key: AppEditor, Title: "App Editor", Description: "Manage this app's configuration, branches, builds and automation, and create and operate its installs, including future installs. Cannot delete or forget installs, delete the app or manage access.",
+		Permissions: []permissions.PermissionRef{permissions.AppEditor.Ref()},
+		Scopes:      []permissions.ResourceKind{permissions.KindApp},
+	},
+	AppAdmin: {
+		Key: AppAdmin, Title: "App Admin", Description: "Manage this app and its installs, including deleting or forgetting installs. Cannot delete the app or manage access.",
+		Permissions: []permissions.PermissionRef{permissions.AppAdmin.Ref()},
+		Scopes:      []permissions.ResourceKind{permissions.KindApp},
+	},
 	AppReader: {
 		Key: AppReader, Title: "App Reader", Description: "Read apps and their supported owned resources.",
 		Permissions: []permissions.PermissionRef{permissions.AppRead.Ref()},
@@ -62,7 +80,7 @@ var builtins = map[Key]Role{
 		Scopes:      []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp, permissions.KindInstall},
 	},
 	InstallEditor: {
-		Key: InstallEditor, Title: "Install Editor", Description: "Configure installs, execute configured operations and control workflows, including operational teardown.",
+		Key: InstallEditor, Title: "Install Editor", Description: "Configure installs, execute configured operations, control workflows and runners, including operational teardown.",
 		Permissions: []permissions.PermissionRef{permissions.InstallEditor.Ref()},
 		Scopes:      []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp, permissions.KindInstall},
 	},

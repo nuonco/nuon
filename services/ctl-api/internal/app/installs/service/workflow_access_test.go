@@ -319,7 +319,7 @@ func (s *InstallsServiceTestSuite) TestNativeWorkflowAdmission() {
 	grant(permissions.KindOrg, s.testOrg.ID, permissions.InstallExecute)
 	rr = request("PATCH", "/v1/workflows/"+appWorkflow.ID, map[string]string{"approval_option": "approve-all"})
 	require.Equal(t, 404, rr.Code, rr.Body.String())
-	grant(permissions.KindOrg, s.testOrg.ID, permissions.AppAutomationManage)
+	grant(permissions.KindApp, s.testApp.ID, permissions.AppAutomationManage)
 	rr = request("PATCH", "/v1/workflows/"+appWorkflow.ID, map[string]string{"approval_option": "approve-all"})
 	require.Equal(t, 200, rr.Code, rr.Body.String())
 	ownerless := s.deps.Seeder.CreateWorkflow(s.ctx, t, "", app.WorkflowTypeManualDeploy)

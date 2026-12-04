@@ -189,6 +189,38 @@ func (s *syncInstallConfigTestSuite) TestSchedulingAndNoops() {
 	}
 }
 
+func (s *syncInstallConfigTestSuite) TestPinnedInstallRejectsNameReuse() {
+	for name, reuse := range map[string]bool{"name vacated": false, "name reused": true} {
+		s.Run(name, func() {
+			ctx, appID, cfg := s.fixture()
+			admitted, err := s.acts.SyncInstallConfig(ctx, s.input(ctx, appID, cfg))
+			s.Require().NoError(err)
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.Install{}).Where(app.Install{ID: admitted.InstallID}).Update("name", "acme-old").Error)
+			var other *SyncInstallConfigOutput
+			if reuse {
+				other, err = s.acts.SyncInstallConfig(ctx, s.input(ctx, appID, cfg))
+				s.Require().NoError(err)
+			}
+			cfg.CloudFormation.Root.Parameters["RunnerInstanceType"] = "m6i.large"
+			input := s.input(ctx, appID, cfg)
+			input.InstallID = admitted.InstallID
+			_, err = s.acts.SyncInstallConfig(ctx, input)
+			s.Require().ErrorContains(err, "no longer names install")
+			var installs []app.Install
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.Install{AppID: appID, Name: "acme"}).Find(&installs).Error)
+			if reuse {
+				s.Require().Len(installs, 1)
+				s.Equal(other.InstallID, installs[0].ID)
+				var saved app.InstallConfig
+				s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.InstallConfig{InstallID: other.InstallID}).First(&saved).Error)
+				s.Equal(map[string]string{"RunnerInstanceType": "t3.small"}, saved.AWSStackParameters)
+			} else {
+				s.Empty(installs)
+			}
+		})
+	}
+}
+
 func (s *syncInstallConfigTestSuite) TestNestedStackScheduling() {
 	ctx, appID, cfg := s.fixture()
 	nested := map[string]config.CloudFormationStack{
