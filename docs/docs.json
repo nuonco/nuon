@@ -131,7 +131,7 @@
                   "guides/using-variables",
                   "guides/vcs"
                 ],
-                "expanded": true
+                "expanded": false
               },
               {
                 "group": "Components",
