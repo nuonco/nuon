@@ -9,9 +9,13 @@ import { Text } from '@/components/common/Text'
 import { RunnerRecentActivity } from '@/components/runners/RunnerRecentActivity/RunnerRecentActivity'
 import { InstallRunner, InstallRunnerMissing } from './InstallRunner'
 
-const actions = (
-  <Button variant="secondary">Manage runner</Button>
-)
+const actions = <Button variant="secondary">Manage runner</Button>
+
+const settings = {
+  container_image_tag: 'v1.4.2',
+  binary_version: 'v1.4.2',
+  aws_auth_method: 'sts-vendor',
+} as const
 
 const processCard = (name: string, status: string) => (
   <Card className="!p-4 !gap-2">
@@ -35,22 +39,24 @@ const twoProcesses = (
 
 const jobs = (
   <RunnerRecentActivity
-    jobs={[
-      {
-        id: 'job-1',
-        type: 'deploy',
-        status: 'succeeded',
-        created_at: '2026-09-22T14:00:00Z',
-        group: 'deploy',
-      },
-      {
-        id: 'job-2',
-        type: 'action',
-        status: 'running',
-        created_at: '2026-09-22T13:40:00Z',
-        group: 'action',
-      },
-    ] as never[]}
+    jobs={
+      [
+        {
+          id: 'job-1',
+          type: 'deploy',
+          status: 'succeeded',
+          created_at: '2026-09-22T14:00:00Z',
+          group: 'deploy',
+        },
+        {
+          id: 'job-2',
+          type: 'action',
+          status: 'running',
+          created_at: '2026-09-22T13:40:00Z',
+          group: 'action',
+        },
+      ] as never[]
+    }
     isLoading={false}
     hasNext={false}
     offset={0}
@@ -61,6 +67,7 @@ export const Default = () => (
   <InstallRunner
     runnerId="run7y9d0a78qni2edx83oyiym9"
     actions={actions}
+    settings={settings}
     processes={twoProcesses}
     recentJobs={jobs}
   />
@@ -107,6 +114,7 @@ export const EmbeddedLoading = () => (
     variant="embedded"
     runnerId="run7y9d0a78qni2edx83oyiym9"
     actions={actions}
+    settingsLoading
     processesLoading
   />
 )
@@ -116,6 +124,13 @@ export const EmbeddedNoProcesses = () => (
     variant="embedded"
     runnerId="run7y9d0a78qni2edx83oyiym9"
     actions={actions}
+    settings={settings}
+    statusBanner={
+      <Banner theme="warn">
+        The management process is not running. Remote restart, upgrade, and
+        shutdown are unavailable until it recovers.
+      </Banner>
+    }
   />
 )
 
