@@ -20,10 +20,14 @@ func (c *Client) CreateOrgInvite(ctx context.Context, invite *app.OrgInvite) err
 		if err := client.lockManagementCaller(ctx, invite.OrgID, ""); err != nil {
 			return err
 		}
-		if err := client.authzClient.RequireOrgOperation(ctx, invite.OrgID, permissions.OrgInviteCreate); err != nil {
+		authority, err := client.authzClient.LoadManagementAuthority(ctx, invite.OrgID)
+		if err != nil {
 			return err
 		}
-		if err := client.requirePresetGrant(ctx, invite.OrgID, invite.RoleType); err != nil {
+		if err := authority.RequireAnyOrgOperation(invite.OrgID, permissions.OrgInviteCreate); err != nil {
+			return err
+		}
+		if err := client.requirePresetGrant(ctx, invite.OrgID, invite.RoleType, authority); err != nil {
 			return err
 		}
 		return tx.Create(invite).Error
