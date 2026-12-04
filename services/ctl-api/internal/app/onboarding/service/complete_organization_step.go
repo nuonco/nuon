@@ -3,7 +3,6 @@ package service
 import (
 	"fmt"
 	"net/http"
-	"slices"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -15,6 +14,7 @@ import (
 	createorg "github.com/nuonco/nuon/services/ctl-api/internal/app/onboarding/signals/create_org"
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
@@ -110,9 +110,14 @@ func (s *service) CompleteOrganizationStep(ctx *gin.Context) {
 
 // attachExistingOrg verifies the org exists and the user has access, then
 // attaches it to the onboarding and advances to the next step synchronously.
-func (s *service) attachExistingOrg(ctx *gin.Context, account *app.Account, onboarding *app.Onboarding, orgID string) {
+func (s *service) attachExistingOrg(ctx *gin.Context, acct *app.Account, onboarding *app.Onboarding, orgID string) {
 	// Verify user has access to the org
-	if !slices.Contains(account.OrgIDs, orgID) {
+	member, err := account.New(account.Params{DB: s.db}).HasOrgMembership(ctx, acct.ID, orgID)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	if !member {
 		ctx.Error(stderr.ErrUser{
 			Err:         fmt.Errorf("account does not have access to org %s", orgID),
 			Description: "you do not have access to this organization",

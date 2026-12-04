@@ -10,17 +10,17 @@ import (
 
 // AccountBindings loads assignments and their role definitions for management
 // views, including stale bindings that customers may need to remove.
-func (h *Helpers) AccountBindings(ctx context.Context, orgID string, accountIDs []string) (map[string][]app.RoleBinding, error) {
+func (h *Helpers) AccountBindings(ctx context.Context, orgIDs, accountIDs []string) (map[string][]app.RoleBinding, error) {
 	result := make(map[string][]app.RoleBinding, len(accountIDs))
 	for _, id := range accountIDs {
 		result[id] = []app.RoleBinding{}
 	}
-	if len(accountIDs) == 0 {
+	if len(accountIDs) == 0 || len(orgIDs) == 0 {
 		return result, nil
 	}
 	var bindings []app.RoleBinding
-	if err := h.db.WithContext(ctx).Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount}).
-		Where("principal_id IN ?", accountIDs).Order("created_at, id").Find(&bindings).Error; err != nil {
+	if err := h.db.WithContext(ctx).Where(app.RoleBinding{PrincipalType: app.BindingPrincipalAccount}).
+		Where("org_id IN ?", orgIDs).Where("principal_id IN ?", accountIDs).Order("org_id, created_at, id").Find(&bindings).Error; err != nil {
 		return nil, err
 	}
 	roleIDs := make([]string, 0, len(bindings))
@@ -30,7 +30,7 @@ func (h *Helpers) AccountBindings(ctx context.Context, orgID string, accountIDs 
 	var definitions []app.RoleDefinition
 	if len(roleIDs) > 0 {
 		var err error
-		definitions, err = app.FindRoleDefinitions(h.db.WithContext(ctx).Where(app.RoleDefinition{OrgID: orgID}).Where("id IN ?", roleIDs))
+		definitions, err = app.FindRoleDefinitions(h.db.WithContext(ctx).Where("org_id IN ?", orgIDs).Where("id IN ?", roleIDs))
 		if err != nil {
 			return nil, err
 		}
@@ -40,7 +40,9 @@ func (h *Helpers) AccountBindings(ctx context.Context, orgID string, accountIDs 
 		roles[definitions[i].ID] = &definitions[i]
 	}
 	for _, binding := range bindings {
-		binding.Role = roles[binding.RoleID]
+		if role := roles[binding.RoleID]; role != nil && role.OrgID == binding.OrgID {
+			binding.Role = role
+		}
 		result[binding.PrincipalID] = append(result[binding.PrincipalID], binding)
 	}
 	return result, nil
@@ -54,7 +56,7 @@ func (h *Helpers) HydrateAccountBindings(ctx context.Context, orgID string, acco
 	for _, account := range accounts {
 		ids = append(ids, account.ID)
 	}
-	bindings, err := h.AccountBindings(ctx, orgID, ids)
+	bindings, err := h.AccountBindings(ctx, []string{orgID}, ids)
 	if err != nil {
 		return err
 	}

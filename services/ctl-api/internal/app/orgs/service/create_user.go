@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -46,7 +47,7 @@ func (s *service) CreateUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, permissions.OrgMemberAdd); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgMemberAdd); err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -65,7 +66,7 @@ func (s *service) CreateUser(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	if err := s.authzClient.RequireOrgRoleGrant(ctx, org.ID, role.ID); err != nil {
+	if err := s.authzClient.RequireRequestOrgRoleGrant(cctx.Snapshot(ctx), org.ID, role.ID); err != nil {
 		ctx.Error(err)
 		return
 	}

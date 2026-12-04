@@ -42,7 +42,11 @@ func (s *service) mcpListOrgs(ctx context.Context, _ *mcp.CallToolRequest, in mc
 		return nil, nil, err
 	}
 
-	matched := filterOrgs(accountOrgs(*acct), in.Query)
+	membershipAccount := *acct
+	if err := s.acctClient.LoadMemberships(ctx, &membershipAccount); err != nil {
+		return nil, nil, err
+	}
+	matched := filterOrgs(accountOrgs(membershipAccount), in.Query)
 	page := []app.Org{}
 	if offset < len(matched) {
 		page = matched[offset:]

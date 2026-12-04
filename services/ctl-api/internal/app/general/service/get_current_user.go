@@ -32,6 +32,10 @@ func (s *service) GetCurrentUser(ctx *gin.Context) {
 	// Roles are loaded to derive org_ids and permissions, but serializing them
 	// dominates the response for accounts in many orgs.
 	trimmed := *acct
+	if err := s.acctClient.LoadMemberships(ctx, &trimmed); err != nil {
+		ctx.Error(err)
+		return
+	}
 	trimmed.Roles = nil
 
 	ctx.JSON(http.StatusOK, &trimmed)
