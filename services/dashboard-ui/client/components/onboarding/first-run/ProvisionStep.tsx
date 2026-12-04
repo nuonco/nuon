@@ -24,8 +24,10 @@ import {
   watchPrompt,
   type IBuildStage,
   type TCloud,
+  type TPath,
   type TStageId,
 } from './constants'
+import { KitchenSinkPanel } from './KitchenSinkPanel'
 import { clearFirstRunSession } from './session'
 import { CopyBlock, FirstRunCloudRegion, NextButton } from './shared'
 
@@ -162,6 +164,7 @@ const ProvisionAccountView = ({
 }
 
 export interface IProvisionStepView {
+  path: TPath
   cloud: TCloud
   appName: string
   region: string
@@ -173,6 +176,7 @@ export interface IProvisionStepView {
 }
 
 export const ProvisionStepView = ({
+  path,
   cloud,
   appName,
   region,
@@ -187,7 +191,7 @@ export const ProvisionStepView = ({
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card className="!gap-3 !p-4">
+        <Card className="!gap-3 !p-4 dark:bg-elevation-1">
           <div className="flex flex-col gap-1">
             <Text variant="body" weight="strong" flex className="items-center gap-2">
               <Icon variant="TerminalWindowIcon" size={16} /> Watch it from the CLI
@@ -204,7 +208,7 @@ export const ProvisionStepView = ({
             </Link>
           </Text>
         </Card>
-        <Card className="!gap-3 !p-4">
+        <Card className="!gap-3 !p-4 dark:bg-elevation-1">
           <div className="flex flex-col gap-1">
             <Text variant="body" weight="strong" flex className="items-center gap-2">
               <Icon variant="RobotIcon" size={16} /> Watch it from your agent
@@ -222,32 +226,35 @@ export const ProvisionStepView = ({
           </Text>
         </Card>
       </div>
-      <Card className="!gap-0 !p-0">
-        <button
-          type="button"
-          aria-expanded={showBuild}
-          aria-controls="provision-build-order"
-          onClick={() => setShowBuild((open) => !open)}
-          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-5 py-4 text-left hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 dark:hover:bg-neutral-900"
-        >
-          <span className="flex flex-col">
-            <Text variant="body" weight="strong">
-              What Nuon builds in your test {CLOUD_CONNECT[cloud].accountNoun}
-            </Text>
-            <Text variant="subtext" theme="neutral">
-              The runner, then the sandbox, then your components.
-            </Text>
-          </span>
-          <span className={cn('flex transition-transform duration-300', showBuild && 'rotate-180')} aria-hidden>
-            <Icon variant="CaretDownIcon" size={14} weight="bold" theme="neutral" />
-          </span>
-        </button>
-        {showBuild ? (
-          <div id="provision-build-order" className="border-t p-5">
-            <ProvisionAccountView stages={buildStages(cloud, appName)} cloud={cloud} region={region} />
-          </div>
-        ) : null}
-      </Card>
+      {path === 'own' ? (
+        <Card className="!gap-0 !p-0 dark:bg-elevation-1">
+          <button
+            type="button"
+            aria-expanded={showBuild}
+            aria-controls="provision-build-order"
+            onClick={() => setShowBuild((open) => !open)}
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-5 py-4 text-left hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 dark:hover:bg-neutral-900"
+          >
+            <span className="flex flex-col">
+              <Text variant="body" weight="strong">
+                What Nuon builds in your test {CLOUD_CONNECT[cloud].accountNoun}
+              </Text>
+              <Text variant="subtext" theme="neutral">
+                The runner, then the sandbox, then your components.
+              </Text>
+            </span>
+            <span className={cn('flex transition-transform duration-300', showBuild && 'rotate-180')} aria-hidden>
+              <Icon variant="CaretDownIcon" size={14} weight="bold" theme="neutral" />
+            </span>
+          </button>
+          {showBuild ? (
+            <div id="provision-build-order" className="border-t p-5">
+              <ProvisionAccountView stages={buildStages(cloud, appName)} cloud={cloud} region={region} />
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
+      <KitchenSinkPanel path={path} cloud={cloud} />
       {error ? <Banner theme="error">{error}</Banner> : null}
       <NextButton label="Go to deploy workflow" onClick={onFinish} onBack={onBack} loading={finishing} />
     </div>
@@ -262,7 +269,8 @@ export const ProvisionStep = ({ sharedData, onGoBack }: IWizardStepComponentProp
   const cloud: TCloud = isCloud(sharedData.cloud) ? sharedData.cloud : 'aws'
   const installId = readString(sharedData.install_id)
   const workflowId = readString(sharedData.workflow_id)
-  const appName = sharedData.path === 'own' ? readString(sharedData.app_name) : KITCHEN_SINK_LABEL
+  const path: TPath = sharedData.path === 'own' ? 'own' : 'example'
+  const appName = path === 'own' ? readString(sharedData.app_name) : KITCHEN_SINK_LABEL
   const region = readString(sharedData.region) || defaultRegion(cloud)
   const [finishing, setFinishing] = useState(false)
   const [error, setError] = useState<string>()
@@ -298,6 +306,7 @@ export const ProvisionStep = ({ sharedData, onGoBack }: IWizardStepComponentProp
 
   return (
     <ProvisionStepView
+      path={path}
       cloud={cloud}
       appName={appName}
       region={region}

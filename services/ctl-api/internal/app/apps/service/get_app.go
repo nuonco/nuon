@@ -63,10 +63,7 @@ func (s *service) appByNameOrID(ctx context.Context, appID string) (*app.App, er
 }
 
 func (s *service) findApp(ctx context.Context, orgID, appID string) (*app.App, error) {
-	a, err := applookup.ByRef(ctx, s.db, orgID, appID)
-	if err != nil {
-		return nil, fmt.Errorf("unable to get app: %w", err)
-	}
+	a := &app.App{ID: appID, OrgID: orgID}
 
 	res := s.db.WithContext(ctx).
 		Preload("Org").

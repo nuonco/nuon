@@ -23,7 +23,7 @@ type mcpInstallActionSummary struct {
 }
 
 func (s *service) mcpListInstallActions(ctx context.Context, _ *mcp.CallToolRequest, in mcpListInstallActionsInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

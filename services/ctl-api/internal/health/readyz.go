@@ -10,6 +10,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/metrics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 )
 
 // GetReadyzHandler reports whether the process is ready to serve
@@ -47,6 +48,11 @@ func (s *Service) GetReadyzHandler(ctx *gin.Context) {
 		"system": "psql",
 		"status": "ok",
 	}))
+
+	if err := authz.RequireNativeCutover(ctx.Request.Context(), s.db); err != nil {
+		ctx.JSON(http.StatusServiceUnavailable, map[string]any{"status": "not_ready", "degraded": []string{"native_rbac_cutover"}})
+		return
+	}
 
 	degraded := make([]string, 0)
 

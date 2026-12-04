@@ -20,7 +20,6 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
-	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
@@ -86,10 +85,11 @@ func (s *RevokeOrgInviteTestSuite) SetupTest() {
 	s.setupTestData()
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.orgsService.RegisterPublicRoutes(s.router)
@@ -125,21 +125,9 @@ func (s *RevokeOrgInviteTestSuite) setupTestData() {
 	err = s.service.DB.WithContext(ctx).Create(testOrg).Error
 	require.NoError(s.T(), err)
 
-	role := &app.Role{
-		OrgID:    generics.NewNullString(orgID),
-		RoleType: app.RoleTypeOrgAdmin,
-	}
-	err = s.service.DB.WithContext(ctx).Create(role).Error
-	require.NoError(s.T(), err)
-
-	err = s.service.DB.Create(&app.AccountRole{
-		AccountID: testAcc.ID,
-		RoleID:    role.ID,
-		OrgID:     role.OrgID,
-	}).Error
-	require.NoError(s.T(), err)
-
-	testAcc.Roles = []app.Role{*role}
+	ctx = cctx.SetOrgContext(ctx, testOrg)
+	require.NoError(s.T(), s.orgsService.authzClient.EnsureStandardRoles(ctx, orgID))
+	require.NoError(s.T(), s.orgsService.acctClient.AddOrgRole(ctx, orgID, testAcc.ID, app.RoleTypeOrgAdmin))
 	s.testAcc = testAcc
 	s.testOrg = testOrg
 }
@@ -301,10 +289,11 @@ func (s *RevokeOrgInviteTestSuite) TestRevokeOrgInvite_NonAdminForbidden() {
 	})
 
 	router := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: nonAdminAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    nonAdminAcc,
 	})
 	err = s.orgsService.RegisterPublicRoutes(router)
 	require.NoError(s.T(), err)
@@ -318,7 +307,7 @@ func (s *RevokeOrgInviteTestSuite) TestRevokeOrgInvite_NonAdminForbidden() {
 	router.ServeHTTP(rr, req)
 
 	require.Equal(s.T(), http.StatusForbidden, rr.Code)
-	assert.Contains(s.T(), rr.Body.String(), "only org admins can revoke invites")
+	assert.Contains(s.T(), rr.Body.String(), "organization access denied")
 }
 
 func (s *RevokeOrgInviteTestSuite) TestRevokeOrgInvite_ReInviteAfterRevoke() {

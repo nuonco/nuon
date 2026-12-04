@@ -16,7 +16,10 @@ import (
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	appshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
+	applookup "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/lookup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/syncer/triggers"
 	validatorPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/validator"
@@ -72,7 +75,7 @@ func (s *service) UpdateAppConfigV2(ctx *gin.Context) {
 		return
 	}
 
-	cfg, err := s.updateAppConfig(ctx, org.ID, ctx.Param("app_id"), appConfigID, &req)
+	cfg, err := s.updateAppConfig(ctx.Request.Context(), org.ID, ctx.Param("app_id"), appConfigID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update app config: %w", err))
 		return
@@ -138,7 +141,7 @@ func (s *service) UpdateAppConfig(ctx *gin.Context) {
 		return
 	}
 
-	cfg, err := s.updateAppConfig(ctx, org.ID, ctx.Param("app_id"), appConfigID, &req)
+	cfg, err := s.updateAppConfig(ctx.Request.Context(), org.ID, ctx.Param("app_id"), appConfigID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update app config: %w", err))
 		return
@@ -167,6 +170,19 @@ func (s *service) UpdateAppConfig(ctx *gin.Context) {
 }
 
 func (s *service) updateAppConfig(ctx context.Context, orgID, appID, appConfigID string, req *UpdateAppConfigRequest) (*app.AppConfig, error) {
+	if req.Status == app.AppConfigStatusActive {
+		authority, err := authz.RequestAuthority(ctx)
+		if err != nil {
+			return nil, err
+		}
+		a, err := applookup.ByRef(ctx, s.db, orgID, appID)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := authority.Require(authz.Requirement{Operation: permissions.AppAutomationManage, Target: applookup.Target(a)}); err != nil {
+			return nil, stderr.ErrNotFound{Err: err, Description: "app not found"}
+		}
+	}
 	var cfg app.AppConfig
 	if err := s.db.WithContext(ctx).
 		Where(app.AppConfig{ID: appConfigID, OrgID: orgID, AppID: appID}).

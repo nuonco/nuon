@@ -111,6 +111,18 @@ export interface paths {
      */
     patch: operations["UpdateUserJourneyStep"];
   };
+  "/v1/accounts/{account_id}/bindings": {
+    /** List an account's bindings in the current org */
+    get: operations["ListAccountBindings"];
+    /** Grant a binding to an existing org account */
+    post: operations["GrantAccountBinding"];
+  };
+  "/v1/accounts/{account_id}/bindings/{binding_id}": {
+    /** Revoke an account binding in the current org */
+    delete: operations["RevokeAccountBinding"];
+    /** Replace an account binding in the current org */
+    patch: operations["ReplaceAccountBinding"];
+  };
   "/v1/action-workflows/configs/{action_workflow_config_id}": {
     /**
      * get an app action workflow config
@@ -420,7 +432,7 @@ export interface paths {
   "/v1/apps/{app_id}/branches/{app_branch_id}/sync-install-configs": {
     /**
      * trigger install config sync from git
-     * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+     * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
      */
     post: operations["TriggerInstallConfigSync"];
   };
@@ -2350,6 +2362,20 @@ export interface paths {
      */
     get: operations["GetInstallResources"];
   };
+  "/v1/installs/{install_id}/resources/{resource_id}/inputs-drift": {
+    /**
+     * Get input changes for a resource
+     * @description Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
+     */
+    get: operations["GetInstallResourceInputsDrift"];
+  };
+  "/v1/installs/{install_id}/resources/{resource_id}/outputs-drift": {
+    /**
+     * Get upstream output changes for a resource
+     * @description Returns a page of old/new upstream output values that changed since the resource was last applied.
+     */
+    get: operations["GetInstallResourceOutputsDrift"];
+  };
   "/v1/installs/{install_id}/retry-workflow": {
     /**
      * rerun the workflow steps starting from input step id, can be used to retry a failed step
@@ -2952,6 +2978,10 @@ export interface paths {
      * @description Get real-time status of a queue including depth and in-flight signals
      */
     get: operations["GetQueueStatus"];
+  };
+  "/v1/role-definitions": {
+    /** List the current org's native role definitions */
+    get: operations["ListRoleDefinitions"];
   };
   "/v1/roles": {
     /**
@@ -3667,6 +3697,10 @@ export type webhooks = Record<string, never>;
 
 export interface components {
   schemas: {
+    "account.BindingAssignment": {
+      role_id?: string;
+      scope?: components["schemas"]["permissions.BindingScope"];
+    };
     "app.AWSAccount": {
       created_at?: string;
       created_by_id?: string;
@@ -3728,6 +3762,7 @@ export interface components {
       /** @description ReadOnly Fields */
       org_ids?: string[];
       permissions?: components["schemas"]["permissions.Set"];
+      role_bindings?: components["schemas"]["app.RoleBinding"][];
       roles?: components["schemas"]["app.Role"][];
       subject?: string;
       updated_at?: string;
@@ -4654,6 +4689,10 @@ export interface components {
       subscription_id?: string;
       subscription_tenant_id?: string;
     };
+    /** @enum {string} */
+    "app.BindingPrincipalType": "account";
+    /** @enum {string} */
+    "app.BindingSource": "customer" | "system" | "backfill";
     "app.CloudConnection": {
       azure_registry_id?: string;
       azure_registry_login_server?: string;
@@ -6217,6 +6256,7 @@ export interface components {
       invite_id?: string;
       joined_at?: string;
       name?: string;
+      role_bindings?: components["schemas"]["app.RoleBinding"][];
       role_type?: components["schemas"]["app.RoleType"];
       status?: components["schemas"]["app.OrgMemberStatus"];
     };
@@ -6498,6 +6538,34 @@ export interface components {
       title?: string;
       updated_at?: string;
       version?: number;
+    };
+    "app.RoleBinding": {
+      created_at?: string;
+      created_by_id?: string;
+      id?: string;
+      org_id?: string;
+      principal_id?: string;
+      principal_type?: components["schemas"]["app.BindingPrincipalType"];
+      role?: components["schemas"]["app.RoleDefinition"];
+      role_id?: string;
+      scope_id?: string;
+      scope_kind?: components["schemas"]["permissions.ResourceKind"];
+      source?: components["schemas"]["app.BindingSource"];
+      updated_at?: string;
+    };
+    "app.RoleDefinition": {
+      created_at?: string;
+      created_by_id?: string;
+      description?: string;
+      id?: string;
+      managed?: boolean;
+      org_id?: string;
+      permissions?: string[];
+      scopes?: components["schemas"]["permissions.ResourceKind"][];
+      system_key?: components["schemas"]["roles.Key"];
+      title?: string;
+      updated_at?: string;
+      workload_only?: boolean;
     };
     /** @enum {string} */
     "app.RoleType": "org_admin" | "org_support" | "org_read_only" | "org_builder" | "installer" | "runner" | "runner_identity" | "runner_install" | "runner_job" | "hosted-installer" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
@@ -7951,8 +8019,14 @@ export interface components {
       name?: string;
       timestamp?: string;
     };
+    "permissions.BindingScope": {
+      id?: string;
+      kind?: components["schemas"]["permissions.ResourceKind"];
+    };
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
+    /** @enum {string} */
+    "permissions.ResourceKind": "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "workflow" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job";
     "permissions.Set": {
       [key: string]: components["schemas"]["permissions.Permission"];
     };
@@ -8428,6 +8502,8 @@ export interface components {
     };
     /** @enum {string} */
     "refs.RefType": "sandbox" | "install_stack" | "component" | "inputs" | "install_inputs" | "secrets" | "actions";
+    /** @enum {string} */
+    "roles.Key": "org_admin" | "org_editor" | "org_reader" | "app_reader" | "app_editor" | "app_admin" | "install_reader" | "install_editor" | "install_admin" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
     "service.AddActionLabelsRequest": {
       labels: {
         [key: string]: string;
@@ -8658,6 +8734,7 @@ export interface components {
       /** @description ReadOnly Fields */
       org_ids?: string[];
       permissions?: components["schemas"]["permissions.Set"];
+      role_bindings?: components["schemas"]["app.RoleBinding"][];
       roles?: components["schemas"]["app.Role"][];
       subject?: string;
       updated_at?: string;
@@ -9499,10 +9576,11 @@ export interface components {
       token?: string;
     };
     "service.CreateServiceAccountRequest": {
+      bindings?: components["schemas"]["account.BindingAssignment"][];
       /** @description Name is a human-friendly label for the service account. */
       name: string;
       /** @description Role must be one of the service account roles returned by GET /v1/roles. */
-      role: string;
+      role?: string | null;
     };
     "service.CreateServiceAccountTokenRequest": {
       /**
@@ -10014,6 +10092,22 @@ export interface components {
     "service.InstallPhoneHomeRequest": {
       [key: string]: unknown;
     };
+    "service.InstallResourceChange": {
+      masked?: boolean;
+      name?: string;
+      new?: unknown;
+      new_present?: boolean;
+      old?: unknown;
+      old_present?: boolean;
+      source_component_id?: string;
+      source_deploy_id?: string;
+    };
+    "service.InstallResourceDrift": {
+      changes?: components["schemas"]["service.InstallResourceChange"][];
+      resource_id?: string;
+      state?: string;
+      total?: number;
+    };
     "service.InstallResourceSyncStatus": {
       error?: string;
       resources?: components["schemas"]["service.InstallResourceSyncStatusResource"][];
@@ -10028,6 +10122,10 @@ export interface components {
     };
     /** @enum {string} */
     "service.InstallResourceSyncStatusCategory": "changes-not-applied" | "state-drift-detected" | "in-sync" | "unknown" | "disabled" | "torn-down";
+    "service.InstallResourceSyncStatusChangedInput": {
+      new?: string;
+      old?: string;
+    };
     "service.InstallResourceSyncStatusExplanation": {
       status?: string;
       step_id?: string;
@@ -10067,17 +10165,26 @@ export interface components {
       applied_deploy_at?: string;
       applied_deploy_id?: string;
       category?: components["schemas"]["service.InstallResourceSyncStatusCategory"];
+      changed_inputs?: {
+        [key: string]: components["schemas"]["service.InstallResourceSyncStatusChangedInput"];
+      };
+      changed_outputs?: {
+        [key: string]: components["schemas"]["syncstatus.InstallResourceSyncStatusChangedOutput"];
+      };
       component_id?: string;
       component_type?: string;
+      drift_causes?: string[];
       expected_build_id?: string;
       expected_config_id?: string;
       explanation?: components["schemas"]["service.InstallResourceSyncStatusExplanation"];
       id?: string;
+      inputs_state?: string;
       kind?: components["schemas"]["service.InstallResourceSyncStatusResourceKind"];
       last_attempt?: components["schemas"]["service.InstallResourceSyncStatusAttempt"];
       name?: string;
       newer_branch_runs?: number | null;
       open_deployment?: components["schemas"]["service.InstallResourceSyncStatusOpenDeployment"];
+      outputs_state?: string;
       plan?: components["schemas"]["service.InstallResourceSyncStatusPlan"];
       reason?: string;
       stack?: components["schemas"]["service.InstallResourceSyncStatusStack"];
@@ -10401,6 +10508,7 @@ export interface components {
       org_ids?: string[];
       permissions?: components["schemas"]["permissions.Set"];
       purposes?: string[];
+      role_bindings?: components["schemas"]["app.RoleBinding"][];
       roles?: components["schemas"]["app.Role"][];
       subject?: string;
       system_account?: boolean;
@@ -10990,6 +11098,15 @@ export interface components {
       error?: string;
       user_error?: boolean;
     };
+    "syncstatus.InstallResourceSyncStatusChangedOutput": {
+      masked?: boolean;
+      new?: unknown;
+      new_present?: boolean;
+      old?: unknown;
+      old_present?: boolean;
+      source_component_id?: string;
+      source_deploy_id?: string;
+    };
     "types.StringBoolMap": {
       [key: string]: boolean;
     };
@@ -11462,6 +11579,202 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["app.Account"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** List an account's bindings in the current org */
+  ListAccountBindings: {
+    parameters: {
+      path: {
+        /** @description account ID */
+        account_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.RoleBinding"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Grant a binding to an existing org account */
+  GrantAccountBinding: {
+    parameters: {
+      path: {
+        /** @description account ID */
+        account_id: string;
+      };
+    };
+    /** @description Binding assignment */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["account.BindingAssignment"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        content: {
+          "application/json": components["schemas"]["app.RoleBinding"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Revoke an account binding in the current org */
+  RevokeAccountBinding: {
+    parameters: {
+      path: {
+        /** @description account ID */
+        account_id: string;
+        /** @description binding ID */
+        binding_id: string;
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        content: never;
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Replace an account binding in the current org */
+  ReplaceAccountBinding: {
+    parameters: {
+      path: {
+        /** @description account ID */
+        account_id: string;
+        /** @description binding ID */
+        binding_id: string;
+      };
+    };
+    /** @description Replacement binding assignment */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["account.BindingAssignment"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.RoleBinding"];
         };
       };
       /** @description Bad Request */
@@ -14137,7 +14450,7 @@ export interface operations {
   };
   /**
    * trigger install config sync from git
-   * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+   * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
    */
   TriggerInstallConfigSync: {
     parameters: {
@@ -14314,10 +14627,12 @@ export interface operations {
         app_config_id?: string;
         /** @description publish status */
         status?: "queued" | "publishing" | "active" | "error";
-        /** @description pagination offset */
+        /** @description offset of results to return */
         offset?: number;
-        /** @description page size */
+        /** @description limit of results to return */
         limit?: number;
+        /** @description page number of results to return */
+        page?: number;
       };
       path: {
         /** @description app ID */
@@ -28243,6 +28558,110 @@ export interface operations {
     };
   };
   /**
+   * Get input changes for a resource
+   * @description Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
+   */
+  GetInstallResourceInputsDrift: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description install component, sandbox, or stack ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallResourceDrift"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Get upstream output changes for a resource
+   * @description Returns a page of old/new upstream output values that changed since the resource was last applied.
+   */
+  GetInstallResourceOutputsDrift: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description install component, sandbox, or stack ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallResourceDrift"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
    * rerun the workflow steps starting from input step id, can be used to retry a failed step
    * @deprecated
    * @description Retry a failed workflow execution.
@@ -32455,6 +32874,35 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** List the current org's native role definitions */
+  ListRoleDefinitions: {
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.RoleDefinition"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
         };

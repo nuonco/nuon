@@ -16,6 +16,7 @@ import {
   isDrifted,
   resourcesOfKinds,
 } from '../alignment-utils'
+import { DriftChangesPanel } from '../DriftChangesPanel'
 import { DriftPlanPanel } from '../DriftPlanPanel'
 import { DriftResourceCard } from '../DriftResourceCard'
 import { useOriginHref } from '../LiveBuild'
@@ -61,6 +62,15 @@ export const useDriftCardProps = () => {
       onViewPlan: resource.plan?.approval_id
         ? () => addPanel(<DriftPlanPanel resourceId={resource.id!} />)
         : undefined,
+      onViewChanges: resource.id
+        ? () =>
+            addPanel(
+              <DriftChangesPanel
+                resourceId={resource.id!}
+                resourceName={resource.name}
+              />
+            )
+        : undefined,
       onResolve: isDrifted(resource)
         ? () => resolve.mutate({ resource })
         : undefined,
@@ -99,7 +109,10 @@ export const DriftedResourcesContainer = ({
       originHref={originHref}
       repo={data?.branch_tracking?.repo}
       selectedCommit={data?.branch_tracking?.selected_commit}
-      resources={resourcesOfKinds(data?.resource_sync_status?.resources, kinds).filter(
+      resources={resourcesOfKinds(
+        data?.resource_sync_status?.resources,
+        kinds
+      ).filter(
         (resource) =>
           (resource.category !== 'torn-down' ||
             hasOngoingDeployment(resource)) &&

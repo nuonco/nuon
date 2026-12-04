@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
 )
@@ -41,7 +42,7 @@ type mcpNextAction struct {
 }
 
 func (s *service) mcpRunRunbook(ctx context.Context, _ *mcp.CallToolRequest, in mcpRunRunbookInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Write(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -51,6 +52,15 @@ func (s *service) mcpRunRunbook(ctx context.Context, _ *mcp.CallToolRequest, in 
 	if in.Runbook == "" {
 		return nil, nil, fmt.Errorf("runbook is required")
 	}
+	access, err := require.MCPAccess(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	target, err := access.Target(permissions.InstallExecute)
+	if err != nil {
+		return nil, nil, err
+	}
+	in.Install = target.ID
 	accountID := keys.CreatedByIDFromContext(ctx)
 	if accountID == "" {
 		return nil, nil, fmt.Errorf("authenticated account is required")

@@ -80,9 +80,8 @@ func (h *Helpers) CreateOrg(ctx context.Context, acct *app.Account, params *Crea
 			Updates(app.NotificationsConfig{OrgID: org.ID}); res.Error != nil {
 			return fmt.Errorf("unable to set org ID on notifications config: %w", res.Error)
 		}
-		authzClient := authz.New(authz.Params{DB: tx})
-		if err := authzClient.CreateOrgRoles(ctx, org.ID); err != nil {
-			return fmt.Errorf("unable to create org roles: %w", err)
+		if err := authz.New(authz.Params{DB: tx}).EnsureStandardRoles(ctx, org.ID); err != nil {
+			return err
 		}
 		return account.New(account.Params{DB: tx}).AddOrgRole(ctx, org.ID, acct.ID, app.RoleTypeOrgAdmin)
 	}); err != nil {

@@ -74,7 +74,7 @@ func (s *CreateHelmReleaseTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -112,26 +112,11 @@ func (s *CreateHelmReleaseTestSuite) makeRequest(method, path string, body inter
 	return rr
 }
 
-func (s *CreateHelmReleaseTestSuite) TestCreateHelmReleaseRequiresAccountContext() {
-	// This test documents a known limitation: CreateHelmRelease requires
-	// CreatedByID but runner routes don't have account context.
-	// The endpoint will fail with a database constraint error when the release is created.
-	//
-	// Note: The handler binds and encodes the helm.Release successfully,
-	// but the DB insert fails due to missing CreatedByID from context.
-
-	s.T().Log("CreateHelmRelease has a CreatedByID NOT NULL constraint")
-	s.T().Log("Runner routes don't have account context, so CreatedByID will be empty")
-	s.T().Log("The handler will bind JSON and encode the release successfully")
-	s.T().Log("But the database insert will fail with constraint violation")
-
+func (s *CreateHelmReleaseTestSuite) TestCreateHelmReleaseRequiresChart() {
 	helmChartID := domains.NewHelmChartID()
 	namespace := "default"
 	key := "sh.helm.release.v1.test-release.v1"
 
-	// Create a minimal helm release request
-	// The actual helm.Release type is complex with nested proto structures,
-	// so we just test the handler's parameter validation and document the limitation
 	requestBody := map[string]interface{}{
 		"name":      "test-release",
 		"version":   1,
@@ -145,11 +130,12 @@ func (s *CreateHelmReleaseTestSuite) TestCreateHelmReleaseRequiresAccountContext
 
 	s.T().Logf("Status: %d, Body: %s", rr.Code, rr.Body.String())
 
-	// Expect 500 due to CreatedByID constraint or encoding issues with incomplete helm.Release
-	assert.Equal(s.T(), http.StatusInternalServerError, rr.Code)
+	assert.Equal(s.T(), http.StatusNotFound, rr.Code)
 }
 
 func (s *CreateHelmReleaseTestSuite) TestCreateHelmReleaseValidation() {
+	chart := app.HelmChart{OrgID: s.testOrg.ID, CreatedByID: s.testAcc.ID, OwnerID: domains.NewInstallComponentID(), OwnerType: "install_components"}
+	require.NoError(s.T(), s.service.DB.Create(&chart).Error)
 	testCases := []struct {
 		name         string
 		helmChartID  string
@@ -202,6 +188,9 @@ func (s *CreateHelmReleaseTestSuite) TestCreateHelmReleaseValidation() {
 
 	for _, tc := range testCases {
 		s.Run(tc.name, func() {
+			if tc.expectedCode == http.StatusBadRequest {
+				tc.helmChartID = chart.ID
+			}
 			path := "/v1/helm-releases/" + tc.helmChartID + "/releases/" + tc.namespace + "/" + tc.key
 			rr := s.makeRequest("POST", path, tc.body)
 

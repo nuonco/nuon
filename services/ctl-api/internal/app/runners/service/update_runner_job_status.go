@@ -55,7 +55,7 @@ func (s *service) UpdateRunnerJob(ctx *gin.Context) {
 		return
 	}
 
-	job, err := s.updateRunnerJob(ctx, orgID, runnerJobID, req)
+	job, err := s.updateRunnerJob(ctx.Request.Context(), orgID, runnerJobID, req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update runner job: %w", err))
 		return
@@ -185,7 +185,7 @@ func (s *service) UpdateRunnerJobV2(ctx *gin.Context) {
 		return
 	}
 
-	job, err := s.updateRunnerJob(ctx, orgID, runnerJobID, req)
+	job, err := s.updateRunnerJob(ctx.Request.Context(), orgID, runnerJobID, req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update runner job: %w", err))
 		return

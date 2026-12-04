@@ -77,7 +77,7 @@ func (s *UpdateTerraformStateJSONTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes - must include TestAcc for created_by_id context
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,

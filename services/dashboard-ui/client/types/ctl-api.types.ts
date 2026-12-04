@@ -1049,7 +1049,10 @@ export type TStackServiceAccount =
 
 export type TWaitlist = components['schemas']['app.Waitlist']
 
-export type TAccount = components['schemas']['app.Account'] & { name?: string }
+export type TRoleBinding = components['schemas']['app.RoleBinding']
+export type TRoleDefinition = components['schemas']['app.RoleDefinition']
+
+export type TAccount = components['schemas']['app.Account']
 
 export type TServiceAccountManagement = 'user' | 'system' | 'all'
 
@@ -1184,6 +1187,8 @@ export type TAppSecretsConfig = components['schemas']['app.AppSecretsConfig']
 
 export type TInstallResourceSyncStatusResource =
   components['schemas']['service.InstallResourceSyncStatusResource']
+export type TInstallResourceDrift =
+  components['schemas']['service.InstallResourceDrift']
 export type TInstallResourceSyncStatusCategory =
   components['schemas']['service.InstallResourceSyncStatusCategory']
 export type TInstallResourceSyncStatusResourceKind =

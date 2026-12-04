@@ -2,8 +2,23 @@ export default {
   title: 'UI / Pagination',
 }
 
-import { Pagination } from './Pagination'
+import { useState } from 'react'
+import { Pagination, PaginationControls } from './Pagination'
 import { Text } from './Text'
+
+export const LocalPagination = () => {
+  const [offset, setOffset] = useState(0)
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <Text>Page {offset / 10 + 1} of 3</Text>
+      <PaginationControls
+        offset={offset}
+        hasNext={offset < 20}
+        onPageChange={setOffset}
+      />
+    </div>
+  )
+}
 
 export const BasicUsage = () => (
   <div className="space-y-6">

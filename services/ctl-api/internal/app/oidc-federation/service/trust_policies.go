@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/oidcverify"
 )
@@ -57,7 +58,7 @@ func (s *service) resolveTrustPolicyRole(ctx *gin.Context, orgID, raw string) (a
 		raw = string(defaultTrustPolicyRole)
 	}
 
-	resolved, err := s.authzClient.ResolveAssignableRole(ctx, orgID, app.RoleType(raw), app.RoleContextTrustPolicy)
+	resolved, err := s.authzClient.ResolveAssignableRole(ctx.Request.Context(), orgID, app.RoleType(raw), app.RoleContextTrustPolicy)
 	if err != nil {
 		return "", err
 	}
@@ -112,18 +113,18 @@ func (s *service) CreateOIDCTrustPolicy(ctx *gin.Context) {
 		return
 	}
 
-	org, err := s.requireOrgAdmin(ctx)
+	org, err := s.requireOrgOperation(ctx, permissions.TrustPolicyCreate)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
 
-	if err := s.validateIssuerURL(ctx, req.IssuerURL); err != nil {
+	if err := s.validateIssuerURL(ctx.Request.Context(), req.IssuerURL); err != nil {
 		ctx.Error(stderr.NewInvalidRequest(err))
 		return
 	}
 
-	if err := s.verifier.Discover(ctx, req.IssuerURL); err != nil {
+	if err := s.verifier.Discover(ctx.Request.Context(), req.IssuerURL); err != nil {
 		ctx.Error(stderr.NewInvalidRequest(fmt.Errorf("issuer discovery failed: %w", err)))
 		return
 	}
@@ -157,7 +158,7 @@ func (s *service) CreateOIDCTrustPolicy(ctx *gin.Context) {
 		TokenDurationSeconds: duration,
 	}
 
-	err = account.New(account.Params{DB: s.db}).CreateTrustPolicy(ctx, &policy)
+	err = account.New(account.Params{DB: s.db}).CreateTrustPolicy(ctx.Request.Context(), &policy)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create trust policy: %w", err))
 		return
@@ -177,14 +178,14 @@ func (s *service) CreateOIDCTrustPolicy(ctx *gin.Context) {
 // @Failure				403	{object}	stderr.ErrResponse
 // @Router					/v1/oidc/trust-policies [GET]
 func (s *service) ListOIDCTrustPolicies(ctx *gin.Context) {
-	org, err := s.requireOrgAdmin(ctx)
+	org, err := s.requireOrgOperation(ctx, permissions.TrustPoliciesRead)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
 
 	var policies []app.OIDCTrustPolicy
-	res := s.db.WithContext(ctx).
+	res := s.db.WithContext(ctx.Request.Context()).
 		Where(app.OIDCTrustPolicy{OrgID: org.ID}).
 		Order("created_at DESC").
 		Find(&policies)
@@ -209,7 +210,7 @@ func (s *service) ListOIDCTrustPolicies(ctx *gin.Context) {
 // @Failure				404	{object}	stderr.ErrResponse
 // @Router					/v1/oidc/trust-policies/{policy_id} [GET]
 func (s *service) GetOIDCTrustPolicy(ctx *gin.Context) {
-	org, err := s.requireOrgAdmin(ctx)
+	org, err := s.requireOrgOperation(ctx, permissions.TrustPoliciesRead)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -246,7 +247,7 @@ func (s *service) UpdateOIDCTrustPolicy(ctx *gin.Context) {
 		return
 	}
 
-	org, err := s.requireOrgAdmin(ctx)
+	org, err := s.requireOrgOperation(ctx, permissions.TrustPolicyUpdate)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -265,11 +266,11 @@ func (s *service) UpdateOIDCTrustPolicy(ctx *gin.Context) {
 		policy.Enabled = *req.Enabled
 	}
 	if req.IssuerURL != "" {
-		if err := s.validateIssuerURL(ctx, req.IssuerURL); err != nil {
+		if err := s.validateIssuerURL(ctx.Request.Context(), req.IssuerURL); err != nil {
 			ctx.Error(stderr.NewInvalidRequest(err))
 			return
 		}
-		if err := s.verifier.Discover(ctx, req.IssuerURL); err != nil {
+		if err := s.verifier.Discover(ctx.Request.Context(), req.IssuerURL); err != nil {
 			ctx.Error(stderr.NewInvalidRequest(fmt.Errorf("issuer discovery failed: %w", err)))
 			return
 		}
@@ -303,7 +304,7 @@ func (s *service) UpdateOIDCTrustPolicy(ctx *gin.Context) {
 		policy.Role = string(role)
 	}
 
-	err = account.New(account.Params{DB: s.db}).UpdateTrustPolicy(ctx, policy)
+	err = account.New(account.Params{DB: s.db}).UpdateTrustPolicy(ctx.Request.Context(), policy)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to update trust policy: %w", err))
 		return
@@ -325,7 +326,7 @@ func (s *service) UpdateOIDCTrustPolicy(ctx *gin.Context) {
 // @Failure				404	{object}	stderr.ErrResponse
 // @Router					/v1/oidc/trust-policies/{policy_id} [DELETE]
 func (s *service) DeleteOIDCTrustPolicy(ctx *gin.Context) {
-	org, err := s.requireOrgAdmin(ctx)
+	org, err := s.requireOrgOperation(ctx, permissions.TrustPolicyDelete)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -337,7 +338,7 @@ func (s *service) DeleteOIDCTrustPolicy(ctx *gin.Context) {
 		return
 	}
 
-	err = account.New(account.Params{DB: s.db}).DeleteTrustPolicy(ctx, org.ID, policy.ID)
+	err = account.New(account.Params{DB: s.db}).DeleteTrustPolicy(ctx.Request.Context(), org.ID, policy.ID)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to delete trust policy: %w", err))
 		return
@@ -348,7 +349,7 @@ func (s *service) DeleteOIDCTrustPolicy(ctx *gin.Context) {
 
 func (s *service) getTrustPolicy(ctx *gin.Context, orgID, policyID string) (*app.OIDCTrustPolicy, error) {
 	var policy app.OIDCTrustPolicy
-	res := s.db.WithContext(ctx).
+	res := s.db.WithContext(ctx.Request.Context()).
 		Where(app.OIDCTrustPolicy{
 			ID:    policyID,
 			OrgID: orgID,
@@ -378,7 +379,7 @@ func (s *service) requireFederationEnabled() error {
 	}
 }
 
-func (s *service) requireOrgAdmin(ctx *gin.Context) (*app.Org, error) {
+func (s *service) requireOrgOperation(ctx *gin.Context, operation permissions.OperationID) (*app.Org, error) {
 	if err := s.requireFederationEnabled(); err != nil {
 		return nil, err
 	}
@@ -388,26 +389,9 @@ func (s *service) requireOrgAdmin(ctx *gin.Context) (*app.Org, error) {
 		return nil, err
 	}
 
-	acct, err := cctx.AccountFromGinContext(ctx)
-	if err != nil {
+	if err := s.authzClient.RequireOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
 		return nil, err
 	}
 
-	if !s.isOrgAdmin(acct, org.ID) {
-		return nil, stderr.ErrAuthorization{
-			Err:         fmt.Errorf("only org admins can manage OIDC trust policies"),
-			Description: "only org admins can manage OIDC trust policies",
-		}
-	}
-
 	return org, nil
-}
-
-func (s *service) isOrgAdmin(acct *app.Account, orgID string) bool {
-	for _, role := range acct.Roles {
-		if role.RoleType == app.RoleTypeOrgAdmin && role.OrgID.ValueString() == orgID {
-			return true
-		}
-	}
-	return false
 }

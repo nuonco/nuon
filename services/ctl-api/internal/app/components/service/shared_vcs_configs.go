@@ -8,6 +8,8 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 )
 
 type PublicGitVCSConfigRequest struct {
@@ -53,6 +55,15 @@ func (b *basicVCSConfigRequest) connectedGithubVCSConfig(ctx context.Context,
 ) (*app.ConnectedGithubVCSConfig, error) {
 	if b.ConnectedGithubVCSConfig == nil {
 		return nil, nil
+	}
+	authority, err := authz.RequestAuthority(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := authority.Require(authz.Requirement{Operation: permissions.AppAutomationManage, Target: permissions.Target{
+		ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: parentCmp.OrgID, ID: parentCmp.AppID}, AppID: parentCmp.AppID},
+	}}); err != nil {
+		return nil, stderr.ErrNotFound{Err: err, Description: "app not found"}
 	}
 
 	owner, repo, err := vcsHelpers.SplitRepoSlug(b.ConnectedGithubVCSConfig.Repo)

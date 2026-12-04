@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -25,7 +27,9 @@ import (
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/types"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -88,7 +92,7 @@ func (s *UpdateOrgTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create test router with standard middlewares
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -295,7 +299,7 @@ func (s *UpdateOrgTestSuite) TestUpdateOrg() {
 			org := tc.setupFunc()
 
 			// Always recreate router with correct org context for this test case
-			s.router = tests.NewTestRouter(tests.RouterOptions{
+			s.router = newOrgAdminTestRouter(s.T(), tests.RouterOptions{
 				L:       s.service.L,
 				DB:      s.service.DB,
 				TestOrg: org,
@@ -366,10 +370,11 @@ func (s *UpdateOrgTestSuite) TestUpdateOrgNonExistentOrg() {
 
 	// Create router with non-existent org context
 	router := tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: nonExistentOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    nonExistentOrg,
+		TestAcc:    s.testAcc,
 	})
 	err := s.orgsService.RegisterPublicRoutes(router)
 	require.NoError(s.T(), err)
@@ -445,6 +450,80 @@ func (s *UpdateOrgTestSuite) TestUpdateOrgWhitespaceHandling() {
 				err = s.service.DB.First(&dbOrg, "id = ?", s.testOrg.ID).Error
 				require.NoError(s.T(), err)
 				assert.Equal(s.T(), tc.expectedName, dbOrg.Name)
+			}
+		})
+	}
+}
+
+func (s *UpdateOrgTestSuite) TestNativeOrgCapabilities() {
+	router := orgBearerRouter(s.T(), s.orgsService)
+	renamed := "acme-" + domains.NewOrgID()
+	for name, tc := range map[string]struct {
+		operation permissions.OperationID
+		method    string
+		path      string
+		body      string
+	}{
+		"inspect":          {permissions.OrgInspect, http.MethodGet, "/v1/orgs/current", ""},
+		"rename":           {permissions.OrgUpdate, http.MethodPatch, "/v1/orgs/current", fmt.Sprintf(`{"name":%q}`, renamed)},
+		"telemetry":        {permissions.OrgTelemetryUpdate, http.MethodPatch, "/v1/orgs/current/telemetry", `{"enabled":false}`},
+		"feature catalog":  {permissions.OrgFeaturesRead, http.MethodGet, "/v1/orgs/features", ""},
+		"enabled features": {permissions.OrgFeaturesRead, http.MethodGet, "/v1/orgs/current/features", ""},
+		"update features":  {permissions.OrgFeaturesUpdate, http.MethodPatch, "/v1/orgs/current/features", `{"features":{"notebooks":true}}`},
+		"stats":            {permissions.OrgStatsRead, http.MethodGet, "/v1/orgs/current/stats", ""},
+		"delete":           {permissions.OrgDelete, http.MethodDelete, "/v1/orgs/current", ""},
+	} {
+		s.Run(name, func() {
+			for variant, allowed := range map[string]bool{"matching capability": true, "different capability": false} {
+				s.Run(variant, func() {
+					t := s.T()
+					ctx, caller := s.service.Seeder.EnsureAccount(t.Context(), t)
+					ctx, org := s.service.Seeder.EnsureOrg(ctx, t)
+					createOrgSignalsQueue(t, s.service.DB, caller, org.ID)
+					features := map[string]bool{string(app.OrgFeatureUserManagedFeatures): true, string(app.OrgFeatureNotebooks): false}
+					require.NoError(t, s.service.DB.Model(org).Updates(map[string]interface{}{"features": types.StringBoolMap(features), "telemetry_enabled": true}).Error)
+					op := permissions.OrgMembersRead
+					if allowed {
+						op = tc.operation
+					}
+					role := app.RoleDefinition{OrgID: org.ID, Title: "Acme org capability", Description: "One organization capability",
+						Permissions: []permissions.PermissionRef{op.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+					require.NoError(t, s.service.DB.WithContext(ctx).Create(&role).Error)
+					require.NoError(t, s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount,
+						PrincipalID: caller.ID, RoleID: role.ID, ScopeKind: permissions.KindOrg, ScopeID: org.ID, Source: app.BindingSourceCustomer}).Error)
+					token := s.service.Seeder.CreateToken(ctx, t, caller, time.Now().Add(time.Hour))
+					beforeSignals := len(tests.GetQueueSignals(t, s.service.DB))
+					req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+					req.Header.Set("Authorization", "Bearer "+token.Token)
+					req.Header.Set("X-Nuon-Org-ID", org.ID)
+					req.Header.Set("Content-Type", "application/json")
+					rr := httptest.NewRecorder()
+					router.ServeHTTP(rr, req)
+					status := http.StatusForbidden
+					if allowed {
+						status = http.StatusOK
+					}
+					require.Equal(t, status, rr.Code, rr.Body.String())
+					var stored app.Org
+					require.NoError(t, s.service.DB.Where(app.Org{ID: org.ID}).Take(&stored).Error)
+					wantName := org.Name
+					if allowed && name == "rename" {
+						wantName = renamed
+					}
+					require.Equal(t, wantName, stored.Name)
+					require.Equal(t, !(allowed && name == "telemetry"), stored.Telemetry.Enabled)
+					require.Equal(t, allowed && name == "update features", stored.Features[string(app.OrgFeatureNotebooks)])
+					wantSignals := beforeSignals
+					if allowed && name == "delete" {
+						wantSignals++
+					}
+					require.Len(t, tests.GetQueueSignals(t, s.service.DB), wantSignals)
+					if allowed && name == "inspect" {
+						var response app.Org
+						require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &response))
+						require.Equal(t, org.ID, response.ID)
+					}
+				})
 			}
 		})
 	}
