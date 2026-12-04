@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -43,7 +44,7 @@ func (c *Client) lockManagementCaller(ctx context.Context, orgID, accountID stri
 	return nil
 }
 
-func (c *Client) requirePresetGrant(ctx context.Context, orgID string, role app.RoleType) error {
+func (c *Client) requirePresetGrant(ctx context.Context, orgID string, role app.RoleType, authority *authz.Authority) error {
 	key, err := orgRoleKey(role)
 	if err != nil {
 		return err
@@ -52,7 +53,7 @@ func (c *Client) requirePresetGrant(ctx context.Context, orgID string, role app.
 	if err != nil {
 		return err
 	}
-	return c.authzClient.RequireOrgRoleGrant(ctx, orgID, definition.ID)
+	return authority.RequireOrgRoleGrant(*definition)
 }
 
 func (c *Client) CreateCustomerServiceAccount(ctx context.Context, orgID, subject, name string, role app.RoleType) (*app.Account, error) {
@@ -63,13 +64,16 @@ func (c *Client) CreateCustomerServiceAccount(ctx context.Context, orgID, subjec
 		if err := client.lockManagementCaller(ctx, orgID, ""); err != nil {
 			return err
 		}
-		if err := client.authzClient.RequireOrgOperation(ctx, orgID, permissions.ServiceAccountCreate); err != nil {
+		authority, err := client.authzClient.LoadManagementAuthority(ctx, orgID)
+		if err != nil {
 			return err
 		}
-		if err := client.requirePresetGrant(ctx, orgID, role); err != nil {
+		if err := authority.RequireAnyOrgOperation(orgID, permissions.ServiceAccountCreate); err != nil {
 			return err
 		}
-		var err error
+		if err := client.requirePresetGrant(ctx, orgID, role, authority); err != nil {
+			return err
+		}
 		acct, err = client.CreateOrgServiceAccount(ctx, orgID, subject, name, role)
 		return err
 	})
@@ -86,10 +90,14 @@ func (c *Client) AddCustomerOrgRole(ctx context.Context, orgID, accountID string
 		if err := client.lockManagementCaller(ctx, orgID, accountID); err != nil {
 			return err
 		}
-		if err := client.authzClient.RequireOrgOperation(ctx, orgID, permissions.OrgMemberAdd); err != nil {
+		authority, err := client.authzClient.LoadManagementAuthority(ctx, orgID)
+		if err != nil {
 			return err
 		}
-		if err := client.requirePresetGrant(ctx, orgID, role); err != nil {
+		if err := authority.RequireAnyOrgOperation(orgID, permissions.OrgMemberAdd); err != nil {
+			return err
+		}
+		if err := client.requirePresetGrant(ctx, orgID, role, authority); err != nil {
 			return err
 		}
 		return client.AddOrgRole(ctx, orgID, accountID, role)
@@ -98,7 +106,7 @@ func (c *Client) AddCustomerOrgRole(ctx context.Context, orgID, accountID string
 
 func (c *Client) SetCustomerOrgRole(ctx context.Context, orgID, accountID string, role app.RoleType) error {
 	ctx = cctx.Snapshot(ctx)
-	return c.manageBindings(ctx, orgID, accountID, "org_role_set", func(tx *gorm.DB, _ []*permissions.CompiledGrant) error {
+	return c.manageBindings(ctx, orgID, accountID, "org_role_set", func(tx *gorm.DB, authority *authz.Authority) error {
 		client := c.withDB(tx)
 		var member app.RoleBinding
 		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Take(&member).Error; err != nil {
@@ -107,7 +115,7 @@ func (c *Client) SetCustomerOrgRole(ctx context.Context, orgID, accountID string
 			}
 			return err
 		}
-		if err := client.requirePresetGrant(ctx, orgID, role); err != nil {
+		if err := client.requirePresetGrant(ctx, orgID, role, authority); err != nil {
 			return err
 		}
 		return client.SetOrgRole(tx.Statement.Context, orgID, accountID, role)
@@ -151,10 +159,14 @@ func (c *Client) createDedicatedTokenAccount(ctx context.Context, req StaticToke
 	if err := c.lockManagementCaller(ctx, req.OrgID, ""); err != nil {
 		return nil, err
 	}
-	if err := c.authzClient.RequireOrgOperation(ctx, req.OrgID, permissions.TokenCreate); err != nil {
+	authority, err := c.authzClient.LoadManagementAuthority(ctx, req.OrgID)
+	if err != nil {
 		return nil, err
 	}
-	if err := c.requirePresetGrant(ctx, req.OrgID, req.Role); err != nil {
+	if err := authority.RequireAnyOrgOperation(req.OrgID, permissions.TokenCreate); err != nil {
+		return nil, err
+	}
+	if err := c.requirePresetGrant(ctx, req.OrgID, req.Role, authority); err != nil {
 		return nil, err
 	}
 	return c.CreateOrgServiceAccount(ctx, req.OrgID, DedicatedTokenSubjectPrefix(req.OrgID)+domains.NewAccountID(), req.Name, req.Role)
