@@ -96,11 +96,14 @@ func (m *middleware) Handler() gin.HandlerFunc {
 			return
 		}
 		if acctToken != nil {
-			fetchAccount := m.acctClient.FetchNativeAccount
-			if !cctx.IsGlobal(ctx) && org.RequestedID(ctx) != "" {
-				fetchAccount = m.acctClient.FetchAccountIdentity
+			var acct *app.Account
+			var soleOrgAuthority *authz.Authority
+			switch {
+			case cctx.IsGlobal(ctx) || org.RequestedID(ctx) != "":
+				acct, err = m.acctClient.FetchAccountIdentity(ctx.Request.Context(), acctToken.AccountID)
+			default:
+				acct, soleOrgAuthority, err = m.acctClient.FetchAccountWithSoleOrgAuthority(ctx.Request.Context(), acctToken.AccountID, acctToken.ID)
 			}
-			acct, err := fetchAccount(ctx.Request.Context(), acctToken.AccountID)
 			if err != nil {
 				ctx.Error(err)
 				ctx.Abort()
@@ -119,6 +122,9 @@ func (m *middleware) Handler() gin.HandlerFunc {
 			cctx.SetAccountGinContext(ctx, acct)
 			cctx.SetTokenTypeGinContext(ctx, acctToken.TokenType)
 			cctx.SetTokenIDGinContext(ctx, acctToken.ID)
+			if soleOrgAuthority != nil {
+				ctx.Request = ctx.Request.WithContext(authz.WithAuthority(ctx.Request.Context(), soleOrgAuthority))
+			}
 			m.detectCLIUsage(ctx, acct)
 			m.recordPersonalStaticToken(ctx, acct, acctToken)
 			m.logAgentRequest(ctx, acct.ID)
