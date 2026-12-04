@@ -31,6 +31,7 @@ export const InstallState = ({
   if (!value) {
     return (
       <EmptyState
+        variant="diagram"
         emptyTitle="No install state"
         emptyMessage="State appears here after the install has been provisioned."
       />
