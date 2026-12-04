@@ -70,6 +70,7 @@ func TestCatalogBindingValidation(t *testing.T) {
 		"mixed install and logs at stream": {"org_one", BindingScope{KindLogStream, "one"}, []PermissionRef{InstallInspect.Ref(), LogStreamRead.Ref()}},
 		"runner read at job":               {"org_one", BindingScope{KindRunnerJob, "job_one"}, []PermissionRef{RunnerInspect.Ref()}},
 		"runner templates at job":          {"org_one", BindingScope{KindRunnerJob, "job_one"}, []PermissionRef{RunnerSandboxConfigRead.Ref()}},
+		"app automation at install":        {"org_one", BindingScope{KindInstall, "install_one"}, []PermissionRef{AppAutomationManage.Ref()}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := catalog.Compile(tc.org, tc.scope, tc.refs...)

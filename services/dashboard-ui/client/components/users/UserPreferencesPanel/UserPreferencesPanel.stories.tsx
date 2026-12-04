@@ -16,9 +16,11 @@ import type { TThemePreference } from '@/providers/theme-provider'
 const Demo = ({
   initialViewer = 'legacy',
   initialTableVersion = 'legacy',
+  onOpenTours,
 }: {
   initialViewer?: TDiffViewer
   initialTableVersion?: TTableVersion
+  onOpenTours?: () => void
 }) => {
   const [theme, setTheme] = useState<TThemePreference>('system')
   const [showIds, setShowIds] = useState(false)
@@ -64,6 +66,7 @@ const Demo = ({
         setDiffWrap('scroll')
         setPlanSections('collapsed')
       }}
+      onOpenTours={onOpenTours}
     />
   )
 }
@@ -73,3 +76,5 @@ export const Default = () => <Demo />
 export const NewDiffViewerSelected = () => <Demo initialViewer="v2" />
 
 export const NewTablesSelected = () => <Demo initialTableVersion="v2" />
+
+export const WithTours = () => <Demo onOpenTours={() => {}} />

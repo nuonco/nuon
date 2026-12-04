@@ -11,8 +11,11 @@ import (
 
 	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	applookup "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/lookup"
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/build"
 	validatorPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/validator"
@@ -112,7 +115,7 @@ func (s *service) CreateAppSandboxConfigV2(ctx *gin.Context) {
 		return
 	}
 
-	sandboxConfig, err := s.createAppSandboxConfig(ctx, appID, &req)
+	sandboxConfig, err := s.createAppSandboxConfig(ctx.Request.Context(), appID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app sandbox config: %w", err))
 		return
@@ -153,7 +156,7 @@ func (s *service) CreateAppSandboxConfig(ctx *gin.Context) {
 		return
 	}
 
-	sandboxConfig, err := s.createAppSandboxConfig(ctx, appID, &req)
+	sandboxConfig, err := s.createAppSandboxConfig(ctx.Request.Context(), appID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app sandbox config: %w", err))
 		return
@@ -181,6 +184,15 @@ func (s *service) createAppSandboxConfig(ctx context.Context, appID string, req 
 
 	if _, err := build.ResolveSandboxType(req.Type, req.TerraformVersion, req.Runtime); err != nil {
 		return nil, stderr.NewInvalidRequest(err)
+	}
+	if req.ConnectedGithubVCSConfig != nil {
+		authority, err := authz.RequestAuthority(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := authority.Require(authz.Requirement{Operation: permissions.AppAutomationManage, Target: applookup.Target(&parentApp)}); err != nil {
+			return nil, stderr.ErrNotFound{Err: err, Description: "app not found"}
+		}
 	}
 
 	// Build VCS configs

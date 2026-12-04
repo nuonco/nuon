@@ -4,7 +4,10 @@ import { Button } from '@/components/common/Button'
 import { pickCreateInstallConfig } from '@/components/installs/CreateInstall/CreateInstallFromAppContainer'
 import { FormSkeleton } from '@/components/installs/CreateInstall/FormSkeleton'
 import { normalizeInstallPlatform } from '@/components/installs/forms/InstallForm'
-import { useCloudConnections } from '@/components/cloud-connections/queries'
+import {
+  appCloudConnectionsError,
+  useAppCloudConnections,
+} from '@/components/cloud-connections/queries'
 import { useApp } from '@/hooks/use-app'
 import { useBranch } from '@/hooks/use-branch'
 import { useOrg } from '@/hooks/use-org'
@@ -34,7 +37,7 @@ export const CreateInstallWizardContainer = ({
   const { branch } = useBranch()
   const requireTargetAccount = useOrgFeatureFlag('phone-home-auth')
   const platform = normalizeInstallPlatform(app.runner_config?.app_runner_type)
-  const cloudConnectionsEnabled = platform === 'aws' || platform === 'azure'
+  const cloudConnectionsEnabled = platform === 'aws'
   const groupConfig = latestBranchConfig(branch)
 
   const {
@@ -76,8 +79,13 @@ export const CreateInstallWizardContainer = ({
     enabled: !!org.id && !!configId,
   })
 
-  const { data: cloudConnections, isLoading: cloudConnectionsLoading } =
-    useCloudConnections(org.id, { enabled: cloudConnectionsEnabled })
+  const {
+    data: cloudConnections,
+    isLoading: cloudConnectionsLoading,
+    error: cloudConnectionsError,
+  } = useAppCloudConnections(org.id, app.id, {
+    enabled: cloudConnectionsEnabled,
+  })
 
   const componentIds = config?.component_ids ?? []
   const actionIds = config?.action_ids ?? []
@@ -183,16 +191,9 @@ export const CreateInstallWizardContainer = ({
       )}
       requireTargetAccount={requireTargetAccount}
       cloudConnections={
-        platform === 'aws'
-          ? (cloudConnections || []).filter(
-              (connection) =>
-                connection.platform === 'aws' &&
-                (connection.preset === 'stacks' ||
-                  connection.preset === 'custom') &&
-                connection.status === 'verified'
-            )
-          : undefined
+        cloudConnectionsEnabled ? (cloudConnections ?? []) : undefined
       }
+      cloudConnectionsError={appCloudConnectionsError(cloudConnectionsError)}
       installsPath={installsPath}
     />
   )

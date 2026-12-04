@@ -1,7 +1,10 @@
 package org
 
 import (
+	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
@@ -10,8 +13,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -19,16 +21,25 @@ const (
 	orgIDHeaderKey string = "X-Nuon-Org-ID"
 )
 
+func RequestedID(ctx *gin.Context) string {
+	if id := ctx.GetHeader(orgIDHeaderKey); id != "" {
+		return id
+	}
+	return ctx.Query("org_id")
+}
+
 type Params struct {
 	fx.In
 
-	L  *zap.Logger
-	DB *gorm.DB `name:"psql"`
+	L           *zap.Logger
+	DB          *gorm.DB `name:"psql"`
+	AuthzClient *authz.Client
 }
 
 type middleware struct {
-	l  *zap.Logger
-	db *gorm.DB
+	l           *zap.Logger
+	db          *gorm.DB
+	authzClient *authz.Client
 }
 
 func (m middleware) Name() string {
@@ -42,11 +53,7 @@ func (m middleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		orgID := ctx.Request.Header.Get(orgIDHeaderKey)
-		if orgID == "" {
-			orgID = ctx.Query("org_id")
-		}
-
+		orgID := RequestedID(ctx)
 		if orgID == "" {
 			ctx.Error(stderr.ErrAuthorization{
 				Err:         fmt.Errorf("org ID was empty"),
@@ -66,30 +73,46 @@ func (m middleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		// make sure org exists
+		denied := stderr.ErrAuthorization{Err: fmt.Errorf("organization access denied"), Description: "organization access denied"}
+		if !utf8.ValidString(orgID) || strings.ContainsRune(orgID, 0) {
+			ctx.Error(denied)
+			ctx.Abort()
+			return
+		}
 		org := app.Org{}
-		res := m.db.WithContext(ctx).
+		res := m.db.WithContext(ctx.Request.Context()).
 			Preload("NotificationsConfig").
-			First(&org, "id = ?", orgID)
+			Where(app.Org{ID: orgID}).First(&org)
 		if res.Error != nil {
-			ctx.Error(stderr.ErrAuthorization{
-				Err:         fmt.Errorf("org %s was not found", orgID),
-				Description: "please make sure org ID is set properly",
-			})
+			if errors.Is(res.Error, gorm.ErrRecordNotFound) {
+				ctx.Error(denied)
+			} else {
+				ctx.Error(res.Error)
+			}
 			ctx.Abort()
 			return
 		}
 
-		// make sure account has access to org
-		perm := permissions.FromRequest(ctx)
-		err = acct.Authority.CanPerform(org.ID, perm, false)
+		authority, err := m.authzClient.LoadAuthority(ctx.Request.Context(), authz.Identity{
+			AccountID: acct.ID, CredentialID: cctx.TokenIDFromContext(ctx), OrgID: org.ID,
+		})
 		if err != nil {
-			ctx.Error(require.PermissionDeniedError(acct, org.ID, perm, require.ScopeFromPath(ctx.FullPath())))
+			ctx.Error(err)
 			ctx.Abort()
 			return
+		}
+		if !authority.HasGrants() {
+			ctx.Error(denied)
+			ctx.Abort()
+			return
+		}
+		if len(acct.OrgIDs) == 0 {
+			acct.OrgIDs = []string{org.ID}
+			acct.Orgs = []*app.Org{&org}
 		}
 
 		cctx.SetOrgGinContext(ctx, &org)
+		ctx.Request = ctx.Request.WithContext(authz.WithAuthority(ctx.Request.Context(), authority))
 		metricCtx, err := cctx.MetricsContextFromGinContext(ctx)
 		if err == nil {
 			metricCtx.OrgID = orgID
@@ -101,7 +124,8 @@ func (m middleware) Handler() gin.HandlerFunc {
 
 func New(params Params) *middleware {
 	return &middleware{
-		l:  params.L,
-		db: params.DB,
+		l:           params.L,
+		db:          params.DB,
+		authzClient: params.AuthzClient,
 	}
 }

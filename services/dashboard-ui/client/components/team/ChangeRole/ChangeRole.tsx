@@ -1,10 +1,13 @@
-import { useState } from 'react'
-import { Banner } from '@/components/common/Banner'
+import { useForm, useStore } from '@tanstack/react-form'
+import { z } from 'zod'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
-import { Select } from '@/components/common/form/Select'
+import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
+import { FormSelect } from '@/components/common/form/FormSelect'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import type { TAPIError } from '@/types'
+
+const schema = z.object({ roleType: z.string().min(1, 'Select an org preset') })
 
 export const ChangeRoleModal = ({
   accountEmail,
@@ -24,7 +27,13 @@ export const ChangeRoleModal = ({
   roleOptions: { value: string; label: string; description?: string }[]
   onSubmit: (params: { roleType: string }) => void
 } & Omit<IModal, 'onSubmit'>) => {
-  const [roleType, setRoleType] = useState(currentRole || 'org_read_only')
+  const form = useForm({
+    defaultValues: { roleType: currentRole || '' },
+    validators: { onMount: schema, onChange: schema },
+    onSubmit: ({ value }) => onSubmit(value),
+  })
+  const roleType = useStore(form.store, (state) => state.values.roleType)
+  const canSubmit = useStore(form.store, (state) => state.canSubmit)
 
   const roleOptions =
     !currentRole ||
@@ -40,7 +49,7 @@ export const ChangeRoleModal = ({
       heading={
         <Text flex className="gap-4" variant="h3" weight="strong">
           <Icon variant="UserCheckIcon" size="24" />
-          Change role
+          Change org preset
         </Text>
       }
       primaryActionTrigger={{
@@ -49,32 +58,37 @@ export const ChangeRoleModal = ({
             <Icon variant="Loading" /> Saving...
           </span>
         ) : (
-          'Save'
+          'Save org preset'
         ),
-        disabled: isPending || roleType === currentRole,
-        onClick: () => onSubmit({ roleType }),
+        disabled: !canSubmit || isPending || roleType === currentRole,
+        onClick: () => form.handleSubmit(),
         variant: 'primary',
       }}
       {...props}
     >
-      <div className="flex flex-col gap-6">
-        {error ? (
-          <Banner theme="error">
-            {error?.error || 'Unable to change role'}
-          </Banner>
-        ) : null}
+      <form
+        className="flex flex-col gap-6"
+        noValidate
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <FormErrorBanner error={error} fallback="Unable to change org preset" />
 
         <Text>
-          Change the role for <strong>{accountEmail}</strong>.
+          Change the org preset for <strong>{accountEmail}</strong>. Other role
+          assignments, including scoped and system assignments, are preserved.
         </Text>
 
-        <Select
-          value={roleType}
-          onChange={(value) => setRoleType(value)}
-          options={roleOptions}
-          labelProps={{ labelText: 'Role' }}
-        />
-      </div>
+        <form.Field name="roleType">
+          {(field) => (
+            <FormSelect
+              field={field}
+              options={roleOptions}
+              disabled={isPending}
+              labelProps={{ labelText: 'Org preset' }}
+            />
+          )}
+        </form.Field>
+      </form>
     </Modal>
   )
 }

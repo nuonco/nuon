@@ -100,6 +100,7 @@ export const unappliedResource = (
 ) =>
   alignmentResource({
     category: 'changes-not-applied',
+    drift_causes: ['template-change'],
     reason: 'The deployed version doesn’t match this install’s configuration.',
     status: 'error',
     expected_build_id: 'bld-selected',
@@ -129,6 +130,7 @@ export const inputUpdateResource = (
 ) =>
   unappliedResource({
     status: 'active',
+    drift_causes: ['inputs-change'],
     reason: 'Saved input changes haven’t taken effect.',
     expected_build_id: 'bld-selected',
     applied_build_id: 'bld-selected',
@@ -144,6 +146,7 @@ export const stateDriftResource = (
   alignmentResource({
     ...liveFields(overrides.component_id ?? 'cmp-api'),
     category: 'state-drift-detected',
+    drift_causes: ['state-drift'],
     reason: 'Live resources differ from what was last applied.',
     plan: alignmentPlan(overrides.id ?? 'ic-api', true),
     ...overrides,
@@ -197,14 +200,17 @@ export const causeResources = (): TInstallResourceSyncStatusResource[] => [
   inputUpdateResource(causeBase(5)),
   inputUpdateResource({
     ...causeBase(6),
+    drift_causes: [],
     reason: 'Component dependency changes haven’t been applied.',
   }),
   inputUpdateResource({
     ...causeBase(7),
+    drift_causes: [],
     reason: 'This component is disabled, but is still deployed.',
   }),
   unappliedResource({
     ...causeBase(8),
+    drift_causes: [],
     reason: 'This component hasn’t been deployed yet.',
     applied_build_id: undefined,
     applied_deploy_at: undefined,
@@ -227,7 +233,9 @@ export const mixedAlignmentResources = (
   })
 }
 
-export const inSyncResources = (count = 3): TInstallResourceSyncStatusResource[] =>
+export const inSyncResources = (
+  count = 3
+): TInstallResourceSyncStatusResource[] =>
   Array.from({ length: count }, (_, index) =>
     alignmentResource({
       id: `ic-synced-${index}`,

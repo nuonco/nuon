@@ -21,6 +21,10 @@ import (
 
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -77,7 +81,7 @@ func (s *GetRunnerCtlAPITestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with public routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativePublicTestRouter(s.T(), tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
@@ -142,6 +146,72 @@ func (s *GetRunnerCtlAPITestSuite) makeRequest(method, path string) *httptest.Re
 	rr := httptest.NewRecorder()
 	s.router.ServeHTTP(rr, req)
 	return rr
+}
+
+func (s *GetRunnerCtlAPITestSuite) TestJobRunnerBindingReads() {
+	t := s.T()
+	ctx := cctx.SetOrgContext(cctx.SetAccountContext(context.Background(), s.testAcc), s.testOrg)
+	db := s.service.DB.WithContext(ctx)
+	require.NoError(t, db.Model(s.testRunnerGrp).Update("owner_type", "orgs").Error)
+	other := &app.Runner{ID: domains.NewRunnerID(), OrgID: s.testOrg.ID, Name: "other-runner",
+		DisplayName: "Other runner", RunnerGroupID: s.testRunnerGrp.ID, Status: app.RunnerStatusActive}
+	require.NoError(t, db.Create(other).Error)
+	stream := &app.LogStream{OrgID: s.testOrg.ID, OwnerID: s.testRunner.ID, OwnerType: "runners"}
+	require.NoError(t, db.Create(stream).Error)
+	job := &app.RunnerJob{OrgID: s.testOrg.ID, RunnerID: s.testRunner.ID, LogStreamID: &stream.ID, Status: app.RunnerJobStatusAvailable,
+		Type: app.RunnerJobTypeTerraformDeploy, Group: app.RunnerJobGroupDeploy, Operation: app.RunnerJobOperationTypeApplyPlan, MaxExecutions: 1}
+	client := authz.New(authz.Params{DB: s.service.DB})
+	accounts := account.New(account.Params{DB: s.service.DB, AuthzClient: client})
+	require.NoError(t, accounts.CreateRunnerJob(ctx, job))
+	managed, err := accounts.EnsureRunnerJob(ctx, job.ID)
+	require.NoError(t, err)
+	var principal app.Account
+	require.NoError(t, db.Where(app.Account{ID: managed.AccountID}).Take(&principal).Error)
+	role, err := client.StandardRole(ctx, s.testOrg.ID, roles.RunnerJob)
+	require.NoError(t, err)
+	var jobBinding app.RoleBinding
+	require.NoError(t, db.Where(app.RoleBinding{PrincipalID: principal.ID, RoleID: role.ID}).Take(&jobBinding).Error)
+	runnerRole, err := client.StandardRole(ctx, s.testOrg.ID, roles.JobRunner)
+	require.NoError(t, err)
+	var runnerBinding app.RoleBinding
+	require.NoError(t, db.Where(app.RoleBinding{PrincipalID: principal.ID, RoleID: runnerRole.ID}).Take(&runnerBinding).Error)
+	router := tests.NewTestRouter(tests.RouterOptions{L: s.service.L, DB: s.service.DB, TestOrg: s.testOrg,
+		TestAcc: &principal, NativeAuth: true, CredentialOrgListener: true})
+	require.NoError(t, s.service.RunnersService.RegisterRunnerRoutes(router))
+	check := func(runnerID, suffix string, status int) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/v1/runners/"+runnerID+suffix, nil))
+		require.Equal(t, status, rr.Code, "%s: %s", suffix, rr.Body.String())
+	}
+	for _, suffix := range []string{"", "/settings", "/sandbox-configs"} {
+		check(s.testRunner.ID, suffix, http.StatusOK)
+		check(other.ID, suffix, http.StatusNotFound)
+	}
+	check(s.testRunner.ID, "/jobs", http.StatusNotFound)
+	require.NoError(t, db.Delete(&jobBinding).Error)
+	check(s.testRunner.ID, "/settings", http.StatusOK)
+	require.NoError(t, db.Model(job).Update("runner_id", other.ID).Error)
+	check(s.testRunner.ID, "/settings", http.StatusOK)
+	check(other.ID, "/settings", http.StatusNotFound)
+	require.NoError(t, db.Delete(s.testRunner).Error)
+	check(s.testRunner.ID, "/settings", http.StatusNotFound)
+	require.NoError(t, db.Unscoped().Model(s.testRunner).UpdateColumn("deleted_at", 0).Error)
+	check(s.testRunner.ID, "/settings", http.StatusOK)
+	require.NoError(t, db.Delete(&runnerBinding).Error)
+	check(s.testRunner.ID, "/settings", http.StatusNotFound)
+	custom := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme job runner reader",
+		Permissions: []permissions.PermissionRef{permissions.RunnerInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindRunner}}
+	require.NoError(t, db.Create(&custom).Error)
+	runnerBinding.ID, runnerBinding.DeletedAt, runnerBinding.RoleID, runnerBinding.Source, runnerBinding.ScopeID = "", 0, custom.ID, app.BindingSourceCustomer, other.ID
+	require.NoError(t, db.Create(&runnerBinding).Error)
+	check(other.ID, "/settings", http.StatusOK)
+	check(s.testRunner.ID, "/settings", http.StatusNotFound)
+	check(other.ID, "/sandbox-configs", http.StatusNotFound)
+	require.NoError(t, accounts.DeleteRunnerJobCredentials(ctx, job.ID))
+	var live int64
+	require.NoError(t, db.Model(&app.RoleBinding{}).Where(app.RoleBinding{PrincipalID: principal.ID}).Count(&live).Error)
+	require.Zero(t, live)
 }
 
 func (s *GetRunnerCtlAPITestSuite) TestGetRunnerCtlAPI() {

@@ -3,11 +3,7 @@ import { FormInput } from '@/components/common/form/FormInput'
 import { Text } from '@/components/common/Text'
 import { Expand } from '@/components/common/Expand'
 import { RoleSelector } from '@/components/roles/RoleSelector'
-import type {
-  TAppInputConfig,
-  TCloudConnectionSummary,
-  TInstall,
-} from '@/types'
+import type { TAppInputConfig, TAppCloudConnection, TInstall } from '@/types'
 import { FieldRow } from './FieldRow'
 import { InstallInputFields } from './InstallInputFields'
 import { InstallPlatformFields } from './InstallPlatformFields'
@@ -24,7 +20,8 @@ export interface IInstallForm {
   inputConfig?: TAppInputConfig
   install?: TInstall
   installId?: string
-  cloudConnections?: TCloudConnectionSummary[]
+  cloudConnections?: TAppCloudConnection[]
+  cloudConnectionsError?: string
   requireTargetAccount?: boolean
   autoApproveDescription?: string
   showNameField?: boolean
@@ -39,6 +36,7 @@ export const InstallForm = ({
   install,
   installId,
   cloudConnections,
+  cloudConnectionsError,
   requireTargetAccount,
   autoApproveDescription,
   showNameField = true,
@@ -86,6 +84,7 @@ export const InstallForm = ({
           form={form}
           platform={platform}
           cloudConnections={cloudConnections}
+          cloudConnectionsError={cloudConnectionsError}
           requireTargetAccount={requireTargetAccount}
         />
       )}

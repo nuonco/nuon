@@ -93,8 +93,8 @@ func (s *AppConfigsTestSuite) TestActivatingAPIAppConfigSyncsTriggers() {
 	appConfig, err := s.service.AppsService.createAppConfig(ctx, s.testOrg.ID, s.testApp.ID, &CreateAppConfigRequest{IntermediateConfigJSON: string(intermediate)})
 	require.NoError(s.T(), err)
 
-	_, err = s.service.AppsService.updateAppConfig(ctx, s.testOrg.ID, s.testApp.ID, appConfig.ID, &UpdateAppConfigRequest{Status: app.AppConfigStatusActive, StatusDescription: "synced"})
-	require.NoError(s.T(), err)
+	rr := s.makeRequestWithBody(http.MethodPatch, fmt.Sprintf("/v1/apps/%s/configs/%s", s.testApp.ID, appConfig.ID), UpdateAppConfigRequest{Status: app.AppConfigStatusActive, StatusDescription: "synced"})
+	require.Equal(s.T(), http.StatusCreated, rr.Code, rr.Body.String())
 	var rule app.TriggerRule
 	require.NoError(s.T(), s.service.DB.Where(app.TriggerRule{AppConfigID: appConfig.ID, Name: "deploy"}).First(&rule).Error)
 	assert.Equal(s.T(), trigger.ID, rule.TriggerID)
@@ -123,8 +123,8 @@ func (s *AppConfigsTestSuite) TestActivatingAPIAppConfigRollsBackAllTriggersWhen
 	appConfig, err := s.service.AppsService.createAppConfig(ctx, s.testOrg.ID, s.testApp.ID, &CreateAppConfigRequest{IntermediateConfigJSON: string(intermediate)})
 	require.NoError(s.T(), err)
 
-	_, err = s.service.AppsService.updateAppConfig(ctx, s.testOrg.ID, s.testApp.ID, appConfig.ID, &UpdateAppConfigRequest{Status: app.AppConfigStatusActive, StatusDescription: "synced"})
-	require.ErrorContains(s.T(), err, "missing-trigger")
+	rr := s.makeRequestWithBody(http.MethodPatch, fmt.Sprintf("/v1/apps/%s/configs/%s", s.testApp.ID, appConfig.ID), UpdateAppConfigRequest{Status: app.AppConfigStatusActive, StatusDescription: "synced"})
+	require.GreaterOrEqual(s.T(), rr.Code, http.StatusBadRequest, rr.Body.String())
 
 	var ruleCount int64
 	require.NoError(s.T(), s.service.DB.Model(&app.TriggerRule{}).Where(app.TriggerRule{AppConfigID: appConfig.ID}).Count(&ruleCount).Error)

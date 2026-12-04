@@ -21,6 +21,8 @@ import (
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -95,8 +97,7 @@ func (s *DeleteServiceAccountTestSuite) seedStackRole(ctx context.Context, orgID
 	return role
 }
 
-// A soft delete would keep the unique policy-per-role index occupied.
-func (s *DeleteServiceAccountTestSuite) TestDeleteReapsStackRoles() {
+func (s *DeleteServiceAccountTestSuite) TestDeletePreservesLegacyEvidence() {
 	t := s.T()
 	ctx := context.Background()
 
@@ -106,7 +107,6 @@ func (s *DeleteServiceAccountTestSuite) TestDeleteReapsStackRoles() {
 	acct := s.deps.Seeder.CreateServiceAccount(ctx, t, stackID)
 	role := s.seedStackRole(ctx, org.ID, acct)
 
-	// A managed org role bound to the same account must survive the reap.
 	s.seedRoleBinding(ctx, acct)
 
 	otherAcct := s.deps.Seeder.CreateServiceAccount(ctx, t, generics.GetFakeObj[string]())
@@ -117,12 +117,12 @@ func (s *DeleteServiceAccountTestSuite) TestDeleteReapsStackRoles() {
 	var roles int64
 	require.NoError(t, s.deps.DB.Unscoped().Model(&app.Role{}).
 		Where("id = ?", role.ID).Count(&roles).Error)
-	assert.Zero(t, roles, "the stack role must be hard-deleted")
+	assert.EqualValues(t, 1, roles, "legacy roles remain as historical evidence")
 
 	var policies int64
 	require.NoError(t, s.deps.DB.Unscoped().Model(&app.Policy{}).
 		Where("role_id = ?", role.ID).Count(&policies).Error)
-	assert.Zero(t, policies, "the stack role's policy must be hard-deleted")
+	assert.EqualValues(t, 1, policies, "legacy policies remain as historical evidence")
 
 	require.NoError(t, s.deps.DB.Unscoped().Model(&app.Role{}).
 		Where("id = ?", otherRole.ID).Count(&roles).Error)
@@ -150,11 +150,10 @@ func (s *DeleteServiceAccountTestSuite) TestDeleteRemovesCredentialRecords() {
 
 	require.NoError(t, s.deps.Client.DeleteServiceAccount(ctx, stackID))
 
-	// Hard-deleted: OnDelete:CASCADE is a constraint a soft delete never fires.
 	var roleRows int64
 	require.NoError(t, s.deps.DB.Unscoped().Model(&app.AccountRole{}).
 		Where("account_id = ?", acct.ID).Count(&roleRows).Error)
-	assert.Zero(t, roleRows, "role bindings must be hard-deleted, not soft-deleted")
+	assert.EqualValues(t, 2, roleRows, "legacy assignments remain as historical evidence")
 
 	// Soft-deleting these is enough: FindAccount cannot see a soft-deleted row.
 	var tokens []app.Token
@@ -326,7 +325,7 @@ func (s *DeleteServiceAccountTestSuite) TestSweepDeletesIdleLogStreamAccounts() 
 		assert.True(t, s.accountLive(acct.ID), "account %s must be kept", acct.Subject)
 	}
 	for _, role := range []*app.Role{closedRole, missingRole, oldOpenRole, sharedRole} {
-		assert.False(t, s.roleExists(role.ID), "private role %s must be deleted", role.ID)
+		assert.True(t, s.roleExists(role.ID), "legacy role %s must be retained", role.ID)
 	}
 
 	var stream app.LogStream
@@ -334,10 +333,11 @@ func (s *DeleteServiceAccountTestSuite) TestSweepDeletesIdleLogStreamAccounts() 
 	assert.True(t, stream.Open, "the sweep must not close streams")
 }
 
-func (s *DeleteServiceAccountTestSuite) TestSweepSkipsAccountsBlockedByASharedRole() {
+func (s *DeleteServiceAccountTestSuite) TestSweepPreservesOtherNativeAssignments() {
 	t := s.T()
-	ctx := context.Background()
-	org := s.deps.Seeder.CreateOrg(ctx, t)
+	ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	ids := s.standardRoleIDs(ctx, org.ID)
 
 	sharesWithBlocked := s.seedIdleLogStreamAccount(ctx, domains.NewLogStreamID())
 	blocked := s.seedIdleLogStreamAccount(ctx, domains.NewLogStreamID())
@@ -346,21 +346,26 @@ func (s *DeleteServiceAccountTestSuite) TestSweepSkipsAccountsBlockedByASharedRo
 	unrelated := s.seedIdleLogStreamAccount(ctx, domains.NewLogStreamID())
 	sharedRole := s.seedPrivateRole(ctx, org.ID, false, sharesWithBlocked, blocked)
 	s.seedPrivateRole(ctx, org.ID, true, blocked)
+	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&app.RoleBinding{
+		OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: blocked.ID,
+		RoleID: ids[roles.OrgReader], ScopeKind: permissions.KindOrg, ScopeID: org.ID, Source: app.BindingSourceCustomer,
+	}).Error)
 	outsiderRole := s.seedPrivateRole(ctx, org.ID, false, sharesWithOutsider, outsider)
 	s.seedPrivateRole(ctx, org.ID, false, unrelated)
 
 	res := s.sweepLogStreamAccounts(ctx, false)
 
-	assert.GreaterOrEqual(t, res.Skipped, 3)
-	assert.True(t, s.accountLive(sharesWithOutsider.ID), "an account sharing a role outside the batch must be skipped")
+	assert.GreaterOrEqual(t, res.Skipped, 1)
+	assert.False(t, s.accountLive(sharesWithOutsider.ID), "legacy role sharing does not block native cleanup")
+	assert.True(t, s.accountLive(outsider.ID))
 	assert.True(t, s.roleExists(outsiderRole.ID))
-	assert.True(t, s.accountLive(blocked.ID), "an account holding a managed role must be skipped")
-	assert.True(t, s.accountLive(sharesWithBlocked.ID), "an account sharing a role with a skipped account must be skipped")
+	assert.True(t, s.accountLive(blocked.ID), "an account holding non-log-stream native authority must be skipped")
+	assert.False(t, s.accountLive(sharesWithBlocked.ID), "shared historical definitions do not confer another account's authority")
 	assert.True(t, s.roleExists(sharedRole.ID))
 	assert.False(t, s.accountLive(unrelated.ID), "a skipped account must not stop the rest of the batch")
 }
 
-func (s *DeleteServiceAccountTestSuite) TestDeleteRejectsPrivateRoleSharedWithAnotherAccount() {
+func (s *DeleteServiceAccountTestSuite) TestDeletePreservesSharedLegacyRole() {
 	t := s.T()
 	ctx := context.Background()
 	org := s.deps.Seeder.CreateOrg(ctx, t)
@@ -370,11 +375,12 @@ func (s *DeleteServiceAccountTestSuite) TestDeleteRejectsPrivateRoleSharedWithAn
 	other := s.deps.Seeder.CreateServiceAccount(ctx, t, generics.GetFakeObj[string]())
 	role := s.seedPrivateRole(ctx, org.ID, false, acct, other)
 
-	require.Error(t, s.deps.Client.DeleteServiceAccount(ctx, stackID))
+	require.NoError(t, s.deps.Client.DeleteServiceAccount(ctx, stackID))
 
-	assert.True(t, s.accountLive(acct.ID), "the account must survive a rejected delete")
+	assert.False(t, s.accountLive(acct.ID))
+	assert.True(t, s.accountLive(other.ID))
 	assert.True(t, s.roleExists(role.ID), "a shared private role must survive")
 	var bindings int64
 	require.NoError(t, s.deps.DB.Model(&app.AccountRole{}).Where("role_id = ?", role.ID).Count(&bindings).Error)
-	assert.EqualValues(t, 2, bindings, "both bindings must survive a rejected delete")
+	assert.EqualValues(t, 2, bindings, "historical assignments must survive deletion")
 }

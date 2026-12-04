@@ -14,6 +14,7 @@ import (
 	installhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	notebookclient "github.com/nuonco/nuon/services/ctl-api/internal/app/notebooks/client"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
@@ -68,23 +69,23 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	{
 		notebooks := installs.Group("/notebooks")
 		{
-			notebooks.POST("", s.CreateNotebook)
-			notebooks.GET("", s.GetNotebooks)
-			notebooks.GET("/:notebook_id", s.GetNotebook)
-			notebooks.PATCH("/:notebook_id", s.UpdateNotebook)
-			notebooks.DELETE("/:notebook_id", s.DeleteNotebook)
+			s.installRoute(notebooks, permissions.NotebookCreate).POST("", s.CreateNotebook)
+			s.installRoute(notebooks, permissions.NotebookInspect).GET("", s.GetNotebooks)
+			s.installRoute(notebooks, permissions.NotebookInspect).GET("/:notebook_id", s.GetNotebook)
+			s.installRoute(notebooks, permissions.NotebookUpdate).PATCH("/:notebook_id", s.UpdateNotebook)
+			s.installRoute(notebooks, permissions.NotebookDelete).DELETE("/:notebook_id", s.DeleteNotebook)
 
 			cells := notebooks.Group("/:notebook_id/cells")
 			{
-				cells.POST("", s.CreateCell)
-				cells.PATCH("/:cell_id", s.UpdateCell)
-				cells.DELETE("/:cell_id", s.DeleteCell)
-				cells.PUT("/reorder", s.ReorderCells)
-				cells.POST("/:cell_id/runs", s.RunCell)
-				cells.GET("/:cell_id/runs", s.GetCellRuns)
+				s.installRoute(cells, permissions.NotebookUpdate).POST("", s.CreateCell)
+				s.installRoute(cells, permissions.NotebookUpdate).PATCH("/:cell_id", s.UpdateCell)
+				s.installRoute(cells, permissions.NotebookDelete).DELETE("/:cell_id", s.DeleteCell)
+				s.installRoute(cells, permissions.NotebookUpdate).PUT("/reorder", s.ReorderCells)
+				s.installRoute(cells, permissions.NotebookExecute).POST("/:cell_id/runs", s.RunCell)
+				s.installRoute(cells, permissions.NotebookInspect).GET("/:cell_id/runs", s.GetCellRuns)
 			}
 
-			notebooks.GET("/:notebook_id/runs/:run_id", s.GetCellRun)
+			s.installRoute(notebooks, permissions.NotebookInspect).GET("/:notebook_id/runs/:run_id", s.GetCellRun)
 		}
 	}
 
@@ -110,12 +111,12 @@ func (s *service) gate(ctx *gin.Context) (*app.Org, *app.Install, error) {
 		return nil, nil, err
 	}
 
-	install, err := s.installHelpers.GetInstall(ctx, org.ID, ctx.Param("install_id"))
-	if err != nil {
+	var install app.Install
+	if err := s.db.WithContext(ctx.Request.Context()).Where(&app.Install{ID: ctx.Param("install_id"), OrgID: org.ID}, "ID", "OrgID").Take(&install).Error; err != nil {
 		return nil, nil, fmt.Errorf("install not found: %w", err)
 	}
 
-	return org, install, nil
+	return org, &install, nil
 }
 
 // getNotebook loads a notebook scoped to the org + install in the request.

@@ -36,6 +36,7 @@ type IdempotentInstallWorkflowHooks struct {
 }
 
 func (h *Helpers) RunIdempotentInstallWorkflow(ctx context.Context, req IdempotentInstallWorkflowRequest, hooks *IdempotentInstallWorkflowHooks) (*app.Workflow, bool, error) {
+	ctx = cctx.Snapshot(ctx)
 	if err := request.ValidateRequestID(req.RequestID); err != nil {
 		return nil, false, err
 	}
