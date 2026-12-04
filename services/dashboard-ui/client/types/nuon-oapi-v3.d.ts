@@ -1763,6 +1763,13 @@ export interface paths {
      */
     patch: operations["MoveInstallToAppBranch"];
   };
+  "/v1/installs/{install_id}/app-branches": {
+    /**
+     * get the app branches an install can move to
+     * @description Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
+     */
+    get: operations["GetInstallAppBranches"];
+  };
   "/v1/installs/{install_id}/app-config-updates": {
     /**
      * trigger an app config update for an install
@@ -1862,6 +1869,13 @@ export interface paths {
      * @description Return an install component by id.
      */
     get: operations["GetInstallComponent"];
+  };
+  "/v1/installs/{install_id}/components/{component_id}/builds": {
+    /**
+     * get builds of an install component
+     * @description Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
+     */
+    get: operations["GetInstallComponentBuilds"];
   };
   "/v1/installs/{install_id}/components/{component_id}/deploys": {
     /**
@@ -2219,6 +2233,13 @@ export interface paths {
      * @description Returns the install's health history aggregated across its components: uptime_percent and observed_seconds are the worst component's, daily[].health is the worst verdict across components for that day, and components lists each component's own current health and uptime.
      */
     get: operations["GetInstallHealthTimeline"];
+  };
+  "/v1/installs/{install_id}/input-config": {
+    /**
+     * get the input schema of an install's app config
+     * @description Returns the input groups and inputs declared by the app config the install is pinned to. Requires permission to read the install's configuration, not to read the app.
+     */
+    get: operations["GetInstallInputConfig"];
   };
   "/v1/installs/{install_id}/inputs": {
     /**
@@ -11122,6 +11143,174 @@ export type external = Record<string, never>;
 
 export interface operations {
 
+  /**
+   * get the app branches an install can move to
+   * @description Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
+   */
+  GetInstallAppBranches: {
+    parameters: {
+      query?: {
+        /** @description offset of branches to return */
+        offset?: number;
+        /** @description limit of branches to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppBranch"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get builds of an install component
+   * @description Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
+   */
+  GetInstallComponentBuilds: {
+    parameters: {
+      query?: {
+        /** @description offset of results to return */
+        offset?: number;
+        /** @description limit of results to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description component ID */
+        component_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.ComponentBuild"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get the input schema of an install's app config
+   * @description Returns the input groups and inputs declared by the app config the install is pinned to. Requires permission to read the install's configuration, not to read the app.
+   */
+  GetInstallInputConfig: {
+    parameters: {
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppInputConfig"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
   /**
    * Get OIDC signing public keys
    * @description Returns the public RSA keys used to verify cloud federation and telemetry tokens.

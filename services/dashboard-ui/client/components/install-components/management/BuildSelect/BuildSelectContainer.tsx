@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useOrg } from '@/hooks/use-org'
-import { getComponentBuilds } from '@/lib'
+import { getInstallComponentBuilds } from '@/lib'
 import type { TBuild } from '@/types'
 import { BuildSelect, buildMatchesInstallBranch } from './BuildSelect'
 
 interface IBuildSelectContainer {
+  installId: string
   componentId: string
   componentType?: string
   selectedBuildId?: string
@@ -18,6 +19,7 @@ interface IBuildSelectContainer {
 }
 
 export const BuildSelectContainer = ({
+  installId,
   componentId,
   componentType,
   selectedBuildId,
@@ -40,15 +42,22 @@ export const BuildSelectContainer = ({
     isFetching,
     error,
   } = useQuery({
-    queryKey: ['component-builds-select', org?.id, componentId, currentPage],
+    queryKey: [
+      'install-component-builds',
+      org?.id,
+      installId,
+      componentId,
+      currentPage,
+    ],
     queryFn: () =>
-      getComponentBuilds({
+      getInstallComponentBuilds({
         orgId: org.id,
+        installId,
         componentId,
         offset: currentPage * limit,
         limit,
       }),
-    enabled: !!org?.id && !!componentId,
+    enabled: !!org?.id && !!installId && !!componentId,
     placeholderData: keepPreviousData,
   })
 
