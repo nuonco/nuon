@@ -1071,6 +1071,20 @@ export type TWaitlist = components['schemas']['app.Waitlist']
 
 export type TRoleBinding = components['schemas']['app.RoleBinding']
 export type TRoleDefinition = components['schemas']['app.RoleDefinition']
+export type TRoleDefinitionView =
+  components['schemas']['authz.RoleDefinitionView']
+export type TRoleAssignmentMetadata =
+  components['schemas']['authz.RoleAssignmentMetadata']
+export type TAccountAccess = components['schemas']['account.AccountAccess']
+export type TAccessBinding = components['schemas']['account.AccessBinding']
+export type TAccessCapability =
+  components['schemas']['account.AccessCapability']
+export type TAccessAssignment =
+  components['schemas']['account.AccessAssignment']
+export type TSetAccountAccessRequest =
+  components['schemas']['account.SetAccountAccessRequest']
+export type TAccessErrorResponse =
+  components['schemas']['service.AccessErrorResponse']
 
 export type TAccount = components['schemas']['app.Account']
 

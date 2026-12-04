@@ -47,6 +47,7 @@ func (m *middleware) Handler() gin.HandlerFunc {
 		AllowHeaders: []string{
 			"Authorization",
 			"Content-Type",
+			"If-Match",
 			"X-Nuon-Org-ID",
 			"X-Nuon-Admin-Email",
 			"Origin",
@@ -60,6 +61,8 @@ func (m *middleware) Handler() gin.HandlerFunc {
 		},
 		ExposeHeaders: []string{
 			"Content-Length",
+			"ETag",
+			"X-Nuon-Role-Catalog-Revision",
 			"X-Nuon-Page-Next",
 			"X-Nuon-Page-Offset",
 			"X-Nuon-Page-Limit",
