@@ -237,6 +237,8 @@ type Client interface {
 	GetVCSConnections(ctx context.Context, query *models.GetPaginatedQuery) ([]*models.AppVCSConnection, bool, error)
 	GetVCSConnection(ctx context.Context, connID string) (*models.AppVCSConnection, error)
 	GetVCSConnectionRepos(ctx context.Context, connID string) (*models.ServiceVCSConnectionReposResponse, error)
+	GetAppVCSConnections(ctx context.Context, appID string, query *models.GetPaginatedQuery) ([]*models.ServiceAppVCSConnection, bool, error)
+	GetAppVCSConnectionRepos(ctx context.Context, appID, connID string) (*models.ServiceAppVCSConnectionReposResponse, error)
 	DeleteVCSConnection(ctx context.Context, connID string) error
 
 	// installs

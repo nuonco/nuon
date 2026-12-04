@@ -119,11 +119,6 @@ export const CreateBranchModalContainer = ({
   const { addToast } = useToast()
   const { removeModal } = useSurfaces()
 
-  const vcsConnections = org?.vcs_connections || []
-  const [vcsConnectionId, setVcsConnectionId] = useState(
-    vcsConnections[0]?.id || ''
-  )
-
   const { data: existingBranches } = useQuery({
     placeholderData: keepPreviousData,
     queryKey: ['app-branches', org?.id, app?.id, 0],
@@ -142,29 +137,23 @@ export const CreateBranchModalContainer = ({
     return null
   }, [existingBranches])
 
-  const vcsBrowser = useVcsRepoBrowser({
-    orgId: org.id,
-    vcsConnectionId,
-    enabled: !!vcsConnectionId,
-  })
+  const vcsBrowser = useVcsRepoBrowser({ orgId: org.id, appId: app.id })
+  const { vcsConnections, setVcsConnectionId } = vcsBrowser
 
   const [didAutofill, setDidAutofill] = useState(false)
 
   useEffect(() => {
     if (didAutofill || !existingRepoInfo) return
-
-    if (existingRepoInfo.vcsConnectionId) {
-      setVcsConnectionId(existingRepoInfo.vcsConnectionId)
-    } else {
-      const repoOwner = existingRepoInfo.repo.full_name.split('/')[0]
-      const match = vcsConnections.find(
-        (c) => c.github_account_name?.toLowerCase() === repoOwner.toLowerCase()
-      )
-      if (match) {
-        setVcsConnectionId(match.id)
-      }
-    }
-
+    const repoOwner = existingRepoInfo.repo.full_name
+      .split('/')[0]
+      .toLowerCase()
+    const connectionId =
+      existingRepoInfo.vcsConnectionId ||
+      vcsConnections.find(
+        (c) => c.github_account_name.toLowerCase() === repoOwner
+      )?.id
+    if (!connectionId && vcsBrowser.loadingConnections) return
+    if (connectionId) setVcsConnectionId(connectionId)
     vcsBrowser.setSelectedRepo(existingRepoInfo.repo)
     if (existingRepoInfo.branch) {
       vcsBrowser.setSelectedBranch(existingRepoInfo.branch)
@@ -174,8 +163,7 @@ export const CreateBranchModalContainer = ({
     existingRepoInfo,
     didAutofill,
     vcsConnections,
-    vcsBrowser.setSelectedRepo,
-    vcsBrowser.setSelectedBranch,
+    vcsBrowser.loadingConnections,
   ])
 
   const repos = useMemo(() => {
@@ -250,13 +238,15 @@ export const CreateBranchModalContainer = ({
     <BranchFormModal
       mode="create"
       vcsConnections={vcsConnections}
+      loadingConnections={vcsBrowser.loadingConnections}
+      connectionsError={vcsBrowser.connectionsError}
       repos={repos}
       branches={vcsBrowser.branches}
       loadingRepos={vcsBrowser.loadingRepos && !didAutofill}
       loadingBranches={vcsBrowser.loadingBranches}
       reposError={vcsBrowser.reposError}
       branchesError={vcsBrowser.branchesError}
-      selectedVcsConnectionId={vcsConnectionId}
+      selectedVcsConnectionId={vcsBrowser.vcsConnectionId}
       onVcsConnectionChange={setVcsConnectionId}
       selectedRepo={vcsBrowser.selectedRepo}
       onRepoChange={vcsBrowser.setSelectedRepo}

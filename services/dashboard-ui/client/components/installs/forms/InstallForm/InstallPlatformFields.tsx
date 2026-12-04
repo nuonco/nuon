@@ -5,7 +5,7 @@ import { FormSelect } from '@/components/common/form/FormSelect'
 import { Text } from '@/components/common/Text'
 import { AWS_REGIONS, AZURE_REGIONS } from '@/configs/cloud-regions'
 import { getFlagEmoji } from '@/utils/string-utils'
-import type { TCloudConnectionSummary } from '@/types'
+import type { TAppCloudConnection } from '@/types'
 import { FieldRow } from './FieldRow'
 import type { InstallFormApi } from './useInstallForm'
 import type { InstallPlatform } from './schema'
@@ -13,7 +13,8 @@ import type { InstallPlatform } from './schema'
 interface IInstallPlatformFields {
   form: InstallFormApi
   platform: InstallPlatform
-  cloudConnections?: TCloudConnectionSummary[]
+  cloudConnections?: TAppCloudConnection[]
+  cloudConnectionsError?: string
   requireTargetAccount?: boolean
   disabled?: boolean
 }
@@ -30,6 +31,7 @@ const PlatformLegend = ({ children }: { children: string }) => (
 const AwsFields = ({
   form,
   cloudConnections,
+  cloudConnectionsError,
   requireTargetAccount,
   disabled,
 }: Omit<IInstallPlatformFields, 'platform'>) => {
@@ -73,7 +75,10 @@ const AwsFields = ({
         <FieldRow
           labelText="AWS connection"
           optional
-          helpText="Select an AWS connection for Nuon to apply the install stack. Leave as None if the customer will apply it."
+          helpText={
+            cloudConnectionsError ??
+            'Select an AWS connection for Nuon to apply the install stack. Leave as None if the customer will apply it.'
+          }
         >
           <form.Field name="cloud_connection_id">
             {(field) => (
@@ -83,8 +88,7 @@ const AwsFields = ({
                   { value: '', label: 'None — customer will apply the stack' },
                   ...cloudConnections.map((connection) => ({
                     value: connection.id,
-                    label: `${connection.name} · ${connection.target_id} · ${connection.status === 'verified' ? 'Verified' : connection.status}`,
-                    disabled: connection.status !== 'verified',
+                    label: `${connection.name} · ${connection.target_id} · Verified`,
                   })),
                 ]}
                 disabled={disabled}
@@ -198,6 +202,7 @@ export const InstallPlatformFields = ({
   form,
   platform,
   cloudConnections,
+  cloudConnectionsError,
   requireTargetAccount,
   disabled,
 }: IInstallPlatformFields) => {
@@ -206,6 +211,7 @@ export const InstallPlatformFields = ({
       <AwsFields
         form={form}
         cloudConnections={cloudConnections}
+        cloudConnectionsError={cloudConnectionsError}
         requireTargetAccount={requireTargetAccount}
         disabled={disabled}
       />
