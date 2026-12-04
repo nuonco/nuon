@@ -1,14 +1,21 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
+import { useSearchParams } from 'react-router'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { CompositeError } from '@/components/common/CompositeError'
+import { DebouncedSearchInput } from '@/components/common/DeboundedSearch'
 import { Duration } from '@/components/common/Duration'
 import { Icon } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
 import { Loading } from '@/components/common/Loading'
-import { SearchInput } from '@/components/common/SearchInput'
+import { Pagination } from '@/components/common/Pagination'
 import { Status } from '@/components/common/Status'
 import { Table } from '@/components/common/Table'
 import { Tabs } from '@/components/common/Tabs'
@@ -27,7 +34,10 @@ import {
 } from '@/components/branches/InstallGroupCards/install-status'
 import { stepStatusCategory } from '@/components/branches/shared/step-status'
 import { Panel } from '@/components/surfaces/Panel'
+import { useClearSearchParamsOnUnmount } from '@/hooks/use-clear-search-params-on-unmount'
+import { usePagination } from '@/hooks/use-pagination'
 import { useSurfaces } from '@/hooks/use-surfaces'
+import { PaginationProvider } from '@/providers/pagination-provider'
 import { cn } from '@/utils/classnames'
 import type { IBranchOverview } from './overview-shared'
 import type { TChangedBuildRow } from './changed-builds'
@@ -116,7 +126,7 @@ const GroupDrawerHeading = ({ group }: { group: TTrackGroup }) => {
 }
 
 const EXPAND_RUNBOOKS_THRESHOLD = 3
-const FILTER_INSTALLS_THRESHOLD = 6
+const INSTALLS_PAGE_SIZE = 10
 
 const summarizeRunbooks = (
   runbooks: TTrackRunbook[]
@@ -224,7 +234,10 @@ const InstallRunbookRuns = ({
   </div>
 )
 
-const GroupInstallList = ({
+const INSTALLS_SEARCH_PARAM = 'installs_q'
+const INSTALLS_OFFSET_PARAM = 'installs_offset'
+
+const GroupInstallListBase = ({
   group,
   onSelectInstall,
   onSelectRunbook,
@@ -237,7 +250,15 @@ const GroupInstallList = ({
   const [expandedOverrides, setExpandedOverrides] = useState<
     Record<string, boolean>
   >({})
-  const [query, setQuery] = useState('')
+  const [searchParams] = useSearchParams()
+  const { setIsPaginating } = usePagination()
+  const query = searchParams.get(INSTALLS_SEARCH_PARAM) ?? ''
+  const offset = Number(searchParams.get(INSTALLS_OFFSET_PARAM) ?? 0) || 0
+  useClearSearchParamsOnUnmount([INSTALLS_SEARCH_PARAM, INSTALLS_OFFSET_PARAM])
+
+  useEffect(() => {
+    setIsPaginating(false)
+  }, [offset, query, setIsPaginating])
 
   const failedInstallId = (
     group.error?.data as unknown as { install_id?: string } | undefined
@@ -265,7 +286,16 @@ const GroupInstallList = ({
       )
     : group.installs
 
-  const anyHasRunbooks = visibleInstalls.some(
+  const lastPageStart =
+    Math.floor(Math.max(visibleInstalls.length - 1, 0) / INSTALLS_PAGE_SIZE) *
+    INSTALLS_PAGE_SIZE
+  const pageStart = Math.min(offset, lastPageStart)
+  const pagedInstalls = visibleInstalls.slice(
+    pageStart,
+    pageStart + INSTALLS_PAGE_SIZE
+  )
+
+  const anyHasRunbooks = pagedInstalls.some(
     (install) => !!install.runbooks?.length
   )
   const expandableIds = visibleInstalls
@@ -293,12 +323,6 @@ const GroupInstallList = ({
     })
   }
 
-  const showFilter = group.installs.length > FILTER_INSTALLS_THRESHOLD
-  const showToolbar =
-    showFilter ||
-    (group.installs.length > EXPAND_RUNBOOKS_THRESHOLD &&
-      expandableIds.length > 0)
-
   return (
     <div className="flex flex-col gap-3">
       {group.error && !failedInList && group.error.message ? (
@@ -306,35 +330,27 @@ const GroupInstallList = ({
           {group.error.message}
         </Text>
       ) : null}
-      {showToolbar ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {showFilter ? (
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder="Filter installs or runbooks"
-              labelClassName="flex-1 min-w-48 max-w-xs"
-              className="w-full md:min-w-0"
-            />
-          ) : (
-            <Text variant="subtext" theme="neutral">
-              {group.installs.length} installs
-            </Text>
-          )}
-          {expandableIds.length > 0 ? (
-            <Button size="sm" variant="ghost" onClick={toggleAll}>
-              {allExpanded ? 'Collapse all' : 'Expand all'}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <DebouncedSearchInput
+          searchParamKey={INSTALLS_SEARCH_PARAM}
+          offsetParamKey={INSTALLS_OFFSET_PARAM}
+          placeholder="Search installs in this group"
+          labelClassName="flex-1 min-w-48 max-w-xs"
+          className="w-full md:min-w-0"
+        />
+        {expandableIds.length > 0 ? (
+          <Button size="sm" variant="ghost" onClick={toggleAll}>
+            {allExpanded ? 'Collapse all' : 'Expand all'}
+          </Button>
+        ) : null}
+      </div>
       {visibleInstalls.length === 0 ? (
         <Text variant="subtext" theme="neutral">
           No installs match &ldquo;{query.trim()}&rdquo;.
         </Text>
       ) : (
         <ul className="flex flex-col divide-y overflow-hidden rounded-md border">
-          {visibleInstalls.map((install) => {
+          {pagedInstalls.map((install) => {
             const error =
               install.id === failedInstallId ? group.error?.message : undefined
             const hasRunbooks = !!install.runbooks?.length
@@ -475,9 +491,25 @@ const GroupInstallList = ({
           })}
         </ul>
       )}
+      {visibleInstalls.length > INSTALLS_PAGE_SIZE ? (
+        <Pagination
+          hasNext={pageStart + INSTALLS_PAGE_SIZE < visibleInstalls.length}
+          offset={pageStart}
+          limit={INSTALLS_PAGE_SIZE}
+          param={INSTALLS_OFFSET_PARAM}
+        />
+      ) : null}
     </div>
   )
 }
+
+const GroupInstallList = (
+  props: ComponentProps<typeof GroupInstallListBase>
+) => (
+  <PaginationProvider>
+    <GroupInstallListBase {...props} />
+  </PaginationProvider>
+)
 
 const GroupDrawerBody = ({
   group,

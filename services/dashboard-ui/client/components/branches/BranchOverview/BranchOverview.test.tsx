@@ -839,8 +839,8 @@ test('expands post-deploy runbooks by default for 1 to 3 installs and toggles on
   expect(screen.getByText('refresh_readme')).toBeTruthy()
 })
 
-test('collapses post-deploy runbooks by default for more than 3 installs and supports filter and expand all', async () => {
-  const manyInstalls = Array.from({ length: 8 }, (_, index) => ({
+test('collapses post-deploy runbooks by default for more than 3 installs and supports search, pagination and expand all', async () => {
+  const manyInstalls = Array.from({ length: 12 }, (_, index) => ({
     id: `ins_${index + 1}`,
     name: `acme-prod-${index + 1}`,
     status: 'success',
@@ -855,6 +855,7 @@ test('collapses post-deploy runbooks by default for more than 3 installs and sup
     ],
   }))
 
+  ;(window as any).happyDOM.setURL('http://localhost/')
   renderOverview({
     groups: [
       {
@@ -873,15 +874,24 @@ test('collapses post-deploy runbooks by default for more than 3 installs and sup
   expect(panel.queryByText('migrate_db')).toBeNull()
   expect(panel.getByText('1 runbook failed')).toBeTruthy()
 
+  expect(panel.queryByText('acme-prod-11')).toBeNull()
+
   fireEvent.click(expandAll)
-  expect(panel.getAllByText('migrate_db')).toHaveLength(8)
+  expect(panel.getAllByText('migrate_db')).toHaveLength(10)
 
   fireEvent.click(panel.getByRole('button', { name: 'Collapse all' }))
   expect(panel.queryByText('migrate_db')).toBeNull()
 
-  fireEvent.change(panel.getByPlaceholderText('Filter installs or runbooks'), {
+  fireEvent.click(panel.getByTitle('next'))
+  expect(await panel.findByText('acme-prod-11')).toBeTruthy()
+  expect(panel.getByText('acme-prod-12')).toBeTruthy()
+  expect(panel.queryByText('acme-prod-1')).toBeNull()
+
+  fireEvent.change(panel.getByPlaceholderText('Search installs in this group'), {
     target: { value: 'acme-prod-3' },
   })
-  expect(panel.getByText('acme-prod-3')).toBeTruthy()
-  expect(panel.queryByText('acme-prod-1')).toBeNull()
+  expect(await panel.findByText('acme-prod-3')).toBeTruthy()
+  await waitFor(() => expect(panel.queryByText('acme-prod-12')).toBeNull())
+  expect(panel.queryByTitle('next')).toBeNull()
+  ;(window as any).happyDOM.setURL('about:blank')
 })
