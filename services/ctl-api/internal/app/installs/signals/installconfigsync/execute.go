@@ -92,6 +92,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	for _, ic := range installConfigs.Installs {
 		result, err := activities.AwaitSyncInstallConfig(ctx, &activities.SyncInstallConfigInput{
 			AppID:               install.AppID,
+			InstallID:           install.ID,
 			InstallConfig:       ic.Config,
 			InstallConfigSyncID: syncRecord.ID,
 			FilePath:            ic.FilePath,
