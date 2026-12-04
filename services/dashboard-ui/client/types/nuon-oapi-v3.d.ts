@@ -432,7 +432,7 @@ export interface paths {
   "/v1/apps/{app_id}/branches/{app_branch_id}/sync-install-configs": {
     /**
      * trigger install config sync from git
-     * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+     * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
      */
     post: operations["TriggerInstallConfigSync"];
   };
@@ -8502,7 +8502,7 @@ export interface components {
     /** @enum {string} */
     "refs.RefType": "sandbox" | "install_stack" | "component" | "inputs" | "install_inputs" | "secrets" | "actions";
     /** @enum {string} */
-    "roles.Key": "org_admin" | "org_reader" | "app_reader" | "install_reader" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
+    "roles.Key": "org_admin" | "org_editor" | "org_reader" | "app_reader" | "app_editor" | "app_admin" | "install_reader" | "install_editor" | "install_admin" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
     "service.AddActionLabelsRequest": {
       labels: {
         [key: string]: string;
@@ -14448,7 +14448,7 @@ export interface operations {
   };
   /**
    * trigger install config sync from git
-   * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+   * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
    */
   TriggerInstallConfigSync: {
     parameters: {
