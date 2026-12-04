@@ -36,6 +36,16 @@ func (c *client) ListServiceAccounts(ctx context.Context, includeRunners, includ
 	return resp.Payload, hasNextPage(hr), nil
 }
 
+func (c *client) GetServiceAccount(ctx context.Context, accountID string) (*models.ServiceServiceAccount, error) {
+	resp, err := c.genClient.Operations.GetServiceAccount(&operations.GetServiceAccountParams{
+		Context: ctx, AccountID: accountID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
 func (c *client) CreateServiceAccount(ctx context.Context, req *models.ServiceCreateServiceAccountRequest) (*models.AppAccount, error) {
 	resp, err := c.genClient.Operations.CreateServiceAccount(&operations.CreateServiceAccountParams{
 		Req:     req,
