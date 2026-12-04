@@ -72,11 +72,7 @@ func TestRelativeRepoDirectory(t *testing.T) {
 }
 
 func TestMatchConnectedRepo(t *testing.T) {
-	repos := []*models.ServiceVCSConnectionRepo{
-		{FullName: "acme/other"},
-		nil,
-		{FullName: "Acme/Platform"},
-	}
+	repos := []string{"acme/other", "Acme/Platform"}
 	require.Equal(t, "Acme/Platform", matchConnectedRepo("acme/platform", repos))
 	require.Empty(t, matchConnectedRepo("acme/missing", repos))
 }

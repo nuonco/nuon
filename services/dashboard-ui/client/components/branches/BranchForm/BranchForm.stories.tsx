@@ -8,6 +8,8 @@ import { BranchFormModal } from './BranchForm'
 const noop = () => {}
 
 const defaultVcsProps = {
+  loadingConnections: false,
+  connectionsError: null,
   repos: [],
   branches: [],
   loadingRepos: false,
@@ -43,8 +45,7 @@ export const CreateWithVCSConnection = () => (
         {
           id: 'conn-1',
           github_account_name: 'my-org',
-          github_install_id: '12345',
-        } as any,
+        },
       ]}
       isSubmitting={false}
       onSubmit={noop}
@@ -106,8 +107,7 @@ export const EditWithExistingConfig = () => (
         {
           id: 'conn-1',
           github_account_name: 'my-org',
-          github_install_id: '12345',
-        } as any,
+        },
       ]}
       defaultName="production"
       defaultUseVcs={true}
@@ -151,6 +151,20 @@ export const EditSubmitError = () => (
       onSubmit={noop}
       onCancel={noop}
       {...defaultVcsProps}
+    />
+  </ModalStory>
+)
+
+export const CreateConnectionsUnavailable = () => (
+  <ModalStory>
+    <BranchFormModal
+      mode="create"
+      vcsConnections={[]}
+      isSubmitting={false}
+      onSubmit={noop}
+      onCancel={noop}
+      {...defaultVcsProps}
+      connectionsError="You do not have access to this app’s GitHub connections."
     />
   </ModalStory>
 )
