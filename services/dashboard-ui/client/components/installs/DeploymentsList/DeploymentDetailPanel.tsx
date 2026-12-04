@@ -85,6 +85,7 @@ const DeploymentPanelContent = ({
   })
   const noWorkflow = (
     <EmptyState
+      variant="diagram"
       emptyTitle="No workflow"
       emptyMessage="This deployment has no associated workflow."
     />

@@ -12,6 +12,8 @@ import (
 	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/appconfigsync"
+	installshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/installconfigsync"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
@@ -120,4 +122,47 @@ func (s *AppConfigsTestSuite) TestSyncAppConfigRejectsConfigFromAnotherApp() {
 
 	assert.NotEqual(s.T(), http.StatusAccepted, rr.Code)
 	assert.Empty(s.T(), tests.GetQueueSignals(s.T(), s.service.DB), "no sync signal should be enqueued")
+}
+
+func (s *AppConfigsTestSuite) TestTriggerInstallConfigSyncTargetsBranchInstalls() {
+	ctx := cctx.SetOrgIDContext(cctx.SetAccountContext(context.Background(), s.testAcc), s.testOrg.ID)
+	intermediate, err := json.Marshal(config.AppConfig{Version: "1", InstallsConfig: &config.InstallsConfig{PublicRepo: &config.PublicRepoConfig{Repo: "https://github.com/acme/installs", Directory: ".", Branch: "main"}}})
+	require.NoError(s.T(), err)
+	branch := app.AppBranch{OrgID: s.testOrg.ID, AppID: s.testApp.ID, Name: "acme-release"}
+	require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&branch).Error)
+	require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&app.AppBranchConfig{OrgID: s.testOrg.ID, AppBranchID: branch.ID}).Error)
+	s.service.Seeder.CreateAppConfig(ctx, s.T(), s.testApp.ID)
+	onBranch := s.service.Seeder.CreateInstall(ctx, s.T(), s.testApp)
+	offBranch := s.service.Seeder.CreateInstall(ctx, s.T(), s.testApp)
+	require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&app.InstallAppBranchConnection{OrgID: s.testOrg.ID, InstallID: onBranch.ID, AppBranchID: branch.ID, Active: true}).Error)
+	for _, install := range []*app.Install{onBranch, offBranch} {
+		require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&app.Queue{OrgID: &s.testOrg.ID, OwnerID: install.ID, OwnerType: "installs", Name: installshelpers.InstallSignalsQueueName, MaxDepth: 100, MaxInFlight: 1}).Error)
+	}
+
+	_, err = s.service.AppsService.createAppConfig(ctx, s.testOrg.ID, s.testApp.ID, &CreateAppConfigRequest{IntermediateConfigJSON: string(intermediate)})
+	require.NoError(s.T(), err)
+
+	path := fmt.Sprintf("/v1/apps/%s/branches/%s/sync-install-configs", s.testApp.ID, branch.ID)
+	for name, tc := range map[string]struct {
+		installName string
+		status      int
+		synced      []string
+	}{
+		"all branch installs":      {"", http.StatusAccepted, []string{onBranch.ID}},
+		"named branch install":     {onBranch.Name, http.StatusAccepted, []string{onBranch.ID}},
+		"named install off branch": {offBranch.Name, http.StatusNotFound, nil},
+	} {
+		s.Run(name, func() {
+			tests.ClearQueueSignals(s.T(), s.service.DB)
+			rr := s.makeRequestWithBody(http.MethodPost, path, TriggerInstallConfigSyncRequest{InstallName: tc.installName})
+			require.Equal(s.T(), tc.status, rr.Code, rr.Body.String())
+			var synced []string
+			for _, signal := range tests.GetQueueSignals(s.T(), s.service.DB) {
+				if sig, ok := signal.Signal.Signal.(*installconfigsync.Signal); ok {
+					synced = append(synced, sig.InstallID)
+				}
+			}
+			assert.ElementsMatch(s.T(), tc.synced, synced)
+		})
+	}
 }

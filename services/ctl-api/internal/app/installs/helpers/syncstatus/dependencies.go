@@ -89,7 +89,7 @@ func (s *Helpers) loadDependencyState(ctx context.Context, st *installResourceSy
 		return err
 	}
 
-	if st.stack != nil && st.install.AppConfigID != "" {
+	if st.stackDiff && st.stack != nil && st.install.AppConfigID != "" {
 		applied := st.appliedStackConfigID()
 		if applied != "" && applied != st.install.AppConfigID {
 			st.stackChanged, st.stackErr = configdiff.StackChanged(blobstore.WithBlobService(ctx, s.blobSvc), s.db, applied, st.install.AppConfigID)

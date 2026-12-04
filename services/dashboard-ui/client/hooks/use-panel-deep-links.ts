@@ -20,7 +20,10 @@ export const usePanelDeepLinks = (resolve: TPanelResolver) => {
     }
     for (const key of stack) {
       if (requested.current.has(key)) continue
-      if (panels.some((panel) => panel.key === key)) continue
+      if (panels.some((panel) => panel.key === key)) {
+        requested.current.add(key)
+        continue
+      }
       const panel = resolve(key)
       if (!panel) continue
       requested.current.add(key)

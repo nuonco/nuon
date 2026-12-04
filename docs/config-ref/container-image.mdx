@@ -11,72 +11,72 @@ title: 'Container Image'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`type`**<br/>string | component type Type of component to deploy. Determines which configuration block is required (helm_chart, terraform_module, container_image, kubernetes_manifest, or job) | **✅ Required**<br/>`"container_image"`, `"external_image"` | - |
-| **`name`**<br/>string | component name Unique identifier for the component within the app. Used for referencing in dependencies and templates | **✅ Required** | `"database"`, `"api-server"`, `"frontend"` |
-| **`var_name`**<br/>string | variable name for component output Optional name to use when storing component outputs as variables. If not specified, uses the component name | **Optional** | `"db_endpoint"`, `"api_host"` |
+| **`type`**<br/>string | component type<br/>Type of component to deploy. Determines which configuration block is required (helm_chart, terraform_module, container_image, kubernetes_manifest, or job) | **✅ Required**<br/>`"container_image"`, `"external_image"` | - |
+| **`name`**<br/>string | component name<br/>Unique identifier for the component within the app. Used for referencing in dependencies and templates | **✅ Required** | `"database"`, `"api-server"`, `"frontend"` |
+| **`var_name`**<br/>string | variable name for component output<br/>Optional name to use when storing component outputs as variables. If not specified, uses the component name | **Optional** | `"db_endpoint"`, `"api_host"` |
 | **`labels`**<br/>object | Key/value labels used to organize and filter components. Metadata only; does not affect deployment | **Optional** | - |
-| **`dependencies`**<br/>array | component dependencies List of other components that must be deployed before this component. Automatically extracted from template references | **Optional** | `"database"`, `"infrastructure"` |
-| **`operation_roles`**<br/>[array](#operation_roles) | operation-specific IAM role assignments Map of component operations to IAM role names. Allows using different roles for different operations (provision, deprovision, update). Roles must be defined ... | **Optional** | - |
+| **`dependencies`**<br/>array | component dependencies<br/>List of other components that must be deployed before this component. Automatically extracted from template references | **Optional** | `"database"`, `"infrastructure"` |
+| **`operation_roles`**<br/>[array](#operation_roles) | operation-specific IAM role assignments<br/>Map of component operations to IAM role names. Allows using different roles for different operations (provision, deprovision, update). Roles must be defined in the CloudFormation stack deployed to the customer's AWS account. If not specified, default roles are used based on operation type | **Optional** | - |
 | **`toggleable`**<br/>boolean | - | **Optional** | - |
 | **`default_enabled`**<br/>boolean | - | **Optional** | - |
-| **`registry_retention`**<br/>[ComponentRegistryRetention](#registry_retention) | registry retention override Overrides the app level registry retention settings for this component | **Optional** | - |
-| **`kubernetes_context`**<br/>string | kubernetes context binding Optional. Name of a kubernetes_context defined at the app level. If set, the component targets the cluster produced by that context's source component. If omitted, the co... | **Optional** | `"data-cluster"` |
-| **`aws_ecr`**<br/>[AWSECRConfig](#aws_ecr) | AWS ECR image configuration Authentication comes from the verified ECR identity saved for the exact image repository in Settings \> Image repositories or with `nuon image-repositories create`. | **Optional** | - |
-| **`gcp_gar`**<br/>[GCPGARConfig](#gcp_gar) | GCP Artifact Registry image configuration Authentication comes from the verified GAR identity saved for the exact image repository in Settings \> Image repositories or with `nuon image-repositories... | **Optional** | - |
-| **`azure_acr`**<br/>[AzureACRConfig](#azure_acr) | Azure Container Registry image configuration Authentication comes from the verified ACR identity saved for the exact image repository in Settings \> Image repositories or with `nuon image-repositor... | **Optional** | - |
-| **`public`**<br/>[PublicImageConfig](#public) | public registry image configuration Configuration for pulling images from public container registries (Docker Hub, Quay.io, GCR, etc) | **Optional** | - |
-| **`verification`**<br/>[Verification](#verification) | container image signature verification policy Require the resolved image digest to satisfy at least one configured Sigstore keyless identity or Cosign public key before Nuon copies it | **Optional** | - |
-| **`build_timeout`**<br/>string | build operation timeout Duration string for build operations (e.g., "10m", "30m"). Default: 10m. Max: 30m | **Optional**<br/>Default: `"10m"` | `"30m"` |
-| **`deploy_timeout`**<br/>string | deploy operation timeout Duration string for deploy operations (e.g., "30m", "1h"). Default: 5m. Max: 1h | **Optional**<br/>Default: `"5m"` | `"30m"`, `"1h"` |
+| **`registry_retention`**<br/>[ComponentRegistryRetention](#registry_retention) | registry retention override<br/>Overrides the app level registry retention settings for this component | **Optional** | - |
+| **`kubernetes_context`**<br/>string | kubernetes context binding<br/>Optional. Name of a kubernetes_context defined at the app level. If set, the component targets the cluster produced by that context's source component. If omitted, the component falls back to the sandbox cluster (when the sandbox emits cluster outputs) | **Optional** | `"data-cluster"` |
+| **`aws_ecr`**<br/>[AWSECRConfig](#aws_ecr) | AWS ECR image configuration<br/>Authentication comes from the verified ECR identity saved for the exact image repository in Settings \> Image repositories or with `nuon image-repositories create`. | **Optional** | - |
+| **`gcp_gar`**<br/>[GCPGARConfig](#gcp_gar) | GCP Artifact Registry image configuration<br/>Authentication comes from the verified GAR identity saved for the exact image repository in Settings \> Image repositories or with `nuon image-repositories create`. | **Optional** | - |
+| **`azure_acr`**<br/>[AzureACRConfig](#azure_acr) | Azure Container Registry image configuration<br/>Authentication comes from the verified ACR identity saved for the exact image repository in Settings \> Image repositories or with `nuon image-repositories create`. | **Optional** | - |
+| **`public`**<br/>[PublicImageConfig](#public) | public registry image configuration<br/>Configuration for pulling images from public container registries (Docker Hub, Quay.io, GCR, etc) | **Optional** | - |
+| **`verification`**<br/>[Verification](#verification) | container image signature verification policy<br/>Require the resolved image digest to satisfy at least one configured Sigstore keyless identity or Cosign public key before Nuon copies it | **Optional** | - |
+| **`build_timeout`**<br/>string | build operation timeout<br/>Duration string for build operations (e.g., "10m", "30m"). Default: 10m. Max: 30m | **Optional**<br/>Default: `"10m"` | `"30m"` |
+| **`deploy_timeout`**<br/>string | deploy operation timeout<br/>Duration string for deploy operations (e.g., "30m", "1h"). Default: 5m. Max: 1h | **Optional**<br/>Default: `"5m"` | `"30m"`, `"1h"` |
 
 ### `operation_roles`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`operation`**<br/>string | operation type Type of operation: provision, deprovision, update, reprovision, or trigger | **✅ Required** | `"provision"`, `"deploy"`, `"deprovision"` |
-| **`role`**<br/>string | IAM role name Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs | **✅ Required** | `"{{.nuon.install.id}}-maintenance"`, `"{{.nuon.install.id}}-provision"` |
+| **`operation`**<br/>string | operation type<br/>Type of operation: provision, deprovision, update, reprovision, or trigger | **✅ Required** | `"provision"`, `"deploy"`, `"deprovision"` |
+| **`role`**<br/>string | IAM role name<br/>Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs | **✅ Required** | `"{{.nuon.install.id}}-maintenance"`, `"{{.nuon.install.id}}-provision"` |
 
 ### `registry_retention`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`retain_count`**<br/>integer | images to retain Number of most recent images to keep for this component in each install's registry. Must be at least 1. Overrides the app level retain_count. Leave unset to inherit it. | **Optional** | `10` |
+| **`retain_count`**<br/>integer | images to retain<br/>Number of most recent images to keep for this component in each install's registry. Must be at least 1. Overrides the app level retain_count. Leave unset to inherit it. | **Optional** | `10` |
 
 ### `aws_ecr`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`region`**<br/>string | AWS region for the ECR repository AWS region where the ECR repository is located | **✅ Required** | `"us-east-1"`, `"us-west-2"`, `"eu-west-1"` |
-| **`image_url`**<br/>string | ECR image URL Full URL to the ECR image (without tag). Format: \<account-id\>.dkr.ecr.\<region\>.amazonaws.com/\<repository-name\>/\<image-name\> | **✅ Required** | `"123456789012.dkr.ecr.us-east-1.amazonaws.com/myapp/api"`, `"123456789012.dkr.ecr.us-west-2.amazonaws.com/myapp/worker"` |
-| **`tag`**<br/>string | image tag Tag or version of the container image to deploy. Either tag or update_policy must be set. Supports templating (e.g., \{\{.nuon.install.id\}\}) | **Optional** | `"v1.0.0"`, `"latest"`, `"{{.nuon.install.id}}"` |
-| **`update_policy`**<br/>string | semver constraint for tag resolution Semver constraint for picking a tag at build time. When set, at each build the runner lists tags from the registry, filters to those that parse as semver and sa... | **Optional** | `"~1.25.0"`, `"^2.0.0"`, `"\u003e=1.0.0,\u003c2.0.0"`, `"1.x"`, `"^1.0 || ^2.0"` |
+| **`region`**<br/>string | AWS region for the ECR repository<br/>AWS region where the ECR repository is located | **✅ Required** | `"us-east-1"`, `"us-west-2"`, `"eu-west-1"` |
+| **`image_url`**<br/>string | ECR image URL<br/>Full URL to the ECR image (without tag). Format: \<account-id\>.dkr.ecr.\<region\>.amazonaws.com/\<repository-name\>/\<image-name\> | **✅ Required** | `"123456789012.dkr.ecr.us-east-1.amazonaws.com/myapp/api"`, `"123456789012.dkr.ecr.us-west-2.amazonaws.com/myapp/worker"` |
+| **`tag`**<br/>string | image tag<br/>Tag or version of the container image to deploy. Either tag or update_policy must be set. Supports templating (e.g., \{\{.nuon.install.id\}\}) | **Optional** | `"v1.0.0"`, `"latest"`, `"{{.nuon.install.id}}"` |
+| **`update_policy`**<br/>string | semver constraint for tag resolution<br/>Semver constraint for picking a tag at build time. When set, at each build the runner lists tags from the registry, filters to those that parse as semver and satisfy the constraint, and selects the highest matching tag. Tags that aren't valid semver (e.g. "latest", "stable", branch names) are skipped. Either tag or update_policy must be set. Supported constraint shapes: tilde (~1.25.0 → \>=1.25.0 \<1.26.0), caret (^2.3.1 → \>=2.3.1 \<3.0.0), comparators joined with AND (\>=1.0.0,\<2.0.0), wildcard ranges (1.2.x, 1.x), inclusive hyphen ranges (1.0.0 - 2.0.0), OR (^1.0 \|\| ^2.0), and exact match (=1.25.5). | **Optional** | `"~1.25.0"`, `"^2.0.0"`, `"\u003e=1.0.0,\u003c2.0.0"`, `"1.x"`, `"^1.0 || ^2.0"` |
 
 ### `gcp_gar`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`gcp_project_id`**<br/>string | GCP project ID Google Cloud project ID where the Artifact Registry repository is located | **✅ Required** | `"my-gcp-project"` |
-| **`region`**<br/>string | GCP region for the GAR repository Google Cloud region where the Artifact Registry repository is located | **✅ Required** | `"us-central1"`, `"us-east1"`, `"europe-west1"` |
-| **`image_url`**<br/>string | GAR image URL Full URL to the GAR image (without tag). Format: \<region\>-docker.pkg.dev/\<project\>/\<repository\>/\<image\> | **✅ Required** | `"us-central1-docker.pkg.dev/my-project/my-repo/my-image"` |
-| **`tag`**<br/>string | image tag Tag or version of the container image to deploy. Either tag or update_policy must be set. Supports templating (e.g., \{\{.nuon.install.id\}\}) | **Optional** | `"v1.0.0"`, `"latest"`, `"{{.nuon.install.id}}"` |
-| **`update_policy`**<br/>string | semver constraint for tag resolution Semver constraint for picking a tag at build time. When set, at each build the runner lists tags from the registry, filters to those that parse as semver and sa... | **Optional** | `"~1.25.0"`, `"^2.0.0"`, `"\u003e=1.0.0,\u003c2.0.0"`, `"1.x"`, `"^1.0 || ^2.0"` |
+| **`gcp_project_id`**<br/>string | GCP project ID<br/>Google Cloud project ID where the Artifact Registry repository is located | **✅ Required** | `"my-gcp-project"` |
+| **`region`**<br/>string | GCP region for the GAR repository<br/>Google Cloud region where the Artifact Registry repository is located | **✅ Required** | `"us-central1"`, `"us-east1"`, `"europe-west1"` |
+| **`image_url`**<br/>string | GAR image URL<br/>Full URL to the GAR image (without tag). Format: \<region\>-docker.pkg.dev/\<project\>/\<repository\>/\<image\> | **✅ Required** | `"us-central1-docker.pkg.dev/my-project/my-repo/my-image"` |
+| **`tag`**<br/>string | image tag<br/>Tag or version of the container image to deploy. Either tag or update_policy must be set. Supports templating (e.g., \{\{.nuon.install.id\}\}) | **Optional** | `"v1.0.0"`, `"latest"`, `"{{.nuon.install.id}}"` |
+| **`update_policy`**<br/>string | semver constraint for tag resolution<br/>Semver constraint for picking a tag at build time. When set, at each build the runner lists tags from the registry, filters to those that parse as semver and satisfy the constraint, and selects the highest matching tag. Tags that aren't valid semver (e.g. "latest", "stable", branch names) are skipped. Either tag or update_policy must be set. Supported constraint shapes: tilde (~1.25.0 → \>=1.25.0 \<1.26.0), caret (^2.3.1 → \>=2.3.1 \<3.0.0), comparators joined with AND (\>=1.0.0,\<2.0.0), wildcard ranges (1.2.x, 1.x), inclusive hyphen ranges (1.0.0 - 2.0.0), OR (^1.0 \|\| ^2.0), and exact match (=1.25.5). | **Optional** | `"~1.25.0"`, `"^2.0.0"`, `"\u003e=1.0.0,\u003c2.0.0"`, `"1.x"`, `"^1.0 || ^2.0"` |
 
 ### `azure_acr`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`image_url`**<br/>string | ACR image URL Full URL to the ACR image (without tag). Format: \<registry\>.azurecr.io/\<repository\>/\<image\> | **✅ Required** | `"myregistry.azurecr.io/myapp/api"` |
-| **`registry_url`**<br/>string | ACR login server Azure Container Registry login server. Format: \<registry\>.azurecr.io | **✅ Required** | `"myregistry.azurecr.io"` |
-| **`tag`**<br/>string | image tag Tag or version of the container image to deploy. Either tag or update_policy must be set. Supports templating (e.g., \{\{.nuon.install.id\}\}) | **Optional** | `"v1.0.0"`, `"latest"`, `"{{.nuon.install.id}}"` |
-| **`update_policy`**<br/>string | semver constraint for tag resolution Semver constraint for picking a tag at build time. When set, at each build the runner lists tags from the registry, filters to those that parse as semver and sa... | **Optional** | `"~1.25.0"`, `"^2.0.0"`, `"\u003e=1.0.0,\u003c2.0.0"`, `"1.x"`, `"^1.0 || ^2.0"` |
+| **`image_url`**<br/>string | ACR image URL<br/>Full URL to the ACR image (without tag). Format: \<registry\>.azurecr.io/\<repository\>/\<image\> | **✅ Required** | `"myregistry.azurecr.io/myapp/api"` |
+| **`registry_url`**<br/>string | ACR login server<br/>Azure Container Registry login server. Format: \<registry\>.azurecr.io | **✅ Required** | `"myregistry.azurecr.io"` |
+| **`tag`**<br/>string | image tag<br/>Tag or version of the container image to deploy. Either tag or update_policy must be set. Supports templating (e.g., \{\{.nuon.install.id\}\}) | **Optional** | `"v1.0.0"`, `"latest"`, `"{{.nuon.install.id}}"` |
+| **`update_policy`**<br/>string | semver constraint for tag resolution<br/>Semver constraint for picking a tag at build time. When set, at each build the runner lists tags from the registry, filters to those that parse as semver and satisfy the constraint, and selects the highest matching tag. Tags that aren't valid semver (e.g. "latest", "stable", branch names) are skipped. Either tag or update_policy must be set. Supported constraint shapes: tilde (~1.25.0 → \>=1.25.0 \<1.26.0), caret (^2.3.1 → \>=2.3.1 \<3.0.0), comparators joined with AND (\>=1.0.0,\<2.0.0), wildcard ranges (1.2.x, 1.x), inclusive hyphen ranges (1.0.0 - 2.0.0), OR (^1.0 \|\| ^2.0), and exact match (=1.25.5). | **Optional** | `"~1.25.0"`, `"^2.0.0"`, `"\u003e=1.0.0,\u003c2.0.0"`, `"1.x"`, `"^1.0 || ^2.0"` |
 
 ### `public`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`image_url`**<br/>string | container image URL Full URL to the container image from a public registry (Docker Hub, Quay.io, etc). Format: [registry/]\<repository\>/\<image-name\> | **✅ Required** | `"nginx:latest"`, `"docker.io/library/postgres"`, `"quay.io/myorg/myapp"`, `"gcr.io/myproject/myapp"` |
-| **`tag`**<br/>string | image tag Tag or version of the container image to deploy. Either tag or update_policy must be set. Supports templating (e.g., \{\{.nuon.install.id\}\}) | **Optional** | `"v1.0.0"`, `"latest"`, `"{{.nuon.install.id}}"` |
-| **`update_policy`**<br/>string | semver constraint for tag resolution Semver constraint for picking a tag at build time. When set, at each build the runner lists tags from the registry, filters to those that parse as semver and sa... | **Optional** | `"~1.25.0"`, `"^2.0.0"`, `"\u003e=1.0.0,\u003c2.0.0"`, `"1.x"`, `"^1.0 || ^2.0"` |
+| **`image_url`**<br/>string | container image URL<br/>Full URL to the container image from a public registry (Docker Hub, Quay.io, etc). Format: [registry/]\<repository\>/\<image-name\> | **✅ Required** | `"nginx:latest"`, `"docker.io/library/postgres"`, `"quay.io/myorg/myapp"`, `"gcr.io/myproject/myapp"` |
+| **`tag`**<br/>string | image tag<br/>Tag or version of the container image to deploy. Either tag or update_policy must be set. Supports templating (e.g., \{\{.nuon.install.id\}\}) | **Optional** | `"v1.0.0"`, `"latest"`, `"{{.nuon.install.id}}"` |
+| **`update_policy`**<br/>string | semver constraint for tag resolution<br/>Semver constraint for picking a tag at build time. When set, at each build the runner lists tags from the registry, filters to those that parse as semver and satisfy the constraint, and selects the highest matching tag. Tags that aren't valid semver (e.g. "latest", "stable", branch names) are skipped. Either tag or update_policy must be set. Supported constraint shapes: tilde (~1.25.0 → \>=1.25.0 \<1.26.0), caret (^2.3.1 → \>=2.3.1 \<3.0.0), comparators joined with AND (\>=1.0.0,\<2.0.0), wildcard ranges (1.2.x, 1.x), inclusive hyphen ranges (1.0.0 - 2.0.0), OR (^1.0 \|\| ^2.0), and exact match (=1.25.5). | **Optional** | `"~1.25.0"`, `"^2.0.0"`, `"\u003e=1.0.0,\u003c2.0.0"`, `"1.x"`, `"^1.0 || ^2.0"` |
 
 ### `verification`
 

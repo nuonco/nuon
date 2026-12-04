@@ -11,6 +11,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/sourcefs"
 	"github.com/nuonco/nuon/pkg/urlpolicy"
+	"github.com/nuonco/nuon/services/ctl-api/internal"
 )
 
 const policyRejection = "is not allowed by this control plane"
@@ -40,6 +41,16 @@ func stackTemplatesPolicy(t *testing.T, mode urlpolicy.Mode) (*urlpolicy.Policy,
 	warned := &urlpolicy.Violations{}
 	policy.OnWarn(func(violations urlpolicy.Violations) { *warned = append(*warned, violations...) })
 	return policy, warned
+}
+
+func TestParseSingleInstallConfigRejectsMismatchedName(t *testing.T) {
+	source := installSourceWithUIDefinition(t, "./ui.json")
+	acts := &Activities{cfg: &internal.Config{}}
+	_, err := acts.parseSingleInstallConfig(context.Background(), source, "installs", "acme")
+	require.NoError(t, err)
+	require.NoError(t, os.Rename(filepath.Join(source.Root(), "installs", "acme.toml"), filepath.Join(source.Root(), "installs", "staging.toml")))
+	_, err = acts.parseSingleInstallConfig(context.Background(), source, "installs", "staging")
+	require.ErrorContains(t, err, `names install "acme", expected "staging"`)
 }
 
 // The off-list URL is a closed loopback port, so a fetch that gets past the

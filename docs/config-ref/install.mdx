@@ -11,20 +11,20 @@ title: 'Install'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`name`**<br/>string | name of the install Unique identifier for this install configuration | **✅ Required** | `"production"`, `"staging"`, `"customer-acme"` |
-| **`app_branch`**<br/>string | app branch name or ID App branch this install belongs to, by name or ID. Changing it moves the install and applies the branch's latest run. | **Optional** | `"main"` |
-| **`app_branch_group`**<br/>string | app branch deployment group Deployment group this install belongs to within its app branch. This explicit selection takes precedence over label matching. | **Optional** | `"canary"` |
-| **`approval_option`**<br/>string | approval option for the install Controls how deployments are approved. Options: 'approve-all' (automatic approval) or 'prompt' (requires confirmation) | **Optional** | `"approve-all"`, `"prompt"` |
+| **`name`**<br/>string | name of the install<br/>Unique identifier for this install configuration | **✅ Required** | `"production"`, `"staging"`, `"customer-acme"` |
+| **`app_branch`**<br/>string | app branch name or ID<br/>App branch this install belongs to, by name or ID. Changing it moves the install and applies the branch's latest run. | **Optional** | `"main"` |
+| **`app_branch_group`**<br/>string | app branch deployment group<br/>Deployment group this install belongs to within its app branch. This explicit selection takes precedence over label matching. | **Optional** | `"canary"` |
+| **`approval_option`**<br/>string | approval option for the install<br/>Controls how deployments are approved. Options: 'approve-all' (automatic approval) or 'prompt' (requires confirmation) | **Optional** | `"approve-all"`, `"prompt"` |
 | **`telemetry`**<br/>[InstallTelemetry](#telemetry) | Install telemetry settings | **Optional** | - |
-| **`registry_retention`**<br/>[InstallRegistryRetention](#registry_retention) | Install registry retention settings Overrides the app level registry retention mode for this install | **Optional** | - |
-| **`labels`**<br/>object | key/value labels for the install Tag installs with arbitrary metadata like environment, region, or version. Values can use the .nuon templating syntax to render from install state, and re-render as... | **Optional** | `{"env":"production","region":"{{ .nuon.cloud_account.aws.region }}"}` |
-| **`aws_account`**<br/>[AWSAccount](#aws_account) | AWS account configuration AWS-specific settings for this install, including region and other account details | **Optional** | - |
-| **`gcp_account`**<br/>[GCPAccount](#gcp_account) | GCP account configuration GCP-specific settings for this install, including project ID and region | **Optional** | - |
-| **`azure_account`**<br/>[AzureAccount](#azure_account) | Azure account configuration Azure-specific settings for this install, including the deployment location | **Optional** | - |
-| **`cloud_connection`**<br/>string | cloud connection name or ID AWS cloud connection this install uses for provisioning, by name or ID. The connection must exist in the organization and be verified. When omitted, the install falls ba... | **Optional** | `"demo-aws"` |
-| **`inputs`**<br/>array | input values Array of input groups with key-value pairs for customer inputs provided during installation | **Optional** | - |
-| **`stack_overrides`**<br/>[InstallStackOverrides](#stack_overrides) | Stack template overrides Per-install overrides for the app-level stack template configuration. For cloud-connected installs, Git config creation provisions the managed stack; changes reprovision it... | **Optional** | - |
-| **`cloudformation`**<br/>[CloudFormation](#cloudformation) | Per-install CloudFormation configuration Root and nested stack parameters supported by Git-backed install config sync only, not nuon installs sync. Requires an AWS cloud_connection. Values merge ov... | **Optional** | - |
+| **`registry_retention`**<br/>[InstallRegistryRetention](#registry_retention) | Install registry retention settings<br/>Overrides the app level registry retention mode for this install | **Optional** | - |
+| **`labels`**<br/>object | key/value labels for the install<br/>Tag installs with arbitrary metadata like environment, region, or version. Values can use the .nuon templating syntax to render from install state, and re-render as state changes. | **Optional** | `{"env":"production","region":"{{ .nuon.cloud_account.aws.region }}"}` |
+| **`aws_account`**<br/>[AWSAccount](#aws_account) | AWS account configuration<br/>AWS-specific settings for this install, including region and other account details | **Optional** | - |
+| **`gcp_account`**<br/>[GCPAccount](#gcp_account) | GCP account configuration<br/>GCP-specific settings for this install, including project ID and region | **Optional** | - |
+| **`azure_account`**<br/>[AzureAccount](#azure_account) | Azure account configuration<br/>Azure-specific settings for this install, including the deployment location | **Optional** | - |
+| **`cloud_connection`**<br/>string | cloud connection name or ID<br/>AWS cloud connection this install uses for provisioning, by name or ID. The connection must exist in the organization and be verified. When omitted, the install falls back to legacy account-level credentials. | **Optional** | `"demo-aws"` |
+| **`inputs`**<br/>array | input values<br/>Array of input groups with key-value pairs for customer inputs provided during installation | **Optional** | - |
+| **`stack_overrides`**<br/>[InstallStackOverrides](#stack_overrides) | Stack template overrides<br/>Per-install overrides for the app-level stack template configuration. For cloud-connected installs, Git config creation provisions the managed stack; changes reprovision it using the install approval policy. | **Optional** | - |
+| **`cloudformation`**<br/>[CloudFormation](#cloudformation) | Per-install CloudFormation configuration<br/>Root and nested stack parameters supported by Git-backed install config sync only, not nuon installs sync. Requires an AWS cloud_connection. Values merge over app configuration and generated parameter wiring; changing the install config queues stack reprovisioning. | **Optional** | - |
 | **`component_toggles`**<br/>object | - | **Optional** | - |
 | **`components`**<br/>object | - | **Optional** | - |
 
@@ -32,50 +32,50 @@ title: 'Install'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`enabled`**<br/>boolean | Enable telemetry Enable or disable telemetry for this install. Omit to preserve the current setting; new installs inherit the organization default. | **Optional** | - |
+| **`enabled`**<br/>boolean | Enable telemetry<br/>Enable or disable telemetry for this install. Omit to preserve the current setting; new installs inherit the organization default. | **Optional** | - |
 
 ### `registry_retention`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`mode`**<br/>string | registry retention mode override Overrides the app level registry retention mode for this install. off never prunes, dry_run reports what would be pruned without deleting, enforce deletes. Omit to ... | **Optional** | `"off"`, `"dry_run"`, `"enforce"` |
+| **`mode`**<br/>string | registry retention mode override<br/>Overrides the app level registry retention mode for this install. off never prunes, dry_run reports what would be pruned without deleting, enforce deletes. Omit to inherit the app setting. | **Optional** | `"off"`, `"dry_run"`, `"enforce"` |
 
 ### `aws_account`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`region`**<br/>string | AWS region AWS region where the infrastructure will be deployed | **✅ Required** | `"us-east-1"`, `"us-west-2"`, `"eu-west-1"` |
-| **`account_id`**<br/>string | AWS account ID AWS account this install targets. Required when phone home authentication is enabled for the organization. Immutable once the install exists. | **Optional** | `"123456789012"` |
+| **`region`**<br/>string | AWS region<br/>AWS region where the infrastructure will be deployed | **✅ Required** | `"us-east-1"`, `"us-west-2"`, `"eu-west-1"` |
+| **`account_id`**<br/>string | AWS account ID<br/>AWS account this install targets. Required when phone home authentication is enabled for the organization. Immutable once the install exists. | **Optional** | `"123456789012"` |
 
 ### `gcp_account`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`project_id`**<br/>string | GCP project ID GCP project where the infrastructure will be deployed | **Optional** | `"my-gcp-project"` |
-| **`region`**<br/>string | GCP region GCP region where the infrastructure will be deployed | **Optional** | `"us-central1"`, `"europe-west1"` |
+| **`project_id`**<br/>string | GCP project ID<br/>GCP project where the infrastructure will be deployed | **Optional** | `"my-gcp-project"` |
+| **`region`**<br/>string | GCP region<br/>GCP region where the infrastructure will be deployed | **Optional** | `"us-central1"`, `"europe-west1"` |
 
 ### `azure_account`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`location`**<br/>string | Azure location Azure location/region where the infrastructure will be deployed | **✅ Required** | `"eastus"`, `"westus2"`, `"westeurope"` |
-| **`subscription_id`**<br/>string | Azure subscription ID Azure subscription this install targets. Required when phone home authentication is enabled for the organization. Immutable once the install exists. | **Optional** | `"00000000-0000-0000-0000-000000000000"` |
+| **`location`**<br/>string | Azure location<br/>Azure location/region where the infrastructure will be deployed | **✅ Required** | `"eastus"`, `"westus2"`, `"westeurope"` |
+| **`subscription_id`**<br/>string | Azure subscription ID<br/>Azure subscription this install targets. Required when phone home authentication is enabled for the organization. Immutable once the install exists. | **Optional** | `"00000000-0000-0000-0000-000000000000"` |
 
 ### `stack_overrides`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`vpc_nested_template_url`**<br/>string | VPC nested template URL override Per-install override for the VPC nested CloudFormation template URL. Overrides the app-level default from stack.toml. | **Optional** | `"https://nuon-artifacts.s3.us-west-2.amazonaws.com/templates/custom-vpc.yaml"` |
-| **`runner_nested_template_url`**<br/>string | Runner nested template URL override Per-install override for the runner nested CloudFormation template URL. Overrides the app-level default from stack.toml. | **Optional** | `"https://nuon-artifacts.s3.us-west-2.amazonaws.com/templates/custom-runner.yaml"` |
-| **`ui_definition`**<br/>string | Azure createUiDefinition override Per-install override for the Azure createUiDefinition path. Only supported when the app stack type is azure-bicep. | **Optional** | `"./arm/ui.json"` |
-| **`custom_nested_stacks`**<br/>object | Custom nested stack overrides Per-install overrides for custom install stacks. Entries with the same name as app-level stacks replace them; new names are appended. Supports AWS CloudFormation, Azur... | **Optional** | - |
-| **`runner_image_auto_update`**<br/>boolean | Runner image auto-update override Per-install override for runner.toml image_auto_update. Set true to resolve the latest runner image at every launch for this install only, or false to turn it off ... | **Optional** | `"true"` |
-| **`runner_image_id`**<br/>string | Runner image pin override Per-install override for runner.toml image_id. Pins this install's runner host to a specific image (an AMI ID for aws), overriding auto-update. Only applies to aws runners... | **Optional** | `"ami-0abcdef1234567890"` |
+| **`vpc_nested_template_url`**<br/>string | VPC nested template URL override<br/>Per-install override for the VPC nested CloudFormation template URL. Overrides the app-level default from stack.toml. | **Optional** | `"https://nuon-artifacts.s3.us-west-2.amazonaws.com/templates/custom-vpc.yaml"` |
+| **`runner_nested_template_url`**<br/>string | Runner nested template URL override<br/>Per-install override for the runner nested CloudFormation template URL. Overrides the app-level default from stack.toml. | **Optional** | `"https://nuon-artifacts.s3.us-west-2.amazonaws.com/templates/custom-runner.yaml"` |
+| **`ui_definition`**<br/>string | Azure createUiDefinition override<br/>Per-install override for the Azure createUiDefinition path. Only supported when the app stack type is azure-bicep. | **Optional** | `"./arm/ui.json"` |
+| **`custom_nested_stacks`**<br/>object | Custom nested stack overrides<br/>Per-install overrides for custom install stacks. Entries with the same name as app-level stacks replace them; new names are appended. Supports AWS CloudFormation, Azure ARM, and curated GCP modules. | **Optional** | - |
+| **`runner_image_auto_update`**<br/>boolean | Runner image auto-update override<br/>Per-install override for runner.toml image_auto_update. Set true to resolve the latest runner image at every launch for this install only, or false to turn it off when the app turns it on. Only applies to aws runners whose runner template supports it. | **Optional** | `"true"` |
+| **`runner_image_id`**<br/>string | Runner image pin override<br/>Per-install override for runner.toml image_id. Pins this install's runner host to a specific image (an AMI ID for aws), overriding auto-update. Only applies to aws runners whose runner template supports it. | **Optional** | `"ami-0abcdef1234567890"` |
 
 ### `cloudformation`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`root`**<br/>CloudFormationStack | Root CloudFormation stack Parameters passed on root stack creation and update, not embedded as template defaults. Omit parameters to preserve saved overrides; an empty parameters table clears them. | **Optional** | - |
-| **`nested_stacks`**<br/>object | Nested CloudFormation parameters Stack configurations keyed by custom stack name, or VPC / RunnerAutoScalingGroup for built-in stacks. Override individual parameters without repeating template URLs... | **Optional** | - |
+| **`root`**<br/>CloudFormationStack | Root CloudFormation stack<br/>Parameters passed on root stack creation and update, not embedded as template defaults. Omit parameters to preserve saved overrides; an empty parameters table clears them. | **Optional** | - |
+| **`nested_stacks`**<br/>object | Nested CloudFormation parameters<br/>Stack configurations keyed by custom stack name, or VPC / RunnerAutoScalingGroup for built-in stacks. Override individual parameters without repeating template URLs, indices, or other parameters. Values win over app configuration and generated wiring. Omit nested_stacks to preserve saved overrides; an empty table clears them. | **Optional** | - |
 

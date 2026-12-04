@@ -11,26 +11,26 @@ title: 'Kubernetes Manifest'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`type`**<br/>string | component type Type of component to deploy. Determines which configuration block is required (helm_chart, terraform_module, container_image, kubernetes_manifest, or job) | **✅ Required**<br/>`"kubernetes_manifest"` | - |
-| **`name`**<br/>string | component name Unique identifier for the component within the app. Used for referencing in dependencies and templates | **✅ Required** | `"database"`, `"api-server"`, `"frontend"` |
-| **`namespace`**<br/>string | Kubernetes namespace Kubernetes namespace where the manifest will be deployed. Supports template variables | **✅ Required** | `"default"`, `"clickhouse"`, `"{{.nuon.install.id}}"` |
-| **`var_name`**<br/>string | variable name for component output Optional name to use when storing component outputs as variables. If not specified, uses the component name | **Optional** | `"db_endpoint"`, `"api_host"` |
+| **`type`**<br/>string | component type<br/>Type of component to deploy. Determines which configuration block is required (helm_chart, terraform_module, container_image, kubernetes_manifest, or job) | **✅ Required**<br/>`"kubernetes_manifest"` | - |
+| **`name`**<br/>string | component name<br/>Unique identifier for the component within the app. Used for referencing in dependencies and templates | **✅ Required** | `"database"`, `"api-server"`, `"frontend"` |
+| **`namespace`**<br/>string | Kubernetes namespace<br/>Kubernetes namespace where the manifest will be deployed. Supports template variables | **✅ Required** | `"default"`, `"clickhouse"`, `"{{.nuon.install.id}}"` |
+| **`var_name`**<br/>string | variable name for component output<br/>Optional name to use when storing component outputs as variables. If not specified, uses the component name | **Optional** | `"db_endpoint"`, `"api_host"` |
 | **`labels`**<br/>object | Key/value labels used to organize and filter components. Metadata only; does not affect deployment | **Optional** | - |
-| **`dependencies`**<br/>array | component dependencies List of other components that must be deployed before this component. Automatically extracted from template references | **Optional** | `"database"`, `"infrastructure"` |
-| **`operation_roles`**<br/>[array](#operation_roles) | operation-specific IAM role assignments Map of component operations to IAM role names. Allows using different roles for different operations (provision, deprovision, update). Roles must be defined ... | **Optional** | - |
+| **`dependencies`**<br/>array | component dependencies<br/>List of other components that must be deployed before this component. Automatically extracted from template references | **Optional** | `"database"`, `"infrastructure"` |
+| **`operation_roles`**<br/>[array](#operation_roles) | operation-specific IAM role assignments<br/>Map of component operations to IAM role names. Allows using different roles for different operations (provision, deprovision, update). Roles must be defined in the CloudFormation stack deployed to the customer's AWS account. If not specified, default roles are used based on operation type | **Optional** | - |
 | **`toggleable`**<br/>boolean | - | **Optional** | - |
 | **`default_enabled`**<br/>boolean | - | **Optional** | - |
-| **`registry_retention`**<br/>[ComponentRegistryRetention](#registry_retention) | registry retention override Overrides the app level registry retention settings for this component | **Optional** | - |
-| **`kubernetes_context`**<br/>string | kubernetes context binding Optional. Name of a kubernetes_context defined at the app level. If set, the component targets the cluster produced by that context's source component. If omitted, the co... | **Optional** | `"data-cluster"` |
-| **`manifest`**<br/>string | Kubernetes manifest Path to a YAML manifest file or inline manifest content for Kubernetes resources. Supports templating with variables like \{\{.nuon.install.id\}\}. Mutually exclusive with kusto... | **Optional** | `"./manifests/deployment.yaml"` |
-| **`kustomize`**<br/>[KustomizeConfig](#kustomize) | local-only Kustomize configuration Requires public_repo or connected_repo; excludes manifest. Remote inputs, Helm inflation, and directory-backed plugin configurations are unsupported. | **Optional** | - |
-| **`public_repo`**<br/>[PublicRepoConfig](#public_repo) | public repository with kustomize source Configuration for a public Git repository containing kustomize overlays. Only valid when using kustomize, not inline manifests | **Optional** | - |
-| **`connected_repo`**<br/>[ConnectedRepoConfig](#connected_repo) | connected repository with kustomize source Configuration for a Nuon-connected private repository containing kustomize overlays. Only valid when using kustomize, not inline manifests | **Optional** | - |
-| **`drift_schedule`**<br/>string | drift detection schedule Cron expression for periodic drift detection. If not set, drift detection is disabled | **Optional** | `"0 2 * * *"` |
-| **`health`**<br/>[ComponentHealthConfig](#health) | component health configuration Live health checking configuration for this component. Health checking is enabled by default; use this block to tune the stabilization window or make deploys block on... | **Optional** | - |
-| **`build_timeout`**<br/>string | build operation timeout Duration string for build operations (e.g., "10m", "30m"). Default: 5m. Max: 30m | **Optional**<br/>Default: `"5m"` | `"30m"` |
-| **`deploy_timeout`**<br/>string | deploy operation timeout Duration string for deploy operations (e.g., "30m", "1h"). Default: 15m. Max: 1h | **Optional**<br/>Default: `"15m"` | `"30m"`, `"1h"` |
-| **`max_auto_retries`**<br/>integer | maximum automatic retry attempts on deploy failure Maximum number of automatic retry attempts for failed deployments. Set to 0 to disable auto-retry. Default: 0 (disabled) | **Optional**<br/>Default: `"0"` | `"3"`, `"5"` |
+| **`registry_retention`**<br/>[ComponentRegistryRetention](#registry_retention) | registry retention override<br/>Overrides the app level registry retention settings for this component | **Optional** | - |
+| **`kubernetes_context`**<br/>string | kubernetes context binding<br/>Optional. Name of a kubernetes_context defined at the app level. If set, the component targets the cluster produced by that context's source component. If omitted, the component falls back to the sandbox cluster (when the sandbox emits cluster outputs) | **Optional** | `"data-cluster"` |
+| **`manifest`**<br/>string | Kubernetes manifest<br/>Path to a YAML manifest file or inline manifest content for Kubernetes resources. Supports templating with variables like \{\{.nuon.install.id\}\}. Mutually exclusive with kustomize | **Optional** | `"./manifests/deployment.yaml"` |
+| **`kustomize`**<br/>[KustomizeConfig](#kustomize) | local-only Kustomize configuration<br/>Requires public_repo or connected_repo; excludes manifest. Remote inputs, Helm inflation, and directory-backed plugin configurations are unsupported. | **Optional** | - |
+| **`public_repo`**<br/>[PublicRepoConfig](#public_repo) | public repository with kustomize source<br/>Configuration for a public Git repository containing kustomize overlays. Only valid when using kustomize, not inline manifests | **Optional** | - |
+| **`connected_repo`**<br/>[ConnectedRepoConfig](#connected_repo) | connected repository with kustomize source<br/>Configuration for a Nuon-connected private repository containing kustomize overlays. Only valid when using kustomize, not inline manifests | **Optional** | - |
+| **`drift_schedule`**<br/>string | drift detection schedule<br/>Cron expression for periodic drift detection. If not set, drift detection is disabled | **Optional** | `"0 2 * * *"` |
+| **`health`**<br/>[ComponentHealthConfig](#health) | component health configuration<br/>Live health checking configuration for this component. Health checking is enabled by default; use this block to tune the stabilization window or make deploys block on health | **Optional** | - |
+| **`build_timeout`**<br/>string | build operation timeout<br/>Duration string for build operations (e.g., "10m", "30m"). Default: 5m. Max: 30m | **Optional**<br/>Default: `"5m"` | `"30m"` |
+| **`deploy_timeout`**<br/>string | deploy operation timeout<br/>Duration string for deploy operations (e.g., "30m", "1h"). Default: 15m. Max: 1h | **Optional**<br/>Default: `"15m"` | `"30m"`, `"1h"` |
+| **`max_auto_retries`**<br/>integer | maximum automatic retry attempts on deploy failure<br/>Maximum number of automatic retry attempts for failed deployments. Set to 0 to disable auto-retry. Default: 0 (disabled) | **Optional**<br/>Default: `"0"` | `"3"`, `"5"` |
 | **`skip_noops`**<br/>boolean | Skip the deploy step when the plan has no changes (a no-op). Defaults to false | **Optional**<br/>Default: `"false"` | `"true"` |
 | **`auto_approve_on_policies_passing`**<br/>boolean | Auto-approve the deploy when all policy checks pass. Defaults to false | **Optional**<br/>Default: `"false"` | `"true"` |
 
@@ -38,47 +38,47 @@ title: 'Kubernetes Manifest'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`operation`**<br/>string | operation type Type of operation: provision, deprovision, update, reprovision, or trigger | **✅ Required** | `"provision"`, `"deploy"`, `"deprovision"` |
-| **`role`**<br/>string | IAM role name Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs | **✅ Required** | `"{{.nuon.install.id}}-maintenance"`, `"{{.nuon.install.id}}-provision"` |
+| **`operation`**<br/>string | operation type<br/>Type of operation: provision, deprovision, update, reprovision, or trigger | **✅ Required** | `"provision"`, `"deploy"`, `"deprovision"` |
+| **`role`**<br/>string | IAM role name<br/>Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs | **✅ Required** | `"{{.nuon.install.id}}-maintenance"`, `"{{.nuon.install.id}}-provision"` |
 
 ### `registry_retention`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`retain_count`**<br/>integer | images to retain Number of most recent images to keep for this component in each install's registry. Must be at least 1. Overrides the app level retain_count. Leave unset to inherit it. | **Optional** | `10` |
+| **`retain_count`**<br/>integer | images to retain<br/>Number of most recent images to keep for this component in each install's registry. Must be at least 1. Overrides the app level retain_count. Leave unset to inherit it. | **Optional** | `10` |
 
 ### `kustomize`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`path`**<br/>string | kustomization directory path Path to the kustomization directory, relative to the source root. | **✅ Required** | `"overlays/production"`, `"."` |
-| **`patches`**<br/>array | additional patch files Additional patch files to apply after kustomize build. | **Optional** | `"patches/namespace.yaml"` |
-| **`enable_helm`**<br/>boolean | unsupported Helm chart inflation Must be omitted or false. Helm chart inflation is not supported; use a separate helm_chart component. | **Optional** | - |
-| **`load_restrictor`**<br/>string | file load restrictor Controls how kustomize loads files. Only rootOnly is supported. Default: rootOnly. | **Optional** | `"rootOnly"` |
+| **`path`**<br/>string | kustomization directory path<br/>Path to the kustomization directory, relative to the source root. | **✅ Required** | `"overlays/production"`, `"."` |
+| **`patches`**<br/>array | additional patch files<br/>Additional patch files to apply after kustomize build. | **Optional** | `"patches/namespace.yaml"` |
+| **`enable_helm`**<br/>boolean | unsupported Helm chart inflation<br/>Must be omitted or false. Helm chart inflation is not supported; use a separate helm_chart component. | **Optional** | - |
+| **`load_restrictor`**<br/>string | file load restrictor<br/>Controls how kustomize loads files. Only rootOnly is supported. Default: rootOnly. | **Optional** | `"rootOnly"` |
 
 ### `public_repo`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`repo`**<br/>string | repository URL HTTPS URL to the public Git repository | **✅ Required** | `"https://github.com/user/repo.git"`, `"https://github.com/user/terraform-modules.git"` |
-| **`directory`**<br/>string | directory path Path within the repository to the configuration files. For component and sandbox sources, this is both the build root and the Git change-detection boundary; dependencies outside it a... | **✅ Required** | `"terraform"`, `"infra/terraform"` |
-| **`branch`**<br/>string | Git branch Git branch to checkout and use for deployments | **✅ Required** | `"main"`, `"develop"`, `"production"` |
+| **`repo`**<br/>string | repository URL<br/>HTTPS URL to the public Git repository | **✅ Required** | `"https://github.com/user/repo.git"`, `"https://github.com/user/terraform-modules.git"` |
+| **`directory`**<br/>string | directory path<br/>Path within the repository to the configuration files. For component and sandbox sources, this is both the build root and the Git change-detection boundary; dependencies outside it are not tracked for automatic rebuilds | **✅ Required** | `"terraform"`, `"infra/terraform"` |
+| **`branch`**<br/>string | Git branch<br/>Git branch to checkout and use for deployments | **✅ Required** | `"main"`, `"develop"`, `"production"` |
 
 ### `connected_repo`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`repo`**<br/>string | repository identifier Identifier of the connected repository configured in the Nuon platform | **✅ Required** | `"my-repo"`, `"production-infrastructure"` |
-| **`directory`**<br/>string | directory path Path within the repository to the configuration files. For component and sandbox sources, this is both the build root and the Git change-detection boundary; dependencies outside it a... | **✅ Required** | `"terraform"`, `"infra/terraform"` |
-| **`branch`**<br/>string | Git branch Git branch to checkout and use for deployments | **✅ Required** | `"main"`, `"develop"`, `"production"` |
+| **`repo`**<br/>string | repository identifier<br/>Identifier of the connected repository configured in the Nuon platform | **✅ Required** | `"my-repo"`, `"production-infrastructure"` |
+| **`directory`**<br/>string | directory path<br/>Path within the repository to the configuration files. For component and sandbox sources, this is both the build root and the Git change-detection boundary; dependencies outside it are not tracked for automatic rebuilds | **✅ Required** | `"terraform"`, `"infra/terraform"` |
+| **`branch`**<br/>string | Git branch<br/>Git branch to checkout and use for deployments | **✅ Required** | `"main"`, `"develop"`, `"production"` |
 
 ### `health`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`enabled`**<br/>boolean | enable live health checking Whether live health checking and the health verdict apply to this component. Default: true | **Optional**<br/>Default: `"true"` | `"false"` |
-| **`stabilization_window`**<br/>string | health stabilization window How long the component must hold healthy after a deploy applies before the deploy step is considered done. Duration string (e.g., "3m", "10m"). Default: 3m. Max: 1h | **Optional**<br/>Default: `"3m"` | `"3m"`, `"10m"` |
-| **`block_deploy`**<br/>boolean | fail the deploy when health does not stabilize When true, the deploy step fails if health does not stabilize inside the window. When false, the step still completes and only records what health did... | **Optional**<br/>Default: `"false"` | `"true"` |
-| **`probes`**<br/>array | synthetic health probes Probes the runner executes from inside the install to assert the component is actually serving. Each probe reports as its own health resource, and a failing probe makes the ... | **Optional** | - |
+| **`enabled`**<br/>boolean | enable live health checking<br/>Whether live health checking and the health verdict apply to this component. Default: true | **Optional**<br/>Default: `"true"` | `"false"` |
+| **`stabilization_window`**<br/>string | health stabilization window<br/>How long the component must hold healthy after a deploy applies before the deploy step is considered done. Duration string (e.g., "3m", "10m"). Default: 3m. Max: 1h | **Optional**<br/>Default: `"3m"` | `"3m"`, `"10m"` |
+| **`block_deploy`**<br/>boolean | fail the deploy when health does not stabilize<br/>When true, the deploy step fails if health does not stabilize inside the window. When false, the step still completes and only records what health did. Default: false | **Optional**<br/>Default: `"false"` | `"true"` |
+| **`probes`**<br/>array | synthetic health probes<br/>Probes the runner executes from inside the install to assert the component is actually serving. Each probe reports as its own health resource, and a failing probe makes the component unhealthy | **Optional** | - |
 | **`required_checks`**<br/>array | - | **Optional** | - |
 
