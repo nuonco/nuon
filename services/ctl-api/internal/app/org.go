@@ -91,6 +91,7 @@ const (
 	OrgFeatureDesiredConfigRollout OrgFeature = "desired-config-rollout"
 	OrgFeatureFleetView            OrgFeature = "fleet-view"
 	OrgFeatureDeploymentLiveView   OrgFeature = "deployment-live-view"
+	OrgFeatureProductTours         OrgFeature = "product-tours"
 )
 
 type OrgTelemetrySettings struct {
@@ -257,6 +258,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureDesiredConfigRollout:    false,
 		OrgFeatureFleetView:               false,
 		OrgFeatureDeploymentLiveView:      false,
+		OrgFeatureProductTours:            false,
 	}
 }
 
@@ -282,6 +284,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureDesiredConfigRollout,
 		OrgFeatureFleetView,
 		OrgFeatureDeploymentLiveView,
+		OrgFeatureProductTours,
 	}
 }
 
@@ -316,6 +319,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeatureDesiredConfigRollout:    "Ship app branch config changes by desired state: approving a branch run only moves each install's desired app config; nothing deploys until you reconcile from the drift view.",
 		OrgFeatureFleetView:               "Enable the app fleet view in the dashboard: installs grouped by app branch and install group, with rollout state, health, and runner status, served by the paginated /v1/apps/:app_id/fleet endpoints.",
 		OrgFeatureDeploymentLiveView:      "Enable the deployment live view in the dashboard: follow an in-progress deployment step by step, including its logs, approvals, and attempts.",
+		OrgFeatureProductTours:            "Enable guided product tours in the dashboard: step-by-step overlays that introduce pages to new accounts and announce new features, with a tours list in user preferences.",
 	}
 }
 
