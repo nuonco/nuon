@@ -58,6 +58,9 @@ type ServiceCreateRunbookStepConfigRequest struct {
 	// role
 	Role string `json:"role,omitempty"`
 
+	// run lifecycle actions
+	RunLifecycleActions bool `json:"run_lifecycle_actions,omitempty"`
+
 	// skip component deploys
 	SkipComponentDeploys bool `json:"skip_component_deploys,omitempty"`
 
