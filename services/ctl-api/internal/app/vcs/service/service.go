@@ -68,6 +68,11 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 			require.NativeRoute(connections, require.Organization(permissions.VCSWebhookSubscribe)).POST("/:connection_id/webhook-subscription", s.CreateWebhookSubscription)
 		}
 	}
+
+	appConnections := require.NativeRoute(api.Group("/v1/apps/:app_id/vcs-connections"), require.Point(permissions.AppAutomationManage, s.appTarget))
+	appConnections.GET("", s.GetAppVCSConnections)
+	appConnections.GET("/:connection_id/repos", s.GetAppVCSConnectionRepos)
+	appConnections.GET("/:connection_id/branches", s.GetAppVCSConnectionRepoBranches)
 	return nil
 }
 

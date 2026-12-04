@@ -11,7 +11,7 @@ import { LabelsField } from '@/components/installs/forms/InstallForm/LabelsField
 import type { TGroupStepSelection } from '@/components/installs/CreateInstall/GroupStep'
 import type { InstallFormApi } from '@/components/installs/forms/InstallForm'
 import type { InstallPlatform } from '@/components/installs/forms/InstallForm'
-import type { TAppBranchConfig, TCloudConnectionSummary } from '@/types'
+import type { TAppBranchConfig, TAppCloudConnection } from '@/types'
 import { assignmentBlocker, installDetailsBlocker } from '../readiness'
 import { StepActions } from '../StepActions'
 
@@ -20,7 +20,8 @@ const NAME_CHECK_DEBOUNCE_MS = 400
 interface IDetailsStep {
   form: InstallFormApi
   platform?: InstallPlatform
-  cloudConnections?: TCloudConnectionSummary[]
+  cloudConnections?: TAppCloudConnection[]
+  cloudConnectionsError?: string
   groupConfig?: TAppBranchConfig
   selection: TGroupStepSelection
   requireTargetAccount: boolean
@@ -34,6 +35,7 @@ export const DetailsStep = ({
   form,
   platform,
   cloudConnections,
+  cloudConnectionsError,
   groupConfig,
   selection,
   requireTargetAccount,
@@ -92,6 +94,7 @@ export const DetailsStep = ({
             form={form}
             platform={platform}
             cloudConnections={cloudConnections}
+            cloudConnectionsError={cloudConnectionsError}
             requireTargetAccount={requireTargetAccount}
           />
         ) : null}
@@ -178,7 +181,9 @@ export const DetailsStep = ({
         disabled={!!blocker || isValidating || checkingName}
         disabledReason={
           blocker ??
-          (isValidating || checkingName ? 'Checking the install name' : undefined)
+          (isValidating || checkingName
+            ? 'Checking the install name'
+            : undefined)
         }
       />
     </div>
