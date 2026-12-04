@@ -446,6 +446,7 @@ type ClientService interface {
 
 	GetAppBundles(params *GetAppBundlesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppBundlesOK, error)
 
+	GetAppCloudConnections(params *GetAppCloudConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppCloudConnectionsOK, error)
 	GetAppComponent(params *GetAppComponentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppComponentOK, error)
 
 	GetAppComponentBuild(params *GetAppComponentBuildParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppComponentBuildOK, error)
@@ -534,6 +535,9 @@ type ClientService interface {
 
 	GetAppStackConfig(params *GetAppStackConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppStackConfigOK, error)
 
+	GetAppVCSConnectionRepoBranches(params *GetAppVCSConnectionRepoBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionRepoBranchesOK, error)
+	GetAppVCSConnectionRepos(params *GetAppVCSConnectionReposParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionReposOK, error)
+	GetAppVCSConnections(params *GetAppVCSConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionsOK, error)
 	GetApps(params *GetAppsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppsOK, error)
 
 	GetAuthMe(params *GetAuthMeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAuthMeOK, error)
@@ -8849,6 +8853,52 @@ func (a *Client) GetAppBundles(params *GetAppBundlesParams, authInfo runtime.Cli
 }
 
 /*
+GetAppCloudConnections lists cloud connections an app s installs can use
+
+Lists verified AWS stacks and custom cloud connections that new AWS installs of this app can use.
+*/
+func (a *Client) GetAppCloudConnections(params *GetAppCloudConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppCloudConnectionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppCloudConnectionsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppCloudConnections",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/cloud-connections",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppCloudConnectionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppCloudConnectionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppCloudConnections: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetAppComponent gets a components for a specific app
 
 Return an app component by id or name.
@@ -10873,6 +10923,144 @@ func (a *Client) GetAppStackConfig(params *GetAppStackConfigParams, authInfo run
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GetAppStackConfig: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppVCSConnectionRepoBranches lists branches of a repository an app can use
+
+Lists branches of a repository owned by the VCS connection's GitHub account.
+*/
+func (a *Client) GetAppVCSConnectionRepoBranches(params *GetAppVCSConnectionRepoBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionRepoBranchesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppVCSConnectionRepoBranchesParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppVCSConnectionRepoBranches",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/vcs-connections/{connection_id}/branches",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppVCSConnectionRepoBranchesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppVCSConnectionRepoBranchesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppVCSConnectionRepoBranches: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppVCSConnectionRepos lists repositories an app can use from a vcs connection
+
+Lists repositories of an org VCS connection for configuring this app's sources.
+*/
+func (a *Client) GetAppVCSConnectionRepos(params *GetAppVCSConnectionReposParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionReposOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppVCSConnectionReposParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppVCSConnectionRepos",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/vcs-connections/{connection_id}/repos",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppVCSConnectionReposReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppVCSConnectionReposOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppVCSConnectionRepos: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppVCSConnections lists vcs connections an app can use
+
+Lists the org VCS connections available for configuring this app's sources.
+*/
+func (a *Client) GetAppVCSConnections(params *GetAppVCSConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppVCSConnectionsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppVCSConnections",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/vcs-connections",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppVCSConnectionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppVCSConnectionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppVCSConnections: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

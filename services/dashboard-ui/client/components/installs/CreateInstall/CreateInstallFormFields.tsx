@@ -12,7 +12,7 @@ import type {
   TApp,
   TAppInputConfig,
   TAPIError,
-  TCloudConnectionSummary,
+  TAppCloudConnection,
 } from '@/types'
 
 export interface ICreateFormTriggerState {
@@ -24,7 +24,8 @@ export interface ICreateFormTriggerState {
 interface ICreateInstallFormFields {
   app: TApp
   inputConfig: TAppInputConfig
-  cloudConnections?: TCloudConnectionSummary[]
+  cloudConnections?: TAppCloudConnection[]
+  cloudConnectionsError?: string
   requireTargetAccount?: boolean
   defaultAutoApprove?: boolean
   autoApproveDescription?: string
@@ -38,6 +39,7 @@ export const CreateInstallFormFields = ({
   app,
   inputConfig,
   cloudConnections,
+  cloudConnectionsError,
   requireTargetAccount,
   defaultAutoApprove,
   autoApproveDescription,
@@ -129,6 +131,7 @@ export const CreateInstallFormFields = ({
         platform={platform}
         inputConfig={inputConfig}
         cloudConnections={cloudConnections}
+        cloudConnectionsError={cloudConnectionsError}
         requireTargetAccount={requireTargetAccount}
         autoApproveDescription={autoApproveDescription}
         validateName={validateName}
