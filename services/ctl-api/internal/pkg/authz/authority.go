@@ -82,6 +82,23 @@ func WithAuthority(ctx context.Context, authority *Authority) context.Context {
 	return context.WithValue(ctx, authorityKey, authority)
 }
 
+func (c *Client) LoadRequestAuthority(ctx context.Context) (*Authority, error) {
+	if ctx.Value(authorityKey) != nil {
+		return RequestAuthority(ctx)
+	}
+	accountID, err := cctx.AccountIDFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	orgID, err := cctx.OrgIDFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.LoadAuthority(ctx, Identity{
+		AccountID: accountID, CredentialID: cctx.TokenIDFromContext(ctx), OrgID: orgID,
+	})
+}
+
 // RequestAuthority retrieves the snapshot and verifies that its identity matches
 // the request's authenticated account, credential and selected org.
 func RequestAuthority(ctx cctx.ValueContext) (*Authority, error) {
