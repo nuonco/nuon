@@ -21,6 +21,87 @@ type MarketplaceIdentity struct {
 	SecretKey string
 }
 
+// MarketplacePackage places the nested templates beside the root template. Marketplace
+// copies nested templates from the defaults of the MPS3 parameters when the package is
+// published, and buyers launch that copy, so a stale default ships a stale template.
+type MarketplacePackage struct {
+	S3BucketName   string
+	S3BucketRegion string
+	S3KeyPrefix    string
+	// NestedKeys maps the source URL of each nested template to its key under S3KeyPrefix.
+	NestedKeys map[string]string
+}
+
+func (p *MarketplacePackage) validate() error {
+	if p.S3BucketName == "" || p.S3BucketRegion == "" {
+		return fmt.Errorf("marketplace package needs an S3 bucket name and region")
+	}
+	if p.S3KeyPrefix != "" && !strings.HasSuffix(p.S3KeyPrefix, "/") {
+		return fmt.Errorf("marketplace package S3 key prefix must end with /")
+	}
+	return nil
+}
+
+func (p *MarketplacePackage) parameters() map[string]any {
+	return map[string]any{
+		"MPS3BucketName": map[string]any{
+			"Type":           "String",
+			"Default":        p.S3BucketName,
+			"AllowedPattern": `^[0-9a-z][0-9a-z.-]*[0-9a-z]$`,
+			"Description":    "S3 bucket that holds the nested templates. Set by AWS Marketplace.",
+		},
+		"MPS3BucketRegion": map[string]any{
+			"Type":        "String",
+			"Default":     p.S3BucketRegion,
+			"Description": "Region of the bucket that holds the nested templates. Set by AWS Marketplace.",
+		},
+		"MPS3KeyPrefix": map[string]any{
+			"Type":           "String",
+			"Default":        p.S3KeyPrefix,
+			"AllowedPattern": `^([0-9a-zA-Z!_.*'()-]+/)*$`,
+			"Description":    "Key prefix of the nested templates, ending with /. Set by AWS Marketplace.",
+		},
+	}
+}
+
+func (p *MarketplacePackage) templateURL(logicalID string, current any) (any, error) {
+	source, ok := literalTemplateURL(current)
+	if !ok {
+		return nil, fmt.Errorf("nested stack %q has a template URL that is not a literal", logicalID)
+	}
+	key, ok := p.NestedKeys[source]
+	if !ok {
+		return nil, fmt.Errorf("nested stack %q loads %s, which is not in the marketplace package", logicalID, source)
+	}
+	return map[string]any{
+		"Fn::Sub": "https://${MPS3BucketName}.s3.${MPS3BucketRegion}.${AWS::URLSuffix}/${MPS3KeyPrefix}" + key,
+	}, nil
+}
+
+func literalTemplateURL(v any) (string, bool) {
+	switch u := v.(type) {
+	case string:
+		return u, true
+	case map[string]any:
+		join, _ := u["Fn::Join"].([]any)
+		if len(u) != 1 || len(join) != 2 {
+			return "", false
+		}
+		sep, _ := join[0].(string)
+		parts, _ := join[1].([]any)
+		strs := make([]string, 0, len(parts))
+		for _, part := range parts {
+			s, ok := part.(string)
+			if !ok {
+				return "", false
+			}
+			strs = append(strs, s)
+		}
+		return strings.Join(strs, sep), true
+	}
+	return "", false
+}
+
 // ToMarketplaceTemplate turns a template rendered against sentinel identities into one
 // static template for every buyer. Each sentinel becomes a secretsmanager dynamic reference
 // against MarketplaceSecretParam.
@@ -29,13 +110,20 @@ type MarketplaceIdentity struct {
 // properties or in the tags of a nested stack resource, so install-scoped nested stack tags are
 // dropped (the nested stacks receive the install ID as a parameter and tag their own resources)
 // and the phone-home URL is handed to the phone-home Lambda as an environment variable.
-func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity) ([]byte, error) {
+//
+// With a package, every nested stack loads its template through the MPS3 parameters.
+func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pkg *MarketplacePackage) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(contents, &doc); err != nil {
 		return nil, fmt.Errorf("decode template: %w", err)
 	}
+	if pkg != nil {
+		if err := pkg.validate(); err != nil {
+			return nil, err
+		}
+	}
 
-	m := marketplaceRewriter{identities: identities}
+	m := marketplaceRewriter{identities: identities, pkg: pkg}
 
 	params, _ := doc["Parameters"].(map[string]any)
 	if params == nil {
@@ -46,6 +134,14 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity) ([
 		"Type":           "String",
 		"Description":    "ARN of the Secrets Manager secret that holds this install's deployment parameters.",
 		"AllowedPattern": `^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$`,
+	}
+	if pkg != nil {
+		for name, param := range pkg.parameters() {
+			if _, exists := params[name]; exists {
+				return nil, fmt.Errorf("template already defines parameter %s", name)
+			}
+			params[name] = param
+		}
 	}
 
 	resources, _ := doc["Resources"].(map[string]any)
@@ -82,6 +178,7 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity) ([
 
 type marketplaceRewriter struct {
 	identities []MarketplaceIdentity
+	pkg        *MarketplacePackage
 }
 
 func (m marketplaceRewriter) contains(s string) bool {
@@ -122,6 +219,13 @@ func (m marketplaceRewriter) rewriteResource(resources map[string]any, logicalID
 	typ, _ := rsrc["Type"].(string)
 	switch {
 	case typ == "AWS::CloudFormation::Stack":
+		if m.pkg != nil {
+			url, err := m.pkg.templateURL(logicalID, props["TemplateURL"])
+			if err != nil {
+				return err
+			}
+			props["TemplateURL"] = url
+		}
 		if tags, ok := props["Tags"].([]any); ok {
 			kept := make([]any, 0, len(tags))
 			for _, tag := range tags {

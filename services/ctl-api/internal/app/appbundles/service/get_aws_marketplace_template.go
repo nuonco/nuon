@@ -66,7 +66,7 @@ func (s *service) GetAppConfigAWSMarketplaceTemplate(ctx *gin.Context) {
 		return
 	}
 
-	contents, err := s.compileMarketplaceTemplate(ctx, cfg)
+	contents, _, err := s.compileMarketplaceTemplate(ctx, cfg, nil)
 	if err != nil {
 		ctx.Error(stderr.ErrUser{Err: err, Description: err.Error()})
 		return
@@ -75,10 +75,23 @@ func (s *service) GetAppConfigAWSMarketplaceTemplate(ctx *gin.Context) {
 	ctx.Data(http.StatusOK, "application/json", contents)
 }
 
-func (s *service) compileMarketplaceTemplate(ctx context.Context, cfg *app.AppConfig) ([]byte, error) {
+// compileMarketplaceTemplate returns the nested templates the root loads. With a package,
+// their keys are filled into pkg and the root loads them through the MPS3 parameters.
+func (s *service) compileMarketplaceTemplate(ctx context.Context, cfg *app.AppConfig, pkg *cloudformation.MarketplacePackage) ([]byte, []marketplaceNestedTemplate, error) {
 	cfg, err := appbundles.RenderConfigForStackCompile(ctx, s.db, cfg, marketplaceInstallIDSentinel)
 	if err != nil {
-		return nil, fmt.Errorf("render app config for stack compile: %w", err)
+		return nil, nil, fmt.Errorf("render app config for stack compile: %w", err)
+	}
+
+	nested, err := s.marketplaceNestedTemplates(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	if pkg != nil {
+		pkg.NestedKeys = make(map[string]string, len(nested))
+		for _, n := range nested {
+			pkg.NestedKeys[n.source] = n.key
+		}
 	}
 
 	phoneHomeScript, err := installsactivities.FetchPhoneHomeScriptRaw(
@@ -86,11 +99,11 @@ func (s *service) compileMarketplaceTemplate(ctx context.Context, cfg *app.AppCo
 		cfg.RunnerConfig.PhoneHomeScriptURL, s.cfg.PhoneHomeScriptURL,
 	)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	phoneHomeScript, err = phoneHomeURLFromEnv(phoneHomeScript)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	instanceType := cfg.RunnerConfig.InstanceType
@@ -135,17 +148,21 @@ func (s *service) compileMarketplaceTemplate(ctx context.Context, cfg *app.AppCo
 	tmplCfg.UseLocalRunners = false
 	template, _, err := cloudformation.NewTemplates(cloudformation.Params{Cfg: &tmplCfg}).Template(input)
 	if err != nil {
-		return nil, fmt.Errorf("compile install stack template: %w", err)
+		return nil, nil, fmt.Errorf("compile install stack template: %w", err)
 	}
 	if len(cloudformation.ExtractAndStripCustomStacksInputParameters(template)) > 0 {
-		return nil, fmt.Errorf("custom nested stacks reference install inputs, which a marketplace template cannot resolve")
+		return nil, nil, fmt.Errorf("custom nested stacks reference install inputs, which a marketplace template cannot resolve")
 	}
 
 	contents, err := template.JSON()
 	if err != nil {
-		return nil, fmt.Errorf("marshal install stack template: %w", err)
+		return nil, nil, fmt.Errorf("marshal install stack template: %w", err)
 	}
-	return cloudformation.ToMarketplaceTemplate(contents, marketplaceIdentities)
+	contents, err = cloudformation.ToMarketplaceTemplate(contents, marketplaceIdentities, pkg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return contents, nested, nil
 }
 
 // CloudFormation does not resolve a dynamic reference in a custom resource property,

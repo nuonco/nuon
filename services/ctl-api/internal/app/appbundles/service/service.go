@@ -71,6 +71,7 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 
 	configs := api.Group("/v1/apps/:app_id/configs/:config_id")
 	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-template", s.GetAppConfigAWSMarketplaceTemplate)
+	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-package", s.GetAppConfigAWSMarketplacePackage)
 	return nil
 }
 
