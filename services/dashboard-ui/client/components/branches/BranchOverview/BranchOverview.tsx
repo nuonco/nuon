@@ -5,8 +5,10 @@ import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { CompositeError } from '@/components/common/CompositeError'
 import { Duration } from '@/components/common/Duration'
+import { Icon } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
 import { Loading } from '@/components/common/Loading'
+import { SearchInput } from '@/components/common/SearchInput'
 import { Status } from '@/components/common/Status'
 import { Table } from '@/components/common/Table'
 import { Tabs } from '@/components/common/Tabs'
@@ -34,7 +36,7 @@ import { OverviewLoadingTrack } from './OverviewLoadingTrack'
 import type { TGroupApprovedVersion } from './group-approved-version'
 import { isRolloutGroupComplete } from './rollout-stages'
 import type { IGroupPlanApproval } from './RolloutGroupsCard'
-import type { TTrackGroup, TTrackInstall } from './RolloutTrack'
+import type { TTrackGroup, TTrackInstall, TTrackRunbook } from './RolloutTrack'
 import { RunCommitSummary, RunSourceMark } from './RunSourceCard'
 import type { TRunSource } from './run-source'
 
@@ -73,7 +75,7 @@ const completedInstalls = (group: TTrackGroup) =>
 const installTotal = (group: TTrackGroup) =>
   Math.max(group.plannedCount ?? 0, group.installs.length)
 
-const scrollToGroup = (groupId: string) => {
+const openGroup = (groupId: string) => {
   const reduceMotion = window.matchMedia(
     '(prefers-reduced-motion: reduce)'
   ).matches
@@ -81,6 +83,7 @@ const scrollToGroup = (groupId: string) => {
     behavior: reduceMotion ? 'auto' : 'smooth',
     block: 'center',
   })
+  document.getElementById(`group-details-${groupId}`)?.click()
 }
 
 const groupMatchLabel = (group: TTrackGroup) => {
@@ -112,13 +115,130 @@ const GroupDrawerHeading = ({ group }: { group: TTrackGroup }) => {
   )
 }
 
+const EXPAND_RUNBOOKS_THRESHOLD = 3
+const FILTER_INSTALLS_THRESHOLD = 6
+
+const summarizeRunbooks = (
+  runbooks: TTrackRunbook[]
+): { status: string; label: string } => {
+  const total = runbooks.length
+  let errored = 0
+  let running = 0
+  let cancelled = 0
+  let succeeded = 0
+  for (const runbook of runbooks) {
+    const bucket = installStatusBucket(runbook.status)
+    if (bucket === 'error') errored++
+    else if (bucket === 'in-progress') running++
+    else if (bucket === 'cancelled') cancelled++
+    else if (bucket === 'success') succeeded++
+  }
+
+  if (errored > 0) {
+    return {
+      status: 'error',
+      label:
+        total === 1
+          ? '1 runbook failed'
+          : `${errored}/${total} runbooks failed`,
+    }
+  }
+  if (running > 0) {
+    return {
+      status: 'in-progress',
+      label:
+        total === 1
+          ? '1 runbook running'
+          : `${running}/${total} runbooks running`,
+    }
+  }
+  if (cancelled > 0) {
+    return {
+      status: 'cancelled',
+      label:
+        total === 1
+          ? '1 runbook cancelled'
+          : `${cancelled}/${total} runbooks cancelled`,
+    }
+  }
+  if (succeeded === total) {
+    return {
+      status: 'success',
+      label: total === 1 ? '1 runbook' : `${total} runbooks`,
+    }
+  }
+  return {
+    status: 'pending',
+    label:
+      succeeded > 0
+        ? `${succeeded}/${total} runbooks`
+        : total === 1
+          ? '1 runbook'
+          : `${total} runbooks`,
+  }
+}
+
+const InstallRunbookRuns = ({
+  install,
+  onSelectRunbook,
+}: {
+  install: TTrackInstall
+  onSelectRunbook?: (install: TTrackInstall, runbook: TTrackRunbook) => void
+}) => (
+  <div className="border-t bg-elevation-1 py-3 pr-4 pl-10">
+    <ul className="flex flex-col gap-2">
+      {install.runbooks?.map((runbook) => (
+        <li
+          key={runbook.id}
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <span className="flex min-w-0 items-baseline gap-2">
+            <Text variant="subtext" family="mono" className="min-w-0 truncate">
+              {runbook.name}
+            </Text>
+            {runbook.attempt ? (
+              <Text variant="label" theme="neutral" className="shrink-0">
+                Attempt {runbook.attempt + 1}
+              </Text>
+            ) : null}
+          </span>
+          <span className="flex items-center gap-3">
+            <Status status={runbook.status} />
+            {onSelectRunbook ? (
+              <span className="flex w-24 justify-end">
+                {runbook.workflowId ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onSelectRunbook(install, runbook)}
+                  >
+                    View run
+                  </Button>
+                ) : null}
+              </span>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  </div>
+)
+
 const GroupInstallList = ({
   group,
   onSelectInstall,
+  onSelectRunbook,
 }: {
   group: TTrackGroup
   onSelectInstall?: (install: TTrackInstall) => void
+  onSelectRunbook?: (install: TTrackInstall, runbook: TTrackRunbook) => void
 }) => {
+  const defaultExpanded = group.installs.length <= EXPAND_RUNBOOKS_THRESHOLD
+  const [expandedOverrides, setExpandedOverrides] = useState<
+    Record<string, boolean>
+  >({})
+  const [query, setQuery] = useState('')
+
   const failedInstallId = (
     group.error?.data as unknown as { install_id?: string } | undefined
   )?.install_id
@@ -134,62 +254,227 @@ const GroupInstallList = ({
     )
   }
 
+  const normalizedQuery = query.trim().toLowerCase()
+  const visibleInstalls = normalizedQuery
+    ? group.installs.filter(
+        (install) =>
+          install.name.toLowerCase().includes(normalizedQuery) ||
+          install.runbooks?.some((runbook) =>
+            runbook.name.toLowerCase().includes(normalizedQuery)
+          )
+      )
+    : group.installs
+
+  const anyHasRunbooks = visibleInstalls.some(
+    (install) => !!install.runbooks?.length
+  )
+  const expandableIds = visibleInstalls
+    .filter((install) => !!install.runbooks?.length)
+    .map((install) => install.id)
+
+  const isExpanded = (installId: string) =>
+    expandedOverrides[installId] ?? defaultExpanded
+
+  const toggleInstall = (installId: string) =>
+    setExpandedOverrides((prev) => ({
+      ...prev,
+      [installId]: !(prev[installId] ?? defaultExpanded),
+    }))
+
+  const allExpanded =
+    expandableIds.length > 0 && expandableIds.every((id) => isExpanded(id))
+
+  const toggleAll = () => {
+    const next = !allExpanded
+    setExpandedOverrides((prev) => {
+      const updated = { ...prev }
+      for (const id of expandableIds) updated[id] = next
+      return updated
+    })
+  }
+
+  const showFilter = group.installs.length > FILTER_INSTALLS_THRESHOLD
+  const showToolbar =
+    showFilter ||
+    (group.installs.length > EXPAND_RUNBOOKS_THRESHOLD &&
+      expandableIds.length > 0)
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {group.error && !failedInList && group.error.message ? (
         <Text variant="subtext" theme="error">
           {group.error.message}
         </Text>
       ) : null}
-      <ul className="flex flex-col divide-y overflow-hidden rounded-md border">
-        {group.installs.map((install) => {
-          const error =
-            install.id === failedInstallId ? group.error?.message : undefined
-          return (
-            <li key={install.id} className="flex flex-col gap-2 px-4 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {install.overviewHref ? (
-                  <Link
-                    href={install.overviewHref}
-                    className="min-w-0 truncate font-mono"
-                  >
-                    {install.name}
-                  </Link>
-                ) : (
-                  <Text family="mono" className="min-w-0 truncate">
-                    {install.name}
-                  </Text>
-                )}
-                <span className="flex items-center gap-3">
-                  <Status status={install.status} />
+      {showToolbar ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {showFilter ? (
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder="Filter installs or runbooks"
+              labelClassName="flex-1 min-w-48 max-w-xs"
+              className="w-full md:min-w-0"
+            />
+          ) : (
+            <Text variant="subtext" theme="neutral">
+              {group.installs.length} installs
+            </Text>
+          )}
+          {expandableIds.length > 0 ? (
+            <Button size="sm" variant="ghost" onClick={toggleAll}>
+              {allExpanded ? 'Collapse all' : 'Expand all'}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {visibleInstalls.length === 0 ? (
+        <Text variant="subtext" theme="neutral">
+          No installs match &ldquo;{query.trim()}&rdquo;.
+        </Text>
+      ) : (
+        <ul className="flex flex-col divide-y overflow-hidden rounded-md border">
+          {visibleInstalls.map((install) => {
+            const error =
+              install.id === failedInstallId ? group.error?.message : undefined
+            const hasRunbooks = !!install.runbooks?.length
+            const expanded = hasRunbooks && isExpanded(install.id)
+            const runbookSummary = hasRunbooks
+              ? summarizeRunbooks(install.runbooks!)
+              : null
+
+            const headerContent = (
+              <>
+                <span className="flex min-w-0 items-center gap-2">
+                  {hasRunbooks ? (
+                    <Icon
+                      variant={expanded ? 'CaretDownIcon' : 'CaretRightIcon'}
+                      size={16}
+                      className="shrink-0 text-cool-grey-500 dark:text-dark-grey-300"
+                    />
+                  ) : anyHasRunbooks ? (
+                    <span className="w-4 shrink-0" aria-hidden />
+                  ) : null}
+                  {install.overviewHref ? (
+                    <Link
+                      href={install.overviewHref}
+                      className="min-w-0 truncate font-mono"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {install.name}
+                    </Link>
+                  ) : (
+                    <Text family="mono" className="min-w-0 truncate">
+                      {install.name}
+                    </Text>
+                  )}
+                </span>
+                <span className="flex flex-wrap items-center gap-3">
+                  {hasRunbooks ? (
+                    <>
+                      <span className="flex items-center gap-1.5">
+                        <Text variant="label" theme="neutral">
+                          Deploy
+                        </Text>
+                        <Status status={install.status} />
+                      </span>
+                      {runbookSummary ? (
+                        <span className="flex min-w-36 items-center">
+                          <Status status={runbookSummary.status}>
+                            {runbookSummary.label}
+                          </Status>
+                        </span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <Status status={install.status} />
+                  )}
                   {installStatusBucket(install.status) ===
                   'approval-awaiting' ? (
-                    <InstallApprovalButton install={install} label="Approve" />
+                    <span onClick={(event) => event.stopPropagation()}>
+                      <InstallApprovalButton
+                        install={install}
+                        label="Approve"
+                      />
+                    </span>
                   ) : null}
-                  {onSelectInstall && install.workflowId ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => onSelectInstall(install)}
+                  {onSelectInstall ? (
+                    <span
+                      className="flex w-24 justify-end"
+                      onClick={(event) => event.stopPropagation()}
                     >
-                      View details
-                    </Button>
+                      {install.workflowId ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onSelectInstall(install)}
+                        >
+                          View details
+                        </Button>
+                      ) : null}
+                    </span>
                   ) : null}
                 </span>
-              </div>
-              {error ? (
-                <Text variant="subtext" theme="error">
-                  {error}
-                </Text>
-              ) : install.detail ? (
-                <Text variant="subtext" theme="neutral">
-                  {install.detail}
-                </Text>
-              ) : null}
-            </li>
-          )
-        })}
-      </ul>
+              </>
+            )
+
+            return (
+              <li key={install.id} className="flex flex-col">
+                {hasRunbooks ? (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expanded}
+                    onClick={() => toggleInstall(install.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        toggleInstall(install.id)
+                      }
+                    }}
+                    className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 select-none transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-400/80 dark:hover:bg-white/5"
+                  >
+                    {headerContent}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    {headerContent}
+                  </div>
+                )}
+                {error ? (
+                  <div
+                    className={cn(
+                      'pr-4 pb-3',
+                      anyHasRunbooks ? 'pl-10' : 'pl-4'
+                    )}
+                  >
+                    <Text variant="subtext" theme="error">
+                      {error}
+                    </Text>
+                  </div>
+                ) : install.detail && !hasRunbooks ? (
+                  <div
+                    className={cn(
+                      'pr-4 pb-3',
+                      anyHasRunbooks ? 'pl-10' : 'pl-4'
+                    )}
+                  >
+                    <Text variant="subtext" theme="neutral">
+                      {install.detail}
+                    </Text>
+                  </div>
+                ) : null}
+                {expanded ? (
+                  <InstallRunbookRuns
+                    install={install}
+                    onSelectRunbook={onSelectRunbook}
+                  />
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
@@ -198,12 +483,14 @@ const GroupDrawerBody = ({
   group,
   configChanges,
   onSelectInstall,
+  onSelectRunbook,
   onApproveAll,
   cancelRollout,
 }: {
   group: TTrackGroup
   configChanges?: ReactNode
   onSelectInstall?: (install: TTrackInstall) => void
+  onSelectRunbook?: (install: TTrackInstall, runbook: TTrackRunbook) => void
   onApproveAll?: (groupId: string) => void
   cancelRollout?: ReactNode
 }) => (
@@ -228,7 +515,11 @@ const GroupDrawerBody = ({
         </Text>
       ),
       installs: (
-        <GroupInstallList group={group} onSelectInstall={onSelectInstall} />
+        <GroupInstallList
+          group={group}
+          onSelectInstall={onSelectInstall}
+          onSelectRunbook={onSelectRunbook}
+        />
       ),
     }}
   />
@@ -239,6 +530,7 @@ const GroupDetails = ({
   configChanges,
   configChangesKey,
   onSelectInstall,
+  onSelectRunbook,
   onApproveAll,
   cancelRollout,
 }: {
@@ -246,6 +538,7 @@ const GroupDetails = ({
   configChanges?: ReactNode
   configChangesKey?: string
   onSelectInstall?: (install: TTrackInstall) => void
+  onSelectRunbook?: (install: TTrackInstall, runbook: TTrackRunbook) => void
   onApproveAll?: (groupId: string) => void
   cancelRollout?: ReactNode
 }) => {
@@ -256,7 +549,17 @@ const GroupDetails = ({
     null
   const errorMessage = group.error?.message
   const installSignature = group.installs
-    .map((install) => `${install.id}:${install.status}:${install.detail ?? ''}`)
+    .map(
+      (install) =>
+        `${install.id}:${install.status}:${install.detail ?? ''}:${(
+          install.runbooks ?? []
+        )
+          .map(
+            (runbook) =>
+              `${runbook.id}:${runbook.status}:${runbook.workflowId ?? ''}`
+          )
+          .join('|')}`
+    )
     .join(',')
   const heading = <GroupDrawerHeading group={group} />
   const body = (
@@ -264,6 +567,7 @@ const GroupDetails = ({
       group={group}
       configChanges={configChanges}
       onSelectInstall={onSelectInstall}
+      onSelectRunbook={onSelectRunbook}
       onApproveAll={onApproveAll}
       cancelRollout={cancelRollout}
     />
@@ -532,6 +836,7 @@ const GroupRow = ({
   configChanges,
   configChangesKey,
   onSelectInstall,
+  onSelectRunbook,
   onApproveAll,
   cancelRollout,
 }: {
@@ -543,6 +848,7 @@ const GroupRow = ({
   configChanges?: ReactNode
   configChangesKey?: string
   onSelectInstall?: (install: TTrackInstall) => void
+  onSelectRunbook?: (install: TTrackInstall, runbook: TTrackRunbook) => void
   onApproveAll?: (groupId: string) => void
   cancelRollout?: ReactNode
 }) => {
@@ -597,6 +903,7 @@ const GroupRow = ({
         configChanges={configChanges}
         configChangesKey={configChangesKey}
         onSelectInstall={onSelectInstall}
+        onSelectRunbook={onSelectRunbook}
         onApproveAll={onApproveAll}
         cancelRollout={current ? cancelRollout : undefined}
       />
@@ -625,6 +932,7 @@ export const BranchOverview = ({
   approvedVersions,
   approvedVersionsLoading,
   onSelectInstall,
+  onSelectRunbook,
   onApproveAll,
   cancelRollout,
 }: IBranchOverview) => {
@@ -824,7 +1132,7 @@ export const BranchOverview = ({
                   status: group.status,
                 }))}
                 currentId={current?.id}
-                onSelect={scrollToGroup}
+                onSelect={openGroup}
               />
               <Text variant="subtext" theme="neutral" className="shrink-0">
                 {doneGroups} of {groups.length} groups · {completed} of {total}{' '}
@@ -847,6 +1155,7 @@ export const BranchOverview = ({
                 configChanges={configChanges}
                 configChangesKey={configChangesKey}
                 onSelectInstall={onSelectInstall}
+                onSelectRunbook={onSelectRunbook}
                 onApproveAll={onApproveAll}
                 cancelRollout={cancelRollout}
               />
