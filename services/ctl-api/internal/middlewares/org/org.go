@@ -1,8 +1,10 @@
 package org
 
 import (
+	"errors"
 	"fmt"
-	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
@@ -18,6 +20,13 @@ import (
 const (
 	orgIDHeaderKey string = "X-Nuon-Org-ID"
 )
+
+func RequestedID(ctx *gin.Context) string {
+	if id := ctx.GetHeader(orgIDHeaderKey); id != "" {
+		return id
+	}
+	return ctx.Query("org_id")
+}
 
 type Params struct {
 	fx.In
@@ -44,11 +53,7 @@ func (m middleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		orgID := ctx.Request.Header.Get(orgIDHeaderKey)
-		if orgID == "" {
-			orgID = ctx.Query("org_id")
-		}
-
+		orgID := RequestedID(ctx)
 		if orgID == "" {
 			ctx.Error(stderr.ErrAuthorization{
 				Err:         fmt.Errorf("org ID was empty"),
@@ -68,21 +73,22 @@ func (m middleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		if !slices.Contains(acct.OrgIDs, orgID) {
-			ctx.Error(stderr.ErrAuthorization{Err: fmt.Errorf("organization access denied"), Description: "organization access denied"})
+		denied := stderr.ErrAuthorization{Err: fmt.Errorf("organization access denied"), Description: "organization access denied"}
+		if !utf8.ValidString(orgID) || strings.ContainsRune(orgID, 0) {
+			ctx.Error(denied)
 			ctx.Abort()
 			return
 		}
-
 		org := app.Org{}
 		res := m.db.WithContext(ctx.Request.Context()).
 			Preload("NotificationsConfig").
 			Where(app.Org{ID: orgID}).First(&org)
 		if res.Error != nil {
-			ctx.Error(stderr.ErrAuthorization{
-				Err:         fmt.Errorf("org %s was not found", orgID),
-				Description: "please make sure org ID is set properly",
-			})
+			if errors.Is(res.Error, gorm.ErrRecordNotFound) {
+				ctx.Error(denied)
+			} else {
+				ctx.Error(res.Error)
+			}
 			ctx.Abort()
 			return
 		}
@@ -94,6 +100,15 @@ func (m middleware) Handler() gin.HandlerFunc {
 			ctx.Error(err)
 			ctx.Abort()
 			return
+		}
+		if !authority.HasGrants() {
+			ctx.Error(denied)
+			ctx.Abort()
+			return
+		}
+		if len(acct.OrgIDs) == 0 {
+			acct.OrgIDs = []string{org.ID}
+			acct.Orgs = []*app.Org{&org}
 		}
 
 		cctx.SetOrgGinContext(ctx, &org)
