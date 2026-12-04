@@ -97,14 +97,8 @@ func (b *RoleBinding) ResolveRole(tx *gorm.DB) (*RoleDefinition, error) {
 // principal and assignment eligibility. ResolveRole also validates its permissions
 // at the binding's scope.
 func (b *RoleBinding) ResolveRoleIdentity(tx *gorm.DB) (*RoleDefinition, error) {
-	if b.PrincipalType != BindingPrincipalAccount || b.PrincipalID == "" {
-		return nil, fmt.Errorf("%w: account principal required", ErrInvalidRoleBinding)
-	}
-	if b.Source != BindingSourceCustomer && b.Source != BindingSourceSystem && b.Source != BindingSourceBackfill {
-		return nil, fmt.Errorf("%w: unsupported source %q", ErrInvalidRoleBinding, b.Source)
-	}
-	if b.OrgID == "" || b.RoleID == "" {
-		return nil, fmt.Errorf("%w: org and role definition required", ErrInvalidRoleBinding)
+	if err := b.validateIdentity(); err != nil {
+		return nil, err
 	}
 	query := tx.Session(&gorm.Session{NewDB: true}).Where(RoleDefinition{ID: b.RoleID, OrgID: b.OrgID})
 	if tx.Statement.Unscoped {
@@ -118,11 +112,37 @@ func (b *RoleBinding) ResolveRoleIdentity(tx *gorm.DB) (*RoleDefinition, error) 
 		return nil, gorm.ErrRecordNotFound
 	}
 	role := definitions[0]
-	if err := role.ValidateIdentity(); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidRoleBinding, err)
-	}
-	if role.WorkloadOnly && b.Source == BindingSourceCustomer {
-		return nil, fmt.Errorf("%w: workload role requires a system or backfill binding", ErrInvalidRoleBinding)
+	if err := b.ValidateRoleIdentity(role); err != nil {
+		return nil, err
 	}
 	return &role, nil
+}
+
+func (b *RoleBinding) ValidateRoleIdentity(role RoleDefinition) error {
+	if err := b.validateIdentity(); err != nil {
+		return err
+	}
+	if role.ID != b.RoleID || role.OrgID != b.OrgID {
+		return fmt.Errorf("%w: role definition does not belong to binding", ErrInvalidRoleBinding)
+	}
+	if err := role.ValidateIdentity(); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidRoleBinding, err)
+	}
+	if role.WorkloadOnly && b.Source == BindingSourceCustomer {
+		return fmt.Errorf("%w: workload role requires a system or backfill binding", ErrInvalidRoleBinding)
+	}
+	return nil
+}
+
+func (b *RoleBinding) validateIdentity() error {
+	if b.PrincipalType != BindingPrincipalAccount || b.PrincipalID == "" {
+		return fmt.Errorf("%w: account principal required", ErrInvalidRoleBinding)
+	}
+	if b.Source != BindingSourceCustomer && b.Source != BindingSourceSystem && b.Source != BindingSourceBackfill {
+		return fmt.Errorf("%w: unsupported source %q", ErrInvalidRoleBinding, b.Source)
+	}
+	if b.OrgID == "" || b.RoleID == "" {
+		return fmt.Errorf("%w: org and role definition required", ErrInvalidRoleBinding)
+	}
+	return nil
 }

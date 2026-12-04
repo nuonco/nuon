@@ -13,6 +13,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
@@ -36,7 +37,7 @@ func (h *Helpers) RequireOrgOperation(ctx *gin.Context, operation permissions.Op
 	if err != nil {
 		return nil, err
 	}
-	if err := h.authzClient.RequireOrgOperation(ctx, org.ID, operation); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
 		return nil, err
 	}
 	return org, nil
