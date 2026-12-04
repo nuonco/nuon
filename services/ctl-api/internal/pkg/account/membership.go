@@ -172,7 +172,7 @@ func lockOrgMembership(tx *gorm.DB, orgID string) error {
 	if orgID == "" {
 		return fmt.Errorf("org ID is required")
 	}
-	err := tx.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Where(app.Org{ID: orgID}).Take(&app.Org{}).Error
+	err := tx.Select("id").Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Where(app.Org{ID: orgID}).Take(&app.Org{}).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return stderr.ErrNotFound{Err: err}
 	}

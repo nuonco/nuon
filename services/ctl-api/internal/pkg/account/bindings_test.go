@@ -1042,6 +1042,29 @@ func (s *DeleteServiceAccountTestSuite) TestNativeWorkloadLifecycle() {
 	require.ErrorIs(t, db.Where(app.Token{ID: token.ID}).Take(&app.Token{}).Error, gorm.ErrRecordNotFound)
 }
 
+func (s *DeleteServiceAccountTestSuite) TestStaticTokenRevocationDuringAccessEdit() {
+	t := s.T()
+	ctx, admin := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	s.standardRoleIDs(ctx, org.ID)
+	require.NoError(t, s.deps.Client.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
+	member := s.deps.Seeder.CreateAccount(ctx, t)
+	require.NoError(t, s.deps.Client.AddOrgRole(ctx, org.ID, member.ID, app.RoleTypeOrgAdmin))
+	token, err := s.deps.Client.IssueToken(ctx, admin.ID, time.Hour, account.IssueTokenRequest{OrgID: org.ID, TokenType: app.TokenTypeStatic})
+	require.NoError(t, err)
+
+	edit := s.deps.DB.WithContext(ctx).Begin()
+	require.NoError(t, edit.Error)
+	defer edit.Rollback()
+	require.NoError(t, account.New(account.Params{DB: edit}).SetOrgRole(ctx, org.ID, member.ID, app.RoleTypeOrgReadOnly))
+
+	revokeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	require.NoError(t, s.deps.Client.DeleteStaticToken(revokeCtx, org.ID, token.ID))
+	require.ErrorIs(t, s.deps.DB.Where(app.Token{ID: token.ID}).Take(&app.Token{}).Error, gorm.ErrRecordNotFound)
+	require.NoError(t, edit.Commit().Error)
+}
+
 func (s *DeleteServiceAccountTestSuite) TestNativeDeletionSerializesIssuance() {
 	t := s.T()
 	ctx, admin := s.deps.Seeder.EnsureAccount(context.Background(), t)
