@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BrowserRouter } from 'react-router'
 import { Panel } from '@/components/surfaces/Panel'
 import { useSurfaces } from '@/hooks/use-surfaces'
@@ -57,3 +57,48 @@ test('opens a key once even across re-renders', async () => {
   )
   expect(calls).toBe(1)
 })
+
+test('does not reopen a panel that was opened imperatively and then closed', async () => {
+  const ImperativeProbe = () => {
+    const { panels, addPanel, removePanel } = useSurfaces()
+    usePanelDeepLinks((key) => <Panel heading={key} />)
+    return (
+      <>
+        <div data-testid="order">{panels.map((p) => p.key).join(',')}</div>
+        <button onClick={() => addPanel(<Panel heading="child-1" />, 'child-1')}>
+          Open
+        </button>
+        <button
+          onClick={() => {
+            const top = panels.at(-1)
+            if (top) removePanel(top.id, top.key)
+          }}
+        >
+          Close
+        </button>
+      </>
+    )
+  }
+
+  ;(window as any).happyDOM.setURL('http://localhost/page')
+  render(
+    <BrowserRouter>
+      <SurfacesProvider>
+        <ImperativeProbe />
+      </SurfacesProvider>
+    </BrowserRouter>
+  )
+
+  fireEvent.click(screen.getByText('Open'))
+  await waitFor(() =>
+    expect(screen.getByTestId('order').textContent).toBe('child-1')
+  )
+
+  fireEvent.click(screen.getByText('Close'))
+  await waitFor(() =>
+    expect(screen.getByTestId('order').textContent).toBe('')
+  )
+  await new Promise((r) => setTimeout(r, 250))
+  expect(screen.getByTestId('order').textContent).toBe('')
+})
+
