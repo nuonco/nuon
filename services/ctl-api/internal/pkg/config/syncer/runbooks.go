@@ -136,6 +136,7 @@ func (s *syncer) syncRunbook(ctx context.Context, runbook *config.RunbookConfig)
 			DeployDependents:     step.DeployDependents,
 			TearDownDependents:   step.TearDownDependents,
 			SkipComponentDeploys: step.SkipComponentDeploys,
+			RunLifecycleActions:  step.RunLifecycleActions,
 			Command:              step.Command,
 			InlineContents:       step.InlineContents,
 			EnvVars:              envVars,

@@ -165,6 +165,7 @@ type RunbookStepDefinition struct {
 	DeployDependents     bool              `json:"deploy_dependents,omitempty"`
 	TearDownDependents   bool              `json:"tear_down_dependents,omitempty"`
 	SkipComponentDeploys bool              `json:"skip_component_deploys,omitempty"`
+	RunLifecycleActions  bool              `json:"run_lifecycle_actions,omitempty"`
 	Command              string            `json:"command,omitempty"`
 	InlineContentsDigest string            `json:"inline_contents_digest,omitempty"`
 	Environment          map[string]string `json:"environment,omitempty"`

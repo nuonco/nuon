@@ -87,6 +87,34 @@ func TestRunbookConfig_Parse(t *testing.T) {
 		require.Contains(t, err.Error(), "plan_only is only supported")
 	})
 
+	t.Run("run lifecycle actions rejects unsupported step types", func(t *testing.T) {
+		rc := &RunbookConfig{
+			Name: "bad-lifecycle",
+			Steps: []*RunbookStepConfig{
+				{Name: "action", Type: RunbookStepTypeAction, ActionName: "verify", RunLifecycleActions: true},
+			},
+		}
+
+		err := rc.parse()
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "run_lifecycle_actions is only supported")
+	})
+
+	t.Run("run lifecycle actions accepts component and sandbox steps", func(t *testing.T) {
+		rc := &RunbookConfig{
+			Name: "lifecycle",
+			Steps: []*RunbookStepConfig{
+				{Name: "deploy", Type: RunbookStepTypeComponentDeploy, ComponentName: "api", RunLifecycleActions: true},
+				{Name: "legacy-deploy", Type: RunbookStepTypeDeployLegacy, ComponentName: "api", RunLifecycleActions: true},
+				{Name: "teardown", Type: RunbookStepTypeComponentTearDown, ComponentName: "api", RunLifecycleActions: true},
+				{Name: "reprovision", Type: RunbookStepTypeSandboxReprovision, RunLifecycleActions: true},
+				{Name: "deprovision", Type: RunbookStepTypeSandboxDeprovision, RunLifecycleActions: true},
+			},
+		}
+
+		require.NoError(t, rc.parse())
+	})
+
 	t.Run("wait for event requires a trigger and event types", func(t *testing.T) {
 		rc := &RunbookConfig{
 			Name: "wait-for-event",
