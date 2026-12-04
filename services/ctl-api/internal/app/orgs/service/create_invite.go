@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
 	orginvitecreated "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/invite_created"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -45,7 +46,7 @@ func (s *service) CreateOrgInvite(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, permissions.OrgInviteCreate); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgInviteCreate); err != nil {
 		ctx.Error(err)
 		return
 	}

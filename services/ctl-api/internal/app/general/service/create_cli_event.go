@@ -2,7 +2,6 @@ package service
 
 import (
 	"net/http"
-	"slices"
 
 	"github.com/gin-gonic/gin"
 	posthog "github.com/posthog/posthog-go"
@@ -57,8 +56,15 @@ func (s *service) CreateCLIEvent(ctx *gin.Context) {
 		distinctID = acct.Subject
 	}
 	orgID := ctx.GetHeader("X-Nuon-Org-ID")
-	if !slices.Contains(acct.OrgIDs, orgID) {
-		orgID = ""
+	if orgID != "" {
+		member, err := s.acctClient.HasOrgMembership(ctx, acct.ID, orgID)
+		if err != nil {
+			ctx.Error(err)
+			return
+		}
+		if !member {
+			orgID = ""
+		}
 	}
 
 	s.productAnalytics.Capture(distinctID, "cli_command", orgID, posthog.NewProperties().
