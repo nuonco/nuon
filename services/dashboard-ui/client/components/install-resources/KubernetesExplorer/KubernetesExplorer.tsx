@@ -1515,6 +1515,7 @@ export const KubernetesExplorer = ({
               </table>
             ) : (
               <EmptyState
+                variant={search || namespace ? 'search' : 'diagram'}
                 emptyTitle="No releases"
                 emptyMessage={
                   search || namespace
@@ -1561,6 +1562,7 @@ export const KubernetesExplorer = ({
             </table>
           ) : (
             <EmptyState
+              variant={search || namespace ? 'search' : 'diagram'}
               emptyTitle={`No ${pluralize(selectedKindName).toLowerCase()}`}
               emptyMessage={
                 search || namespace

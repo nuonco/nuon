@@ -89,6 +89,7 @@ export const DeploymentConfigChanges = ({
   if (!groups.length)
     return (
       <EmptyState
+        variant="diagram"
         emptyTitle="No template updates"
         emptyMessage="This deployment has no app config changes."
       />
