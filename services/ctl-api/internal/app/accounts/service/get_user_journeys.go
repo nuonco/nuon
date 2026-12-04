@@ -30,7 +30,7 @@ func (s *service) GetUserJourneys(ctx *gin.Context) {
 		return
 	}
 
-	account, err = s.getAccount(ctx, account.ID)
+	account, err = s.acctClient.FetchAccountIdentity(ctx.Request.Context(), account.ID)
 	if err != nil {
 		ctx.Error(err)
 		return
