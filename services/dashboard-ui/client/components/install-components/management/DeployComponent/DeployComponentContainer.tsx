@@ -147,6 +147,7 @@ export const DeployComponentModalContainer = ({
       onClose={() => removeModal(props.modalId)}
       buildSelect={({ selectedBuildId, onSelectBuild, onClose }) => (
         <BuildSelect
+          installId={install.id}
           componentId={component.id}
           componentType={component.type}
           selectedBuildId={selectedBuildId}

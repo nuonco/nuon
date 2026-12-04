@@ -13,7 +13,7 @@ import { Time } from '@/components/common/Time'
 import { useInstall } from '@/hooks/use-install'
 import { useInstallLink } from '@/hooks/use-install-path'
 import { useOrg } from '@/hooks/use-org'
-import { getComponentBuilds, getInstallComponent } from '@/lib'
+import { getInstallComponent, getInstallComponentBuilds } from '@/lib'
 import type { TComponentBuild, TDeploy } from '@/types'
 
 export interface IInstallImageSummary {
@@ -209,16 +209,23 @@ export const InstallImageSummaryContainer = ({
 
   const { data: builds, isLoading: buildLoading } = useQuery({
     placeholderData: keepPreviousData,
-    queryKey: ['component-builds', org?.id, componentId, 0],
+    queryKey: [
+      'install-component-builds',
+      org?.id,
+      install?.id,
+      componentId,
+      0,
+    ],
     queryFn: () =>
-      getComponentBuilds({
+      getInstallComponentBuilds({
         orgId: org.id,
+        installId: install.id,
         componentId,
         limit: 10,
         offset: 0,
       }),
     refetchInterval: 20000,
-    enabled: !!org?.id && !!componentId,
+    enabled: !!org?.id && !!install?.id && !!componentId,
   })
 
   const latestDeploy = installComponent?.install_deploys?.[0]
