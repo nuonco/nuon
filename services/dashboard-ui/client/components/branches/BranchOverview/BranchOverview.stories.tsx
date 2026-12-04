@@ -19,7 +19,14 @@ import { BuildPanel } from '@/components/builds/BuildPanel'
 import { CancelWorkflowButton } from '@/components/workflows/CancelWorkflow'
 import type { TWorkflow } from '@/types'
 import { InstallDeploymentPanel } from '@/components/installs/InstallDeploymentPanel'
+import {
+  InstallWorkflowPanel,
+  InstallWorkflowPanelContent,
+  InstallWorkflowPanelLoading,
+} from '@/components/workflows/InstallWorkflowPanel'
 import { useSurfaces } from '@/hooks/use-surfaces'
+import { InstallProvider } from '@/providers/install-provider'
+import { WorkflowProvider } from '@/providers/workflow-provider'
 import { BranchOverview } from './BranchOverview'
 import type { TOverviewRollout } from './overview-shared'
 import type { TGroupApprovedVersion } from './group-approved-version'
@@ -266,6 +273,23 @@ const OverviewBody = (props: ComponentProps<typeof BranchOverview>) => {
             title={install.name}
             initialTab="workflow"
           />
+        )
+      }}
+      onSelectRunbook={(install, runbook) => {
+        if (!runbook.workflowId) return
+        const loading = <InstallWorkflowPanelLoading status={runbook.status} />
+        addPanel(
+          <InstallWorkflowPanel heading={install.name}>
+            <InstallProvider installId={install.id} loadingElement={loading}>
+              <WorkflowProvider
+                workflowId={runbook.workflowId}
+                shouldPoll
+                loadingElement={loading}
+              >
+                <InstallWorkflowPanelContent />
+              </WorkflowProvider>
+            </InstallProvider>
+          </InstallWorkflowPanel>
         )
       }}
       cancelRollout={
@@ -605,6 +629,152 @@ export const InstallOutcomes = () => (
   <Overview {...props} groups={outcomeInstalls} />
 )
 InstallOutcomes.storyName = 'Install outcomes'
+
+const runbookGroups: TTrackGroup[] = [
+  {
+    id: 'default',
+    name: 'default',
+    status: 'error',
+    startedAt: '2026-10-15T14:12:00Z',
+    match: { kind: 'default' },
+    installs: [
+      {
+        id: 'ins_east',
+        name: 'acme-east',
+        status: 'success',
+        overviewHref: '/org-acme/installs/ins_east',
+        workflowId: 'wf_east_completed',
+        runbooks: [
+          {
+            id: 'migrate_db',
+            name: 'migrate_db',
+            status: 'success',
+            workflowId: 'wf_east_migrate_completed',
+          },
+          {
+            id: 'refresh_readme',
+            name: 'refresh_readme',
+            status: 'error',
+            workflowId: 'wf_east_readme_error',
+            attempt: 1,
+          },
+        ],
+      },
+      {
+        id: 'ins_west',
+        name: 'acme-west',
+        status: 'success',
+        overviewHref: '/org-acme/installs/ins_west',
+        workflowId: 'wf_west_completed',
+        runbooks: [
+          {
+            id: 'migrate_db',
+            name: 'migrate_db',
+            status: 'in-progress',
+            workflowId: 'wf_west_migrate_progress',
+          },
+          { id: 'refresh_readme', name: 'refresh_readme', status: 'pending' },
+        ],
+      },
+      {
+        id: 'ins_eu',
+        name: 'acme-eu',
+        status: 'error',
+        overviewHref: '/org-acme/installs/ins_eu',
+        workflowId: 'wf_eu_error',
+      },
+    ],
+  },
+  {
+    id: 'production',
+    name: 'production',
+    status: 'error',
+    startedAt: '2026-10-15T14:12:00Z',
+    match: { kind: 'labels', labels: { env: 'prod' } },
+    installs: Array.from({ length: 24 }, (_, index) => {
+      const region = ['use1', 'usw2', 'euw1', 'apse1'][index % 4]
+      const name = `acme-${region}-${String(index + 1).padStart(2, '0')}`
+      const id = `ins_fleet_${index + 1}`
+      if (index === 2) {
+        return {
+          id,
+          name,
+          status: 'success',
+          overviewHref: `/org-acme/installs/${id}`,
+          workflowId: `wf_${id}_completed`,
+          runbooks: [
+            {
+              id: 'migrate_db',
+              name: 'migrate_db',
+              status: 'success',
+              workflowId: `wf_${id}_migrate_completed`,
+            },
+            {
+              id: 'refresh_readme',
+              name: 'refresh_readme',
+              status: 'error',
+              workflowId: `wf_${id}_readme_error`,
+              attempt: 1,
+            },
+          ],
+        }
+      }
+      if (index === 5) {
+        return {
+          id,
+          name,
+          status: 'success',
+          overviewHref: `/org-acme/installs/${id}`,
+          workflowId: `wf_${id}_completed`,
+          runbooks: [
+            {
+              id: 'migrate_db',
+              name: 'migrate_db',
+              status: 'in-progress',
+              workflowId: `wf_${id}_migrate_progress`,
+            },
+            { id: 'refresh_readme', name: 'refresh_readme', status: 'pending' },
+          ],
+        }
+      }
+      if (index === 9) {
+        return {
+          id,
+          name,
+          status: 'error',
+          overviewHref: `/org-acme/installs/${id}`,
+          workflowId: `wf_${id}_error`,
+        }
+      }
+      return {
+        id,
+        name,
+        status: 'success',
+        overviewHref: `/org-acme/installs/${id}`,
+        workflowId: `wf_${id}_completed`,
+        runbooks: [
+          {
+            id: 'migrate_db',
+            name: 'migrate_db',
+            status: 'success',
+            workflowId: `wf_${id}_migrate_completed`,
+          },
+          {
+            id: 'refresh_readme',
+            name: 'refresh_readme',
+            status: 'success',
+            workflowId: `wf_${id}_readme_completed`,
+          },
+        ],
+      }
+    }),
+  },
+]
+
+export const PostDeployRunbooks = () => (
+  <Overview {...props} groups={runbookGroups} />
+)
+PostDeployRunbooks.storyName = 'Post-deploy runbooks'
 
 const fleetInstall = (
   group: string,
