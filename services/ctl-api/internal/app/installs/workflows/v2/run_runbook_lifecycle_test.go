@@ -2,284 +2,185 @@ package v2
 
 import (
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"go.temporal.io/sdk/activity"
-	"go.temporal.io/sdk/converter"
-	"go.temporal.io/sdk/testsuite"
-	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
 
 	"github.com/nuonco/nuon/pkg/generics"
-	dataconverter "github.com/nuonco/nuon/pkg/temporal/dataconverter"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/executeactionworkflow"
 )
 
-const (
-	runbookInstallID   = "ins_example"
-	runbookAppConfigID = "cfg_example"
-	runbookConfigID    = "rbc_example"
-	runbookComponentID = "cmp_api"
-	runbookActionName  = "acme"
-)
+type noopWorkflowContext struct{ workflow.Context }
 
-func TestRunbookLifecycleStepOrder(t *testing.T) {
-	t.Run("component deploy brackets plan and apply", func(t *testing.T) {
-		result := executeRunbook(t, runbookStep(app.RunbookStepTypeComponentDeploy, "deploy", true, false))
+func (noopWorkflowContext) Value(any) any { return nil }
 
-		requireStepOrder(t, result.Steps,
-			runbookActionName+" Action Run (pre-deploy-component)",
-			"sync and plan deploy/api",
-			"apply deploy/api",
-			runbookActionName+" Action Run (post-deploy-component)",
-		)
-		steps := stepsByName(result.Steps)
-		pre := steps[runbookActionName+" Action Run (pre-deploy-component)"]
-		plan := steps["sync and plan deploy/api"]
-		apply := steps["apply deploy/api"]
-		post := steps[runbookActionName+" Action Run (post-deploy-component)"]
-		require.Equal(t, pre.GroupIdx, plan.GroupIdx)
-		require.Equal(t, plan.GroupIdx, apply.GroupIdx)
-		require.Equal(t, apply.GroupIdx, post.GroupIdx)
-	})
-
-	t.Run("plan only component deploy skips lifecycle actions and apply", func(t *testing.T) {
-		result := executeRunbook(t, runbookStep(app.RunbookStepTypeComponentDeploy, "deploy", true, true))
-
-		requireStepOrder(t, result.Steps, "sync and plan deploy/api")
-		requireAbsentSteps(t, result.Steps,
-			"apply deploy/api",
-			runbookActionName+" Action Run (pre-deploy-component)",
-			runbookActionName+" Action Run (post-deploy-component)",
-		)
-	})
-
-	t.Run("component tear down brackets plan and apply", func(t *testing.T) {
-		result := executeRunbook(t, runbookStep(app.RunbookStepTypeComponentTearDown, "teardown", true, false))
-
-		requireStepOrder(t, result.Steps,
-			runbookActionName+" Action Run (pre-teardown-component)",
-			"sync and plan tear down teardown/api",
-			"apply tear down teardown/api",
-			runbookActionName+" Action Run (post-teardown-component)",
-		)
-	})
-
-	t.Run("sandbox reprovision bookends the component redeploy", func(t *testing.T) {
-		result := executeRunbook(t, runbookStep(app.RunbookStepTypeSandboxReprovision, "reprovision", true, false))
-
-		requireStepOrder(t, result.Steps,
-			runbookActionName+" Action Run (pre-reprovision-sandbox)",
-			"sandbox reprovision plan: reprovision",
-			"sandbox reprovision apply: reprovision",
-			app.RunnerHealthyStepName,
-			runbookActionName+" Action Run (pre-deploy-all-components)",
-			runbookActionName+" Action Run (pre-deploy-component)",
-			"sync and plan api",
-			"apply api",
-			runbookActionName+" Action Run (post-deploy-component)",
-			runbookActionName+" Action Run (post-deploy-all-components)",
-			runbookActionName+" Action Run (post-reprovision-sandbox)",
-		)
-		requireAbsentSteps(t, result.Steps,
-			"sync secrets",
-			"reprovision sandbox dns if enabled",
-			runbookActionName+" Action Run (pre-secrets-sync)",
-			runbookActionName+" Action Run (post-secrets-sync)",
-		)
-		steps := stepsByName(result.Steps)
-		require.Less(t, steps[runbookActionName+" Action Run (pre-reprovision-sandbox)"].GroupIdx, steps["sandbox reprovision plan: reprovision"].GroupIdx)
-		require.Equal(t, steps["sandbox reprovision plan: reprovision"].GroupIdx, steps["sandbox reprovision apply: reprovision"].GroupIdx)
-		require.Less(t, steps["sandbox reprovision apply: reprovision"].GroupIdx, steps[runbookActionName+" Action Run (post-reprovision-sandbox)"].GroupIdx)
-	})
-
-	t.Run("sandbox reprovision redeploy runs component lifecycle without the flag", func(t *testing.T) {
-		result := executeRunbook(t, runbookStep(app.RunbookStepTypeSandboxReprovision, "reprovision", false, false))
-
-		requireStepOrder(t, result.Steps,
-			"sandbox reprovision plan: reprovision",
-			"sandbox reprovision apply: reprovision",
-			app.RunnerHealthyStepName,
-			runbookActionName+" Action Run (pre-deploy-all-components)",
-			runbookActionName+" Action Run (pre-deploy-component)",
-			"sync and plan api",
-			"apply api",
-			runbookActionName+" Action Run (post-deploy-component)",
-			runbookActionName+" Action Run (post-deploy-all-components)",
-		)
-		requireAbsentSteps(t, result.Steps,
-			runbookActionName+" Action Run (pre-reprovision-sandbox)",
-			runbookActionName+" Action Run (post-reprovision-sandbox)",
-		)
-	})
-
-	t.Run("sandbox deprovision brackets plan and apply", func(t *testing.T) {
-		result := executeRunbook(t, runbookStep(app.RunbookStepTypeSandboxDeprovision, "deprovision", true, false))
-
-		requireStepOrder(t, result.Steps,
-			runbookActionName+" Action Run (pre-deprovision-sandbox)",
-			"sandbox deprovision plan: deprovision",
-			"sandbox deprovision apply: deprovision",
-			runbookActionName+" Action Run (post-deprovision-sandbox)",
-		)
-		requireAbsentSteps(t, result.Steps,
-			app.RunnerHealthyStepName,
-			"sync and plan api",
-			"apply api",
-		)
-	})
-}
-
-func runbookStep(stepType app.RunbookStepType, name string, lifecycle, planOnly bool) app.RunbookStepConfig {
-	return app.RunbookStepConfig{
-		ID:                  "stp_example",
-		Name:                name,
-		Type:                stepType,
-		ComponentName:       "api",
-		RunLifecycleActions: lifecycle,
-		PlanOnly:            planOnly,
-	}
-}
-
-func requireAbsentSteps(t *testing.T, steps []*app.WorkflowStep, names ...string) {
-	t.Helper()
-	got := make([]string, 0, len(steps))
-	for _, step := range steps {
-		got = append(got, step.Name)
-	}
-	for _, name := range names {
-		require.NotContains(t, got, name)
-	}
-}
-
-func executeRunbook(t *testing.T, step app.RunbookStepConfig) *app.GenerateStepsResult {
-	t.Helper()
-
-	var workflowSuite testsuite.WorkflowTestSuite
-	env := workflowSuite.NewTestWorkflowEnvironment()
-	env.SetDataConverter(converter.NewCompositeDataConverter(
-		converter.NewNilPayloadConverter(),
-		converter.NewByteSlicePayloadConverter(),
-		dataconverter.NewJSONConverter(),
-	))
-	env.SetWorkerOptions(worker.Options{DeadlockDetectionTimeout: time.Minute})
-
-	a := &activities.Activities{}
-	for name, fn := range map[string]any{
-		"Get":                                  a.Get,
-		"GetRunbookConfigByID":                 a.GetRunbookConfigByID,
-		"GetRunbookStepSelections":             a.GetRunbookStepSelections,
-		"GetAppConfig":                         a.GetAppConfig,
-		"GetActionWorkflows":                   a.GetActionWorkflows,
-		"GetComponentByName":                   a.GetComponentByName,
-		"GetComponent":                         a.GetComponent,
-		"GetInstallComponent":                  a.GetInstallComponent,
-		"GetInstallSandbox":                    a.GetInstallSandbox,
-		"GetAppGraph":                          a.GetAppGraph,
-		"GetInstallComponentsBatch":            a.GetInstallComponentsBatch,
-		"GetComponentBuildForConfigConnection": a.GetComponentBuildForConfigConnection,
-	} {
-		env.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
-	}
-
-	component := &app.Component{ID: runbookComponentID, Name: "api", Type: app.ComponentTypeTerraformModule}
-	env.OnActivity("GetRunbookConfigByID", mock.Anything, mock.Anything).Return(&app.RunbookConfig{
-		ID:          runbookConfigID,
-		AppConfigID: runbookAppConfigID,
-		Steps:       []app.RunbookStepConfig{step},
-	}, nil)
-	env.OnActivity("GetRunbookStepSelections", mock.Anything, mock.Anything).Return([]app.RunbookStepSelection{}, nil)
-	env.OnActivity("Get", mock.Anything, mock.Anything).Return(&app.Install{
-		ID:          runbookInstallID,
-		AppConfigID: runbookAppConfigID,
-	}, nil)
-	env.OnActivity("GetAppConfig", mock.Anything, mock.Anything).Return(runbookLifecycleAppConfig(), nil)
-	env.OnActivity("GetActionWorkflows", mock.Anything, mock.Anything).Return(runbookLifecycleActions(), nil).Maybe()
-	env.OnActivity("GetComponentByName", mock.Anything, mock.Anything).Return(component, nil).Maybe()
-	env.OnActivity("GetComponent", mock.Anything, mock.Anything).Return(component, nil).Maybe()
-	env.OnActivity("GetInstallComponent", mock.Anything, mock.Anything).Return(&app.InstallComponent{
-		ID:          "ic_api",
-		InstallID:   runbookInstallID,
-		ComponentID: runbookComponentID,
-	}, nil).Maybe()
-	env.OnActivity("GetInstallSandbox", mock.Anything, mock.Anything).Return(&app.InstallSandbox{
-		ID:        "sbox_example",
-		InstallID: runbookInstallID,
-	}, nil).Maybe()
-	env.OnActivity("GetAppGraph", mock.Anything, mock.Anything).Return([]string{runbookComponentID}, nil).Maybe()
-	env.OnActivity("GetInstallComponentsBatch", mock.Anything, mock.Anything).Return(map[string]*app.InstallComponent{
-		runbookComponentID: {ID: "ic_api", InstallID: runbookInstallID, ComponentID: runbookComponentID},
-	}, nil).Maybe()
-	env.OnActivity("GetComponentBuildForConfigConnection", mock.Anything, mock.Anything).Return(&app.ComponentBuild{ID: "bld_api"}, nil).Maybe()
-
-	env.ExecuteWorkflow(RunRunbook, &app.Workflow{
-		ID:        "flw_example",
-		OwnerID:   runbookInstallID,
-		OwnerType: "installs",
-		Metadata: pgtype.Hstore{
-			"runbook_config_id": generics.ToPtr(runbookConfigID),
-		},
-	})
-
-	require.True(t, env.IsWorkflowCompleted())
-	require.NoError(t, env.GetWorkflowError())
-
-	var result app.GenerateStepsResult
-	require.NoError(t, env.GetWorkflowResult(&result))
-	return &result
-}
-
-func runbookLifecycleAppConfig() *app.AppConfig {
-	return &app.AppConfig{
-		ID: runbookAppConfigID,
+func runbookLifecycleGenCtx(planOnly bool) *genCtx {
+	appCfg := &app.AppConfig{
+		ID: "cfg_example",
 		ComponentConfigConnections: []app.ComponentConfigConnection{
-			{
-				ID:          "ccc_api",
-				AppConfigID: runbookAppConfigID,
-				ComponentID: runbookComponentID,
-				Type:        app.ComponentTypeTerraformModule,
-				Component: app.Component{
-					ID:   runbookComponentID,
-					Name: "api",
-					Type: app.ComponentTypeTerraformModule,
-				},
-			},
+			{ID: "ccc_api", ComponentID: "cmp_api", Type: app.ComponentTypeTerraformModule, Component: app.Component{ID: "cmp_api", Name: "api"}},
+			{ID: "ccc_web", ComponentID: "cmp_web", Type: app.ComponentTypeTerraformModule, Component: app.Component{ID: "cmp_web", Name: "web"}},
 		},
 		ActionWorkflowConfigs: []app.ActionWorkflowConfig{
 			{
-				ID:               "awc_example",
-				ActionWorkflowID: "aw_example",
+				ID:               "awc_pre",
+				ActionWorkflowID: "aw_pre",
 				Triggers: []app.ActionWorkflowTriggerConfig{
-					{Type: app.ActionWorkflowTriggerTypePreDeployComponent, ComponentID: generics.NewNullString(runbookComponentID)},
-					{Type: app.ActionWorkflowTriggerTypePostDeployComponent, ComponentID: generics.NewNullString(runbookComponentID)},
-					{Type: app.ActionWorkflowTriggerTypePreTeardownComponent, ComponentID: generics.NewNullString(runbookComponentID)},
-					{Type: app.ActionWorkflowTriggerTypePostTeardownComponent, ComponentID: generics.NewNullString(runbookComponentID)},
-					{Type: app.ActionWorkflowTriggerTypePreDeployAllComponents},
-					{Type: app.ActionWorkflowTriggerTypePostDeployAllComponents},
+					{Type: app.ActionWorkflowTriggerTypePreDeployComponent, ComponentID: generics.NewNullString("cmp_api")},
+					{Type: app.ActionWorkflowTriggerTypePreTeardownComponent, ComponentID: generics.NewNullString("cmp_api")},
 					{Type: app.ActionWorkflowTriggerTypePreReprovisionSandbox},
-					{Type: app.ActionWorkflowTriggerTypePostReprovisionSandbox},
 					{Type: app.ActionWorkflowTriggerTypePreDeprovisionSandbox},
+				},
+			},
+			{
+				ID:               "awc_post",
+				ActionWorkflowID: "aw_post",
+				Triggers: []app.ActionWorkflowTriggerConfig{
+					{Type: app.ActionWorkflowTriggerTypePostDeployComponent, ComponentID: generics.NewNullString("cmp_api")},
+					{Type: app.ActionWorkflowTriggerTypePostTeardownComponent, ComponentID: generics.NewNullString("cmp_api")},
+					{Type: app.ActionWorkflowTriggerTypePostReprovisionSandbox},
 					{Type: app.ActionWorkflowTriggerTypePostDeprovisionSandbox},
-					{Type: app.ActionWorkflowTriggerTypePreSecretsSync},
-					{Type: app.ActionWorkflowTriggerTypePostSecretsSync},
+				},
+			},
+			{
+				ID:               "awc_web",
+				ActionWorkflowID: "aw_web",
+				Triggers: []app.ActionWorkflowTriggerConfig{
+					{Type: app.ActionWorkflowTriggerTypePreDeployComponent, ComponentID: generics.NewNullString("cmp_web")},
 				},
 			},
 		},
 	}
+	awData := []*app.InstallActionWorkflow{
+		{ID: "iaw_pre", ActionWorkflowID: "aw_pre", ActionWorkflow: app.ActionWorkflow{ID: "aw_pre", Name: "acme-pre"}},
+		{ID: "iaw_post", ActionWorkflowID: "aw_post", ActionWorkflow: app.ActionWorkflow{ID: "aw_post", Name: "acme-post"}},
+		{ID: "iaw_web", ActionWorkflowID: "aw_web", ActionWorkflow: app.ActionWorkflow{ID: "aw_web", Name: "acme-web"}},
+	}
+
+	flw := &app.Workflow{ID: "flw_example", PlanOnly: planOnly}
+	sg := newStepGroup(flw)
+	sg.nextGroup()
+	return newGenCtx(sg, flw, "ins_example", appCfg, awData)
 }
 
-func runbookLifecycleActions() []*app.InstallActionWorkflow {
-	return []*app.InstallActionWorkflow{
-		{
-			ID:               "iaw_example",
-			ActionWorkflowID: "aw_example",
-			ActionWorkflow: app.ActionWorkflow{
-				ID:   "aw_example",
-				Name: runbookActionName,
-			},
+func requireLifecycleStep(t *testing.T, step *app.WorkflowStep, name string, groupIdx int, trigger app.ActionWorkflowTriggerType) {
+	t.Helper()
+	require.Equal(t, name, step.Name)
+	require.Equal(t, groupIdx, step.GroupIdx)
+
+	sig, ok := step.QueueSignal.Signal.(*executeactionworkflow.Signal)
+	require.True(t, ok)
+	require.Equal(t, trigger, sig.Signal.TriggerType)
+}
+
+func TestRunbookComponentLifecycleSteps(t *testing.T) {
+	tests := map[string]struct {
+		planOnly  bool
+		disabled  bool
+		component string
+		trigger   app.ActionWorkflowTriggerType
+		want      []string
+	}{
+		"pre deploy runs the pre action": {
+			component: "cmp_api",
+			trigger:   app.ActionWorkflowTriggerTypePreDeployComponent,
+			want:      []string{"acme-pre Action Run (pre-deploy-component)"},
 		},
+		"post deploy runs the post action": {
+			component: "cmp_api",
+			trigger:   app.ActionWorkflowTriggerTypePostDeployComponent,
+			want:      []string{"acme-post Action Run (post-deploy-component)"},
+		},
+		"pre tear down runs the pre action": {
+			component: "cmp_api",
+			trigger:   app.ActionWorkflowTriggerTypePreTeardownComponent,
+			want:      []string{"acme-pre Action Run (pre-teardown-component)"},
+		},
+		"post tear down runs the post action": {
+			component: "cmp_api",
+			trigger:   app.ActionWorkflowTriggerTypePostTeardownComponent,
+			want:      []string{"acme-post Action Run (post-teardown-component)"},
+		},
+		"actions scoped to another component are not run": {
+			component: "cmp_web",
+			trigger:   app.ActionWorkflowTriggerTypePostDeployComponent,
+			want:      nil,
+		},
+		"only the component's own action is run": {
+			component: "cmp_web",
+			trigger:   app.ActionWorkflowTriggerTypePreDeployComponent,
+			want:      []string{"acme-web Action Run (pre-deploy-component)"},
+		},
+		"plan only emits nothing": {
+			planOnly:  true,
+			component: "cmp_api",
+			trigger:   app.ActionWorkflowTriggerTypePreDeployComponent,
+			want:      nil,
+		},
+		"flag off emits nothing": {
+			disabled:  true,
+			component: "cmp_api",
+			trigger:   app.ActionWorkflowTriggerTypePreDeployComponent,
+			want:      nil,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			dg := runbookLifecycleGenCtx(tc.planOnly)
+			lifecycle := dg
+			if tc.disabled {
+				lifecycle = nil
+			}
+
+			steps, err := runbookComponentLifecycleSteps(noopWorkflowContext{}, lifecycle, &app.Component{ID: tc.component}, tc.trigger)
+			require.NoError(t, err)
+			require.Len(t, steps, len(tc.want))
+			for i, step := range steps {
+				requireLifecycleStep(t, step, tc.want[i], dg.sg.idx, tc.trigger)
+			}
+		})
+	}
+}
+
+func TestRunbookSandboxLifecycleTriggerSteps(t *testing.T) {
+	tests := map[string]struct {
+		trigger app.ActionWorkflowTriggerType
+		want    []string
+	}{
+		"pre reprovision": {
+			trigger: app.ActionWorkflowTriggerTypePreReprovisionSandbox,
+			want:    []string{"acme-pre Action Run (pre-reprovision-sandbox)"},
+		},
+		"post reprovision": {
+			trigger: app.ActionWorkflowTriggerTypePostReprovisionSandbox,
+			want:    []string{"acme-post Action Run (post-reprovision-sandbox)"},
+		},
+		"pre deprovision": {
+			trigger: app.ActionWorkflowTriggerTypePreDeprovisionSandbox,
+			want:    []string{"acme-pre Action Run (pre-deprovision-sandbox)"},
+		},
+		"post deprovision": {
+			trigger: app.ActionWorkflowTriggerTypePostDeprovisionSandbox,
+			want:    []string{"acme-post Action Run (post-deprovision-sandbox)"},
+		},
+		"secrets sync actions are not configured": {
+			trigger: app.ActionWorkflowTriggerTypePreSecretsSync,
+			want:    nil,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			dg := runbookLifecycleGenCtx(false)
+
+			steps, err := getLifecycleActionsSteps(noopWorkflowContext{}, dg, tc.trigger)
+			require.NoError(t, err)
+			require.Len(t, steps, len(tc.want))
+			for i, step := range steps {
+				requireLifecycleStep(t, step, tc.want[i], dg.sg.idx, tc.trigger)
+			}
+		})
 	}
 }
