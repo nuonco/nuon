@@ -21,6 +21,7 @@ import { useNavShortcuts } from '@/hooks/use-nav-shortcuts'
 import { useDashboardPreferences } from '@/hooks/use-dashboard-preferences'
 import { VCSConnectionSuccess } from '@/components/vcs-connections/VCSConnectionSuccess'
 import { DashboardPreferencesProvider } from '@/providers/dashboard-preferences-provider'
+import { TourProvider } from '@/providers/tour-provider'
 
 const SpotlightListener = () => {
   useSpotlight()
@@ -53,24 +54,26 @@ export const OrgLayout = () => {
                     <ActiveWorkflowsProvider>
                       <WorkflowApprovalsProvider>
                         <DashboardPreferencesProvider>
-                          <SurfacesProvider>
-                            <SpotlightListener />
-                            <VCSConnectionSuccess />
-                            <MainLayout
-                              versions={{
-                                api: {
-                                  git_ref: versions?.api?.git_ref ?? '',
-                                  version: versions?.api?.version ?? '',
-                                },
-                                ui: {
-                                  version: versions?.ui?.version ?? '',
-                                },
-                              }}
-                            >
-                              <Outlet />
-                              <PreferredOrgStatusBar />
-                            </MainLayout>
-                          </SurfacesProvider>
+                          <TourProvider>
+                            <SurfacesProvider>
+                              <SpotlightListener />
+                              <VCSConnectionSuccess />
+                              <MainLayout
+                                versions={{
+                                  api: {
+                                    git_ref: versions?.api?.git_ref ?? '',
+                                    version: versions?.api?.version ?? '',
+                                  },
+                                  ui: {
+                                    version: versions?.ui?.version ?? '',
+                                  },
+                                }}
+                              >
+                                <Outlet />
+                                <PreferredOrgStatusBar />
+                              </MainLayout>
+                            </SurfacesProvider>
+                          </TourProvider>
                         </DashboardPreferencesProvider>
                       </WorkflowApprovalsProvider>
                     </ActiveWorkflowsProvider>
