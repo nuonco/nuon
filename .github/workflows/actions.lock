@@ -33,15 +33,15 @@ workflows:
     '.github/workflows/label_tests.yml':
         - 'actions-ecosystem/action-add-labels@v1.1.3'
         - 'actions/checkout@v6.1.0'
-        - 'dorny/paths-filter@v3.0.4'
+        - 'dorny/paths-filter@v4.0.3'
         - 'pietrobolcato/action-read-yaml@1.1.0'
     '.github/workflows/label_wiki.yml':
         - 'actions-ecosystem/action-add-labels@v1.1.3'
         - 'actions/checkout@v6.1.0'
-        - 'dorny/paths-filter@v3.0.4'
+        - 'dorny/paths-filter@v4.0.3'
     '.github/workflows/ladle-preview.yml':
         - 'actions/checkout@v6.1.0'
-        - 'dorny/paths-filter@v3.0.4'
+        - 'dorny/paths-filter@v4.0.3'
         - 'pietrobolcato/action-read-yaml@1.1.0'
     '.github/workflows/lint.yml':
         - 'actions/checkout@v4.4.0'
@@ -51,7 +51,7 @@ workflows:
         - 'actions/checkout@v6.1.0'
         - 'crazy-max/ghaction-github-runtime@v3.1.0'
         - 'docker/setup-buildx-action@v3.9.0'
-        - 'dorny/paths-filter@v3.0.4'
+        - 'dorny/paths-filter@v4.0.3'
         - 'franzdiebold/github-env-vars-action@v2.10.0'
         - 'martialonline/workflow-status@v4.2'
         - 'ouzi-dev/commit-status-updater@v2.0.1'
@@ -95,7 +95,7 @@ workflows:
         - 'actions/checkout@v6.1.0'
         - 'crazy-max/ghaction-github-runtime@v3.1.0'
         - 'docker/setup-buildx-action@v3.9.0'
-        - 'dorny/paths-filter@v3.0.4'
+        - 'dorny/paths-filter@v4.0.3'
         - 'franzdiebold/github-env-vars-action@v2.10.0'
         - 'martialonline/workflow-status@v4.2'
         - 'ouzi-dev/commit-status-updater@v2.0.1'
@@ -157,9 +157,9 @@ dependencies:
         commit: 'sha1-f7ce87c1d6bead3e36075b2ce75da1f6cc28aaca'
         owner_id: 5429470
         repo_id: 288485773
-    'dorny/paths-filter@v3.0.4':
-        ref: 'v3.0.4'
-        commit: 'sha1-0e4a8c6effa4802afeda77dc8d303f8176d7dfad'
+    'dorny/paths-filter@v4.0.3':
+        ref: 'v4.0.3'
+        commit: 'sha1-ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d'
         owner_id: 1588572
         repo_id: 265601040
     'franzdiebold/github-env-vars-action@v2.10.0':
