@@ -206,6 +206,19 @@ Ladle lowercases each segment and capitalizes the first letter, so the sidebar s
 - Toasts: heading + description; status transitions via `useStatusToast`
 - Dates: Luxon via `<Time>` / `<Duration>` only
 
+## Product tours
+
+Guided tours are JSON in `client/content/tours/<id>.json`, registered in `client/content/tours/index.ts`. Logic is in
+`client/lib/tours/` and UI in `client/components/tours/`. To create or edit a tour, follow
+[.agents/skills/tour-builder/SKILL.md](../../.agents/skills/tour-builder/SKILL.md).
+
+- Tour copy lives only in the JSON files. Don't change the schema, player, or eligibility rules to make a tour work.
+- Steps target `data-tour="<area>.<element>"` attributes listed in `TOUR_ANCHORS`. Never target by class, text, or DOM position.
+- Any UI change: before you rename, move, or delete an element with a `data-tour` attribute, search
+  `client/content/tours/` for its key and update those tours. A missing target is skipped silently, not reported.
+- Never change a shipped tour's `id`. Raise `version` only when everyone should see it again.
+- `bun test client/content/tours client/lib/tours` must pass.
+
 ## Scripts
 
 ```bash
