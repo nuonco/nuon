@@ -9,7 +9,7 @@ import { SectionHeader } from '@/components/layout/SectionHeader'
 import { useInstallAppConfig } from '@/hooks/use-install-app-config'
 import { useInstallPage } from '@/hooks/use-install-path'
 import { useOrg } from '@/hooks/use-org'
-import { getComponentBuilds, getInstallComponent } from '@/lib'
+import { getInstallComponent, getInstallComponentBuilds } from '@/lib'
 import type {
   TAppConfig,
   TBuild,
@@ -166,15 +166,22 @@ export const InstallComponentConfig = ({
 
   const { data: latestBuilds } = useQuery({
     placeholderData: keepPreviousData,
-    queryKey: ['component-builds', org?.id, componentId, 0],
+    queryKey: [
+      'install-component-builds',
+      org?.id,
+      install?.id,
+      componentId,
+      0,
+    ],
     queryFn: () =>
-      getComponentBuilds({
+      getInstallComponentBuilds({
         orgId: org.id,
+        installId: install.id,
         componentId,
         limit: 10,
         offset: 0,
       }),
-    enabled: !!org?.id && !!componentId,
+    enabled: !!org?.id && !!install?.id && !!componentId,
   })
 
   const component = installComponent?.component
