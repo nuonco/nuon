@@ -26,8 +26,12 @@ const isFetchCommit = (name?: string) => !!name && FETCH_COMMIT.test(name)
 
 const isAppConfig = (name?: string) => !!name && APP_CONFIG.test(name)
 
+const PACKAGE_APP_VERSION = /package app version/i
+
 const isBuildComponents = (name?: string) =>
-  !!name && /build/i.test(name) && !isAppConfig(name)
+  !!name &&
+  !isAppConfig(name) &&
+  (/build/i.test(name) || PACKAGE_APP_VERSION.test(name))
 
 const findStep = (
   steps: TInstallWorkflowStep[],
@@ -115,7 +119,7 @@ export const buildOverviewLoadingStages = ({
     },
     {
       id: 'build-components',
-      label: 'Build components',
+      label: 'Package app version',
       status: stepStageStatus(build),
     },
   ]

@@ -106,6 +106,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 			s.appRoute(appConfigs, permissions.AppAutomationManage).POST("/:config_id/build", s.BuildAppConfig)
 			s.appRoute(appConfigs, permissions.AppConfigRead).GET("/:config_id/diff", s.GetAppConfigDiff)
 			s.appRoute(appConfigs, permissions.AppConfigRead).GET("/:config_id/source-files/*path", s.GetAppConfigSourceFile)
+			s.appRoute(appConfigs, permissions.AppConfigRead).GET("/:config_id/stack-template", s.GetAppStackTemplate)
 		}
 
 		// app sandbox builds

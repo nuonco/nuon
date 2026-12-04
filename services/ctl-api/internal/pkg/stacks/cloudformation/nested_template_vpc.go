@@ -44,6 +44,10 @@ func (tpl *Templates) getClusterName(inp *stacks.TemplateInput) string {
 func (tpl *Templates) getVPCNestedStack(inp *stacks.TemplateInput, t tagBuilder) (*nestedcloudformation.Stack, map[string]cloudformation.Parameter, map[string]struct{}, error) {
 	parameters, defaultParameters, reservedInTemplate, outputs, err := tpl.extractNestedStackParameters(inp.AppCfg.StackConfig.VPCNestedTemplateURL)
 	if err != nil {
+		// A shared app-version template has no real install waiting on this fetch,
+		// but a vendor template it cannot read is not something it can safely
+		// render around either: any nested template fetch failure fails the
+		// render the same way it fails a per-install render.
 		return nil, nil, nil, fmt.Errorf("VPC nested stack: %w", err)
 	}
 
@@ -112,6 +116,54 @@ func (tpl *Templates) templateClient() *http.Client {
 		return tpl.fetchClient
 	}
 	return templateFetchClient
+}
+
+// DeclaresParameter reports whether the template at templateURL declares the
+// named CloudFormation parameter (e.g. a pre-v0.4.0 runner nested template
+// still declaring RunnerApiToken). It returns an error, rather than false,
+// when the template cannot be fetched or parsed: a fetch failure must fail
+// the render, not silently read as "parameter absent".
+func (tpl *Templates) DeclaresParameter(templateURL, name string) (bool, error) {
+	tmpl, err := tpl.fetchTemplate(templateURL)
+	if err != nil {
+		return false, err
+	}
+	_, ok := tmpl.Parameters[name]
+	return ok, nil
+}
+
+// NestedTemplateParameter describes one parameter a nested stack template
+// declares, as discovered by FetchNestedTemplateParameters.
+type NestedTemplateParameter struct {
+	Type       string
+	Default    string
+	HasDefault bool
+}
+
+// FetchNestedTemplateParameters fetches the template at templateURL and
+// returns every parameter it declares, excluding ReservedParamNames and
+// additionalReserved (parameters Nuon always sets itself, never surfaced to
+// an install). Used by the shared app-version template renderer to lift a
+// nested template's own parameters to the top level.
+func (tpl *Templates) FetchNestedTemplateParameters(templateURL string, additionalReserved ...string) (map[string]NestedTemplateParameter, error) {
+	tmpl, err := tpl.fetchTemplate(templateURL)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(map[string]NestedTemplateParameter, len(tmpl.Parameters))
+	for name, p := range tmpl.Parameters {
+		if slices.Contains(ReservedParamNames, name) || slices.Contains(additionalReserved, name) {
+			continue
+		}
+		np := NestedTemplateParameter{Type: p.Type}
+		if p.Default != nil {
+			np.HasDefault = true
+			np.Default = fmt.Sprintf("%v", p.Default)
+		}
+		out[name] = np
+	}
+	return out, nil
 }
 
 func (tpl *Templates) urlPolicy() *urlpolicy.Policy {

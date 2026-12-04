@@ -2,12 +2,14 @@ import { afterEach, expect, test } from 'bun:test'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { BrowserRouter } from 'react-router'
 import { Panel } from '@/components/surfaces/Panel'
+import { resetPendingSearchParams } from '@/hooks/use-replace-search-params'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
 import { usePanelDeepLinks, type TPanelResolver } from './use-panel-deep-links'
 
 afterEach(() => {
   cleanup()
+  resetPendingSearchParams()
   ;(window as any).happyDOM.setURL('about:blank')
 })
 

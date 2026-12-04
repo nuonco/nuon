@@ -120,6 +120,22 @@ describe('buildRolloutStages', () => {
     ])
   })
 
+  test('recognizes the renamed "package app version" step as the build stage', () => {
+    const stages = buildRolloutStages({
+      groups: [group('Canary', 1)],
+      steps: [
+        step({
+          name: 'package app version',
+          status: { status: 'success' },
+          finished: true,
+        }),
+      ],
+      installsByGroup: [[{ id: 'ins_alpha', name: 'alpha' } as TInstall]],
+    })
+
+    expect(stages[1]).toMatchObject({ kind: 'build', status: 'success' })
+  })
+
   test('keeps install counts with the group after ordering', () => {
     const stages = buildRolloutStages({
       groups: [group('Primary region', 2), group('Canary', 1)],

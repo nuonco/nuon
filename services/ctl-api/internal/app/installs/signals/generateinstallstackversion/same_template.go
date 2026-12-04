@@ -17,6 +17,19 @@ func SameTemplate(a []byte, aVersion *app.InstallStackVersion, b []byte, bVersio
 	if len(a) == 0 || len(b) == 0 || aVersion == nil || bVersion == nil {
 		return false
 	}
+	// A shared-template version (AppStackTemplateID set) is only a duplicate of
+	// another version that used the exact same template and the exact same
+	// substituted parameter values. A shared version is never a duplicate of a
+	// per-install render (AppStackTemplateID empty on one side only), even when
+	// both happen to carry byte-identical Contents.
+	if aVersion.AppStackTemplateID != "" || bVersion.AppStackTemplateID != "" {
+		if aVersion.AppStackTemplateID != bVersion.AppStackTemplateID {
+			return false
+		}
+		if !maps.Equal(aVersion.ParameterValues, bVersion.ParameterValues) {
+			return false
+		}
+	}
 	if !maps.Equal(aVersion.AWSStackParameters, bVersion.AWSStackParameters) {
 		return false
 	}

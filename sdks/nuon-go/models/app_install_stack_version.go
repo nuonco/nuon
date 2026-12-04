@@ -23,6 +23,11 @@ type AppInstallStackVersion struct {
 	// app config id
 	AppConfigID string `json:"app_config_id,omitempty"`
 
+	// AppStackTemplateID is set when this version was generated from a shared
+	// AppStackTemplate instead of being rendered per-install. Empty for a per-install
+	// render, including every version that predates this feature.
+	AppStackTemplateID string `json:"app_stack_template_id,omitempty"`
+
 	// aws bucket key
 	AwsBucketKey string `json:"aws_bucket_key,omitempty"`
 
@@ -78,6 +83,11 @@ type AppInstallStackVersion struct {
 
 	// org id
 	OrgID string `json:"org_id,omitempty"`
+
+	// ParameterValues holds the values substituted into the shared template's
+	// parameters for this install. Empty for a per-install render, where the
+	// values are baked into Contents instead of passed as parameters.
+	ParameterValues any `json:"parameter_values,omitempty"`
 
 	// phone home id
 	PhoneHomeID string `json:"phone_home_id,omitempty"`

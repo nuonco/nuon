@@ -5,6 +5,7 @@ import { ClickToCopyButton } from '@/components/common/ClickToCopy'
 import { Code } from '@/components/common/Code'
 import { Divider } from '@/components/common/Divider'
 import { Expand } from '@/components/common/Expand'
+import { Icon } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
 import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
@@ -12,6 +13,7 @@ import { createFileDownload } from '@/utils/file-download'
 import { TFModuleTab as SharedTFModuleTab } from '../tf-module'
 import type { IMainTfParts } from '../tf-module'
 import type { IStackDetails } from '../types'
+import { AppStackTemplateSource } from '../AppStackTemplateSource'
 
 interface IAwaitAWSDetails extends IStackDetails {
   orgId: string
@@ -97,6 +99,8 @@ export const AwaitAWSDetails = ({
   )
   const hasTerraform = tfvars.inputs.length > 0 || tfvars.secrets.length > 0
 
+  const isSharedTemplate = !!version?.app_stack_template_id
+
   if (loading) {
     return (
       <div className="flex flex-col gap-4">
@@ -125,6 +129,13 @@ export const AwaitAWSDetails = ({
       <Text variant="base" weight="strong">
         Setup your install stack
       </Text>
+
+      {isSharedTemplate ? (
+        <AppStackTemplateSource
+          templateUrl={version?.template_url}
+          parameterValues={version?.parameter_values}
+        />
+      ) : null}
 
       {hasTerraform ? (
         <Tabs
@@ -231,9 +242,17 @@ const CloudFormationTab = ({
             <Text>Quick launch in AWS console</Text>
             <ClickToCopyButton textToCopy={quickLink} />
           </span>
-          <Link href={quickLink} target="_blank" rel="noopener noreferrer">
-            <Code>{quickLink}</Code>
-          </Link>
+          <Button
+            size="md"
+            variant="secondary"
+            href={quickLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-fit"
+          >
+            Quick launch
+            <Icon variant="ArrowSquareOutIcon" size="1em" />
+          </Button>
         </Card>
       ) : (
         <Card>

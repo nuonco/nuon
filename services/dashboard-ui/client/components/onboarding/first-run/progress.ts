@@ -14,8 +14,20 @@ export interface IWaitItemDef {
   done?: boolean
 }
 
-const DONE = new Set(['success', 'skipped', 'user-skipped', 'auto-skipped', 'noop'])
-const ACTIVE = new Set(['in-progress', 'running', 'planning', 'applying', 'approval-awaiting'])
+const DONE = new Set([
+  'success',
+  'skipped',
+  'user-skipped',
+  'auto-skipped',
+  'noop',
+])
+const ACTIVE = new Set([
+  'in-progress',
+  'running',
+  'planning',
+  'applying',
+  'approval-awaiting',
+])
 const FAILED = new Set(['error', 'failed', 'cancelled', 'outdated'])
 
 const stepState = (step?: TWorkflowStep): TWaitState => {
@@ -30,14 +42,20 @@ const stepState = (step?: TWorkflowStep): TWaitState => {
 // Anything before the furthest item that has started counts as done, and the
 // first unfinished item shows as active, so the list keeps moving through the
 // gaps between workflow steps.
-export function waitItems(defs: IWaitItemDef[], steps: TWorkflowStep[] = []): IWaitItem[] {
+export function waitItems(
+  defs: IWaitItemDef[],
+  steps: TWorkflowStep[] = []
+): IWaitItem[] {
   const states = defs.map((def): TWaitState => {
     if (def.done) return 'done'
     if (!def.step) return 'pending'
     return stepState(steps.find((step) => step.name === def.step))
   })
 
-  const furthest = states.reduce((last, state, i) => (state === 'pending' ? last : i), -1)
+  const furthest = states.reduce(
+    (last, state, i) => (state === 'pending' ? last : i),
+    -1
+  )
   for (let i = 0; i < furthest; i++) {
     if (states[i] === 'pending' || states[i] === 'active') states[i] = 'done'
   }
@@ -50,11 +68,20 @@ export function waitItems(defs: IWaitItemDef[], steps: TWorkflowStep[] = []): IW
 }
 
 export const BUILDS_STEP = 'building components and sandbox'
+const BUILDS_STEP_RENAMED = 'package app version'
+const isBuildsStep = (name?: string) =>
+  name === BUILDS_STEP || name === BUILDS_STEP_RENAMED
 const PLAN_STEP_PREFIX = 'plan install group'
 const STEP_DONE = ['success', 'skipped', 'user-skipped', 'auto-skipped', 'noop']
 // A plan step picks its installs when it starts, so once it is past running an
 // install created now cannot join this run.
-const PLAN_RESOLVED = [...STEP_DONE, 'approval-awaiting', 'error', 'failed', 'cancelled']
+const PLAN_RESOLVED = [
+  ...STEP_DONE,
+  'approval-awaiting',
+  'error',
+  'failed',
+  'cancelled',
+]
 
 // When onboarding may create the test install. A branch-run config pins its
 // builds, so an install provisioned before they finish fails; and the run's plan
@@ -72,9 +99,11 @@ export function installGate({
   steps?: TWorkflowStep[]
   configFromBranch?: boolean
 }): { buildsReady: boolean; readyToCreate: boolean } {
-  const statusOf = (step?: TWorkflowStep) => step?.status?.status as string | undefined
-  if (hasRuns === false && configFromBranch === false) return { buildsReady: true, readyToCreate: true }
-  const builds = statusOf(steps.find((step) => step.name === BUILDS_STEP))
+  const statusOf = (step?: TWorkflowStep) =>
+    step?.status?.status as string | undefined
+  if (hasRuns === false && configFromBranch === false)
+    return { buildsReady: true, readyToCreate: true }
+  const builds = statusOf(steps.find((step) => isBuildsStep(step.name)))
   const buildsReady = !!builds && STEP_DONE.includes(builds)
   const plans = steps.filter((step) => step.name?.startsWith(PLAN_STEP_PREFIX))
   const planResolved = plans.length

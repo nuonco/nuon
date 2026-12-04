@@ -8,10 +8,14 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/links"
 )
 
-// This must match the step name emitted by the app branch run workflow.
+// These must match the step names emitted by the app branch run workflow.
+// previewBuildsStepName is the current name; previewBuildsStepNameLegacy is
+// kept so histories written before app-branch-package-app-version-step-v1
+// still resolve to the builds phase.
 const (
-	previewBuildsStepName = "building components and sandbox"
-	SandboxComponentID    = "sandbox"
+	previewBuildsStepName       = "package app version"
+	previewBuildsStepNameLegacy = "building components and sandbox"
+	SandboxComponentID          = "sandbox"
 
 	previewConfigStepNameFetch = "fetch app config"
 	previewConfigStepNameSync  = "sync app config"
@@ -71,7 +75,7 @@ func (a *Activities) GetPreviewCommentContext(ctx context.Context, input *GetPre
 		out.Phases = deriveCommentPhases(run.PreviewMode(), steps, run.AppConfigID)
 
 		for _, step := range steps {
-			if step.Name == previewBuildsStepName {
+			if step.Name == previewBuildsStepName || step.Name == previewBuildsStepNameLegacy {
 				sandboxBuildID, _ := step.Status.Metadata["sandbox_build_id"].(string)
 				out.ComponentChanges = componentChangesFromMetadata(
 					step.Status.Metadata,
@@ -129,7 +133,7 @@ func deriveCommentPhases(mode app.AppBranchRunPreviewMode, steps []app.WorkflowS
 	}
 
 	// Builds phase
-	if s, ok := findStep(byName, previewBuildsStepName); ok {
+	if s, ok := findStep(byName, previewBuildsStepName, previewBuildsStepNameLegacy); ok {
 		phases.Builds = stepToPhaseStatus(s.Status.Status, "builds")
 	}
 

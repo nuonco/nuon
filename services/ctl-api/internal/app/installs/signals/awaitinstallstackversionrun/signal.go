@@ -176,7 +176,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 			return errors.Wrap(err, "unable to convert install state to map")
 		}
 
-		data := helpers.GetFakeSandboxStackData(appCfg, region, stateMap)
+		data := helpers.GetFakeSandboxStackData(appCfg, install, region, stateMap)
 		if err := activities.AwaitFireSandboxPhoneHome(ctx, &activities.FireSandboxPhoneHomeRequest{
 			InstallID:   install.ID,
 			PhoneHomeID: version.PhoneHomeID,

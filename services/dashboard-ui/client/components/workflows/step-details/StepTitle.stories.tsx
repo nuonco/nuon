@@ -42,3 +42,21 @@ export const Retried = () => <StepTitle step={retriedStep} />
 export const Succeeded = () => <StepTitle step={succeededStep} />
 
 export const EventWait = () => <StepTitle step={eventWaitStep} />
+
+// A run from before the "package app version" rename keeps the old step
+// name in history. Both render with the new label.
+const historicalBuildStep = {
+  ...succeededStep,
+  name: 'building components and sandbox',
+} as TWorkflowStep
+
+const renamedBuildStep = {
+  ...succeededStep,
+  name: 'package app version',
+} as TWorkflowStep
+
+export const HistoricalBuildStepName = () => (
+  <StepTitle step={historicalBuildStep} />
+)
+
+export const RenamedBuildStepName = () => <StepTitle step={renamedBuildStep} />

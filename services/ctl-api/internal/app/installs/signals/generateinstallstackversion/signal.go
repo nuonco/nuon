@@ -19,6 +19,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks"
 	awsstack "github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/aws"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/gcp"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/shared"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
@@ -26,7 +27,6 @@ const SignalType signal.SignalType = "generate-install-stack-version"
 
 const (
 	DefaultAzureRunnerInitScript string = "https://raw.githubusercontent.com/nuonco/runner/refs/heads/main/scripts/aws/init.sh#azure"
-	DefaultAWSRunnerInitScript   string = "https://raw.githubusercontent.com/nuonco/runner/refs/heads/main/scripts/aws/init.sh#default"
 	DefaultGCPRunnerInitScript   string = "https://raw.githubusercontent.com/nuonco/runner/refs/heads/main/scripts/gcp/init.sh"
 )
 
@@ -175,7 +175,15 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 	runner.RunnerGroup.Settings.AWSInstanceType = instanceType
 
-	stackVersion, err := activities.AwaitCreateInstallStackVersion(ctx, &activities.CreateInstallStackVersionRequest{
+	// Behind its own version gate so old histories replay unchanged: a history
+	// recorded before this change never resolved a shared template and must
+	// not start doing so on replay.
+	var sharedTemplate *app.AppStackTemplate
+	if workflow.GetVersion(ctx, sharedTemplateVersion, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		sharedTemplate = resolveSharedAppStackTemplate(ctx, install, cfg, &runner.RunnerGroup.Settings)
+	}
+
+	createStackVersionReq := &activities.CreateInstallStackVersionRequest{
 		InstallID:             install.ID,
 		InstallStackID:        stack.ID,
 		AppConfigID:           cfg.ID,
@@ -185,7 +193,12 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		PublicAPIURL:          cfg.RunnerConfig.PublicAPIURL,
 		DeploymentScope:       string(cfg.StackConfig.DeploymentScope),
 		HasCustomNestedStacks: len(cfg.StackConfig.CustomNestedStacks) > 0,
-	})
+	}
+	if sharedTemplate != nil {
+		createStackVersionReq.AppStackTemplateID = sharedTemplate.ID
+	}
+
+	stackVersion, err := activities.AwaitCreateInstallStackVersion(ctx, createStackVersionReq)
 	if err != nil {
 		return errors.Wrap(err, "unable to create cloudformation stack version")
 	}
@@ -272,6 +285,10 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	checksum := ""
 	quickLinkWrapperByts := []byte{}
 	quickLinkUIDefByts := []byte{}
+	// sharedParameterValues is set only when the AWS case below reuses
+	// sharedTemplate: the values substituted into its Parameters for this
+	// install, carried onto SaveInstallStackVersionTemplateRequest.
+	var sharedParameterValues map[string]string
 	inp := &stacks.TemplateInput{
 		Install:                         install,
 		CloudFormationStackVersion:      stackVersion,
@@ -291,63 +308,86 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 
 	switch cfg.RunnerConfig.Type {
 	case app.AppRunnerTypeAWS:
-		phoneHomeScript, err := activities.AwaitGetPhoneHomeScriptRaw(ctx, &activities.GetPhoneHomeScriptRequest{
-			URL: cfg.RunnerConfig.PhoneHomeScriptURL,
-		})
-		if err != nil {
-			return errors.Wrap(err, "unable to get phone home script")
-		}
-		inp.PhonehomeScript = string(phoneHomeScript)
-		inp.VPCNestedStackTemplateURL = cfg.StackConfig.VPCNestedTemplateURL
-		inp.RunnerNestedStackTemplateURL = cfg.StackConfig.RunnerNestedTemplateURL
-
-		// NOTE(fd): we set the runner init script here dynamically in order to have it readily available on the input
-		// the motivation is that the logic for the "decision" on what the runner init script should be belongs firmly
-		// in this workflow, NOT in the templating code
-		if cfg.RunnerConfig.InitScriptURL != "" {
-			inp.RunnerInitScriptURL = cfg.RunnerConfig.InitScriptURL
-		} else {
-			inp.RunnerInitScriptURL = DefaultAWSRunnerInitScript
-		}
-
-		// render the template via activity to avoid blocking the workflow goroutine
-		// (the template rendering fetches nested stack templates over HTTP)
-		renderedTemplate, renderErr := activities.AwaitRenderAWSStackTemplate(ctx, &activities.RenderAWSStackTemplateRequest{
-			Input: *inp,
-		})
-		if renderErr != nil {
-			_ = activities.AwaitSetInstallStackVersionCompositeError(ctx, activities.SetInstallStackVersionCompositeErrorRequest{
-				StackVersionID: stackVersion.ID,
-				Platform:       "aws",
-				Detail:         renderErr.Error(),
-			})
-			return temporal.NewNonRetryableApplicationError("aws stack template render failed", "render_failed", errors.Wrap(renderErr, "unable to render stack template"))
-		}
-		tmplByts = renderedTemplate.RAWJson
-		checksum = renderedTemplate.Checksum
-		stackVersion.AWSStackParameters = renderedTemplate.AWSStackParameters
-
-		// Render the Terraform tfvars envelope alongside the CloudFormation
-		// template so the dashboard can offer both during the await step.
+		// inp.CloudFormationStackVersion and the phone-home secret fields are
+		// already set above for both paths, so InstallParameterValues sees the
+		// same values a per-install render would use.
 		inp.CloudFormationStackVersion = stackVersion
-		supportIAMRoleARN := ""
-		if s.cfg.RunnerEnableSupport {
-			supportIAMRoleARN = s.cfg.RunnerDefaultSupportIAMRole
+
+		if sharedTemplate != nil {
+			values, paramErr := shared.InstallParameterValues(inp, sharedTemplate)
+			if paramErr != nil {
+				workflow.GetLogger(ctx).Warn("unable to resolve shared template parameter values, falling back to per-install render",
+					"error", paramErr.Error(), "install_id", install.ID)
+				sharedTemplate = nil
+			} else {
+				tmplByts = sharedTemplate.Contents
+				checksum = sharedTemplate.Checksum
+				sharedParameterValues = values
+				stackVersion.AppStackTemplateID = sharedTemplate.ID
+				stackVersion.ParameterValues = values
+				stackVersion.TemplateURL = sharedTemplate.TemplateURL
+			}
 		}
-		tfvarsBytes, tfvarsChecksum, tfErr := awsstack.Render(inp, supportIAMRoleARN)
-		l := workflow.GetLogger(ctx)
-		if tfErr != nil {
-			l.Warn("aws terraform render skipped", "error", tfErr.Error(), "install_id", install.ID)
-		} else if len(tfvarsBytes) == 0 {
-			l.Warn("aws terraform render produced empty bytes", "install_id", install.ID)
-		} else {
-			l.Info("aws terraform render ok", "install_id", install.ID, "bytes", len(tfvarsBytes))
-			if err := activities.AwaitSaveInstallStackVersionTerraform(ctx, &activities.SaveInstallStackVersionTerraformRequest{
-				ID:       stackVersion.ID,
-				Template: tfvarsBytes,
-				Checksum: tfvarsChecksum,
-			}); err != nil {
-				return errors.Wrap(err, "unable to save aws tfvars")
+
+		if sharedTemplate == nil {
+			phoneHomeScript, err := activities.AwaitGetPhoneHomeScriptRaw(ctx, &activities.GetPhoneHomeScriptRequest{
+				URL: cfg.RunnerConfig.PhoneHomeScriptURL,
+			})
+			if err != nil {
+				return errors.Wrap(err, "unable to get phone home script")
+			}
+			inp.PhonehomeScript = string(phoneHomeScript)
+			inp.VPCNestedStackTemplateURL = cfg.StackConfig.VPCNestedTemplateURL
+			inp.RunnerNestedStackTemplateURL = cfg.StackConfig.RunnerNestedTemplateURL
+
+			// NOTE(fd): we set the runner init script here dynamically in order to have it readily available on the input
+			// the motivation is that the logic for the "decision" on what the runner init script should be belongs firmly
+			// in this workflow, NOT in the templating code
+			if cfg.RunnerConfig.InitScriptURL != "" {
+				inp.RunnerInitScriptURL = cfg.RunnerConfig.InitScriptURL
+			} else {
+				inp.RunnerInitScriptURL = stacks.DefaultAWSRunnerInitScript
+			}
+
+			// render the template via activity to avoid blocking the workflow goroutine
+			// (the template rendering fetches nested stack templates over HTTP)
+			renderedTemplate, renderErr := activities.AwaitRenderAWSStackTemplate(ctx, &activities.RenderAWSStackTemplateRequest{
+				Input: *inp,
+			})
+			if renderErr != nil {
+				_ = activities.AwaitSetInstallStackVersionCompositeError(ctx, activities.SetInstallStackVersionCompositeErrorRequest{
+					StackVersionID: stackVersion.ID,
+					Platform:       "aws",
+					Detail:         renderErr.Error(),
+				})
+				return temporal.NewNonRetryableApplicationError("aws stack template render failed", "render_failed", errors.Wrap(renderErr, "unable to render stack template"))
+			}
+			tmplByts = renderedTemplate.RAWJson
+			checksum = renderedTemplate.Checksum
+			stackVersion.AWSStackParameters = renderedTemplate.AWSStackParameters
+
+			// Render the Terraform tfvars envelope alongside the CloudFormation
+			// template so the dashboard can offer both during the await step.
+			inp.CloudFormationStackVersion = stackVersion
+			supportIAMRoleARN := ""
+			if s.cfg.RunnerEnableSupport {
+				supportIAMRoleARN = s.cfg.RunnerDefaultSupportIAMRole
+			}
+			tfvarsBytes, tfvarsChecksum, tfErr := awsstack.Render(inp, supportIAMRoleARN)
+			l := workflow.GetLogger(ctx)
+			if tfErr != nil {
+				l.Warn("aws terraform render skipped", "error", tfErr.Error(), "install_id", install.ID)
+			} else if len(tfvarsBytes) == 0 {
+				l.Warn("aws terraform render produced empty bytes", "install_id", install.ID)
+			} else {
+				l.Info("aws terraform render ok", "install_id", install.ID, "bytes", len(tfvarsBytes))
+				if err := activities.AwaitSaveInstallStackVersionTerraform(ctx, &activities.SaveInstallStackVersionTerraformRequest{
+					ID:       stackVersion.ID,
+					Template: tfvarsBytes,
+					Checksum: tfvarsChecksum,
+				}); err != nil {
+					return errors.Wrap(err, "unable to save aws tfvars")
+				}
 			}
 		}
 
@@ -379,46 +419,62 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		quickLinkUIDefByts = armResult.QuickLinkUIDefJSON
 	}
 
-	if err := stackworkflow.RenderAndUploadCustomStacksTemplate(ctx, install.ID, stackVersion, *inp, s.cfg.AWSCloudFormationStackTemplateBucket); err != nil {
-		return err
-	}
+	// The shared path reuses the already-uploaded shared template as-is: no
+	// per-install render happened above, so there is nothing new to upload.
+	if sharedTemplate == nil {
+		if err := stackworkflow.RenderAndUploadCustomStacksTemplate(ctx, install.ID, stackVersion, *inp, s.cfg.AWSCloudFormationStackTemplateBucket); err != nil {
+			return err
+		}
 
-	if s.cfg.AWSCloudFormationStackTemplateBucket == "" {
-		workflow.GetLogger(ctx).Warn("cloudformation stack template bucket not configured, skipping s3 upload", "install_id", install.ID)
-	} else if err := activities.AwaitUploadAWSCloudFormationStackVersionTemplate(ctx, &activities.UploadAWSCloudFormationStackVersionTemplateRequest{
-		BucketKey: stackVersion.AWSBucketKey,
-		Template:  tmplByts,
-	}); err != nil {
-		return errors.Wrap(err, "unable to upload cloudformation stack")
-	}
-
-	// Ordered after the stack template upload: the wrapper's templateLink points at
-	// it, so a customer who opens the quick link before the template lands would get
-	// a deployment stack that cannot resolve its own template.
-	if len(quickLinkWrapperByts) > 0 && stackVersion.QuickLinkBucketKey != "" {
-		if err := activities.AwaitUploadAWSCloudFormationStackVersionTemplate(ctx, &activities.UploadAWSCloudFormationStackVersionTemplateRequest{
-			BucketKey: stackVersion.QuickLinkBucketKey,
-			Template:  quickLinkWrapperByts,
+		if s.cfg.AWSCloudFormationStackTemplateBucket == "" {
+			workflow.GetLogger(ctx).Warn("cloudformation stack template bucket not configured, skipping s3 upload", "install_id", install.ID)
+		} else if err := activities.AwaitUploadAWSCloudFormationStackVersionTemplate(ctx, &activities.UploadAWSCloudFormationStackVersionTemplateRequest{
+			BucketKey: stackVersion.AWSBucketKey,
+			Template:  tmplByts,
 		}); err != nil {
-			return errors.Wrap(err, "unable to upload quick link wrapper")
+			return errors.Wrap(err, "unable to upload cloudformation stack")
+		}
+
+		// Ordered after the stack template upload: the wrapper's templateLink points at
+		// it, so a customer who opens the quick link before the template lands would get
+		// a deployment stack that cannot resolve its own template.
+		if len(quickLinkWrapperByts) > 0 && stackVersion.QuickLinkBucketKey != "" {
+			if err := activities.AwaitUploadAWSCloudFormationStackVersionTemplate(ctx, &activities.UploadAWSCloudFormationStackVersionTemplateRequest{
+				BucketKey: stackVersion.QuickLinkBucketKey,
+				Template:  quickLinkWrapperByts,
+			}); err != nil {
+				return errors.Wrap(err, "unable to upload quick link wrapper")
+			}
+		}
+
+		if len(quickLinkUIDefByts) > 0 && stackVersion.QuickLinkUIDefBucketKey != "" {
+			if err := activities.AwaitUploadAWSCloudFormationStackVersionTemplate(ctx, &activities.UploadAWSCloudFormationStackVersionTemplateRequest{
+				BucketKey: stackVersion.QuickLinkUIDefBucketKey,
+				Template:  quickLinkUIDefByts,
+			}); err != nil {
+				return errors.Wrap(err, "unable to upload quick link UI definition")
+			}
 		}
 	}
 
-	if len(quickLinkUIDefByts) > 0 && stackVersion.QuickLinkUIDefBucketKey != "" {
-		if err := activities.AwaitUploadAWSCloudFormationStackVersionTemplate(ctx, &activities.UploadAWSCloudFormationStackVersionTemplateRequest{
-			BucketKey: stackVersion.QuickLinkUIDefBucketKey,
-			Template:  quickLinkUIDefByts,
-		}); err != nil {
-			return errors.Wrap(err, "unable to upload quick link UI definition")
-		}
-	}
-
-	if err := activities.AwaitSaveInstallStackVersionTemplate(ctx, &activities.SaveInstallStackVersionTemplateRequest{
+	saveReq := &activities.SaveInstallStackVersionTemplateRequest{
 		ID:                 stackVersion.ID,
 		Template:           tmplByts,
 		Checksum:           checksum,
 		AWSStackParameters: stackVersion.AWSStackParameters,
-	}); err != nil {
+	}
+	if sharedTemplate != nil {
+		saveReq.AppStackTemplateID = sharedTemplate.ID
+		saveReq.ParameterValues = sharedParameterValues
+		saveReq.TemplateURL = sharedTemplate.TemplateURL
+		// The version was created before its parameter values were known, so its
+		// quick link points at a per-install key that is never uploaded. An empty
+		// link means no template bucket is configured, which stays linkless.
+		if stackVersion.QuickLinkURL != "" {
+			saveReq.QuickLinkURL = activities.AWSQuickLinkURL(region, sharedTemplate.TemplateURL, stackVersion.StackName, sharedParameterValues)
+		}
+	}
+	if err := activities.AwaitSaveInstallStackVersionTemplate(ctx, saveReq); err != nil {
 		return errors.Wrap(err, "unable to save cloudformation stack")
 	}
 

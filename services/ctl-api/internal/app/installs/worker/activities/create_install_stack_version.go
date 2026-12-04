@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -22,6 +23,9 @@ type CreateInstallStackVersionRequest struct {
 	PublicAPIURL          string `json:"public_api_url"`
 	DeploymentScope       string `json:"deployment_scope"`
 	HasCustomNestedStacks bool   `json:"has_custom_nested_stacks"`
+
+	AppStackTemplateID string            `json:"app_stack_template_id,omitempty"`
+	ParameterValues    map[string]string `json:"parameter_values,omitempty"`
 }
 
 // azurePortalCustomDeployBaseURL is the documented Deploy-to-Azure form. The
@@ -96,22 +100,49 @@ func stackTemplateLocations(configuredBaseURL, bucketKey string, req *CreateInst
 		return loc
 	}
 
-	// When the install pins a region we embed it in the quick-launch URL;
-	// otherwise emit a region-less variant that opens in whatever region the user
-	// currently has selected in the AWS console.
-	if req.Region != "" {
-		loc.quickLinkURL = fmt.Sprintf(
+	loc.quickLinkURL = AWSQuickLinkURL(req.Region, loc.templateURL, req.StackName, req.ParameterValues)
+	return loc
+}
+
+// AWSQuickLinkURL builds the CloudFormation quick-create link for a template,
+// pre-filling params. When the install pins a region it is embedded in the link,
+// otherwise the link opens in whatever region the user has selected in the AWS
+// console.
+func AWSQuickLinkURL(region, templateURL, stackName string, params map[string]string) string {
+	if region != "" {
+		return fmt.Sprintf(
 			"https://%s.console.aws.amazon.com/cloudformation/home?region=%s#/stacks/quickcreate?templateUrl=%s&stackName=%s",
-			req.Region, req.Region, loc.templateURL, req.StackName,
-		)
-		return loc
+			region, region, templateURL, stackName,
+		) + awsParameterQueryString(params)
 	}
 
-	loc.quickLinkURL = fmt.Sprintf(
+	return fmt.Sprintf(
 		"https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate?templateUrl=%s&stackName=%s",
-		loc.templateURL, req.StackName,
-	)
-	return loc
+		templateURL, stackName,
+	) + awsParameterQueryString(params)
+}
+
+// awsParameterQueryString renders a sorted param_<Name>=<value> query string
+// fragment (each entry prefixed with "&") for every shared-template parameter
+// value an install supplies, so the CloudFormation quick-create link
+// pre-fills them. Empty for a per-install version, which never sets
+// ParameterValues.
+func awsParameterQueryString(params map[string]string) string {
+	if len(params) == 0 {
+		return ""
+	}
+
+	names := make([]string, 0, len(params))
+	for name := range params {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	var b strings.Builder
+	for _, name := range names {
+		b.WriteString(fmt.Sprintf("&param_%s=%s", name, url.QueryEscape(params[name])))
+	}
+	return b.String()
 }
 
 // @temporal-gen-v2 activity
@@ -120,12 +151,14 @@ func (a *Activities) CreateInstallStackVersion(ctx context.Context, req *CreateI
 	id := domains.NewInstallStackID()
 
 	obj := app.InstallStackVersion{
-		ID:             id,
-		AppConfigID:    req.AppConfigID,
-		InstallID:      req.InstallID,
-		InstallStackID: req.InstallStackID,
-		StackName:      req.StackName,
-		PhoneHomeID:    phoneHomeID,
+		ID:                 id,
+		AppConfigID:        req.AppConfigID,
+		InstallID:          req.InstallID,
+		InstallStackID:     req.InstallStackID,
+		StackName:          req.StackName,
+		PhoneHomeID:        phoneHomeID,
+		AppStackTemplateID: req.AppStackTemplateID,
+		ParameterValues:    req.ParameterValues,
 		PhoneHomeURL: fmt.Sprintf(
 			"%s/v1/installs/%s/phone-home/%s",
 			firstNonEmpty(req.PublicAPIURL, a.cfg.PublicAPIURL),

@@ -3,6 +3,7 @@ import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
 import { BuildRow } from '@/components/branches/WorkflowStepDetail/steps/BuildStep'
 import type { TOverviewStage } from '@/components/branches/BranchOverview/overview-loading'
+import { orderBuildRows } from '@/components/branches/BranchOverview/partition-build-rows'
 import type { TComponentType } from '@/types'
 
 const FADE_MS = 200
@@ -10,10 +11,14 @@ const FADE_MS = 200
 export type TPreviewRunBuild = {
   component_id?: string
   component_name?: string
-  component_type?: TComponentType | 'sandbox'
+  component_type?: TComponentType | 'sandbox' | 'stack'
   status?: string
   change_reason?: string
   build_id?: string
+  platform?: string
+  download_url?: string
+  skip_reason?: string
+  error_message?: string
 }
 
 export interface IPreviewRunProgress {
@@ -62,8 +67,8 @@ const stageCopy = (
       }
     case 'build-components':
       return {
-        title: 'Building components',
-        body: 'Rebuilding the components and sandbox this change touches.',
+        title: 'Packaging the app version',
+        body: 'Rebuilding the components, sandbox and Install Stack template this change touches.',
       }
     case 'plan':
       return {
@@ -166,15 +171,16 @@ export const PreviewRunProgress = ({
       </div>
       {showBuilds ? (
         <div className="w-full overflow-hidden rounded-[10px] border text-left divide-y">
-          {builds.map((build, index) => {
-            const rowId = String(build.component_id || index)
+          {orderBuildRows(builds).map((build, index) => {
+            const rowId = `${build.component_type ?? 'component'}:${build.component_id ?? index}`
             return (
               <BuildRow
                 key={rowId}
                 rowId={rowId}
                 build={build}
                 type={
-                  build.component_type === 'sandbox'
+                  build.component_type === 'sandbox' ||
+                  build.component_type === 'stack'
                     ? undefined
                     : build.component_type
                 }

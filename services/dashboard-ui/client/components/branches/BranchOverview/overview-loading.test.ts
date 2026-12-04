@@ -112,6 +112,20 @@ describe('buildOverviewLoadingStages', () => {
     expect(fetchCommitReady([step('fetch commit', 'success')])).toBe(false)
   })
 
+  test('recognizes the renamed "package app version" step as the build-components stage', () => {
+    const stages = buildOverviewLoadingStages({
+      steps: [
+        step('fetch commit', 'success'),
+        step('sync app config', 'success'),
+        step('package app version', 'success'),
+      ],
+      sha: 'abc',
+    })
+    expect(
+      stages.find((stage) => stage.id === 'build-components')?.status
+    ).toBe('success')
+  })
+
   test('keeps build app config separate from component builds', () => {
     const stages = buildOverviewLoadingStages({
       steps: [
@@ -213,14 +227,18 @@ describe('buildOverviewLoadingStages', () => {
   test('does not treat a cancelled install workflow as a group error', () => {
     const message =
       'install injl53vv7wlu0f6yvetjkvuo0f workflow inw1nb7tdjg9fvo7yu0xud41q8: finished as cancelled'
-    const steps = [
-      step('deploy install group: Default', 'error', { message }),
-    ]
+    const steps = [step('deploy install group: Default', 'error', { message })]
     expect(
       groupCompositeError(steps, {
         name: 'Default',
         status: 'in-progress',
-        installs: [{ id: 'injl53vv7wlu0f6yvetjkvuo0f', name: 'asdfafd', status: 'in-progress' }],
+        installs: [
+          {
+            id: 'injl53vv7wlu0f6yvetjkvuo0f',
+            name: 'asdfafd',
+            status: 'in-progress',
+          },
+        ],
       })
     ).toBeUndefined()
     expect(
@@ -230,7 +248,11 @@ describe('buildOverviewLoadingStages', () => {
           name: 'Default',
           status: 'error',
           installs: [
-            { id: 'injl53vv7wlu0f6yvetjkvuo0f', name: 'asdfafd', status: 'cancelled' },
+            {
+              id: 'injl53vv7wlu0f6yvetjkvuo0f',
+              name: 'asdfafd',
+              status: 'cancelled',
+            },
           ],
         },
         {

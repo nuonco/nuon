@@ -42,7 +42,7 @@ const stagesFor = (status: string): TOverviewStage[] => {
       label: 'Compile and diff app config',
       status: done,
     },
-    { id: 'build-components', label: 'Build components', status: done },
+    { id: 'build-components', label: 'Package app version', status: done },
     { id: 'rollout', label: 'Rollout', status: rollout },
   ]
 }

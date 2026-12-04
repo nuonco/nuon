@@ -22,6 +22,8 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/branches/updateinstallgroup"
 )
 
+const packageAppVersionStepVersion = "app-branch-package-app-version-step-v1"
+
 // AppBranchRun builds the workflow steps for an app branch run
 // This workflow orchestrates:
 // 1. Fetching the latest commit from VCS
@@ -163,16 +165,21 @@ func AppBranchRun(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsRe
 	steps = append(steps, step)
 
 	// Step 3: Build all components and sandbox
+	buildsStepName := "building components and sandbox"
+	if workflow.GetVersion(ctx, packageAppVersionStepVersion, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		buildsStepName = "package app version"
+	}
+
 	if appConfigID != "" && skipBuilds {
 		sg.nextGroup()
-		step, err := sg.appBranchSignalStep(ctx, appBranchID, "building components and sandbox (skipped)", pgtype.Hstore{}, nil)
+		step, err := sg.appBranchSignalStep(ctx, appBranchID, buildsStepName+" (skipped)", pgtype.Hstore{}, nil)
 		if err != nil {
 			return nil, errors.Wrap(err, "unable to create skipped builds step")
 		}
 		steps = append(steps, step)
 	} else {
 		sg.nextGroup()
-		step, err := sg.appBranchSignalStep(ctx, appBranchID, "building components and sandbox", pgtype.Hstore{}, &builds.Signal{
+		step, err := sg.appBranchSignalStep(ctx, appBranchID, buildsStepName, pgtype.Hstore{}, &builds.Signal{
 			AppBranchID: appBranchID,
 			RunID:       runID,
 		}, WithSkippable(false))

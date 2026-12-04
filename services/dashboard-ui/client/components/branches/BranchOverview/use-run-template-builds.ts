@@ -5,10 +5,22 @@ import { useApp } from '@/hooks/use-app'
 import { getBranchRunBuilds, getSandboxBuild } from '@/lib'
 import type { TInstallWorkflowStep } from '@/types'
 import { vcsRepo } from '@/utils/vcs-urls'
-import { changedBuildRows, type TBuildMeta } from './changed-builds'
+import {
+  changedBuildRows,
+  type TBuildMeta,
+  type TChangedBuildRow,
+} from './changed-builds'
+import { buildComponentsStep } from './overview-loading'
 
-const isBuildStep = (name?: string) =>
-  !!name && /build/i.test(name) && !/(?:fetch|sync) app config/i.test(name)
+interface IBuildStepMetadata {
+  builds?: TBuildMeta[]
+  sandbox_build_id?: string
+}
+
+export const buildStepMetadata = (
+  steps: TInstallWorkflowStep[]
+): IBuildStepMetadata =>
+  (buildComponentsStep(steps)?.status?.metadata ?? {}) as IBuildStepMetadata
 
 const NO_META_BUILDS: TBuildMeta[] = []
 
@@ -60,11 +72,7 @@ export const useRunTemplateBuilds = ({
     // Undefined means this caller does not follow a live run.
     refetchInterval: isRunTerminal === false ? 5000 : false,
   })
-  const buildStep = workflowSteps.find((step) => isBuildStep(step.name))
-  const buildMetadata = (buildStep?.status?.metadata ?? {}) as {
-    builds?: TBuildMeta[]
-    sandbox_build_id?: string
-  }
+  const buildMetadata = buildStepMetadata(workflowSteps)
   const metaBuilds = buildMetadata.builds ?? NO_META_BUILDS
   const sandboxBuildId = buildMetadata.sandbox_build_id
   const runBuilds = useMemo(
@@ -100,22 +108,27 @@ export const useRunTemplateBuilds = ({
   })
   const templateBuilds = useMemo<TTemplateBuildChange[]>(
     () =>
-      changedBuilds.map((row) => {
-        const commit = sandboxBuild?.vcs_connection_commit
-        return {
-          ...row,
-          kind: row.kind ?? 'component',
-          commit:
-            row.kind === 'sandbox' && commit?.sha
-              ? {
-                  sha: commit.sha,
-                  message: commit.message,
-                  author: commit.author_name,
-                  repo: vcsRepo(app?.sandbox_config),
-                }
-              : undefined,
-        }
-      }),
+      changedBuilds
+        .filter(
+          (row): row is TChangedBuildRow & { kind?: 'component' | 'sandbox' } =>
+            row.kind !== 'stack'
+        )
+        .map((row) => {
+          const commit = sandboxBuild?.vcs_connection_commit
+          return {
+            ...row,
+            kind: row.kind ?? 'component',
+            commit:
+              row.kind === 'sandbox' && commit?.sha
+                ? {
+                    sha: commit.sha,
+                    message: commit.message,
+                    author: commit.author_name,
+                    repo: vcsRepo(app?.sandbox_config),
+                  }
+                : undefined,
+          }
+        }),
     [changedBuilds, sandboxBuild, app?.sandbox_config]
   )
 

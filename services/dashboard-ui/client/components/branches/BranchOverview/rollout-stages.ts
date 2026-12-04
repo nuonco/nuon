@@ -48,8 +48,7 @@ const COMPLETE = new Set([
 ])
 
 export const isRolloutGroupComplete = (status?: string) =>
-  !!status &&
-  (COMPLETE.has(status) || stepStatusCategory(status) === 'success')
+  !!status && (COMPLETE.has(status) || stepStatusCategory(status) === 'success')
 
 const CATEGORY_RANK: Record<TStepStatusCategory, number> = {
   error: 4,
@@ -78,7 +77,8 @@ export const pluralize = (count: number, noun: string) =>
 const isCommitStep = (name?: string) =>
   !!name && /commit/i.test(name) && !/status/i.test(name)
 
-const isBuildStep = (name?: string) => !!name && /build/i.test(name)
+const isBuildStep = (name?: string) =>
+  !!name && (/build/i.test(name) || /package app version/i.test(name))
 
 const groupNameFromStep = (name?: string) => {
   if (!name) return undefined
