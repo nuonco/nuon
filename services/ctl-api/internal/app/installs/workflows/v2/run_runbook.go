@@ -118,9 +118,29 @@ func RunRunbook(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResu
 		cccIDByComp[ccc.ComponentID] = ccc.ID
 	}
 
+	var lifecycleActions []*app.InstallActionWorkflow
+	lifecycleActionsLoaded := false
+	lifecycleGenCtx := func(stepCfg *app.RunbookStepConfig, stepWorkflow *app.Workflow) (*genCtx, error) {
+		if !stepCfg.RunLifecycleActions {
+			return nil, nil
+		}
+		if !lifecycleActionsLoaded {
+			actions, err := runbookActionWorkflows(ctx, installID, targets)
+			if err != nil {
+				return nil, err
+			}
+			lifecycleActions, lifecycleActionsLoaded = actions, true
+		}
+		return newGenCtx(sg, stepWorkflow, installID, rbAppCfg, lifecycleActions, WithInstallInputs(install.CurrentInstallInputs)), nil
+	}
+
 	// Generate steps for each runbook step
 	for _, stepCfg := range runbookSteps {
 		stepWorkflow := runbookStepWorkflow(flw, &stepCfg)
+		lifecycle, err := lifecycleGenCtx(&stepCfg, stepWorkflow)
+		if err != nil {
+			return nil, errors.Wrapf(err, "unable to load lifecycle actions for step %s", stepCfg.Name)
+		}
 		if targets != nil && (stepCfg.Type == app.RunbookStepTypeComponentDeploy || stepCfg.Type == app.RunbookStepTypeComponentTearDown) {
 			ids, ok := targets.StepComponents[stepCfg.ID]
 			if !ok || len(ids) == 0 {
@@ -129,9 +149,9 @@ func RunRunbook(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResu
 			for _, id := range ids {
 				var childSteps []*app.WorkflowStep
 				if stepCfg.Type == app.RunbookStepTypeComponentDeploy {
-					childSteps, err = runbookDeploySingleComponent(ctx, installID, id, stepCfg.Name, sg, stepWorkflow, enabledInputs, cccIDByComp, rbAppCfg)
+					childSteps, err = runbookDeploySingleComponent(ctx, installID, id, stepCfg.Name, sg, stepWorkflow, lifecycle, enabledInputs, cccIDByComp, rbAppCfg)
 				} else {
-					childSteps, err = runbookTearDownSingleComponent(ctx, installID, id, stepCfg.Name, sg, flw, priorRunbookDeployType(steps, rbAppCfg, id))
+					childSteps, err = runbookTearDownSingleComponent(ctx, installID, id, stepCfg.Name, sg, flw, lifecycle, priorRunbookDeployType(steps, rbAppCfg, id))
 				}
 				if err != nil {
 					return nil, err
@@ -142,14 +162,14 @@ func RunRunbook(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResu
 		}
 		switch stepCfg.Type {
 		case app.RunbookStepTypeComponentDeploy:
-			deploySteps, err := runbookDeploySteps(ctx, installID, &stepCfg, sg, stepWorkflow, enabledInputs, cccIDByComp)
+			deploySteps, err := runbookDeploySteps(ctx, installID, &stepCfg, sg, stepWorkflow, lifecycle, enabledInputs, cccIDByComp)
 			if err != nil {
 				return nil, errors.Wrapf(err, "unable to generate deploy step %s", stepCfg.Name)
 			}
 			steps = append(steps, deploySteps...)
 
 		case app.RunbookStepTypeComponentTearDown:
-			tdSteps, err := runbookTearDownSteps(ctx, installID, &stepCfg, sg, flw)
+			tdSteps, err := runbookTearDownSteps(ctx, installID, &stepCfg, sg, flw, lifecycle)
 			if err != nil {
 				return nil, errors.Wrapf(err, "unable to generate tear-down step %s", stepCfg.Name)
 			}
@@ -164,7 +184,7 @@ func RunRunbook(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResu
 
 		case app.RunbookStepTypeSandboxReprovision,
 			app.RunbookStepTypeSandboxDeprovision:
-			sbxSteps, err := runbookSandboxLifecycleSteps(ctx, installID, &stepCfg, stepWorkflow, sg, install)
+			sbxSteps, err := runbookSandboxLifecycleSteps(ctx, installID, &stepCfg, stepWorkflow, sg, install, lifecycle)
 			if err != nil {
 				return nil, errors.Wrapf(err, "unable to generate sandbox %s step %s", stepCfg.Type, stepCfg.Name)
 			}
@@ -190,7 +210,7 @@ func runbookStepWorkflow(flw *app.Workflow, stepCfg *app.RunbookStepConfig) *app
 	return &effective
 }
 
-func runbookDeploySteps(ctx workflow.Context, installID string, stepCfg *app.RunbookStepConfig, sg *stepGroup, flw *app.Workflow, enabledInputs map[string]*string, cccIDByComp map[string]string) ([]*app.WorkflowStep, error) {
+func runbookDeploySteps(ctx workflow.Context, installID string, stepCfg *app.RunbookStepConfig, sg *stepGroup, flw *app.Workflow, lifecycle *genCtx, enabledInputs map[string]*string, cccIDByComp map[string]string) ([]*app.WorkflowStep, error) {
 	// Find the primary component by name
 	component, err := activities.AwaitGetComponentByName(ctx, activities.GetComponentByNameRequest{
 		InstallID:     installID,
@@ -214,14 +234,14 @@ func runbookDeploySteps(ctx workflow.Context, installID string, stepCfg *app.Run
 		}
 
 		for _, compID := range componentIDs {
-			depSteps, err := runbookDeploySingleComponent(ctx, installID, compID, stepCfg.Name, sg, flw, enabledInputs, cccIDByComp)
+			depSteps, err := runbookDeploySingleComponent(ctx, installID, compID, stepCfg.Name, sg, flw, lifecycle, enabledInputs, cccIDByComp)
 			if err != nil {
 				return nil, errors.Wrapf(err, "unable to deploy dependent %s", compID)
 			}
 			result = append(result, depSteps...)
 		}
 	} else {
-		steps, err := runbookDeploySingleComponent(ctx, installID, component.ID, stepCfg.Name, sg, flw, enabledInputs, cccIDByComp)
+		steps, err := runbookDeploySingleComponent(ctx, installID, component.ID, stepCfg.Name, sg, flw, lifecycle, enabledInputs, cccIDByComp)
 		if err != nil {
 			return nil, err
 		}
@@ -231,7 +251,7 @@ func runbookDeploySteps(ctx workflow.Context, installID string, stepCfg *app.Run
 	return result, nil
 }
 
-func runbookDeploySingleComponent(ctx workflow.Context, installID, componentID, stepName string, sg *stepGroup, flw *app.Workflow, enabledInputs map[string]*string, cccIDByComp map[string]string, preparedConfig ...*app.AppConfig) ([]*app.WorkflowStep, error) {
+func runbookDeploySingleComponent(ctx workflow.Context, installID, componentID, stepName string, sg *stepGroup, flw *app.Workflow, lifecycle *genCtx, enabledInputs map[string]*string, cccIDByComp map[string]string, preparedConfig ...*app.AppConfig) ([]*app.WorkflowStep, error) {
 	installComp, err := activities.AwaitGetInstallComponent(ctx, activities.GetInstallComponentRequest{
 		InstallID:   installID,
 		ComponentID: componentID,
@@ -320,7 +340,19 @@ func runbookDeploySingleComponent(ctx workflow.Context, installID, componentID, 
 			}
 			return append(result, skipStep), nil
 		}
+		actionDepSyncSteps, err := runbookComponentActionImageSyncSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePreDeployComponent, app.ActionWorkflowTriggerTypePostDeployComponent)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, actionDepSyncSteps...)
+
 		sg.nextGroupNamed(fmt.Sprintf("deploy: %s (sync)", name))
+		preSteps, err := runbookComponentLifecycleSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePreDeployComponent)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, preSteps...)
+
 		syncStep, err := sg.installSignalStep(ctx, installID, fmt.Sprintf("sync %s", name), pgtype.Hstore{}, &componentsyncimage.Signal{
 			InstallComponentID:          installComponentID,
 			InstallID:                   installID,
@@ -332,8 +364,26 @@ func runbookDeploySingleComponent(ctx workflow.Context, installID, componentID, 
 			return nil, err
 		}
 		result = append(result, syncStep)
+
+		postSteps, err := runbookComponentLifecycleSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePostDeployComponent)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, postSteps...)
 	} else {
+		actionDepSyncSteps, err := runbookComponentActionImageSyncSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePreDeployComponent, app.ActionWorkflowTriggerTypePostDeployComponent)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, actionDepSyncSteps...)
+
 		sg.nextGroupNamed(fmt.Sprintf("deploy: %s", name))
+		preSteps, err := runbookComponentLifecycleSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePreDeployComponent)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, preSteps...)
+
 		planStep, err := sg.installSignalStep(ctx, installID, fmt.Sprintf("sync and plan %s", name), pgtype.Hstore{}, &componentdeploysyncandplan.Signal{
 			InstallComponentID:          installComponentID,
 			InstallID:                   installID,
@@ -359,12 +409,32 @@ func runbookDeploySingleComponent(ctx workflow.Context, installID, componentID, 
 		} else {
 			result = append(result, planStep, applyStep)
 		}
+
+		postSteps, err := runbookComponentLifecycleSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePostDeployComponent)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, postSteps...)
 	}
 
 	return result, nil
 }
 
-func runbookTearDownSteps(ctx workflow.Context, installID string, stepCfg *app.RunbookStepConfig, sg *stepGroup, flw *app.Workflow) ([]*app.WorkflowStep, error) {
+func runbookComponentLifecycleSteps(ctx workflow.Context, lifecycle *genCtx, comp *app.Component, triggerTyp app.ActionWorkflowTriggerType) ([]*app.WorkflowStep, error) {
+	if lifecycle == nil || lifecycle.flw.PlanOnly {
+		return nil, nil
+	}
+	return getComponentLifecycleActionsSteps(ctx, lifecycle, comp, triggerTyp)
+}
+
+func runbookComponentActionImageSyncSteps(ctx workflow.Context, lifecycle *genCtx, comp *app.Component, triggerTyps ...app.ActionWorkflowTriggerType) ([]*app.WorkflowStep, error) {
+	if lifecycle == nil || lifecycle.flw.PlanOnly {
+		return nil, nil
+	}
+	return getComponentActionImageDepSyncSteps(ctx, lifecycle, comp, triggerTyps...)
+}
+
+func runbookTearDownSteps(ctx workflow.Context, installID string, stepCfg *app.RunbookStepConfig, sg *stepGroup, flw *app.Workflow, lifecycle *genCtx) ([]*app.WorkflowStep, error) {
 	component, err := activities.AwaitGetComponentByName(ctx, activities.GetComponentByNameRequest{
 		InstallID:     installID,
 		ComponentName: stepCfg.ComponentName,
@@ -388,14 +458,14 @@ func runbookTearDownSteps(ctx workflow.Context, installID string, stepCfg *app.R
 		}
 
 		for _, compID := range componentIDs {
-			depSteps, err := runbookTearDownSingleComponent(ctx, installID, compID, stepCfg.Name, sg, flw)
+			depSteps, err := runbookTearDownSingleComponent(ctx, installID, compID, stepCfg.Name, sg, flw, lifecycle)
 			if err != nil {
 				return nil, errors.Wrapf(err, "unable to tear down dependent %s", compID)
 			}
 			result = append(result, depSteps...)
 		}
 	} else {
-		steps, err := runbookTearDownSingleComponent(ctx, installID, component.ID, stepCfg.Name, sg, flw)
+		steps, err := runbookTearDownSingleComponent(ctx, installID, component.ID, stepCfg.Name, sg, flw, lifecycle)
 		if err != nil {
 			return nil, err
 		}
@@ -428,7 +498,7 @@ func priorRunbookDeployType(steps []*app.WorkflowStep, cfg *app.AppConfig, compo
 	return ""
 }
 
-func runbookTearDownSingleComponent(ctx workflow.Context, installID, componentID, stepName string, sg *stepGroup, flw *app.Workflow, priorDeployType ...app.ComponentType) ([]*app.WorkflowStep, error) {
+func runbookTearDownSingleComponent(ctx workflow.Context, installID, componentID, stepName string, sg *stepGroup, flw *app.Workflow, lifecycle *genCtx, priorDeployType ...app.ComponentType) ([]*app.WorkflowStep, error) {
 	installComp, err := activities.AwaitGetInstallComponent(ctx, activities.GetInstallComponentRequest{
 		InstallID:   installID,
 		ComponentID: componentID,
@@ -490,7 +560,19 @@ func runbookTearDownSingleComponent(ctx workflow.Context, installID, componentID
 		return append(result, skipStep), nil
 	}
 
+	actionDepSyncSteps, err := runbookComponentActionImageSyncSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePreTeardownComponent, app.ActionWorkflowTriggerTypePostTeardownComponent)
+	if err != nil {
+		return nil, err
+	}
+	result = append(result, actionDepSyncSteps...)
+
 	sg.nextGroupNamed(fmt.Sprintf("tear down: %s", name))
+	preSteps, err := runbookComponentLifecycleSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePreTeardownComponent)
+	if err != nil {
+		return nil, err
+	}
+	result = append(result, preSteps...)
+
 	planStep, err := sg.installSignalStep(ctx, installID, fmt.Sprintf("sync and plan tear down %s", name), pgtype.Hstore{}, &componentteardownsyncandplan.Signal{
 		InstallComponentID: installComponentID,
 		InstallID:          installID,
@@ -515,6 +597,12 @@ func runbookTearDownSingleComponent(ctx workflow.Context, installID, componentID
 	} else {
 		result = append(result, planStep, applyStep)
 	}
+
+	postSteps, err := runbookComponentLifecycleSteps(ctx, lifecycle, component, app.ActionWorkflowTriggerTypePostTeardownComponent)
+	if err != nil {
+		return nil, err
+	}
+	result = append(result, postSteps...)
 
 	return result, nil
 }
@@ -594,7 +682,7 @@ func runbookActionStep(ctx workflow.Context, installID string, stepCfg *app.Runb
 	return sg.installSignalStep(ctx, installID, fmt.Sprintf("action: %s", stepCfg.Name), pgtype.Hstore{}, sig, false)
 }
 
-func runbookSandboxLifecycleSteps(ctx workflow.Context, installID string, stepCfg *app.RunbookStepConfig, flw *app.Workflow, sg *stepGroup, install *app.Install) ([]*app.WorkflowStep, error) {
+func runbookSandboxLifecycleSteps(ctx workflow.Context, installID string, stepCfg *app.RunbookStepConfig, flw *app.Workflow, sg *stepGroup, install *app.Install, lifecycle *genCtx) ([]*app.WorkflowStep, error) {
 	sandbox, err := activities.AwaitGetInstallSandboxByInstallID(ctx, installID)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get install sandbox")
@@ -617,6 +705,8 @@ func runbookSandboxLifecycleSteps(ctx workflow.Context, installID string, stepCf
 		applyLabel  string
 		planSignal  signal.Signal
 		applySignal signal.Signal
+		preTrigger  app.ActionWorkflowTriggerType
+		postTrigger app.ActionWorkflowTriggerType
 	)
 	switch stepCfg.Type {
 	case app.RunbookStepTypeSandboxReprovision:
@@ -624,18 +714,40 @@ func runbookSandboxLifecycleSteps(ctx workflow.Context, installID string, stepCf
 		applyLabel = fmt.Sprintf("sandbox reprovision apply: %s", stepCfg.Name)
 		planSignal = &reprovisionsandboxplan.Signal{InstallSandboxID: sandbox.ID, InstallID: installID, Role: role}
 		applySignal = &reprovisionsandboxapplyplan.Signal{InstallSandboxID: sandbox.ID, InstallID: installID}
+		preTrigger, postTrigger = app.ActionWorkflowTriggerTypePreReprovisionSandbox, app.ActionWorkflowTriggerTypePostReprovisionSandbox
 	case app.RunbookStepTypeSandboxDeprovision:
 		planLabel = fmt.Sprintf("sandbox deprovision plan: %s", stepCfg.Name)
 		applyLabel = fmt.Sprintf("sandbox deprovision apply: %s", stepCfg.Name)
 		planSignal = &deprovisionsandboxplan.Signal{InstallSandboxID: sandbox.ID, InstallID: installID, Role: role}
 		applySignal = &deprovisionsandboxapplyplan.Signal{InstallSandboxID: sandbox.ID, InstallID: installID}
+		preTrigger, postTrigger = app.ActionWorkflowTriggerTypePreDeprovisionSandbox, app.ActionWorkflowTriggerTypePostDeprovisionSandbox
 	default:
 		return nil, errors.Errorf("unsupported sandbox lifecycle step type %q", stepCfg.Type)
 	}
 
+	runLifecycle := lifecycle != nil && !flw.PlanOnly
+	result := make([]*app.WorkflowStep, 0, 2)
+	if runLifecycle {
+		preSteps, err := getLifecycleActionsSteps(ctx, lifecycle, preTrigger)
+		if err != nil {
+			return nil, errors.Wrapf(err, "unable to generate %s actions", preTrigger)
+		}
+		result = append(result, preSteps...)
+	}
+
 	sg.nextGroupNamed(fmt.Sprintf("sandbox %s: %s", strings.TrimPrefix(string(stepCfg.Type), "sandbox_"), stepCfg.Name))
 
-	result := make([]*app.WorkflowStep, 0, 2)
+	finish := func(steps []*app.WorkflowStep) ([]*app.WorkflowStep, error) {
+		if !runLifecycle {
+			return steps, nil
+		}
+		postSteps, err := getLifecycleActionsSteps(ctx, lifecycle, postTrigger)
+		if err != nil {
+			return nil, errors.Wrapf(err, "unable to generate %s actions", postTrigger)
+		}
+		return append(steps, postSteps...), nil
+	}
+
 	planStep, err := sg.installSignalStep(ctx, installID, planLabel, pgtype.Hstore{}, planSignal, flw.PlanOnly, WithSkippable(false))
 	if err != nil {
 		return nil, err
@@ -655,7 +767,7 @@ func runbookSandboxLifecycleSteps(ctx workflow.Context, installID string, stepCf
 	// Optionally redeploy all components after a sandbox (re)provision, mirroring the standalone workflows.
 	// Deprovision never deploys; SkipComponentDeploys lets the runbook author opt out.
 	if stepCfg.SkipComponentDeploys || stepCfg.Type == app.RunbookStepTypeSandboxDeprovision {
-		return result, nil
+		return finish(result)
 	}
 
 	appCfg, err := activities.AwaitGetAppConfigByID(ctx, install.AppConfigID)
@@ -670,16 +782,10 @@ func runbookSandboxLifecycleSteps(ctx workflow.Context, installID string, stepCf
 		if err := hydrateRunbookComponentTargets(appCfg, targets); err != nil {
 			return nil, err
 		}
-		selected := make([]*app.InstallActionWorkflow, 0, len(targets.Actions))
-		for _, action := range awData {
-			if target, ok := targets.Actions[action.ActionWorkflowID]; ok && target.InstallActionWorkflowID == action.ID {
-				selected = append(selected, action)
-			}
-		}
-		if len(selected) != len(targets.Actions) {
-			return nil, errors.New("prepared runbook action is no longer installed")
-		}
-		awData = selected
+	}
+	awData, err = selectRunbookActionWorkflows(awData, targets)
+	if err != nil {
+		return nil, err
 	}
 
 	dg := newGenCtx(sg, flw, installID, appCfg, awData, WithInstallInputs(install.CurrentInstallInputs))
@@ -689,7 +795,31 @@ func runbookSandboxLifecycleSteps(ctx workflow.Context, installID string, stepCf
 	}
 	result = append(result, deploySteps...)
 
-	return result, nil
+	return finish(result)
+}
+
+func runbookActionWorkflows(ctx workflow.Context, installID string, targets *app.InstallExecutionTargets) ([]*app.InstallActionWorkflow, error) {
+	awData, err := activities.AwaitGetActionWorkflows(ctx, &activities.GetActionWorkflows{InstallID: installID})
+	if err != nil {
+		return nil, errors.Wrap(err, "unable to get action workflows")
+	}
+	return selectRunbookActionWorkflows(awData, targets)
+}
+
+func selectRunbookActionWorkflows(awData []*app.InstallActionWorkflow, targets *app.InstallExecutionTargets) ([]*app.InstallActionWorkflow, error) {
+	if targets == nil {
+		return awData, nil
+	}
+	selected := make([]*app.InstallActionWorkflow, 0, len(targets.Actions))
+	for _, action := range awData {
+		if target, ok := targets.Actions[action.ActionWorkflowID]; ok && target.InstallActionWorkflowID == action.ID {
+			selected = append(selected, action)
+		}
+	}
+	if len(selected) != len(targets.Actions) {
+		return nil, errors.New("prepared runbook action is no longer installed")
+	}
+	return selected, nil
 }
 
 func hydrateRunbookComponentTargets(cfg *app.AppConfig, targets *app.InstallExecutionTargets) error {

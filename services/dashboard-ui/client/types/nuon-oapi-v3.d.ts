@@ -6682,6 +6682,7 @@ export interface components {
       name?: string;
       plan_only?: boolean;
       role?: string;
+      run_lifecycle_actions?: boolean;
       runbook_config_id?: string;
       /** @description sandbox lifecycle fields */
       skip_component_deploys?: boolean;
@@ -9631,6 +9632,7 @@ export interface components {
       name: string;
       plan_only?: boolean;
       role?: string;
+      run_lifecycle_actions?: boolean;
       skip_component_deploys?: boolean;
       tear_down_dependents?: boolean;
       timeout?: number;
