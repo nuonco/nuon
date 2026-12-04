@@ -75,6 +75,7 @@ export type TRunbookStep = {
   deploy_dependents?: boolean
   tear_down_dependents?: boolean
   skip_component_deploys?: boolean
+  run_lifecycle_actions?: boolean
   action_workflow_id?: string
   command?: string
   inline_contents?: string
