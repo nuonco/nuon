@@ -13,7 +13,7 @@ import { Toast } from '@/components/surfaces/Toast'
 import { useOrg } from '@/hooks/use-org'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { useToast } from '@/hooks/use-toast'
-import { getAppBranches, moveInstallAppBranch } from '@/lib'
+import { getInstallAppBranches, moveInstallAppBranch } from '@/lib'
 import type { TAppBranch, TInstall } from '@/types'
 import {
   ChangeAppBranchModal,
@@ -34,7 +34,6 @@ export const ChangeAppBranchContainer = ({
   const { addToast } = useToast()
   const { removeModal } = useSurfaces()
   const queryClient = useQueryClient()
-  const appId = install.app_id ?? ''
   const [targetBranch, setTargetBranch] = useState<TAppBranch | null>(null)
   const [targetGroup, setTargetGroup] = useState('')
   const [assignmentMode, setAssignmentMode] =
@@ -42,9 +41,14 @@ export const ChangeAppBranchContainer = ({
 
   const { data: branchList } = useQuery({
     placeholderData: keepPreviousData,
-    queryKey: ['app-branches', org?.id, appId],
-    queryFn: () => getAppBranches({ appId, orgId: org!.id }),
-    enabled: !!org?.id && !!appId,
+    queryKey: ['install-app-branches', org?.id, install.id],
+    queryFn: () =>
+      getInstallAppBranches({
+        installId: install.id,
+        orgId: org!.id,
+        limit: 100,
+      }),
+    enabled: !!org?.id && !!install.id,
   })
 
   const { mutate: moveInstall, isPending } = useMutation({
