@@ -269,10 +269,11 @@ func (s *Helpers) CreateInstall(ctx context.Context, appID string, req *CreateIn
 			targetSource = app.CloudPlatformTargetSourceUser
 		}
 	case app.AppRunnerTypeAWS, app.AppRunnerTypeAWSEKS, app.AppRunnerTypeAWSECS:
-		// Region is chosen where the stack is applied. Phone-home records it from
-		// the stack outputs when the install was created without one.
 		if req.AWSAccount == nil {
-			req.AWSAccount = &CreateInstallAWSAccountParams{}
+			return nil, stderr.ErrUser{
+				Err:         fmt.Errorf("aws_account.region is required for AWS installs"),
+				Description: "aws_account.region is required for AWS installs",
+			}
 		}
 		if req.AWSAccount.AccountID != "" {
 			targetSource = app.CloudPlatformTargetSourceUser
