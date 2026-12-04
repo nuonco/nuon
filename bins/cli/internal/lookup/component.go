@@ -6,6 +6,7 @@ import (
 
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/sdks/nuon-go"
+	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
 func ComponentID(ctx context.Context, apiClient nuon.Client, appID string, compIDOrName string) (string, error) {
@@ -32,4 +33,28 @@ func ComponentID(ctx context.Context, apiClient nuon.Client, appID string, compI
 	}
 
 	return appComp.ID, nil
+}
+
+func InstallComponent(ctx context.Context, apiClient nuon.Client, installID string, compIDOrName string) (*models.AppInstallComponent, error) {
+	const limit = 100
+	for _, synced := range []bool{true, false} {
+		for offset := 0; ; offset += limit {
+			cmps, hasMore, err := apiClient.GetInstallComponents(ctx, installID, &models.GetPaginatedQuery{Offset: offset, Limit: limit},
+				nuon.GetInstallComponentsOpts{Synced: &synced})
+			if err != nil {
+				return nil, err
+			}
+			for _, cmp := range cmps {
+				if cmp.ComponentID == compIDOrName || (cmp.Component != nil && cmp.Component.Name == compIDOrName) {
+					return cmp, nil
+				}
+			}
+			if !hasMore {
+				break
+			}
+		}
+	}
+	return nil, &ui.CLIUserError{
+		Msg: fmt.Sprintf("component id or name is not valid for this install: %s", compIDOrName),
+	}
 }
