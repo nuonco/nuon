@@ -1,0 +1,30 @@
+{
+  "id": "group-approvals",
+  "version": 1,
+  "kind": "feature",
+  "name": "New: approve a whole group",
+  "description": "Approve every waiting install in a deployment group at once.",
+  "publishedAt": "2026-12-01",
+  "expiresAt": "2027-03-01",
+  "audience": {
+    "roles": ["org_admin", "org_builder"],
+    "flags": ["group-approvals"]
+  },
+  "trigger": {
+    "route": "/:orgId/apps/:appId/branches/:branchId"
+  },
+  "steps": [
+    {
+      "target": "branch.approve",
+      "title": "Approve a whole group",
+      "body": "When installs in a group are waiting on you, approve them all at once instead of one by one.",
+      "placement": "bottom"
+    },
+    {
+      "target": "branch.first-group",
+      "title": "Track each group",
+      "body": "Groups roll out in order. Open one to see which installs are waiting.",
+      "placement": "right"
+    }
+  ]
+}

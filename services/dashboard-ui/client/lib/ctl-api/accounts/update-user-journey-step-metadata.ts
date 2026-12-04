@@ -9,7 +9,7 @@ export const updateUserJourneyStepMetadata = ({
 }: {
   journeyName: string
   stepName: string
-  metadata: Record<string, string>
+  metadata: Record<string, unknown>
   complete?: boolean
 }) =>
   api<TAccount>({

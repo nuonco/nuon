@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { FormRadioGroup } from '@/components/common/form/FormRadioGroup'
+import { Icon } from '@/components/common/Icon'
 import { Panel, type IPanel } from '@/components/surfaces/Panel'
 import { Text } from '@/components/common/Text'
 import type {
@@ -113,6 +114,7 @@ export interface IUserPreferencesPanel extends IPanel {
   planSections: TPlanSections
   onPlanSectionsChange: (sections: TPlanSections) => void
   onResetPreferences: () => void
+  onOpenTours?: () => void
 }
 
 export const UserPreferencesPanel = ({
@@ -135,6 +137,7 @@ export const UserPreferencesPanel = ({
   planSections,
   onPlanSectionsChange,
   onResetPreferences,
+  onOpenTours,
   ...props
 }: IUserPreferencesPanel) => {
   const values = {
@@ -175,6 +178,24 @@ export const UserPreferencesPanel = ({
         className="flex flex-col gap-8"
         onSubmit={(event) => event.preventDefault()}
       >
+        {onOpenTours ? (
+          <div className="flex flex-col gap-2">
+            {sectionLabel('Product tours')}
+            {sectionDescription(
+              'Walk through a part of the dashboard again, or try one you skipped.'
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-fit"
+              onClick={onOpenTours}
+            >
+              <Icon variant="SignpostIcon" />
+              Browse tours
+            </Button>
+          </div>
+        ) : null}
+
         <form.Field
           name="theme"
           listeners={{
