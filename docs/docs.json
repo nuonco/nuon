@@ -116,6 +116,7 @@
           {
             "group": "Guides",
             "pages": [
+              "guides/overview",
               {
                 "group": "Apps",
                 "boost": 3,
