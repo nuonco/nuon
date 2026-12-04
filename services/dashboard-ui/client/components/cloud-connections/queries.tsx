@@ -6,11 +6,12 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import {
+  getAppCloudConnections,
   getCloudConnection,
   getCloudConnections,
   verifyCloudConnection,
 } from '@/lib'
-import type { TCloudConnectionSummary } from '@/types'
+import type { TAppCloudConnection, TCloudConnectionSummary } from '@/types'
 
 export const useCloudConnections = (
   orgId: string,
@@ -33,6 +34,38 @@ export const useCloudConnections = (
       return connections
     },
   })
+
+export const useAppCloudConnections = (
+  orgId: string,
+  appId: string,
+  options?: { enabled?: boolean }
+) =>
+  useQuery({
+    queryKey: ['app-cloud-connections', orgId, appId],
+    enabled: !!orgId && !!appId && (options?.enabled ?? true),
+    queryFn: async () => {
+      const connections: TAppCloudConnection[] = []
+      let offset = 0
+      let hasNext = true
+      while (hasNext) {
+        const page = await getAppCloudConnections({
+          orgId,
+          appId,
+          limit: 100,
+          offset,
+        })
+        connections.push(...page.data)
+        hasNext = page.pagination.hasNext
+        offset += page.pagination.limit
+      }
+      return connections
+    },
+  })
+
+export const appCloudConnectionsError = (error: unknown) =>
+  error
+    ? 'AWS connections could not be loaded. You can still create the install without one.'
+    : undefined
 
 type TPrincipalMatch = Pick<
   TCloudConnectionSummary,
