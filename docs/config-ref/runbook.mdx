@@ -11,12 +11,12 @@ title: 'Runbook'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`name`**<br/>string | name of the runbook The runbook name is displayed in the Runbooks tab of the Nuon dashboard and used to identify it during sync | **✅ Required** | `"v2.3-update"`, `"database-migration"` |
-| **`steps`**<br/>[array](#steps) | ordered steps to execute in the runbook Sequential list of deploy and action steps. Each step executes in order. Deploy steps can include dependency deployment. Action steps can reference existing ... | **✅ Required** | - |
+| **`name`**<br/>string | name of the runbook<br/>The runbook name is displayed in the Runbooks tab of the Nuon dashboard and used to identify it during sync | **✅ Required** | `"v2.3-update"`, `"database-migration"` |
+| **`steps`**<br/>[array](#steps) | ordered steps to execute in the runbook<br/>Sequential list of deploy and action steps. Each step executes in order. Deploy steps can include dependency deployment. Action steps can reference existing actions or define inline actions | **✅ Required** | - |
 | **`description`**<br/>string | - | **Optional** | - |
-| **`readme`**<br/>string | readme file for the runbook Markdown file with runbook documentation and instructions. Supports Go templating and external file sources: HTTP(S) URLs, git repositories, file paths, and relative paths | **Optional** | `"./release-notes.md"` |
+| **`readme`**<br/>string | readme file for the runbook<br/>Markdown file with runbook documentation and instructions. Supports Go templating and external file sources: HTTP(S) URLs, git repositories, file paths, and relative paths | **Optional** | `"./release-notes.md"` |
 | **`labels`**<br/>object | - | **Optional** | - |
-| **`triggers`**<br/>[array](#triggers) | triggers that execute this runbook Runbooks can be triggered manually or on a cron schedule. When omitted, manual triggering is enabled | **Optional** | - |
+| **`triggers`**<br/>[array](#triggers) | triggers that execute this runbook<br/>Runbooks can be triggered manually or on a cron schedule. When omitted, manual triggering is enabled | **Optional** | - |
 | **`input`**<br/>[array](#input) | - | **Optional** | - |
 | **`dependencies`**<br/>array | - | **Optional** | - |
 
@@ -24,32 +24,32 @@ title: 'Runbook'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`name`**<br/>string | name of the step Displayed in the workflow UI and runbook detail page | **✅ Required** | `"deploy-database"`, `"run-migrations"` |
-| **`type`**<br/>string | type of step One of: 'component_deploy' (deploy a component; 'deploy' is accepted as a legacy alias), 'component_tear_down' (tear down a component), 'action' (run an action), 'sandbox_reprovision',... | **✅ Required** | `"component_deploy"`, `"component_tear_down"`, `"action"`, `"sandbox_reprovision"` |
-| **`plan_only`**<br/>boolean | generate a plan without applying it Only applies to 'component_deploy' and 'sandbox_reprovision' steps. When true, the step generates its plan but does not apply it. Plan-only sandbox reprovision s... | **Optional** | - |
-| **`component_name`**<br/>string | component to deploy or tear down (for component steps) Name of the component to deploy or tear down. Required when type is 'component_deploy' or 'component_tear_down' | **Optional** | `"database"`, `"api-server"` |
-| **`deploy_dependents`**<br/>boolean | also deploy transitive dependents When true, deploys the component and all components that transitively depend on it (downstream), in dependency order. Only applies to component_deploy steps | **Optional** | - |
-| **`tear_down_dependents`**<br/>boolean | also tear down transitive dependents When true, tears down the component and all components that transitively depend on it (downstream), with dependents torn down first. Only applies to component_t... | **Optional** | - |
+| **`name`**<br/>string | name of the step<br/>Displayed in the workflow UI and runbook detail page | **✅ Required** | `"deploy-database"`, `"run-migrations"` |
+| **`type`**<br/>string | type of step<br/>One of: 'component_deploy' (deploy a component; 'deploy' is accepted as a legacy alias), 'component_tear_down' (tear down a component), 'action' (run an action), 'sandbox_reprovision', or 'sandbox_deprovision' (run the corresponding sandbox lifecycle plan + apply) | **✅ Required** | `"component_deploy"`, `"component_tear_down"`, `"action"`, `"sandbox_reprovision"` |
+| **`plan_only`**<br/>boolean | generate a plan without applying it<br/>Only applies to 'component_deploy' and 'sandbox_reprovision' steps. When true, the step generates its plan but does not apply it. Plan-only sandbox reprovision steps also do not redeploy components | **Optional** | - |
+| **`component_name`**<br/>string | component to deploy or tear down (for component steps)<br/>Name of the component to deploy or tear down. Required when type is 'component_deploy' or 'component_tear_down' | **Optional** | `"database"`, `"api-server"` |
+| **`deploy_dependents`**<br/>boolean | also deploy transitive dependents<br/>When true, deploys the component and all components that transitively depend on it (downstream), in dependency order. Only applies to component_deploy steps | **Optional** | - |
+| **`tear_down_dependents`**<br/>boolean | also tear down transitive dependents<br/>When true, tears down the component and all components that transitively depend on it (downstream), with dependents torn down first. Only applies to component_tear_down steps | **Optional** | - |
 | **`deploy_dependencies`**<br/>boolean | legacy alias for deploy_dependents [DEPRECATED: use 'deploy_dependents' instead] | **Optional** | - |
-| **`skip_component_deploys`**<br/>boolean | skip component deployments after sandbox reprovision Only applies to 'sandbox_reprovision' steps. When true, only the sandbox infrastructure is reprovisioned and components are NOT redeployed on to... | **Optional** | - |
-| **`run_lifecycle_actions`**<br/>boolean | run pre and post lifecycle action triggers Only applies to component_deploy, component_tear_down, sandbox_reprovision, and sandbox_deprovision. A sandbox_reprovision that redeploys components alway... | **Optional** | - |
-| **`action_name`**<br/>string | existing action to run (for action steps) Name of a previously defined action workflow to execute. Mutually exclusive with inline action fields (command, inline_contents) | **Optional** | `"database-migration"` |
-| **`command`**<br/>string | command to execute (for inline action steps) Shell command for an inline action. Supports Go templating | **Optional** | `"./validate.sh"` |
-| **`inline_contents`**<br/>string | inline script contents (for inline action steps) Embed script contents directly or reference an external file. Supports Go templating and external URLs | **Optional** | `"./scripts/validate.sh"` |
-| **`env_vars`**<br/>object | environment variables for inline action steps Map of environment variables passed to the inline action command | **Optional** | - |
-| **`timeout`**<br/>string | timeout for inline action steps Maximum execution time for inline action steps. Must be a valid Go duration string | **Optional** | `"30s"`, `"5m"` |
-| **`role`**<br/>string | IAM role for inline action execution IAM role name to use when executing the inline action step | **Optional** | - |
-| **`trigger`**<br/>string | trigger to wait on Required for wait_for_event steps. The matched normalized event is available to later action steps by step name, for example \{\{.runbook_outputs.wait_for_tag.event.payload.tag\}... | **Optional** | - |
-| **`event_types`**<br/>array | event types that can resume this step For wait_for_event steps, the step resumes when an event from trigger has one of these types and matches every configured filter | **Optional** | - |
+| **`skip_component_deploys`**<br/>boolean | skip component deployments after sandbox reprovision<br/>Only applies to 'sandbox_reprovision' steps. When true, only the sandbox infrastructure is reprovisioned and components are NOT redeployed on top. Matches the dashboard's 'Skip component deployments' option | **Optional** | - |
+| **`run_lifecycle_actions`**<br/>boolean | run pre and post lifecycle action triggers<br/>Only applies to component_deploy, component_tear_down, sandbox_reprovision, and sandbox_deprovision. A sandbox_reprovision that redeploys components always runs pre-deploy-all-components, post-deploy-all-components, and per-component deploy triggers, even when this is false. When true, also runs the triggers that wrap the step: pre-deploy-component and post-deploy-component, pre-teardown-component and post-teardown-component, pre-reprovision-sandbox and post-reprovision-sandbox, or pre-deprovision-sandbox and post-deprovision-sandbox. Plan-only steps skip those wrapping triggers. The step does not sync secrets, update DNS, or run pre-secrets-sync and post-secrets-sync | **Optional** | - |
+| **`action_name`**<br/>string | existing action to run (for action steps)<br/>Name of a previously defined action workflow to execute. Mutually exclusive with inline action fields (command, inline_contents) | **Optional** | `"database-migration"` |
+| **`command`**<br/>string | command to execute (for inline action steps)<br/>Shell command for an inline action. Supports Go templating | **Optional** | `"./validate.sh"` |
+| **`inline_contents`**<br/>string | inline script contents (for inline action steps)<br/>Embed script contents directly or reference an external file. Supports Go templating and external URLs | **Optional** | `"./scripts/validate.sh"` |
+| **`env_vars`**<br/>object | environment variables for inline action steps<br/>Map of environment variables passed to the inline action command | **Optional** | - |
+| **`timeout`**<br/>string | timeout for inline action steps<br/>Maximum execution time for inline action steps. Must be a valid Go duration string | **Optional** | `"30s"`, `"5m"` |
+| **`role`**<br/>string | IAM role for inline action execution<br/>IAM role name to use when executing the inline action step | **Optional** | - |
+| **`trigger`**<br/>string | trigger to wait on<br/>Required for wait_for_event steps. The matched normalized event is available to later action steps by step name, for example \{\{.runbook_outputs.wait_for_tag.event.payload.tag\}\}. For names containing dashes, use \{\{(index .runbook_outputs "wait-for-tag").event.payload.tag\}\}. Event fields are id, external_id, source, type, occurred_at, received_at, trigger, and payload | **Optional** | - |
+| **`event_types`**<br/>array | event types that can resume this step<br/>For wait_for_event steps, the step resumes when an event from trigger has one of these types and matches every configured filter | **Optional** | - |
 | **`filters`**<br/>array | - | **Optional** | - |
-| **`match_all`**<br/>boolean | explicitly match all event types For wait_for_event steps, permits matching all event types, including when filters contain only exclusion predicates | **Optional** | - |
+| **`match_all`**<br/>boolean | explicitly match all event types<br/>For wait_for_event steps, permits matching all event types, including when filters contain only exclusion predicates | **Optional** | - |
 
 ### `triggers`
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`type`**<br/>string | type of trigger Supported trigger types: manual and cron | **✅ Required** | `"manual"`, `"cron"` |
-| **`cron_schedule`**<br/>string | cron schedule expression for scheduled triggers Standard five-field cron format evaluated in UTC | **Optional** | `"0 0 * * *"` |
+| **`type`**<br/>string | type of trigger<br/>Supported trigger types: manual and cron | **✅ Required** | `"manual"`, `"cron"` |
+| **`cron_schedule`**<br/>string | cron schedule expression for scheduled triggers<br/>Standard five-field cron format evaluated in UTC | **Optional** | `"0 0 * * *"` |
 
 ### `input`
 
