@@ -22,19 +22,14 @@ func (s *Service) ToggleComponent(ctx context.Context, installID, componentID st
 		return ui.PrintError(err)
 	}
 
-	componentID, err = lookup.ComponentID(ctx, s.api, install.AppID, componentID)
+	installComponent, err := lookup.InstallComponent(ctx, s.api, install.ID, componentID)
 	if err != nil {
 		return ui.PrintError(err)
 	}
-
-	component, err := s.api.GetAppComponent(ctx, install.AppID, componentID)
-	if err != nil {
-		return ui.PrintError(err)
-	}
-
-	installComponent, err := s.api.GetInstallComponent(ctx, installID, componentID)
-	if err != nil {
-		return ui.PrintError(err)
+	componentID = installComponent.ComponentID
+	componentName := componentID
+	if installComponent.Component != nil {
+		componentName = installComponent.Component.Name
 	}
 	currentlyEnabled := true
 	if installComponent.Enabled != nil {
@@ -54,7 +49,7 @@ func (s *Service) ToggleComponent(ctx context.Context, installID, componentID st
 		}
 
 		ok, err := bubbles.ShowConfirmDialog(
-			fmt.Sprintf("%s is currently %s. Do you want to %s it?", component.Name, status, action),
+			fmt.Sprintf("%s is currently %s. Do you want to %s it?", componentName, status, action),
 			s.cfg.Interactive,
 		)
 		if err != nil {
