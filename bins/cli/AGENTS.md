@@ -126,7 +126,8 @@ note that app sync now goes through an app branch, then asks whether to create o
 error and write nothing.
 
 The wizard reads the app config directory's git checkout (`remote.origin.url`, `HEAD`, and the directory relative to the
-repo root) and `GET /v1/vcs/connections/{id}/repos` for each org VCS connection. A matching `full_name` uses
+repo root) and `GET /v1/apps/{app_id}/vcs-connections/{id}/repos` for each connection from
+`GET /v1/apps/{app_id}/vcs-connections`, so App Editors without org VCS read can run it. A matching `full_name` uses
 `[connected_repo]`. No match uses `[public_repo]` with the same `owner/repo`. It asks which app branch to write, defaulting
 to `main`, with the current git branch (when it is not `main`) or a typed name as the other choices. A detached HEAD omits
 the current-branch row. It prints that TOML and asks before writing
