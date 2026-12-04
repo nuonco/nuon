@@ -99,6 +99,9 @@ func (p *tracingPlugin) Initialize(db *gorm.DB) error {
 }
 
 func (p *tracingPlugin) before(tx *gorm.DB, op operationType) {
+	if tx.DryRun {
+		return
+	}
 	tx.Statement.Context = cctx.Snapshot(tx.Statement.Context)
 	spanParent := tx.Statement.Context
 	// Routing may wrap Gin before the snapshot. Recover its HTTP span when
@@ -123,6 +126,9 @@ func (p *tracingPlugin) before(tx *gorm.DB, op operationType) {
 // and association phases the parent span covers. The statement span is deliberately not pushed onto
 // the trace context: preload sub-queries must keep parenting under the operation span.
 func (p *tracingPlugin) beforeStatement(tx *gorm.DB, op operationType) {
+	if tx.DryRun {
+		return
+	}
 	ctx := tx.Statement.Context
 	if ctx.Value(spanContextKey) == nil {
 		return
@@ -137,6 +143,9 @@ func (p *tracingPlugin) beforeStatement(tx *gorm.DB, op operationType) {
 }
 
 func (p *tracingPlugin) afterStatement(tx *gorm.DB, op operationType) {
+	if tx.DryRun {
+		return
+	}
 	val := tx.Statement.Context.Value(statementSpanContextKey)
 	if val == nil {
 		return
@@ -169,6 +178,9 @@ func (p *tracingPlugin) afterStatement(tx *gorm.DB, op operationType) {
 }
 
 func (p *tracingPlugin) after(tx *gorm.DB, op operationType) {
+	if tx.DryRun {
+		return
+	}
 	ctx := tx.Statement.Context
 
 	val := ctx.Value(spanContextKey)
