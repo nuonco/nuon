@@ -11,6 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
+
+	"github.com/nuonco/nuon/pkg/workflows"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	signaldb "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal/db"
 )
 
 func sdkUpdateRejection(msg string) error {
@@ -178,6 +182,36 @@ func TestRetryUpdate(t *testing.T) {
 			if tc.blockOn > 0 {
 				assert.Less(t, elapsed, tc.timeout-updateWithStartDeadlineGap/2)
 			}
+		})
+	}
+}
+
+func TestHandlerTaskQueue(t *testing.T) {
+	tests := map[string]struct {
+		workflow signaldb.WorkflowRef
+		want     string
+	}{
+		"recorded task queue": {
+			workflow: signaldb.WorkflowRef{Namespace: workflows.InstallCronsNamespace, TaskQueue: "custom"},
+			want:     "custom",
+		},
+		"install crons without task queue": {
+			workflow: signaldb.WorkflowRef{Namespace: workflows.InstallCronsNamespace},
+			want:     workflows.InstallCronsTaskQueue,
+		},
+		"runner healthcheck crons without task queue": {
+			workflow: signaldb.WorkflowRef{Namespace: workflows.RunnerHealthcheckCronsNamespace},
+			want:     workflows.RunnerHealthcheckCronsTaskQueue,
+		},
+		"default namespace without task queue": {
+			workflow: signaldb.WorkflowRef{Namespace: "installs"},
+			want:     workflows.APITaskQueue,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, handlerTaskQueue(&app.QueueSignal{Workflow: tc.workflow}))
 		})
 	}
 }

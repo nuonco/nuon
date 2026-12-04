@@ -22,6 +22,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/queuecctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
 	signaldb "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal/db"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/taskqueue"
 )
 
 type EnqueueSignalRequest struct {
@@ -127,6 +128,7 @@ func (c *Client) enqueueSignal(ctx context.Context, db *gorm.DB, req *EnqueueSig
 		Workflow: signaldb.WorkflowRef{
 			Namespace:  q.Workflow.Namespace,
 			IDTemplate: q.Workflow.ID + "-handler-%s-" + string(req.Signal.Type()) + "-" + hex.EncodeToString(suffix),
+			TaskQueue:  taskqueue.For(q.Workflow.Namespace, q.Name),
 		},
 		Callback:  req.Callback,
 		Callbacks: callbacks,
