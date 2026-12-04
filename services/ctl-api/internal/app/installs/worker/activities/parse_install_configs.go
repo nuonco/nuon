@@ -131,6 +131,9 @@ func (a *Activities) parseSingleInstallConfig(ctx context.Context, source *sourc
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse %s: %w", fileName, err)
 	}
+	if installCfg.Name != installName {
+		return nil, fmt.Errorf("%s names install %q, expected %q", fileName, installCfg.Name, installName)
+	}
 
 	return &ParseInstallConfigsResponse{
 		Installs: []ParsedInstallConfig{
