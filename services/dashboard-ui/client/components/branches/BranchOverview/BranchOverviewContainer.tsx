@@ -21,6 +21,13 @@ import {
 } from '@/components/builds/BuildPanel'
 import { CancelWorkflowButton } from '@/components/workflows/CancelWorkflow'
 import {
+  InstallWorkflowPanel,
+  InstallWorkflowPanelContent,
+  InstallWorkflowPanelLoading,
+} from '@/components/workflows/InstallWorkflowPanel'
+import { InstallProvider } from '@/providers/install-provider'
+import { WorkflowProvider } from '@/providers/workflow-provider'
+import {
   InstallDeploymentPanel,
   PendingInstallPanel,
   deploymentPanelKey,
@@ -319,6 +326,25 @@ export const BranchOverviewContainer = () => {
               initialTab="workflow"
             />,
             deploymentPanelKey(install.id, install.workflowId)
+          )
+        }}
+        onSelectRunbook={(install, runbook) => {
+          if (!runbook.workflowId) return
+          const loading = (
+            <InstallWorkflowPanelLoading status={runbook.status} />
+          )
+          addPanel(
+            <InstallWorkflowPanel heading={install.name}>
+              <InstallProvider installId={install.id} loadingElement={loading}>
+                <WorkflowProvider
+                  workflowId={runbook.workflowId}
+                  shouldPoll
+                  loadingElement={loading}
+                >
+                  <InstallWorkflowPanelContent />
+                </WorkflowProvider>
+              </InstallProvider>
+            </InstallWorkflowPanel>
           )
         }}
         onSelectBuild={(build) =>
