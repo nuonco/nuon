@@ -1,14 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { TTour } from './tour-schema'
+import type { TTour, TTourCloseReason, TTourProgress } from '@/lib/tours'
 
-const STORAGE_KEY = 'nuon-tour-progress'
-
-export type TTourCloseReason = 'completed' | 'dismissed'
-
-export type TTourProgress = Record<
-  string,
-  { version: number; status: TTourCloseReason }
->
+const STORAGE_KEY = 'nuon-playground-tour-progress'
 
 type TTourState = {
   progress: TTourProgress
@@ -68,6 +61,3 @@ export const tourStore = {
 
 export const useTourStore = () =>
   useSyncExternalStore(tourStore.subscribe, tourStore.getState)
-
-export const hasSeenTour = (progress: TTourProgress, tour: TTour) =>
-  (progress[tour.id]?.version ?? 0) >= tour.version

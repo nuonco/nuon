@@ -6,17 +6,17 @@ import { Text } from '@/components/common/Text'
 import { UserPreferencesPanel } from '@/components/users/UserPreferencesPanel'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { TourPlayer } from '@/components/tours/TourPlayer'
-import { ToursPanel } from '@/components/tours/ToursPanel'
+import { ToursPanelComponent } from '@/components/tours/ToursPanel'
 import { TOURS, tourById } from '@/content/tours'
 import {
   autoStartEligibility,
   nextAutoStartTour,
-  tourStore,
-  useTourStore,
+  visibleTours,
   type TTourUser,
 } from '@/lib/tours'
 import { TourSearchModal } from './TourSearchModal'
 import { pageForTour, type TTourPage } from './tour-pages'
+import { tourStore, useTourStore } from './tour-store'
 
 const PAGE_LABELS: Record<TTourPage, string> = {
   dashboard: 'Dashboard',
@@ -37,7 +37,7 @@ export interface ITourApp {
 
 export const TourApp = ({ user, now, pages }: ITourApp) => {
   const { activeTourId, progress, autoStartedThisSession } = useTourStore()
-  const { addPanel, addModal } = useSurfaces()
+  const { addPanel, addModal, panels, removePanel } = useSurfaces()
   const [page, setPage] = useState<TTourPage>('dashboard')
   const activeTour = tourById(activeTourId)
   const tourPage = activeTour ? pageForTour(activeTour) : null
@@ -60,7 +60,19 @@ export const TourApp = ({ user, now, pages }: ITourApp) => {
   const openPreferences = () =>
     addPanel(
       <UserPreferencesPanel
-        onOpenTours={() => addPanel(<ToursPanel user={user} />)}
+        onOpenTours={() =>
+          addPanel(
+            <ToursPanelComponent
+              tours={visibleTours(TOURS, user)}
+              progress={tourStore.getState().progress}
+              userRole={user.role}
+              onStart={(tour) => {
+                panels.forEach((panel) => removePanel(panel.id))
+                tourStore.start(tour.id)
+              }}
+            />
+          )
+        }
       />
     )
 

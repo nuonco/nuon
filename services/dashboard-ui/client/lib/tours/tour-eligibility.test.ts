@@ -15,14 +15,13 @@ const groupApprovals = tourById('group-approvals')
 const newUser: TTourUser = {
   role: 'org_admin',
   accountCreatedAt: '2026-12-02T10:00:00Z',
-  completedJourneys: { first_run: '2026-12-02T11:00:00Z' },
+  pendingJourneys: [],
   flags: ['group-approvals'],
 }
 
 const longTimeUser: TTourUser = {
   ...newUser,
   accountCreatedAt: '2025-03-10T10:00:00Z',
-  completedJourneys: { first_run: '2025-03-11T10:00:00Z' },
 }
 
 const context = (overrides: Partial<TTourContext> = {}): TTourContext => ({
@@ -33,16 +32,16 @@ const context = (overrides: Partial<TTourContext> = {}): TTourContext => ({
   ...overrides,
 })
 
-test('a new account that finished onboarding gets the intro tour', () => {
+test('a new account with no unfinished onboarding gets the intro tour', () => {
   expect(autoStartEligibility(dashboardIntro, context())).toStrictEqual({
     eligible: true,
   })
 })
 
-test('intro waits until the first_run journey is complete', () => {
+test('intro waits while the first_run journey is unfinished', () => {
   const result = autoStartEligibility(
     dashboardIntro,
-    context({ user: { ...newUser, completedJourneys: {} } })
+    context({ user: { ...newUser, pendingJourneys: ['first_run'] } })
   )
   expect(result).toStrictEqual({
     eligible: false,
@@ -59,16 +58,6 @@ test('long-time accounts never auto-start intro tours', () => {
     eligible: false,
     reason: 'Account predates this tour',
   })
-})
-
-test('an old account that finishes onboarding after launch still gets the intro', () => {
-  const user = {
-    ...longTimeUser,
-    completedJourneys: { first_run: '2026-12-02T09:00:00Z' },
-  }
-  expect(autoStartEligibility(dashboardIntro, context({ user })).eligible).toBe(
-    true
-  )
 })
 
 test('long-time accounts do get feature tours', () => {

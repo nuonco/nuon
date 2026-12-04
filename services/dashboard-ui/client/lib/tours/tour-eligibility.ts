@@ -1,10 +1,10 @@
+import { hasSeenTour, type TTourProgress } from './tour-progress'
 import { stepsForRole, type TTour, type TTourRole } from './tour-schema'
-import { hasSeenTour, type TTourProgress } from './tour-store'
 
 export type TTourUser = {
   role: TTourRole
   accountCreatedAt: string
-  completedJourneys: Record<string, string>
+  pendingJourneys: string[]
   flags: string[]
 }
 
@@ -26,6 +26,9 @@ export const canSeeTour = (tour: TTour, user: TTourUser) =>
   stepsForRole(tour, user.role).length > 0 &&
   (tour.audience.flags ?? []).every((flag) => user.flags.includes(flag))
 
+export const visibleTours = (tours: TTour[], user: TTourUser) =>
+  tours.filter((tour) => canSeeTour(tour, user))
+
 export const autoStartEligibility = (
   tour: TTour,
   { user, progress, now, autoStartedThisSession }: TTourContext
@@ -46,18 +49,14 @@ export const autoStartEligibility = (
     return no(`Expired on ${tour.expiresAt}`)
 
   const journey = afterJourney(tour)
-  const journeyCompletedAt = journey
-    ? user.completedJourneys[journey]
-    : undefined
-  if (journey && !journeyCompletedAt)
+  if (journey && user.pendingJourneys.includes(journey))
     return no(`Waiting for the ${journey} journey to finish`)
 
-  if (tour.audience.newAccountsOnly) {
-    const startedAfterLaunch =
-      user.accountCreatedAt.slice(0, 10) >= tour.publishedAt ||
-      (journeyCompletedAt ?? '').slice(0, 10) >= tour.publishedAt
-    if (!startedAfterLaunch) return no('Account predates this tour')
-  }
+  if (
+    tour.audience.newAccountsOnly &&
+    user.accountCreatedAt.slice(0, 10) < tour.publishedAt
+  )
+    return no('Account predates this tour')
 
   if (autoStartedThisSession) return no('Another tour already ran this session')
 

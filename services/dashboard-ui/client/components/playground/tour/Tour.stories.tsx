@@ -111,8 +111,8 @@ type TLauncherArgs = TTourStoryArgs & {
 }
 
 const ACCOUNTS = {
-  new: { createdAt: '2026-12-02', firstRunAt: '2026-12-02' },
-  'long-time': { createdAt: '2025-03-10', firstRunAt: '2025-03-11' },
+  new: { createdAt: '2026-12-02' },
+  'long-time': { createdAt: '2025-03-10' },
 }
 
 export const Launcher = ({
@@ -126,9 +126,7 @@ export const Launcher = ({
     () => ({
       role,
       accountCreatedAt: ACCOUNTS[account].createdAt,
-      completedJourneys: onboardingFinished
-        ? { first_run: ACCOUNTS[account].firstRunAt }
-        : {},
+      pendingJourneys: onboardingFinished ? [] : ['first_run'],
       flags: groupApprovalsFlag ? ['group-approvals'] : [],
     }),
     [role, account, onboardingFinished, groupApprovalsFlag]

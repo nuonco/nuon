@@ -42,6 +42,7 @@ All paths are relative to `services/dashboard-ui/client/`.
 | `lib/tours/tour-anchors.ts` | `TOUR_ANCHORS`: every name a step may target. |
 | `lib/tours/tour-eligibility.ts` | Who sees which tour automatically, and why. |
 | `components/tours/` | `TourPlayer` and `ToursPanel`. |
+| `providers/tour-provider.tsx` | Runs tours in the app behind the `product-tours` org flag. Saves progress to the `product_tours` user journey. |
 | `components/playground/tour/` | Ladle harness for previewing. Not production. |
 
 ## Tour file
@@ -78,9 +79,9 @@ All paths are relative to `services/dashboard-ui/client/`.
 | `expiresAt` | Optional, after `publishedAt`. After this date it stops auto-starting but stays in the tours list. |
 | `audience.roles` | Limits the whole tour to these org roles: `org_admin`, `org_builder`, `org_support`, `org_read_only`. |
 | `audience.flags` | Org feature flags that must all be on. Use the exact flag key from `services/ctl-api/internal/app/org.go`. |
-| `audience.newAccountsOnly` | Only auto-start for accounts created, or that finished onboarding, on or after `publishedAt`. |
+| `audience.newAccountsOnly` | Only auto-start for accounts created on or after `publishedAt`. |
 | `trigger.route` | The React Router path pattern the tour belongs to, such as `/:orgId/apps/:appId`. Copy it from the route definition, not a URL. |
-| `trigger.after` | Optional. `journey:<name>:complete`. The dashboard intro uses `journey:first_run:complete`. |
+| `trigger.after` | Optional. `journey:<name>:complete`. Holds the tour while the user has that journey and hasn't finished it. Users without the journey, such as invited teammates, aren't held. The dashboard intro uses `journey:first_run:complete`. |
 | `steps[].target` | An anchor name from `TOUR_ANCHORS`. Omit it for a centered step with no highlight. |
 | `steps[].placement` | `top`, `bottom`, `left`, or `right`. The player flips it if it doesn't fit. |
 | `steps[].shortcut` | Optional keyboard hint, such as `mod+k` or `g a`. `mod` renders as ⌘ or Ctrl. |

@@ -34,7 +34,7 @@ type TRect = { top: number; left: number; width: number; height: number }
 const CUTOUT_PADDING = 6
 const GAP = 12
 const MARGIN = 12
-const RESOLVE_FRAMES = 30
+const RESOLVE_FRAMES = 120
 
 const isMac = () =>
   typeof navigator !== 'undefined' &&

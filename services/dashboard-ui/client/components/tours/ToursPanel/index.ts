@@ -1,7 +1,4 @@
-export {
-  ToursPanelContainer as ToursPanel,
-  toursForUser,
-} from './ToursPanelContainer'
+export { ToursPanelContainer as ToursPanel } from './ToursPanelContainer'
 export {
   ToursPanel as ToursPanelComponent,
   type IToursPanel,

@@ -5,8 +5,9 @@ import { SpotlightResultItem } from '@/components/spotlight/SpotlightResultItem'
 import type { SpotlightResult } from '@/components/spotlight/types'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import { toursForUser } from '@/components/tours/ToursPanel'
-import { tourStore, type TTour, type TTourUser } from '@/lib/tours'
+import { TOURS } from '@/content/tours'
+import { visibleTours, type TTour, type TTourUser } from '@/lib/tours'
+import { tourStore } from './tour-store'
 
 const matches = (tour: TTour, query: string) => {
   const q = query.trim().toLowerCase()
@@ -42,7 +43,7 @@ export const TourSearchModal = ({
 
   const results: SpotlightResult[] = useMemo(
     () =>
-      toursForUser(user)
+      visibleTours(TOURS, user)
         .filter((tour) => matches(tour, query))
         .map((tour) => ({
           label: `Start tour: ${tour.name}`,

@@ -4,12 +4,11 @@ import { Text } from '@/components/common/Text'
 import { TourPlayer } from '@/components/tours/TourPlayer'
 import {
   hasSeenTour,
-  tourStore,
-  useTourStore,
   type TTour,
   type TTourCloseReason,
   type TTourRole,
 } from '@/lib/tours'
+import { tourStore, useTourStore } from './tour-store'
 
 const STATUS_COPY: Record<TTourCloseReason, string> = {
   completed: 'Finished',
