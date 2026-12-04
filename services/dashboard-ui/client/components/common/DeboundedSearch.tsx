@@ -4,6 +4,7 @@ import { SearchInput } from './SearchInput'
 
 interface IDebouncedSearchInput {
   searchParamKey?: string
+  offsetParamKey?: string
   placeholder?: string
   debounceMs?: number
   className?: string
@@ -12,6 +13,7 @@ interface IDebouncedSearchInput {
 
 export const DebouncedSearchInput = ({
   searchParamKey = 'q',
+  offsetParamKey = 'offset',
   placeholder = 'Search…',
   debounceMs = 300,
   className,
@@ -37,7 +39,7 @@ export const DebouncedSearchInput = ({
       } else {
         params.delete(searchParamKey)
       }
-      params.delete('offset')
+      params.delete(offsetParamKey)
       const query = params.toString()
       navigate(`${window.location.pathname}${query ? `?${query}` : ''}`, { replace: true })
     }, debounceMs)
@@ -45,7 +47,7 @@ export const DebouncedSearchInput = ({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [value, debounceMs, navigate, searchParamKey])
+  }, [value, debounceMs, navigate, searchParamKey, offsetParamKey])
 
   return (
     <SearchInput
