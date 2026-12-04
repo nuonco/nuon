@@ -26,7 +26,7 @@ import type {
   TAppBranchConfig,
   TAppInputConfig,
   TAction,
-  TCloudConnectionSummary,
+  TAppCloudConnection,
   TComponent,
 } from '@/types'
 import { CreateInstallWizard } from './CreateInstallWizard'
@@ -42,10 +42,7 @@ import {
   enrollmentBlocker,
   mergeCarriedLabels,
 } from './readiness'
-import {
-  CREATE_WIZARD_STEPS,
-  createWizardStatuses,
-} from './wizard-path'
+import { CREATE_WIZARD_STEPS, createWizardStatuses } from './wizard-path'
 
 interface ICreatedInstall {
   id: string
@@ -71,7 +68,8 @@ interface ICreateInstallWizardSession {
   inputConfig: TAppInputConfig
   actions: TAction[]
   components: TComponent[]
-  cloudConnections?: TCloudConnectionSummary[]
+  cloudConnections?: TAppCloudConnection[]
+  cloudConnectionsError?: string
   requireTargetAccount: boolean
   installsPath: string
 }
@@ -84,6 +82,7 @@ export const CreateInstallWizardSession = ({
   actions,
   components,
   cloudConnections,
+  cloudConnectionsError,
   requireTargetAccount,
   installsPath,
 }: ICreateInstallWizardSession) => {
@@ -131,41 +130,47 @@ export const CreateInstallWizardSession = ({
     },
   })
 
-  const { form, canSubmit, hasDraft, draftTimestamp, clearDraft, restoreDraft } =
-    useInstallForm({
-      mode: 'create',
-      platform,
-      inputConfig,
-      requireTargetAccount,
-      storageKey,
-      onSubmit: async (values) => {
-        const base = buildCreateInstallBody(values, platform)
-        const result = await mutateAsync({
-          ...base,
-          labels: {
-            ...base.labels,
-            ...labelsFromGroupSelection(selection),
-          },
-          app_branch_id: branch.id,
-          app_branch_group: appBranchGroupFromSelection(selection),
-        })
-        clearDraft()
-        clearGroupDraft(storageKey)
-        try {
-          localStorage.removeItem(storageKey)
-        } catch (storageError) {
-          console.warn('Failed to clear form draft:', storageError)
-        }
-        setCreated({
-          id: result.data.id,
-          name: result.data.name ?? values.name.trim(),
-          workflowId: result.data.workflow_id,
-          onboarding: result.data.install_number === 1,
-        })
-        setFarthest(provisionIndex)
-        setShowing(provisionIndex)
-      },
-    })
+  const {
+    form,
+    canSubmit,
+    hasDraft,
+    draftTimestamp,
+    clearDraft,
+    restoreDraft,
+  } = useInstallForm({
+    mode: 'create',
+    platform,
+    inputConfig,
+    requireTargetAccount,
+    storageKey,
+    onSubmit: async (values) => {
+      const base = buildCreateInstallBody(values, platform)
+      const result = await mutateAsync({
+        ...base,
+        labels: {
+          ...base.labels,
+          ...labelsFromGroupSelection(selection),
+        },
+        app_branch_id: branch.id,
+        app_branch_group: appBranchGroupFromSelection(selection),
+      })
+      clearDraft()
+      clearGroupDraft(storageKey)
+      try {
+        localStorage.removeItem(storageKey)
+      } catch (storageError) {
+        console.warn('Failed to clear form draft:', storageError)
+      }
+      setCreated({
+        id: result.data.id,
+        name: result.data.name ?? values.name.trim(),
+        workflowId: result.data.workflow_id,
+        onboarding: result.data.install_number === 1,
+      })
+      setFarthest(provisionIndex)
+      setShowing(provisionIndex)
+    },
+  })
 
   useEffect(() => {
     if (!hasDraft || draftShownRef.current || !draftTimestamp) return
@@ -234,7 +239,9 @@ export const CreateInstallWizardSession = ({
   }
 
   const onGoBack =
-    showing > 0 && !locked ? () => setShowing((current) => current - 1) : undefined
+    showing > 0 && !locked
+      ? () => setShowing((current) => current - 1)
+      : undefined
 
   const selectGroup = (next: TGroupStepSelection) => {
     const carried =
@@ -254,7 +261,10 @@ export const CreateInstallWizardSession = ({
 
   const step = CREATE_WIZARD_STEPS[showing]
   const statuses = createWizardStatuses(farthest)
-  const values = useStore(form.store, (state) => state.values) as InstallFormValues
+  const values = useStore(
+    form.store,
+    (state) => state.values
+  ) as InstallFormValues
   const installHref = created
     ? installLink({
         orgId: org.id,
@@ -303,6 +313,7 @@ export const CreateInstallWizardSession = ({
             form={form}
             platform={platform}
             cloudConnections={cloudConnections}
+            cloudConnectionsError={cloudConnectionsError}
             groupConfig={groupConfig}
             selection={selection}
             requireTargetAccount={requireTargetAccount}
@@ -337,7 +348,10 @@ export const CreateInstallWizardSession = ({
             canSubmit={
               canSubmit &&
               !isPending &&
-              !enrollmentBlocker(groupConfig?.install_groups?.length ?? 0, selection) &&
+              !enrollmentBlocker(
+                groupConfig?.install_groups?.length ?? 0,
+                selection
+              ) &&
               !assignmentBlocker(selection, values.labels, groupConfig)
             }
             disabledReason={

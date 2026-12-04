@@ -12,7 +12,9 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	cloudconnections "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections/signals/reverify"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
 
@@ -258,4 +260,52 @@ func (s *CloudConnectionsServiceTestSuite) TestNativeCollectionsAndReferences() 
 	var stored app.CloudConnection
 	require.NoError(t, s.deps.DB.Where(app.CloudConnection{ID: newest.ID}).Take(&stored).Error)
 	require.Zero(t, stored.DeletedAt)
+}
+
+func (s *CloudConnectionsServiceTestSuite) TestAppEditorCloudConnectionSelection() {
+	t := s.T()
+	ctx, caller := s.deps.Seeder.EnsureAccount(t.Context(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	_, other := s.deps.Seeder.EnsureOrg(ctx, t)
+	target, sibling := s.deps.Seeder.CreateApp(ctx, t), s.deps.Seeder.CreateApp(ctx, t)
+	client := authz.New(authz.Params{DB: s.deps.DB})
+	require.NoError(t, client.EnsureStandardRoles(ctx, org.ID))
+	role, err := client.StandardRole(ctx, org.ID, roles.AppEditor)
+	require.NoError(t, err)
+	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount,
+		PrincipalID: caller.ID, RoleID: role.ID, ScopeKind: permissions.KindApp, ScopeID: target.ID, Source: app.BindingSourceCustomer}).Error)
+	create := func(orgID string, preset app.CloudConnectionPreset, platform app.CloudPlatform, status app.CloudConnectionStatus) app.CloudConnection {
+		c := app.CloudConnection{OrgID: orgID, Name: "acme", Platform: platform, TargetID: "123456789012",
+			Principal: "arn:aws:iam::123456789012:role/acme-secret-principal", DefaultRegion: "us-east-1", Preset: preset}
+		require.NoError(t, s.deps.DB.WithContext(ctx).Create(&c).Error)
+		require.NoError(t, s.deps.DB.Model(&c).Update("status", status).Error)
+		return c
+	}
+	stacks := create(org.ID, app.CloudConnectionPresetStacks, app.CloudPlatformAWS, app.CloudConnectionStatusVerified)
+	custom := create(org.ID, app.CloudConnectionPresetCustom, app.CloudPlatformAWS, app.CloudConnectionStatusVerified)
+	create(org.ID, app.CloudConnectionPresetStacks, app.CloudPlatformAWS, app.CloudConnectionStatusPending)
+	create(org.ID, app.CloudConnectionPresetECR, app.CloudPlatformAWS, app.CloudConnectionStatusVerified)
+	create(org.ID, app.CloudConnectionPresetGAR, app.CloudPlatformGCP, app.CloudConnectionStatusVerified)
+	create(other.ID, app.CloudConnectionPresetStacks, app.CloudPlatformAWS, app.CloudConnectionStatusVerified)
+	token := s.deps.Seeder.CreateToken(ctx, t, caller, time.Now().Add(time.Hour))
+
+	rr := s.request(http.MethodGet, "/v1/apps/"+target.Name+"/cloud-connections?limit=1", nil, token.Token, org.ID)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	require.Equal(t, "true", rr.Header().Get("X-Nuon-Page-Next"))
+	require.NotContains(t, rr.Body.String(), "principal")
+	var rows []AppCloudConnection
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &rows))
+	require.Equal(t, []AppCloudConnection{{ID: custom.ID, Name: "acme", Platform: app.CloudPlatformAWS, Preset: app.CloudConnectionPresetCustom,
+		Status: app.CloudConnectionStatusVerified, TargetID: "123456789012"}}, rows)
+	rr = s.request(http.MethodGet, "/v1/apps/"+target.ID+"/cloud-connections?limit=1&offset=1", nil, token.Token, org.ID)
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	require.Equal(t, "false", rr.Header().Get("X-Nuon-Page-Next"))
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &rows))
+	require.Len(t, rows, 1)
+	require.Equal(t, stacks.ID, rows[0].ID)
+
+	rr = s.request(http.MethodGet, "/v1/apps/"+sibling.ID+"/cloud-connections", nil, token.Token, org.ID)
+	require.Equal(t, http.StatusNotFound, rr.Code, rr.Body.String())
+	rr = s.request(http.MethodGet, "/v1/cloud-connections", nil, token.Token, org.ID)
+	require.Equal(t, http.StatusForbidden, rr.Code, rr.Body.String())
 }
