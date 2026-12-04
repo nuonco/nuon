@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 
@@ -146,6 +147,7 @@ type appBranchConfigUpdateSuite struct {
 	installActions        []*app.InstallActionWorkflow
 	pendingInstallActions []*app.InstallActionWorkflow
 	ensureRequests        []activities.EnsureInstallActionsInput
+	ensureErr             error
 	planOnly              bool
 }
 
@@ -172,6 +174,7 @@ func (s *appBranchConfigUpdateSuite) SetupTest() {
 	s.installActions = nil
 	s.pendingInstallActions = nil
 	s.ensureRequests = nil
+	s.ensureErr = nil
 	s.planOnly = true
 
 	// Registering by name is what lets the test env deserialize each call's
@@ -238,6 +241,9 @@ func (s *appBranchConfigUpdateSuite) mockActivities(diff *app.InstallConfigDiff,
 	s.env.OnActivity("EnsureInstallActions", mock.Anything, mock.Anything).Return(
 		func(_ context.Context, input *activities.EnsureInstallActionsInput) error {
 			s.ensureRequests = append(s.ensureRequests, *input)
+			if s.ensureErr != nil {
+				return s.ensureErr
+			}
 			s.installActions = append(s.installActions, s.pendingInstallActions...)
 			s.pendingInstallActions = nil
 			return nil
@@ -408,6 +414,24 @@ func (s *appBranchConfigUpdateSuite) TestPlanOnlyDoesNotCreateInstallActions() {
 	)
 
 	s.Empty(s.ensureRequests)
+}
+
+// A failure creating install actions must stop generation: carrying on would
+// drop the new action's steps without any signal.
+func (s *appBranchConfigUpdateSuite) TestEnsureInstallActionsFailureFailsWorkflow() {
+	s.planOnly = false
+	s.ensureErr = temporal.NewNonRetryableApplicationError("db down", "Test", nil)
+	s.mockActivities(
+		&app.InstallConfigDiff{
+			Changed: []app.ComponentDiffEntry{{ComponentID: existingCompID}},
+		},
+		[]string{existingCompID},
+	)
+	s.env.ExecuteWorkflow(AppBranchConfigUpdate, s.workflow())
+
+	s.Require().True(s.env.IsWorkflowCompleted())
+	s.Require().Error(s.env.GetWorkflowError())
+	s.Contains(s.env.GetWorkflowError().Error(), "unable to ensure install actions")
 }
 
 func stepNames(steps []*app.WorkflowStep) []string {

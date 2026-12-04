@@ -75,9 +75,8 @@ func AppBranchConfigUpdate(ctx workflow.Context, flw *app.Workflow) (*app.Genera
 		return nil, errors.Wrap(err, "unable to get new app config")
 	}
 
-	// Lifecycle action steps signal an install action, and the update app
-	// config step only creates install actions for newly added actions when
-	// it runs, after these steps are generated.
+	// Lifecycle action steps are generated below, but the update app config
+	// step is what creates install actions for newly added actions.
 	if !flw.PlanOnly {
 		if err := activities.AwaitEnsureInstallActions(ctx, &activities.EnsureInstallActionsInput{
 			InstallID:   installID,
