@@ -210,9 +210,6 @@ func (c *Client) DeleteStaticToken(ctx context.Context, orgID, tokenID string) e
 		return gorm.ErrRecordNotFound
 	}
 	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockOrg(tx, orgID); err != nil {
-			return err
-		}
 		var token app.Token
 		if err := tx.Where(app.Token{ID: tokenID, OrgID: orgID, TokenType: app.TokenTypeStatic}).Take(&token).Error; err != nil {
 			return err
@@ -222,6 +219,15 @@ func (c *Client) DeleteStaticToken(ctx context.Context, orgID, tokenID string) e
 			return err
 		}
 		dedicated := acct.AccountType == app.AccountTypeService && strings.HasPrefix(acct.Subject, DedicatedTokenSubjectPrefix(orgID))
+		// Only deleting the dedicated account changes org access, so only that
+		// path serializes with access edits on the org membership lock.
+		if dedicated {
+			if err := lockOrgMembership(tx, orgID); err != nil {
+				return err
+			}
+		} else if err := lockOrg(tx, orgID); err != nil {
+			return err
+		}
 		// Deleting the account locks it before its tokens, so lock it first,
 		// in the same order as account-wide revocation.
 		if dedicated {
@@ -233,7 +239,9 @@ func (c *Client) DeleteStaticToken(ctx context.Context, orgID, tokenID string) e
 			return err
 		}
 		if dedicated {
-			return deleteServiceAccount(tx, acct.ID)
+			return c.withDB(tx).auditAccess(ctx, orgID, acct.ID, "dedicated_token_delete", func(ctx context.Context, client *Client) error {
+				return deleteServiceAccount(client.db, acct.ID)
+			})
 		}
 		return nil
 	})

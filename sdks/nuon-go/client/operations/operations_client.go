@@ -390,6 +390,8 @@ type ClientService interface {
 
 	GenerateCLIInstallConfig(params *GenerateCLIInstallConfigParams, authInfo runtime.ClientAuthInfoWriter, writer io.Writer, opts ...ClientOption) (*GenerateCLIInstallConfigOK, error)
 
+	GetAccountAccess(params *GetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAccountAccessOK, error)
+
 	GetActionLabelKeys(params *GetActionLabelKeysParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetActionLabelKeysOK, error)
 
 	GetActionLatestConfig(params *GetActionLatestConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetActionLatestConfigOK, error)
@@ -853,6 +855,8 @@ type ClientService interface {
 
 	GetRunnerSettings(params *GetRunnerSettingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetRunnerSettingsOK, error)
 
+	GetServiceAccount(params *GetServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetServiceAccountOK, error)
+
 	GetSlackInstallURL(params *GetSlackInstallURLParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSlackInstallURLOK, error)
 
 	GetStackServiceAccount(params *GetStackServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetStackServiceAccountOK, error)
@@ -1020,6 +1024,8 @@ type ClientService interface {
 	RevokeOrgInvite(params *RevokeOrgInviteParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RevokeOrgInviteOK, error)
 
 	RunNotebookCell(params *RunNotebookCellParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RunNotebookCellAccepted, error)
+
+	SetAccountAccess(params *SetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetAccountAccessOK, error)
 
 	ShutDownRunnerMng(params *ShutDownRunnerMngParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ShutDownRunnerMngOK, error)
 
@@ -7561,6 +7567,50 @@ func (a *Client) GenerateCLIInstallConfig(params *GenerateCLIInstallConfigParams
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GenerateCLIInstallConfig: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAccountAccess inspects the complete account access snapshot in the current org
+*/
+func (a *Client) GetAccountAccess(params *GetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAccountAccessOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAccountAccessParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAccountAccess",
+		Method:             "GET",
+		PathPattern:        "/v1/accounts/{account_id}/access",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAccountAccessReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAccountAccessOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAccountAccess: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -18451,6 +18501,50 @@ func (a *Client) GetRunnerSettings(params *GetRunnerSettingsParams, authInfo run
 }
 
 /*
+GetServiceAccount gets a service account in the current org
+*/
+func (a *Client) GetServiceAccount(params *GetServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetServiceAccountOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetServiceAccountParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetServiceAccount",
+		Method:             "GET",
+		PathPattern:        "/v1/service-accounts/{account_id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetServiceAccountReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetServiceAccountOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetServiceAccount: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetSlackInstallURL gets the slack o auth install URL for the current org
 
 Returns a Slack OAuth v2 authorize URL with a signed state JWT bound to the calling account and org. The dashboard redirects the user to this URL to begin the install flow.
@@ -22354,6 +22448,52 @@ func (a *Client) RunNotebookCell(params *RunNotebookCellParams, authInfo runtime
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for RunNotebookCell: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+SetAccountAccess atomicallies replace the complete editable account binding set
+
+Retain an existing binding by binding_id; new entries use role_id and scope. Protected bindings are not submitted. Missing/null bindings are invalid. Conflicts require review, never an automatic retry.
+*/
+func (a *Client) SetAccountAccess(params *SetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetAccountAccessOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetAccountAccessParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "SetAccountAccess",
+		Method:             "PUT",
+		PathPattern:        "/v1/accounts/{account_id}/access",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &SetAccountAccessReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetAccountAccessOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for SetAccountAccess: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

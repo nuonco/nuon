@@ -20,7 +20,8 @@ import (
 // @Produce json
 // @Security APIKey
 // @Security OrgID
-// @Success 200 {array} app.RoleDefinition
+// @Success 200 {array} authz.RoleDefinitionView
+// @Header 200 {string} X-Nuon-Role-Catalog-Revision "Reviewed role assignment catalog revision"
 // @Failure 401 {object} stderr.ErrResponse
 // @Failure 403 {object} stderr.ErrResponse
 // @Failure 500 {object} stderr.ErrResponse
@@ -31,11 +32,13 @@ func (s *service) ListRoleDefinitions(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	definitions, err := app.FindRoleDefinitions(s.db.WithContext(ctx).Where(app.RoleDefinition{OrgID: org.ID}).Order("title, id"))
+	definitions, revision, err := s.authzClient.AssignmentCatalog(ctx, org.ID)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
+	ctx.Header("Cache-Control", "no-store")
+	ctx.Header("X-Nuon-Role-Catalog-Revision", revision)
 	ctx.JSON(http.StatusOK, definitions)
 }
 
