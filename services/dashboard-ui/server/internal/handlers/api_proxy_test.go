@@ -56,9 +56,13 @@ func TestAPIProxyDropsUpstreamCORSHeaders(t *testing.T) {
 func TestAPIProxyDialsInternalAndKeepsPublicHost(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	var gotHost string
+	var gotHost, gotIfMatch, gotMethod string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotHost = r.Host
+		gotIfMatch = r.Header.Get("If-Match")
+		gotMethod = r.Method
+		w.Header().Set("ETag", `"saved-access"`)
+		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	t.Cleanup(upstream.Close)
@@ -74,7 +78,12 @@ func TestAPIProxyDialsInternalAndKeepsPublicHost(t *testing.T) {
 	srv := httptest.NewServer(e)
 	t.Cleanup(srv.Close)
 
-	resp, err := http.Get(srv.URL + "/v1/general/config-schema")
+	req, err := http.NewRequest(http.MethodPut, srv.URL+"/v1/accounts/acme/access", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("If-Match", `"reviewed-access"`)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,5 +93,11 @@ func TestAPIProxyDialsInternalAndKeepsPublicHost(t *testing.T) {
 	}
 	if gotHost != "api.example.com" {
 		t.Fatalf("host = %q, want api.example.com", gotHost)
+	}
+	if gotMethod != http.MethodPut || gotIfMatch != `"reviewed-access"` {
+		t.Fatalf("upstream request = %s If-Match %q, want PUT with reviewed validator", gotMethod, gotIfMatch)
+	}
+	if resp.Header.Get("ETag") != `"saved-access"` || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("conditional response headers were not preserved: %v", resp.Header)
 	}
 }

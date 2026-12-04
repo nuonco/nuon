@@ -77,12 +77,16 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	bindingWrites.POST("", s.GrantAccountBinding)
 	bindingWrites.PATCH("/:binding_id", s.ReplaceAccountBinding)
 	bindingWrites.DELETE("/:binding_id", s.RevokeAccountBinding)
+	access := ge.Group("/v1/accounts/:account_id/access")
+	require.NativeRoute(access, require.AnyOrganization(permissions.OrgMembersRead, permissions.ServiceAccountsRead)).GET("", s.GetAccountAccess)
+	require.NativeRoute(access, require.AnyOrganization(permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate)).PUT("", s.SetAccountAccess)
 
 	// service accounts
 	serviceAccounts := ge.Group("/v1/service-accounts")
 	{
 		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountsRead)).GET("", s.ListServiceAccounts)
 		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountsRead)).GET("/purposes", s.ListServiceAccountPurposes)
+		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountsRead)).GET("/:account_id", s.GetServiceAccount)
 		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountCreate)).POST("", s.CreateServiceAccount)
 		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountUpdate)).PATCH("/:account_id", s.UpdateServiceAccount)
 		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountRoleUpdate)).PATCH("/:account_id/role", s.UpdateServiceAccountRole)
