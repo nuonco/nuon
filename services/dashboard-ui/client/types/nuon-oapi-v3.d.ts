@@ -111,6 +111,15 @@ export interface paths {
      */
     patch: operations["UpdateUserJourneyStep"];
   };
+  "/v1/accounts/{account_id}/access": {
+    /** Inspect the complete account access snapshot in the current org */
+    get: operations["GetAccountAccess"];
+    /**
+     * Atomically replace the complete editable account binding set
+     * @description Retain an existing binding by binding_id; new entries use role_id and scope. Protected bindings are not submitted. Missing/null bindings are invalid. Conflicts require review, never an automatic retry.
+     */
+    put: operations["SetAccountAccess"];
+  };
   "/v1/accounts/{account_id}/bindings": {
     /** List an account's bindings in the current org */
     get: operations["ListAccountBindings"];
@@ -3301,6 +3310,8 @@ export interface paths {
     get: operations["ListServiceAccountPurposes"];
   };
   "/v1/service-accounts/{account_id}": {
+    /** Get a service account in the current org */
+    get: operations["GetServiceAccount"];
     /**
      * Delete a service account for the current org
      * @description Delete a service account from the current org.
@@ -3746,9 +3757,48 @@ export type webhooks = Record<string, never>;
 
 export interface components {
   schemas: {
+    "account.AccessAssignment": {
+      binding_id?: string;
+      role_id?: string;
+      scope?: components["schemas"]["permissions.BindingScope"];
+    };
+    "account.AccessBinding": {
+      created_at?: string;
+      created_by_id?: string;
+      editable?: boolean;
+      id?: string;
+      org_id?: string;
+      principal_id?: string;
+      principal_type?: components["schemas"]["app.BindingPrincipalType"];
+      role?: components["schemas"]["app.RoleDefinition"];
+      role_id?: string;
+      scope_id?: string;
+      scope_kind?: components["schemas"]["permissions.ResourceKind"];
+      scope_label?: string;
+      source?: components["schemas"]["app.BindingSource"];
+      status?: string;
+      updated_at?: string;
+    };
+    "account.AccessCapability": {
+      allowed?: boolean;
+      reason?: string;
+    };
+    "account.AccountAccess": {
+      account_id?: string;
+      bindings?: components["schemas"]["account.AccessBinding"][];
+      catalog_revision?: string;
+      manage?: components["schemas"]["account.AccessCapability"];
+      org_id?: string;
+      protected_bindings?: components["schemas"]["account.AccessBinding"][];
+      revision?: string;
+    };
     "account.BindingAssignment": {
       role_id?: string;
       scope?: components["schemas"]["permissions.BindingScope"];
+    };
+    "account.SetAccountAccessRequest": {
+      bindings?: components["schemas"]["account.AccessAssignment"][];
+      catalog_revision?: string;
     };
     "app.AWSAccount": {
       created_at?: string;
@@ -6607,13 +6657,16 @@ export interface components {
       created_by_id?: string;
       description?: string;
       id?: string;
+      /** @description Managed marks a Nuon-maintained standard definition, updated through migrations. */
       managed?: boolean;
       org_id?: string;
       permissions?: string[];
       scopes?: components["schemas"]["permissions.ResourceKind"][];
+      /** @description SystemKey identifies the standard role template; nil denotes a custom role. */
       system_key?: components["schemas"]["roles.Key"];
       title?: string;
       updated_at?: string;
+      /** @description WorkloadOnly restricts assignment to workload service accounts. */
       workload_only?: boolean;
     };
     /** @enum {string} */
@@ -7613,6 +7666,38 @@ export interface components {
       name?: string;
       steps?: components["schemas"]["appbundle.RunbookStep"][];
     };
+    "authz.RoleAssignmentMetadata": {
+      catalog_revision?: string;
+      eligibility_basis?: string;
+      eligible?: boolean;
+      family?: string;
+      family_label?: string;
+      level?: string;
+      level_label?: string;
+      management_authorization_required?: boolean;
+      operations?: components["schemas"]["permissions.OperationID"][];
+      reason?: string;
+      supported_scopes?: components["schemas"]["permissions.ResourceKind"][];
+      warnings?: string[];
+    };
+    "authz.RoleDefinitionView": {
+      assignment?: components["schemas"]["authz.RoleAssignmentMetadata"];
+      created_at?: string;
+      created_by_id?: string;
+      description?: string;
+      id?: string;
+      /** @description Managed marks a Nuon-maintained standard definition, updated through migrations. */
+      managed?: boolean;
+      org_id?: string;
+      permissions?: string[];
+      scopes?: components["schemas"]["permissions.ResourceKind"][];
+      /** @description SystemKey identifies the standard role template; nil denotes a custom role. */
+      system_key?: components["schemas"]["roles.Key"];
+      title?: string;
+      updated_at?: string;
+      /** @description WorkloadOnly restricts assignment to workload service accounts. */
+      workload_only?: boolean;
+    };
     "blobstore.Blob": Record<string, never>;
     "blobstore.BlobMetadata": {
       /** @description S3 key (blob_id) */
@@ -8072,6 +8157,7 @@ export interface components {
       id?: string;
       kind?: components["schemas"]["permissions.ResourceKind"];
     };
+    "permissions.OperationID": "action.inspect" | "action.create" | "action.update" | "action.delete" | "action.config.create" | "install.action.inspect" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.inspect" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.create" | "install.runbook.inspect" | "notebook.inspect" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credentials.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.inspect" | "app.inspect" | "install.inspect" | "install.create" | "install.configure" | "install.execute" | "runner_job.inspect" | "runner_job.cancel" | "log_stream.append" | "workflow.inspect" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.inspect" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.inspect" | "queue.graph.read" | "org.update" | "org.delete" | "org.telemetry.update" | "org.members.read" | "org.member.add" | "org.member.remove" | "org.member.role.update" | "org.invites.read" | "org.invite.create" | "org.invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "org.webhooks.read" | "org.webhook.create" | "org.webhook.update" | "org.webhook.delete" | "onboarding.manage" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack.read" | "slack.connect" | "slack.disconnect" | "slack.subscription.write" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secrets.read" | "app.secrets.write" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.build.read" | "app.build.create" | "component.inspect" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.components.build" | "component.build.create" | "component_build.inspect" | "component_build.cancel" | "runner.inspect" | "runner.control" | "runner.settings.update" | "runner.tokens.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create";
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
     /** @enum {string} */
@@ -8553,6 +8639,14 @@ export interface components {
     "refs.RefType": "sandbox" | "install_stack" | "component" | "inputs" | "install_inputs" | "secrets" | "actions";
     /** @enum {string} */
     "roles.Key": "org_admin" | "org_editor" | "org_reader" | "app_reader" | "app_editor" | "app_admin" | "install_reader" | "install_editor" | "install_admin" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
+    "service.AccessErrorResponse": {
+      binding_index?: number;
+      code?: string;
+      description?: string;
+      error?: string;
+      required_permission?: components["schemas"]["permissions.OperationID"];
+      user_error?: boolean;
+    };
     "service.AddActionLabelsRequest": {
       labels: {
         [key: string]: string;
@@ -11843,6 +11937,121 @@ export interface operations {
       404: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Inspect the complete account access snapshot in the current org */
+  GetAccountAccess: {
+    parameters: {
+      path: {
+        /** @description Account ID */
+        account_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Strong snapshot validator required by SetAccountAccess */
+          ETag?: string;
+        };
+        content: {
+          "application/json": components["schemas"]["account.AccountAccess"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Atomically replace the complete editable account binding set
+   * @description Retain an existing binding by binding_id; new entries use role_id and scope. Protected bindings are not submitted. Missing/null bindings are invalid. Conflicts require review, never an automatic retry.
+   */
+  SetAccountAccess: {
+    parameters: {
+      header: {
+        /** @description Exact strong ETag returned by GetAccountAccess; wildcard is not supported */
+        "If-Match": string;
+      };
+      path: {
+        /** @description Account ID */
+        account_id: string;
+      };
+    };
+    /** @description Desired complete editable binding set and reviewed catalog revision */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["account.SetAccountAccessRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Committed snapshot validator */
+          ETag?: string;
+        };
+        content: {
+          "application/json": components["schemas"]["account.AccountAccess"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
         };
       };
       /** @description Internal Server Error */
@@ -33335,8 +33544,12 @@ export interface operations {
     responses: {
       /** @description OK */
       200: {
+        headers: {
+          /** @description Reviewed role assignment catalog revision */
+          "X-Nuon-Role-Catalog-Revision"?: string;
+        };
         content: {
-          "application/json": components["schemas"]["app.RoleDefinition"][];
+          "application/json": components["schemas"]["authz.RoleDefinitionView"][];
         };
       };
       /** @description Unauthorized */
@@ -35224,6 +35437,41 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Get a service account in the current org */
+  GetServiceAccount: {
+    parameters: {
+      path: {
+        /** @description Service account ID */
+        account_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.ServiceAccount"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
         };

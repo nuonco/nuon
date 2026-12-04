@@ -3,6 +3,7 @@ package account_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -614,6 +615,249 @@ func (s *DeleteServiceAccountTestSuite) TestConcurrentNativeOrgRoleChangesKeepAn
 	var count int64
 	require.NoError(t, s.deps.DB.Model(&app.RoleBinding{}).Where(app.RoleBinding{OrgID: org.ID, RoleID: ids[roles.OrgAdmin]}).Count(&count).Error)
 	require.EqualValues(t, 1, count)
+}
+
+func (s *DeleteServiceAccountTestSuite) TestAtomicAccountAccess() {
+	t := s.T()
+	ctx, admin := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	ids := s.standardRoleIDs(ctx, org.ID)
+	client, db := s.deps.Client, s.deps.DB.WithContext(ctx)
+	require.NoError(t, client.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
+	target := s.deps.Seeder.CreateAccount(ctx, t)
+	require.NoError(t, client.AddOrgRole(ctx, org.ID, target.ID, app.RoleTypeOrgReadOnly))
+	a, b := s.deps.Seeder.CreateApp(ctx, t), s.deps.Seeder.CreateApp(ctx, t)
+	read := func() *account.AccountAccess {
+		result, err := client.GetAccountAccess(ctx, org.ID, target.ID)
+		require.NoError(t, err)
+		return result
+	}
+	initial := read()
+	require.True(t, initial.Manage.Allowed)
+	require.Len(t, initial.Bindings, 1)
+	request := account.SetAccountAccessRequest{CatalogRevision: initial.CatalogRevision, Bindings: []account.AccessAssignment{
+		{BindingID: initial.Bindings[0].ID},
+		{RoleID: ids[roles.AppEditor], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: a.ID}},
+	}}
+	for name, tc := range map[string]struct {
+		etag string
+		code string
+	}{
+		"missing precondition": {"", "access_precondition_required"},
+		"wildcard":             {"*", "concrete_access_precondition_required"},
+		"weak precondition":    {"W/" + initial.ETag(), "access_changed"},
+		"stale precondition":   {`"stale"`, "access_changed"},
+	} {
+		s.Run(name, func() {
+			_, err := client.SetAccountAccess(ctx, org.ID, target.ID, tc.etag, request)
+			var failure account.AccessError
+			require.ErrorAs(s.T(), err, &failure)
+			require.Equal(s.T(), tc.code, failure.Code)
+			require.Equal(s.T(), initial.ETag(), read().ETag())
+		})
+	}
+	saved, err := client.SetAccountAccess(ctx, org.ID, target.ID, initial.ETag(), request)
+	require.NoError(t, err)
+	require.Len(t, saved.Bindings, 2)
+	require.NotEqual(t, initial.ETag(), saved.ETag())
+	require.Equal(t, saved.ETag(), read().ETag())
+	var audit []app.AccessAuditEvent
+	require.NoError(t, db.Where(app.AccessAuditEvent{OrgID: org.ID, AccountID: target.ID}).Order("created_at, id").Find(&audit).Error)
+	require.Len(t, audit, 2)
+	require.Equal(t, "org_role_add", audit[0].Source)
+	require.Equal(t, "account_access_replace", audit[1].Source)
+	require.Equal(t, admin.ID, audit[1].ActorAccountID)
+	require.Len(t, audit[1].BeforeBindings, 1)
+	require.Len(t, audit[1].AfterBindings, 2)
+	noOp := account.SetAccountAccessRequest{CatalogRevision: saved.CatalogRevision, Bindings: []account.AccessAssignment{
+		{RoleID: ids[roles.AppEditor], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: a.ID}},
+		{BindingID: initial.Bindings[0].ID},
+		{BindingID: initial.Bindings[0].ID},
+	}}
+	unchanged, err := client.SetAccountAccess(ctx, org.ID, target.ID, saved.ETag(), noOp)
+	require.NoError(t, err)
+	require.Equal(t, saved, unchanged)
+	var count int64
+	require.NoError(t, db.Model(&app.AccessAuditEvent{}).Where(app.AccessAuditEvent{OrgID: org.ID, AccountID: target.ID}).Count(&count).Error)
+	require.EqualValues(t, 2, count)
+	invalid := noOp
+	invalid.Bindings = append(slices.Clone(noOp.Bindings), account.AccessAssignment{RoleID: ids[roles.AppReader], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: b.ID}}, account.AccessAssignment{RoleID: ids[roles.AppReader], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: domains.NewAppID()}})
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, saved.ETag(), invalid)
+	var failure account.AccessError
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "scope_not_found", failure.Code)
+	require.Equal(t, 4, *failure.BindingIndex)
+	require.Equal(t, saved.ETag(), read().ETag())
+	invalid.Bindings = append(slices.Clone(noOp.Bindings), account.AccessAssignment{RoleID: domains.NewRoleID(), Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: b.ID}})
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, saved.ETag(), invalid)
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "role_not_found", failure.Code)
+	require.Equal(t, 3, *failure.BindingIndex)
+	legacy, err := client.GrantBinding(ctx, org.ID, target.ID, account.BindingAssignment{RoleID: ids[roles.AppReader], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: b.ID}})
+	require.NoError(t, err)
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, saved.ETag(), noOp)
+	var conflict account.AccessError
+	require.ErrorAs(t, err, &conflict)
+	require.Equal(t, "access_changed", conflict.Code)
+	current := read()
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, id := range []string{a.ID, b.ID} {
+		go func() {
+			<-start
+			_, err := client.SetAccountAccess(ctx, org.ID, target.ID, current.ETag(), account.SetAccountAccessRequest{CatalogRevision: current.CatalogRevision, Bindings: []account.AccessAssignment{{RoleID: ids[roles.AppEditor], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: id}}}})
+			results <- err
+		}()
+	}
+	close(start)
+	successes := 0
+	for range 2 {
+		if err := <-results; err == nil {
+			successes++
+		} else {
+			require.ErrorAs(t, err, &conflict)
+			require.Equal(t, "access_changed", conflict.Code)
+		}
+	}
+	require.Equal(t, 1, successes)
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, read().ETag(), account.SetAccountAccessRequest{CatalogRevision: current.CatalogRevision, Bindings: []account.AccessAssignment{{BindingID: legacy.ID}}})
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "binding_not_found", failure.Code)
+	require.Equal(t, 0, *failure.BindingIndex)
+
+	s.deps.Seeder.CreateAppConfig(ctx, t, a.ID)
+	install := s.deps.Seeder.CreateInstall(ctx, t, a)
+	_, err = client.GrantBinding(ctx, org.ID, target.ID, account.BindingAssignment{RoleID: ids[roles.InstallReader], Scope: permissions.BindingScope{Kind: permissions.KindInstall, ID: install.ID}})
+	require.NoError(t, err)
+	scoped := read()
+	retain := account.SetAccountAccessRequest{CatalogRevision: scoped.CatalogRevision, Bindings: []account.AccessAssignment{}}
+	for _, binding := range scoped.Bindings {
+		if binding.ScopeKind == permissions.KindInstall {
+			require.Equal(t, "valid", binding.Status)
+			require.Equal(t, install.Name, binding.ScopeLabel)
+		}
+		retain.Bindings = append(retain.Bindings, account.AccessAssignment{BindingID: binding.ID})
+	}
+	saved, err = client.SetAccountAccess(ctx, org.ID, target.ID, scoped.ETag(), retain)
+	require.NoError(t, err)
+	require.Equal(t, scoped, saved)
+}
+
+func (s *DeleteServiceAccountTestSuite) TestAtomicAccessHistoricalAndCatalogChanges() {
+	t := s.T()
+	ctx, admin := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	ids := s.standardRoleIDs(ctx, org.ID)
+	client, db := s.deps.Client, s.deps.DB.WithContext(ctx)
+	require.NoError(t, client.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
+	target := s.deps.Seeder.CreateAccount(ctx, t)
+	require.NoError(t, client.AddOrgRole(ctx, org.ID, target.ID, app.RoleTypeOrgReadOnly))
+	resource := s.deps.Seeder.CreateApp(ctx, t)
+	custom := app.RoleDefinition{OrgID: org.ID, Title: "Acme historical reader", Description: "Existing custom access", Permissions: []permissions.PermissionRef{permissions.AppInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindApp}}
+	require.NoError(t, db.Create(&custom).Error)
+	historical := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: target.ID, RoleID: custom.ID, ScopeKind: permissions.KindApp, ScopeID: resource.ID, Source: app.BindingSourceBackfill}
+	require.NoError(t, db.Create(&historical).Error)
+	require.NoError(t, db.Delete(resource).Error)
+	before, err := client.GetAccountAccess(ctx, org.ID, target.ID)
+	require.NoError(t, err)
+	request := account.SetAccountAccessRequest{CatalogRevision: before.CatalogRevision, Bindings: []account.AccessAssignment{}}
+	for _, binding := range before.Bindings {
+		request.Bindings = append(request.Bindings, account.AccessAssignment{BindingID: binding.ID})
+	}
+	unchanged, err := client.SetAccountAccess(ctx, org.ID, target.ID, before.ETag(), request)
+	require.NoError(t, err)
+	require.Equal(t, before.ETag(), unchanged.ETag())
+	request.Bindings = []account.AccessAssignment{{BindingID: historical.ID}}
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, before.ETag(), request)
+	var failure account.AccessError
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "effective_access_required", failure.Code)
+	request.Bindings = []account.AccessAssignment{{RoleID: custom.ID, Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: "*"}}}
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, before.ETag(), request)
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "role_not_assignable", failure.Code)
+	require.NoError(t, db.Model(&app.RoleDefinition{}).Where(app.RoleDefinition{ID: ids[roles.AppEditor]}).UpdateColumn("description", "Updated reviewed role").Error)
+	request.Bindings = []account.AccessAssignment{{RoleID: ids[roles.AppEditor], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: "*"}}}
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, before.ETag(), request)
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "role_catalog_changed", failure.Code)
+	self, err := client.GetAccountAccess(ctx, org.ID, admin.ID)
+	require.NoError(t, err)
+	require.Equal(t, "self_edit_forbidden", self.Manage.Reason)
+	_, err = client.SetAccountAccess(ctx, org.ID, admin.ID, self.ETag(), account.SetAccountAccessRequest{CatalogRevision: self.CatalogRevision, Bindings: []account.AccessAssignment{}})
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "self_edit_forbidden", failure.Code)
+	protected := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: target.ID, RoleID: ids[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: "*", Source: app.BindingSourceSystem}
+	require.NoError(t, db.Create(&protected).Error)
+	managed, err := client.GetAccountAccess(ctx, org.ID, target.ID)
+	require.NoError(t, err)
+	require.Equal(t, "resource_managed_account", managed.Manage.Reason)
+	require.Len(t, managed.ProtectedBindings, 1)
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, managed.ETag(), account.SetAccountAccessRequest{CatalogRevision: managed.CatalogRevision, Bindings: []account.AccessAssignment{}})
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "resource_managed_account", failure.Code)
+}
+
+func (s *DeleteServiceAccountTestSuite) TestAtomicAccessAuditFailureRollsBack() {
+	t := s.T()
+	ctx, admin := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	ids := s.standardRoleIDs(ctx, org.ID)
+	client, db := s.deps.Client, s.deps.DB.WithContext(ctx)
+	require.NoError(t, client.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
+	target := s.deps.Seeder.CreateAccount(ctx, t)
+	require.NoError(t, client.AddOrgRole(ctx, org.ID, target.ID, app.RoleTypeOrgReadOnly))
+	before, err := client.GetAccountAccess(ctx, org.ID, target.ID)
+	require.NoError(t, err)
+	const callback = "test:reject_access_audit"
+	require.NoError(t, db.Callback().Create().Before("gorm:create").Register(callback, func(tx *gorm.DB) {
+		if tx.Statement.Table == "access_audit_events" {
+			tx.AddError(fmt.Errorf("audit storage unavailable"))
+		}
+	}))
+	t.Cleanup(func() { db.Callback().Create().Remove(callback) })
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, before.ETag(), account.SetAccountAccessRequest{CatalogRevision: before.CatalogRevision, Bindings: []account.AccessAssignment{{RoleID: ids[roles.AppEditor], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: "*"}}}})
+	require.ErrorContains(t, err, "audit storage unavailable")
+	after, err := client.GetAccountAccess(ctx, org.ID, target.ID)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	var count int64
+	require.NoError(t, db.Model(&app.AccessAuditEvent{}).Where(app.AccessAuditEvent{OrgID: org.ID, AccountID: target.ID}).Count(&count).Error)
+	require.EqualValues(t, 1, count)
+}
+
+func (s *DeleteServiceAccountTestSuite) TestAtomicAccessFinalAdminAndStaleCleanup() {
+	t := s.T()
+	ctx, caller := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	ids := s.standardRoleIDs(ctx, org.ID)
+	client, db := s.deps.Client, s.deps.DB.WithContext(ctx)
+	manager := app.RoleDefinition{OrgID: org.ID, Title: "Acme legacy manager", Description: "Equivalent authority without a standard admin membership", Permissions: []permissions.PermissionRef{permissions.OrgRead.Ref(), permissions.OrgWrite.Ref(), permissions.OrgAccessRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+	require.NoError(t, db.Create(&manager).Error)
+	require.NoError(t, db.Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: caller.ID, RoleID: manager.ID, ScopeKind: permissions.KindOrg, ScopeID: org.ID, Source: app.BindingSourceBackfill}).Error)
+	target := s.deps.Seeder.CreateAccount(ctx, t)
+	require.NoError(t, client.AddOrgRole(ctx, org.ID, target.ID, app.RoleTypeOrgAdmin))
+	before, err := client.GetAccountAccess(ctx, org.ID, target.ID)
+	require.NoError(t, err)
+	_, err = client.SetAccountAccess(ctx, org.ID, target.ID, before.ETag(), account.SetAccountAccessRequest{CatalogRevision: before.CatalogRevision, Bindings: []account.AccessAssignment{{RoleID: ids[roles.OrgReader], Scope: permissions.BindingScope{Kind: permissions.KindOrg, ID: org.ID}}}})
+	var failure account.AccessError
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, "final_org_admin_required", failure.Code)
+	after, err := client.GetAccountAccess(ctx, org.ID, target.ID)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	stale := s.deps.Seeder.CreateAccount(ctx, t)
+	resource := s.deps.Seeder.CreateApp(ctx, t)
+	require.NoError(t, db.Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: stale.ID, RoleID: ids[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: resource.ID, Source: app.BindingSourceCustomer}).Error)
+	require.NoError(t, db.Delete(resource).Error)
+	before, err = client.GetAccountAccess(ctx, org.ID, stale.ID)
+	require.NoError(t, err)
+	require.Equal(t, "missing_scope", before.Bindings[0].Status)
+	after, err = client.SetAccountAccess(ctx, org.ID, stale.ID, before.ETag(), account.SetAccountAccessRequest{CatalogRevision: before.CatalogRevision, Bindings: []account.AccessAssignment{}})
+	require.NoError(t, err)
+	require.Empty(t, after.Bindings)
+	_, err = client.GetAccountAccess(ctx, org.ID, stale.ID)
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 }
 
 func (s *DeleteServiceAccountTestSuite) TestNativeWorkloadLifecycle() {

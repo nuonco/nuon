@@ -210,7 +210,7 @@ func (c *Client) DeleteStaticToken(ctx context.Context, orgID, tokenID string) e
 		return gorm.ErrRecordNotFound
 	}
 	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockOrg(tx, orgID); err != nil {
+		if err := lockOrgMembership(tx, orgID); err != nil {
 			return err
 		}
 		var token app.Token
@@ -233,7 +233,9 @@ func (c *Client) DeleteStaticToken(ctx context.Context, orgID, tokenID string) e
 			return err
 		}
 		if dedicated {
-			return deleteServiceAccount(tx, acct.ID)
+			return c.withDB(tx).auditAccess(ctx, orgID, acct.ID, "dedicated_token_delete", func(ctx context.Context, client *Client) error {
+				return deleteServiceAccount(client.db, acct.ID)
+			})
 		}
 		return nil
 	})

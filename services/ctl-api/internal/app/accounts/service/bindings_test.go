@@ -1,9 +1,11 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"path"
 
 	"github.com/stretchr/testify/require"
@@ -12,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
@@ -469,5 +472,111 @@ func (s *AccountsServiceTestSuite) TestNativeBindingForeignAccountsAreNotFound()
 			rr := s.makeRequest(tc.method, tc.path, nil)
 			require.Equal(t, http.StatusNotFound, rr.Code, rr.Body.String())
 		})
+	}
+}
+
+func (s *AccountsServiceTestSuite) TestAccountAccessHTTP() {
+	t := s.T()
+	s.makeOrgAdmin()
+	s.useBearerAccount(s.testAcc)
+	target := s.service.Seeder.CreateAccount(s.ctx, t)
+	client := s.service.AccountsService.acctClient
+	require.NoError(t, client.AddOrgRole(s.ctx, s.testOrg.ID, target.ID, app.RoleTypeOrgReadOnly))
+	url := "/v1/accounts/" + target.ID + "/access"
+	get := s.makeRequest(http.MethodGet, url, nil)
+	require.Equal(t, http.StatusOK, get.Code, get.Body.String())
+	var snapshot account.AccountAccess
+	require.NoError(t, json.Unmarshal(get.Body.Bytes(), &snapshot))
+	require.Equal(t, snapshot.ETag(), get.Header().Get("ETag"))
+	require.Equal(t, "no-store", get.Header().Get("Cache-Control"))
+	put := func(etag string, request account.SetAccountAccessRequest) *httptest.ResponseRecorder {
+		body, err := json.Marshal(request)
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPut, url, bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+s.bearer)
+		req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("If-Match", etag)
+		recorder := httptest.NewRecorder()
+		s.router.ServeHTTP(recorder, req)
+		return recorder
+	}
+	request := account.SetAccountAccessRequest{CatalogRevision: snapshot.CatalogRevision, Bindings: []account.AccessAssignment{{BindingID: snapshot.Bindings[0].ID}}}
+	for name, tc := range map[string]struct {
+		etag   string
+		status int
+		code   string
+	}{
+		"missing":  {"", http.StatusPreconditionRequired, "access_precondition_required"},
+		"stale":    {`"old"`, http.StatusPreconditionFailed, "access_changed"},
+		"wildcard": {"*", http.StatusBadRequest, "concrete_access_precondition_required"},
+	} {
+		s.Run(name, func() {
+			rr := put(tc.etag, request)
+			require.Equal(s.T(), tc.status, rr.Code, rr.Body.String())
+			var failure map[string]any
+			require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &failure))
+			require.Equal(s.T(), tc.code, failure["code"])
+			require.NotEmpty(s.T(), failure["description"])
+		})
+	}
+	missingBindings := put(snapshot.ETag(), account.SetAccountAccessRequest{CatalogRevision: snapshot.CatalogRevision})
+	require.Equal(t, http.StatusBadRequest, missingBindings.Code, missingBindings.Body.String())
+	require.Contains(t, missingBindings.Body.String(), "bindings_required")
+	saved := put(snapshot.ETag(), request)
+	require.Equal(t, http.StatusOK, saved.Code, saved.Body.String())
+	require.Equal(t, get.Header().Get("ETag"), saved.Header().Get("ETag"))
+	require.JSONEq(t, get.Body.String(), saved.Body.String())
+	discovery := s.makeRequest(http.MethodGet, "/v1/role-definitions", nil)
+	require.Equal(t, http.StatusOK, discovery.Code, discovery.Body.String())
+	require.Equal(t, snapshot.CatalogRevision, discovery.Header().Get("X-Nuon-Role-Catalog-Revision"))
+	var definitions []authz.RoleDefinitionView
+	require.NoError(t, json.Unmarshal(discovery.Body.Bytes(), &definitions))
+	for _, definition := range definitions {
+		require.Equal(t, snapshot.CatalogRevision, definition.Assignment.CatalogRevision)
+		if definition.SystemKey != nil && *definition.SystemKey == roles.AppEditor {
+			require.True(t, definition.Assignment.Eligible)
+			require.Contains(t, definition.Assignment.Operations, permissions.AppAutomationManage)
+			require.Equal(t, []permissions.ResourceKind{permissions.KindApp}, definition.Assignment.SupportedScopes)
+		}
+	}
+	service, err := client.CreateOrgServiceAccount(s.ctx, s.testOrg.ID, domains.NewAccountID(), "Acme automation", app.RoleTypeOrgReadOnly)
+	require.NoError(t, err)
+	detail := s.makeRequest(http.MethodGet, "/v1/service-accounts/"+service.ID, nil)
+	require.Equal(t, http.StatusOK, detail.Code, detail.Body.String())
+	var principal ServiceAccount
+	require.NoError(t, json.Unmarshal(detail.Body.Bytes(), &principal))
+	require.Equal(t, service.ID, principal.ID)
+	require.False(t, principal.SystemAccount)
+	require.Len(t, principal.RoleBindings, 1)
+	serviceReader := s.service.Seeder.CreateAccount(s.ctx, t)
+	definition := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme service account reader", Description: "Service account inventory only",
+		Permissions: []permissions.PermissionRef{permissions.ServiceAccountsRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+	require.NoError(t, s.service.DB.WithContext(s.ctx).Create(&definition).Error)
+	require.NoError(t, s.service.DB.WithContext(s.ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
+		PrincipalID: serviceReader.ID, RoleID: definition.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
+	s.useBearerAccount(serviceReader)
+	member := s.makeRequest(http.MethodGet, "/v1/service-accounts/"+target.ID, nil)
+	require.Equal(t, http.StatusNotFound, member.Code, member.Body.String())
+	detail = s.makeRequest(http.MethodGet, "/v1/service-accounts/"+service.ID, nil)
+	require.Equal(t, http.StatusOK, detail.Code, detail.Body.String())
+	reader := s.service.Seeder.CreateAccount(s.ctx, t)
+	require.NoError(t, client.AddOrgRole(s.ctx, s.testOrg.ID, reader.ID, app.RoleTypeOrgReadOnly))
+	s.useBearerAccount(reader)
+	readOnly := s.makeRequest(http.MethodGet, url, nil)
+	require.Equal(t, http.StatusOK, readOnly.Code, readOnly.Body.String())
+	require.NoError(t, json.Unmarshal(readOnly.Body.Bytes(), &snapshot))
+	require.False(t, snapshot.Manage.Allowed)
+	require.Equal(t, "missing_management_permission", snapshot.Manage.Reason)
+	denied := put(`"stale"`, request)
+	require.Equal(t, http.StatusForbidden, denied.Code, denied.Body.String())
+	discovery = s.makeRequest(http.MethodGet, "/v1/role-definitions", nil)
+	require.Equal(t, http.StatusOK, discovery.Code, discovery.Body.String())
+	require.NoError(t, json.Unmarshal(discovery.Body.Bytes(), &definitions))
+	for _, definition := range definitions {
+		if definition.SystemKey != nil && *definition.SystemKey == roles.AppEditor {
+			require.False(t, definition.Assignment.Eligible)
+			require.Equal(t, "insufficient_grant_authority", definition.Assignment.Reason)
+		}
 	}
 }

@@ -28,11 +28,17 @@ fi
 
 if [ "$swagger_hash" != "$previous_hash" ]; then
   echo >&2 "generating with OAPI spec from $SWAGGER_FILE"
+  normalized_spec="$(mktemp "${TMPDIR:-/tmp}/nuon-sdk-swagger.XXXXXX.json")"
+  trap 'rm -f "$normalized_spec"' EXIT
+  # A single-reference allOf otherwise becomes an anonymous struct instead of RolesKey.
+  jq '(.definitions["app.RoleDefinition"], .definitions["authz.RoleDefinitionView"])
+      .properties.system_key |= if .allOf == [{"$ref": "#/definitions/roles.Key"}]
+      then {"$ref": "#/definitions/roles.Key"} else . end' "$SWAGGER_FILE" > "$normalized_spec"
   go run github.com/go-swagger/go-swagger/cmd/swagger@v0.33.1 \
     generate \
     client \
     --skip-tag-packages \
-    -f "$SWAGGER_FILE"
+    -f "$normalized_spec"
   echo "$swagger_hash" > "$STAMP_FILE"
 else
   echo >&2 "swagger spec unchanged, skipping client generation"

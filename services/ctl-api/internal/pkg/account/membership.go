@@ -56,7 +56,9 @@ func (c *Client) AddOrgRole(ctx context.Context, orgID, accountID string, role a
 		if _, err := lockCustomerAccount(tx, orgID, accountID); err != nil {
 			return err
 		}
-		return ensureOrgBinding(tx, orgID, accountID, role)
+		return c.withDB(tx).auditAccess(ctx, orgID, accountID, "org_role_add", func(ctx context.Context, client *Client) error {
+			return ensureOrgBinding(client.db, orgID, accountID, role)
+		})
 	})
 }
 
@@ -72,40 +74,43 @@ func (c *Client) SetOrgRole(ctx context.Context, orgID, accountID string, role a
 		if _, err := lockCustomerAccount(tx, orgID, accountID); err != nil {
 			return err
 		}
-		if err := ensureOrgBinding(tx, orgID, accountID, role); err != nil {
-			return err
-		}
-		key, _ := orgRoleKey(role)
-		selected, err := c.withDB(tx).authzClient.StandardRole(ctx, orgID, key)
-		if err != nil {
-			return err
-		}
-		var presets []string
-		if err := tx.Model(&app.RoleDefinition{}).Where(app.RoleDefinition{OrgID: orgID}).
-			Where("system_key IN ?", []roles.Key{roles.OrgAdmin, roles.OrgReader}).Pluck("id", &presets).Error; err != nil {
-			return err
-		}
-		var replaced []app.RoleBinding
-		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID, ScopeKind: permissions.KindOrg}).
-			Where("role_id IN ?", presets).
-			Where("scope_id IN ?", []string{orgID, "*"}).Find(&replaced).Error; err != nil {
-			return err
-		}
-		for _, binding := range replaced {
-			if binding.RoleID == selected.ID && binding.ScopeID == orgID {
-				continue
-			}
-			if binding.Source == app.BindingSourceSystem {
-				return stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Description: "manage this binding through its owning resource"}
-			}
-			if err := tx.Delete(&binding).Error; err != nil {
+		return c.withDB(tx).auditAccess(ctx, orgID, accountID, "org_role_set", func(ctx context.Context, client *Client) error {
+			tx := client.db
+			if err := ensureOrgBinding(tx, orgID, accountID, role); err != nil {
 				return err
 			}
-			if err := preserveBindingAdmin(tx, &binding); err != nil {
+			key, _ := orgRoleKey(role)
+			selected, err := c.withDB(tx).authzClient.StandardRole(ctx, orgID, key)
+			if err != nil {
 				return err
 			}
-		}
-		return nil
+			var presets []string
+			if err := tx.Model(&app.RoleDefinition{}).Where(app.RoleDefinition{OrgID: orgID}).
+				Where("system_key IN ?", []roles.Key{roles.OrgAdmin, roles.OrgReader}).Pluck("id", &presets).Error; err != nil {
+				return err
+			}
+			var replaced []app.RoleBinding
+			if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID, ScopeKind: permissions.KindOrg}).
+				Where("role_id IN ?", presets).
+				Where("scope_id IN ?", []string{orgID, "*"}).Find(&replaced).Error; err != nil {
+				return err
+			}
+			for _, binding := range replaced {
+				if binding.RoleID == selected.ID && binding.ScopeID == orgID {
+					continue
+				}
+				if binding.Source == app.BindingSourceSystem {
+					return stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Description: "manage this binding through its owning resource"}
+				}
+				if err := tx.Delete(&binding).Error; err != nil {
+					return err
+				}
+				if err := preserveBindingAdmin(tx, &binding); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
 	})
 }
 
@@ -129,32 +134,35 @@ func (c *Client) RemoveOrgAccess(ctx context.Context, orgID, accountID string, r
 		if err != nil {
 			return err
 		}
-		var bindings []app.RoleBinding
-		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Find(&bindings).Error; err != nil {
-			return err
-		}
-		for _, binding := range bindings {
-			if _, err := customerBinding(tx, orgID, accountID, binding.ID, false); err != nil {
-				return err
-			}
-		}
-		if len(bindings) != 0 {
-			if err := tx.Delete(&bindings).Error; err != nil {
+		return c.withDB(tx).auditAccess(ctx, orgID, accountID, "org_access_remove", func(ctx context.Context, client *Client) error {
+			tx := client.db
+			var bindings []app.RoleBinding
+			if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Find(&bindings).Error; err != nil {
 				return err
 			}
 			for _, binding := range bindings {
-				if err := preserveBindingAdmin(tx, &binding); err != nil {
+				if _, err := customerBinding(tx, orgID, accountID, binding.ID, false); err != nil {
 					return err
 				}
 			}
-		}
-		if err := tx.Unscoped().Where(app.OrgInvite{OrgID: orgID, Email: acct.Email}).Delete(&app.OrgInvite{}).Error; err != nil {
-			return err
-		}
-		if revokeAll {
-			return revokeAccountCredentials(tx, accountID)
-		}
-		return c.withDB(tx).RevokeOrgTokens(ctx, orgID, accountID)
+			if len(bindings) != 0 {
+				if err := tx.Delete(&bindings).Error; err != nil {
+					return err
+				}
+				for _, binding := range bindings {
+					if err := preserveBindingAdmin(tx, &binding); err != nil {
+						return err
+					}
+				}
+			}
+			if err := tx.Unscoped().Where(app.OrgInvite{OrgID: orgID, Email: acct.Email}).Delete(&app.OrgInvite{}).Error; err != nil {
+				return err
+			}
+			if revokeAll {
+				return revokeAccountCredentials(tx, accountID)
+			}
+			return c.withDB(tx).RevokeOrgTokens(ctx, orgID, accountID)
+		})
 	})
 }
 
