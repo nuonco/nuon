@@ -99,9 +99,7 @@ func (m *middleware) Handler() gin.HandlerFunc {
 			var acct *app.Account
 			var soleOrgAuthority *authz.Authority
 			switch {
-			case cctx.IsGlobal(ctx):
-				acct, err = m.acctClient.FetchNativeAccount(ctx.Request.Context(), acctToken.AccountID)
-			case org.RequestedID(ctx) != "":
+			case cctx.IsGlobal(ctx) || org.RequestedID(ctx) != "":
 				acct, err = m.acctClient.FetchAccountIdentity(ctx.Request.Context(), acctToken.AccountID)
 			default:
 				acct, soleOrgAuthority, err = m.acctClient.FetchAccountWithSoleOrgAuthority(ctx.Request.Context(), acctToken.AccountID, acctToken.ID)

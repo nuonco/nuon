@@ -2,12 +2,16 @@ package account
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 )
 
 // TODO(jm): this entire file should probably live in `pkg/account`
@@ -62,6 +66,18 @@ func (c *Client) LoadMemberships(ctx context.Context, acct *app.Account) error {
 		grants, err := c.authzClient.LoadBindingGrants(ctx, orgID, acct.ID)
 		return len(grants) != 0, err
 	})
+}
+
+func (c *Client) HasOrgMembership(ctx context.Context, accountID, orgID string) (bool, error) {
+	scope := permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}
+	if scope.ValidateShape() != nil || !utf8.ValidString(orgID) || strings.ContainsRune(orgID, 0) {
+		return false, nil
+	}
+	grants, err := c.authzClient.LoadBindingGrants(ctx, orgID, accountID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	return len(grants) != 0, err
 }
 
 func (c *Client) loadMemberships(ctx context.Context, acct *app.Account, hasGrants func(string) (bool, error)) error {
