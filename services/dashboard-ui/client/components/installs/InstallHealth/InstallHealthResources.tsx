@@ -232,6 +232,7 @@ export const InstallHealthResources = ({
         </div>
       ) : !resources.length ? (
         <EmptyState
+          variant="diagram"
           emptyTitle={
             error
               ? 'Resources failed to load'
