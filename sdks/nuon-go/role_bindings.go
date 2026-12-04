@@ -8,6 +8,30 @@ import (
 )
 
 func (c *client) ListRoleDefinitions(ctx context.Context) ([]*models.AppRoleDefinition, error) {
+	views, err := c.ListRoleDefinitionViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if views == nil {
+		return nil, nil
+	}
+	definitions := make([]*models.AppRoleDefinition, len(views))
+	for i, view := range views {
+		if view == nil {
+			continue
+		}
+		definitions[i] = &models.AppRoleDefinition{
+			CreatedAt: view.CreatedAt, CreatedByID: view.CreatedByID,
+			Description: view.Description, ID: view.ID, Managed: view.Managed,
+			OrgID: view.OrgID, Permissions: view.Permissions, Scopes: view.Scopes,
+			SystemKey: view.SystemKey, Title: view.Title, UpdatedAt: view.UpdatedAt,
+			WorkloadOnly: view.WorkloadOnly,
+		}
+	}
+	return definitions, nil
+}
+
+func (c *client) ListRoleDefinitionViews(ctx context.Context) ([]*models.AuthzRoleDefinitionView, error) {
 	resp, err := c.genClient.Operations.ListRoleDefinitions(&operations.ListRoleDefinitionsParams{
 		Context: ctx,
 	}, c.getOrgIDAuthInfo())
@@ -15,6 +39,26 @@ func (c *client) ListRoleDefinitions(ctx context.Context) ([]*models.AppRoleDefi
 		return nil, err
 	}
 	return resp.Payload, nil
+}
+
+func (c *client) GetAccountAccess(ctx context.Context, accountID string) (*models.AccountAccountAccess, string, error) {
+	resp, err := c.genClient.Operations.GetAccountAccess(&operations.GetAccountAccessParams{
+		Context: ctx, AccountID: accountID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, "", err
+	}
+	return resp.Payload, resp.ETag, nil
+}
+
+func (c *client) SetAccountAccess(ctx context.Context, accountID, ifMatch string, req *models.AccountSetAccountAccessRequest) (*models.AccountAccountAccess, string, error) {
+	resp, err := c.genClient.Operations.SetAccountAccess(&operations.SetAccountAccessParams{
+		Context: ctx, AccountID: accountID, IfMatch: ifMatch, Req: req,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, "", err
+	}
+	return resp.Payload, resp.ETag, nil
 }
 
 func (c *client) ListAccountBindings(ctx context.Context, accountID string) ([]*models.AppRoleBinding, error) {

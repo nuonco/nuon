@@ -50,13 +50,19 @@ const (
 
 // OperationDefinition describes an atomic capability checked during authorization.
 type OperationDefinition struct {
-	ID          OperationID `json:"id"`
-	Title       string      `json:"title"`
-	Description string      `json:"description"`
+	ID          OperationID        `json:"id"`
+	Title       string             `json:"title"`
+	Description string             `json:"description"`
+	Cautions    []OperationCaution `json:"cautions,omitempty"`
 	// Scopes lists the resource kinds at which this permission can be bound.
 	Scopes []ResourceKind `json:"scopes"`
 	// Targets lists the resource kinds this operation acts on.
 	Targets []ResourceKind `json:"targets,omitempty"`
+}
+
+type OperationCaution struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
 }
 
 // BundleDefinition groups operations and nested bundles into a named permission set.
@@ -93,8 +99,8 @@ func buildDefaultCatalog() (*Catalog, error) {
 		{ID: AppInspect, Title: "Inspect app", Description: "Read the app inspection response.", Scopes: app, Targets: []ResourceKind{KindApp}},
 		{ID: InstallInspect, Title: "Inspect install", Description: "Read the install inspection response, including embedded metadata.", Scopes: install, Targets: []ResourceKind{KindInstall}},
 		{ID: InstallConfigure, Title: "Configure install", Description: "Update install settings, inputs, selected app configuration and secret synchronization, including the resulting configured workflows.", Scopes: install, Targets: []ResourceKind{KindInstall}},
-		{ID: InstallExecute, Title: "Execute and control install operations", Description: "Provision, deploy, recover, reconcile drift, deprovision, and run configured actions and runbooks, including their downstream effects. Control workflows through approval, retry, skip and cancellation; continuation also requires the originating configuration, ad-hoc code or app automation authority when applicable. Cancellation remains available without executable targets.", Scopes: install, Targets: []ResourceKind{KindInstall, KindWorkflow}},
-		{ID: InstallAdminister, Title: "Administer install records", Description: "Delete or forget install and component records and perform administrative cleanup. Operational teardown and deprovisioning belong to install execution.", Scopes: install, Targets: []ResourceKind{KindInstall}},
+		{ID: InstallExecute, Title: "Execute and control install operations", Description: "Provision, deploy, recover, reconcile drift, deprovision, and run configured actions and runbooks, including their downstream effects. Control workflows through approval, retry, skip and cancellation; continuation also requires the originating configuration, ad-hoc code or app automation authority when applicable. Cancellation remains available without executable targets.", Cautions: []OperationCaution{{Code: "infrastructure_teardown", Description: "Configured execution includes infrastructure teardown and deprovisioning, not just deploys."}}, Scopes: install, Targets: []ResourceKind{KindInstall, KindWorkflow}},
+		{ID: InstallAdminister, Title: "Administer install records", Description: "Delete or forget install and component records and perform administrative cleanup. Operational teardown and deprovisioning belong to install execution.", Cautions: []OperationCaution{{Code: "install_record_deletion", Description: "Includes deleting and forgetting install and component records."}}, Scopes: install, Targets: []ResourceKind{KindInstall}},
 		{ID: InstallStateRead, Title: "Read install state", Description: "Read current and historical install state, resource status and drift, with existing redaction.", Scopes: install, Targets: []ResourceKind{KindInstall}},
 		{ID: InstallConfigRead, Title: "Read install configuration", Description: "Read install inputs, rendered readme, cloud roles, stack outputs and CLI configuration with existing redaction. Retained standalone records without live ancestry require org-wide authority.", Scopes: install, Targets: []ResourceKind{KindInstall, KindOperation}},
 		{ID: InstallHistoryRead, Title: "Read install history", Description: "Read deploys, sandbox and stack runs, events and their existing embedded records. Retained standalone records without live ancestry require org-wide authority.", Scopes: install, Targets: []ResourceKind{KindInstall, KindOperation}},
@@ -156,6 +162,7 @@ func NewCatalog(operations []OperationDefinition, bundles []BundleDefinition) (*
 		}
 		definition.Scopes = sortedUnique(definition.Scopes)
 		definition.Targets = sortedUnique(definition.Targets)
+		definition.Cautions = slices.Clone(definition.Cautions)
 		c.operations[definition.ID] = definition
 		c.expanded[definition.ID.Ref()] = []OperationID{definition.ID}
 	}
@@ -235,6 +242,7 @@ func (c *Catalog) Operations() []OperationDefinition {
 	for _, definition := range c.operations {
 		definition.Scopes = slices.Clone(definition.Scopes)
 		definition.Targets = slices.Clone(definition.Targets)
+		definition.Cautions = slices.Clone(definition.Cautions)
 		definitions = append(definitions, definition)
 	}
 	slices.SortFunc(definitions, func(a, b OperationDefinition) int {
