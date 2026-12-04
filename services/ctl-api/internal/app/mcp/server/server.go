@@ -2,10 +2,13 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,6 +26,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
@@ -299,9 +303,15 @@ func (s *Server) authContextMiddleware(next http.Handler) http.Handler {
 		}
 
 		orgID := s.resolveOrg(acct, r.Header.Get("X-Nuon-Org-ID"))
+		if !s.requireEmployee {
+			orgID = r.Header.Get("X-Nuon-Org-ID")
+		}
+		if !utf8.ValidString(orgID) || strings.ContainsRune(orgID, 0) ||
+			(permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}).ValidateShape() != nil {
+			orgID = ""
+		}
 
 		ctx = cctx.SetAccountContext(ctx, acct)
-		ctx = context.WithValue(ctx, keys.OrgIDCtxKey, orgID)
 		ctx = keys.WithTokenRole(ctx, tok.Role)
 		ctx = cctx.SetTokenTypeContext(ctx, tok.TokenType)
 		ctx = cctx.SetTokenIDContext(ctx, tok.ID)
@@ -309,13 +319,20 @@ func (s *Server) authContextMiddleware(next http.Handler) http.Handler {
 			authority, err := s.authzClient.LoadAuthority(ctx, authz.Identity{
 				AccountID: acct.ID, CredentialID: tok.ID, OrgID: orgID,
 			})
-			if err != nil {
+			switch {
+			case errors.Is(err, gorm.ErrRecordNotFound):
+				orgID = ""
+			case err != nil:
 				l.Error("MCP native authority load failed", zap.Error(err))
 				http.Error(w, "unable to authorize request", http.StatusInternalServerError)
 				return
+			case !authority.HasGrants():
+				orgID = ""
+			default:
+				ctx = authz.WithAuthority(ctx, authority)
 			}
-			ctx = authz.WithAuthority(ctx, authority)
 		}
+		ctx = context.WithValue(ctx, keys.OrgIDCtxKey, orgID)
 		ctx = context.WithValue(ctx, mcpHTTPRequestKey{}, mcpHTTPRequest{
 			method: r.Method,
 			path:   r.URL.Path,

@@ -10,6 +10,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -51,7 +52,7 @@ func (s *service) bindingPrincipal(ctx *gin.Context, write bool) (*app.Org, *app
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.authzClient.RequireAnyOrgOperation(ctx, org.ID, memberOperation, serviceOperation); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, memberOperation, serviceOperation); err != nil {
 		return nil, nil, err
 	}
 	var principal app.Account
@@ -75,7 +76,7 @@ func (s *service) bindingPrincipal(ctx *gin.Context, write bool) (*app.Org, *app
 	if principal.AccountType == app.AccountTypeService {
 		operation = serviceOperation
 	}
-	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, operation); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
 		return nil, nil, err
 	}
 	return org, &principal, nil

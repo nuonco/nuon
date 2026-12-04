@@ -18,9 +18,13 @@ func (s *service) mcpWhoami(ctx context.Context, _ *mcp.CallToolRequest, _ mcpWh
 		return nil, nil, err
 	}
 
+	membershipAccount := *acct
+	if err := s.acctClient.LoadMemberships(ctx, &membershipAccount); err != nil {
+		return nil, nil, err
+	}
 	out := map[string]any{
 		"account":     map[string]string{"id": acct.ID, "email": acct.Email},
-		"org_count":   len(accountOrgs(*acct)),
+		"org_count":   len(accountOrgs(membershipAccount)),
 		"current_org": nil,
 	}
 
