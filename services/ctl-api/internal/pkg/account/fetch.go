@@ -11,7 +11,11 @@ import (
 
 // TODO(jm): this entire file should probably live in `pkg/account`
 func (m *Client) FetchAccount(ctx context.Context, acctID string) (*app.Account, error) {
-	return m.loadAccount(ctx, m.db.Where(&app.Account{ID: acctID}, "ID"), fmt.Sprintf("unable to fetch account %s", acctID))
+	return m.loadAccount(ctx, m.db.Where(&app.Account{ID: acctID}, "ID"), fmt.Sprintf("unable to fetch account %s", acctID), true)
+}
+
+func (m *Client) FetchAccountIdentity(ctx context.Context, acctID string) (*app.Account, error) {
+	return m.loadAccount(ctx, m.db.Where(&app.Account{ID: acctID}, "ID"), fmt.Sprintf("unable to fetch account %s", acctID), false)
 }
 
 // FetchNativeAccount loads identity and memberships backed by live native grants.
@@ -45,7 +49,7 @@ func (c *Client) LoadMemberships(ctx context.Context, acct *app.Account) error {
 	return nil
 }
 
-func (m *Client) loadAccount(ctx context.Context, query *gorm.DB, lookupDescription string) (*app.Account, error) {
+func (m *Client) loadAccount(ctx context.Context, query *gorm.DB, lookupDescription string, withMemberships bool) (*app.Account, error) {
 	acct := app.Account{}
 	res := query.WithContext(ctx).
 		First(&acct)
@@ -53,8 +57,10 @@ func (m *Client) loadAccount(ctx context.Context, query *gorm.DB, lookupDescript
 		return nil, fmt.Errorf("%s: %w", lookupDescription, res.Error)
 	}
 
-	if err := m.LoadMemberships(ctx, &acct); err != nil {
-		return nil, fmt.Errorf("unable to load account memberships: %w", err)
+	if withMemberships {
+		if err := m.LoadMemberships(ctx, &acct); err != nil {
+			return nil, fmt.Errorf("unable to load account memberships: %w", err)
+		}
 	}
 
 	return &acct, nil

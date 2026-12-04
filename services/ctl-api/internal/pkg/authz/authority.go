@@ -51,6 +51,10 @@ func (c *Client) LoadAuthority(ctx context.Context, identity Identity) (*Authori
 	return &Authority{identity: identity, catalog: catalog, grants: grants}, nil
 }
 
+func (a *Authority) HasGrants() bool {
+	return len(a.grants) > 0
+}
+
 // Check reports whether the snapshot grants the operation on the resolved target.
 func (a *Authority) Check(operation permissions.OperationID, target permissions.Target) permissions.PermissionMatch {
 	if a == nil || a.catalog == nil {
