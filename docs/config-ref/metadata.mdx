@@ -11,11 +11,11 @@ title: 'Metadata'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`version`**<br/>string | config file version Version of the configuration file format | **✅ Required** | `"1.0.0"`, `"2.0.0"` |
-| **`description`**<br/>string | app description Detailed description of the application, displayed in the installer UI | **Optional** | `"A powerful SaaS platform for managing deployments"` |
-| **`display_name`**<br/>string | app display name Human-readable name for the application, shown in the installer | **Optional** | `"My SaaS App"`, `"Enterprise Platform"` |
-| **`slack_webhook_url`**<br/>string | Slack webhook URL Slack webhook URL to receive deployment notifications and updates | **Optional** | `"https://hooks.slack.com/services/YOUR/WEBHOOK/URL"` |
-| **`readme`**<br/>string | README content Markdown content displayed as README documentation for the application | **Optional** | `"./README.md"` |
-| **`label_colors`**<br/>object | label key color codes Map of label key names to hex color codes for customizing label display in the dashboard | **Optional** | `"{\"env\": \"#FF5733\", \"region\": \"#33FF57\"}"` |
-| **`default_labels`**<br/>object | default labels for all installs Labels applied to every install of the app. Values may use the templating syntax (\{\{ .nuon.* \}\}). These labels cannot be edited or removed on individual installs... | **Optional** | `"{\"tier\": \"prod\", \"region\": \"{{ .nuon.cloud_account.aws.region }}\"}"` |
+| **`version`**<br/>string | config file version<br/>Version of the configuration file format | **✅ Required** | `"1.0.0"`, `"2.0.0"` |
+| **`description`**<br/>string | app description<br/>Detailed description of the application, displayed in the installer UI | **Optional** | `"A powerful SaaS platform for managing deployments"` |
+| **`display_name`**<br/>string | app display name<br/>Human-readable name for the application, shown in the installer | **Optional** | `"My SaaS App"`, `"Enterprise Platform"` |
+| **`slack_webhook_url`**<br/>string | Slack webhook URL<br/>Slack webhook URL to receive deployment notifications and updates | **Optional** | `"https://hooks.slack.com/services/YOUR/WEBHOOK/URL"` |
+| **`readme`**<br/>string | README content<br/>Markdown content displayed as README documentation for the application | **Optional** | `"./README.md"` |
+| **`label_colors`**<br/>object | label key color codes<br/>Map of label key names to hex color codes for customizing label display in the dashboard | **Optional** | `"{\"env\": \"#FF5733\", \"region\": \"#33FF57\"}"` |
+| **`default_labels`**<br/>object | default labels for all installs<br/>Labels applied to every install of the app. Values may use the templating syntax (\{\{ .nuon.* \}\}). These labels cannot be edited or removed on individual installs — only via the app config | **Optional** | `"{\"tier\": \"prod\", \"region\": \"{{ .nuon.cloud_account.aws.region }}\"}"` |
 
