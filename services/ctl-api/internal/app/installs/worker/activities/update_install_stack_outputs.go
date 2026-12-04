@@ -35,25 +35,5 @@ func (a *Activities) UpdateInstallStackOutputs(ctx context.Context, req UpdateIn
 		return generics.TemporalGormError(gorm.ErrRecordNotFound)
 	}
 
-	return a.fillUnsetAWSRegion(ctx, req.InstallStackID, req.Data["region"])
-}
-
-// fillUnsetAWSRegion records the region a stack reported when the install was
-// created without one. A region the caller already set is left alone, so a stack
-// applied in some other region still fails the mismatch check.
-func (a *Activities) fillUnsetAWSRegion(ctx context.Context, installStackID, region string) error {
-	if region == "" {
-		return nil
-	}
-
-	var stack app.InstallStack
-	if err := a.db.WithContext(ctx).Select("install_id").
-		Where(app.InstallStack{ID: installStackID}).First(&stack).Error; err != nil {
-		return generics.TemporalGormError(err)
-	}
-
-	res := a.db.WithContext(ctx).Model(&app.AWSAccount{}).
-		Where("install_id = ? AND region = ?", stack.InstallID, "").
-		Update("region", region)
-	return generics.TemporalGormError(res.Error)
+	return nil
 }

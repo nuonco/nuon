@@ -132,7 +132,7 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	}
 	params[MarketplaceSecretParam] = map[string]any{
 		"Type":           "String",
-		"Description":    "ARN of the Secrets Manager secret that holds this install's deployment parameters.",
+		"Description":    "ARN of the Secrets Manager secret that holds this install's deployment parameters, including the region it was registered for.",
 		"AllowedPattern": `^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$`,
 	}
 	if pkg != nil {
@@ -158,9 +158,13 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 		}
 	}
 
+	if err := addRegionGuard(resources); err != nil {
+		return nil, err
+	}
 	if err := addWorkloadBoundary(resources); err != nil {
 		return nil, err
 	}
+	gateOnRegionGuard(resources)
 
 	for _, section := range []string{"Outputs", "Metadata", "Conditions", "Rules", "Mappings"} {
 		if m.containsAny(doc[section]) {
@@ -448,6 +452,103 @@ func addWorkloadBoundary(resources map[string]any) error {
 		props["PermissionsBoundary"] = map[string]any{"Ref": "WorkloadPermissionBoundary"}
 	}
 	return nil
+}
+
+// MarketplaceRegionSecretKey is the deployment parameter that holds the region the
+// install was registered for. The stack refuses to create anywhere else.
+const MarketplaceRegionSecretKey = "region"
+
+const (
+	regionGuardID         = "RegionGuard"
+	regionGuardFunctionID = "RegionGuardFunction"
+	regionGuardRoleID     = "RegionGuardRole"
+)
+
+const regionGuardCode = `import os
+import cfnresponse
+
+def handler(event, context):
+    expected = os.environ["NUON_EXPECTED_REGION"]
+    actual = os.environ["AWS_REGION"]
+    if event["RequestType"] != "Delete" and expected != actual:
+        reason = "This install is registered for %s. Launch the stack in %s, not %s." % (expected, expected, actual)
+        cfnresponse.send(event, context, cfnresponse.FAILED, {}, "region-guard", reason=reason)
+        return
+    cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "region-guard")
+`
+
+// addRegionGuard fails the stack when it is launched outside the registered region.
+// Rules cannot read a dynamic reference, so the check runs in a Lambda that receives
+// the region through its environment, where CloudFormation does resolve it.
+func addRegionGuard(resources map[string]any) error {
+	for _, id := range []string{regionGuardID, regionGuardFunctionID, regionGuardRoleID} {
+		if _, exists := resources[id]; exists {
+			return fmt.Errorf("template already defines %s", id)
+		}
+	}
+
+	resources[regionGuardRoleID] = map[string]any{
+		"Type": "AWS::IAM::Role",
+		"Properties": map[string]any{
+			"AssumeRolePolicyDocument": map[string]any{
+				"Version": "2012-10-17",
+				"Statement": []any{
+					map[string]any{
+						"Effect":    "Allow",
+						"Principal": map[string]any{"Service": "lambda.amazonaws.com"},
+						"Action":    "sts:AssumeRole",
+					},
+				},
+			},
+		},
+	}
+	resources[regionGuardFunctionID] = map[string]any{
+		"Type": "AWS::Lambda::Function",
+		"Properties": map[string]any{
+			"Runtime": "python3.12",
+			"Handler": "index.handler",
+			"Timeout": 30,
+			"Role":    map[string]any{"Fn::GetAtt": []any{regionGuardRoleID, "Arn"}},
+			"Code":    map[string]any{"ZipFile": regionGuardCode},
+			"Environment": map[string]any{
+				"Variables": map[string]any{
+					"NUON_EXPECTED_REGION": map[string]any{
+						"Fn::Sub": fmt.Sprintf("{{resolve:secretsmanager:${%s}:SecretString:%s}}", MarketplaceSecretParam, MarketplaceRegionSecretKey),
+					},
+				},
+			},
+		},
+	}
+	resources[regionGuardID] = map[string]any{
+		"Type": "Custom::RegionGuard",
+		"Properties": map[string]any{
+			"ServiceToken": map[string]any{"Fn::GetAtt": []any{regionGuardFunctionID, "Arn"}},
+		},
+	}
+	return nil
+}
+
+// gateOnRegionGuard makes every other resource wait for the guard, so a stack in the
+// wrong region fails before it creates anything.
+func gateOnRegionGuard(resources map[string]any) {
+	skip := map[string]bool{
+		regionGuardID: true, regionGuardFunctionID: true, regionGuardRoleID: true,
+		"WorkloadPermissionBoundary": true,
+	}
+	for _, logicalID := range sortedKeys(resources) {
+		rsrc, ok := resources[logicalID].(map[string]any)
+		if !ok || skip[logicalID] {
+			continue
+		}
+		switch deps := rsrc["DependsOn"].(type) {
+		case nil:
+			rsrc["DependsOn"] = []any{regionGuardID}
+		case string:
+			rsrc["DependsOn"] = []any{deps, regionGuardID}
+		case []any:
+			rsrc["DependsOn"] = append(deps, regionGuardID)
+		}
+	}
 }
 
 func sortedKeys(m map[string]any) []string {
