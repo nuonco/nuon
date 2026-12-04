@@ -192,7 +192,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 				s.installRoute(component, permissions.InstallExecute).POST("/teardown", s.TeardownInstallComponent)
 				s.installRoute(component, permissions.InstallConfigure).POST("/toggle", s.ToggleInstallComponent)
 				s.installRoute(component, permissions.InstallAdminister).POST("/forget", s.ForgetInstallComponent)
-				s.installRoute(component, permissions.InstallExecute).GET("/builds", s.GetInstallComponentBuilds)
+				s.installRoute(component, permissions.InstallConfigRead).GET("/builds", s.GetInstallComponentBuilds)
 				s.installRoute(component, permissions.InstallHistoryRead).GET("/deploys", s.GetInstallComponentDeploys)
 				s.installRoute(component, permissions.InstallStateRead).GET("/outputs", s.GetInstallComponentOutputs)
 				s.installRoute(component, permissions.InstallHistoryRead).GET("/deploys/latest", s.GetInstallComponentLatestDeploy)

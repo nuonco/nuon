@@ -37,10 +37,26 @@ func (s *InstallsServiceTestSuite) TestNativeInstallConsumers() {
 	require.NoError(t, s.deps.DB.Where(app.ComponentConfigConnection{ComponentID: component.ID, AppConfigID: s.testAppConfig.ID}).First(&ccc).Error)
 	branch := &app.AppBranch{AppID: s.testApp.ID, OrgID: s.testOrg.ID, Name: fmt.Sprintf("acme-%d", time.Now().UnixNano())}
 	require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(branch).Error)
-	branchConfig := &app.AppBranchConfig{AppBranchID: branch.ID,
+	branchConfig := &app.AppBranchConfig{AppBranchID: branch.ID, ComponentIDs: []string{component.ID},
 		InstallGroups: []app.AppBranchInstallGroup{{OrgID: s.testOrg.ID, Name: "canary", Order: 0, Default: true}}}
 	require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(branchConfig).Error)
-	build := s.deps.Seeder.CreateComponentBuild(s.ctx, t, ccc.ID)
+	s.connectInstallToBranch(install, branch)
+	s.deps.Seeder.CreateInstallComponent(s.ctx, t, install.ID, component.ID)
+	otherBranch := &app.AppBranch{AppID: s.testApp.ID, OrgID: s.testOrg.ID, Name: fmt.Sprintf("acme-other-%d", time.Now().UnixNano())}
+	require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(otherBranch).Error)
+	otherConfig := &app.AppBranchConfig{AppBranchID: otherBranch.ID}
+	require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(otherConfig).Error)
+	branchBuild := func(branchID, configID string) *app.ComponentBuild {
+		run := &app.AppBranchRun{OrgID: s.testOrg.ID, AppBranchID: branchID, AppBranchConfigID: configID,
+			AppConfigID: s.testAppConfig.ID, RunType: app.AppBranchRunTypeGit}
+		require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(run).Error)
+		build := s.deps.Seeder.CreateComponentBuild(s.ctx, t, ccc.ID)
+		require.NoError(t, s.deps.DB.Model(build).Update("app_branch_run_id", run.ID).Error)
+		return build
+	}
+	build := branchBuild(branch.ID, branchConfig.ID)
+	otherBranchBuild := branchBuild(otherBranch.ID, otherConfig.ID)
+	uninstalled := s.getSeededComponent(app.ComponentTypeTerraformModule)
 	previewRun := &app.AppBranchRun{OrgID: s.testOrg.ID, AppBranchID: branch.ID, AppBranchConfigID: branchConfig.ID,
 		AppConfigID: s.testAppConfig.ID, RunType: app.AppBranchRunTypeGitPreview}
 	require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(previewRun).Error)
@@ -132,6 +148,13 @@ func (s *InstallsServiceTestSuite) TestNativeInstallConsumers() {
 		rr := request("GET", path, nil)
 		require.Equal(t, 200, rr.Code, rr.Body.String())
 	}
+	rr = request("GET", base+"/components/"+component.ID+"/builds", nil)
+	require.Equal(t, 200, rr.Code, rr.Body.String())
+	require.Contains(t, rr.Body.String(), build.ID)
+	require.NotContains(t, rr.Body.String(), previewBuild.ID)
+	require.NotContains(t, rr.Body.String(), otherBranchBuild.ID)
+	rr = request("GET", base+"/components/"+uninstalled.ID+"/builds", nil)
+	require.Equal(t, 404, rr.Code, rr.Body.String())
 	for name, tc := range map[string]struct {
 		method, path string
 		body         any
@@ -143,7 +166,6 @@ func (s *InstallsServiceTestSuite) TestNativeInstallConsumers() {
 		"credential": {"POST", base + "/runner-bootstrap-token", nil},
 		"collector":  {"POST", base + "/telemetry/collector", nil},
 		"sibling":    {"GET", "/v1/installs/" + hidden.ID, nil},
-		"builds":     {"GET", base + "/components/" + component.ID + "/builds", nil},
 		"branches":   {"GET", base + "/app-branches", nil},
 	} {
 		s.Run(name, func() {
@@ -166,9 +188,10 @@ func (s *InstallsServiceTestSuite) TestNativeInstallConsumers() {
 	require.Equal(t, 200, rr.Code, rr.Body.String())
 	var branches []app.AppBranch
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &branches))
-	require.Len(t, branches, 1)
+	require.Len(t, branches, 2)
 	require.Equal(t, branch.ID, branches[0].ID)
 	require.Equal(t, "canary", branches[0].Configs[0].InstallGroups[0].Name)
+	require.NotContains(t, rr.Body.String(), "component_ids")
 	for _, path := range []string{base + "/reprovision", base + "/forget"} {
 		rr = request("POST", path, nil)
 		require.Equal(t, 404, rr.Code, rr.Body.String())
@@ -183,10 +206,6 @@ func (s *InstallsServiceTestSuite) TestNativeInstallConsumers() {
 	require.NoError(t, s.deps.DB.First(&workflow, "id = ?", response.WorkflowID).Error)
 	require.Equal(t, install.ID, workflow.OwnerID)
 	require.Equal(t, app.WorkflowTypeReprovision, workflow.Type)
-	rr = request("GET", base+"/components/"+component.ID+"/builds", nil)
-	require.Equal(t, 200, rr.Code, rr.Body.String())
-	require.Contains(t, rr.Body.String(), build.ID)
-	require.NotContains(t, rr.Body.String(), previewBuild.ID)
 	rr = request("PATCH", base, map[string]string{"name": "not-allowed"})
 	require.Equal(t, 404, rr.Code, rr.Body.String())
 	rr = request("POST", "/v1/installs/"+hidden.ID+"/reprovision", nil)

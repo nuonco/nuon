@@ -13070,7 +13070,7 @@ func (a *Client) GetInstallActivity(params *GetInstallActivityParams, authInfo r
 /*
 GetInstallAppBranches gets the app branches an install can move to
 
-Lists the branches of the install's app with the install groups of each branch's latest config. Requires permission to configure the install, not to read the app.
+Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
 */
 func (a *Client) GetInstallAppBranches(params *GetInstallAppBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAppBranchesOK, error) {
 	// NOTE: parameters are not validated before sending
@@ -13388,9 +13388,9 @@ func (a *Client) GetInstallComponent(params *GetInstallComponentParams, authInfo
 }
 
 /*
-GetInstallComponentBuilds gets builds that can be deployed to an install component
+GetInstallComponentBuilds gets builds of an install component
 
-Lists non-preview builds of the component, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to deploy the install, not to read the app.
+Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
 */
 func (a *Client) GetInstallComponentBuilds(params *GetInstallComponentBuildsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentBuildsOK, error) {
 	// NOTE: parameters are not validated before sending

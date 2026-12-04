@@ -1766,7 +1766,7 @@ export interface paths {
   "/v1/installs/{install_id}/app-branches": {
     /**
      * get the app branches an install can move to
-     * @description Lists the branches of the install's app with the install groups of each branch's latest config. Requires permission to configure the install, not to read the app.
+     * @description Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
      */
     get: operations["GetInstallAppBranches"];
   };
@@ -1872,8 +1872,8 @@ export interface paths {
   };
   "/v1/installs/{install_id}/components/{component_id}/builds": {
     /**
-     * get builds that can be deployed to an install component
-     * @description Lists non-preview builds of the component, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to deploy the install, not to read the app.
+     * get builds of an install component
+     * @description Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
      */
     get: operations["GetInstallComponentBuilds"];
   };
@@ -11145,7 +11145,7 @@ export interface operations {
 
   /**
    * get the app branches an install can move to
-   * @description Lists the branches of the install's app with the install groups of each branch's latest config. Requires permission to configure the install, not to read the app.
+   * @description Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
    */
   GetInstallAppBranches: {
     parameters: {
@@ -11202,8 +11202,8 @@ export interface operations {
     };
   };
   /**
-   * get builds that can be deployed to an install component
-   * @description Lists non-preview builds of the component, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to deploy the install, not to read the app.
+   * get builds of an install component
+   * @description Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
    */
   GetInstallComponentBuilds: {
     parameters: {

@@ -14,7 +14,7 @@ import (
 
 // @ID						GetInstallAppBranches
 // @Summary				get the app branches an install can move to
-// @Description			Lists the branches of the install's app with the install groups of each branch's latest config. Requires permission to configure the install, not to read the app.
+// @Description			Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
 // @Param					install_id	path	string	true	"install ID"
 // @Param					offset		query	int		false	"offset of branches to return"	Default(0)
 // @Param					limit		query	int		false	"limit of branches to return"	Default(10)
@@ -47,7 +47,9 @@ func (s *service) GetInstallAppBranches(ctx *gin.Context) {
 		Scopes(scopes.WithOffsetPagination).
 		Select("id", "org_id", "app_id", "name", "created_at").
 		Where(app.AppBranch{OrgID: install.OrgID, AppID: install.AppID}).
-		Preload("Configs", "id IN (?)", latestConfigs).
+		Preload("Configs", func(db *gorm.DB) *gorm.DB {
+			return db.Select("id", "app_branch_id", "created_at").Where("id IN (?)", latestConfigs)
+		}).
 		Preload("Configs.InstallGroups", func(db *gorm.DB) *gorm.DB { return db.Order("\"order\" ASC") }).
 		Order("name ASC").
 		Find(&branches).Error; err != nil {

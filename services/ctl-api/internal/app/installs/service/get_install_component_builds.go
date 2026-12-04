@@ -12,8 +12,8 @@ import (
 )
 
 // @ID						GetInstallComponentBuilds
-// @Summary				get builds that can be deployed to an install component
-// @Description			Lists non-preview builds of the component, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to deploy the install, not to read the app.
+// @Summary				get builds of an install component
+// @Description			Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
 // @Param					install_id		path	string	true	"install ID"
 // @Param					component_id	path	string	true	"component ID"
 // @Param					offset			query	int		false	"offset of results to return"	Default(0)
@@ -37,10 +37,10 @@ func (s *service) GetInstallComponentBuilds(ctx *gin.Context) {
 		ctx.Error(fmt.Errorf("unable to get install: %w", err))
 		return
 	}
-	var component app.Component
-	if err := s.db.WithContext(ctx).Where(app.Component{ID: ctx.Param("component_id"), OrgID: install.OrgID, AppID: install.AppID}).
-		First(&component).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to get component: %w", err))
+	var installComponent app.InstallComponent
+	if err := s.db.WithContext(ctx).Where(app.InstallComponent{InstallID: install.ID, ComponentID: ctx.Param("component_id"), OrgID: install.OrgID}).
+		First(&installComponent).Error; err != nil {
+		ctx.Error(fmt.Errorf("unable to get install component: %w", err))
 		return
 	}
 
@@ -50,7 +50,7 @@ func (s *service) GetInstallComponentBuilds(ctx *gin.Context) {
 	tx := s.db.WithContext(ctx).
 		Scopes(scopes.WithOffsetPagination).
 		Where("component_config_connection_id IN (?)", s.db.Model(&app.ComponentConfigConnection{}).Select("id").
-			Where(app.ComponentConfigConnection{ComponentID: component.ID, OrgID: install.OrgID})).
+			Where(app.ComponentConfigConnection{ComponentID: installComponent.ComponentID, OrgID: install.OrgID})).
 		Where("app_branch_run_id IS NULL OR app_branch_run_id NOT IN (?)", previewRuns)
 	if install.AppBranchID.Valid {
 		tx = tx.Where("app_branch_run_id IN (?)", s.db.Model(&app.AppBranchRun{}).Select("id").
