@@ -88,6 +88,7 @@ var _ api.Service = (*service)(nil)
 
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	s.POST(ge, "/v1/installs/:install_id/phone-home/:phone_home_id", s.InstallPhoneHome, api.APIContextTypePublic, true)
+	s.POST(ge, "/v1/installs/:install_id/phone-home/:phone_home_id/deprovision", s.InstallPhoneHomeDeprovision, api.APIContextTypePublic, false)
 
 	org := require.NativeRoute(ge, require.Collection(permissions.InstallInspect, s.installCollection))
 

@@ -161,10 +161,14 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	if err := addRegionGuard(resources); err != nil {
 		return nil, err
 	}
+	if err := addDeprovision(resources); err != nil {
+		return nil, err
+	}
 	if err := addWorkloadBoundary(resources); err != nil {
 		return nil, err
 	}
 	gateOnRegionGuard(resources)
+	deprovisionFirst(resources)
 
 	for _, section := range []string{"Outputs", "Metadata", "Conditions", "Rules", "Mappings"} {
 		if m.containsAny(doc[section]) {
@@ -594,6 +598,220 @@ func gateOnRegionGuard(resources map[string]any) {
 		case []any:
 			rsrc["DependsOn"] = append(deps, regionGuardID)
 		}
+	}
+}
+
+const (
+	deprovisionID         = "Deprovision"
+	deprovisionFunctionID = "DeprovisionFunction"
+	deprovisionRoleID     = "DeprovisionRole"
+)
+
+// A single invocation polls for up to ten minutes, then hands the event to a fresh
+// invocation of itself, because tearing down a cluster outlasts Lambda's 15 minute cap.
+// The custom resource times out after an hour.
+const deprovisionCode = `import json
+import os
+import time
+
+import boto3
+import cfnresponse
+import urllib3
+
+http = urllib3.PoolManager()
+POLL_SECONDS = 30
+MAX_ERRORS = 10
+
+
+def token():
+    client = boto3.client("secretsmanager", region_name=os.environ["NUON_SECRET_REGION"])
+    secret = client.get_secret_value(SecretId=os.environ["NUON_SECRET_ARN"])["SecretString"]
+    return json.loads(secret)["phone_home_token"]
+
+
+def deprovision(request_id):
+    resp = http.request(
+        "POST",
+        os.environ["NUON_DEPROVISION_URL"],
+        body=json.dumps({"request_id": request_id}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + token()},
+        timeout=30.0,
+    )
+    if resp.status != 200:
+        raise RuntimeError("HTTP %d %s" % (resp.status, resp.data[:300]))
+    return json.loads(resp.data)
+
+
+def handler(event, context):
+    if event["RequestType"] != "Delete":
+        cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "deprovision")
+        return
+
+    while context.get_remaining_time_in_millis() > (POLL_SECONDS + 60) * 1000:
+        try:
+            status = deprovision(event["RequestId"])
+        except Exception as e:
+            event["NuonErrors"] = event.get("NuonErrors", 0) + 1
+            print("deprovision request failed:", e)
+            if event["NuonErrors"] >= MAX_ERRORS:
+                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "deprovision", reason="Nuon deprovision request failed: %s" % e)
+                return
+            time.sleep(POLL_SECONDS)
+            continue
+
+        print("deprovision", status)
+        if status["finished"]:
+            if status["status"] == "success":
+                cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "deprovision")
+            else:
+                reason = "Nuon deprovision %s ended as %s" % (status["workflow_id"], status["status"])
+                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "deprovision", reason=reason)
+            return
+        time.sleep(POLL_SECONDS)
+
+    boto3.client("lambda").invoke(
+        FunctionName=context.invoked_function_arn,
+        InvocationType="Event",
+        Payload=json.dumps(event).encode("utf-8"),
+    )
+`
+
+// addDeprovision tears the install down through Nuon before CloudFormation deletes the
+// stack. The runner needs its roles, and the boundary cannot be deleted while roles use
+// it, so the Deprovision resource depends on everything else and is deleted first.
+func addDeprovision(resources map[string]any) error {
+	for _, id := range []string{deprovisionID, deprovisionFunctionID, deprovisionRoleID} {
+		if _, exists := resources[id]; exists {
+			return fmt.Errorf("template already defines %s", id)
+		}
+	}
+
+	phoneHomeURL, err := phoneHomeURLVar(resources)
+	if err != nil {
+		return err
+	}
+
+	functionName := map[string]any{"Fn::Sub": "${AWS::StackName}-deprovision"}
+	resources[deprovisionRoleID] = map[string]any{
+		"Type": "AWS::IAM::Role",
+		"Properties": map[string]any{
+			"AssumeRolePolicyDocument": map[string]any{
+				"Version": "2012-10-17",
+				"Statement": []any{
+					map[string]any{
+						"Effect":    "Allow",
+						"Principal": map[string]any{"Service": "lambda.amazonaws.com"},
+						"Action":    "sts:AssumeRole",
+					},
+				},
+			},
+			"Policies": []any{
+				map[string]any{
+					"PolicyName": "Deprovision",
+					"PolicyDocument": map[string]any{
+						"Version": "2012-10-17",
+						"Statement": []any{
+							map[string]any{
+								"Effect":   "Allow",
+								"Action":   "secretsmanager:GetSecretValue",
+								"Resource": map[string]any{"Ref": MarketplaceSecretParam},
+							},
+							map[string]any{
+								"Effect": "Allow",
+								"Action": "lambda:InvokeFunction",
+								"Resource": map[string]any{
+									"Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-deprovision",
+								},
+							},
+							map[string]any{
+								"Effect": "Allow",
+								"Action": []string{"logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"},
+								"Resource": map[string]any{
+									"Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-deprovision:*",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	resources[deprovisionFunctionID] = map[string]any{
+		"Type": "AWS::Lambda::Function",
+		"Properties": map[string]any{
+			"FunctionName": functionName,
+			"Runtime":      "python3.12",
+			"Handler":      "index.handler",
+			"Timeout":      900,
+			"Role":         map[string]any{"Fn::GetAtt": []any{deprovisionRoleID, "Arn"}},
+			"Code":         map[string]any{"ZipFile": deprovisionCode},
+			"Environment": map[string]any{
+				"Variables": map[string]any{
+					"NUON_DEPROVISION_URL": appendToSub(phoneHomeURL, "/deprovision"),
+					"NUON_SECRET_ARN":      map[string]any{"Ref": MarketplaceSecretParam},
+					"NUON_SECRET_REGION":   secretRegion(),
+				},
+			},
+		},
+	}
+	resources[deprovisionID] = map[string]any{
+		"Type": "Custom::Deprovision",
+		"Properties": map[string]any{
+			"ServiceToken":   map[string]any{"Fn::GetAtt": []any{deprovisionFunctionID, "Arn"}},
+			"ServiceTimeout": 3600,
+		},
+	}
+	return nil
+}
+
+func phoneHomeURLVar(resources map[string]any) (any, error) {
+	for _, logicalID := range sortedKeys(resources) {
+		rsrc, _ := resources[logicalID].(map[string]any)
+		props, _ := rsrc["Properties"].(map[string]any)
+		env, _ := props["Environment"].(map[string]any)
+		vars, _ := env["Variables"].(map[string]any)
+		if url, ok := vars[phoneHomeURLEnvVar]; ok {
+			return url, nil
+		}
+	}
+	return nil, fmt.Errorf("template has no phone home function, which uninstall calls back through")
+}
+
+func appendToSub(v any, suffix string) any {
+	sub, _ := v.(map[string]any)["Fn::Sub"].([]any)
+	if len(sub) != 2 {
+		return v
+	}
+	body, _ := sub[0].(string)
+	return map[string]any{"Fn::Sub": []any{body + suffix, sub[1]}}
+}
+
+// deprovisionFirst makes Deprovision depend on every resource it must outlive.
+// CloudFormation deletes dependents first, so it runs before anything is removed.
+// DependsOn cannot name a conditional resource, so those are referenced through
+// Fn::If in a property instead, which depends on them only when they exist.
+func deprovisionFirst(resources map[string]any) {
+	rsrc := resources[deprovisionID].(map[string]any)
+	props := rsrc["Properties"].(map[string]any)
+	deps, _ := rsrc["DependsOn"].([]any)
+	var conditional []any
+	for _, logicalID := range sortedKeys(resources) {
+		switch logicalID {
+		case deprovisionID, deprovisionFunctionID, deprovisionRoleID, regionGuardID:
+			continue
+		}
+		other, _ := resources[logicalID].(map[string]any)
+		if cond, ok := other["Condition"].(string); ok {
+			conditional = append(conditional, map[string]any{
+				"Fn::If": []any{cond, map[string]any{"Ref": logicalID}, map[string]any{"Ref": "AWS::NoValue"}},
+			})
+			continue
+		}
+		deps = append(deps, logicalID)
+	}
+	rsrc["DependsOn"] = deps
+	if len(conditional) > 0 {
+		props["Outlives"] = conditional
 	}
 }
 
