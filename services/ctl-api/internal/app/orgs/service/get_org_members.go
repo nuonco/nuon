@@ -9,6 +9,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
@@ -59,7 +60,7 @@ func (s *service) GetOrgMembers(ctx *gin.Context) {
 }
 
 func (s *service) getOrgMembers(ctx *gin.Context, orgID, q, status, roleType string) ([]app.OrgMember, error) {
-	if err := s.authzClient.RequireOrgOperation(ctx, orgID, permissions.OrgMembersRead); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), orgID, permissions.OrgMembersRead); err != nil {
 		return nil, err
 	}
 	acct, err := cctx.AccountFromContext(ctx)
@@ -158,7 +159,7 @@ func (s *service) getOrgMembers(ctx *gin.Context, orgID, q, status, roleType str
 			ids = append(ids, member.AccountID)
 		}
 	}
-	bindings, err := s.accountsHelpers.AccountBindings(ctx, orgID, ids)
+	bindings, err := s.accountsHelpers.AccountBindings(ctx, []string{orgID}, ids)
 	if err != nil {
 		return nil, err
 	}
