@@ -185,7 +185,7 @@ func CanonicalRunbookDefinition(runbookConfig app.RunbookConfig, actionConfigs [
 		definition.Steps = append(definition.Steps, bundle.RunbookStepDefinition{
 			Kind: string(step.Type), Name: step.Name, Index: step.Idx, Reference: reference, Component: step.ComponentName,
 			Role: step.Role, PlanOnly: step.PlanOnly, DeployDependents: step.DeployDependents,
-			TearDownDependents: step.TearDownDependents, SkipComponentDeploys: step.SkipComponentDeploys,
+			TearDownDependents: step.TearDownDependents, SkipComponentDeploys: step.SkipComponentDeploys, RunLifecycleActions: step.RunLifecycleActions,
 			Command: step.Command, InlineContentsDigest: inlineDigest, Environment: environment,
 			TimeoutNanos: step.Timeout.Nanoseconds(), TriggerName: step.TriggerName, EventTypes: eventTypes, FiltersDigest: filtersDigest,
 		})

@@ -48,6 +48,7 @@ type CreateRunbookStepConfigRequest struct {
 	DeployDependents     bool   `json:"deploy_dependents,omitempty"`
 	TearDownDependents   bool   `json:"tear_down_dependents,omitempty"`
 	SkipComponentDeploys bool   `json:"skip_component_deploys,omitempty"`
+	RunLifecycleActions  bool   `json:"run_lifecycle_actions,omitempty"`
 	// Legacy alias for DeployDependents — accepted to keep older API clients working.
 	DeployDependenciesLegacy bool                `json:"deploy_dependencies,omitempty" swaggerignore:"true"`
 	ActionName               string              `json:"action_name,omitempty"`
@@ -187,6 +188,7 @@ func (s *service) CreateRunbookConfig(ctx *gin.Context) {
 			DeployDependents:     stepReq.DeployDependents || stepReq.DeployDependenciesLegacy,
 			TearDownDependents:   stepReq.TearDownDependents,
 			SkipComponentDeploys: stepReq.SkipComponentDeploys,
+			RunLifecycleActions:  stepReq.RunLifecycleActions,
 			Command:              stepReq.Command,
 			InlineContents:       stepReq.InlineContents,
 			EnvVars:              envVars,
