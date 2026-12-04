@@ -10,7 +10,7 @@ import (
 // MarketplaceSecretParam is the only per-buyer parameter of a marketplace template. AWS
 // Marketplace Quick Launch writes the buyer's deployment parameters into a Secrets Manager
 // secret in the buyer account and passes its ARN in by parameter name.
-const MarketplaceSecretParam = "NuonInstallSecretArn"
+const MarketplaceSecretParam = "NuonDeploymentParameters"
 
 const phoneHomeURLEnvVar = "NUON_PHONE_HOME_URL"
 
@@ -250,7 +250,7 @@ func (m marketplaceRewriter) sub(body string) (string, map[string]any) {
 		if !strings.Contains(body, id.Sentinel) {
 			continue
 		}
-		name := subVarName(id.SecretKey)
+		name := "Marketplace" + id.SecretKey
 		body = strings.ReplaceAll(body, id.Sentinel, "${"+name+"}")
 		vars[name] = map[string]any{
 			"Fn::Sub": fmt.Sprintf("{{resolve:secretsmanager:${%s}:SecretString:%s}}", MarketplaceSecretParam, id.SecretKey),
@@ -261,16 +261,6 @@ func (m marketplaceRewriter) sub(body string) (string, map[string]any) {
 
 func escapeSub(s string) string {
 	return strings.ReplaceAll(s, "${", "${!")
-}
-
-func subVarName(secretKey string) string {
-	parts := strings.Split(secretKey, "_")
-	for i, p := range parts {
-		if p != "" {
-			parts[i] = strings.ToUpper(p[:1]) + p[1:]
-		}
-	}
-	return "Marketplace" + strings.Join(parts, "")
 }
 
 // addWorkloadBoundary is the ceiling on every role this stack creates. It allows the

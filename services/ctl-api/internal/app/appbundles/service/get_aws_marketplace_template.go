@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -24,17 +25,23 @@ const (
 	marketplaceInstallIDSentinel   = "mpinstall0000000000000000a"
 	marketplaceRunnerIDSentinel    = "mprunner00000000000000000a"
 	marketplacePhoneHomeIDSentinel = "mpphonehome00000000000000a"
+
+	marketplacePhoneHomeSecretARNSentinel = "mpphsecretarn0000000000000"
 )
 
 var marketplaceIdentities = []cloudformation.MarketplaceIdentity{
-	{Sentinel: marketplaceInstallIDSentinel, SecretKey: "install_id"},
-	{Sentinel: marketplaceRunnerIDSentinel, SecretKey: "runner_id"},
-	{Sentinel: marketplacePhoneHomeIDSentinel, SecretKey: "phone_home_id"},
+	{Sentinel: marketplaceInstallIDSentinel, SecretKey: "InstallId"},
+	{Sentinel: marketplaceRunnerIDSentinel, SecretKey: "RunnerId"},
+	{Sentinel: marketplacePhoneHomeIDSentinel, SecretKey: "PhoneHomeId"},
+}
+
+var marketplacePhoneHomeSecretIdentity = cloudformation.MarketplaceIdentity{
+	Sentinel: marketplacePhoneHomeSecretARNSentinel, SecretKey: "PhoneHomeSecretArn",
 }
 
 // @ID			GetAppConfigAWSMarketplaceTemplate
 // @Summary		get the AWS Marketplace install stack template for an app config
-// @Description	Renders one static CloudFormation template for every install of this app config. Install identity is read at deploy time from the Secrets Manager secret passed as NuonInstallSecretArn.
+// @Description	Renders one static CloudFormation template for every install of this app config. Install identity is read at deploy time from the Secrets Manager secret passed as NuonDeploymentParameters.
 // @Tags			app-bundles
 // @Produce		json
 // @Security		APIKey
@@ -133,6 +140,18 @@ func (s *service) compileMarketplaceTemplate(ctx context.Context, cfg *app.AppCo
 	// renders install stacks for local runners.
 	tmplCfg := *s.cfg
 	tmplCfg.UseLocalRunners = false
+
+	identities := marketplaceIdentities
+	phoneHomeAuth, err := s.featuresClient.OrgHasFeature(ctx, cfg.OrgID, app.OrgFeaturePhoneHomeAuth)
+	if err != nil {
+		return nil, fmt.Errorf("check phone home auth feature: %w", err)
+	}
+	if phoneHomeAuth && s.cfg.ManagementSecretsCreds() != nil {
+		input.PhoneHomeSecretARN = marketplacePhoneHomeSecretARNSentinel
+		input.PhoneHomeSecretRegion = s.cfg.ManagementRegion
+		identities = append(slices.Clone(identities), marketplacePhoneHomeSecretIdentity)
+	}
+
 	template, _, err := cloudformation.NewTemplates(cloudformation.Params{Cfg: &tmplCfg}).Template(input)
 	if err != nil {
 		return nil, fmt.Errorf("compile install stack template: %w", err)
@@ -145,7 +164,7 @@ func (s *service) compileMarketplaceTemplate(ctx context.Context, cfg *app.AppCo
 	if err != nil {
 		return nil, fmt.Errorf("marshal install stack template: %w", err)
 	}
-	return cloudformation.ToMarketplaceTemplate(contents, marketplaceIdentities)
+	return cloudformation.ToMarketplaceTemplate(contents, identities)
 }
 
 // CloudFormation does not resolve a dynamic reference in a custom resource property,
