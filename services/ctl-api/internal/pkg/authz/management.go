@@ -71,11 +71,36 @@ func (c *Client) RequireOrgRoleGrant(ctx context.Context, orgID, roleID string) 
 	if err != nil {
 		return err
 	}
+	return RequireGrantAuthority(catalog, orgID, candidate, grants)
+}
+
+type GrantAuthorityError struct {
+	Operation permissions.OperationID
+}
+
+func (e GrantAuthorityError) Error() string {
+	return fmt.Sprintf("cannot grant %s without org-wide authority", e.Operation)
+}
+
+func (e GrantAuthorityError) Unwrap() error {
+	return stderr.ErrAuthorization{Err: fmt.Errorf("%s", e.Error()), Description: "role exceeds caller authority"}
+}
+
+func RequireGrantAuthority(catalog *permissions.Catalog, orgID string, candidate *permissions.CompiledGrant, grants []*permissions.CompiledGrant) error {
+	if catalog == nil || candidate == nil {
+		return stderr.ErrAuthorization{Err: fmt.Errorf("role grant authority requires a catalog and candidate"), Description: "role exceeds caller authority"}
+	}
 	operations := candidate.Operations()
-	for _, operation := range catalog.Operations() {
-		if !slices.Contains(operations, operation.ID) {
-			continue
+	if len(operations) == 0 {
+		return stderr.ErrAuthorization{Err: fmt.Errorf("candidate role grants no operations"), Description: "role exceeds caller authority"}
+	}
+	definitions := catalog.Operations()
+	for _, id := range operations {
+		index := slices.IndexFunc(definitions, func(operation permissions.OperationDefinition) bool { return operation.ID == id })
+		if index == -1 {
+			return stderr.ErrAuthorization{Err: fmt.Errorf("cannot grant unknown operation %s", id), Description: "role exceeds caller authority"}
 		}
+		operation := definitions[index]
 		scopes, err := catalog.QueryScopes(operation.ID, operation.Targets[0], orgID, grants)
 		if err != nil {
 			return err
@@ -83,7 +108,7 @@ func (c *Client) RequireOrgRoleGrant(ctx context.Context, orgID, roleID string) 
 		if !slices.ContainsFunc(scopes, func(scope permissions.BindingScope) bool {
 			return scope.Kind == permissions.KindOrg && (scope.ID == orgID || scope.ID == "*")
 		}) {
-			return stderr.ErrAuthorization{Err: fmt.Errorf("cannot grant %s without org-wide authority", operation.ID), Description: "role exceeds caller authority"}
+			return GrantAuthorityError{Operation: operation.ID}
 		}
 	}
 	return nil
