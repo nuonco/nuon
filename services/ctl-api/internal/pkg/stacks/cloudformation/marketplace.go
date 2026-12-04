@@ -280,19 +280,65 @@ func (m marketplaceRewriter) moveURLToFunctionEnv(resources map[string]any, logi
 	}
 	vars[phoneHomeURLEnvVar] = url
 	props["url"] = ""
+
+	// The stock script reads its bearer token from the JSON secret named by
+	// NUON_PHONE_HOME_SECRET_ARN, under the key named by NUON_PHONE_HOME_ID.
+	vars["NUON_PHONE_HOME_SECRET_ARN"] = map[string]any{"Ref": MarketplaceSecretParam}
+	vars["NUON_PHONE_HOME_SECRET_REGION"] = secretRegion()
+	vars["NUON_PHONE_HOME_ID"] = MarketplacePhoneHomeTokenSecretKey
+	return grantSecretRead(resources, fnID, fnProps)
+}
+
+// MarketplacePhoneHomeTokenSecretKey is the deployment parameter that holds the
+// install's phone-home token.
+const MarketplacePhoneHomeTokenSecretKey = "phone_home_token"
+
+func secretRegion() map[string]any {
+	return map[string]any{
+		"Fn::Select": []any{3, map[string]any{"Fn::Split": []any{":", map[string]any{"Ref": MarketplaceSecretParam}}}},
+	}
+}
+
+func grantSecretRead(resources map[string]any, fnID string, fnProps map[string]any) error {
+	role, _ := resources[getAttResource(fnProps["Role"])].(map[string]any)
+	roleProps, _ := role["Properties"].(map[string]any)
+	if roleProps == nil {
+		return fmt.Errorf("function %q: role must be Fn::GetAtt of a role in this template", fnID)
+	}
+
+	policies, _ := roleProps["Policies"].([]any)
+	roleProps["Policies"] = append(policies, map[string]any{
+		"PolicyName": "MarketplaceDeploymentParameters",
+		"PolicyDocument": map[string]any{
+			"Version": "2012-10-17",
+			"Statement": []any{
+				map[string]any{
+					"Effect":   "Allow",
+					"Action":   "secretsmanager:GetSecretValue",
+					"Resource": map[string]any{"Ref": MarketplaceSecretParam},
+				},
+			},
+		},
+	})
 	return nil
 }
 
 func serviceTokenFunction(token any) (string, error) {
-	getAtt, _ := token.(map[string]any)["Fn::GetAtt"].([]any)
-	if len(getAtt) != 2 {
-		return "", fmt.Errorf("service token must be Fn::GetAtt of a Lambda function")
-	}
-	id, _ := getAtt[0].(string)
+	id := getAttResource(token)
 	if id == "" {
 		return "", fmt.Errorf("service token must be Fn::GetAtt of a Lambda function")
 	}
 	return id, nil
+}
+
+func getAttResource(v any) string {
+	node, _ := v.(map[string]any)
+	getAtt, _ := node["Fn::GetAtt"].([]any)
+	if len(getAtt) != 2 {
+		return ""
+	}
+	id, _ := getAtt[0].(string)
+	return id
 }
 
 func (m marketplaceRewriter) rewrite(v any) any {
