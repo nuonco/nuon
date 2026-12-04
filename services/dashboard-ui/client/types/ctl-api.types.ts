@@ -919,6 +919,26 @@ export type TCloudConnection = {
 
 export type TCloudConnectionSummary = Omit<TCloudConnection, 'setup'>
 
+export type TAppVCSConnection = {
+  id: string
+  github_account_name: string
+  status?: string
+}
+
+export type TAppVCSConnectionRepo = Pick<
+  TVCSConnectionRepo,
+  'name' | 'full_name' | 'private' | 'default_branch'
+>
+
+export type TAppVCSConnectionReposResponse = {
+  repositories: TAppVCSConnectionRepo[]
+}
+
+export type TAppCloudConnection = Pick<
+  TCloudConnection,
+  'id' | 'name' | 'platform' | 'preset' | 'status' | 'target_id'
+>
+
 export type TCloudConnectionSetup = TCloudConnection['setup']
 
 export type TImageRepository = {

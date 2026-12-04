@@ -12,14 +12,7 @@ import { AuthContext } from '@/providers/auth-provider'
 import { OrgContext } from '@/providers/org-provider'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
 import { ToastContext } from '@/providers/toast-provider'
-import type { TApp, TCloudConnectionSummary } from '@/types'
-import {
-  connection,
-  customConnection,
-  verifiedECRConnection,
-  verifiedGARConnection,
-  verifiedACRConnection,
-} from '@/components/cloud-connections/__stories__/fixtures'
+import type { TApp, TAppCloudConnection } from '@/types'
 import { CreateInstallFromAppContainer } from './CreateInstallFromAppContainer'
 
 const orgId = 'org-acme'
@@ -32,12 +25,20 @@ const app = { id: appId, name: 'acme' } as TApp
 const existingNames = ['staging']
 const lookups: string[] = []
 const realFetch = globalThis.fetch
+let cloudConnectionsStatus = 200
 
 beforeEach(() => {
   lookups.length = 0
+  cloudConnectionsStatus = 200
   globalThis.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0]) => {
       const url = new URL(String(input), 'https://api.example.com')
+      if (url.pathname.endsWith(`/apps/${appId}/cloud-connections`)) {
+        return new Response(JSON.stringify({ error: 'forbidden' }), {
+          status: cloudConnectionsStatus,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
       const q = url.searchParams.get('q')
       if (q) lookups.push(q)
       const matches = q
@@ -64,7 +65,7 @@ afterEach(() => {
 
 function setup(
   appValues: TApp = app,
-  cloudConnections: TCloudConnectionSummary[] = []
+  cloudConnections?: TAppCloudConnection[]
 ) {
   const client = new QueryClient({
     defaultOptions: {
@@ -85,7 +86,12 @@ function setup(
     component_ids: [],
     input: { id: 'input-1', input_groups: [], inputs: [] },
   })
-  client.setQueryData(['cloud-connections', orgId, 'all'], cloudConnections)
+  if (cloudConnections) {
+    client.setQueryData(
+      ['app-cloud-connections', orgId, appId],
+      cloudConnections
+    )
+  }
 
   render(
     <QueryClientProvider client={client}>
@@ -138,19 +144,20 @@ test('entering from a branch accepts an available name', async () => {
   expect(screen.queryByText(/already exists/)).toBeNull()
 })
 
-test('install stack selection excludes image-only, foreign-cloud, and pending connections', async () => {
-  setup({ ...app, runner_config: { app_runner_type: 'aws' } } as TApp, [
-    { ...connection, id: 'stack', name: 'Stack access', status: 'verified' },
-    {
-      ...customConnection,
-      id: 'custom',
-      name: 'Custom access',
-      status: 'verified',
-    },
-    { ...verifiedECRConnection, id: 'ecr', name: 'ECR images' },
-    { ...verifiedGARConnection, id: 'gar', name: 'GAR images' },
-    { ...verifiedACRConnection, id: 'acr', name: 'ACR images' },
-    { ...connection, id: 'pending', name: 'Pending access' },
+const awsApp = { ...app, runner_config: { app_runner_type: 'aws' } } as TApp
+const stack = (id: string, name: string): TAppCloudConnection => ({
+  id,
+  name,
+  platform: 'aws',
+  preset: 'stacks',
+  status: 'verified',
+  target_id: '123456789012',
+})
+
+test('install stack selection lists the app-eligible connections', async () => {
+  setup(awsApp, [
+    stack('stack', 'Stack access'),
+    stack('custom', 'Custom access'),
   ])
 
   fireEvent.click(
@@ -158,9 +165,14 @@ test('install stack selection excludes image-only, foreign-cloud, and pending co
   )
   expect(screen.getByRole('option', { name: /Stack access/ })).toBeTruthy()
   expect(screen.getByRole('option', { name: /Custom access/ })).toBeTruthy()
+})
+
+test('a failed connection lookup is explained, not shown as no connections', async () => {
+  cloudConnectionsStatus = 403
+  setup(awsApp)
+
   expect(
-    screen.queryByRole('option', {
-      name: /ECR images|GAR images|ACR images|Pending access/,
-    }) === null
-  ).toBe(true)
+    await screen.findByText(/AWS connections could not be loaded/)
+  ).toBeTruthy()
+  expect(await screen.findByPlaceholderText('Enter install name')).toBeTruthy()
 })
