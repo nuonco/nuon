@@ -124,7 +124,7 @@ func (s *Service) runAppBranchMigration(ctx context.Context, dir, appID string) 
 	if err != nil {
 		return err
 	}
-	connected, err := s.connectedRepoFullName(ctx, source.Repo)
+	connected, err := s.connectedRepoFullName(ctx, appID, source.Repo)
 	if err != nil {
 		return err
 	}
@@ -430,35 +430,39 @@ func resolvePath(path string) (string, error) {
 	return resolved, nil
 }
 
-func (s *Service) connectedRepoFullName(ctx context.Context, origin string) (string, error) {
-	connections, err := paginate.All(func(offset, limit int) ([]*models.AppVCSConnection, bool, error) {
-		return s.api.GetVCSConnections(ctx, &models.GetPaginatedQuery{Offset: offset, Limit: limit})
+func (s *Service) connectedRepoFullName(ctx context.Context, appID, origin string) (string, error) {
+	connections, err := paginate.All(func(offset, limit int) ([]*models.ServiceAppVCSConnection, bool, error) {
+		return s.api.GetAppVCSConnections(ctx, appID, &models.GetPaginatedQuery{Offset: offset, Limit: limit})
 	})
 	if err != nil {
 		return "", fmt.Errorf("unable to list vcs connections: %w", err)
 	}
 
-	var repos []*models.ServiceVCSConnectionRepo
+	var repos []string
 	for _, conn := range connections {
 		if conn == nil {
 			continue
 		}
-		resp, err := s.api.GetVCSConnectionRepos(ctx, conn.ID)
+		resp, err := s.api.GetAppVCSConnectionRepos(ctx, appID, conn.ID)
 		if err != nil {
 			return "", fmt.Errorf("unable to list repos for vcs connection %s: %w", conn.ID, err)
 		}
 		if resp == nil {
 			continue
 		}
-		repos = append(repos, resp.Repositories...)
+		for _, repo := range resp.Repositories {
+			if repo != nil {
+				repos = append(repos, repo.FullName)
+			}
+		}
 	}
 	return matchConnectedRepo(origin, repos), nil
 }
 
-func matchConnectedRepo(origin string, repos []*models.ServiceVCSConnectionRepo) string {
+func matchConnectedRepo(origin string, repos []string) string {
 	for _, repo := range repos {
-		if repo != nil && strings.EqualFold(repo.FullName, origin) {
-			return repo.FullName
+		if strings.EqualFold(repo, origin) {
+			return repo
 		}
 	}
 	return ""
