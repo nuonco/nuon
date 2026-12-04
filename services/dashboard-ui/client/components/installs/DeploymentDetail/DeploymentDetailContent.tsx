@@ -140,6 +140,7 @@ const DeploymentTemplateDiff = ({
   if (config.isError)
     return (
       <EmptyState
+        variant="diagram"
         emptyTitle="Template updates failed to load"
         emptyMessage="Unable to load this deployment's changes."
       />
@@ -191,6 +192,7 @@ export const DeploymentTemplateContent = ({
   if (isError)
     return (
       <EmptyState
+        variant="diagram"
         emptyTitle="Template updates failed to load"
         emptyMessage="Unable to load this deployment's changes."
         action={
