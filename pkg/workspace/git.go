@@ -5,11 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
+	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/cache"
+	"github.com/go-git/go-git/v5/plumbing/protocol/packp/sideband"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	"github.com/spf13/afero"
 	"go.uber.org/zap"
@@ -19,6 +23,12 @@ import (
 	"github.com/nuonco/nuon/pkg/rootfs"
 	"github.com/nuonco/nuon/pkg/sourceidentity"
 	"github.com/nuonco/nuon/pkg/zapwriter"
+)
+
+const (
+	capturedRef          = "refs/nuon/captured"
+	objectCacheSize      = 16 * cache.MiByte
+	largeObjectThreshold = 8 << 20
 )
 
 var commitHashRegex = regexp.MustCompile(`\b[0-9a-f]{5,40}\b`)
@@ -57,7 +67,31 @@ func (w *Workspace) clone(ctx context.Context) (retErr error) {
 	if err != nil {
 		return err
 	}
-	storage := filesystem.NewStorage(dotgit, cache.NewObjectLRUDefault())
+	storage := newStorage(dotgit)
+
+	if sourceidentity.IsCommit(w.src.Ref) {
+		err := w.fetchCommit(ctx, storage, cloneURL, auth, pWriter)
+		if err == nil {
+			return nil
+		}
+		if !CommitFetchRefused(err) {
+			return CloneErr{Url: cloneURL, Ref: w.src.Ref, Err: err}
+		}
+		w.l.Warn("server refused shallow fetch of commit, falling back to full clone",
+			zap.String("url", cloneURL),
+			zap.String("ref", w.src.Ref),
+			zap.Error(err),
+		)
+		w.repo = nil
+		if err := errors.Join(storage.Close(), w.resetCheckout()); err != nil {
+			return err
+		}
+		if dotgit, err = w.gitFS.Chroot(".git"); err != nil {
+			return err
+		}
+		storage = newStorage(dotgit)
+	}
+
 	repo, err := git.CloneContext(ctx, storage, w.gitFS, &git.CloneOptions{
 		URL:        cloneURL,
 		Auth:       auth,
@@ -208,4 +242,53 @@ func (w *Workspace) clone(ctx context.Context) (retErr error) {
 		Ref: w.src.Ref,
 		Err: err,
 	}
+}
+
+func newStorage(dotgit billy.Filesystem) *filesystem.Storage {
+	return filesystem.NewStorageWithOptions(dotgit, cache.NewObjectLRU(objectCacheSize), filesystem.Options{
+		LargeObjectThreshold: largeObjectThreshold,
+	})
+}
+
+// fetchCommit fetches only the pinned commit, at depth 1.
+func (w *Workspace) fetchCommit(ctx context.Context, storage *filesystem.Storage, cloneURL string, auth transport.AuthMethod, progress sideband.Progress) error {
+	repo, err := git.Init(storage, w.gitFS)
+	if err != nil {
+		return err
+	}
+	if _, err := repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{cloneURL}}); err != nil {
+		return err
+	}
+	err = repo.FetchContext(ctx, &git.FetchOptions{
+		Auth:     auth,
+		Progress: progress,
+		Depth:    1,
+		Tags:     git.NoTags,
+		RefSpecs: []config.RefSpec{config.RefSpec("+" + w.src.Ref + ":" + capturedRef)},
+	})
+	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
+		return err
+	}
+	if err := sourceidentity.Checkout(ctx, repo, w.src.Ref, auth); err != nil {
+		return err
+	}
+	w.repo = repo
+	return nil
+}
+
+func CommitFetchRefused(err error) bool {
+	return errors.Is(err, git.ErrExactSHA1NotSupported) || strings.Contains(err.Error(), "not our ref")
+}
+
+func (w *Workspace) resetCheckout() error {
+	entries, err := afero.ReadDir(w.fs, ".")
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := w.fs.RemoveAll(e.Name()); err != nil {
+			return err
+		}
+	}
+	return w.gitFS.MkdirAll(".git", 0o700)
 }

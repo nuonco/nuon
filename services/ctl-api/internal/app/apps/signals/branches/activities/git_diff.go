@@ -2,6 +2,7 @@ package activities
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -84,8 +85,24 @@ func ensureCommitPresent(ctx context.Context, repo *git.Repository, sha string, 
 		return fmt.Errorf("commit not found and no origin remote: %w", err)
 	}
 
-	l.Info("fetching origin to resolve missing commit", zap.String("sha", sha))
+	l.Info("fetching missing commit", zap.String("sha", sha))
 	fetchErr := remote.FetchContext(ctx, &git.FetchOptions{
+		Auth:     auth,
+		Depth:    1,
+		Tags:     git.NoTags,
+		RefSpecs: []config.RefSpec{config.RefSpec("+" + sha + ":refs/nuon/" + sha)},
+	})
+	if fetchErr == nil || errors.Is(fetchErr, git.NoErrAlreadyUpToDate) {
+		if _, err = repo.CommitObject(hash); err == nil {
+			return nil
+		}
+	}
+	if fetchErr != nil && !errors.Is(fetchErr, git.NoErrAlreadyUpToDate) && !workspace.CommitFetchRefused(fetchErr) {
+		return fetchErr
+	}
+
+	l.Info("fetching origin to resolve missing commit", zap.String("sha", sha), zap.NamedError("shallow_fetch_error", fetchErr))
+	fetchErr = remote.FetchContext(ctx, &git.FetchOptions{
 		Auth: auth,
 		RefSpecs: []config.RefSpec{
 			config.RefSpec("+refs/heads/*:refs/heads/*"),
