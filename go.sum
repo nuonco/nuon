@@ -2853,10 +2853,10 @@ github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10/go.mod h1
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 h1:Jamvg5psRIccs7FGNTlIRMkT8wgtp5eCXdBlqhYGL6U=
 github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/posthog/posthog-go v1.32.0 h1:BJ4us4AzXbnBuwdI2FHSV2R6Ldy1oOgk6XD8Ujzs0QA=
-github.com/posthog/posthog-go v1.32.0/go.mod h1:rN0C9Urenhytgo3KQ/QVorGkyGfpouquDTSs2Ujzr+g=
-github.com/posthog/posthog-go/posthogmcpsdk v1.34.0 h1:H2ghZDI0f2/cJC/4gdVIj95NkJACZt0veL2MhKq9gWk=
-github.com/posthog/posthog-go/posthogmcpsdk v1.34.0/go.mod h1:M65QXrL8yDBsvJAOqC5GX8s0Atj1Fm2+Gy0Ke2bCI/4=
+github.com/posthog/posthog-go/posthogmcpsdk/v2 v2.12.1 h1:kbnGPtdIUpdgdBgn6jB/Iqq4RspxL5iWBEH2RqvPX9s=
+github.com/posthog/posthog-go/posthogmcpsdk/v2 v2.12.1/go.mod h1:uUB/bftNJUDZioCKAKVA5AgICT4fjZP/wngEHKRxyFo=
+github.com/posthog/posthog-go/v2 v2.12.1 h1:n9wqM8y75rYWAE5omW1Sscz2r+hWxMWw6teY196/Ps4=
+github.com/posthog/posthog-go/v2 v2.12.1/go.mod h1:uDmMhWSfIQB1M5xC9cU/smQjdt9HD0s6MbxdWC2beYI=
 github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 h1:o4JXh1EVt9k/+g42oCprj/FisM4qX9L3sZB3upGN2ZU=
 github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55/go.mod h1:OmDBASR4679mdNQnz2pUhc2G8CO2JrUAVFDRBDP/hJE=
 github.com/poy/onpar v1.1.2 h1:QaNrNiZx0+Nar5dLgTVp5mXkyoVFIbepjyEoGSnhbAY=

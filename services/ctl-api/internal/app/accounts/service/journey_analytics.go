@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/gin-gonic/gin"
-	posthog "github.com/posthog/posthog-go"
+	posthog "github.com/posthog/posthog-go/v2"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )

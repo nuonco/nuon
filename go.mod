@@ -137,8 +137,8 @@ require (
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
 	github.com/pkg/errors v0.9.1
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
-	github.com/posthog/posthog-go v1.32.0
-	github.com/posthog/posthog-go/posthogmcpsdk v1.34.0
+	github.com/posthog/posthog-go/posthogmcpsdk/v2 v2.12.1
+	github.com/posthog/posthog-go/v2 v2.12.1
 	github.com/pulumi/pulumi/sdk/v3 v3.155.0
 	github.com/robfig/cron v1.2.0
 	github.com/sagikazarmark/slog-shim v0.1.0

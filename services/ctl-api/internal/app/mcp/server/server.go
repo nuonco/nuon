@@ -12,8 +12,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	posthog "github.com/posthog/posthog-go"
-	"github.com/posthog/posthog-go/posthogmcpsdk"
+	"github.com/posthog/posthog-go/posthogmcpsdk/v2"
+	posthog "github.com/posthog/posthog-go/v2"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
