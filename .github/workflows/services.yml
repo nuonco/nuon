@@ -38,7 +38,7 @@ jobs:
       merged_pr_number: ${{ steps.merged_pr.outputs.number }}
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6.1.0
+        uses: actions/checkout@v7.0.1
         with:
           sparse-checkout: ci-triggers.yml
           sparse-checkout-cone-mode: false
@@ -92,7 +92,7 @@ jobs:
     steps:
       - uses: FranzDiebold/github-env-vars-action@v2.10.0
       - name: Checkout repo
-        uses: actions/checkout@v6.1.0
+        uses: actions/checkout@v7.0.1
       - name: Setup nuonctl
         uses: $/actions/setup-nuonctl
       - name: Setup BuildKit
