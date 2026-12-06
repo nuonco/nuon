@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-playground/validator/v10"
 	"github.com/pkg/errors"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 	"go.uber.org/zap"
 
@@ -68,6 +69,9 @@ func (s *Signal) pollComponentBeingUnused(ctx workflow.Context, compID string) e
 		BackoffFactor:   2,
 		Fn: func(ctx workflow.Context) error {
 			appCfg, err := activities.AwaitGetComponentAppConfigByComponentID(ctx, compID)
+			if isComponentNotFound(err) {
+				return nil
+			}
 			if err != nil {
 				s.updateStatus(ctx, compID, app.ComponentStatusError, "delete: unable to get component app config")
 				return errors.Wrap(poll.NonRetryableError, "unable to get component app config")
@@ -93,6 +97,11 @@ func (s *Signal) pollComponentBeingUnused(ctx workflow.Context, compID string) e
 			return nil
 		},
 	})
+}
+
+func isComponentNotFound(err error) bool {
+	var appErr *temporal.ApplicationError
+	return errors.As(err, &appErr) && appErr.Type() == activities.ComponentNotFoundErrType
 }
 
 func (s *Signal) updateStatus(ctx workflow.Context, compID string, status app.ComponentStatus, statusDescription string) {
