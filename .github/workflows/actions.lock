@@ -59,19 +59,19 @@ workflows:
         - 'actions-ecosystem/action-get-merged-pull-request@v1.0.1'
         - 'actions/checkout@v6.1.0'
         - 'martialonline/workflow-status@v4.2'
-        - 'masci/datadog@v1.9.4'
+        - 'masci/datadog@v2.0.7'
         - 'mathieudutour/github-tag-action@v6.1'
         - 'rtcamp/action-slack-notify@v2.4.1'
     '.github/workflows/promote_from_branch.yml':
         - 'actions/checkout@v6.1.0'
         - 'martialonline/workflow-status@v4.2'
-        - 'masci/datadog@v1.9.4'
+        - 'masci/datadog@v2.0.7'
         - 'mathieudutour/github-tag-action@v6.1'
         - 'rtcamp/action-slack-notify@v2.4.1'
     '.github/workflows/promote_single_service.yml':
         - 'actions/checkout@v6.1.0'
         - 'martialonline/workflow-status@v4.2'
-        - 'masci/datadog@v1.9.4'
+        - 'masci/datadog@v2.0.7'
         - 'mathieudutour/github-tag-action@v6.1'
         - 'rtcamp/action-slack-notify@v2.4.1'
     '.github/workflows/promote_success.yml':
@@ -182,9 +182,9 @@ dependencies:
         commit: 'sha1-326830cacf79872efe767e15031f58d1ea0508c4'
         owner_id: 45599674
         repo_id: 294254017
-    'masci/datadog@v1.9.4':
-        ref: 'v1.9.4'
-        commit: 'sha1-93a16378298f4e1980f13f6b412c0b8e66b96185'
+    'masci/datadog@v2.0.7':
+        ref: 'v2.0.7'
+        commit: 'sha1-aadd4fb98a29438db71fae50c698cad8bc782ad3'
         owner_id: 7241
         repo_id: 256330909
     'mathieudutour/github-tag-action@v6.1':

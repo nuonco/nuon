@@ -189,7 +189,7 @@ jobs:
             *triggered by* - ${{ github.actor }}
 
       - name: Update datadog
-        uses: masci/datadog@v1.9.4
+        uses: masci/datadog@v2.0.7
         with:
           api-key: ${{ secrets.DATADOG_API_KEY }}
           api-url: "https://us5.datadoghq.com"
