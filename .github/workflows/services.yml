@@ -49,7 +49,7 @@ jobs:
         with:
           config: ci-triggers.yml
 
-      - uses: dorny/paths-filter@v3.0.4
+      - uses: dorny/paths-filter@v4.0.3
         id: filter
         with:
           filters: ${{ steps.ci_triggers.outputs['services'] }}
