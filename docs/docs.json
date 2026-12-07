@@ -76,7 +76,15 @@
               "concepts/components",
               "concepts/app-inputs",
               "concepts/app-secrets",
-              "concepts/app-variables"
+              "concepts/app-variables",
+              "concepts/sandboxes",
+              "concepts/stacks",
+              "concepts/runners",
+              "concepts/policies",
+              "concepts/actions",
+              "concepts/runbooks",
+              "concepts/operation-roles",
+              "concepts/break-glass"
             ]
           },
           {
@@ -85,9 +93,8 @@
             "expanded": true,
             "boost": 3,
             "pages": [
-              "concepts/stacks",
-              "concepts/runners",
-              "concepts/sandboxes"
+              "concepts/workflows",
+              "concepts/install-telemetry"
             ]
           },
           {
@@ -97,14 +104,7 @@
             "boost": 3,
             "pages": [
               "concepts/app-branches",
-              "concepts/workflows",
-              "concepts/policies",
-              "concepts/actions",
-              "concepts/runbooks",
-              "concepts/operation-roles",
-              "concepts/break-glass",
-              "concepts/triggers",
-              "concepts/install-telemetry"
+              "concepts/triggers"
             ]
           }
         ]
