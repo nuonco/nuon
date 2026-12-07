@@ -1,17 +1,5 @@
 package git
 
-import "fmt"
+import "github.com/nuonco/nuon/pkg/gitclone"
 
-type CloneErr struct {
-	Url string
-	Ref string
-	Err error
-}
-
-func (c CloneErr) Error() string {
-	return fmt.Sprintf("unable to clone repo %s with ref %s - %s", c.Url, c.Ref, c.Err)
-}
-
-func (c CloneErr) Unwrap() error {
-	return c.Err
-}
+type CloneErr = gitclone.CloneErr
