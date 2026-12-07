@@ -6,6 +6,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/appconfigupdated"
 	forgetinstall "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/forget_install"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	dbgenerics "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/generics"
@@ -65,4 +66,15 @@ func (s *service) enqueueOrgForgetInstallSignal(ctx context.Context, orgID, inst
 		return err
 	}
 	return s.runnersHelpers.EnqueueOrgSignal(ctx, orgID, sig)
+}
+
+func (s *service) reconcileInstallEmitters(ctx context.Context, installID string) error {
+	queueID, err := s.getInstallSignalsQueueID(ctx, installID)
+	if err != nil {
+		return err
+	}
+	if err := s.enqueueInstallSignal(ctx, queueID, &appconfigupdated.Signal{InstallID: installID}, "", ""); err != nil {
+		return fmt.Errorf("enqueue reconcile-emitters signal: %w", err)
+	}
+	return nil
 }
