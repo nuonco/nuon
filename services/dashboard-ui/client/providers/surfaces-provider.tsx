@@ -134,11 +134,13 @@ export function SurfacesProvider({ children }: { children: ReactNode }) {
       setPanels((ps) =>
         ps.map((p) => (p?.id === id ? { ...p, isVisible: false } : p))
       )
+      // A panel trigger that mounts while the key is still in the URL treats
+      // it as a deep link, so the key can't outlive the close.
+      if (panelKey) {
+        updateSearch((params) => withoutPanelKey(params, panelKey))
+      }
       setTimeout(() => {
         setPanels((ps) => ps.filter((p) => p?.id !== id))
-        if (panelKey) {
-          updateSearch((params) => withoutPanelKey(params, panelKey))
-        }
       }, 160)
     },
     [updateSearch]
@@ -146,12 +148,12 @@ export function SurfacesProvider({ children }: { children: ReactNode }) {
 
   const clearPanels = useCallback(() => {
     setPanels((ps) => ps.map((p) => ({ ...p, isVisible: false })))
+    updateSearch((params) => {
+      params.delete(PANEL_PARAM)
+      return params
+    })
     setTimeout(() => {
       setPanels([])
-      updateSearch((params) => {
-        params.delete(PANEL_PARAM)
-        return params
-      })
     }, 160)
   }, [updateSearch])
 

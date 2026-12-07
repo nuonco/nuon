@@ -7,6 +7,7 @@ import type { TNamedIAMPolicy } from '@/lib/ctl-api/installs/get-install-app-per
 import { InstallRolesTable } from './InstallRolesTable'
 
 const LIMIT = 10
+const NO_NAMED_POLICIES: TNamedIAMPolicy[] = []
 
 export const InstallRolesTableContainer = () => {
   const [searchParams] = useSearchParams()
@@ -54,7 +55,7 @@ export const InstallRolesTableContainer = () => {
   return (
     <InstallRolesTable
       roles={result?.data ?? []}
-      namedPolicies={permissions?.named_policies ?? []}
+      namedPolicies={permissions?.named_policies ?? NO_NAMED_POLICIES}
       isLoading={isLoading}
       pagination={{
         hasNext: result?.pagination?.hasNext ?? false,
