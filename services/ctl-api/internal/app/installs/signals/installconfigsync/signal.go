@@ -27,6 +27,15 @@ type Signal struct {
 
 	FlowID string `json:"flow_id,omitempty"`
 	StepID string `json:"step_id,omitempty"`
+
+	// Step mode syncs one install's file at CommitSHA as a workflow step.
+	StepMode          bool   `json:"step_mode,omitempty"`
+	DryRun            bool   `json:"dry_run,omitempty"`
+	AppBranchFilterID string `json:"app_branch_filter_id,omitempty"`
+	VCSType           string `json:"vcs_type,omitempty"`
+	VCSConfigID       string `json:"vcs_config_id,omitempty"`
+	Repo              string `json:"repo,omitempty"`
+	InstallsDir       string `json:"installs_dir,omitempty"`
 }
 
 var _ signal.Signal = (*Signal)(nil)

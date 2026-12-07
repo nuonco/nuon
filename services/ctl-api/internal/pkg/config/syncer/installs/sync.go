@@ -25,6 +25,22 @@ import (
 
 const ManagedByGitInstallConfig = "nuon/git/install-config"
 
+const ManagedByCLIInstallConfig = "nuon/cli/install-config"
+
+// IsInstallConfigManaged reports whether install metadata marks the install as managed by an install config.
+func IsInstallConfigManaged(md pgtype.Hstore) bool {
+	v := md["managed_by"]
+	if v == nil {
+		return false
+	}
+	return *v == ManagedByCLIInstallConfig || *v == ManagedByGitInstallConfig
+}
+
+// ResolveAppBranch resolves the app branch for the given app and ref.
+func ResolveAppBranch(ctx context.Context, db *gorm.DB, appID, ref string) (*app.AppBranch, error) {
+	return resolveAppBranch(ctx, db, appID, ref)
+}
+
 func SyncInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelpers.Helpers, appID string, install *config.Install, beforeApply ...func(*gorm.DB, *sync.InstallSyncResult) error) (*sync.InstallSyncResult, error) {
 	if install == nil {
 		return nil, fmt.Errorf("install config is nil")

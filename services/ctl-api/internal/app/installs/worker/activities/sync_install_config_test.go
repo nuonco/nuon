@@ -2,11 +2,13 @@ package activities
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
 
 	"github.com/golang/mock/gomock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"go.temporal.io/sdk/mocks"
 	"go.uber.org/fx"
@@ -20,6 +22,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/queuenames"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/request"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -343,4 +346,92 @@ func (s *syncInstallConfigTestSuite) TestCloudFormationRequiresAWSConnection() {
 	var count int64
 	s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.Install{}).Where(app.Install{AppID: appID}).Count(&count).Error)
 	s.Zero(count)
+}
+
+func TestSyncInstallConfigInputOmitsNewFields(t *testing.T) {
+	b, err := json.Marshal(&SyncInstallConfigInput{AppID: "app", InstallConfig: &config.Install{Name: "acme"}, InstallConfigSyncID: "sync"})
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "skip_stack_workflow")
+	require.NotContains(t, string(b), "reject_app_branch_change")
+}
+
+func (s *syncInstallConfigTestSuite) TestStandaloneUnchanged() {
+	ctx, appID, cfg := s.fixture()
+	input := s.input(ctx, appID, cfg)
+	want, err := request.Hash(&SyncInstallConfigInput{
+		AppID: input.AppID, InstallConfig: input.InstallConfig,
+		InstallConfigSyncID: input.InstallConfigSyncID, FilePath: input.FilePath,
+	})
+	s.Require().NoError(err)
+	got, err := request.Hash(input)
+	s.Require().NoError(err)
+	s.Equal(want, got)
+
+	result, err := s.acts.SyncInstallConfig(ctx, input)
+	s.Require().NoError(err)
+	s.workflow(ctx, result, app.WorkflowTypeProvision)
+}
+
+func (s *syncInstallConfigTestSuite) TestSkipStackWorkflow() {
+	ctx, appID, cfg := s.fixture()
+	input := s.input(ctx, appID, cfg)
+	input.SkipStackWorkflow = true
+	result, err := s.acts.SyncInstallConfig(ctx, input)
+	s.Require().NoError(err)
+	s.True(result.Changed)
+	s.Empty(result.WorkflowID)
+	var version app.InstallConfigVersion
+	s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.InstallConfigVersion{ID: result.InstallConfigVersionID}).First(&version).Error)
+	s.Equal(app.StatusSuccess, version.Status.Status)
+	var count int64
+	s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{OwnerID: result.InstallID, OwnerType: "installs"}).Count(&count).Error)
+	s.Zero(count)
+}
+
+func (s *syncInstallConfigTestSuite) TestInputsPinnedToNewAppConfig() {
+	ctx, appID, cfg := s.fixture()
+	first := s.input(ctx, appID, cfg)
+	first.SkipStackWorkflow = true
+	created, err := s.acts.SyncInstallConfig(ctx, first)
+	s.Require().NoError(err)
+
+	newCfg := s.deps.Seed.CreateBareAppConfig(ctx, s.T(), appID)
+	s.deps.Seed.CreateAppSandboxConfig(ctx, s.T(), appID, newCfg.ID)
+	s.deps.Seed.CreateAppRunnerConfig(ctx, s.T(), appID, newCfg.ID)
+	s.deps.Seed.CreateAppInputConfig(ctx, s.T(), appID, newCfg.ID)
+	s.deps.Seed.CreateAppSecretsConfig(ctx, s.T(), appID, newCfg.ID)
+	s.deps.Seed.CreateAppPermissionsConfig(ctx, s.T(), appID, newCfg.ID)
+	s.deps.Seed.CreateAppStackConfig(ctx, s.T(), appID, newCfg.ID)
+
+	cfg.InputGroups[0].Inputs["region"] = "eu-central-1"
+	second := s.input(ctx, appID, cfg)
+	second.SkipStackWorkflow = true
+	result, err := s.acts.SyncInstallConfig(ctx, second)
+	s.Require().NoError(err)
+	s.True(result.Changed)
+
+	var install app.Install
+	s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.Install{ID: created.InstallID}).First(&install).Error)
+	s.Equal(newCfg.ID, install.AppConfigID)
+}
+
+func (s *syncInstallConfigTestSuite) TestStepModeBranchMoveFails() {
+	ctx, appID, cfg := s.fixture()
+	var a app.App
+	s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.App{ID: appID}).First(&a).Error)
+	for _, name := range []string{"main", "next"} {
+		s.Require().NoError(s.deps.DB.WithContext(ctx).Create(&app.AppBranch{AppID: appID, OrgID: a.OrgID, CreatedByID: a.CreatedByID, Name: name}).Error)
+	}
+	cfg.AppBranch = "main"
+	_, err := s.acts.SyncInstallConfig(ctx, s.input(ctx, appID, cfg))
+	s.Require().NoError(err)
+
+	cfg.AppBranch = "next"
+	input := s.input(ctx, appID, cfg)
+	input.RejectAppBranchChange = true
+	_, err = s.acts.SyncInstallConfig(ctx, input)
+	s.Require().ErrorContains(err, "app branch")
+	var count int64
+	s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.InstallConfigVersion{}).Where(app.InstallConfigVersion{InstallConfigSyncID: input.InstallConfigSyncID}).Count(&count).Error)
+	s.Zero(count, "a rejected branch move must not write a version")
 }

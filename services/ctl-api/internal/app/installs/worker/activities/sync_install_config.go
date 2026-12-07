@@ -30,6 +30,10 @@ type SyncInstallConfigInput struct {
 	InstallConfigSyncID string          `json:"install_config_sync_id" validate:"required"`
 	FilePath            string          `json:"file_path"`
 	CreateOnly          bool            `json:"create_only,omitempty"`
+	// SkipStackWorkflow records the version without scheduling a stack workflow.
+	SkipStackWorkflow bool `json:"skip_stack_workflow,omitempty"`
+	// RejectAppBranchChange fails the sync, writing nothing, if it would move the install to another app branch.
+	RejectAppBranchChange bool `json:"reject_app_branch_change,omitempty"`
 }
 
 type SyncInstallConfigOutput struct {
@@ -83,6 +87,9 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 	result, err := installs.SyncInstall(ctx, a.db, a.helpers, input.AppID, input.InstallConfig, func(db *gorm.DB, planned *sync.InstallSyncResult) error {
 		if input.InstallID != "" && (planned.Created || planned.InstallID != input.InstallID) {
 			return fmt.Errorf("install config %q no longer names install %s", input.InstallConfig.Name, input.InstallID)
+		}
+		if input.RejectAppBranchChange && planned.AppBranchChanged {
+			return fmt.Errorf("install config sync would change the app branch of install %s", planned.InstallName)
 		}
 		if version.ID != "" {
 			return nil
@@ -156,7 +163,7 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 			Updates(map[string]any{"status": app.NewCompositeStatus(ctx, app.StatusSuccess), "metadata": metadata}).Error
 	}
 	workflowID := ""
-	if input.InstallConfig.CloudConnection != "" {
+	if input.InstallConfig.CloudConnection != "" && !input.SkipStackWorkflow {
 		workflowType := app.WorkflowTypeReprovisionStack
 		workflowMetadata := map[string]string{"install_config_version_id": version.ID}
 		requestID := version.ID

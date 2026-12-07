@@ -2,6 +2,7 @@ package v2
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/nuonco/nuon/pkg/generics"
 	dataconverter "github.com/nuonco/nuon/pkg/temporal/dataconverter"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/installconfigsync"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 )
 
@@ -149,6 +151,7 @@ type appBranchConfigUpdateSuite struct {
 	ensureRequests        []activities.EnsureInstallActionsInput
 	ensureErr             error
 	planOnly              bool
+	syncPlanMocked        bool
 }
 
 func TestAppBranchConfigUpdateSuite(t *testing.T) {
@@ -175,6 +178,7 @@ func (s *appBranchConfigUpdateSuite) SetupTest() {
 	s.pendingInstallActions = nil
 	s.ensureRequests = nil
 	s.ensureErr = nil
+	s.syncPlanMocked = false
 	s.planOnly = true
 
 	// Registering by name is what lets the test env deserialize each call's
@@ -196,6 +200,7 @@ func (s *appBranchConfigUpdateSuite) SetupTest() {
 		"SendInstallGroupDirective":            a.SendInstallGroupDirective,
 		"InstallUpdateTerminal":                a.InstallUpdateTerminal,
 		"RecomputeInstallConfigDiff":           a.RecomputeInstallConfigDiff,
+		"GetAppBranchInstallConfigSyncPlan":    a.GetAppBranchInstallConfigSyncPlan,
 	} {
 		s.env.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}
@@ -227,6 +232,10 @@ func (s *appBranchConfigUpdateSuite) newAppConfig() *app.AppConfig {
 }
 
 func (s *appBranchConfigUpdateSuite) mockActivities(diff *app.InstallConfigDiff, graphOrder []string) {
+	if !s.syncPlanMocked {
+		s.env.OnActivity("GetAppBranchInstallConfigSyncPlan", mock.Anything, mock.Anything).Return(
+			&activities.GetAppBranchInstallConfigSyncPlanOutput{}, nil).Maybe()
+	}
 	s.env.OnActivity("Get", mock.Anything, mock.Anything).Return(
 		&app.Install{ID: "install-1", AppConfigID: oldAppConfigID}, nil)
 	s.env.OnActivity("HasFeature", mock.Anything, mock.Anything).Return(true, nil)
@@ -471,4 +480,60 @@ func deployedComponents(steps []*app.WorkflowStep) []string {
 		}
 	}
 	return names
+}
+
+func (s *appBranchConfigUpdateSuite) enableSync() {
+	s.syncPlanMocked = true
+	s.env.OnActivity("GetAppBranchInstallConfigSyncPlan", mock.Anything, mock.Anything).Return(
+		&activities.GetAppBranchInstallConfigSyncPlanOutput{
+			Enabled: true, AppBranchID: "abr-1", CommitSHA: "abc123", VCSType: "connected",
+			VCSConfigID: "vcs-1", Repo: "acme/installs", InstallsDir: ".",
+		}, nil)
+}
+
+func (s *appBranchConfigUpdateSuite) TestAddsSyncStepAfterUpdateAppConfig() {
+	s.enableSync()
+	s.planOnly = false
+	result := s.run(
+		&app.InstallConfigDiff{Changed: []app.ComponentDiffEntry{{ComponentID: existingCompID}}},
+		[]string{existingCompID},
+	)
+
+	names := stepNames(result.Steps)
+	s.Require().GreaterOrEqual(len(names), 3)
+	s.Equal("update app config", names[0])
+	s.Equal("sync install config", names[1])
+	s.Contains(names[2:], "sync and plan existing")
+}
+
+func (s *appBranchConfigUpdateSuite) TestAddsSyncStepWhenDiffEmpty() {
+	s.enableSync()
+	result := s.run(&app.InstallConfigDiff{}, nil)
+	s.Equal([]string{"update app config", "sync install config"}, stepNames(result.Steps))
+}
+
+func (s *appBranchConfigUpdateSuite) TestNoSyncStepWhenNotManaged() {
+	result := s.run(&app.InstallConfigDiff{}, nil)
+	s.Equal([]string{"update app config"}, stepNames(result.Steps))
+}
+
+func (s *appBranchConfigUpdateSuite) TestPlanOnlySyncStep() {
+	s.enableSync()
+	result := s.run(&app.InstallConfigDiff{}, nil)
+
+	var sync *app.WorkflowStep
+	for _, st := range result.Steps {
+		if st.Name == "sync install config" {
+			sync = st
+		}
+	}
+	s.Require().NotNil(sync)
+	raw, err := json.Marshal(sync.QueueSignal.Signal)
+	s.Require().NoError(err)
+	var sig installconfigsync.Signal
+	s.Require().NoError(json.Unmarshal(raw, &sig))
+	s.True(sig.DryRun)
+	s.True(sig.StepMode)
+	s.Equal("abr-1", sig.AppBranchFilterID)
+	s.Equal("abc123", sig.CommitSHA)
 }

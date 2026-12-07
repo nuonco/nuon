@@ -10,9 +10,12 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/awaitinstallstackversionrun"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/awaitrunnerhealthy"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/generateinstallstackversion"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/installconfigsync"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/updateappconfig"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 )
+
+const appBranchInstallConfigSyncVersion = "app-branch-install-config-sync-v1"
 
 func AppBranchConfigUpdate(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResult, error) {
 	installID := generics.FromPtrStr(flw.Metadata["install_id"])
@@ -62,6 +65,37 @@ func AppBranchConfigUpdate(ctx workflow.Context, flw *app.Workflow) (*app.Genera
 		return nil, errors.Wrap(err, "unable to create update app config step")
 	}
 	steps = append(steps, configStep)
+
+	if workflow.GetVersion(ctx, appBranchInstallConfigSyncVersion, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		plan, err := activities.AwaitGetAppBranchInstallConfigSyncPlan(ctx, &activities.GetAppBranchInstallConfigSyncPlanInput{
+			InstallID:      installID,
+			NewAppConfigID: newAppConfigID,
+			AppBranchRunID: appBranchRunID,
+		})
+		if err != nil {
+			return nil, errors.Wrap(err, "unable to get install config sync plan")
+		}
+		if plan.Enabled {
+			sg.nextGroupEager()
+			syncStep, err := sg.installSignalStep(ctx, installID, "sync install config", pgtype.Hstore{}, &installconfigsync.Signal{
+				InstallID:         installID,
+				StepMode:          true,
+				DryRun:            flw.PlanOnly,
+				AppBranchFilterID: plan.AppBranchID,
+				AppBranchRunID:    appBranchRunID,
+				CommitSHA:         plan.CommitSHA,
+				VCSType:           plan.VCSType,
+				VCSConfigID:       plan.VCSConfigID,
+				Repo:              plan.Repo,
+				InstallsDir:       plan.InstallsDir,
+				TriggeredBy:       "app-branch",
+			}, flw.PlanOnly, WithSkippable(false))
+			if err != nil {
+				return nil, errors.Wrap(err, "unable to create sync install config step")
+			}
+			steps = append(steps, syncStep)
+		}
+	}
 
 	sandboxChanged := diff != nil && diff.SandboxChanged
 	if installConfigDiffEmpty(diff) && !sandboxChanged {

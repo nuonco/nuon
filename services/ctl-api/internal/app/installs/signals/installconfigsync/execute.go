@@ -15,6 +15,10 @@ import (
 )
 
 func (s *Signal) Execute(ctx workflow.Context) error {
+	if s.StepMode {
+		return s.executeStepMode(ctx)
+	}
+
 	logger := workflow.GetLogger(ctx)
 
 	install, err := activities.AwaitGetByInstallID(ctx, s.InstallID)
