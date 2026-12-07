@@ -26,6 +26,8 @@ func openRegistry(ctx context.Context, cfg *configs.OCIRegistryRepository) (regi
 		return prune.NewECRRepository(ctx, cfg)
 	case configs.OCIRegistryTypeGAR:
 		return prune.NewGARRepository(ctx, cfg)
+	case configs.OCIRegistryTypeACR:
+		return prune.NewACRRepository(ctx, cfg)
 	default:
 		return nil, fmt.Errorf("registry pruning does not support registry type %q", cfg.RegistryType)
 	}

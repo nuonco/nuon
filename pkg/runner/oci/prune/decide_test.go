@@ -111,6 +111,15 @@ func TestDecide(t *testing.T) {
 			wantBatches: [][]string{{"idx"}, {"amd"}},
 			wantKept:    map[string]KeepReason{},
 		},
+		"delete-locked manifests are kept": {
+			input: Input{
+				Manifests: []Manifest{
+					{Digest: "locked", Tags: []string{"bld1"}, PushedAt: old(), Locked: true},
+				},
+				OwnedTags: []string{"bld1"},
+			},
+			wantKept: map[string]KeepReason{"locked": KeepReasonLocked},
+		},
 		"unknown push time is kept by grace period": {
 			input: Input{
 				Manifests: []Manifest{

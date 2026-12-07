@@ -17,6 +17,7 @@ type Manifest struct {
 	PushedAt time.Time `json:"pushed_at"`
 	Children []string  `json:"children,omitempty"`
 	Subject  string    `json:"subject,omitempty"`
+	Locked   bool      `json:"locked,omitempty"`
 }
 
 type Input struct {
@@ -42,6 +43,7 @@ const (
 	KeepReasonDanglers KeepReason = "unresolved_reference"
 	KeepReasonUntagged KeepReason = "untagged_unreferenced"
 	KeepReasonReferrer KeepReason = "has_kept_referrer"
+	KeepReasonLocked   KeepReason = "delete_locked"
 )
 
 type Deletion struct {
@@ -114,6 +116,8 @@ func Decide(in Input) *Decision {
 		subject, isReferrer := subjects[m.Digest]
 		_, subjectPresent := byDigest[subject]
 		switch {
+		case m.Locked:
+			keep(m.Digest, KeepReasonLocked)
 		case inUseDigests[m.Digest]:
 			keep(m.Digest, KeepReasonInUse)
 		case isReferrer && m.Subject == "" && !subjectPresent:
