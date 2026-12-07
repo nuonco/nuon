@@ -3,3 +3,28 @@ title: "Azure Container Registry"
 description: "Configure a container image component with a private Azure Container Registry image."
 keywords: ["components", "container image", "ACR", "Azure Container Registry", "azure_acr", "container_image type"]
 ---
+
+Shared flow: [Container Image Components](/guides/container-image-components). Pull access: [Azure Container Registry](/guides/private-image-registries/azure-container-registry).
+
+Nuon exchanges a short-lived OIDC token through Microsoft Entra to authenticate to the registry.
+
+Configure the `azure_acr` block:
+
+```toml components/acr_image.toml
+# container-image
+name   = "acr"
+type   = "container_image"
+
+[azure_acr]
+image_url    = "acmeimages.azurecr.io/acme/api"
+tag          = "latest"
+registry_url = "acmeimages.azurecr.io"
+```
+
+- Register path `acme/api` with an `acr` [Cloud Connection](/guides/cloud-connections) in the same org that matches the registry. Nuon saves the login hostname **and exact repository path** (e.g. `acmeimages.azurecr.io/acme/api`).
+- Registry must already use **RBAC Registry + ABAC Repository Permissions** — Nuon does not change an existing registry's mode.
+- Fields: [container-image config reference](/config-ref/container-image#azure_acr).
+
+<Note>
+OIDC setup requires an ABAC-enabled registry. Nuon does not change existing registry permission modes.
+</Note>
