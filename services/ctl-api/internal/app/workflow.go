@@ -546,6 +546,12 @@ func (i *Workflow) Indexes(db *gorm.DB) []migrations.Index {
 			},
 		},
 		{
+			Name:         "idx_install_workflows_org_active_created_at",
+			Columns:      []string{"org_id", "created_at DESC"},
+			Option:       "WHERE deleted_at = 0 AND finished_at IS NULL AND (status->>'status') NOT IN ('cancelled', 'error', 'success')",
+			Concurrently: true,
+		},
+		{
 			// admin fleet-wide sweeps for workflows stuck in a given status
 			Name: "idx_install_workflows_status_created_at",
 			Columns: []string{
