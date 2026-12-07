@@ -21,13 +21,20 @@ export const getLatestInstallRoles = ({
   limit,
   offset,
   q,
+  configSource,
 }: {
   installId: string
   orgId: string
   q?: string
+  configSource?: 'active' | 'applied_stack'
 } & TPaginationParams) =>
   api<TInstallRole[]>({
-    path: `installs/${installId}/roles/latest${buildQueryParams({ limit, offset, q })}`,
+    path: `installs/${installId}/roles/latest${buildQueryParams({
+      limit,
+      offset,
+      q,
+      config_source: configSource,
+    })}`,
     orgId,
     paginated: true,
   })
