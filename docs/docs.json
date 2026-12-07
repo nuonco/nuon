@@ -149,7 +149,8 @@
                     "expanded": false,
                     "pages": [
                       "guides/container-image-components/public",
-                      "guides/container-image-components/amazon-ecr"
+                      "guides/container-image-components/amazon-ecr",
+                      "guides/container-image-components/google-artifact-registry"
                     ]
                   },
                   {
