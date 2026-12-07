@@ -9,9 +9,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/config"
+	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
@@ -30,6 +32,7 @@ type UpdateInstallConfigRequest struct {
 	RunnerImageAutoUpdate   *bool                      `json:"runner_image_auto_update,omitempty" extensions:"x-nullable"`
 	RunnerImageID           *string                    `json:"runner_image_id,omitempty"`
 	ActionTimeout           *time.Duration             `json:"action_timeout,omitempty" swaggertype:"primitive,integer" extensions:"x-nullable"`
+	RegistryRetentionMode   *string                    `json:"registry_retention_mode,omitempty" extensions:"x-nullable"`
 }
 
 func (c *UpdateInstallConfigRequest) Validate(v *validator.Validate) error {
@@ -38,6 +41,11 @@ func (c *UpdateInstallConfigRequest) Validate(v *validator.Validate) error {
 	}
 	if err := (helpers.CreateInstallConfigParams{ActionTimeout: c.ActionTimeout}).ValidateActionTimeout(); err != nil {
 		return err
+	}
+	if c.RegistryRetentionMode != nil && *c.RegistryRetentionMode != "" {
+		if err := (helpers.CreateInstallConfigParams{RegistryRetentionMode: c.RegistryRetentionMode}).ValidateRegistryRetentionMode(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -74,25 +82,30 @@ func (s *service) UpdateInstallConfig(ctx *gin.Context) {
 		return
 	}
 
-	cfg, err := s.updateInstallConfig(ctx, installID, configID, &req)
+	cfg, retentionChanged, err := s.updateInstallConfig(ctx, installID, configID, &req)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app: %w", err))
 		return
+	}
+	if retentionChanged {
+		if err := s.reconcileInstallEmitters(ctx, installID); err != nil {
+			s.l.Warn("unable to reconcile install emitters after retention change", zap.String("install_id", installID), zap.Error(err))
+		}
 	}
 
 	ctx.JSON(http.StatusCreated, cfg)
 }
 
-func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID string, req *UpdateInstallConfigRequest) (*app.InstallConfig, error) {
+func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID string, req *UpdateInstallConfigRequest) (*app.InstallConfig, bool, error) {
 	if err := helpers.ValidateStackOverrides(req.VPCNestedTemplateURL, req.RunnerNestedTemplateURL, req.CustomNestedStacks); err != nil {
-		return nil, fmt.Errorf("invalid stack overrides: %w", err)
+		return nil, false, fmt.Errorf("invalid stack overrides: %w", err)
 	}
 	orgID, err := cctx.OrgIDFromContext(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := s.helpers.CheckStackOverridesURLPolicy(ctx, installID, req.VPCNestedTemplateURL, req.RunnerNestedTemplateURL, req.CustomNestedStacks); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	filter := app.InstallConfig{ID: configID, InstallID: installID, OrgID: orgID}
 
@@ -127,7 +140,7 @@ func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID stri
 		// and the pgx driver may produce a bare object instead of an array.
 		b, err := json.Marshal(req.CustomNestedStacks)
 		if err != nil {
-			return nil, fmt.Errorf("unable to marshal custom_nested_stacks: %w", err)
+			return nil, false, fmt.Errorf("unable to marshal custom_nested_stacks: %w", err)
 		}
 		updates["custom_nested_stacks"] = string(b)
 	}
@@ -136,19 +149,35 @@ func (s *service) updateInstallConfig(ctx *gin.Context, installID, configID stri
 	if req.Telemetry != nil && (req.Telemetry.Enabled != nil || (patch != nil && slices.Contains(patch.SelectFields, "telemetry.enabled"))) {
 		updates["telemetry_enabled"] = req.Telemetry.Enabled
 	}
+	if req.RegistryRetentionMode != nil && *req.RegistryRetentionMode == "" {
+		updates["registry_retention_mode"] = nil
+	} else if req.RegistryRetentionMode != nil || (patch != nil && slices.Contains(patch.SelectFields, "registry_retention_mode")) {
+		updates["registry_retention_mode"] = req.RegistryRetentionMode
+	}
+
+	var previousMode *string
+	if _, ok := updates["registry_retention_mode"]; ok {
+		var existing app.InstallConfig
+		if err := s.db.WithContext(ctx).Select("registry_retention_mode").Where(filter).First(&existing).Error; err != nil {
+			return nil, false, fmt.Errorf("unable to load install config: %w", err)
+		}
+		previousMode = existing.RegistryRetentionMode
+	}
 
 	if len(updates) > 0 {
 		res := s.db.WithContext(ctx).Model(&app.InstallConfig{}).Where(filter).Updates(updates)
 		if res.Error != nil {
-			return nil, fmt.Errorf("unable to patch install config: %w", res.Error)
+			return nil, false, fmt.Errorf("unable to patch install config: %w", res.Error)
 		}
 		if res.RowsAffected != 1 {
-			return nil, fmt.Errorf("install config not found: %w", gorm.ErrRecordNotFound)
+			return nil, false, fmt.Errorf("install config not found: %w", gorm.ErrRecordNotFound)
 		}
 	}
 	installConfig := &app.InstallConfig{}
 	if err := s.db.WithContext(ctx).Where(filter).First(installConfig).Error; err != nil {
-		return nil, fmt.Errorf("unable to reload install config: %w", err)
+		return nil, false, fmt.Errorf("unable to reload install config: %w", err)
 	}
-	return installConfig, nil
+	_, retentionSet := updates["registry_retention_mode"]
+	retentionChanged := retentionSet && generics.FromPtrStr(previousMode) != generics.FromPtrStr(installConfig.RegistryRetentionMode)
+	return installConfig, retentionChanged, nil
 }
