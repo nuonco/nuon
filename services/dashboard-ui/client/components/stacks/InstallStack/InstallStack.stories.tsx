@@ -3,6 +3,7 @@ export default {
 }
 
 import { Button } from '@/components/common/Button'
+import { mockInstallRoles } from '@/components/__fixtures__/install-roles'
 import { Icon } from '@/components/common/Icon'
 import {
   InstallStack,
@@ -26,6 +27,8 @@ const baseProps: IInstallStack = {
     </Button>
   ),
   configAction: <Button variant="secondary">Edit overrides</Button>,
+  roles: mockInstallRoles,
+  rolesHref: '#',
   versionsAction: (
     <Button variant="secondary">
       <Icon variant="ClockCounterClockwiseIcon" size={16} />
@@ -112,8 +115,12 @@ export const Loading = () => (
     nestedStacks={[]}
     outputs={undefined}
     outputsLoading
+    roles={undefined}
+    rolesLoading
   />
 )
+
+export const NoRoles = () => <InstallStack {...baseProps} roles={[]} />
 
 export const ConfigError = () => (
   <InstallStack

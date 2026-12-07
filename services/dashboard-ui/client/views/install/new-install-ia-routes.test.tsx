@@ -34,6 +34,7 @@ test('registers the new install IA navigation and routes', () => {
     'Sandbox',
     'Components',
     'Images',
+    'Roles',
   ])
   expect(tabLabels(NEW_INSTALL_OPERATIONS_TABS)).toEqual([
     'Activity',
@@ -96,6 +97,10 @@ test('install detail matches beside the app layout', () => {
   )
   expect(deployment).toContain('deployments/:workflowId')
   expect(deployment).not.toContain('deployments')
+
+  const roles = matchedPaths('/org-1/apps/app-1/installs/inst-1/resources/roles')
+  expect(roles).toContain('resources')
+  expect(roles).toContain('roles')
 
   const history = matchedPaths('/org-1/installs/inst-1/history/wf-1')
   expect(history).toContain('history/:workflowId')
