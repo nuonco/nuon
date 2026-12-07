@@ -12,8 +12,10 @@ import (
 // GetFakeSandboxStackData builds a fake stack output map for sandbox mode orgs,
 // using real keys from the app config with random fake values.
 // stateMap is used to render templated role names (e.g. "{{.install.name}}-admin").
+// The install's expected account or project is used when set, since the phone home
+// rejects a payload naming a different one.
 // NOTE: this is a standalone function because it is used directly within workflows.
-func GetFakeSandboxStackData(appCfg *app.AppConfig, region string, stateMap map[string]interface{}) map[string]any {
+func GetFakeSandboxStackData(appCfg *app.AppConfig, region string, stateMap map[string]interface{}, install *app.Install) map[string]any {
 	installInputs := make(map[string]string)
 	for _, input := range appCfg.InputConfig.AppInputs {
 		if input.Source == app.AppInputSourceCustomer {
@@ -39,7 +41,7 @@ func GetFakeSandboxStackData(appCfg *app.AppConfig, region string, stateMap map[
 			customSAEmails[name] = fmt.Sprintf("%s-fake-%s@fake-project.iam.gserviceaccount.com", name, generics.GetFakeObj[string]())
 		}
 
-		fakeProject := fmt.Sprintf("fake-project-%s", generics.GetFakeObj[string]())
+		fakeProject := firstNonEmpty(install.ExpectedProjectID, fmt.Sprintf("fake-project-%s", generics.GetFakeObj[string]()))
 		data = map[string]any{
 			"project_id":                   fakeProject,
 			"region":                       region,
@@ -72,7 +74,7 @@ func GetFakeSandboxStackData(appCfg *app.AppConfig, region string, stateMap map[
 			customRoleARNs[name] = fmt.Sprintf("arn:aws:iam::123456789012:role/%s-fake-%s", name, generics.GetFakeObj[string]())
 		}
 
-		fakeAccountID := fmt.Sprintf("%012d", 100000000000+len(generics.GetFakeObj[string]()))
+		fakeAccountID := firstNonEmpty(install.ExpectedAccountID, fmt.Sprintf("%012d", 100000000000+len(generics.GetFakeObj[string]())))
 		namedPolicyARNs := make(map[string]string)
 		for _, policy := range appCfg.PermissionsConfig.NamedPolicies {
 			name := renderName(policy.Name, stateMap)
@@ -101,6 +103,15 @@ func GetFakeSandboxStackData(appCfg *app.AppConfig, region string, stateMap map[
 	}
 
 	return generics.MergeMap(refs.GetFakeRefs(stackRefs), data)
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // renderName renders a templated name using state, falling back to the raw name on error.
