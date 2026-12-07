@@ -5,6 +5,8 @@ import { useOrg } from '@/hooks/use-org'
 import type { TNamedIAMPolicy } from '@/lib/ctl-api/installs/get-install-app-permissions-config'
 import { AppRolesTable } from './AppRolesTable'
 
+const NO_NAMED_POLICIES: TNamedIAMPolicy[] = []
+
 export const AppRolesTableContainer = () => {
   const { org } = useOrg()
   const { app } = useApp()
@@ -22,7 +24,7 @@ export const AppRolesTableContainer = () => {
   return (
     <AppRolesTable
       roles={appConfig?.permissions?.aws_iam_roles ?? []}
-      namedPolicies={permissions?.named_policies ?? []}
+      namedPolicies={permissions?.named_policies ?? NO_NAMED_POLICIES}
       isLoading={isLoading}
     />
   )
