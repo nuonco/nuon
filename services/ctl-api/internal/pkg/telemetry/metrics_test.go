@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -369,12 +370,36 @@ func TestExporterTimeoutAndShutdownDeadline(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), tc.stopTimeout)
 			defer cancel()
 			started := time.Now()
-			err = lc.Stop(ctx)
-			require.ErrorIs(t, err, context.DeadlineExceeded)
+			require.NoError(t, lc.Stop(ctx))
 			require.Less(t, time.Since(started), min(tc.stopTimeout, 5*time.Second)+time.Second)
 			require.GreaterOrEqual(t, reached.Load(), int64(1))
 		})
 	}
+}
+
+func TestMeterProviderShutdownIgnoresUnreachableCollector(t *testing.T) {
+	t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "3600000")
+	lc := fxtest.NewLifecycle(t)
+	cfg, err := NewConfig(&internal.Config{OTELExporterOTLPEndpoint: closedEndpoint(t)})
+	require.NoError(t, err)
+	provider, err := NewMeterProvider(lc, cfg)
+	require.NoError(t, err)
+	lc.RequireStart()
+	counter, err := provider.Meter("test").Int64Counter("test.count")
+	require.NoError(t, err)
+	counter.Add(context.Background(), 1)
+	started := time.Now()
+	require.NoError(t, lc.Stop(context.Background()))
+	require.Less(t, time.Since(started), 6*time.Second)
+}
+
+func closedEndpoint(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	endpoint := "http://" + listener.Addr().String()
+	require.NoError(t, listener.Close())
+	return endpoint
 }
 
 func TestCardinalityOverflowPreservesCounts(t *testing.T) {
