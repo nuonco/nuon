@@ -17,6 +17,8 @@ const ACRONYMS: Record<string, string> = {
   ecs: 'ECS',
   acr: 'ACR',
   aks: 'AKS',
+  sts: 'STS',
+  iid: 'IID',
   tls: 'TLS',
   dns: 'DNS',
   url: 'URL',
