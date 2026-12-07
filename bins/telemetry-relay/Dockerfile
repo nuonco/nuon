@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/go/pkg/mod,id=gomod-telemetry-relay \
     --skip-compilation && \
     CGO_ENABLED=0 GOOS=linux go build -C ./otelcol-build -o /bin/nuon-telemetry-relay
 
-FROM 821160992543.dkr.ecr.us-west-2.amazonaws.com/docker.io/library/alpine:3.24 AS final
+FROM 821160992543.dkr.ecr.us-west-2.amazonaws.com/docker.io/library/alpine:3.25 AS final
 
 RUN apk add --no-cache ca-certificates && \
     addgroup -S -g 10001 relay && \
