@@ -79,21 +79,18 @@ func (m middleware) Handler() gin.HandlerFunc {
 			ctx.Abort()
 			return
 		}
-		org := app.Org{}
-		res := m.db.WithContext(ctx.Request.Context()).
-			Preload("NotificationsConfig").
-			Where(app.Org{ID: orgID}).First(&org)
-		if res.Error != nil {
-			if errors.Is(res.Error, gorm.ErrRecordNotFound) {
+		org, err := m.loadOrg(ctx, acct, orgID)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
 				ctx.Error(denied)
 			} else {
-				ctx.Error(res.Error)
+				ctx.Error(err)
 			}
 			ctx.Abort()
 			return
 		}
 
-		authority, err := m.authzClient.LoadRequestAuthority(cctx.SetOrgContext(ctx.Request.Context(), &org))
+		authority, err := m.authzClient.LoadRequestAuthority(cctx.SetOrgContext(ctx.Request.Context(), org))
 		if err != nil {
 			ctx.Error(err)
 			ctx.Abort()
@@ -106,10 +103,10 @@ func (m middleware) Handler() gin.HandlerFunc {
 		}
 		if len(acct.OrgIDs) == 0 {
 			acct.OrgIDs = []string{org.ID}
-			acct.Orgs = []*app.Org{&org}
+			acct.Orgs = []*app.Org{org}
 		}
 
-		cctx.SetOrgGinContext(ctx, &org)
+		cctx.SetOrgGinContext(ctx, org)
 		ctx.Request = ctx.Request.WithContext(authz.WithAuthority(ctx.Request.Context(), authority))
 		metricCtx, err := cctx.MetricsContextFromGinContext(ctx)
 		if err == nil {
@@ -118,6 +115,22 @@ func (m middleware) Handler() gin.HandlerFunc {
 
 		ctx.Next()
 	}
+}
+
+func (m middleware) loadOrg(ctx *gin.Context, acct *app.Account, orgID string) (*app.Org, error) {
+	db := m.db.WithContext(ctx.Request.Context())
+	if len(acct.Orgs) == 1 && acct.Orgs[0].ID == orgID {
+		org := acct.Orgs[0]
+		if err := db.Model(org).Association("NotificationsConfig").Find(&org.NotificationsConfig); err != nil {
+			return nil, err
+		}
+		return org, nil
+	}
+	org := app.Org{}
+	if err := db.Preload("NotificationsConfig").Where(app.Org{ID: orgID}).First(&org).Error; err != nil {
+		return nil, err
+	}
+	return &org, nil
 }
 
 func New(params Params) *middleware {

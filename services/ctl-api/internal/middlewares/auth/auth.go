@@ -160,7 +160,7 @@ func (m *middleware) detectCLIUsage(ctx *gin.Context, acct *app.Account) {
 		return
 	}
 
-	if err := m.accountsHelpers.UpdateUserJourneyStepForCLIInstalled(ctx, acct.ID); err != nil {
+	if err := m.accountsHelpers.UpdateUserJourneyStepForCLIInstalled(ctx, acct); err != nil {
 		m.l.Warn("failed to update cli_installed journey step",
 			zap.String("account_id", acct.ID),
 			zap.Error(err),
