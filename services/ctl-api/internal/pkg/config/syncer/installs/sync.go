@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/nuonco/nuon/pkg/generics"
+
 	"gorm.io/gorm"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -222,7 +224,7 @@ func createInstall(ctx context.Context, installHelpers *installhelpers.Helpers, 
 		installCfg.StackOverrides.HasOverrides() ||
 		installCfg.CloudFormation != nil ||
 		len(installCfg.ComponentToggles) > 0 || installCfg.Telemetry != nil ||
-		installCfg.ActionTimeout != "" {
+		installCfg.RegistryRetention != nil || installCfg.ActionTimeout != "" {
 		params := build.InstallConfigInputFromConfig(installCfg)
 		req.InstallConfig = &params
 	}
@@ -235,11 +237,12 @@ func createInstall(ctx context.Context, installHelpers *installhelpers.Helpers, 
 	d, _ := installCfg.Diff(nil)
 
 	return &sync.InstallSyncResult{
-		InstallID:   created.ID,
-		InstallName: created.Name,
-		Created:     true,
-		Changed:     true,
-		Diff:        d,
+		InstallID:                created.ID,
+		InstallName:              created.Name,
+		Created:                  true,
+		Changed:                  true,
+		Diff:                     d,
+		RegistryRetentionChanged: installCfg.RegistryRetention != nil && installCfg.RegistryRetention.Mode != nil,
 	}, nil
 }
 
@@ -321,6 +324,11 @@ func updateInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelp
 
 	params := build.InstallConfigInputFromConfig(installCfg)
 	installConfig := build.InstallConfig(params, existing.ID)
+	var previousRetentionMode *string
+	if existing.InstallConfig != nil {
+		previousRetentionMode = existing.InstallConfig.RegistryRetentionMode
+	}
+	registryRetentionChanged := generics.FromPtrStr(previousRetentionMode) != generics.FromPtrStr(installConfig.RegistryRetentionMode)
 	var fields []string
 	if installConfig.ApprovalOption != "" {
 		fields = append(fields, "approval_option")
@@ -351,6 +359,10 @@ func updateInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelp
 	}
 	if installConfig.ActionTimeout != nil {
 		fields = append(fields, "action_timeout")
+	}
+	if installConfig.RegistryRetentionMode != nil ||
+		(existing.InstallConfig != nil && existing.InstallConfig.RegistryRetentionMode != nil) {
+		fields = append(fields, "registry_retention_mode")
 	}
 	if len(fields) > 0 {
 		if existing.InstallConfig != nil {
@@ -425,6 +437,8 @@ func updateInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelp
 		Diff:             d,
 		AppBranchChanged: appBranchChanged || appBranchGroupChanged,
 		AppBranchID:      appBranchID,
+
+		RegistryRetentionChanged: registryRetentionChanged,
 	}, nil
 }
 
@@ -590,6 +604,9 @@ func existingToConfig(install *app.Install) *config.Install {
 		cfg.ComponentToggles = install.InstallConfig.ComponentToggles
 		if install.InstallConfig.ActionTimeout != nil {
 			cfg.ActionTimeout = config.FormatActionTimeout(*install.InstallConfig.ActionTimeout)
+		}
+		if install.InstallConfig.RegistryRetentionMode != nil {
+			cfg.RegistryRetention = &config.InstallRegistryRetention{Mode: install.InstallConfig.RegistryRetentionMode}
 		}
 	}
 
