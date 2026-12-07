@@ -2320,7 +2320,7 @@ export const deploymentDetailFixture = (
   })
 
 export const rolesFixture = (
-  state: 'populated' | 'empty' | 'loading'
+  state: 'populated' | 'no-named-policies' | 'empty' | 'loading'
 ): TFixture =>
   withChrome(viewInstall(), (url) => {
     const path = url.pathname
@@ -2349,7 +2349,10 @@ export const rolesFixture = (
       return ok({
         id: APP_CONFIG_ID,
         version: 12,
-        permissions: { named_policies: mockNamedPolicies },
+        permissions:
+          state === 'no-named-policies'
+            ? {}
+            : { named_policies: mockNamedPolicies },
       })
     }
     return undefined

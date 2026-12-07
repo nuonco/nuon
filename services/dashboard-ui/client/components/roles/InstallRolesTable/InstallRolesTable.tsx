@@ -28,9 +28,11 @@ function RolePanelHeading({ role }: { role: TInstallRole }) {
   )
 }
 
+const NO_NAMED_POLICIES: TNamedIAMPolicy[] = []
+
 export const InstallRolesTable = ({
   roles,
-  namedPolicies = [],
+  namedPolicies = NO_NAMED_POLICIES,
   isLoading,
   pagination,
 }: {

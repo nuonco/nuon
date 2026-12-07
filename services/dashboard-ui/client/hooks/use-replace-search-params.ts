@@ -30,9 +30,16 @@ export const useReplaceSearchParams = () => {
   }, [searchParams])
 
   return useCallback((update: (params: URLSearchParams) => void) => {
-    if (!pending) pendingBase = window.location.search
     const next = new URLSearchParams(pending ?? window.location.search)
     update(next)
+    if (
+      !pending &&
+      next.toString() ===
+        new URLSearchParams(window.location.search).toString()
+    ) {
+      return
+    }
+    if (!pending) pendingBase = window.location.search
     pending = next
     setRef.current(next, { replace: true })
   }, [])
