@@ -68,6 +68,10 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	s.bundleRoute(group, permissions.AppBundleRead).GET("", s.ListBundles)
 	s.bundleRoute(group, permissions.AppBundleRead).GET("/:bundle_id", s.GetBundle)
 	s.bundleRoute(group, permissions.AppBundleDownload).POST("/:bundle_id/download-grants", s.CreateDownloadGrant)
+
+	configs := api.Group("/v1/apps/:app_id/configs/:config_id")
+	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-template", s.GetAppConfigAWSMarketplaceTemplate)
+	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-package", s.GetAppConfigAWSMarketplacePackage)
 	return nil
 }
 
