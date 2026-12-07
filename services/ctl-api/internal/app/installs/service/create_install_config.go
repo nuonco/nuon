@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
@@ -58,6 +59,11 @@ func (s *service) CreateInstallConfig(ctx *gin.Context) {
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to create app: %w", err))
 		return
+	}
+	if req.RegistryRetentionMode != nil {
+		if err := s.reconcileInstallEmitters(ctx, installID); err != nil {
+			s.l.Warn("unable to reconcile install emitters after retention change", zap.String("install_id", installID), zap.Error(err))
+		}
 	}
 
 	ctx.JSON(http.StatusCreated, app)
