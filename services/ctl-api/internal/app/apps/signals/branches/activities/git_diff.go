@@ -13,6 +13,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"go.uber.org/zap"
 
+	"github.com/nuonco/nuon/pkg/gitclone"
 	github "github.com/nuonco/nuon/pkg/github/repo"
 	"github.com/nuonco/nuon/pkg/workspace"
 )
@@ -97,7 +98,7 @@ func ensureCommitPresent(ctx context.Context, repo *git.Repository, sha string, 
 			return nil
 		}
 	}
-	if fetchErr != nil && !errors.Is(fetchErr, git.NoErrAlreadyUpToDate) && !workspace.CommitFetchRefused(fetchErr) {
+	if fetchErr != nil && !errors.Is(fetchErr, git.NoErrAlreadyUpToDate) && !gitclone.CommitFetchRefused(fetchErr) {
 		return fetchErr
 	}
 
