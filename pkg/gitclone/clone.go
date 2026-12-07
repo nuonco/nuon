@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/go-git/go-git/v5"
@@ -34,8 +33,8 @@ const (
 )
 
 var (
-	ErrNotEmpty     = errors.New("clone requires an empty workspace")
-	commitHashRegex = regexp.MustCompile(`\b[0-9a-f]{5,40}\b`)
+	ErrNotEmpty    = errors.New("clone requires an empty workspace")
+	ErrRefNotFound = errors.New("ref is not a branch, tag or full commit SHA on the remote")
 )
 
 type CloneErr struct {
@@ -88,9 +87,8 @@ func CommitFetchRefused(err error) bool {
 	return errors.Is(err, git.ErrExactSHA1NotSupported) || strings.Contains(err.Error(), "not our ref")
 }
 
-// Clone fetches a full commit SHA alone at depth 1, falling back to a full
-// clone only when the server refuses fetch by SHA. Branch, tag and short-hash
-// refs use a full clone.
+// Clone fetches a branch, tag or full commit SHA alone at depth 1. A full SHA
+// falls back to a full clone only when the server refuses fetch by SHA.
 func Clone(ctx context.Context, fs afero.Fs, opts Options) (_ *Repo, retErr error) {
 	l := opts.Logger
 	if l == nil {
@@ -123,24 +121,40 @@ func Clone(ctx context.Context, fs afero.Fs, opts Options) (_ *Repo, retErr erro
 	progress := zapwriter.New(l, zapcore.DebugLevel, "")
 	l.Info("cloning repository", zap.String("url", cloneURL), zap.String("ref", opts.Ref))
 
-	if sourceidentity.IsCommit(opts.Ref) {
-		err := r.fetchCommit(ctx, cloneURL, opts.Ref, auth, progress, l)
-		if err == nil {
-			return r, nil
-		}
-		if !CommitFetchRefused(err) {
-			return nil, CloneErr{Url: cloneURL, Ref: opts.Ref, Err: err}
-		}
-		l.Warn("server refused shallow fetch of commit, falling back to full clone",
-			zap.String("url", cloneURL),
-			zap.String("ref", opts.Ref),
-			zap.Error(err),
-		)
-		if err := r.reset(); err != nil {
-			return nil, err
-		}
+	repo, err := r.initRemote(cloneURL)
+	if err != nil {
+		return nil, err
 	}
 
+	if !sourceidentity.IsCommit(opts.Ref) {
+		name, err := resolveNamedRef(ctx, repo, opts.Ref, auth)
+		if err == nil && name == "" {
+			err = ErrRefNotFound
+		}
+		if err == nil {
+			err = r.fetchNamedRef(ctx, repo, cloneURL, name, auth, progress, l)
+		}
+		if err != nil {
+			return nil, CloneErr{Url: cloneURL, Ref: opts.Ref, Err: err}
+		}
+		return r, nil
+	}
+
+	err = r.fetchCommit(ctx, repo, cloneURL, opts.Ref, auth, progress, l)
+	if err == nil {
+		return r, nil
+	}
+	if !CommitFetchRefused(err) {
+		return nil, CloneErr{Url: cloneURL, Ref: opts.Ref, Err: err}
+	}
+	l.Warn("server refused shallow fetch of commit, falling back to full clone",
+		zap.String("url", cloneURL),
+		zap.String("ref", opts.Ref),
+		zap.Error(err),
+	)
+	if err := r.reset(); err != nil {
+		return nil, err
+	}
 	if err := r.fullClone(ctx, cloneURL, opts.Ref, auth, progress, l); err != nil {
 		return nil, err
 	}
@@ -179,22 +193,33 @@ func (r *Repo) reset() error {
 	return r.openStorage()
 }
 
-func (r *Repo) fetchCommit(ctx context.Context, cloneURL, ref string, auth transport.AuthMethod, progress io.Writer, l *zap.Logger) error {
+func (r *Repo) initRemote(cloneURL string) (*git.Repository, error) {
 	repo, err := git.Init(r.storage, r.worktree)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := repo.CreateRemote(&config.RemoteConfig{Name: git.DefaultRemoteName, URLs: []string{cloneURL}}); err != nil {
-		return err
+		return nil, err
 	}
-	err = repo.FetchContext(ctx, &git.FetchOptions{
+	return repo, nil
+}
+
+func shallowFetch(ctx context.Context, repo *git.Repository, refSpec string, auth transport.AuthMethod, progress io.Writer) error {
+	err := repo.FetchContext(ctx, &git.FetchOptions{
 		Auth:     auth,
 		Progress: progress,
 		Depth:    1,
 		Tags:     git.NoTags,
-		RefSpecs: []config.RefSpec{config.RefSpec("+" + ref + ":" + capturedRef)},
+		RefSpecs: []config.RefSpec{config.RefSpec(refSpec)},
 	})
 	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
+		return err
+	}
+	return nil
+}
+
+func (r *Repo) fetchCommit(ctx context.Context, repo *git.Repository, cloneURL, ref string, auth transport.AuthMethod, progress io.Writer, l *zap.Logger) error {
+	if err := shallowFetch(ctx, repo, "+"+ref+":"+capturedRef, auth, progress); err != nil {
 		return err
 	}
 	l.Info("fetching working tree", zap.String("url", cloneURL), zap.String("ref", ref))
@@ -205,9 +230,61 @@ func (r *Repo) fetchCommit(ctx context.Context, cloneURL, ref string, auth trans
 	return nil
 }
 
-func (r *Repo) fullClone(ctx context.Context, cloneURL, ref string, auth transport.AuthMethod, progress io.Writer, l *zap.Logger) error {
-	cloneErr := func(err error) error { return CloneErr{Url: cloneURL, Ref: ref, Err: err} }
+// resolveNamedRef returns the branch or tag the remote advertises for ref, or
+// "" when ref names neither.
+func resolveNamedRef(ctx context.Context, repo *git.Repository, ref string, auth transport.AuthMethod) (plumbing.ReferenceName, error) {
+	remote, err := repo.Remote(git.DefaultRemoteName)
+	if err != nil {
+		return "", err
+	}
+	refs, err := remote.ListContext(ctx, &git.ListOptions{Auth: auth})
+	if errors.Is(err, transport.ErrEmptyRemoteRepository) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	advertised := make(map[plumbing.ReferenceName]bool, len(refs))
+	for _, r := range refs {
+		advertised[r.Name()] = true
+	}
+	for _, name := range []plumbing.ReferenceName{
+		plumbing.NewBranchReferenceName(ref),
+		plumbing.NewTagReferenceName(ref),
+		plumbing.ReferenceName(ref),
+	} {
+		if (name.IsBranch() || name.IsTag()) && advertised[name] {
+			return name, nil
+		}
+	}
+	return "", nil
+}
 
+func (r *Repo) fetchNamedRef(ctx context.Context, repo *git.Repository, cloneURL string, name plumbing.ReferenceName, auth transport.AuthMethod, progress io.Writer, l *zap.Logger) error {
+	if err := shallowFetch(ctx, repo, fmt.Sprintf("+%s:%s", name, name), auth, progress); err != nil {
+		return err
+	}
+	l.Info("fetching working tree", zap.String("url", cloneURL), zap.String("ref", name.String()))
+	wtree, err := repo.Worktree()
+	if err != nil {
+		return err
+	}
+	opts := &git.CheckoutOptions{Branch: name, Force: true}
+	if name.IsTag() {
+		hash, err := repo.ResolveRevision(plumbing.Revision(name))
+		if err != nil {
+			return err
+		}
+		opts = &git.CheckoutOptions{Hash: *hash, Force: true}
+	}
+	if err := wtree.Checkout(opts); err != nil {
+		return err
+	}
+	r.Repository = repo
+	return nil
+}
+
+func (r *Repo) fullClone(ctx context.Context, cloneURL, ref string, auth transport.AuthMethod, progress io.Writer, l *zap.Logger) error {
 	repo, err := git.CloneContext(ctx, r.storage, r.worktree, &git.CloneOptions{
 		URL:        cloneURL,
 		Auth:       auth,
@@ -215,51 +292,12 @@ func (r *Repo) fullClone(ctx context.Context, cloneURL, ref string, auth transpo
 		NoCheckout: true,
 	})
 	if err != nil {
-		return cloneErr(err)
+		return CloneErr{Url: cloneURL, Ref: ref, Err: err}
 	}
 	r.Repository = repo
 	l.Info("fetching working tree", zap.String("url", cloneURL), zap.String("ref", ref))
-
-	if sourceidentity.IsCommit(ref) {
-		if err := sourceidentity.Checkout(ctx, repo, ref, auth); err != nil {
-			return cloneErr(err)
-		}
-		return nil
+	if err := sourceidentity.Checkout(ctx, repo, ref, auth); err != nil {
+		return CloneErr{Url: cloneURL, Ref: ref, Err: err}
 	}
-
-	wtree, err := repo.Worktree()
-	if err != nil {
-		return cloneErr(err)
-	}
-
-	if commitHashRegex.MatchString(ref) {
-		hash := plumbing.NewHash(ref)
-		err = wtree.Checkout(&git.CheckoutOptions{Hash: hash, Force: true})
-		if err == nil {
-			return nil
-		}
-		l.Info("failed to check out as commit", zap.String("ref", ref), zap.Error(err))
-	}
-
-	refSpec := config.RefSpec(fmt.Sprintf("refs/heads/%s:refs/heads/%s", ref, ref))
-	err = repo.FetchContext(ctx, &git.FetchOptions{
-		Auth:     auth,
-		RefSpecs: []config.RefSpec{refSpec},
-	})
-	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
-		l.Info("failed to fetch branch", zap.String("ref", ref), zap.Error(err))
-	}
-
-	err = wtree.Checkout(&git.CheckoutOptions{Branch: plumbing.NewBranchReferenceName(ref), Force: true})
-	if err == nil {
-		return nil
-	}
-	l.Info("failed to check out as branch", zap.String("ref", ref), zap.Error(err))
-
-	err = wtree.Checkout(&git.CheckoutOptions{Branch: plumbing.NewTagReferenceName(ref), Force: true})
-	if err == nil {
-		return nil
-	}
-	l.Error("failed to check out ref as commit, branch or tag", zap.String("ref", ref), zap.Error(err))
-	return cloneErr(err)
+	return nil
 }
