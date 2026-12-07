@@ -42,9 +42,11 @@ const RolePanelHeading = ({ role }: { role: TAppRole }) => (
   </div>
 )
 
+const NO_NAMED_POLICIES: TNamedIAMPolicy[] = []
+
 export const AppRolesTable = ({
   roles,
-  namedPolicies = [],
+  namedPolicies = NO_NAMED_POLICIES,
   isLoading,
 }: {
   roles: TAppRole[]
