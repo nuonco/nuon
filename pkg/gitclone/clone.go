@@ -84,7 +84,7 @@ func (r *Repo) Close() error {
 
 // CommitFetchRefused reports whether a server rejected fetching a commit by SHA.
 func CommitFetchRefused(err error) bool {
-	return errors.Is(err, git.ErrExactSHA1NotSupported) || strings.Contains(err.Error(), "not our ref")
+	return err != nil && (errors.Is(err, git.ErrExactSHA1NotSupported) || strings.Contains(err.Error(), "not our ref"))
 }
 
 // Clone fetches a branch, tag or full commit SHA alone at depth 1. A full SHA
