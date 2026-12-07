@@ -33,11 +33,20 @@ const (
 	// RolesKeyOrgAdmin captures enum value "org_admin"
 	RolesKeyOrgAdmin RolesKey = "org_admin"
 
+	// RolesKeyOrgEditor captures enum value "org_editor"
+	RolesKeyOrgEditor RolesKey = "org_editor"
+
 	// RolesKeyOrgReader captures enum value "org_reader"
 	RolesKeyOrgReader RolesKey = "org_reader"
 
 	// RolesKeyAppReader captures enum value "app_reader"
 	RolesKeyAppReader RolesKey = "app_reader"
+
+	// RolesKeyAppEditor captures enum value "app_editor"
+	RolesKeyAppEditor RolesKey = "app_editor"
+
+	// RolesKeyAppAdmin captures enum value "app_admin"
+	RolesKeyAppAdmin RolesKey = "app_admin"
 
 	// RolesKeyInstallReader captures enum value "install_reader"
 	RolesKeyInstallReader RolesKey = "install_reader"
@@ -81,7 +90,7 @@ var rolesKeyEnum []any
 
 func init() {
 	var res []RolesKey
-	if err := json.Unmarshal([]byte(`["org_admin","org_reader","app_reader","install_reader","install_editor","install_admin","runner","runner_install","runner_job","job_runner","job_install","stack","telemetry_collector","phone_home","log_stream"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["org_admin","org_editor","org_reader","app_reader","app_editor","app_admin","install_reader","install_editor","install_admin","runner","runner_install","runner_job","job_runner","job_install","stack","telemetry_collector","phone_home","log_stream"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
