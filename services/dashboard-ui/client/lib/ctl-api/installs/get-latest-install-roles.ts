@@ -3,6 +3,8 @@ import type { TPaginationParams } from '@/types'
 import { buildQueryParams } from '@/utils/build-query-params'
 import type { TInstallPermissionsRoleStatus } from './get-install-app-permissions-config'
 
+export type TInstallRolesConfigSource = 'active' | 'applied_stack'
+
 export type TInstallRole = {
   id: string
   install_id: string
@@ -26,7 +28,7 @@ export const getLatestInstallRoles = ({
   installId: string
   orgId: string
   q?: string
-  configSource?: 'active' | 'applied_stack'
+  configSource?: TInstallRolesConfigSource
 } & TPaginationParams) =>
   api<TInstallRole[]>({
     path: `installs/${installId}/roles/latest${buildQueryParams({

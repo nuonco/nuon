@@ -378,21 +378,12 @@ func (h *Helpers) InstallCompositeBaselines(ctx context.Context, install *app.In
 		DependencyBuildIDs: map[string]map[string]string{},
 	}
 
-	var stack app.InstallStack
-	err := h.db.WithContext(ctx).Where(app.InstallStack{InstallID: install.ID}).First(&stack).Error
-	switch {
-	case err == nil && stack.AppConfigRef.AppliedConfigID != "":
-		baselines.Stack = stack.AppConfigRef.AppliedConfigID
-	case err == nil || errors.Is(err, gorm.ErrRecordNotFound):
-		active, activeErr := h.getActiveStackVersion(ctx, install.ID)
-		if activeErr != nil {
-			return baselines, activeErr
-		}
-		if active != nil && active.AppConfigID != "" {
-			baselines.Stack = active.AppConfigID
-		}
-	default:
-		return baselines, fmt.Errorf("unable to get install stack: %w", err)
+	stackConfigID, err := h.AppliedStackAppConfigID(ctx, install.ID)
+	if err != nil {
+		return baselines, err
+	}
+	if stackConfigID != "" {
+		baselines.Stack = stackConfigID
 	}
 
 	var sandbox app.InstallSandbox
@@ -448,6 +439,29 @@ func (h *Helpers) InstallCompositeBaselines(ctx context.Context, install *app.In
 		}
 	}
 	return baselines, nil
+}
+
+func (h *Helpers) AppliedStackAppConfigID(ctx context.Context, installID string) (string, error) {
+	var stack app.InstallStack
+	err := h.db.WithContext(ctx).
+		Select("app_config_ref").
+		Where(app.InstallStack{InstallID: installID}).
+		First(&stack).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", fmt.Errorf("unable to get install stack: %w", err)
+	}
+	if stack.AppConfigRef.AppliedConfigID != "" {
+		return stack.AppConfigRef.AppliedConfigID, nil
+	}
+
+	active, err := h.getActiveStackVersion(ctx, installID)
+	if err != nil {
+		return "", err
+	}
+	if active == nil {
+		return "", nil
+	}
+	return active.AppConfigID, nil
 }
 
 func (h *Helpers) getActiveStackVersion(ctx context.Context, installID string) (*app.InstallStackVersion, error) {
