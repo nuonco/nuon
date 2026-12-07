@@ -244,10 +244,15 @@ func TestClonedWorkspace(t *testing.T) {
 	base := commit("before\n")
 	_, err = repo.CreateTag("v1", base, nil)
 	require.NoError(t, err)
+	_, err = repo.CreateTag("v1-annotated", base, &git.CreateTagOptions{
+		Message: "release",
+		Tagger:  &object.Signature{Name: "Acme", Email: "acme@example.com", When: time.Unix(1700000000, 0)},
+	})
+	require.NoError(t, err)
 	head := commit("after\n")
 
 	for _, memory := range []bool{false, true} {
-		for ref, expected := range map[string]plumbing.Hash{"main": head, "v1": base, head.String(): head} {
+		for ref, expected := range map[string]plumbing.Hash{"main": head, "v1": base, "v1-annotated": base, head.String(): head} {
 			t.Run(fmt.Sprintf("memory=%v/ref=%s", memory, ref), func(t *testing.T) {
 				var backing afero.Fs = afero.NewOsFs()
 				if memory {
