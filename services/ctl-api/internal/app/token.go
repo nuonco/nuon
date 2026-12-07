@@ -68,6 +68,11 @@ func (a *Token) BeforeCreate(tx *gorm.DB) error {
 func (a *Token) Indexes(db *gorm.DB) []migrations.Index {
 	return []migrations.Index{
 		{
+			Name:         indexes.Name(db, &Token{}, "account_id"),
+			Columns:      []string{"account_id"},
+			Concurrently: true,
+		},
+		{
 			Name: indexes.Name(db, &Token{}, "account_id_created_at"),
 			Columns: []string{
 				"account_id",
