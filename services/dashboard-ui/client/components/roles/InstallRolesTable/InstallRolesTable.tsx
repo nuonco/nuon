@@ -41,7 +41,10 @@ export const InstallRolesTable = ({
 }) => {
   usePanelDeepLinks((key) => {
     const role = roles.find(
-      (item) => key === `${item.id}-name` || key === `${item.id}-action`
+      (item) =>
+        key === item.id ||
+        key === `${item.id}-name` ||
+        key === `${item.id}-action`
     )
     if (!role) return null
     return (
