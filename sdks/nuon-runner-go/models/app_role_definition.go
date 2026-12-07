@@ -32,7 +32,7 @@ type AppRoleDefinition struct {
 	// id
 	ID string `json:"id,omitempty"`
 
-	// managed
+	// Managed marks a Nuon-maintained standard definition, updated through migrations.
 	Managed bool `json:"managed,omitempty"`
 
 	// org id
@@ -44,8 +44,10 @@ type AppRoleDefinition struct {
 	// scopes
 	Scopes []PermissionsResourceKind `json:"scopes"`
 
-	// system key
-	SystemKey RolesKey `json:"system_key,omitempty"`
+	// SystemKey identifies the standard role template; nil denotes a custom role.
+	SystemKey struct {
+		RolesKey
+	} `json:"system_key,omitempty"`
 
 	// title
 	Title string `json:"title,omitempty"`
@@ -53,7 +55,7 @@ type AppRoleDefinition struct {
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
 
-	// workload only
+	// WorkloadOnly restricts assignment to workload service accounts.
 	WorkloadOnly bool `json:"workload_only,omitempty"`
 }
 
@@ -105,19 +107,6 @@ func (m *AppRoleDefinition) validateSystemKey(formats strfmt.Registry) error {
 		return nil
 	}
 
-	if err := m.SystemKey.Validate(formats); err != nil {
-		ve := new(errors.Validation)
-		if stderrors.As(err, &ve) {
-			return ve.ValidateName("system_key")
-		}
-		ce := new(errors.CompositeError)
-		if stderrors.As(err, &ce) {
-			return ce.ValidateName("system_key")
-		}
-
-		return err
-	}
-
 	return nil
 }
 
@@ -166,23 +155,6 @@ func (m *AppRoleDefinition) contextValidateScopes(ctx context.Context, formats s
 }
 
 func (m *AppRoleDefinition) contextValidateSystemKey(ctx context.Context, formats strfmt.Registry) error {
-
-	if swag.IsZero(m.SystemKey) { // not required
-		return nil
-	}
-
-	if err := m.SystemKey.ContextValidate(ctx, formats); err != nil {
-		ve := new(errors.Validation)
-		if stderrors.As(err, &ve) {
-			return ve.ValidateName("system_key")
-		}
-		ce := new(errors.CompositeError)
-		if stderrors.As(err, &ce) {
-			return ce.ValidateName("system_key")
-		}
-
-		return err
-	}
 
 	return nil
 }
