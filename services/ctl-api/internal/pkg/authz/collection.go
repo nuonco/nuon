@@ -52,11 +52,21 @@ func (a *Authority) Select(operation permissions.OperationID, resources *Resourc
 		return nil, err
 	}
 	var alternatives []clause.Expression
+	seen := make(map[permissions.BindingScope]bool)
+	orgWide := false
 	for _, scope := range scopes {
+		if scope.Kind == permissions.KindOrg {
+			// This operation's org grant covers every row in the tenant-filtered
+			// resource projection; narrower alternatives add no visibility.
+			orgWide = true
+			break
+		}
+		if seen[scope] {
+			continue
+		}
+		seen[scope] = true
 		column := ""
 		switch scope.Kind {
-		case permissions.KindOrg:
-			column = "org_id"
 		case permissions.KindApp:
 			column = "app_id"
 		case permissions.KindInstall:
@@ -86,10 +96,12 @@ func (a *Authority) Select(operation permissions.OperationID, resources *Resourc
 		Table("(?) AS authz_targets", resources.query).
 		Select("authz_targets.id").
 		Where(clause.Eq{Column: clause.Column{Table: "authz_targets", Name: "org_id"}, Value: resources.orgID})
-	if len(alternatives) == 0 {
-		query = query.Where("1 = 0")
-	} else {
-		query = query.Where(clause.Or(alternatives...))
+	if !orgWide {
+		if len(alternatives) == 0 {
+			query = query.Where("1 = 0")
+		} else {
+			query = query.Where(clause.Or(alternatives...))
+		}
 	}
 	return &Selection{ids: query}, nil
 }
