@@ -44,12 +44,10 @@ func (c *Client) LoadBindingGrants(ctx context.Context, orgID, accountID string)
 			ID          string
 			AccountType app.AccountType
 		}
-		if err := tx.Model(&app.Account{}).Select("id", "account_type").Where(app.Account{ID: accountID}).Take(&account).Error; err != nil {
-			return fmt.Errorf("binding principal is not live: %w", err)
-		}
-		var org struct{ ID string }
-		if err := tx.Model(&app.Org{}).Select("id").Where(app.Org{ID: orgID}).Take(&org).Error; err != nil {
-			return fmt.Errorf("binding org is not live: %w", err)
+		liveOrg := tx.Model(&app.Org{}).Select("id").Where(app.Org{ID: orgID})
+		if err := tx.Model(&app.Account{}).Select("id", "account_type").Where(app.Account{ID: accountID}).
+			Where("EXISTS (?)", liveOrg).Take(&account).Error; err != nil {
+			return fmt.Errorf("binding principal or org is not live: %w", err)
 		}
 		var bindings []app.RoleBinding
 		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Order("id").Find(&bindings).Error; err != nil {

@@ -96,7 +96,10 @@ func (h *Helpers) updateUserJourneyStepIfIncomplete(ctx context.Context, params 
 	if err != nil {
 		return err
 	}
+	return h.updateLoadedUserJourneyStep(ctx, account, params)
+}
 
+func (h *Helpers) updateLoadedUserJourneyStep(ctx context.Context, account *app.Account, params UpdateJourneyStepParams) error {
 	// 2. First-org specific validation
 	if params.StepName == "org_created" && len(account.OrgIDs) > 1 {
 		return nil // Not first org, skip update
@@ -195,9 +198,8 @@ func (h *Helpers) UpdateUserJourneyStep(ctx context.Context, accountID, journeyN
 }
 
 // UpdateUserJourneyStepForCLIInstalled updates the cli_installed step when CLI usage is detected
-func (h *Helpers) UpdateUserJourneyStepForCLIInstalled(ctx context.Context, accountID string) error {
-	return h.updateUserJourneyStepIfIncomplete(ctx, UpdateJourneyStepParams{
-		AccountID:        accountID,
+func (h *Helpers) UpdateUserJourneyStepForCLIInstalled(ctx context.Context, account *app.Account) error {
+	return h.updateLoadedUserJourneyStep(ctx, account, UpdateJourneyStepParams{
 		JourneyName:      "evaluation",
 		StepName:         "cli_installed",
 		Complete:         true,
