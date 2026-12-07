@@ -63,6 +63,7 @@ const (
 	InstallDriftWorkflowsQueueName     = "install-drift-workflows"
 	InstallActionCronSignalsQueueName  = "install-action-cron-signals"
 	InstallDriftCronSignalsQueueName   = "install-drift-cron-signals"
+	InstallRegistryPruneQueueName      = "install-registry-prune"
 	InstallComponentHealthQueueName    = "install-component-health"
 
 	OnboardingDefaultQueueName   = ""
@@ -122,6 +123,7 @@ var registry = map[string][]Spec{
 		{Name: InstallDriftWorkflowsQueueName, MaxInFlight: 5, MaxDepth: 50},
 		{Name: InstallActionCronSignalsQueueName, MaxInFlight: 10, MaxDepth: 50},
 		{Name: InstallDriftCronSignalsQueueName, MaxInFlight: 5, MaxDepth: 50},
+		{Name: InstallRegistryPruneQueueName, MaxInFlight: 1, MaxDepth: 10},
 		{Name: InstallComponentHealthQueueName, MaxInFlight: 1, MaxDepth: 10},
 	},
 	OwnerOnboardings: {
