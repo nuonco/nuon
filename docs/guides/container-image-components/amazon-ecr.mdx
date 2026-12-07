@@ -1,0 +1,24 @@
+---
+title: "Amazon ECR"
+description: "Configure a container image component with a private Amazon ECR image."
+keywords: ["components", "container image", "ECR", "Amazon ECR", "aws_ecr", "container_image type"]
+---
+
+To use an image from a private ECR registry, configure the `aws_ecr` block.
+
+```toml components/ecr_image.toml
+# container-image
+name   = "ecr"
+type   = "container_image"
+
+[aws_ecr]
+image_url = "123456789012.dkr.ecr.us-west-2.amazonaws.com/acme/api"
+tag       = "latest"
+region    = "us-west-2"
+```
+
+- Register `arn:aws:ecr:us-west-2:123456789012:repository/acme/api` with an `ecr` [Cloud Connection](/guides/cloud-connections) in the same org, account, and region.
+- Tag resolution with `update_policy` requires `ecr:ListImages` on the repository.
+- Fields: [container-image config reference](/config-ref/container-image#aws_ecr).
+
+Shared setup flow: [Container Image Components](/guides/container-image-components). Pull access: [Amazon ECR](/guides/private-image-registries/amazon-ecr).
