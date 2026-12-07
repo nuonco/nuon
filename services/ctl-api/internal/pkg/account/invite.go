@@ -20,10 +20,14 @@ func (c *Client) CreateOrgInvite(ctx context.Context, invite *app.OrgInvite) err
 		if err := client.lockManagementCaller(ctx, invite.OrgID, ""); err != nil {
 			return err
 		}
-		if err := client.authzClient.RequireOrgOperation(ctx, invite.OrgID, permissions.OrgInviteCreate); err != nil {
+		authority, err := client.authzClient.LoadManagementAuthority(ctx, invite.OrgID)
+		if err != nil {
 			return err
 		}
-		if err := client.requirePresetGrant(ctx, invite.OrgID, invite.RoleType); err != nil {
+		if err := authority.RequireAnyOrgOperation(invite.OrgID, permissions.OrgInviteCreate); err != nil {
+			return err
+		}
+		if err := client.requirePresetGrant(ctx, invite.OrgID, invite.RoleType, authority); err != nil {
 			return err
 		}
 		return tx.Create(invite).Error
@@ -55,7 +59,9 @@ func (h *Client) AcceptInvite(ctx context.Context, invite *app.OrgInvite, acct *
 		if roleType == "" {
 			roleType = app.RoleTypeOrgAdmin
 		}
-		if err := h.withDB(tx).AddOrgRole(ctx, current.OrgID, member.ID, roleType); err != nil {
+		if err := h.withDB(tx).auditAccess(ctx, current.OrgID, member.ID, "invite_accept", func(ctx context.Context, client *Client) error {
+			return client.AddOrgRole(ctx, current.OrgID, member.ID, roleType)
+		}); err != nil {
 			return fmt.Errorf("unable to add account role: %w", err)
 		}
 		res := tx.Model(&current).Updates(app.OrgInvite{Status: app.OrgInviteStatusAccepted})

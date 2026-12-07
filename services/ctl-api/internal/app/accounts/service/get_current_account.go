@@ -6,6 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -28,14 +30,12 @@ func (s *service) GetCurrentAccount(ctx *gin.Context) {
 		return
 	}
 
-	// Get full account with all relations
-	fullAccount, err := s.getAccount(ctx, account.ID)
+	account, err = s.acctClient.FetchAccountIdentity(ctx.Request.Context(), account.ID)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
-
-	response, err := s.accountResponse(ctx, fullAccount)
+	response, err := s.accountResponse(ctx, account)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -47,15 +47,25 @@ func (s *service) GetCurrentAccount(ctx *gin.Context) {
 // keeping display-only roles out of account persistence and request authority.
 func (s *service) accountResponse(ctx *gin.Context, account *app.Account) (*app.Account, error) {
 	response := *account
+	if err := s.acctClient.LoadMemberships(ctx, &response); err != nil {
+		return nil, err
+	}
+	bindings, err := s.helpers.AccountBindings(ctx, response.OrgIDs, []string{response.ID})
+	if err != nil {
+		return nil, err
+	}
 	response.Roles = []app.Role{}
-	response.RoleBindings = []app.RoleBinding{}
-	for _, orgID := range account.OrgIDs {
-		accounts := []app.Account{*account}
-		if err := s.helpers.HydrateAccountBindings(ctx, orgID, accounts); err != nil {
-			return nil, err
+	response.RoleBindings = bindings[response.ID]
+	seen := map[string]bool{}
+	for _, binding := range response.RoleBindings {
+		if binding.Role == nil || binding.ScopeKind != permissions.KindOrg ||
+			(binding.ScopeID != binding.OrgID && binding.ScopeID != "*") || seen[binding.RoleID] {
+			continue
 		}
-		response.Roles = append(response.Roles, accounts[0].Roles...)
-		response.RoleBindings = append(response.RoleBindings, accounts[0].RoleBindings...)
+		if role := authz.CompatibilityRole(*binding.Role); role != nil {
+			response.Roles = append(response.Roles, *role)
+			seen[binding.RoleID] = true
+		}
 	}
 	return &response, nil
 }

@@ -5,7 +5,7 @@ import type { TCompositeError } from '@/types'
 import type { TOverviewStage, TPreviewProgress } from './overview-loading'
 import type { TGroupApprovedVersion } from './group-approved-version'
 import type { IGroupPlanApproval } from './RolloutGroupsCard'
-import type { TTrackGroup, TTrackInstall } from './RolloutTrack'
+import type { TTrackGroup, TTrackInstall, TTrackRunbook } from './RolloutTrack'
 import type { TChangedBuildRow } from './changed-builds'
 import { type IRunSourceCard } from './RunSourceCard'
 
@@ -52,6 +52,7 @@ export interface IBranchOverview {
   versionLabel?: string
   previousSha?: string
   onSelectInstall?: (install: TTrackInstall) => void
+  onSelectRunbook?: (install: TTrackInstall, runbook: TTrackRunbook) => void
   onSelectBuild?: (build: TChangedBuildRow) => void
   onApproveAll?: (groupId: string) => void
   approvedVersions?: Record<string, TGroupApprovedVersion>

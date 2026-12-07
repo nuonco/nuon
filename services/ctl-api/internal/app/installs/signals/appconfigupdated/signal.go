@@ -24,7 +24,8 @@ const (
 	// the splitting loop in Execute() must check for `drift-sandbox-` BEFORE
 	// the bare `drift-` case or sandbox emitters get classified as
 	// per-component drift emitters and reconciled against the wrong list.
-	driftSandboxEmitterPrefix = "drift-sandbox-"
+	driftSandboxEmitterPrefix  = "drift-sandbox-"
+	registryPruneEmitterPrefix = "registry-prune-"
 )
 
 type Signal struct {
@@ -169,6 +170,8 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		}
 	}
 
+	pruneErr := s.reconcileRegistryPruneEmitter(ctx, l, install)
+
 	if err := s.reconcileActionCronEmitters(ctx, l, install, appCfg, actionCronQueue, actionEmitters); err != nil {
 		return fmt.Errorf("unable to reconcile action cron emitters: %w", err)
 	}
@@ -183,6 +186,10 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 
 	if err := s.reconcileDriftSandboxEmitter(ctx, l, install, driftCronQueue, driftSandboxEmitters); err != nil {
 		return fmt.Errorf("unable to reconcile sandbox drift emitter: %w", err)
+	}
+
+	if pruneErr != nil {
+		return fmt.Errorf("unable to reconcile registry prune emitter: %w", pruneErr)
 	}
 
 	return nil
