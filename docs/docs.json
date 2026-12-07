@@ -116,11 +116,11 @@
           {
             "group": "Guides",
             "pages": [
+              "guides/configure-your-app-for-nuon",
               {
                 "group": "Apps",
                 "boost": 3,
                 "pages": [
-                  "guides/building-nuon-apps",
                   "guides/configure-an-app-template",
                   "guides/multiple-app-configurations",
                   "guides/retaining-resources-on-teardown",
@@ -131,7 +131,7 @@
                   "guides/using-variables",
                   "guides/vcs"
                 ],
-                "expanded": true
+                "expanded": false
               },
               {
                 "group": "Components",
@@ -143,7 +143,17 @@
                   "guides/terraform-components",
                   "guides/helm-chart-components",
                   "guides/kubernetes-manifest-components",
-                  "guides/container-image-components",
+                  {
+                    "group": "Container Image Components",
+                    "root": "guides/container-image-components",
+                    "expanded": false,
+                    "pages": [
+                      "guides/container-image-components/public",
+                      "guides/container-image-components/amazon-ecr",
+                      "guides/container-image-components/google-artifact-registry",
+                      "guides/container-image-components/azure-container-registry"
+                    ]
+                  },
                   {
                     "group": "Private Image Registries",
                     "root": "guides/private-image-registries",
@@ -521,11 +531,27 @@
     },
     {
       "source": "/guides",
-      "destination": "/guides/building-nuon-apps"
+      "destination": "/guides/configure-your-app-for-nuon"
     },
     {
       "source": "/guides/managing-apps",
-      "destination": "/guides/building-nuon-apps"
+      "destination": "/guides/configure-your-app-for-nuon"
+    },
+    {
+      "source": "/guides/building-nuon-apps",
+      "destination": "/guides/configure-your-app-for-nuon"
+    },
+    {
+      "source": "/guides/build-an-app",
+      "destination": "/guides/configure-your-app-for-nuon"
+    },
+    {
+      "source": "/guides/configure-an-app",
+      "destination": "/guides/configure-your-app-for-nuon"
+    },
+    {
+      "source": "/guides/configure-an-app-for-nuon",
+      "destination": "/guides/configure-your-app-for-nuon"
     },
     {
       "source": "/guides/agents/skills",
