@@ -441,6 +441,11 @@ func addWorkloadBoundary(resources map[string]any) error {
 		return fmt.Errorf("template already defines %s", logicalID)
 	}
 
+	allowed, err := boundaryAllowStatements(resources)
+	if err != nil {
+		return err
+	}
+
 	boundaryARN := map[string]any{
 		"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${AWS::StackName}-workload-boundary",
 	}
@@ -451,8 +456,7 @@ func addWorkloadBoundary(resources map[string]any) error {
 			"ManagedPolicyName": map[string]any{"Fn::Sub": "${AWS::StackName}-workload-boundary"},
 			"PolicyDocument": map[string]any{
 				"Version": "2012-10-17",
-				"Statement": []any{
-					map[string]any{"Effect": "Allow", "Action": "*", "Resource": "*"},
+				"Statement": append(allowed,
 					map[string]any{
 						"Sid":      "DenyRoleWithoutBoundary",
 						"Effect":   "Deny",
@@ -484,7 +488,7 @@ func addWorkloadBoundary(resources map[string]any) error {
 						},
 						"Resource": boundaryARN,
 					},
-				},
+				),
 			},
 		},
 	}
@@ -502,6 +506,120 @@ func addWorkloadBoundary(resources map[string]any) error {
 		props["PermissionsBoundary"] = map[string]any{"Ref": "WorkloadPermissionBoundary"}
 	}
 	return nil
+}
+
+var boundableManagedPolicies = map[string][]any{
+	"arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole": {
+		map[string]any{
+			"Effect":   "Allow",
+			"Action":   []any{"logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"},
+			"Resource": "arn:aws:logs:*:*:*",
+		},
+	},
+}
+
+// boundaryAllowStatements is the union of what the roles in this template are
+// allowed to do. The boundary caps every role at that union, so a role Terraform
+// creates can never exceed what the install roles already hold. AWS managed policies
+// cannot be read from the template, so a role that attaches one other than a known
+// service-role policy is rejected: a boundary cannot be derived from it.
+func boundaryAllowStatements(resources map[string]any) ([]any, error) {
+	roleIDs := map[string]bool{}
+	for id, raw := range resources {
+		if rsrc, ok := raw.(map[string]any); ok && rsrc["Type"] == "AWS::IAM::Role" {
+			roleIDs[id] = true
+		}
+	}
+
+	var statements []any
+	attached := map[string]bool{}
+	for _, id := range sortedKeys(resources) {
+		rsrc, ok := resources[id].(map[string]any)
+		if !ok || rsrc["Type"] != "AWS::IAM::Role" {
+			continue
+		}
+		props, _ := rsrc["Properties"].(map[string]any)
+
+		inline, _ := props["Policies"].([]any)
+		for _, p := range inline {
+			if policy, ok := p.(map[string]any); ok {
+				statements = append(statements, allowStatements(policy["PolicyDocument"])...)
+			}
+		}
+
+		arns, _ := props["ManagedPolicyArns"].([]any)
+		for _, arn := range arns {
+			switch v := arn.(type) {
+			case string:
+				known, ok := boundableManagedPolicies[v]
+				if !ok {
+					return nil, fmt.Errorf("role %s attaches %s, which cannot be bounded in a Marketplace template: use inline or named policies", id, v)
+				}
+				statements = append(statements, known...)
+			case map[string]any:
+				if ref, ok := v["Ref"].(string); ok {
+					attached[ref] = true
+				}
+			}
+		}
+	}
+
+	for _, id := range sortedKeys(resources) {
+		rsrc, ok := resources[id].(map[string]any)
+		if !ok {
+			continue
+		}
+		props, _ := rsrc["Properties"].(map[string]any)
+		switch rsrc["Type"] {
+		case "AWS::IAM::ManagedPolicy":
+			if attached[id] {
+				statements = append(statements, allowStatements(props["PolicyDocument"])...)
+			}
+		case "AWS::IAM::Policy":
+			roles, _ := props["Roles"].([]any)
+			for _, r := range roles {
+				if ref, ok := r.(map[string]any); ok && roleIDs[fmt.Sprint(ref["Ref"])] {
+					statements = append(statements, allowStatements(props["PolicyDocument"])...)
+					break
+				}
+			}
+		}
+	}
+	return dedupeStatements(statements), nil
+}
+
+// A managed policy is capped at 6,144 characters, and several roles usually share statements.
+func dedupeStatements(statements []any) []any {
+	seen := map[string]bool{}
+	out := make([]any, 0, len(statements))
+	for _, stmt := range statements {
+		key, err := json.Marshal(stmt)
+		if err != nil || seen[string(key)] {
+			continue
+		}
+		seen[string(key)] = true
+		out = append(out, stmt)
+	}
+	return out
+}
+
+func allowStatements(document any) []any {
+	doc, _ := document.(map[string]any)
+	var raw []any
+	switch s := doc["Statement"].(type) {
+	case []any:
+		raw = s
+	case map[string]any:
+		raw = []any{s}
+	}
+
+	var out []any
+	for _, item := range raw {
+		if stmt, ok := item.(map[string]any); ok && stmt["Effect"] == "Allow" {
+			out = append(out, stmt)
+		}
+	}
+	return out
 }
 
 // MarketplaceRegionSecretKey is the deployment parameter that holds the region the
