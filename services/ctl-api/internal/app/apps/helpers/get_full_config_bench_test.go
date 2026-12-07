@@ -74,7 +74,7 @@ func fullConfigBenchmarkHelper(t testing.TB, actions int) *appshelpers.Helpers {
 		tables[table] = data
 	}
 	add("app_configs_view_v3", "id app_id component_ids status version", "config", "app", "{helm,terraform,kubernetes,image,job,pulumi}", "active", int64(1))
-	for _, table := range []string{"app_runner_configs", "app_stack_configs", "app_input_configs", "app_secrets_configs", "app_permissions_configs", "app_break_glass_configs", "app_policies_configs", "app_operation_role_configs", "app_kubernetes_contexts_configs", "app_sandbox_configs"} {
+	for _, table := range []string{"app_runner_configs", "app_stack_configs", "app_input_configs", "app_secrets_configs", "app_permissions_configs", "app_break_glass_configs", "app_policies_configs", "app_operation_role_configs", "app_kubernetes_contexts_configs", "app_sandbox_configs", "app_registry_retention_configs"} {
 		add(table, "app_config_id id", "config", table)
 	}
 	add("app_input_groups", "app_input_config_id id name", "app_input_configs", "group", "general")
