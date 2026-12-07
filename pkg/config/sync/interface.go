@@ -99,6 +99,8 @@ type InstallSyncResult struct {
 	Diff             *diff.Diff `json:"diff,omitempty"`
 	AppBranchChanged bool       `json:"app_branch_changed,omitempty"`
 	AppBranchID      string     `json:"app_branch_id,omitempty"`
+
+	RegistryRetentionChanged bool `json:"registry_retention_changed,omitempty"`
 }
 
 // ComponentState represents the synchronized state of a component.

@@ -68,6 +68,8 @@ const (
 	// Separate from install-signals so drift crons don't compete with other signals
 	// and can be routed to the isolated install-crons task queue.
 	InstallDriftCronSignalsQueueName = queuenames.InstallDriftCronSignalsQueueName
+
+	InstallRegistryPruneQueueName = queuenames.InstallRegistryPruneQueueName
 )
 
 type Params struct {
