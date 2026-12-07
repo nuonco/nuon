@@ -12,6 +12,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/exemplar"
 	"go.uber.org/fx"
+	"go.uber.org/zap"
 )
 
 const CardinalityLimit = 2000
@@ -51,7 +52,10 @@ func NewMeterProvider(lc fx.Lifecycle, cfg *Config) (metric.MeterProvider, error
 		OnStop: func(ctx context.Context) error {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			return provider.Shutdown(ctx)
+			if err := provider.Shutdown(ctx); err != nil {
+				zap.L().Warn("unable to flush OTEL metrics on shutdown", zap.Error(err))
+			}
+			return nil
 		},
 	})
 	return provider, nil

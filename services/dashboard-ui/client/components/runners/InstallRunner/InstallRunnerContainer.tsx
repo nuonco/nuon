@@ -26,7 +26,7 @@ const InstallRunnerContent = ({
   const installLink = useInstallLink()
   const { org } = useOrg()
 
-  const { data: settings } = useQuery({
+  const { data: settings, isLoading: settingsLoading } = useQuery({
     placeholderData: keepPreviousData,
     queryKey: ['runner-settings', org?.id, runnerId],
     queryFn: () => getRunnerSettings({ orgId: org.id, runnerId }),
@@ -48,7 +48,11 @@ const InstallRunnerContent = ({
   })
 
   const processes = processResult?.data ?? []
-  const runnerBasePath = installLink({ orgId: org?.id, installId: installId, suffix: `/runner` })
+  const runnerBasePath = installLink({
+    orgId: org?.id,
+    installId: installId,
+    suffix: `/runner`,
+  })
 
   let processesContent = null
   if (!processesLoading && processes.length === 1) {
@@ -88,6 +92,8 @@ const InstallRunnerContent = ({
         ) : null
       }
       statusBanner={<RunnerStatusBanner />}
+      settings={settings}
+      settingsLoading={settingsLoading && !settings}
       processesLoading={processesLoading}
       processes={processesContent}
       recentJobs={
