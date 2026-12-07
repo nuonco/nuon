@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.uber.org/fx"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
 
@@ -34,7 +35,10 @@ func NewLifecycleLogCore(lc fx.Lifecycle, cfg *Config) (zapcore.Core, error) {
 		OnStop: func(ctx context.Context) error {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			return provider.Shutdown(ctx)
+			if err := provider.Shutdown(ctx); err != nil {
+				zap.L().Warn("unable to flush OTEL logs on shutdown", zap.Error(err))
+			}
+			return nil
 		},
 	})
 	return &lifecycleLogCore{core: otelzap.NewCore("github.com/nuonco/nuon/ctl-api/lifecycle", otelzap.WithLoggerProvider(provider))}, nil
