@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
@@ -49,7 +50,7 @@ func (s *service) GetOrgAccounts(ctx *gin.Context) {
 }
 
 func (s *service) getOrgAccounts(ctx *gin.Context, orgID string) ([]app.Account, error) {
-	if err := s.authzClient.RequireOrgOperation(ctx, orgID, permissions.OrgMembersRead); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), orgID, permissions.OrgMembersRead); err != nil {
 		return nil, err
 	}
 	acct, err := cctx.AccountFromContext(ctx)

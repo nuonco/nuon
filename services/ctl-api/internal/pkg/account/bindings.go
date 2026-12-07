@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
@@ -24,13 +24,13 @@ type BindingAssignment struct {
 func (c *Client) GrantBinding(ctx context.Context, orgID, accountID string, assignment BindingAssignment) (*app.RoleBinding, error) {
 	ctx = cctx.Snapshot(ctx)
 	var binding *app.RoleBinding
-	err := c.manageBindings(ctx, orgID, accountID, func(tx *gorm.DB, grants []*permissions.CompiledGrant) error {
+	err := c.manageBindings(ctx, orgID, accountID, "binding_grant", func(tx *gorm.DB, authority *authz.Authority) error {
 		var member app.RoleBinding
 		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Take(&member).Error; err != nil {
 			return fmt.Errorf("principal is not an org member: %w", err)
 		}
 		var err error
-		binding, err = c.withDB(tx).grantBinding(ctx, orgID, accountID, assignment, grants)
+		binding, err = c.withDB(tx).grantBinding(ctx, orgID, accountID, assignment, authority)
 		return err
 	})
 	if err != nil {
@@ -42,19 +42,19 @@ func (c *Client) GrantBinding(ctx context.Context, orgID, accountID string, assi
 func (c *Client) ReplaceBinding(ctx context.Context, orgID, accountID, bindingID string, assignment BindingAssignment) (*app.RoleBinding, error) {
 	ctx = cctx.Snapshot(ctx)
 	var replacement *app.RoleBinding
-	err := c.manageBindings(ctx, orgID, accountID, func(tx *gorm.DB, grants []*permissions.CompiledGrant) error {
+	err := c.manageBindings(ctx, orgID, accountID, "binding_replace", func(tx *gorm.DB, authority *authz.Authority) error {
 		binding, err := customerBinding(tx, orgID, accountID, bindingID, false)
 		if err != nil {
 			return err
 		}
 		if binding.RoleID == assignment.RoleID && binding.ScopeKind == assignment.Scope.Kind && binding.ScopeID == assignment.Scope.ID {
-			replacement, err = c.withDB(tx).grantBinding(ctx, orgID, accountID, assignment, grants)
+			replacement, err = c.withDB(tx).grantBinding(ctx, orgID, accountID, assignment, authority)
 			return err
 		}
 		if err := tx.Delete(binding).Error; err != nil {
 			return err
 		}
-		replacement, err = c.withDB(tx).grantBinding(ctx, orgID, accountID, assignment, grants)
+		replacement, err = c.withDB(tx).grantBinding(ctx, orgID, accountID, assignment, authority)
 		if err != nil {
 			return err
 		}
@@ -70,7 +70,7 @@ func (c *Client) ReplaceBinding(ctx context.Context, orgID, accountID, bindingID
 // Removing the final binding requires the explicit membership/account removal path.
 func (c *Client) RevokeBinding(ctx context.Context, orgID, accountID, bindingID string) error {
 	ctx = cctx.Snapshot(ctx)
-	return c.manageBindings(ctx, orgID, accountID, func(tx *gorm.DB, _ []*permissions.CompiledGrant) error {
+	return c.manageBindings(ctx, orgID, accountID, "binding_revoke", func(tx *gorm.DB, _ *authz.Authority) error {
 		binding, err := customerBinding(tx, orgID, accountID, bindingID, true)
 		if err != nil {
 			return err
@@ -127,7 +127,7 @@ func (c *Client) CreateScopedServiceAccount(ctx context.Context, orgID, subject,
 	}
 	var acct *app.Account
 	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		grants, err := c.withDB(tx).bindingManager(ctx, orgID, "", permissions.ServiceAccountCreate)
+		authority, err := c.withDB(tx).bindingManager(ctx, orgID, "", permissions.ServiceAccountCreate)
 		if err != nil {
 			return err
 		}
@@ -136,12 +136,14 @@ func (c *Client) CreateScopedServiceAccount(ctx context.Context, orgID, subject,
 		if err != nil {
 			return err
 		}
-		for _, assignment := range assignments {
-			if _, err := client.grantBinding(ctx, orgID, acct.ID, assignment, grants); err != nil {
-				return err
+		return client.auditAccess(ctx, orgID, acct.ID, "scoped_service_account_create", func(ctx context.Context, client *Client) error {
+			for _, assignment := range assignments {
+				if _, err := client.grantBinding(ctx, orgID, acct.ID, assignment, authority); err != nil {
+					return err
+				}
 			}
-		}
-		return nil
+			return nil
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -149,7 +151,7 @@ func (c *Client) CreateScopedServiceAccount(ctx context.Context, orgID, subject,
 	return acct, nil
 }
 
-func (c *Client) manageBindings(ctx context.Context, orgID, accountID string, mutate func(*gorm.DB, []*permissions.CompiledGrant) error) error {
+func (c *Client) manageBindings(ctx context.Context, orgID, accountID, source string, mutate func(*gorm.DB, *authz.Authority) error) error {
 	callerID, err := cctx.AccountIDFromContext(ctx)
 	if err != nil {
 		return err
@@ -158,21 +160,23 @@ func (c *Client) manageBindings(ctx context.Context, orgID, accountID string, mu
 		return stderr.ErrAuthorization{Err: fmt.Errorf("cannot change your own bindings"), Description: "cannot change your own bindings"}
 	}
 	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		grants, err := c.withDB(tx).bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
+		authority, err := c.withDB(tx).bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
 		if err != nil {
 			return err
 		}
 		if _, err := lockCustomerAccount(tx, orgID, accountID); err != nil {
 			return err
 		}
-		return mutate(tx, grants)
+		return c.withDB(tx).auditAccess(ctx, orgID, accountID, source, func(ctx context.Context, client *Client) error {
+			return mutate(client.db, authority)
+		})
 	})
 }
 
 // bindingManager runs inside the mutation's transaction: lock the org, then
 // accounts in ID order, then reload authority. This prevents concurrent
 // revocation from racing the management check and the resulting assignment.
-func (c *Client) bindingManager(ctx context.Context, orgID, accountID string, operation permissions.OperationID) ([]*permissions.CompiledGrant, error) {
+func (c *Client) bindingManager(ctx context.Context, orgID, accountID string, operation permissions.OperationID) (*authz.Authority, error) {
 	if err := (permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}).ValidateShape(); err != nil {
 		return nil, err
 	}
@@ -187,7 +191,7 @@ func (c *Client) bindingManager(ctx context.Context, orgID, accountID string, op
 		return nil, fmt.Errorf("binding management requires a caller")
 	}
 	ids := []string{callerID}
-	if accountID != "" {
+	if accountID != "" && accountID != callerID {
 		ids = append(ids, accountID)
 	}
 	var accounts []struct {
@@ -206,24 +210,19 @@ func (c *Client) bindingManager(ctx context.Context, orgID, accountID string, op
 			operation = permissions.ServiceAccountRoleUpdate
 		}
 	}
-	grants, err := c.authzClient.LoadBindingGrants(ctx, orgID, callerID)
+	authority, err := c.authzClient.LoadManagementAuthority(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
-	catalog, err := permissions.DefaultCatalog()
-	if err != nil {
+	if err := authority.RequireAnyOrgOperation(orgID, operation); err != nil {
 		return nil, err
 	}
-	if !catalog.Match(permissions.Check{Operation: operation, Grants: grants,
-		Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}}}}).Matched {
-		return nil, stderr.ErrAuthorization{Err: fmt.Errorf("binding management is not authorized"), Description: "organization access denied"}
-	}
-	return grants, nil
+	return authority, nil
 }
 
 // grantBinding requires org-wide authority for every candidate operation, even
 // for a narrower assignment. Its caller separately authorizes management.
-func (c *Client) grantBinding(ctx context.Context, orgID, accountID string, assignment BindingAssignment, grants []*permissions.CompiledGrant) (*app.RoleBinding, error) {
+func (c *Client) grantBinding(ctx context.Context, orgID, accountID string, assignment BindingAssignment, authority *authz.Authority) (*app.RoleBinding, error) {
 	binding := app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID,
 		RoleID: assignment.RoleID, ScopeKind: assignment.Scope.Kind, ScopeID: assignment.Scope.ID, Source: app.BindingSourceCustomer}
 	if err := c.withDB(c.db.Clauses(clause.Locking{Strength: "SHARE"})).authzClient.ValidateBindingScope(ctx, binding); err != nil {
@@ -241,20 +240,8 @@ func (c *Client) grantBinding(ctx context.Context, orgID, accountID string, assi
 	if err != nil {
 		return nil, err
 	}
-	operations := candidate.Operations()
-	for _, operation := range catalog.Operations() {
-		if !slices.Contains(operations, operation.ID) {
-			continue
-		}
-		scopes, err := catalog.QueryScopes(operation.ID, operation.Targets[0], orgID, grants)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.ContainsFunc(scopes, func(scope permissions.BindingScope) bool {
-			return scope.Kind == permissions.KindOrg && (scope.ID == orgID || scope.ID == "*")
-		}) {
-			return nil, stderr.ErrAuthorization{Err: fmt.Errorf("cannot grant %s without org-wide authority", operation.ID), Description: "role exceeds caller authority"}
-		}
+	if err := authority.RequireOrgGrant(orgID, candidate); err != nil {
+		return nil, err
 	}
 	var existing app.RoleBinding
 	err = c.db.Where(app.RoleBinding{OrgID: orgID, PrincipalType: binding.PrincipalType, PrincipalID: accountID,

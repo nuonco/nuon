@@ -158,7 +158,7 @@ func TestAppConfigDiff_RunbookStepFields(t *testing.T) {
 	fields := map[string]string{
 		"Name": "identity", "Type": "orchestration", "PlanOnly": "orchestration",
 		"ComponentName": "orchestration", "DeployDependents": "orchestration", "TearDownDependents": "orchestration",
-		"DeployDependenciesLegacy": "legacy-alias", "SkipComponentDeploys": "orchestration", "ActionName": "orchestration",
+		"DeployDependenciesLegacy": "legacy-alias", "SkipComponentDeploys": "orchestration", "RunLifecycleActions": "orchestration", "ActionName": "orchestration",
 		"Command": "execution", "InlineContents": "execution", "EnvVarMap": "execution", "Timeout": "execution", "Role": "execution",
 		"Trigger": "orchestration", "EventTypes": "orchestration", "Filters": "orchestration", "MatchAll": "orchestration",
 		"References": "derived",
@@ -179,7 +179,7 @@ func TestAppConfigDiff_RunbookStepFields(t *testing.T) {
 			switch name {
 			case "Type":
 				s.Type, s.Command = RunbookStepTypeSandboxReprovision, ""
-			case "PlanOnly", "ComponentName", "DeployDependents":
+			case "PlanOnly", "ComponentName", "DeployDependents", "RunLifecycleActions":
 				s.Type, s.ComponentName, s.Command = RunbookStepTypeComponentDeploy, "api", ""
 			case "TearDownDependents":
 				s.Type, s.ComponentName, s.Command = RunbookStepTypeComponentTearDown, "api", ""

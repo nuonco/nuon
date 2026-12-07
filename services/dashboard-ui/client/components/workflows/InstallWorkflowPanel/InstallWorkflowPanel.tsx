@@ -131,11 +131,11 @@ const WorkflowTiming = () => {
 const WorkflowPanelHeader = ({
   title,
   links,
-  children,
+  actions,
 }: {
   title: string
   links?: ReactNode
-  children?: ReactNode
+  actions?: ReactNode
 }) => {
   const { workflow } = useWorkflow()
   const { org } = useOrg()
@@ -164,7 +164,7 @@ const WorkflowPanelHeader = ({
           ) : null}
         </div>
       </div>
-      <div className="flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-6">
         <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
           <LabeledValue label="Status">
             <Status status={workflow?.status?.status} variant="badge" />
@@ -174,7 +174,7 @@ const WorkflowPanelHeader = ({
           </LabeledValue>
           <WorkflowTiming />
         </div>
-        {children}
+        {actions ? <div className="shrink-0 self-end">{actions}</div> : null}
       </div>
     </>
   )
@@ -223,9 +223,8 @@ const RunbookRunPanelContent = () => {
         links={
           runbookHref ? <Link href={runbookHref}>View runbook</Link> : null
         }
-      >
-        {installRunbook ? (
-          <div className="self-end">
+        actions={
+          installRunbook ? (
             <RunRunbookButton
               installRunbook={installRunbook}
               initialRole={workflow?.role}
@@ -236,9 +235,9 @@ const RunbookRunPanelContent = () => {
             >
               Re-run runbook
             </RunRunbookButton>
-          </div>
-        ) : null}
-      </WorkflowPanelHeader>
+          ) : null
+        }
+      />
       <DeploymentAlerts />
       <div className="mt-4">
         <DeploymentWorkflowContent />

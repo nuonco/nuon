@@ -308,5 +308,9 @@ func (m *Migrations) All() []migrations.Migration {
 			Name: authz.NativeCutoverMigration,
 			Fn:   m.Migration158NativeRBACCutover,
 		},
+		migrations.Migration{
+			Name: "159-seed-editor-roles",
+			Fn:   m.Migration159SeedEditorRoles,
+		},
 	)
 }

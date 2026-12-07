@@ -919,6 +919,26 @@ export type TCloudConnection = {
 
 export type TCloudConnectionSummary = Omit<TCloudConnection, 'setup'>
 
+export type TAppVCSConnection = {
+  id: string
+  github_account_name: string
+  status?: string
+}
+
+export type TAppVCSConnectionRepo = Pick<
+  TVCSConnectionRepo,
+  'name' | 'full_name' | 'private' | 'default_branch'
+>
+
+export type TAppVCSConnectionReposResponse = {
+  repositories: TAppVCSConnectionRepo[]
+}
+
+export type TAppCloudConnection = Pick<
+  TCloudConnection,
+  'id' | 'name' | 'platform' | 'preset' | 'status' | 'target_id'
+>
+
 export type TCloudConnectionSetup = TCloudConnection['setup']
 
 export type TImageRepository = {
@@ -1051,6 +1071,20 @@ export type TWaitlist = components['schemas']['app.Waitlist']
 
 export type TRoleBinding = components['schemas']['app.RoleBinding']
 export type TRoleDefinition = components['schemas']['app.RoleDefinition']
+export type TRoleDefinitionView =
+  components['schemas']['authz.RoleDefinitionView']
+export type TRoleAssignmentMetadata =
+  components['schemas']['authz.RoleAssignmentMetadata']
+export type TAccountAccess = components['schemas']['account.AccountAccess']
+export type TAccessBinding = components['schemas']['account.AccessBinding']
+export type TAccessCapability =
+  components['schemas']['account.AccessCapability']
+export type TAccessAssignment =
+  components['schemas']['account.AccessAssignment']
+export type TSetAccountAccessRequest =
+  components['schemas']['account.SetAccountAccessRequest']
+export type TAccessErrorResponse =
+  components['schemas']['service.AccessErrorResponse']
 
 export type TAccount = components['schemas']['app.Account']
 
@@ -1187,6 +1221,8 @@ export type TAppSecretsConfig = components['schemas']['app.AppSecretsConfig']
 
 export type TInstallResourceSyncStatusResource =
   components['schemas']['service.InstallResourceSyncStatusResource']
+export type TInstallResourceDrift =
+  components['schemas']['service.InstallResourceDrift']
 export type TInstallResourceSyncStatusCategory =
   components['schemas']['service.InstallResourceSyncStatusCategory']
 export type TInstallResourceSyncStatusResourceKind =

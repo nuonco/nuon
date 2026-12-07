@@ -66,7 +66,7 @@ func (s *service) RespondInstallCreationApproval(ctx *gin.Context) {
 
 	var approval app.InstallCreationApproval
 	if err := s.db.WithContext(ctx).
-		Where(app.InstallCreationApproval{ID: approvalID, AppID: appID, OrgID: org.ID}).
+		Where(app.InstallCreationApproval{ID: approvalID, AppID: appID, OrgID: org.ID, AppInstallConfigSyncID: ctx.Param("sync_id")}).
 		First(&approval).Error; err != nil {
 		ctx.Error(fmt.Errorf("approval not found: %w", err))
 		return

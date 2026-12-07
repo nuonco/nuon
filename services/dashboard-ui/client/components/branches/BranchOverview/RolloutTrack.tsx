@@ -13,11 +13,20 @@ export type TTrackStatus = {
   detail?: string
 }
 
+export type TTrackRunbook = {
+  id: string
+  name: string
+  status: string
+  workflowId?: string
+  attempt?: number
+}
+
 export type TTrackInstall = {
   id: string
   name: string
   status: string
   detail?: string
+  runbooks?: TTrackRunbook[]
   durationNs?: number
   href?: string
   resources?: TTrackStatus

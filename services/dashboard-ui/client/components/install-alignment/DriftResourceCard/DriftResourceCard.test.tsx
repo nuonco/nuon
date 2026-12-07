@@ -107,7 +107,7 @@ test('state drift keeps the live run and links to the drift check, not deploy hi
   })
 
   expect(screen.getByTestId('live-build')).toBeTruthy()
-  expect(screen.getByText('Drift detected')).toBeTruthy()
+  expect(screen.getByText('State drift')).toBeTruthy()
   expect(
     screen.getByRole('link', { name: 'View drift scan' }).getAttribute('href')
   ).toBe('/workflows/wf-plan-ic-api')

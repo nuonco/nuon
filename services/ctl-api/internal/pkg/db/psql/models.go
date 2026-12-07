@@ -32,6 +32,7 @@ func AllModels() []any {
 		&app.ManagedServiceAccount{},
 		&app.RoleDefinition{},
 		&app.RoleBinding{},
+		&app.AccessAuditEvent{},
 		&app.Webhook{},
 		&app.OrgInvite{},
 		&app.CloudConnection{},
@@ -113,6 +114,8 @@ func AllModels() []any {
 		&app.InstallState{},
 		&app.InstallEvent{},
 		&app.InstallInputs{},
+		&app.InstallInputSnapshot{},
+		&app.InstallOutputSnapshot{},
 		&app.InstallSandbox{},
 		&app.InstallSandboxRun{},
 		&app.InstallIntermediateData{},
@@ -220,6 +223,7 @@ func AllModels() []any {
 
 		// drifts
 		&app.DriftedObject{},
+		&app.InputsDrift{},
 
 		// app label keys (query-only view)
 		&app.AppLabelKey{},

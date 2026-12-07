@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banner } from '@/components/common/Banner'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
@@ -9,12 +9,15 @@ import { Modal, type IModal } from '@/components/surfaces/Modal'
 import { Toast } from '@/components/surfaces/Toast'
 import { useInstall } from '@/hooks/use-install'
 import { useInstallLink } from '@/hooks/use-install-path'
-import { useInstallAppConfig } from '@/hooks/use-install-app-config'
 import { useOrg } from '@/hooks/use-org'
 import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import { updateInstall, updateInstallInputs } from '@/lib'
-import type { TAppConfig, TAppInputConfig } from '@/types'
+import {
+  getInstallInputConfig,
+  updateInstall,
+  updateInstallInputs,
+} from '@/lib'
+import type { TAppInputConfig } from '@/types'
 import { EditInstallModal, type IEditInputsUpdatePayload } from './EditInputs'
 
 interface IEditInputs {
@@ -22,13 +25,14 @@ interface IEditInputs {
 }
 
 const nestInputsUnderGroups = (
-  groups: TAppConfig['input']['input_groups'],
-  inputs: TAppConfig['input']['inputs']
+  groups: TAppInputConfig['input_groups'],
+  inputs: TAppInputConfig['inputs']
 ): TAppInputConfig['input_groups'] =>
   groups
     ? groups.map((group) => ({
         ...group,
-        app_inputs: inputs?.filter((input) => input.group_id === group.id) || [],
+        app_inputs:
+          inputs?.filter((input) => input.group_id === group.id) || [],
       }))
     : []
 
@@ -44,7 +48,21 @@ export const EditInputsFormModalContainer = ({
   const { addToast } = useToast()
   const queryClient = useQueryClient()
 
-  const { appConfig: config, isLoading, error } = useInstallAppConfig()
+  const {
+    data: config,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: [
+      'install-input-config',
+      org?.id,
+      install?.id,
+      install?.app_config_id,
+    ],
+    queryFn: () =>
+      getInstallInputConfig({ orgId: org.id, installId: install.id }),
+    enabled: !!org?.id && !!install?.id,
+  })
 
   const {
     mutateAsync: updateNameAsync,
@@ -101,8 +119,16 @@ export const EditInputsFormModalContainer = ({
       const workflowId = result?.data?.workflow_id
       navigate(
         workflowId
-          ? installLink({ installId: install.id, appId: install.app_id, suffix: `/workflows/${workflowId}` })
-          : installLink({ installId: install.id, appId: install.app_id, suffix: `/workflows` })
+          ? installLink({
+              installId: install.id,
+              appId: install.app_id,
+              suffix: `/workflows/${workflowId}`,
+            })
+          : installLink({
+              installId: install.id,
+              appId: install.app_id,
+              suffix: `/workflows`,
+            })
       )
     },
   })
@@ -110,13 +136,10 @@ export const EditInputsFormModalContainer = ({
   const isSubmitting = isUpdatingName || isUpdatingInputs
   const submitError = (nameError || inputsError) as any
 
-  const inputConfig: TAppInputConfig | undefined = config?.input
+  const inputConfig: TAppInputConfig | undefined = config
     ? {
-        ...config.input,
-        input_groups: nestInputsUnderGroups(
-          config.input.input_groups,
-          config.input.inputs
-        ),
+        ...config,
+        input_groups: nestInputsUnderGroups(config.input_groups, config.inputs),
       }
     : undefined
 
@@ -136,7 +159,7 @@ export const EditInputsFormModalContainer = ({
       >
         {error ? (
           <Banner theme="error">
-            {(error as any)?.error || 'Unable to load app configuration'}
+            {(error as any)?.error || 'Unable to load install inputs'}
           </Banner>
         ) : (
           <div className="flex flex-col gap-6 max-w-3xl">

@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/credentialcleanup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -43,7 +44,7 @@ func (s *service) RemoveUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.authzClient.RequireAnyOrgOperation(ctx, org.ID, permissions.OrgMemberRemove, permissions.ServiceAccountDelete); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgMemberRemove, permissions.ServiceAccountDelete); err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -83,7 +84,7 @@ func (s *service) RemoveUser(ctx *gin.Context) {
 	if target.AccountType == app.AccountTypeService {
 		operation = permissions.ServiceAccountDelete
 	}
-	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, operation); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
 		ctx.Error(err)
 		return
 	}

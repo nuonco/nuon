@@ -144,7 +144,16 @@
                   "guides/helm-chart-components",
                   "guides/kubernetes-manifest-components",
                   "guides/container-image-components",
-                  "guides/private-image-registries",
+                  {
+                    "group": "Private Image Registries",
+                    "root": "guides/private-image-registries",
+                    "expanded": false,
+                    "pages": [
+                      "guides/private-image-registries/amazon-ecr",
+                      "guides/private-image-registries/google-artifact-registry",
+                      "guides/private-image-registries/azure-container-registry"
+                    ]
+                  },
                   "guides/image-signature-verification",
                   "guides/image-update-policies",
                   "guides/pulumi-components",
@@ -411,6 +420,7 @@
         "icon": "clock-rotate-left",
         "pages": [
           "updates/updates",
+          "updates/045-fleet-view-reconciliation-private-registries",
           "updates/044-scoped-credentials-drift-resolution",
           "updates/043-release-rollouts-runner-control",
           "updates/042-deprovisions-and-new-dashboard",

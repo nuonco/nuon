@@ -20,7 +20,7 @@ import type {
   TAction,
   TAPIError,
   TAppInputConfig,
-  TCloudConnectionSummary,
+  TAppCloudConnection,
   TComponent,
 } from '@/types'
 import {
@@ -38,7 +38,7 @@ interface IReviewStep {
   inputConfig?: TAppInputConfig
   actions: TAction[]
   components: TComponent[]
-  cloudConnections?: TCloudConnectionSummary[]
+  cloudConnections?: TAppCloudConnection[]
   submitError?: TAPIError | null
   submitting: boolean
   canSubmit: boolean
@@ -122,11 +122,18 @@ export const ReviewStep = ({
   const inputs = getEditableInputs(inputConfig).filter((input) => input?.name)
   const deploymentPlan = buildDeploymentPlan(components, actions)
   const region =
-    platform === 'azure' ? values.location : platform === 'gcp' ? values.gcp_project_id : values.region
+    platform === 'azure'
+      ? values.location
+      : platform === 'gcp'
+        ? values.gcp_project_id
+        : values.region
 
   return (
     <div className="flex flex-col gap-8">
-      <FormErrorBanner error={submitError} fallback="Unable to create install" />
+      <FormErrorBanner
+        error={submitError}
+        fallback="Unable to create install"
+      />
       <Card elevation="1">
         <div className="grid gap-5 sm:grid-cols-2">
           <LabeledValue label="App">{appName}</LabeledValue>
@@ -140,7 +147,9 @@ export const ReviewStep = ({
             <Code variant="inline">{values.name.trim() || 'None'}</Code>
           </LabeledValue>
           {platform === 'aws' || platform === 'azure' ? (
-            <LabeledValue label={platform === 'azure' ? 'Azure location' : 'AWS region'}>
+            <LabeledValue
+              label={platform === 'azure' ? 'Azure location' : 'AWS region'}
+            >
               {region ? (
                 <CloudRegion
                   platform={platform}
@@ -180,7 +189,9 @@ export const ReviewStep = ({
             </LabeledValue>
           ) : null}
           {connection ? (
-            <LabeledValue label="Cloud connection">{connection.name}</LabeledValue>
+            <LabeledValue label="Cloud connection">
+              {connection.name}
+            </LabeledValue>
           ) : null}
           <LabeledValue label="Auto-approve changes">
             {values.autoApprove ? 'On' : 'Off'}
@@ -274,7 +285,9 @@ export const ReviewStep = ({
         cancelHref={cancelHref}
         disabled={submitting || !canSubmit}
         disabledReason={
-          submitting ? undefined : disabledReason || 'Complete the required fields'
+          submitting
+            ? undefined
+            : disabledReason || 'Complete the required fields'
         }
       />
     </div>
