@@ -148,7 +148,8 @@
                     "root": "guides/container-image-components",
                     "expanded": false,
                     "pages": [
-                      "guides/container-image-components/public"
+                      "guides/container-image-components/public",
+                      "guides/container-image-components/amazon-ecr"
                     ]
                   },
                   {
