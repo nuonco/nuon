@@ -195,17 +195,26 @@ func (h *Helpers) UpdateUserJourneyStep(ctx context.Context, accountID, journeyN
 }
 
 // UpdateUserJourneyStepForCLIInstalled updates the cli_installed step when CLI usage is detected
-func (h *Helpers) UpdateUserJourneyStepForCLIInstalled(ctx context.Context, accountID string) error {
-	return h.updateUserJourneyStepIfIncomplete(ctx, UpdateJourneyStepParams{
-		AccountID:        accountID,
-		JourneyName:      "evaluation",
-		StepName:         "cli_installed",
-		Complete:         true,
-		CompletionMethod: "auto",
-		CompletionSource: "cli", // Detected via CLI User-Agent
-		Metadata:         make(map[string]interface{}),
-		NeedsRoleData:    false,
-	})
+func (h *Helpers) UpdateUserJourneyStepForCLIInstalled(ctx context.Context, account *app.Account) error {
+	for _, journey := range account.UserJourneys {
+		if journey.Name != "evaluation" {
+			continue
+		}
+		for _, step := range journey.Steps {
+			if step.Name == "cli_installed" && !step.Complete {
+				return h.updateUserJourneyStepIfIncomplete(ctx, UpdateJourneyStepParams{
+					AccountID:        account.ID,
+					JourneyName:      "evaluation",
+					StepName:         "cli_installed",
+					Complete:         true,
+					CompletionMethod: "auto",
+					CompletionSource: "cli",
+				})
+			}
+		}
+		break
+	}
+	return nil
 }
 
 // UpdateUserJourneyStepForFirstAppSync updates the app_synced step when app config becomes active
