@@ -1,0 +1,25 @@
+---
+title: "Google Artifact Registry"
+description: "Configure a container image component with a private Google Artifact Registry image."
+keywords: ["components", "container image", "GAR", "Artifact Registry", "gcp_gar", "container_image type"]
+---
+
+To use an image from a private Google Artifact Registry, configure the `gcp_gar` block.
+
+```toml components/gar_image.toml
+# container-image
+name   = "gar"
+type   = "container_image"
+
+[gcp_gar]
+image_url      = "us-central1-docker.pkg.dev/my-project/my-repo/my-image"
+tag            = "latest"
+region         = "us-central1"
+gcp_project_id = "my-project"
+```
+
+- Register `projects/my-project/locations/us-central1/repositories/my-repo` with a `gar` [Cloud Connection](/guides/cloud-connections) in the same org, project, and location.
+- Dashboard: enter `my-repo`, not `my-repo/my-image` — the assignment covers all images in that GAR repository.
+- Fields: [container-image config reference](/config-ref/container-image#gcp_gar).
+
+Shared setup flow: [Container Image Components](/guides/container-image-components). Pull access: [Google Artifact Registry](/guides/private-image-registries/google-artifact-registry).
