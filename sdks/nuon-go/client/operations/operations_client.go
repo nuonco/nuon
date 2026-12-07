@@ -449,6 +449,7 @@ type ClientService interface {
 	GetAppBundles(params *GetAppBundlesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppBundlesOK, error)
 
 	GetAppCloudConnections(params *GetAppCloudConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppCloudConnectionsOK, error)
+
 	GetAppComponent(params *GetAppComponentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppComponentOK, error)
 
 	GetAppComponentBuild(params *GetAppComponentBuildParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppComponentBuildOK, error)
@@ -538,8 +539,11 @@ type ClientService interface {
 	GetAppStackConfig(params *GetAppStackConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppStackConfigOK, error)
 
 	GetAppVCSConnectionRepoBranches(params *GetAppVCSConnectionRepoBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionRepoBranchesOK, error)
+
 	GetAppVCSConnectionRepos(params *GetAppVCSConnectionReposParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionReposOK, error)
+
 	GetAppVCSConnections(params *GetAppVCSConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionsOK, error)
+
 	GetApps(params *GetAppsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppsOK, error)
 
 	GetAuthMe(params *GetAuthMeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAuthMeOK, error)
@@ -633,6 +637,7 @@ type ClientService interface {
 	GetInstallActivity(params *GetInstallActivityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallActivityOK, error)
 
 	GetInstallAppBranches(params *GetInstallAppBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAppBranchesOK, error)
+
 	GetInstallAppConfigTreeDiff(params *GetInstallAppConfigTreeDiffParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAppConfigTreeDiffOK, error)
 
 	GetInstallAppConfigVersionDiff(params *GetInstallAppConfigVersionDiffParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAppConfigVersionDiffOK, error)
@@ -646,6 +651,7 @@ type ClientService interface {
 	GetInstallComponent(params *GetInstallComponentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentOK, error)
 
 	GetInstallComponentBuilds(params *GetInstallComponentBuildsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentBuildsOK, error)
+
 	GetInstallComponentDeploy(params *GetInstallComponentDeployParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentDeployOK, error)
 
 	GetInstallComponentDeploys(params *GetInstallComponentDeploysParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentDeploysOK, error)
@@ -693,6 +699,7 @@ type ClientService interface {
 	GetInstallHealthTimeline(params *GetInstallHealthTimelineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallHealthTimelineOK, error)
 
 	GetInstallInputConfig(params *GetInstallInputConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallInputConfigOK, error)
+
 	GetInstallInputs(params *GetInstallInputsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallInputsOK, error)
 
 	GetInstallLabelKeys(params *GetInstallLabelKeysParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallLabelKeysOK, error)
@@ -702,6 +709,10 @@ type ClientService interface {
 	GetInstallOverview(params *GetInstallOverviewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallOverviewOK, error)
 
 	GetInstallReadme(params *GetInstallReadmeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReadmeOK, *GetInstallReadmePartialContent, error)
+
+	GetInstallResourceInputsDrift(params *GetInstallResourceInputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceInputsDriftOK, error)
+
+	GetInstallResourceOutputsDrift(params *GetInstallResourceOutputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceOutputsDriftOK, error)
 
 	GetInstallResources(params *GetInstallResourcesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourcesOK, error)
 
@@ -5525,12 +5536,24 @@ func (a *Client) CreateTerraformWorkspaceV2(params *CreateTerraformWorkspaceV2Pa
 
 Only service-account tokens are supported: `account_id` must be a service
 account in the current org (see `POST /v1/service-accounts`). The token
-uses the service account's role.
+uses the service account's current bindings.
+
+Issuance requires org-wide `token.create` for both customer-managed and
+resource-managed service accounts. Org Admin includes this capability;
+install- or app-scoped administration alone is insufficient.
+
+Managed credentials provide direct workload authority, including runner/job
+protocols and state access, rather than only configured workflow execution.
+Issuance reuses the existing identity and grants; it does not restore deleted
+accounts or revoked bindings, or claim a runner job. The service account must
+belong to the selected org and retain valid bindings there.
 
 The token secret is returned only in this response; it cannot be
 retrieved again. Defaults to a duration of one year (`8760h`) if
 `duration` is not specified. If `invalidate` is set, all existing tokens
-for the service account are revoked before the new token is created.
+for the service account are revoked before the new token is created; for
+a workload account this also disconnects processes using its current
+tokens.
 */
 func (a *Client) CreateToken(params *CreateTokenParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateTokenCreated, error) {
 	// NOTE: parameters are not validated before sending
@@ -15030,6 +15053,98 @@ func (a *Client) GetInstallReadme(params *GetInstallReadmeParams, authInfo runti
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for operations: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallResourceInputsDrift gets input changes for a resource
+
+Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
+*/
+func (a *Client) GetInstallResourceInputsDrift(params *GetInstallResourceInputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceInputsDriftOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallResourceInputsDriftParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallResourceInputsDrift",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/resources/{resource_id}/inputs-drift",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallResourceInputsDriftReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallResourceInputsDriftOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallResourceInputsDrift: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallResourceOutputsDrift gets upstream output changes for a resource
+
+Returns a page of old/new upstream output values that changed since the resource was last applied.
+*/
+func (a *Client) GetInstallResourceOutputsDrift(params *GetInstallResourceOutputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceOutputsDriftOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallResourceOutputsDriftParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallResourceOutputsDrift",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/resources/{resource_id}/outputs-drift",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallResourceOutputsDriftReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallResourceOutputsDriftOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallResourceOutputsDrift: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
