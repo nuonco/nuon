@@ -4,8 +4,6 @@ description: "Configure a container image component with a public image."
 keywords: ["components", "container image", "public image", "container_image type"]
 ---
 
-Shared flow: [Container Image Components](/guides/container-image-components).
-
 To use a public image from any container registry, configure the `public` block.
 
 ```toml components/public_image.toml
@@ -17,3 +15,5 @@ type   = "container_image"
 image_url = "kennethreitz/httpbin"
 tag       = "latest"
 ```
+
+Shared setup flow: [Container Image Components](/guides/container-image-components).

@@ -4,8 +4,6 @@ description: "Configure a container image component with a private Azure Contain
 keywords: ["components", "container image", "ACR", "Azure Container Registry", "azure_acr", "container_image type"]
 ---
 
-Shared flow: [Container Image Components](/guides/container-image-components). Pull access: [Azure Container Registry](/guides/private-image-registries/azure-container-registry).
-
 Nuon exchanges a short-lived OIDC token through Microsoft Entra to authenticate to the registry.
 
 Configure the `azure_acr` block:
@@ -28,3 +26,5 @@ registry_url = "acmeimages.azurecr.io"
 <Note>
 OIDC setup requires an ABAC-enabled registry. Nuon does not change existing registry permission modes.
 </Note>
+
+Shared setup flow: [Container Image Components](/guides/container-image-components). Pull access: [Azure Container Registry](/guides/private-image-registries/azure-container-registry).
