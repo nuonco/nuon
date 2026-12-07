@@ -40,6 +40,8 @@ const (
 	maxBundleBlob    = int64(5 << 30)
 	maxFetchedAsset  = int64(100 << 20)
 
+	MaxStackAssetBytes = maxFetchedAsset
+
 	stackAssetYAMLMediaType  = "application/yaml"
 	stackAssetShellMediaType = "text/x-shellscript"
 
@@ -304,7 +306,7 @@ func (a *Activities) bundleInputs(ctx context.Context, bundleRow *app.AppBundle,
 		if asset.source == "" {
 			continue
 		}
-		data, err := fetchStackAsset(ctx, asset.source, a.cfg.AWSCloudFormationStackTemplateBaseURL, maxFetchedAsset)
+		data, err := FetchStackAsset(ctx, asset.source, a.cfg.AWSCloudFormationStackTemplateBaseURL, maxFetchedAsset)
 		if err != nil {
 			return logical, nil, nil, fmt.Errorf("fetch stack asset %s: %w", asset.role, err)
 		}
@@ -625,7 +627,8 @@ func fetchLimited(ctx context.Context, source string, limit int64) ([]byte, erro
 	return b, nil
 }
 
-func fetchStackAsset(ctx context.Context, source, configuredBaseURL string, limit int64) ([]byte, error) {
+// FetchStackAsset fetches a nested template or script from an approved immutable host.
+func FetchStackAsset(ctx context.Context, source, configuredBaseURL string, limit int64) ([]byte, error) {
 	u, err := validateStackAssetURL(source, configuredBaseURL)
 	if err != nil {
 		return nil, err
