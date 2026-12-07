@@ -53,6 +53,12 @@ func (h *Helpers) CreateInstallConfig(ctx context.Context, installID string, req
 	if err := req.ValidateActionTimeout(); err != nil {
 		return nil, err
 	}
+	if req.RegistryRetentionMode != nil && *req.RegistryRetentionMode == "" {
+		req.RegistryRetentionMode = nil
+	}
+	if err := req.ValidateRegistryRetentionMode(); err != nil {
+		return nil, err
+	}
 	orgID, err := cctx.OrgIDFromContext(ctx)
 	if err != nil {
 		return nil, err

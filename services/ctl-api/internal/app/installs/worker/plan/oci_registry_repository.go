@@ -16,6 +16,7 @@ import (
 	"github.com/nuonco/nuon/pkg/render"
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/installregistry"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
 	operationroles "github.com/nuonco/nuon/services/ctl-api/internal/pkg/operation-roles"
@@ -114,7 +115,7 @@ func (p *Planner) RenderInstallRegistryRepository(
 		}
 		// Per-component paths so resolved-version tags can't collide across
 		// components. ACR creates nested repositories implicitly on push.
-		cfg.Repository = repositoryStr + "/" + imageNameSegment(in.InstallDeploy.ComponentName)
+		cfg.Repository = repositoryStr + "/" + installregistry.ImageNameSegment(in.InstallDeploy.ComponentName)
 		loginServer, err := render.RenderV2("{{.nuon.sandbox.outputs.acr.login_server}}", in.StateData)
 		if err != nil {
 			l.Error("error rendering registy url",
@@ -143,7 +144,7 @@ func (p *Planner) RenderInstallRegistryRepository(
 		}
 		// GAR requires an image name within the repo: HOST/PROJECT/REPO/IMAGE.
 		// Per-component paths so resolved-version tags can't collide across components.
-		cfg.Repository = repositoryStr + "/" + imageNameSegment(in.InstallDeploy.ComponentName)
+		cfg.Repository = repositoryStr + "/" + installregistry.ImageNameSegment(in.InstallDeploy.ComponentName)
 		loginServer, err := render.RenderV2("{{.nuon.sandbox.outputs.gar.registry_url}}", in.StateData)
 		if err != nil {
 			l.Error("error rendering registy url",
@@ -227,29 +228,6 @@ func getInstallRegistryPullConfig(
 	}
 
 	return cfg
-}
-
-// imageNameSegment reduces a component name to a docker image path segment /
-// tag prefix: lowercase, every run of non-alphanumerics (including "_")
-// collapsed to a single "-", no leading or trailing separator.
-func imageNameSegment(componentName string) string {
-	var b strings.Builder
-	lastDash := false
-	for _, r := range strings.ToLower(componentName) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-			lastDash = false
-		case !lastDash:
-			b.WriteRune('-')
-			lastDash = true
-		}
-	}
-	segment := strings.Trim(b.String(), "-")
-	if segment == "" {
-		return "app"
-	}
-	return segment
 }
 
 func (b *Planner) getOrgRegistryRepositoryConfig(ctx workflow.Context, installID, deployID string) (*configs.OCIRegistryRepository, error) {
