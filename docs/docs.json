@@ -143,7 +143,17 @@
                   "guides/terraform-components",
                   "guides/helm-chart-components",
                   "guides/kubernetes-manifest-components",
-                  "guides/container-image-components",
+                  {
+                    "group": "Container Image Components",
+                    "root": "guides/container-image-components",
+                    "expanded": false,
+                    "pages": [
+                      "guides/container-image-components/public",
+                      "guides/container-image-components/amazon-ecr",
+                      "guides/container-image-components/google-artifact-registry",
+                      "guides/container-image-components/azure-container-registry"
+                    ]
+                  },
                   {
                     "group": "Private Image Registries",
                     "root": "guides/private-image-registries",
