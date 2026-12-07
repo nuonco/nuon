@@ -5,8 +5,9 @@ import { InstallStackVersions } from '@/components/stacks/InstallStackVersions'
 import { TriggerPhoneHomeButton } from '@/components/stacks/SendStackOutputsModal'
 import { useInstall } from '@/hooks/use-install'
 import { useInstallAppConfig } from '@/hooks/use-install-app-config'
+import { useInstallLink } from '@/hooks/use-install-path'
 import { useOrg } from '@/hooks/use-org'
-import { getInstallStack } from '@/lib'
+import { getInstallStack, getLatestInstallRoles } from '@/lib'
 import type { TAPIError, TCustomNestedStack } from '@/types'
 import { InstallStack, type TInstallNestedStack } from './InstallStack'
 
@@ -101,6 +102,7 @@ const resolveNestedStacks = (
 }
 
 export const InstallStackContainer = () => {
+  const installLink = useInstallLink()
   const { org } = useOrg()
   const { install } = useInstall()
   const {
@@ -114,6 +116,18 @@ export const InstallStackContainer = () => {
     queryKey: ['install-stack', org?.id, install?.id],
     queryFn: () => getInstallStack({ orgId: org.id, installId: install.id }),
     refetchInterval: 20000,
+    enabled: !!org?.id && !!install?.id,
+  })
+
+  const { data: roles, isLoading: rolesLoading } = useQuery({
+    queryKey: ['install-roles-latest', org?.id, install?.id, 0, undefined],
+    queryFn: () =>
+      getLatestInstallRoles({
+        installId: install.id,
+        orgId: org.id,
+        offset: 0,
+        limit: 10,
+      }),
     enabled: !!org?.id && !!install?.id,
   })
 
@@ -160,6 +174,9 @@ export const InstallStackContainer = () => {
       }
       configAction={<EditStackOverridesButton variant="secondary" />}
       outputsLoading={stackLoading}
+      roles={roles?.data ?? []}
+      rolesLoading={rolesLoading}
+      rolesHref={installLink({ installId: install?.id, suffix: '/roles' })}
       versionsAction={
         <HistoryPanelButton
           title="Stack history"
