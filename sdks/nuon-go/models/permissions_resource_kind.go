@@ -30,30 +30,6 @@ func (m PermissionsResourceKind) Pointer() *PermissionsResourceKind {
 
 const (
 
-	// PermissionsResourceKindOrg captures enum value "org"
-	PermissionsResourceKindOrg PermissionsResourceKind = "org"
-
-	// PermissionsResourceKindApp captures enum value "app"
-	PermissionsResourceKindApp PermissionsResourceKind = "app"
-
-	// PermissionsResourceKindInstall captures enum value "install"
-	PermissionsResourceKindInstall PermissionsResourceKind = "install"
-
-	// PermissionsResourceKindStack captures enum value "stack"
-	PermissionsResourceKindStack PermissionsResourceKind = "stack"
-
-	// PermissionsResourceKindTelemetry captures enum value "telemetry"
-	PermissionsResourceKindTelemetry PermissionsResourceKind = "telemetry"
-
-	// PermissionsResourceKindPhoneHome captures enum value "phone_home"
-	PermissionsResourceKindPhoneHome PermissionsResourceKind = "phone_home"
-
-	// PermissionsResourceKindRunnerDashJob captures enum value "runner-job"
-	PermissionsResourceKindRunnerDashJob PermissionsResourceKind = "runner-job"
-
-	// PermissionsResourceKindWorkflow captures enum value "workflow"
-	PermissionsResourceKindWorkflow PermissionsResourceKind = "workflow"
-
 	// PermissionsResourceKindComponent captures enum value "component"
 	PermissionsResourceKindComponent PermissionsResourceKind = "component"
 
@@ -80,6 +56,30 @@ const (
 
 	// PermissionsResourceKindOperation captures enum value "operation"
 	PermissionsResourceKindOperation PermissionsResourceKind = "operation"
+
+	// PermissionsResourceKindWorkflow captures enum value "workflow"
+	PermissionsResourceKindWorkflow PermissionsResourceKind = "workflow"
+
+	// PermissionsResourceKindOrg captures enum value "org"
+	PermissionsResourceKindOrg PermissionsResourceKind = "org"
+
+	// PermissionsResourceKindApp captures enum value "app"
+	PermissionsResourceKindApp PermissionsResourceKind = "app"
+
+	// PermissionsResourceKindInstall captures enum value "install"
+	PermissionsResourceKindInstall PermissionsResourceKind = "install"
+
+	// PermissionsResourceKindStack captures enum value "stack"
+	PermissionsResourceKindStack PermissionsResourceKind = "stack"
+
+	// PermissionsResourceKindTelemetry captures enum value "telemetry"
+	PermissionsResourceKindTelemetry PermissionsResourceKind = "telemetry"
+
+	// PermissionsResourceKindPhoneHome captures enum value "phone_home"
+	PermissionsResourceKindPhoneHome PermissionsResourceKind = "phone_home"
+
+	// PermissionsResourceKindRunnerDashJob captures enum value "runner-job"
+	PermissionsResourceKindRunnerDashJob PermissionsResourceKind = "runner-job"
 )
 
 // for schema
@@ -87,7 +87,7 @@ var permissionsResourceKindEnum []any
 
 func init() {
 	var res []PermissionsResourceKind
-	if err := json.Unmarshal([]byte(`["org","app","install","stack","telemetry","phone_home","runner-job","workflow","component","component_build","component_config","runner","log_stream","execution_state","event","notification","operation"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["component","component_build","component_config","runner","log_stream","execution_state","event","notification","operation","workflow","org","app","install","stack","telemetry","phone_home","runner-job"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

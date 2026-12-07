@@ -8,6 +8,7 @@ package models
 import (
 	"context"
 	stderrors "errors"
+	"strconv"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -41,8 +42,10 @@ type PlantypesPruneOCIPlan struct {
 	OwnedTags []string `json:"owned_tags"`
 
 	// registry
-	// Required: true
-	Registry *ConfigsOCIRegistryRepository `json:"registry"`
+	Registry *ConfigsOCIRegistryRepository `json:"registry,omitempty"`
+
+	// repositories
+	Repositories []*PlantypesPruneOCIRepository `json:"repositories"`
 
 	// sandbox mode
 	SandboxMode *PlantypesSandboxMode `json:"sandbox_mode,omitempty"`
@@ -61,6 +64,10 @@ func (m *PlantypesPruneOCIPlan) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateRegistry(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateRepositories(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -111,9 +118,8 @@ func (m *PlantypesPruneOCIPlan) validateGracePeriodSeconds(formats strfmt.Regist
 }
 
 func (m *PlantypesPruneOCIPlan) validateRegistry(formats strfmt.Registry) error {
-
-	if err := validate.Required("registry", "body", m.Registry); err != nil {
-		return err
+	if swag.IsZero(m.Registry) { // not required
+		return nil
 	}
 
 	if m.Registry != nil {
@@ -129,6 +135,36 @@ func (m *PlantypesPruneOCIPlan) validateRegistry(formats strfmt.Registry) error 
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (m *PlantypesPruneOCIPlan) validateRepositories(formats strfmt.Registry) error {
+	if swag.IsZero(m.Repositories) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Repositories); i++ {
+		if swag.IsZero(m.Repositories[i]) { // not required
+			continue
+		}
+
+		if m.Repositories[i] != nil {
+			if err := m.Repositories[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("repositories" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("repositories" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil
@@ -169,6 +205,10 @@ func (m *PlantypesPruneOCIPlan) ContextValidate(ctx context.Context, formats str
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateRepositories(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateSandboxMode(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -204,6 +244,10 @@ func (m *PlantypesPruneOCIPlan) contextValidateRegistry(ctx context.Context, for
 
 	if m.Registry != nil {
 
+		if swag.IsZero(m.Registry) { // not required
+			return nil
+		}
+
 		if err := m.Registry.ContextValidate(ctx, formats); err != nil {
 			ve := new(errors.Validation)
 			if stderrors.As(err, &ve) {
@@ -216,6 +260,35 @@ func (m *PlantypesPruneOCIPlan) contextValidateRegistry(ctx context.Context, for
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (m *PlantypesPruneOCIPlan) contextValidateRepositories(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Repositories); i++ {
+
+		if m.Repositories[i] != nil {
+
+			if swag.IsZero(m.Repositories[i]) { // not required
+				return nil
+			}
+
+			if err := m.Repositories[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("repositories" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("repositories" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil

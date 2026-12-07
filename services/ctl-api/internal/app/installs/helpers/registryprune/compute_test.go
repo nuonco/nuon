@@ -3,7 +3,6 @@ package registryprune
 import (
 	"math/rand"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -137,7 +136,7 @@ func TestCompute(t *testing.T) {
 	}
 }
 
-func TestMatcherMatchesStringsContains(t *testing.T) {
+func TestMatcherMatchesWholeTags(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	randString := func(n int) string {
 		b := make([]byte, n)
@@ -159,8 +158,59 @@ func TestMatcherMatchesStringsContains(t *testing.T) {
 			m.mark(text, found)
 		}
 		for i, p := range patterns {
-			want := strings.Contains(texts[0], p) || strings.Contains(texts[1], p)
+			want := containsToken(texts[0], p) || containsToken(texts[1], p)
 			assert.Equal(t, want, found[i], "pattern %q in %q", p, texts)
 		}
 	}
+}
+
+func containsToken(text, p string) bool {
+	for i := 0; i+len(p) <= len(text); i++ {
+		if text[i:i+len(p)] == p && tokenAt(text, i, i+len(p)) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestMatcherTagBoundaries(t *testing.T) {
+	tests := map[string]struct {
+		tag, text string
+		want      bool
+	}{
+		"helm tag value":       {"1.0", `{"image":{"tag":"1.0"}}`, true},
+		"image ref":            {"1.0", "us-docker.pkg.dev/p/r/api:1.0", true},
+		"child tag":            {"img-api-1.0", "host/inst:img-api-1.0--linux-amd64", true},
+		"longer version":       {"1.0", `"tag":"1.0.3"`, false},
+		"prefixed version":     {"1.0", `"tag":"v1.0"`, false},
+		"inside another tag":   {"1.0", "host/inst:img-api-1.0", false},
+		"word inside a word":   {"latest", "notlatest", false},
+		"followed by suffix":   {"1.0", `"tag":"1.0_rc"`, false},
+		"prefixed shared repo": {"img-api-1.0", `"tag":"img-api-1.0"`, true},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			found := make([]bool, 1)
+			newMatcher([]string{tc.tag}).mark(tc.text, found)
+			assert.Equal(t, tc.want, found[0])
+		})
+	}
+}
+
+func TestComputeByImage(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-90 * 24 * time.Hour)
+	got := ComputeByImage(ComputeInput{
+		Deploys: []Deploy{
+			{ID: "dplapi1", ComponentID: "api", Tag: "1.0", CreatedAt: old.Add(time.Hour)},
+			{ID: "dplapi2", ComponentID: "api", Tag: "2.0", CreatedAt: old.Add(2 * time.Hour), Live: true},
+			{ID: "dplweb1", ComponentID: "web", Tag: "1.0", CreatedAt: old.Add(3 * time.Hour), Live: true},
+		},
+		DefaultCount: 1,
+		Now:          now,
+	}, map[string]string{"api": "api", "web": "web"})
+
+	assert.Equal(t, []string{"1.0", "2.0", "dplapi1", "dplapi2"}, got["api"].Owned)
+	assert.Equal(t, []string{"2.0", "dplapi2"}, got["api"].Keep, "web keeping 1.0 does not keep api's 1.0")
+	assert.Equal(t, []string{"1.0", "dplweb1"}, got["web"].Keep)
 }

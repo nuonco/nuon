@@ -2,6 +2,7 @@ package ociprune
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/nuonco/nuon/pkg/kube"
 	"github.com/nuonco/nuon/pkg/plugins/configs"
@@ -16,10 +17,16 @@ type registry interface {
 
 type (
 	openRegistryFn func(ctx context.Context, cfg *configs.OCIRegistryRepository) (registry, error)
-	scanClusterFn  func(ctx context.Context, ci *kube.ClusterInfo, repositoryURL string) (*prune.InUse, error)
+	scanClusterFn  func(ctx context.Context, ci *kube.ClusterInfo, repositoryURLs []string) (map[string]*prune.InUse, error)
 )
 
-// TODO: switch on cfg.RegistryType and add GCP Artifact Registry and Azure ACR implementations of registry.
-func openECRRegistry(ctx context.Context, cfg *configs.OCIRegistryRepository) (registry, error) {
-	return prune.NewECRRepository(ctx, cfg)
+func openRegistry(ctx context.Context, cfg *configs.OCIRegistryRepository) (registry, error) {
+	switch cfg.RegistryType {
+	case configs.OCIRegistryTypeECR:
+		return prune.NewECRRepository(ctx, cfg)
+	case configs.OCIRegistryTypeGAR:
+		return prune.NewGARRepository(ctx, cfg)
+	default:
+		return nil, fmt.Errorf("registry pruning does not support registry type %q", cfg.RegistryType)
+	}
 }
