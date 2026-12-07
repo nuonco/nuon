@@ -99,6 +99,7 @@ test('new install pages and resource searches use the nested routes', () => {
   expect(NEW_INSTALL_IA_SUB_PAGES).toEqual([
     { label: 'Components', suffix: '/resources/components' },
     { label: 'Images', suffix: '/resources/images' },
+    { label: 'Roles', suffix: '/resources/roles' },
     { label: 'Actions', suffix: '/operations/actions' },
     { label: 'Runner', suffix: '/operations/runner' },
     { label: 'Deployments', suffix: '/deployments' },
