@@ -93,9 +93,7 @@ func (m middleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		authority, err := m.authzClient.LoadAuthority(ctx.Request.Context(), authz.Identity{
-			AccountID: acct.ID, CredentialID: cctx.TokenIDFromContext(ctx), OrgID: org.ID,
-		})
+		authority, err := m.authzClient.LoadRequestAuthority(cctx.SetOrgContext(ctx.Request.Context(), &org))
 		if err != nil {
 			ctx.Error(err)
 			ctx.Abort()

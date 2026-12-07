@@ -32,6 +32,7 @@ func AllModels() []any {
 		&app.ManagedServiceAccount{},
 		&app.RoleDefinition{},
 		&app.RoleBinding{},
+		&app.AccessAuditEvent{},
 		&app.Webhook{},
 		&app.OrgInvite{},
 		&app.CloudConnection{},

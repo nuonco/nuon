@@ -3,6 +3,7 @@ package cors
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -118,6 +119,22 @@ func TestCORSAllowsConfiguredOriginOnly(t *testing.T) {
 			}
 			if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != wantCreds {
 				t.Errorf("Access-Control-Allow-Credentials = %q, want %q", got, wantCreds)
+			}
+			if tc.want != "" {
+				for _, header := range []string{"Etag", "X-Nuon-Role-Catalog-Revision"} {
+					if !strings.Contains(rec.Header().Get("Access-Control-Expose-Headers"), header) {
+						t.Errorf("response does not expose %s", header)
+					}
+				}
+				preflight := httptest.NewRequest(http.MethodOptions, "/v1/orgs", nil)
+				preflight.Header.Set("Origin", tc.origin)
+				preflight.Header.Set("Access-Control-Request-Method", http.MethodPut)
+				preflight.Header.Set("Access-Control-Request-Headers", "if-match,content-type")
+				response := httptest.NewRecorder()
+				e.ServeHTTP(response, preflight)
+				if response.Code != http.StatusNoContent || !strings.Contains(response.Header().Get("Access-Control-Allow-Headers"), "If-Match") {
+					t.Errorf("conditional PUT preflight failed: %d %v", response.Code, response.Header())
+				}
 			}
 		})
 	}

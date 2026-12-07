@@ -602,7 +602,7 @@ test('defaults to the first group after builds and can reopen build details', ()
   expect(screen.queryByText('Component name')).toBeNull()
 })
 
-test('scrolls to a group when its plan segment is clicked', () => {
+test('scrolls to a group and opens its drawer when its plan segment is clicked', async () => {
   renderOverview()
   const row = document.getElementById('deployment-group-remaining')
   const scroll = mock(() => {})
@@ -611,6 +611,7 @@ test('scrolls to a group when its plan segment is clicked', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Remaining, pending' }))
 
   expect(scroll).toHaveBeenCalled()
+  expect(await screen.findByText('Group information')).toBeTruthy()
 })
 
 test('does not show a group failure as a banner on the active group', () => {
@@ -789,4 +790,108 @@ test('opens install details from the active group segment instead of a link', ()
   expect(onSelectInstall).toHaveBeenCalledWith(
     expect.objectContaining({ id: 'ins_echo', status: 'pending' })
   )
+})
+
+test('expands post-deploy runbooks by default for 1 to 3 installs and toggles on click', async () => {
+  const onSelectRunbook = mock(() => {})
+  renderOverview({
+    onSelectRunbook,
+    groups: [
+      {
+        id: 'default',
+        name: 'Default',
+        status: 'error',
+        installs: [
+          {
+            id: 'ins_east',
+            name: 'acme-east',
+            status: 'success',
+            workflowId: 'wf_east',
+            runbooks: [
+              {
+                id: 'migrate_db',
+                name: 'migrate_db',
+                status: 'success',
+                workflowId: 'wf_migrate',
+              },
+              {
+                id: 'refresh_readme',
+                name: 'refresh_readme',
+                status: 'error',
+                workflowId: 'wf_readme',
+                attempt: 1,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+
+  fireEvent.click(document.getElementById('group-details-default')!)
+  expect(await screen.findByText('refresh_readme')).toBeTruthy()
+  expect(screen.getByText('1/2 runbooks failed')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: /acme-east/ }))
+  expect(screen.queryByText('refresh_readme')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: /acme-east/ }))
+  expect(screen.getByText('refresh_readme')).toBeTruthy()
+})
+
+test('collapses post-deploy runbooks by default for more than 3 installs and supports search, pagination and expand all', async () => {
+  const manyInstalls = Array.from({ length: 12 }, (_, index) => ({
+    id: `ins_${index + 1}`,
+    name: `acme-prod-${index + 1}`,
+    status: 'success',
+    workflowId: `wf_${index + 1}`,
+    runbooks: [
+      {
+        id: 'migrate_db',
+        name: 'migrate_db',
+        status: index === 2 ? 'error' : 'success',
+        workflowId: `wf_rb_${index + 1}`,
+      },
+    ],
+  }))
+
+  ;(window as any).happyDOM.setURL('http://localhost/')
+  renderOverview({
+    groups: [
+      {
+        id: 'fleet',
+        name: 'Fleet',
+        status: 'error',
+        installs: manyInstalls,
+      },
+    ],
+  })
+
+  fireEvent.click(document.getElementById('group-details-fleet')!)
+  const expandAll = await screen.findByRole('button', { name: 'Expand all' })
+  const panel = within(document.getElementById('panel-root')!)
+  expect(panel.getByText('acme-prod-1')).toBeTruthy()
+  expect(panel.queryByText('migrate_db')).toBeNull()
+  expect(panel.getByText('1 runbook failed')).toBeTruthy()
+
+  expect(panel.queryByText('acme-prod-11')).toBeNull()
+
+  fireEvent.click(expandAll)
+  expect(panel.getAllByText('migrate_db')).toHaveLength(10)
+
+  fireEvent.click(panel.getByRole('button', { name: 'Collapse all' }))
+  expect(panel.queryByText('migrate_db')).toBeNull()
+
+  fireEvent.click(panel.getByTitle('next'))
+  expect(await panel.findByText('acme-prod-11')).toBeTruthy()
+  expect(panel.getByText('acme-prod-12')).toBeTruthy()
+  expect(panel.queryByText('acme-prod-1')).toBeNull()
+
+  fireEvent.change(panel.getByPlaceholderText('Search installs in this group'), {
+    target: { value: 'acme-prod-3' },
+  })
+  expect(await panel.findByText('acme-prod-3')).toBeTruthy()
+  await waitFor(() => expect(panel.queryByText('acme-prod-12')).toBeNull())
+  expect(panel.queryByTitle('next')).toBeNull()
+  ;(window as any).happyDOM.setURL('about:blank')
 })
