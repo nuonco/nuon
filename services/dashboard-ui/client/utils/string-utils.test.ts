@@ -30,6 +30,8 @@ describe('string-utils', () => {
       expect(humanize('aws_permission_error')).toBe('AWS permission error')
       expect(humanize('install_id')).toBe('Install ID')
       expect(humanize('aws-eks')).toBe('AWS EKS')
+      expect(humanize('sts-vendor')).toBe('STS vendor')
+      expect(humanize('iid')).toBe('IID')
     })
 
     test('normalizes acronym casing to canonical form', () => {

@@ -21,6 +21,7 @@ title: 'Job'
 | **`operation_roles`**<br/>[array](#operation_roles) | operation-specific IAM role assignments<br/>Map of component operations to IAM role names. Allows using different roles for different operations (provision, deprovision, update). Roles must be defined in the CloudFormation stack deployed to the customer's AWS account. If not specified, default roles are used based on operation type | **Optional** | - |
 | **`toggleable`**<br/>boolean | - | **Optional** | - |
 | **`default_enabled`**<br/>boolean | - | **Optional** | - |
+| **`registry_retention`**<br/>[ComponentRegistryRetention](#registry_retention) | registry retention override<br/>Overrides the app level registry retention settings for this component | **Optional** | - |
 | **`kubernetes_context`**<br/>string | kubernetes context binding<br/>Optional. Name of a kubernetes_context defined at the app level. If set, the component targets the cluster produced by that context's source component. If omitted, the component falls back to the sandbox cluster (when the sandbox emits cluster outputs) | **Optional** | `"data-cluster"` |
 | **`cmd`**<br/>array | command to execute<br/>Command to run in the job container | **Optional** | `"python"`, `"bash"` |
 | **`env_vars`**<br/>object | environment variables<br/>Map of environment variables to pass to the job container | **Optional** | - |
@@ -35,6 +36,12 @@ title: 'Job'
 |----------|----------|----------|----------|
 | **`operation`**<br/>string | operation type<br/>Type of operation: provision, deprovision, update, reprovision, or trigger | **✅ Required** | `"provision"`, `"deploy"`, `"deprovision"` |
 | **`role`**<br/>string | IAM role name<br/>Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs | **✅ Required** | `"{{.nuon.install.id}}-maintenance"`, `"{{.nuon.install.id}}-provision"` |
+
+### `registry_retention`
+
+| Property | Description | Values | Example |
+|----------|----------|----------|----------|
+| **`retain_count`**<br/>integer | images to retain<br/>Number of most recent images to keep for this component in each install's registry. Must be at least 1. Overrides the app level retain_count. Leave unset to inherit it. | **Optional** | `10` |
 
 ### `env_var`
 

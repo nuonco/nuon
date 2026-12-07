@@ -4311,6 +4311,7 @@ export interface components {
       permissions?: components["schemas"]["app.AppPermissionsConfig"];
       policies?: components["schemas"]["app.AppPoliciesConfig"];
       readme?: string;
+      registry_retention?: components["schemas"]["app.AppRegistryRetentionConfig"];
       runbook_ids?: string[];
       runner?: components["schemas"]["app.AppRunnerConfig"];
       sandbox?: components["schemas"]["app.AppSandboxConfig"];
@@ -4529,6 +4530,18 @@ export interface components {
       name?: string;
       org_id?: string;
       type?: components["schemas"]["config.AppPolicyType"];
+      updated_at?: string;
+    };
+    "app.AppRegistryRetentionConfig": {
+      app_config_id?: string;
+      app_id?: string;
+      created_at?: string;
+      created_by_id?: string;
+      grace_period_days?: number | null;
+      id?: string;
+      mode?: string | null;
+      org_id?: string;
+      retain_count?: number | null;
       updated_at?: string;
     };
     "app.AppRunnerConfig": {
@@ -4977,6 +4990,7 @@ export interface components {
       pulumi?: components["schemas"]["app.PulumiComponentConfig"];
       references?: string[];
       refs?: components["schemas"]["refs.Ref"][];
+      registry_retain_count?: number | null;
       skip_noops?: boolean;
       teardown?: components["schemas"]["app.ComponentTeardown"];
       terraform_module?: components["schemas"]["app.TerraformModuleComponentConfig"];
@@ -5569,6 +5583,7 @@ export interface components {
       install_id?: string;
       labels?: components["schemas"]["github_com_nuonco_nuon_pkg_labels.Labels"];
       org_id?: string;
+      registry_retention_mode?: string | null;
       runner_image_auto_update?: boolean | null;
       runner_image_id?: string;
       runner_nested_template_url?: string;
@@ -7027,7 +7042,7 @@ export interface components {
     /** @enum {string} */
     "app.RunnerJobStatus": "queued" | "available" | "in-progress" | "finished" | "failed" | "timed-out" | "not-attempted" | "cancelled" | "unknown";
     /** @enum {string} */
-    "app.RunnerJobType": "health-check" | "container-image-build" | "terraform-module-build" | "helm-chart-build" | "kubernetes-manifest-build" | "pulumi-build" | "noop-build" | "sandbox-build" | "oci-sync" | "noop-sync" | "fetch-image-metadata" | "terraform-deploy" | "helm-chart-deploy" | "job-deploy" | "kubernetes-manifest-deploy" | "pulumi-deploy" | "noop-deploy" | "shut-down" | "update-version" | "noop" | "mng-vm-shut-down" | "mng-shut-down" | "mng-runner-update-version" | "mng-runner-restart" | "mng-fetch-token" | "sandbox-terraform" | "sandbox-terraform-plan" | "sandbox-pulumi" | "sandbox-sync-secrets" | "runner-helm" | "runner-terraform" | "runner-local" | "actions-workflow";
+    "app.RunnerJobType": "health-check" | "container-image-build" | "terraform-module-build" | "helm-chart-build" | "kubernetes-manifest-build" | "pulumi-build" | "noop-build" | "sandbox-build" | "oci-sync" | "noop-sync" | "fetch-image-metadata" | "oci-prune" | "terraform-deploy" | "helm-chart-deploy" | "job-deploy" | "kubernetes-manifest-deploy" | "pulumi-deploy" | "noop-deploy" | "shut-down" | "update-version" | "noop" | "mng-vm-shut-down" | "mng-shut-down" | "mng-runner-update-version" | "mng-runner-restart" | "mng-fetch-token" | "sandbox-terraform" | "sandbox-terraform-plan" | "sandbox-pulumi" | "sandbox-sync-secrets" | "runner-helm" | "runner-terraform" | "runner-local" | "actions-workflow";
     "app.RunnerOperation": {
       created_at?: string;
       created_by_id?: string;
@@ -8030,6 +8045,7 @@ export interface components {
       labels?: {
         [key: string]: string;
       };
+      registry_retention_mode?: string | null;
       runner_image_auto_update?: boolean | null;
       runner_image_id?: string;
       runner_nested_template_url?: string;
@@ -8267,6 +8283,7 @@ export interface components {
       build_plan?: components["schemas"]["plantypes.BuildPlan"];
       deploy_plan?: components["schemas"]["plantypes.DeployPlan"];
       fetch_image_metadata_plan?: components["schemas"]["plantypes.FetchImageMetadataPlan"];
+      prune_oci_plan?: components["schemas"]["plantypes.PruneOCIPlan"];
       sandbox_run_plan?: components["schemas"]["plantypes.SandboxRunPlan"];
       sync_oci_plan?: components["schemas"]["plantypes.SyncOCIPlan"];
       sync_secrets_plan?: components["schemas"]["plantypes.SyncSecretsPlan"];
@@ -8486,6 +8503,17 @@ export interface components {
     "plantypes.OCISource": {
       registry?: components["schemas"]["configs.OCIRegistryRepository"];
       tag?: string;
+    };
+    "plantypes.PruneOCIPlan": {
+      cluster_info: components["schemas"]["kube.ClusterInfo"];
+      dry_run?: boolean;
+      grace_period_seconds?: number;
+      keep_tags?: string[];
+      max_deletes?: number;
+      owned_tag_patterns?: string[];
+      owned_tags?: string[];
+      registry: components["schemas"]["configs.OCIRegistryRepository"];
+      sandbox_mode?: components["schemas"]["plantypes.SandboxMode"];
     };
     "plantypes.PulumiBackend": {
       config?: {
@@ -9482,6 +9510,7 @@ export interface components {
       labels?: {
         [key: string]: string;
       };
+      registry_retention_mode?: string | null;
       runner_image_auto_update?: boolean | null;
       runner_image_id?: string;
       runner_nested_template_url?: string;
@@ -10907,6 +10936,7 @@ export interface components {
       labels?: {
         [key: string]: string;
       };
+      registry_retention_mode?: string | null;
       runner_image_auto_update?: boolean | null;
       runner_image_id?: string;
       runner_nested_template_url?: string;

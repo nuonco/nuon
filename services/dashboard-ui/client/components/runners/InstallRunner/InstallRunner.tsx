@@ -2,9 +2,12 @@ import type { ReactNode } from 'react'
 import { Card } from '@/components/common/Card'
 import { EmptyState } from '@/components/common/EmptyState'
 import { ID } from '@/components/common/ID'
+import { LabeledValue } from '@/components/common/LabeledValue'
 import { DetailHeader } from '@/components/layout/DetailHeader'
 import { SectionHeader } from '@/components/layout/SectionHeader'
 import { ProcessCardComponent } from '@/components/runners/ProcessCard'
+import type { TRunnerSettings } from '@/types'
+import { humanize } from '@/utils/string-utils'
 
 export type TInstallRunnerVariant = 'page' | 'embedded'
 
@@ -14,8 +17,43 @@ export interface IInstallRunner {
   processesLoading?: boolean
   recentJobs?: ReactNode
   runnerId?: string
+  settings?: TRunnerSettings
+  settingsLoading?: boolean
   statusBanner?: ReactNode
   variant?: TInstallRunnerVariant
+}
+
+const configuredValue = (value?: string) => value || '-'
+
+const RunnerConfiguration = ({
+  settings,
+  loading,
+}: {
+  settings?: TRunnerSettings
+  loading?: boolean
+}) => {
+  if (!loading && !settings) return null
+
+  return (
+    <>
+      <SectionHeader title="Configuration" />
+      <Card>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-4">
+          <LabeledValue label="Instance version" loading={loading}>
+            {configuredValue(settings?.container_image_tag)}
+          </LabeledValue>
+          <LabeledValue label="Management version" loading={loading}>
+            {configuredValue(settings?.binary_version)}
+          </LabeledValue>
+          <LabeledValue label="Auth method" loading={loading}>
+            {settings?.aws_auth_method
+              ? humanize(settings.aws_auth_method)
+              : '-'}
+          </LabeledValue>
+        </div>
+      </Card>
+    </>
+  )
 }
 
 export const InstallRunner = ({
@@ -24,6 +62,8 @@ export const InstallRunner = ({
   processesLoading,
   recentJobs,
   runnerId,
+  settings,
+  settingsLoading,
   statusBanner,
   variant = 'page',
 }: IInstallRunner) => {
@@ -48,6 +88,8 @@ export const InstallRunner = ({
       )}
 
       {statusBanner}
+
+      <RunnerConfiguration settings={settings} loading={settingsLoading} />
 
       {isEmbedded ? null : <SectionHeader title="Processes" />}
 

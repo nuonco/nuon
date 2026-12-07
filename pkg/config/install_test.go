@@ -1121,3 +1121,39 @@ func TestInstallDiff_OptionalBooleans(t *testing.T) {
 		require.False(t, (&AppConfig{OperationRoles: pair[1]}).Diff(&AppConfig{OperationRoles: pair[0]}).Summary().HasChanged, "absent operation rules use the parser's empty matrix default")
 	}
 }
+
+func TestInstallDiff_RegistryRetentionMode(t *testing.T) {
+	enforce, dryRun := "enforce", "dry_run"
+	for label, tc := range map[string]struct {
+		old, desired *string
+		wantChange   bool
+		wantPresent  bool
+		wantContains string
+	}{
+		"both omitted":       {},
+		"omitted to enforce": {nil, &enforce, true, true, "'enforce'"},
+		"enforce unchanged":  {&enforce, &enforce, false, true, "'enforce'"},
+		"enforce to dry_run": {&enforce, &dryRun, true, true, "'dry_run'"},
+		"enforce to omitted": {&enforce, nil, true, true, "'inherit'"},
+	} {
+		t.Run(label, func(t *testing.T) {
+			makeInstall := func(mode *string) *Install {
+				result := &Install{Name: "acme"}
+				if mode != nil {
+					result.RegistryRetention = &InstallRegistryRetention{Mode: mode}
+				}
+				return result
+			}
+			result, err := makeInstall(tc.desired).Diff(makeInstall(tc.old))
+			require.NoError(t, err)
+			mode := findChild(result, "registry_retention.mode")
+			if !tc.wantPresent {
+				require.Nil(t, mode)
+				return
+			}
+			require.NotNil(t, mode)
+			require.Equal(t, tc.wantChange, mode.DirectSummary().HasChanged)
+			require.Contains(t, mode.Diff.Diff, tc.wantContains)
+		})
+	}
+}
