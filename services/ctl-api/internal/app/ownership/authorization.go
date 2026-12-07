@@ -32,6 +32,7 @@ func Records(ctx context.Context, db *gorm.DB, orgID string, model any) *gorm.DB
 		types = []string{"component_builds", "app_sandbox_builds", "app_branch_runs", "install_deploys",
 			"install_sandbox_runs", "install_action_workflow_runs", "install_workflow_steps",
 			"runner_operations", "runners", "runner_processes"}
+		columns += ", owned.owner_id, owned.owner_type"
 	case *app.TerraformWorkspace:
 		// Public workspace creation accepts every recognized owner type. Retain
 		// that contract even though built-in writers use only components/sandboxes.
