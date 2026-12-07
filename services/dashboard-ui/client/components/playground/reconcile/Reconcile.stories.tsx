@@ -859,9 +859,7 @@ const ReconcilePrototype = ({
   )
   const [reconcileKind, setReconcileKind] = useState<TReconcileKind>('manual')
   const [autoRun, setAutoRun] = useState(0)
-  const [drifting, setDrifting] = useState<Record<string, string>>(
-    continuous ? keepsDrifting : {}
-  )
+  const drifting: Record<string, string> = continuous ? keepsDrifting : {}
   const denials = continuous ? policyDenials : {}
   const autoMode = continuous && reconcileKind === 'continuous'
   const freezeNote = useRef<HTMLTextAreaElement>(null)
@@ -1018,6 +1016,64 @@ const ReconcilePrototype = ({
       </Modal>
     )
   }
+  const unfreeze = (resource: TResource) => {
+    const current = frozen[resource.id]
+    const modalId = addModal(
+      <Modal
+        heading={`Unfreeze ${resource.id}?`}
+        primaryActionTrigger={{
+          children: 'Unfreeze',
+          variant: 'primary',
+          onClick: () => {
+            removeModal(modalId)
+            setFrozen(({ [resource.id]: _, ...rest }) => rest)
+            if (autoMode && modeEnabled) setAutoRun((count) => count + 1)
+          },
+        }}
+      >
+        <Text>
+          {autoMode && modeEnabled
+            ? `Continuous reconcile starts right away and deploys ${resource.id} with its pending changes. Dependents that use its outputs are reconciled after it.`
+            : `Reconciliation can deploy ${resource.id} again. It is included the next time you reconcile its stage.`}
+        </Text>
+        <LabeledValue label="Frozen because">
+          <Text>
+            {current.note}
+            {current.until ? ` Frozen${freezeUntil(current)}.` : ''}
+          </Text>
+        </LabeledValue>
+      </Modal>
+    )
+  }
+  const exitMode = () => {
+    const modalId = addModal(
+      <Modal
+        heading="Exit Reconcile mode?"
+        primaryActionTrigger={{
+          children: 'Exit Reconcile mode',
+          variant: 'primary',
+          onClick: () => {
+            removeModal(modalId)
+            clearPanels()
+            setReviewStage(undefined)
+            setMode('off')
+          },
+        }}
+      >
+        <Text>
+          Deployments and runbooks with deploy steps can run again. Prepared
+          plans are discarded
+          {autoMode
+            ? ', and continuous reconcile stops: new app branch runs, input updates and state drift no longer start reconciliation.'
+            : '.'}
+        </Text>
+        <Text variant="subtext" theme="neutral">
+          Resources keep their current state. Drift stays visible on this page,
+          and you can enter Reconcile mode again at any time.
+        </Text>
+      </Modal>
+    )
+  }
   const start = (included: TResource[]) => {
     const index = included.findIndex((item) => reconcilePlans[item.id])
     if (mode !== 'on' || busyRef.current || index < 0) return
@@ -1046,9 +1102,7 @@ const ReconcilePrototype = ({
     resource.id.includes(search.toLowerCase())
   const visible = resources.filter(matches)
   const rowColumns = freezable
-    ? continuous
-      ? 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.4fr)_20rem]'
-      : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.4fr)_15rem]'
+    ? 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.4fr)_15rem]'
     : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1.4fr)_8rem]'
   const inspect = (resource: TResource) => {
     addPanel(<ResourcePanel resource={resource} />)
@@ -1195,11 +1249,7 @@ const ReconcilePrototype = ({
               ) : null}
               <Button
                 disabled={busy || mode === 'preparing'}
-                onClick={() => {
-                  clearPanels()
-                  setReviewStage(undefined)
-                  setMode('off')
-                }}
+                onClick={exitMode}
               >
                 Exit Reconcile mode
               </Button>
@@ -1682,7 +1732,7 @@ const ReconcilePrototype = ({
                                   <Tooltip
                                     position="bottom"
                                     tipContentClassName="!whitespace-normal !w-72"
-                                    tipContent={`${drifting[resource.id]} Continuous reconcile is paused for ${resource.id}. Freeze it or fix the cause, then resume.`}
+                                    tipContent={`${drifting[resource.id]} Continuous reconcile skips ${resource.id} until the cause is fixed. You can still reconcile its stage manually.`}
                                   >
                                     <span tabIndex={0} className="cursor-help">
                                       <Badge size="xs" theme="error">
@@ -1755,21 +1805,6 @@ const ReconcilePrototype = ({
                                     View changes
                                   </Button>
                                 )}
-                                {drifting[resource.id] ? (
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={`Resume ${resource.id}`}
-                                    onClick={() =>
-                                      setDrifting(
-                                        ({ [resource.id]: _, ...rest }) => rest
-                                      )
-                                    }
-                                  >
-                                    <Icon variant="PlayIcon" />
-                                    Resume
-                                  </Button>
-                                ) : null}
                                 {freezable ? (
                                   <Button
                                     size="sm"
@@ -1786,10 +1821,7 @@ const ReconcilePrototype = ({
                                     }
                                     onClick={() =>
                                       frozen[resource.id]
-                                        ? setFrozen(
-                                            ({ [resource.id]: _, ...rest }) =>
-                                              rest
-                                          )
+                                        ? unfreeze(resource)
                                         : freeze(resource)
                                     }
                                   >
