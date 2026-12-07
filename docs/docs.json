@@ -150,7 +150,8 @@
                     "pages": [
                       "guides/container-image-components/public",
                       "guides/container-image-components/amazon-ecr",
-                      "guides/container-image-components/google-artifact-registry"
+                      "guides/container-image-components/google-artifact-registry",
+                      "guides/container-image-components/azure-container-registry"
                     ]
                   },
                   {
