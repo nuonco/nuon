@@ -102,6 +102,15 @@ test('workflow detail nests under deployments when the new install IA is on', ()
       orgId: 'org-1',
       appId: 'app-1',
       installId: 'inst-1',
+      nested: true,
+      suffix: '/roles?panel=ir-1-name',
+    })
+  ).toBe('/org-1/apps/app-1/installs/inst-1/resources/roles?panel=ir-1-name')
+  expect(
+    installHref({
+      orgId: 'org-1',
+      appId: 'app-1',
+      installId: 'inst-1',
       suffix: '/sandbox',
     })
   ).toBe('/org-1/installs/inst-1/sandbox')
