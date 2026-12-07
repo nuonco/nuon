@@ -295,17 +295,29 @@ func TestClonedWorkspace(t *testing.T) {
 					})
 				}
 
-				before, err := cloned.CommitObject(base)
-				require.NoError(t, err)
-				after, err := cloned.CommitObject(head)
-				require.NoError(t, err)
-				patch, err := before.Patch(after)
-				require.NoError(t, err)
-				require.Len(t, patch.Stats(), 1)
-				require.Equal(t, "input.txt", patch.Stats()[0].Name)
-				require.Equal(t, 1, patch.Stats()[0].Addition)
-				require.Equal(t, 1, patch.Stats()[0].Deletion)
-				require.Contains(t, patch.String(), "-before\n+after\n")
+				if ref != head.String() {
+					shallow, err := cloned.Storer.Shallow()
+					require.NoError(t, err)
+					require.Equal(t, []plumbing.Hash{expected}, shallow)
+					other := base
+					if expected == base {
+						other = head
+					}
+					_, err = cloned.CommitObject(other)
+					require.ErrorIs(t, err, plumbing.ErrObjectNotFound)
+				} else {
+					before, err := cloned.CommitObject(base)
+					require.NoError(t, err)
+					after, err := cloned.CommitObject(head)
+					require.NoError(t, err)
+					patch, err := before.Patch(after)
+					require.NoError(t, err)
+					require.Len(t, patch.Stats(), 1)
+					require.Equal(t, "input.txt", patch.Stats()[0].Name)
+					require.Equal(t, 1, patch.Stats()[0].Addition)
+					require.Equal(t, 1, patch.Stats()[0].Deletion)
+					require.Contains(t, patch.String(), "-before\n+after\n")
+				}
 				require.NoError(t, ws.Close())
 				require.NoError(t, ws.Close())
 				_, err = ws.Repository()

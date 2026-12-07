@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/afero"
 	"go.uber.org/zap"
 
+	"github.com/nuonco/nuon/pkg/gitclone"
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
 	"github.com/nuonco/nuon/pkg/rootfs"
 )
@@ -54,8 +55,7 @@ type Workspace struct {
 	fs                afero.Fs
 	parent            *rootfs.FS
 	owned             *rootfs.FS
-	gitFS             *rootfs.Billy
-	repo              *git.Repository
+	repo              *gitclone.Repo
 }
 
 // Option configures a Workspace.
@@ -119,10 +119,10 @@ func (w *Workspace) FS() afero.Fs { return w.fs }
 
 // Repository borrows the cloned repository until Close or Cleanup.
 func (w *Workspace) Repository() (*git.Repository, error) {
-	if w.repo == nil {
+	if w.repo == nil || w.repo.Repository == nil {
 		return nil, fmt.Errorf("workspace has no open repository")
 	}
-	return w.repo, nil
+	return w.repo.Repository, nil
 }
 
 // WithCleanup configures whether to remove the workspace directory before initialization.
@@ -189,11 +189,10 @@ func (w *Workspace) Cleanup(ctx context.Context) error {
 // Close releases handles without removing the workspace directory.
 func (w *Workspace) Close() error {
 	var errs []error
-	if w.gitFS != nil {
-		errs = append(errs, w.gitFS.Close())
-		w.gitFS = nil
+	if w.repo != nil {
+		errs = append(errs, w.repo.Close())
+		w.repo = nil
 	}
-	w.repo = nil
 	if w.owned != nil {
 		errs = append(errs, w.owned.Close())
 		w.owned = nil
