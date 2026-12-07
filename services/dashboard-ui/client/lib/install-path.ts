@@ -13,6 +13,7 @@ export const isNewInstallIAEnabled = (
 ) => !!features?.['new-app-ia']
 
 const NESTED_PAGE_SUFFIX: Record<string, string> = {
+  '/roles': '/resources/roles',
   '/sandbox': '/resources/sandbox',
   '/stacks': '/resources',
 }
