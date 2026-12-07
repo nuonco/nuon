@@ -11,6 +11,11 @@ import {
   stateDriftResource,
   unappliedResource,
 } from '@/components/__fixtures__/install-alignment'
+import {
+  mockInstallRoles,
+  mockInstallRoleUsages,
+  mockNamedPolicies,
+} from '@/components/__fixtures__/install-roles'
 import { mixedHelmPlan } from '@/lib/fixtures/plan-diffs/helm'
 import { mockPlan as kubernetesPlan } from '@/lib/fixtures/plan-diffs/kubernetes'
 import { securityGroupUpdatePlan } from '@/lib/fixtures/plan-diffs/terraform'
@@ -1535,6 +1540,9 @@ export const resourcesFixture = (
       if (resource)
         return { body: resourcePlanFixture(resource).contents, delayMs: 800 }
     }
+    if (path === `/v1/installs/${VIEW_INSTALL_ID}/roles/latest`) {
+      return ok(state === 'empty' ? [] : mockInstallRoles.slice(0, 3), true)
+    }
     if (path === `/v1/apps/${VIEW_APP_ID}/branches/br-1`) return ok(branch)
     if (path === `/v1/apps/${VIEW_APP_ID}/configs`) return ok([config], true)
     if (path.includes('/configs/') && path.includes('/apps/')) {
@@ -2308,5 +2316,44 @@ export const deploymentDetailFixture = (
           },
         ],
       })
+    return undefined
+  })
+
+export const rolesFixture = (
+  state: 'populated' | 'no-named-policies' | 'empty' | 'loading'
+): TFixture =>
+  withChrome(viewInstall(), (url) => {
+    const path = url.pathname
+    if (path === `/v1/installs/${VIEW_INSTALL_ID}/roles/latest`) {
+      if (state === 'loading') return pendingReply()
+      if (state === 'empty') return ok([], true)
+      const q = url.searchParams.get('q')?.toLowerCase() ?? ''
+      return ok(
+        mockInstallRoles.filter(
+          (role) =>
+            !q ||
+            role.id.toLowerCase().includes(q) ||
+            role.app_role_config.display_name.toLowerCase().includes(q)
+        ),
+        true
+      )
+    }
+    if (path === `/v1/installs/${VIEW_INSTALL_ID}/roles/usages`) {
+      const roleName = url.searchParams.get('role_name')
+      return ok(
+        mockInstallRoleUsages.filter((usage) => usage.role_name === roleName),
+        true
+      )
+    }
+    if (path === `/v1/apps/${VIEW_APP_ID}/configs/${APP_CONFIG_ID}`) {
+      return ok({
+        id: APP_CONFIG_ID,
+        version: 12,
+        permissions:
+          state === 'no-named-policies'
+            ? {}
+            : { named_policies: mockNamedPolicies },
+      })
+    }
     return undefined
   })

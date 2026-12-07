@@ -49,6 +49,7 @@ const installStaticSuffixes = new Set([
   '/resources/sandbox',
   '/resources/components',
   '/resources/images',
+  '/resources/roles',
   '/operations',
   '/operations/actions',
   '/operations/runbooks',
