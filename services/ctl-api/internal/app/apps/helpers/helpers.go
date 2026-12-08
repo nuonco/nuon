@@ -17,6 +17,7 @@ import (
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
+	emitterclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/emitter/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/cloudformation"
 )
 
@@ -30,6 +31,7 @@ type Params struct {
 	L              *zap.Logger
 	VcsHelpers     *vcshelpers.Helpers
 	QueueClient    *queueclient.Client
+	EmitterClient  *emitterclient.Client
 	FeaturesClient *features.Features
 }
 
@@ -41,6 +43,7 @@ type Helpers struct {
 	l              *zap.Logger
 	vcsHelpers     *vcshelpers.Helpers
 	queueClient    *queueclient.Client
+	emitterClient  *emitterclient.Client
 	featuresClient *features.Features
 }
 
@@ -53,6 +56,7 @@ func New(params Params) *Helpers {
 		l:              params.L,
 		vcsHelpers:     params.VcsHelpers,
 		queueClient:    params.QueueClient,
+		emitterClient:  params.EmitterClient,
 		featuresClient: params.FeaturesClient,
 	}
 }

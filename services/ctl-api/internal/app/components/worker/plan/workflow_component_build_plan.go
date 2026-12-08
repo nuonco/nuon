@@ -12,6 +12,7 @@ type CreateComponentBuildPlanRequest struct {
 
 	WorkflowID               string
 	ManagementACRRegistryURL string
+	PinnedSourceDigest       string
 }
 
 // @temporal-gen-v2 workflow
