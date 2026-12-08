@@ -4,8 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"gorm.io/gorm"
+
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 )
 
 func (m *Migrations) Migration161ScopedInviteBindings(ctx context.Context, db *gorm.DB) error {
