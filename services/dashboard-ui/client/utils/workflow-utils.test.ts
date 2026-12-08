@@ -3,9 +3,11 @@ import {
   bypassedSkipsInGroup,
   getAccountDisplayName,
   getApprovalHref,
+  getAutoApprovedBadge,
   getWorkflowBadge,
   getWorkflowHref,
   getStepBadge,
+  getStepBadges,
   getStepButtons,
   getStepBanner,
   getWorkflowStepTitle,
@@ -239,7 +241,7 @@ describe('workflow-utils', () => {
       const badge = getStepBadge(step, false)
       expect(badge).toEqual({
         children: 'Auto approved',
-        theme: 'neutral',
+        theme: 'info',
       })
     })
 
@@ -256,11 +258,62 @@ describe('workflow-utils', () => {
         retried: false,
       } as TWorkflowStep
 
-      const badge = getStepBadge(step, false)
-      expect(badge).toEqual({
-        children: 'Auto-approved (policies)',
-        theme: 'success',
-      })
+      expect(getStepBadges(step, false)).toEqual([
+        { children: 'Auto-approved (policies)', theme: 'info' },
+        { children: 'Plan approved', theme: 'success' },
+      ])
+    })
+
+    test('shows auto approved for an approved step answered by auto-approve', () => {
+      const step = {
+        execution_type: 'approval',
+        status: { status: 'approved' },
+        approval: { type: 'terraform_plan', response: { type: 'auto-approve' } },
+        retried: false,
+      } as TWorkflowStep
+
+      expect(getStepBadges(step, false)).toEqual([
+        { children: 'Auto approved', theme: 'info' },
+        { children: 'Plan approved', theme: 'success' },
+      ])
+      expect(getStepBadges(step, false, true)).toEqual([
+        { children: 'Plan created', theme: 'success' },
+      ])
+    })
+
+    test('keeps the completed badge next to auto approved for approve-all', () => {
+      const step = {
+        execution_type: 'approval',
+        status: { status: 'success' },
+        approval: { type: 'approve-all' },
+        retried: false,
+      } as TWorkflowStep
+
+      expect(getStepBadges(step, false)).toEqual([
+        { children: 'Auto approved', theme: 'info' },
+        { children: 'Completed', theme: 'success' },
+      ])
+    })
+
+    test('keeps plan approved for a human approval', () => {
+      const step = {
+        execution_type: 'approval',
+        status: { status: 'approved' },
+        approval: { type: 'terraform_plan', response: { type: 'approve' } },
+        retried: false,
+      } as TWorkflowStep
+
+      expect(getStepBadge(step, false).children).toBe('Plan approved')
+      expect(getAutoApprovedBadge(step)).toBeUndefined()
+    })
+
+    test('only approval steps get an auto-approved badge', () => {
+      expect(
+        getAutoApprovedBadge({
+          execution_type: 'system',
+          approval: { response: { type: 'auto-approve' } },
+        } as TWorkflowStep)
+      ).toBeUndefined()
     })
 
     test('should return stale-plan badge for stale plan error', () => {
