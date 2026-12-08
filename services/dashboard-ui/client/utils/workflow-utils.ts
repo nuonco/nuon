@@ -50,7 +50,7 @@ export const WORKFLOW_BADGE_MAP: Record<
   'user-skipped': { children: 'Skipped' },
   discarded: { children: 'Discarded' },
   success: { children: 'Completed', theme: 'success' },
-  'auto-approved': { children: 'Auto approved', theme: 'neutral' },
+  'auto-approved': { children: 'Auto approved', theme: 'info' },
   approved: { children: 'Plan approved', theme: 'success' },
   'approval-awaiting': { children: 'Awaiting approval', theme: 'warn' },
   'approval-denied': { children: 'Plan denied', theme: 'neutral' },
@@ -199,6 +199,30 @@ function getStepLineageBadge(step: TWorkflowStep): TBadgeCfg | undefined {
   return undefined
 }
 
+const POLICY_AUTO_APPROVED_BADGE: TBadgeCfg = {
+  children: 'Auto-approved (policies)',
+  theme: 'info',
+}
+
+export function getAutoApprovedBadge(
+  step: TWorkflowStep
+): TBadgeCfg | undefined {
+  if (step?.execution_type !== 'approval') return undefined
+  const metadata = step?.status?.metadata as
+    | Record<string, unknown>
+    | undefined
+  if (metadata?.auto_approved && metadata?.check === 'policy-auto-approve') {
+    return POLICY_AUTO_APPROVED_BADGE
+  }
+  if (
+    step?.approval?.type === 'approve-all' ||
+    step?.approval?.response?.type === 'auto-approve'
+  ) {
+    return WORKFLOW_BADGE_MAP['auto-approved']
+  }
+  return undefined
+}
+
 // The step's outcome badge — its terminal result (Completed / Failed / Plan
 // approved / etc.), independent of any retry lineage.
 function getStepOutcomeBadge(
@@ -215,15 +239,6 @@ function getStepOutcomeBadge(
   }
 
   if (step?.execution_type === 'approval' && !isApprovalPrompt) {
-    const metadata = step?.status?.metadata as
-      | Record<string, unknown>
-      | undefined
-    if (metadata?.auto_approved && metadata?.check === 'policy-auto-approve') {
-      return {
-        children: 'Auto-approved (policies)',
-        theme: 'success' as TBadgeTheme,
-      }
-    }
     if (step?.status?.status === 'approved') {
       if (planOnly) {
         return { children: 'Plan created', theme: 'success' }
@@ -232,11 +247,6 @@ function getStepOutcomeBadge(
     } else if (step?.status?.status === 'approval-awaiting') {
       return WORKFLOW_BADGE_MAP['approval-awaiting']
     } else if (step?.status?.status === 'pending') {
-      return WORKFLOW_BADGE_MAP['auto-approved']
-    } else if (
-      step?.approval?.type === 'approve-all' ||
-      step?.approval?.response?.type === 'auto-approve'
-    ) {
       return WORKFLOW_BADGE_MAP['auto-approved']
     }
   }
@@ -269,8 +279,9 @@ function getStepOutcomeBadge(
   return status && WORKFLOW_BADGE_MAP[status] ? WORKFLOW_BADGE_MAP[status] : {}
 }
 
-// Badges for a step, in render order: the retry lineage badge (if any) followed
-// by the outcome badge, so a retry attempt shows both "Retry #2" and its result.
+// Badges for a step, in render order: the retry lineage badge (if any), the
+// auto-approved badge (if any), then the outcome badge, so a retry attempt shows
+// both "Retry #2" and its result.
 export function getStepBadges(
   step: TWorkflowStep,
   isApprovalPrompt?: boolean,
@@ -283,8 +294,10 @@ export function getStepBadges(
     return [lineage]
   }
 
+  const autoApproved =
+    isApprovalPrompt || planOnly ? undefined : getAutoApprovedBadge(step)
   const outcome = getStepOutcomeBadge(step, isApprovalPrompt, planOnly)
-  const badges = [lineage, outcome].filter(
+  const badges = [lineage, autoApproved, outcome].filter(
     (badge): badge is TBadgeCfg => !!badge?.children
   )
 
