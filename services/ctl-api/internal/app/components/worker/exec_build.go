@@ -57,10 +57,13 @@ func (w *Workflows) execBuild(ctx workflow.Context, compID, buildID string, curr
 		}
 	}()
 
+	pinnedDigest := ""
 	if comp.Type == app.ComponentTypeExternalImage {
-		if err := w.evaluateExternalImagePolicy(ctx, buildID, runnerJob.ID, comp.Name); err != nil {
+		digest, err := w.evaluateExternalImagePolicy(ctx, buildID, runnerJob.ID, comp.Name)
+		if err != nil {
 			return err
 		}
+		pinnedDigest = digest
 	}
 
 	runPlan, err := plan.AwaitCreateComponentBuildPlan(ctx, &plan.CreateComponentBuildPlanRequest{
@@ -68,6 +71,7 @@ func (w *Workflows) execBuild(ctx workflow.Context, compID, buildID string, curr
 		ComponentBuildID:         buildID,
 		WorkflowID:               fmt.Sprintf("%s-create-build-plan", workflow.GetInfo(ctx).WorkflowExecution.ID),
 		ManagementACRRegistryURL: w.cfg.ManagementACRRegistryURL,
+		PinnedSourceDigest:       pinnedDigest,
 	})
 	if err != nil {
 		return errors.Wrap(err, "unable to create plan")

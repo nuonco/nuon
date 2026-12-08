@@ -14,6 +14,7 @@ import (
 	runnerconfig "github.com/nuonco/nuon/pkg/runner/config"
 	"github.com/nuonco/nuon/pkg/runner/errs"
 	"github.com/nuonco/nuon/pkg/runner/jobs"
+	ociresolve "github.com/nuonco/nuon/pkg/runner/oci/resolve"
 )
 
 type handler struct {
@@ -21,6 +22,7 @@ type handler struct {
 	apiClient   nuonrunner.Client
 	errRecorder *errs.Recorder
 	cfg         *runnerconfig.Config
+	ociResolve  ociresolve.Resolver
 
 	state *handlerState
 }
@@ -34,6 +36,7 @@ type HandlerParams struct {
 	APIClient   nuonrunner.Client
 	ErrRecorder *errs.Recorder
 	Config      *runnerconfig.Config
+	OCIResolve  ociresolve.Resolver
 }
 
 func New(params HandlerParams) (*handler, error) {
@@ -42,6 +45,7 @@ func New(params HandlerParams) (*handler, error) {
 		apiClient:   params.APIClient,
 		errRecorder: params.ErrRecorder,
 		cfg:         params.Config,
+		ociResolve:  params.OCIResolve,
 	}, nil
 }
 

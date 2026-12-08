@@ -54,8 +54,14 @@ func (h *Helpers) EnsureAppQueue(ctx context.Context, appID string) error {
 		return fmt.Errorf("app queue specs are not registered")
 	}
 	for _, spec := range specs {
-		if _, err := h.ensureAppQueueByName(ctx, appID, spec.Name, false); err != nil {
+		q, err := h.ensureAppQueueByName(ctx, appID, spec.Name, false)
+		if err != nil {
 			return err
+		}
+		if spec.Name == queuenames.AppSignalsQueueName {
+			if err := h.ensureAppImageUpdateSweep(ctx, appID, q.ID); err != nil {
+				return err
+			}
 		}
 	}
 
