@@ -23,6 +23,7 @@ export type TBranchRunTrigger =
   | 'pull_request'
   | 'tag'
   | 'github_label'
+  | 'image_update'
 
 const TRIGGER_LABELS: Record<TBranchRunTrigger, string> = {
   manual: 'Manual run',
@@ -30,6 +31,7 @@ const TRIGGER_LABELS: Record<TBranchRunTrigger, string> = {
   pull_request: 'Pull request',
   tag: 'Tag pushed',
   github_label: 'Label triggered',
+  image_update: 'Image update',
 }
 
 const RunMeta = ({

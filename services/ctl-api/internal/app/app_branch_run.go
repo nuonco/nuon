@@ -31,6 +31,7 @@ const (
 	AppBranchRunTriggerTag         AppBranchRunTrigger = "tag"
 	AppBranchRunTriggerGithubLabel AppBranchRunTrigger = "github_label"
 	AppBranchRunTriggerOnboarding  AppBranchRunTrigger = "onboarding"
+	AppBranchRunTriggerImageUpdate AppBranchRunTrigger = "image_update"
 )
 
 // AppBranchRunMetadata is the immutable provenance snapshot for a run.

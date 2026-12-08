@@ -19,12 +19,16 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
 )
 
-func (p *Planner) createContainerImageBuildPlan(ctx workflow.Context, bld *app.ComponentBuild) (*plantypes.ContainerImagePullPlan, error) {
+func (p *Planner) createContainerImageBuildPlan(ctx workflow.Context, bld *app.ComponentBuild, pinnedSourceDigest string) (*plantypes.ContainerImagePullPlan, error) {
 	inputs, err := buildsource.ComponentInputs(&bld.ComponentConfigConnection)
 	if err != nil {
 		return nil, err
 	}
 	plan := inputs.ContainerImagePullPlan
+
+	if pinnedSourceDigest != "" {
+		plan.PinnedSourceDigest = pinnedSourceDigest
+	}
 
 	srcRepo, err := p.getSourceRepository(
 		bld.ComponentConfigConnection.ExternalImageComponentConfig,
