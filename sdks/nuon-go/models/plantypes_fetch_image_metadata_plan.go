@@ -12,7 +12,6 @@ import (
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag"
-	"github.com/go-openapi/validate"
 )
 
 // PlantypesFetchImageMetadataPlan plantypes fetch image metadata plan
@@ -38,9 +37,14 @@ type PlantypesFetchImageMetadataPlan struct {
 	// sandbox mode
 	SandboxMode *PlantypesSandboxMode `json:"sandbox_mode,omitempty"`
 
-	// Tag is the image tag to fetch metadata for
-	// Required: true
-	Tag *string `json:"tag"`
+	// Tag is the image tag to fetch metadata for. Ignored when UpdatePolicy
+	// is set; the runner semver-selects the tag instead.
+	Tag string `json:"tag,omitempty"`
+
+	// UpdatePolicy is an optional Masterminds-compatible semver constraint.
+	// When set, the runner lists tags from the source registry and fetches
+	// metadata for the highest tag matching the constraint.
+	UpdatePolicy string `json:"update_policy,omitempty"`
 }
 
 // Validate validates this plantypes fetch image metadata plan
@@ -52,10 +56,6 @@ func (m *PlantypesFetchImageMetadataPlan) Validate(formats strfmt.Registry) erro
 	}
 
 	if err := m.validateSandboxMode(formats); err != nil {
-		res = append(res, err)
-	}
-
-	if err := m.validateTag(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -88,15 +88,6 @@ func (m *PlantypesFetchImageMetadataPlan) validateSandboxMode(formats strfmt.Reg
 
 			return err
 		}
-	}
-
-	return nil
-}
-
-func (m *PlantypesFetchImageMetadataPlan) validateTag(formats strfmt.Registry) error {
-
-	if err := validate.Required("tag", "body", m.Tag); err != nil {
-		return err
 	}
 
 	return nil
