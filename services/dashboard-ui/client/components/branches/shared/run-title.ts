@@ -8,6 +8,7 @@ export type TAppBranchRunTrigger =
   | 'tag'
   | 'github_label'
   | 'onboarding'
+  | 'image_update'
 
 export const WORKFLOW_TYPE_LABELS: Record<string, string> = {
   app_branches_manual_update: 'Manual app config update',
@@ -52,6 +53,9 @@ export const getRunTitle = (run?: TInstallWorkflow): string => {
   }
   if (trigger === 'push') {
     return 'Commit pushed'
+  }
+  if (trigger === 'image_update') {
+    return 'Image update'
   }
 
   const commitMessage = branchRun?.vcs_connection_commit?.message

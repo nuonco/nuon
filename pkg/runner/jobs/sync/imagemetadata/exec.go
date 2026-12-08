@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
@@ -13,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
 
 	"github.com/nuonco/nuon/pkg/oci/metadata"
+	"github.com/nuonco/nuon/pkg/oci/updatepolicy"
 	pkgctx "github.com/nuonco/nuon/pkg/runner/ctx"
 	"github.com/nuonco/nuon/pkg/runner/oci"
 )
@@ -25,15 +27,44 @@ func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecuti
 
 	plan := h.state.plan
 
+	// The plan's tag is ignored when an update_policy constraint is set: the
+	// runner lists tags from the source registry and semver-selects the
+	// highest match, mirroring how the container image build resolves its
+	// source ref. Policy evaluation then runs against the selected tag's
+	// metadata.
+	fetchTag := plan.Tag
+	if plan.UpdatePolicy != "" {
+		l.Info("resolving image tag with update_policy",
+			zap.String("repository", plan.Registry.Repository),
+			zap.String("update_policy", plan.UpdatePolicy),
+		)
+		tags, err := h.ociResolve.Tags(ctx, plan.Registry)
+		if err != nil {
+			h.errRecorder.Record("list tags for update_policy", err)
+			return fmt.Errorf("unable to list source tags: %w", err)
+		}
+		selected, err := updatepolicy.SelectHighestMatching(tags, plan.UpdatePolicy)
+		if err != nil {
+			h.errRecorder.Record("select tag for update_policy", err)
+			return fmt.Errorf("unable to select tag for update_policy %q: %w", plan.UpdatePolicy, err)
+		}
+		l.Info("selected image tag for update_policy",
+			zap.String("update_policy", plan.UpdatePolicy),
+			zap.String("tag", selected),
+			zap.Int("tag_count", len(tags)),
+		)
+		fetchTag = selected
+	}
+
 	l.Info("fetching image metadata",
 		zap.String("repository", plan.Registry.Repository),
-		zap.String("tag", plan.Tag),
+		zap.String("tag", fetchTag),
 	)
 
 	// Build fetch options
 	fetchOpts := &metadata.FetchOptions{
 		Image:                       plan.Registry.Repository,
-		Tag:                         plan.Tag,
+		Tag:                         fetchTag,
 		IncludeIndex:                plan.IncludeIndex,
 		IncludeAttestationManifests: plan.IncludeAttestationManifests,
 		IncludeAttestationLayers:    plan.IncludeAttestationLayers,
