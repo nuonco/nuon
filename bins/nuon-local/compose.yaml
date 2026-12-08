@@ -1,0 +1,173 @@
+# Dev-only compose stack for nuon-local.
+# Project name sets the OrbStack container group to "nuon-local".
+name: nuon-local
+
+networks:
+  default:
+    name: nuon-local
+
+volumes:
+  postgres:
+  clickhouse:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: ctl_api
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ctl_api
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ctl_api -d ctl_api"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    ports:
+      - "127.0.0.1:7233:7233"
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: ctl_api
+      POSTGRES_PWD: ${POSTGRES_PASSWORD}
+      POSTGRES_SEEDS: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  temporal-ui:
+    image: temporalio/ui:2.34.0
+    ports:
+      - "127.0.0.1:8233:8080"
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:4000
+    depends_on:
+      - temporal
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+      - ./clickhouse/config.d/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --password ${CLICKHOUSE_PASSWORD} --query 'SELECT 1'"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  ctl-api-startup:
+    image: ${CTL_API_IMAGE}
+    command: ["startup"]
+    env_file:
+      - ${NUON_LOCAL_ENV_FILE}
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+    volumes:
+      - ${HOME}/.aws:/root/.aws:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+
+  oidc:
+    build: ./oidc
+    ports:
+      - "127.0.0.1:5556:5556"
+    networks:
+      default:
+        aliases:
+          - oidc.localtest.me
+
+  ctl-api:
+    image: ${CTL_API_IMAGE}
+    command: ["api"]
+    ports:
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8083:8083"
+      - "127.0.0.1:8084:8084"
+    env_file:
+      - ${NUON_LOCAL_ENV_FILE}
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+    volumes:
+      - ${HOME}/.aws:/root/.aws:ro
+    depends_on:
+      ctl-api-startup:
+        condition: service_completed_successfully
+      oidc:
+        condition: service_started
+
+  ctl-api-worker:
+    image: ${CTL_API_IMAGE}
+    command: ["worker"]
+    env_file:
+      - ${NUON_LOCAL_ENV_FILE}
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+    volumes:
+      - ${HOME}/.aws:/root/.aws:ro
+    depends_on:
+      ctl-api-startup:
+        condition: service_completed_successfully
+
+  dashboard-ui:
+    image: ${DASHBOARD_UI_IMAGE}
+    ports:
+      - "127.0.0.1:4000:4000"
+    environment:
+      PORT: "4000"
+      NUON_API_URL: http://localhost:8081
+      NUON_API_INTERNAL_URL: http://ctl-api:8081
+      NUON_APP_URL: http://localhost:4000
+      NUON_AUTH_SERVICE_URL: http://localhost:8084
+      NUON_TEMPORAL_UI_URL: http://localhost:8233
+      DISABLE_METRICS: "true"
+    depends_on:
+      - ctl-api
+
+  runner:
+    image: ${RUNNER_IMAGE}
+    environment:
+      RUNNER_API_URL: http://ctl-api:8083
+      SANDBOX_MODE: "true"
+    depends_on:
+      - ctl-api
+
+  log-collector:
+    image: docker:27-cli
+    environment:
+      COMPOSE_PROJECT: nuon-local
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /tmp/nuon_local:/logs
+      - ./log-collector/collect.sh:/collect.sh:ro
+    entrypoint: ["/bin/sh", "/collect.sh"]
+    restart: unless-stopped

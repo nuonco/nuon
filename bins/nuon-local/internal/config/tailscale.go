@@ -1,0 +1,75 @@
+package config
+
+import (
+	"encoding/json"
+	"net"
+	"os/exec"
+	"strings"
+)
+
+// TailscaleTunnels holds public Funnel URLs detected from `tailscale funnel status --json`.
+type TailscaleTunnels struct {
+	PublicAPIURL string
+	RunnerAPIURL string
+}
+
+type funnelStatus struct {
+	Web map[string]struct {
+		Handlers map[string]struct {
+			Proxy string `json:"Proxy"`
+		} `json:"Handlers"`
+	} `json:"Web"`
+	AllowFunnel map[string]bool `json:"AllowFunnel"`
+}
+
+// DetectTailscaleTunnels queries the local tailscale CLI for active Funnel
+// routes pointing at ctl-api (8081) and the runner API (8083). Returns false
+// when tailscale is not installed or Funnel is not enabled.
+func DetectTailscaleTunnels() (TailscaleTunnels, bool) {
+	out, err := exec.Command("tailscale", "funnel", "status", "--json").Output()
+	if err != nil {
+		return TailscaleTunnels{}, false
+	}
+	return parseTailscaleFunnelStatus(out)
+}
+
+func parseTailscaleFunnelStatus(raw []byte) (TailscaleTunnels, bool) {
+	var st funnelStatus
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return TailscaleTunnels{}, false
+	}
+
+	var t TailscaleTunnels
+	for hostPort, allowed := range st.AllowFunnel {
+		if !allowed {
+			continue
+		}
+		web, ok := st.Web[hostPort]
+		if !ok {
+			continue
+		}
+		base := "https://" + stripDefaultHTTPSPort(hostPort)
+		for path, h := range web.Handlers {
+			p := strings.TrimRight(path, "/")
+			switch {
+			case strings.Contains(h.Proxy, ":8083"):
+				t.RunnerAPIURL = base + p
+			case strings.Contains(h.Proxy, ":8081"):
+				t.PublicAPIURL = base + p
+			}
+		}
+	}
+
+	return t, t.RunnerAPIURL != "" || t.PublicAPIURL != ""
+}
+
+func stripDefaultHTTPSPort(hostPort string) string {
+	host, port, err := net.SplitHostPort(hostPort)
+	if err != nil {
+		return hostPort
+	}
+	if port == "443" {
+		return host
+	}
+	return hostPort
+}
