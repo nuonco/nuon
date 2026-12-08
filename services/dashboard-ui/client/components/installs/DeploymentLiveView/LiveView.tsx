@@ -11,6 +11,7 @@ import { useSearchParams } from 'react-router'
 import { APPROVAL_BANNER_COPY } from '@/components/approvals/ApprovalBanner'
 import { ApprovePlanButton } from '@/components/approvals/ApprovePlan'
 import { DenyPlanButton } from '@/components/approvals/DenyPlan'
+import { Badge } from '@/components/common/Badge'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Duration } from '@/components/common/Duration'
@@ -44,6 +45,7 @@ import { StepDetailsBody } from './StepDetailsBody'
 import { isExpandable, liveStepKind, type TLiveStepKind } from './step-kind'
 import { planStepFor, StepTooltipContent, stepStatusLabel } from './StepTooltip'
 import {
+  getAutoApprovedBadge,
   getPolicyViolationCounts,
   getStepBanner,
   getWorkflowStepTitle,
@@ -138,6 +140,22 @@ const attemptsOf = (
     logs,
   },
 ]
+
+const AutoApprovedBadge = ({
+  step,
+  compact = false,
+}: {
+  step: TWorkflowStep
+  compact?: boolean
+}) => {
+  const badge = getAutoApprovedBadge(step)
+  if (!badge) return null
+  return (
+    <Badge {...badge} size="sm">
+      {compact ? 'Auto' : badge.children}
+    </Badge>
+  )
+}
 
 const StepAttemptLabel = ({
   step,
@@ -373,6 +391,7 @@ const StepRail = ({
                 </Text>
               </span>
               <span className="flex shrink-0 items-center gap-2">
+                <AutoApprovedBadge step={step} compact />
                 <StepAttemptLabel
                   step={step}
                   attemptCount={attemptsByStep[step.id ?? '']?.length ?? 1}
@@ -880,6 +899,7 @@ const StepAccordionRow = ({
         </Text>
       </span>
       <span className="flex shrink-0 items-center gap-2">
+        <AutoApprovedBadge step={step} />
         <StepAttemptLabel step={step} attemptCount={attempts.length || 1} />
         <StepTiming step={step} />
         {caret ? (
