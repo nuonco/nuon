@@ -45,6 +45,9 @@ func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecuti
 	if i := h.state.plan.SourceIdentity; i != nil {
 		pinned = i.Digest
 	}
+	if pinned == "" && h.state.cfg.PinnedSourceDigest != "" {
+		pinned = h.state.cfg.PinnedSourceDigest
+	}
 	if spec.UpdatePolicy != "" {
 		l.Info(fmt.Sprintf("resolving image source %s with update_policy %q", spec.Image, spec.UpdatePolicy))
 		tags, err = h.ociResolve.Tags(ctx, srcCfg)

@@ -66,6 +66,7 @@ func (a *Activities) SaveFetchImageMetadataPlan(ctx context.Context, req *SaveFe
 	plan := &plantypes.FetchImageMetadataPlan{
 		Registry:                    srcRepo,
 		Tag:                         extImgCfg.Tag,
+		UpdatePolicy:                extImgCfg.UpdatePolicy,
 		IncludeIndex:                true,
 		IncludeAttestationManifests: true,
 		IncludeAttestationLayers:    true,
