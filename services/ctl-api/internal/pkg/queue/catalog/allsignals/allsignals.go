@@ -27,6 +27,7 @@ import (
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/created"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/customstacks"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/deprovision"
+	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/imageupdatesweep"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/installsync/dispatchsyncs"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/installsync/fetchcommit"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/installsync/parseconfigs"
