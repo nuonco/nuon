@@ -3,6 +3,7 @@ package nuon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -276,12 +277,19 @@ func TestAccountAccessHTTPErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			result, etag, err := c.SetAccountAccess(context.Background(), "account-acme", `"reviewed"`, &models.AccountSetAccountAccessRequest{Bindings: []*models.AccountAccessAssignment{}})
-			apiErr, ok := err.(interface {
+			var apiErr interface {
 				IsCode(int) bool
 				GetPayload() *models.ServiceAccessErrorResponse
-			})
-			if !ok || !apiErr.IsCode(tc.status) {
+			}
+			if !errors.As(err, &apiErr) || !apiErr.IsCode(tc.status) {
 				t.Fatalf("unexpected error: %T %v", err, err)
+			}
+			userErr, ok := ToUserError(err)
+			if !ok || userErr.Description != "review access" {
+				t.Fatalf("lost user error: %#v", userErr)
+			}
+			if tc.status == http.StatusForbidden && !IsForbidden(err) || tc.status == http.StatusBadRequest && !IsBadRequest(err) {
+				t.Fatalf("lost error classification: %v", err)
 			}
 			payload := apiErr.GetPayload()
 			if payload.Code != tc.code || payload.BindingIndex != 2 || payload.RequiredPermission != "app.inspect" || payload.Description != "review access" || !payload.UserError {

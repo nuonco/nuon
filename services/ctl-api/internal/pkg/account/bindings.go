@@ -223,24 +223,8 @@ func (c *Client) bindingManager(ctx context.Context, orgID, accountID string, op
 // grantBinding requires org-wide authority for every candidate operation, even
 // for a narrower assignment. Its caller separately authorizes management.
 func (c *Client) grantBinding(ctx context.Context, orgID, accountID string, assignment BindingAssignment, authority *authz.Authority) (*app.RoleBinding, error) {
-	binding := app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID,
-		RoleID: assignment.RoleID, ScopeKind: assignment.Scope.Kind, ScopeID: assignment.Scope.ID, Source: app.BindingSourceCustomer}
-	if err := c.withDB(c.db.Clauses(clause.Locking{Strength: "SHARE"})).authzClient.ValidateBindingScope(ctx, binding); err != nil {
-		return nil, err
-	}
-	catalog, err := permissions.DefaultCatalog()
+	binding, err := c.checkBinding(ctx, orgID, accountID, assignment, authority)
 	if err != nil {
-		return nil, err
-	}
-	role, err := binding.ResolveRole(c.db)
-	if err != nil {
-		return nil, err
-	}
-	candidate, err := role.Definition().Compile(catalog, orgID, assignment.Scope)
-	if err != nil {
-		return nil, err
-	}
-	if err := authority.RequireOrgGrant(orgID, candidate); err != nil {
 		return nil, err
 	}
 	var existing app.RoleBinding
@@ -259,6 +243,30 @@ func (c *Client) grantBinding(ctx context.Context, orgID, accountID string, assi
 		return nil, err
 	}
 	return &binding, nil
+}
+
+func (c *Client) checkBinding(ctx context.Context, orgID, accountID string, assignment BindingAssignment, authority *authz.Authority) (app.RoleBinding, error) {
+	binding := app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID,
+		RoleID: assignment.RoleID, ScopeKind: assignment.Scope.Kind, ScopeID: assignment.Scope.ID, Source: app.BindingSourceCustomer}
+	if err := c.withDB(c.db.Clauses(clause.Locking{Strength: "SHARE"})).authzClient.ValidateBindingScope(ctx, binding); err != nil {
+		return binding, err
+	}
+	catalog, err := permissions.DefaultCatalog()
+	if err != nil {
+		return binding, err
+	}
+	role, err := binding.ResolveRole(c.db)
+	if err != nil {
+		return binding, err
+	}
+	candidate, err := role.Definition().Compile(catalog, orgID, assignment.Scope)
+	if err != nil {
+		return binding, err
+	}
+	if authority == nil {
+		return binding, nil
+	}
+	return binding, authority.RequireOrgGrant(orgID, candidate)
 }
 
 func customerBinding(tx *gorm.DB, orgID, accountID, bindingID string, revoked bool) (*app.RoleBinding, error) {

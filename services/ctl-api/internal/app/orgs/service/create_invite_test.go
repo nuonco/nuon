@@ -21,6 +21,7 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
@@ -30,6 +31,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
@@ -548,10 +550,16 @@ func (s *CreateOrgInviteTestSuite) TestInviteGrantContainment() {
 			}
 			router := orgBearerRouter(s.T(), s.orgsService)
 			token := s.service.Seeder.CreateToken(ctx, s.T(), caller, time.Now().Add(time.Hour))
-			for _, role := range []app.RoleType{app.RoleTypeOrgAdmin, app.RoleTypeOrgReadOnly} {
-				body, err := json.Marshal(CreateOrgInviteRequest{Email: domains.NewAccountID() + "@example.com", RoleType: role})
+			orgReader := []app.OrgInviteBinding{{RoleID: s.standardRoleIDs()[roles.OrgReader], Scope: permissions.BindingScope{Kind: permissions.KindOrg, ID: s.testOrg.ID}}}
+			for _, invite := range []CreateOrgInviteRequest{{RoleType: app.RoleTypeOrgAdmin}, {RoleType: app.RoleTypeOrgReadOnly}, {Bindings: orgReader}} {
+				invite.Email = domains.NewAccountID() + "@example.com"
+				body, err := json.Marshal(invite)
 				require.NoError(s.T(), err)
-				req := httptest.NewRequest(http.MethodPost, "/v1/orgs/current/invites", bytes.NewReader(body))
+				path := "/v1/orgs/current/invites"
+				if invite.Bindings != nil {
+					path += "/scoped"
+				}
+				req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
 				req.Header.Set("Content-Type", "application/json")
 				req.Header.Set("Authorization", "Bearer "+token.Token)
 				req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
@@ -632,6 +640,83 @@ func (s *CreateOrgInviteTestSuite) TestNativeInvitationCapabilities() {
 				}
 				require.Contains(t, ids, invite.ID)
 			}
+		})
+	}
+}
+
+func (s *CreateOrgInviteTestSuite) standardRoleIDs() map[roles.Key]string {
+	ids := map[roles.Key]string{}
+	var definitions []app.RoleDefinition
+	require.NoError(s.T(), s.service.DB.Where(app.RoleDefinition{OrgID: s.testOrg.ID}).Find(&definitions).Error)
+	for _, definition := range definitions {
+		if definition.SystemKey != nil {
+			ids[*definition.SystemKey] = definition.ID
+		}
+	}
+	return ids
+}
+
+func (s *CreateOrgInviteTestSuite) TestCreateNativeOrgInvite() {
+	t := s.T()
+	ctx := cctx.SetOrgContext(cctx.SetAccountContext(t.Context(), s.testAcc), s.testOrg)
+	ids := s.standardRoleIDs()
+	acme := s.service.Seeder.CreateApp(ctx, t)
+	_, foreignOrg := s.service.Seeder.EnsureOrg(ctx, t)
+	foreign := s.service.Seeder.CreateApp(cctx.SetOrgContext(ctx, foreignOrg), t)
+	appScope := func(id string) permissions.BindingScope {
+		return permissions.BindingScope{Kind: permissions.KindApp, ID: id}
+	}
+	for name, tc := range map[string]struct {
+		roleType app.RoleType
+		bindings []app.OrgInviteBinding
+		status   int
+		code     string
+		index    *int
+		path     string
+	}{
+		"app editor at app scope": {bindings: []app.OrgInviteBinding{{RoleID: ids[roles.AppEditor], Scope: appScope(acme.ID)}}, status: http.StatusCreated},
+		"role type preset":        {roleType: app.RoleTypeOrgReadOnly, status: http.StatusCreated},
+		"unsupported role type":   {roleType: app.RoleTypeInstaller, status: http.StatusBadRequest, code: "invalid_invite"},
+		"role type and bindings":  {roleType: app.RoleTypeOrgReadOnly, bindings: []app.OrgInviteBinding{{RoleID: ids[roles.AppEditor], Scope: appScope(acme.ID)}}, status: http.StatusBadRequest, code: "invalid_invite"},
+		"empty bindings":          {bindings: []app.OrgInviteBinding{}, status: http.StatusBadRequest, code: "invalid_invite"},
+		"scoped missing bindings": {path: "/v1/orgs/current/invites/scoped", status: http.StatusBadRequest, code: "invalid_invite"},
+		"legacy rejects bindings": {path: "/v1/orgs/current/invites", bindings: []app.OrgInviteBinding{{RoleID: ids[roles.AppEditor], Scope: appScope(acme.ID)}}, status: http.StatusBadRequest, code: "invalid_invite"},
+		"foreign app scope": {bindings: []app.OrgInviteBinding{{RoleID: ids[roles.AppReader], Scope: appScope(acme.ID)}, {RoleID: ids[roles.AppEditor], Scope: appScope(foreign.ID)}},
+			status: http.StatusNotFound, code: "scope_not_found", index: generics.ToPtr(1)},
+		"workload role": {bindings: []app.OrgInviteBinding{{RoleID: ids[roles.RunnerInstall], Scope: permissions.BindingScope{Kind: permissions.KindInstall, ID: domains.NewInstallID()}}},
+			status: http.StatusBadRequest, code: "role_not_assignable", index: generics.ToPtr(0)},
+	} {
+		s.Run(name, func() {
+			tests.ClearQueueSignals(t, s.service.DB)
+			email := domains.NewAccountID() + "@example.com"
+			path := tc.path
+			if path == "" {
+				path = "/v1/orgs/current/invites"
+				if tc.bindings != nil {
+					path += "/scoped"
+				}
+			}
+			rr := s.makeRequest(http.MethodPost, path, CreateOrgInviteRequest{Email: email, RoleType: tc.roleType, Bindings: tc.bindings})
+			require.Equal(t, tc.status, rr.Code, rr.Body.String())
+			var stored []app.OrgInvite
+			require.NoError(t, s.service.DB.Where(app.OrgInvite{OrgID: s.testOrg.ID, Email: email}).Find(&stored).Error)
+			if tc.status != http.StatusCreated {
+				var body account.AccessErrorResponse
+				require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
+				require.Equal(t, tc.code, body.Code)
+				require.Equal(t, tc.index, body.BindingIndex)
+				require.Empty(t, stored)
+				require.Empty(t, tests.GetQueueSignals(t, s.service.DB))
+				return
+			}
+			require.Len(t, stored, 1)
+			want := tc.bindings
+			if want == nil {
+				want = []app.OrgInviteBinding{{RoleID: ids[roles.OrgReader], Scope: permissions.BindingScope{Kind: permissions.KindOrg, ID: s.testOrg.ID}}}
+			}
+			require.Equal(t, tc.roleType, stored[0].RoleType)
+			require.Equal(t, want, stored[0].Bindings)
+			require.Len(t, tests.GetQueueSignals(t, s.service.DB), 1)
 		})
 	}
 }
