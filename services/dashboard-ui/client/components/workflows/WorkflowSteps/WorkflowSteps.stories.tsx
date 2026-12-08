@@ -623,6 +623,23 @@ export const ApprovalAutoApproved = () =>
     } as TWorkflowStep,
   ])
 
+export const ApprovalAutoApprovedResponse = () =>
+  wrap([
+    {
+      ...base,
+      id: 'step-auto-approved-response',
+      name: 'approve terraform plan',
+      execution_type: 'approval',
+      finished: true,
+      approval: {
+        id: 'apr-1',
+        type: 'terraform_plan',
+        response: { id: 'apr-resp-1', type: 'auto-approve' },
+      },
+      status: { status: 'approved', history: [] },
+    } as TWorkflowStep,
+  ])
+
 export const ApprovalPolicyAutoApproved = () =>
   wrap([
     {
