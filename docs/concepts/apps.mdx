@@ -2,34 +2,73 @@
 title: "App Templates"
 description: "Your existing application, mapped to Nuon so it can install in any customer's environment."
 boost: 10
-keywords: ["app template", "app templates", "what is an app", "what is an app template", "apps", "app config", "app configuration", "configure an app", "application packaging", "components", "inputs", "secrets"]
+keywords: ["app template", "app templates", "what is an app", "what is an app template", "apps", "app config", "app configuration", "configure an app", "application packaging", "components", "inputs", "secrets", "sandbox", "stack", "runner", "policies", "actions", "runbooks", "operation roles", "break glass"]
 ---
 
-import { FlowSteps } from "/snippets/flow-steps.jsx";
+An app template describes your product once: what to deploy, what changes per customer, and how you operate it.
+Nuon uses it to create every [install](/concepts/installs) in a customer's cloud account.
 
-An app is your template for creating [installs](/concepts/installs) in a customer's account. You map your existing
-application, Nuon makes it deployable into any customer's
-environment.
+## What you deploy
 
-<FlowSteps
-  horizontal
-  steps={[
-    { title: "Map your app", href: "/concepts/components" },
-    { title: "Nuon packages it" },
-    { title: "Install for customers", href: "/concepts/installs" },
-  ]}
-/>
+<CardGroup cols={2}>
+  <Card title="Components" href="/concepts/components">
+    The Helm charts, Terraform modules, Kubernetes manifests, and container images you already use.
+  </Card>
+  <Card title="Sandbox" href="/concepts/sandboxes">
+    The network and base compute your components deploy into, such as a Kubernetes cluster.
+  </Card>
+</CardGroup>
 
-## What you map
+## What changes per install
 
-- **[Components](/concepts/components)**: the Helm charts, Terraform modules, Kubernetes manifests, and container
-  images you already use.
-- **[Inputs](/concepts/app-inputs)** and **[secrets](/concepts/app-secrets)**: what changes per customer, such as
-  region or an API key.
+You declare these once. Each install gets its own values.
 
-The app lives as TOML in your own git repo. The [configuration reference](/config-ref) covers every file.
+<CardGroup cols={3}>
+  <Card title="Inputs" href="/concepts/app-inputs">
+    Settings that differ per install, such as region or a domain.
+  </Card>
+  <Card title="Secrets" href="/concepts/app-secrets">
+    Sensitive values the customer supplies and stores in their own cloud account.
+  </Card>
+  <Card title="App Variables" href="/concepts/app-variables">
+    Values you store once in Nuon and share across every install.
+  </Card>
+</CardGroup>
+
+## How it reaches the customer's account
+
+<CardGroup cols={2}>
+  <Card title="Stack" href="/concepts/stacks">
+    The first thing deployed in the customer's account. The customer applies it with their own credentials.
+  </Card>
+  <Card title="Runner" href="/concepts/runners">
+    Runs every deploy and operation from inside the customer's account.
+  </Card>
+</CardGroup>
+
+## How you operate it
+
+<CardGroup cols={2}>
+  <Card title="Policies" href="/concepts/policies">
+    Rules that check your infrastructure during builds and deploys.
+  </Card>
+  <Card title="Actions" href="/concepts/actions">
+    Scripts you run in an install, such as a debug command or a migration.
+  </Card>
+  <Card title="Runbooks" href="/concepts/runbooks">
+    Multi-step procedures you run the same way on every install.
+  </Card>
+  <Card title="Operation Roles" href="/concepts/operation-roles">
+    The permissions each run gets, scoped to its task.
+  </Card>
+  <Card title="Break Glass" href="/concepts/break-glass">
+    Elevated access your customer can grant when you need it.
+  </Card>
+</CardGroup>
+
+The [configuration reference](/config-ref) covers every file.
 
 <Tip>
-Change your app any time. Push to git, and an [app branch](/concepts/app-branches) rolls the change out to your
+Push to git, and an [app branch](/concepts/app-branches) rolls the change out to your
 installs.
 </Tip>
