@@ -166,15 +166,22 @@ jobs:
           CI=true nuonctl deploys deploy ${{inputs.service}} --env=prod --tag=${{inputs.tag}}
 
       - name: 🐳 Publish to Docker Hub
-        if: ${{ inputs.is_promotion && contains(fromJSON('["ctl-api", "dashboard-ui"]'), inputs.service) }}
+        if: ${{ inputs.is_promotion && contains(fromJSON('["ctl-api", "dashboard-ui", "runner"]'), inputs.service) }}
         continue-on-error: true
         run: |
+          set -euo pipefail
           trap 'docker logout docker.io' EXIT
           echo "${DOCKERHUB_TOKEN}" | docker login docker.io --username "${DOCKERHUB_USERNAME}" --password-stdin
-          docker buildx imagetools create \
-            --tag "docker.io/nuonco/${SERVICE}:${TAG}" \
-            --tag "docker.io/nuonco/${SERVICE}:latest" \
-            "public.ecr.aws/p7e3r5y0/${SERVICE}:${TAG}"
+
+          src="public.ecr.aws/p7e3r5y0/${SERVICE}:${TAG}"
+          dst="docker.io/nuonco/${SERVICE}"
+
+          if [[ "${SERVICE}" == "runner" ]]; then
+            cosign copy --force "${src}" "${dst}:${TAG}"
+            docker buildx imagetools create --tag "${dst}:latest" "${dst}:${TAG}"
+          else
+            docker buildx imagetools create --tag "${dst}:${TAG}" --tag "${dst}:latest" "${src}"
+          fi
         env:
           SERVICE: ${{ inputs.service }}
           TAG: ${{ inputs.tag }}
