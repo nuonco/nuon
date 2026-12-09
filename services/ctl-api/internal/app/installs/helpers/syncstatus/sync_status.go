@@ -16,6 +16,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	installhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/appconfiggraph"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/compositeerrors"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/views"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
@@ -67,6 +68,8 @@ type InstallResourceSyncStatusAttempt struct {
 	WorkflowID string                 `json:"workflow_id,omitempty"`
 	Type       app.WorkflowType       `json:"type,omitempty"`
 	BranchRun  *InstallOverviewCommit `json:"branch_run,omitempty"`
+
+	runID string
 } // @name service.InstallResourceSyncStatusAttempt
 
 type InstallResourceSyncStatusExplanation struct {
@@ -155,27 +158,37 @@ type InstallResourceSyncStatus struct {
 	Resources []InstallResourceSyncStatusResource `json:"resources"`
 } // @name service.InstallResourceSyncStatus
 
+type syncStatusDeploy struct {
+	app.InstallDeploy
+	PersistedStatus app.InstallDeployStatus `gorm:"column:persisted_status;->"`
+}
+
+func (syncStatusDeploy) TableName() string {
+	return "install_deploys"
+}
+
 type installResourceSyncStatusState struct {
-	summary         bool
-	install         *app.Install
-	components      []app.InstallComponent
-	targets         map[string]*installhelpers.ComponentTarget
-	enablement      *appconfiggraph.ComponentEnablementResolver
-	appliedDeploys  map[string]*app.InstallDeploy
-	sync            map[string]*resourceSync
-	lastDeploys     map[string]*app.InstallDeploy
-	driftChecks     map[string]*app.InstallDeploy
-	sandbox         *app.InstallSandbox
-	lastSandboxRun  *app.InstallSandboxRun
-	sandboxCheck    *app.InstallSandboxRun
-	appliedSandbox  *app.InstallSandboxRun
-	expectedSandbox *app.AppSandboxConfig
-	stack           *app.InstallStack
-	stackSync       resourceSync
-	stackWorkflow   *app.Workflow
-	inputs          *app.InstallInputs
-	appConfigs      map[string]*app.AppConfig
-	inputDrift      map[string]*app.InputsDrift
+	summary               bool
+	install               *app.Install
+	components            []app.InstallComponent
+	targets               map[string]*installhelpers.ComponentTarget
+	enablement            *appconfiggraph.ComponentEnablementResolver
+	appliedDeploys        map[string]*app.InstallDeploy
+	sync                  map[string]*resourceSync
+	lastDeploys           map[string]*app.InstallDeploy
+	lastDeployRawStatuses map[string]app.InstallDeployStatus
+	driftChecks           map[string]*app.InstallDeploy
+	sandbox               *app.InstallSandbox
+	lastSandboxRun        *app.InstallSandboxRun
+	sandboxCheck          *app.InstallSandboxRun
+	appliedSandbox        *app.InstallSandboxRun
+	expectedSandbox       *app.AppSandboxConfig
+	stack                 *app.InstallStack
+	stackSync             resourceSync
+	stackWorkflow         *app.Workflow
+	inputs                *app.InstallInputs
+	appConfigs            map[string]*app.AppConfig
+	inputDrift            map[string]*app.InputsDrift
 
 	appliedBuilds         map[string]*app.ComponentBuild
 	consumedBuilds        map[string]*app.ComponentBuild
@@ -246,30 +259,33 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 			st.stackSync = *row
 		}
 	}
-	var deploys []app.InstallDeploy
+	var deploys []syncStatusDeploy
 	if err := s.db.WithContext(ctx).
+		Select("*, status AS persisted_status").
 		Preload("InstallWorkflow", func(db *gorm.DB) *gorm.DB {
-			return db.Select("id", "type", "status", "created_at")
+			return db.Select("id", "type", "status", "created_at", "metadata")
 		}).
 		Where("id IN ?", slices.DeleteFunc(deployIDs, func(id string) bool { return id == "" })).
 		Find(&deploys).Error; err != nil {
 		return nil, fmt.Errorf("unable to get latest install deploys: %w", err)
 	}
-	deploysByID := make(map[string]*app.InstallDeploy, len(deploys))
+	deploysByID := make(map[string]*syncStatusDeploy, len(deploys))
 	for i := range deploys {
 		deploysByID[deploys[i].ID] = &deploys[i]
 	}
 	st.lastDeploys = make(map[string]*app.InstallDeploy, len(rows))
+	st.lastDeployRawStatuses = make(map[string]app.InstallDeployStatus, len(rows))
 	st.driftChecks = make(map[string]*app.InstallDeploy, len(rows))
 	for icID, row := range st.sync {
 		if row.ResourceType != app.DriftedObjectResourceTypeInstallComponent {
 			continue
 		}
 		if d := deploysByID[row.AttemptID]; d != nil {
-			st.lastDeploys[icID] = d
+			st.lastDeploys[icID] = &d.InstallDeploy
+			st.lastDeployRawStatuses[icID] = d.PersistedStatus
 		}
 		if d := deploysByID[row.DriftCheckID]; d != nil {
-			st.driftChecks[icID] = d
+			st.driftChecks[icID] = &d.InstallDeploy
 		}
 	}
 
@@ -831,10 +847,16 @@ func (s *Helpers) read(ctx context.Context, install *app.Install, summary, stack
 		return nil, err
 	}
 	open := st.openDeployments()
+	attempts, explanations, err := s.lastAttempts(ctx, st)
+	if err != nil {
+		return nil, err
+	}
 
 	for i := range syncStatus.Resources {
 		res := &syncStatus.Resources[i]
 		res.OpenDeployment = open[res.ID]
+		res.LastAttempt = attempts[res.ID]
+		res.Explanation = explanations[res.ID]
 		res.applyDriftEvidence(ev)
 		res.Plan = ev.plans[res.ID]
 		if scan := ev.scanPlans[res.ID]; scan != nil && res.Category == InstallResourceSyncStatusCategoryStateDriftDetected {
@@ -1081,7 +1103,7 @@ func (s *Helpers) latestSandboxRun(ctx context.Context, sandboxID string, planOn
 	} else {
 		query = query.
 			Preload("InstallWorkflow", func(db *gorm.DB) *gorm.DB {
-				return db.Select("id", "type", "status", "created_at")
+				return db.Select("id", "type", "status", "created_at", "metadata")
 			}).
 			Joins("LEFT JOIN install_workflows w ON w.id = install_sandbox_runs.install_workflow_id AND w.deleted_at = 0").
 			Where("w.plan_only IS NOT TRUE")
@@ -1095,6 +1117,137 @@ func (s *Helpers) latestSandboxRun(ctx context.Context, sandboxID string, planOn
 		return nil, fmt.Errorf("unable to get latest install sandbox run: %w", err)
 	}
 	return &run, nil
+}
+
+func (s *Helpers) lastAttempts(ctx context.Context, st *installResourceSyncStatusState) (map[string]*InstallResourceSyncStatusAttempt, map[string]*InstallResourceSyncStatusExplanation, error) {
+	attempts := map[string]*InstallResourceSyncStatusAttempt{}
+	failures := map[string]string{}
+	healthFailed := map[string]bool{}
+	add := func(resourceID, id, status string, createdAt time.Time, wf *app.Workflow, failure string) {
+		attempt := &InstallResourceSyncStatusAttempt{ID: id, Status: status, CreatedAt: createdAt}
+		if wf != nil {
+			attempt.WorkflowID = wf.ID
+			attempt.Type = wf.Type
+			attempt.runID = generics.FromPtrStr(wf.Metadata["app_branch_run_id"])
+		}
+		attempts[resourceID] = attempt
+		if failure != "" {
+			failures[resourceID] = failure
+		}
+	}
+	for icID, last := range st.lastDeploys {
+		status := last.Status
+		if st.lastDeployRawStatuses[icID] == app.InstallDeployStatusHealthFailed &&
+			(status == app.InstallDeployStatusError || status == app.InstallDeployStatusHealthFailed) {
+			status = app.InstallDeployStatusHealthFailed
+		}
+		failure := ""
+		switch status {
+		case app.InstallDeployStatusError, app.InstallDeployStatusHealthFailed, app.InstallDeployApprovalDenied:
+			failure = failureSummary(last.CompositeError, last.StatusV2.CompositeError, last.StatusDescription, string(status))
+		}
+		if status == app.InstallDeployStatusHealthFailed {
+			healthFailed[icID] = true
+		}
+		add(icID, last.ID, string(status), last.CreatedAt, last.InstallWorkflow, failure)
+	}
+	if st.sandbox != nil && st.lastSandboxRun != nil {
+		last := st.lastSandboxRun
+		failure := ""
+		switch last.Status {
+		case app.SandboxRunStatusError, app.SandboxRunStatusAccessError, app.SandboxRunApprovalDenied:
+			failure = failureSummary(last.CompositeError, last.StatusV2.CompositeError, last.StatusDescription, string(last.Status))
+		}
+		add(st.sandbox.ID, last.ID, string(last.Status), last.CreatedAt, last.InstallWorkflow, failure)
+	}
+	if len(failures) == 0 {
+		return attempts, nil, nil
+	}
+
+	attemptTargetIDs := make([]string, 0, len(failures))
+	healthTargetIDs := make([]string, 0, len(healthFailed))
+	healthWorkflowIDs := make([]string, 0, len(healthFailed))
+	for resourceID := range failures {
+		attemptTargetIDs = append(attemptTargetIDs, attempts[resourceID].ID)
+		if healthFailed[resourceID] && attempts[resourceID].WorkflowID != "" {
+			healthTargetIDs = append(healthTargetIDs, resourceID)
+			healthWorkflowIDs = append(healthWorkflowIDs, attempts[resourceID].WorkflowID)
+		}
+	}
+	query := s.db.WithContext(ctx).
+		Select("id", "install_workflow_id", "step_target_id", "status", "idx", "created_at")
+	if len(healthTargetIDs) > 0 {
+		query = query.Where(
+			"step_target_id IN ? OR (install_workflow_id IN ? AND step_target_id IN ?)",
+			attemptTargetIDs, healthWorkflowIDs, healthTargetIDs,
+		)
+	} else {
+		query = query.Where("step_target_id IN ?", attemptTargetIDs)
+	}
+	var steps []app.WorkflowStep
+	if err := query.Order("idx ASC, created_at ASC").Find(&steps).Error; err != nil {
+		return nil, nil, fmt.Errorf("unable to get sync status attempt steps: %w", err)
+	}
+	type workflowTargetKey struct {
+		workflowID string
+		targetID   string
+	}
+	stepByTarget := make(map[string]string, len(steps))
+	failedByTarget := make(map[string]bool, len(steps))
+	healthStepByWorkflowTarget := make(map[workflowTargetKey]string)
+	failedHealthByWorkflowTarget := make(map[workflowTargetKey]bool)
+	for _, step := range steps {
+		isFailure := step.Status.Status == app.StatusError || step.Status.Status == app.WorkflowStepApprovalStatusApprovalDenied
+		if isFailure || !failedByTarget[step.StepTargetID] {
+			stepByTarget[step.StepTargetID] = step.ID
+			if isFailure {
+				failedByTarget[step.StepTargetID] = true
+			}
+		}
+		if step.InstallWorkflowID != "" {
+			key := workflowTargetKey{workflowID: step.InstallWorkflowID, targetID: step.StepTargetID}
+			if isFailure || !failedHealthByWorkflowTarget[key] {
+				healthStepByWorkflowTarget[key] = step.ID
+				if isFailure {
+					failedHealthByWorkflowTarget[key] = true
+				}
+			}
+		}
+	}
+
+	explanations := make(map[string]*InstallResourceSyncStatusExplanation, len(failures))
+	for resourceID, summary := range failures {
+		attempt := attempts[resourceID]
+		stepID := stepByTarget[attempt.ID]
+		if healthFailed[resourceID] && attempt.WorkflowID != "" {
+			if healthStepID := healthStepByWorkflowTarget[workflowTargetKey{workflowID: attempt.WorkflowID, targetID: resourceID}]; healthStepID != "" {
+				stepID = healthStepID
+			}
+		}
+		explanations[resourceID] = &InstallResourceSyncStatusExplanation{
+			Summary:    summary,
+			Status:     attempt.Status,
+			WorkflowID: attempt.WorkflowID,
+			StepID:     stepID,
+		}
+	}
+	return attempts, explanations, nil
+}
+
+func failureSummary(compositeError, statusCompositeError *compositeerrors.CompositeErrorData, description, status string) string {
+	if compositeError != nil && compositeError.Message != "" {
+		return compositeError.Message
+	}
+	if statusCompositeError != nil && statusCompositeError.Message != "" {
+		return statusCompositeError.Message
+	}
+	if description != "" {
+		return description
+	}
+	if status == string(app.InstallDeployApprovalDenied) {
+		return "Plan approval was denied."
+	}
+	return "The last deployment failed."
 }
 
 func (st *installResourceSyncStatusState) openDeployments() map[string]*InstallResourceSyncStatusOpenDeployment {

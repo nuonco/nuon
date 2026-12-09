@@ -2,12 +2,15 @@ package testworker
 
 import (
 	"context"
+	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	flowclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/client"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/directive"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
 	signaldb "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal/db"
 )
@@ -231,4 +234,481 @@ func (e *FlowTestSuite) TestCancelGroupPropagatesDown() {
 		}
 	}
 	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) stepByName(ctx context.Context, workflowID, name string) app.WorkflowStep {
+	for _, s := range e.getStepsByWorkflow(ctx, workflowID) {
+		if s.Name == name {
+			return s
+		}
+	}
+	require.FailNow(e.T(), "step not found", name)
+	return app.WorkflowStep{}
+}
+
+func (e *FlowTestSuite) TestGracefulCancelDrainsActiveGroup() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "pre-hook", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 4 * time.Second}}},
+		{Name: "plan", Idx: 110, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "apply", Idx: 120, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "post-hook", Idx: 130, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "pre-hook")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+	require.Equal(e.T(), app.StatusInProgress, e.stepByName(ctx, flw.ID, "pre-hook").Status.Status)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+	for _, name := range []string{"pre-hook", "plan", "apply", "post-hook"} {
+		require.Equal(e.T(), app.StatusSuccess, e.stepByName(ctx, flw.ID, name).Status.Status, name)
+	}
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+	require.False(e.T(), e.getWorkflow(ctx, flw.ID).FinishedAt.IsZero())
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelPreservesManualRetryFailureInActiveGroup() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+	deploy := e.seedDeployTarget(ctx, app.InstallDeployStatusError)
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "pre-hook", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+		{Name: "apply", Idx: 110, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			StepTargetID: deploy.ID, StepTargetType: "install_deploys",
+			QueueSignal: &signaldb.SignalData{Signal: &ManualRetrySignal{}}},
+		{Name: "post-hook", Idx: 120, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "pre-hook")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+	require.Equal(e.T(), app.StatusSuccess, e.stepByName(ctx, flw.ID, "pre-hook").Status.Status)
+	applyStep := e.stepByName(ctx, flw.ID, "apply")
+	require.Equal(e.T(), app.StatusError, applyStep.Status.Status)
+	require.Equal(e.T(), string(directive.StepStop), applyStep.ResultDirective)
+	require.Equal(e.T(), app.InstallDeployStatusError, e.getDeploy(ctx, deploy.ID).Status)
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "post-hook").Status.Status)
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelStopsAutoRetryInActiveGroup() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "pre-hook", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+		{Name: "plan", Idx: 110, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &AutoRetrySignal{}}},
+		{Name: "apply", Idx: 120, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "pre-hook")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+	steps := e.getStepsByWorkflow(ctx, flw.ID)
+	planCount := 0
+	for _, s := range steps {
+		if s.Name == "plan" {
+			planCount++
+			require.Equal(e.T(), app.StatusError, s.Status.Status)
+			require.Equal(e.T(), string(directive.StepStop), s.ResultDirective)
+		}
+	}
+	require.Equal(e.T(), 1, planCount)
+	require.Equal(e.T(), app.StatusDiscarded, e.stepByName(ctx, flw.ID, "apply").Status.Status)
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelContinuesPastSkipOnFailureHook() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "pre-hook", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+		{Name: "optional-hook", Idx: 110, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			SkipOnFailure: true,
+			QueueSignal:   &signaldb.SignalData{Signal: &SkippableFailSignal{}}},
+		{Name: "apply", Idx: 120, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "pre-hook")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+	require.Equal(e.T(), app.StatusError, e.stepByName(ctx, flw.ID, "optional-hook").Status.Status)
+	require.Equal(e.T(), app.StatusSuccess, e.stepByName(ctx, flw.ID, "apply").Status.Status)
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelParkedWorkflowIsImmediate() {
+	e.T().Run("awaiting approval", func(t *testing.T) {
+		ctx := e.service.Seed.EnsureAccount(t.Context(), t)
+		ctx = e.service.Seed.EnsureOrg(ctx, t)
+		ownerID, ownerType := newTestOwner()
+		steps := []app.WorkflowStep{
+			approvalStep("approve-me", 1, signaldb.SignalData{Signal: &ApprovalInnerSignal{}}),
+			{Name: "after", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+				QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		}
+		flw, queueID := e.setupLifecycleTest(ctx, ownerID, ownerType, steps)
+		e.seedApproval(ctx, &steps[0])
+		e.enqueueLifecycleFlow(ctx, queueID, flw, ownerID, ownerType)
+		e.awaitApprovalParked(ctx, flw, steps[0].ID)
+
+		resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+			InstallWorkflowID: flw.ID,
+		})
+		require.NoError(t, err)
+		require.False(t, resp.Draining)
+		e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+		require.Equal(t, app.StatusCancelled, e.getStep(ctx, steps[0].ID).Status.Status)
+		require.Equal(t, app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "after").Status.Status)
+		e.assertTemporalDrained(ctx, flw.ID)
+	})
+
+	e.T().Run("awaiting manual retry", func(t *testing.T) {
+		ctx := e.service.Seed.EnsureAccount(t.Context(), t)
+		ctx = e.service.Seed.EnsureOrg(ctx, t)
+		ownerID, ownerType := newTestOwner()
+		flw, queueID := e.setupLifecycleTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+			{Name: "retry-me", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+				QueueSignal: &signaldb.SignalData{Signal: &ManualRetrySignal{}}},
+			{Name: "after", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+				QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		})
+		e.enqueueLifecycleFlow(ctx, queueID, flw, ownerID, ownerType)
+		e.waitForWorkflowStatus(ctx, flw.ID, app.StatusFailedPendingRetry)
+
+		resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+			InstallWorkflowID: flw.ID,
+		})
+		require.NoError(t, err)
+		require.False(t, resp.Draining)
+		e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+		require.Equal(t, app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "after").Status.Status)
+		e.assertTemporalDrained(ctx, flw.ID)
+	})
+}
+
+func (e *FlowTestSuite) TestGracefulCancelForceCancelFallback() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "stuck-step", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &CancellableTestSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "stuck-step")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+	require.Equal(e.T(), app.StatusInProgress, e.stepByName(ctx, flw.ID, "stuck-step").Status.Status)
+
+	_, err = e.service.FlowClient.CancelWorkflow(ctx, &flowclient.CancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+	require.Equal(e.T(), app.StatusCancelled, e.stepByName(ctx, flw.ID, "stuck-step").Status.Status)
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelCancelsPlanRequiringApprovalMidDrain() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+
+	steps := []app.WorkflowStep{
+		{Name: "pre-hook", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+		{Name: "plan", Idx: 110, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeApproval,
+			Retryable: true, Skippable: true,
+			QueueSignal: &signaldb.SignalData{Signal: &ApprovalInnerSignal{}}},
+		{Name: "apply", Idx: 120, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	}
+	flw, queueID := e.setupLifecycleTest(ctx, ownerID, ownerType, steps)
+	e.seedApproval(ctx, &steps[1])
+	e.enqueueLifecycleFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "pre-hook")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+	require.Equal(e.T(), app.StatusSuccess, e.stepByName(ctx, flw.ID, "pre-hook").Status.Status)
+	require.Equal(e.T(), app.StatusCancelled, e.stepByName(ctx, flw.ID, "plan").Status.Status)
+	require.Equal(e.T(), app.StatusCancelled, e.stepByName(ctx, flw.ID, "apply").Status.Status)
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelStopsGroupRetryFailureInActiveGroup() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+	deploy := e.seedDeployTarget(ctx, app.InstallDeployStatusError)
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "pre-hook", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+		{Name: "apply", Idx: 110, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			StepTargetID: deploy.ID, StepTargetType: "install_deploys",
+			QueueSignal: &signaldb.SignalData{Signal: &RetryGroupSignal{}}},
+		{Name: "post-hook", Idx: 120, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "pre-hook")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+	applyCount := 0
+	for _, s := range e.getStepsByWorkflow(ctx, flw.ID) {
+		if s.Name == "apply" {
+			applyCount++
+			require.Equal(e.T(), app.StatusError, s.Status.Status)
+			require.Equal(e.T(), string(directive.StepStop), s.ResultDirective)
+		}
+	}
+	require.Equal(e.T(), 1, applyCount)
+	require.Equal(e.T(), app.InstallDeployStatusError, e.getDeploy(ctx, deploy.ID).Status)
+	require.Equal(e.T(), app.StatusDiscarded, e.stepByName(ctx, flw.ID, "post-hook").Status.Status)
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelPreservesTerminalStopInActiveGroup() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "pre-hook", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+		{Name: "plan", Idx: 110, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SkippableFailSignal{}}},
+		{Name: "apply", Idx: 120, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "pre-hook")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusError)
+	require.Equal(e.T(), app.StatusError, e.stepByName(ctx, flw.ID, "plan").Status.Status)
+	require.Equal(e.T(), app.StatusDiscarded, e.stepByName(ctx, flw.ID, "apply").Status.Status)
+	require.Equal(e.T(), app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+	require.False(e.T(), e.getWorkflow(ctx, flw.ID).FinishedAt.IsZero())
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelLastGroupSucceeds() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "pre-hook", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+		{Name: "apply", Idx: 110, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "pre-hook")
+
+	first, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), first.Draining)
+
+	second, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), second.Draining)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusSuccess)
+	require.Equal(e.T(), app.StatusSuccess, e.stepByName(ctx, flw.ID, "pre-hook").Status.Status)
+	require.Equal(e.T(), app.StatusSuccess, e.stepByName(ctx, flw.ID, "apply").Status.Status)
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelFifthAndFinalGroupSucceeds() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+	ownerID, ownerType := newTestOwner()
+
+	flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+		{Name: "g1-step", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g3-step", Idx: 300, GroupIdx: 3, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g4-step", Idx: 400, GroupIdx: 4, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		{Name: "g5-step", Idx: 500, GroupIdx: 5, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+			QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+	})
+	e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+	e.waitForStepInProgress(ctx, flw.ID, "g5-step")
+
+	resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+		InstallWorkflowID: flw.ID,
+	})
+	require.NoError(e.T(), err)
+	require.True(e.T(), resp.Draining)
+
+	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusSuccess)
+	for _, name := range []string{"g1-step", "g2-step", "g3-step", "g4-step", "g5-step"} {
+		require.Equal(e.T(), app.StatusSuccess, e.stepByName(ctx, flw.ID, name).Status.Status, name)
+	}
+	require.False(e.T(), e.getWorkflow(ctx, flw.ID).FinishedAt.IsZero())
+	e.assertTemporalDrained(ctx, flw.ID)
+}
+
+func (e *FlowTestSuite) TestGracefulCancelBeatsPauseAndCancelsColdPausedWorkflow() {
+	e.T().Run("pause then graceful cancel during active group", func(t *testing.T) {
+		ctx := e.service.Seed.EnsureAccount(t.Context(), t)
+		ctx = e.service.Seed.EnsureOrg(ctx, t)
+		ownerID, ownerType := newTestOwner()
+
+		flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+			{Name: "g1-step", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+				QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+			{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+				QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		})
+		e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+		e.waitForStepInProgress(ctx, flw.ID, "g1-step")
+
+		require.NoError(t, e.service.FlowClient.PauseWorkflow(ctx, &flowclient.PauseWorkflowRequest{
+			InstallWorkflowID: flw.ID,
+		}))
+		resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+			InstallWorkflowID: flw.ID,
+		})
+		require.NoError(t, err)
+		require.True(t, resp.Draining)
+
+		e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+		require.Equal(t, app.StatusSuccess, e.stepByName(ctx, flw.ID, "g1-step").Status.Status)
+		require.Equal(t, app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+		e.assertTemporalDrained(ctx, flw.ID)
+	})
+
+	e.T().Run("graceful cancel after cold pause drain", func(t *testing.T) {
+		ctx := e.service.Seed.EnsureAccount(t.Context(), t)
+		ctx = e.service.Seed.EnsureOrg(ctx, t)
+		ownerID, ownerType := newTestOwner()
+
+		flw, queueID := e.setupFlowTest(ctx, ownerID, ownerType, []app.WorkflowStep{
+			{Name: "g1-step", Idx: 100, GroupIdx: 1, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+				QueueSignal: &signaldb.SignalData{Signal: &DelaySignal{Duration: 3 * time.Second}}},
+			{Name: "g2-step", Idx: 200, GroupIdx: 2, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+				QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+			{Name: "g3-step", Idx: 300, GroupIdx: 3, ExecutionType: app.WorkflowStepExecutionTypeSystem,
+				QueueSignal: &signaldb.SignalData{Signal: &SuccessSignal{}}},
+		})
+		e.enqueueFlow(ctx, queueID, flw, ownerID, ownerType)
+		e.waitForStepInProgress(ctx, flw.ID, "g1-step")
+
+		require.NoError(t, e.service.FlowClient.PauseWorkflow(ctx, &flowclient.PauseWorkflowRequest{
+			InstallWorkflowID: flw.ID,
+		}))
+		e.waitForStepStatus(ctx, e.stepByName(ctx, flw.ID, "g1-step").ID, app.StatusSuccess)
+		e.assertTemporalDrained(ctx, flw.ID)
+
+		resp, err := e.service.FlowClient.GracefulCancelWorkflow(ctx, &flowclient.GracefulCancelWorkflowRequest{
+			InstallWorkflowID: flw.ID,
+		})
+		require.NoError(t, err)
+		require.False(t, resp.Draining)
+		e.waitForWorkflowStatus(ctx, flw.ID, app.StatusCancelled)
+		require.Equal(t, app.StatusSuccess, e.stepByName(ctx, flw.ID, "g1-step").Status.Status)
+		require.NotEqual(t, app.StatusSuccess, e.stepByName(ctx, flw.ID, "g2-step").Status.Status)
+		require.Equal(t, app.StatusNotAttempted, e.stepByName(ctx, flw.ID, "g3-step").Status.Status)
+		e.assertTemporalDrained(ctx, flw.ID)
+	})
 }

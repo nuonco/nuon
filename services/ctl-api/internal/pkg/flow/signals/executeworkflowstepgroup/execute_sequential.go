@@ -46,6 +46,10 @@ func (s *Signal) executeSequential(ctx workflow.Context, l *zap.Logger) error {
 			continue
 
 		case actionRetryStep:
+			if s.isWorkflowDraining(ctx) {
+				s.cancelRemainingSteps(ctx, l, steps, step.ID, app.StatusDiscarded, result.Cause)
+				return s.writeStepGroupDirective(ctx, directive.GroupRetryGroup)
+			}
 			// Clone the step for individual retry. The next iteration
 			// picks up the pending clone.
 			if err := CloneStepForRetry(ctx, step.ID, s.WorkflowID); err != nil {
