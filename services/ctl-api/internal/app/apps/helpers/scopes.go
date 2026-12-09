@@ -44,6 +44,10 @@ func PreloadAppRegistryRetentionConfig(db *gorm.DB) *gorm.DB {
 	return db.Preload("RegistryRetentionConfig")
 }
 
+func PreloadAppAWSMarketplaceConfig(db *gorm.DB) *gorm.DB {
+	return db.Preload("AWSMarketplaceConfig")
+}
+
 // component role config
 func PreloadAppOperationRoleConfig(db *gorm.DB) *gorm.DB {
 	return db.Preload("OperationRoleConfig").

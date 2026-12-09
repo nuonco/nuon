@@ -209,6 +209,10 @@ func (t *Templates) getAWSTemplate(inp *stacks.TemplateInput) (*cloudformation.T
 		"ParameterGroups": pgs,
 	}
 
+	if err := validateManagedPolicySizes(tmpl); err != nil {
+		return nil, err
+	}
+
 	return tmpl, nil
 }
 

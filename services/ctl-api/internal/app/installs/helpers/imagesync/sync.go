@@ -48,6 +48,32 @@ func RunSyncJob(ctx workflow.Context, req RunSyncJobRequest) error {
 	l.Info("syncing image into install OCI repository")
 	status(ctx, installDeploy.ID, app.InstallDeployStatusPlanning, "creating sync plan")
 
+	mpRes, err := activities.AwaitResolveMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
+		InstallID:       install.ID,
+		InstallDeployID: installDeploy.ID,
+	})
+	if err != nil {
+		status(ctx, installDeploy.ID, app.InstallDeployStatusError, "unable to resolve marketplace artifact")
+		return fmt.Errorf("unable to resolve marketplace artifact: %w", err)
+	}
+	if mpRes != nil && mpRes.Resolved {
+		l.Info("resolved AWS Marketplace ECR image directly, skipping install registry copy",
+			zap.String("repository", mpRes.Outputs.Repository),
+			zap.String("digest", mpRes.Outputs.Digest),
+		)
+		if _, err := activities.AwaitCreateOCIArtifact(ctx, activities.CreateOCIArtifactRequest{
+			OwnerID:   installDeploy.ID,
+			OwnerType: "install_deploys",
+			Outputs:   mpRes.Outputs,
+		}); err != nil {
+			return errors.Wrap(err, "unable to create oci artifact")
+		}
+		if err := activities.AwaitSetDeployAppliedAt(ctx, activities.SetDeployAppliedAtRequest{DeployID: installDeploy.ID, RecordDependencies: true}); err != nil {
+			return errors.Wrap(err, "unable to record applied image sync")
+		}
+		return nil
+	}
+
 	build, err := activities.AwaitGetComponentBuildByComponentBuildID(ctx, installDeploy.ComponentBuildID)
 	if err != nil {
 		status(ctx, installDeploy.ID, app.InstallDeployStatusError, "unable to get component build")

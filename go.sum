@@ -1687,6 +1687,14 @@ github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.19.25 h1:2pQEbwf+/6EDb
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.19.25/go.mod h1:KvT6NCcQ0EZ+ZkVRrlBMt04Po3ok23YELEp7WimhLhM=
 github.com/aws/aws-sdk-go-v2/service/kms v1.61.4 h1:vW7497x7W6ucLJAqDt96jIdO4+IWLMB3p98UubwjdqM=
 github.com/aws/aws-sdk-go-v2/service/kms v1.61.4/go.mod h1:Vz59N7x42VGLXZ5dGL9b10QhrU4GQv7MqnO7wc8bl9U=
+github.com/aws/aws-sdk-go-v2/service/marketplaceagreement v1.30.2 h1:hn2rdswqww360GDAe7bkGa+OWSGSXhMaVXHKKovOPSo=
+github.com/aws/aws-sdk-go-v2/service/marketplaceagreement v1.30.2/go.mod h1:sEdHWfW5ZhMCjXr1Y9u8A9TqE4OIKeDoh//En071+hQ=
+github.com/aws/aws-sdk-go-v2/service/marketplacecatalog v1.53.0 h1:6tftyDZw6O3eqgOITyNHyKn8iAwA/HcrrPgalk80cg4=
+github.com/aws/aws-sdk-go-v2/service/marketplacecatalog v1.53.0/go.mod h1:48j3ZlEBuCVrZB7rq/9RAiYWvTMQGw3fjRMLFHS2oOM=
+github.com/aws/aws-sdk-go-v2/service/marketplacedeployment v1.19.4 h1:VZQAYNjzmOMiV3tDIZezgmSklCJMMQ2pBrQLYUyMHAw=
+github.com/aws/aws-sdk-go-v2/service/marketplacedeployment v1.19.4/go.mod h1:y+hqusq8AjN7Mmql+9RcUGzwq3jDRlLTHcmKkC6ZQMQ=
+github.com/aws/aws-sdk-go-v2/service/marketplacemetering v1.46.3 h1:m/kDAZp6j3xmi0Di+V0Eg1l5sIModtBrnPpHA0pLTZ0=
+github.com/aws/aws-sdk-go-v2/service/marketplacemetering v1.46.3/go.mod h1:Fmb0SDxdIK+wBPIFlE5xs2YTHbiO+wHuel7quzzdQzk=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.61.0 h1:W3+0Cbc9awFBr9Yt7nFUkvB4N4e7vVIGtKD1qDttXn4=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.61.0/go.mod h1:Wa3q5R2uwIfIL3HZH+vG1/P9y7CjjfzTgcz5IWXlsZs=
 github.com/aws/aws-sdk-go-v2/service/s3 v1.102.2 h1:ie4ElCmUKS26pzrZcIk/lmt4yWjAqLLcawstyQCh298=

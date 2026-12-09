@@ -1,0 +1,275 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
+)
+
+const marketplaceStackNameInput = "stack_name"
+
+type AWSMarketplaceEnrollmentStatus string
+
+const (
+	AWSMarketplaceEnrollmentStatusReady           AWSMarketplaceEnrollmentStatus = "ready"
+	AWSMarketplaceEnrollmentStatusPending         AWSMarketplaceEnrollmentStatus = "pending"
+	AWSMarketplaceEnrollmentStatusSetupIncomplete AWSMarketplaceEnrollmentStatus = "setup_incomplete"
+	AWSMarketplaceEnrollmentStatusAddonRequired   AWSMarketplaceEnrollmentStatus = "addon_required"
+	AWSMarketplaceEnrollmentStatusRegionRequired  AWSMarketplaceEnrollmentStatus = "region_required"
+)
+
+// AWSMarketplaceEnrollment reports how far a Marketplace subscription got
+// through setup. pending means the install is still creating its runner and
+// stack version; call enroll again to finish sharing the launch values.
+type AWSMarketplaceEnrollment struct {
+	Status      AWSMarketplaceEnrollmentStatus `json:"status"`
+	InstallID   string                         `json:"install_id,omitempty"`
+	AccountID   string                         `json:"account_id"`
+	AgreementID string                         `json:"agreement_id"`
+	ProductID   string                         `json:"product_id"`
+	Region      string                         `json:"region,omitempty"`
+	StackName   string                         `json:"stack_name"`
+	LaunchURL   string                         `json:"launch_url"`
+}
+
+type marketplaceSubscription struct {
+	cfg         *app.AppAWSMarketplaceConfig
+	seller      awsmarketplace.Seller
+	accountID   string
+	agreementID string
+	productID   string
+}
+
+func (m *marketplaceSubscription) enrollment(status AWSMarketplaceEnrollmentStatus) *AWSMarketplaceEnrollment {
+	return &AWSMarketplaceEnrollment{
+		Status:      status,
+		AccountID:   m.accountID,
+		AgreementID: m.agreementID,
+		ProductID:   m.productID,
+		StackName:   awsmarketplace.StackName(m.agreementID),
+		LaunchURL:   awsmarketplace.LaunchURL(m.productID, m.agreementID),
+	}
+}
+
+func marketplaceUserError(err error) error {
+	switch {
+	case errors.Is(err, awsmarketplace.ErrRegistrationToken):
+		return stderr.ErrUser{Err: err, Description: "the AWS Marketplace registration token is invalid or expired"}
+	case errors.Is(err, awsmarketplace.ErrAgreementRejected):
+		return stderr.ErrAuthorization{Err: err, Description: "the AWS Marketplace agreement does not belong to this account or is not active"}
+	}
+	return err
+}
+
+// resolveMarketplaceSubscription trusts nothing in the request beyond the
+// registration token: the token names the buyer account, and the seller's
+// Agreement API confirms that account holds an active agreement for the product.
+func (s *service) resolveMarketplaceSubscription(ctx context.Context, candidates []*app.AppAWSMarketplaceConfig, token, agreementID, productID string) (*marketplaceSubscription, error) {
+	if token == "" || agreementID == "" || productID == "" {
+		return nil, stderr.ErrUser{
+			Err:         fmt.Errorf("registration token, agreement ID, and product ID are required"),
+			Description: "AWS Marketplace did not send a registration token, agreement ID, and product ID",
+		}
+	}
+	var lastErr error = awsmarketplace.ErrRegistrationToken
+	for _, cfg := range candidates {
+		if cfg.SaaSProductID != productID {
+			continue
+		}
+		seller, err := s.helpers.MarketplaceSeller(ctx, cfg.OrgID, cfg.SellerCloudConnectionID)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		customer, err := seller.ResolveCustomer(ctx, token)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		agreement, err := seller.DescribeAgreement(ctx, agreementID)
+		if err != nil {
+			return nil, err
+		}
+		if err := awsmarketplace.VerifySubscription(agreement, customer.AccountID, productID); err != nil {
+			return nil, err
+		}
+		return &marketplaceSubscription{
+			cfg:         cfg,
+			seller:      seller,
+			accountID:   customer.AccountID,
+			agreementID: agreementID,
+			productID:   productID,
+		}, nil
+	}
+	return nil, lastErr
+}
+
+func (s *service) marketplaceAddonSubscribed(ctx context.Context, sub *marketplaceSubscription) (bool, error) {
+	if sub.cfg.ContainerProductID == "" {
+		return true, nil
+	}
+	ids, err := sub.seller.ActiveAgreementIDs(ctx, sub.cfg.ContainerProductID, sub.accountID)
+	if err != nil {
+		return false, err
+	}
+	return len(ids) > 0, nil
+}
+
+func (s *service) existingMarketplaceInstall(ctx context.Context, sub *marketplaceSubscription) (*app.Install, error) {
+	install, err := s.helpers.MarketplaceInstallByAgreement(ctx, sub.cfg.OrgID, sub.agreementID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("unable to look up install for agreement: %w", err)
+	}
+	if install.Labels[app.InstallLabelBuyerAccountID] != sub.accountID {
+		return nil, fmt.Errorf("%w: agreement %s is mapped to another account", awsmarketplace.ErrAgreementRejected, sub.agreementID)
+	}
+	return install, nil
+}
+
+func (s *service) marketplaceAppInputs(ctx context.Context, appConfigID string) ([]app.AppInput, error) {
+	var inputCfg app.AppInputConfig
+	err := s.db.WithContext(ctx).
+		Where(app.AppInputConfig{AppConfigID: appConfigID}).
+		Preload("AppInputs").
+		Order("created_at DESC").
+		First(&inputCfg).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return inputCfg.AppInputs, nil
+}
+
+func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSubscription, region string, inputs map[string]*string) (*app.Install, error) {
+	appInputs, err := s.marketplaceAppInputs(ctx, sub.cfg.AppConfigID)
+	if err != nil {
+		return nil, fmt.Errorf("unable to load app inputs: %w", err)
+	}
+	merged := make(map[string]*string, len(inputs)+1)
+	for _, in := range appInputs {
+		if in.Name == marketplaceStackNameInput {
+			stackName := awsmarketplace.StackName(sub.agreementID)
+			merged[marketplaceStackNameInput] = &stackName
+		}
+	}
+	for k, v := range inputs {
+		merged[k] = v
+	}
+	for _, in := range appInputs {
+		if in.Required && in.Source != app.AppInputSourceCustomer && in.Default != "" {
+			if v, ok := merged[in.Name]; !ok || v == nil || *v == "" {
+				def := in.Default
+				merged[in.Name] = &def
+			}
+		}
+	}
+
+	org, err := cctx.OrgFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	params := &helpers.CreateInstallParams{
+		Name: awsmarketplace.InstallName(sub.accountID, sub.agreementID),
+		AWSAccount: &helpers.CreateInstallAWSAccountParams{
+			Region:    region,
+			AccountID: sub.accountID,
+		},
+		Inputs: merged,
+		InstallConfig: &helpers.CreateInstallConfigParams{
+			ApprovalOption: app.InstallApprovalOptionApproveAll,
+		},
+		Labels:      helpers.MarketplaceInstallLabels(sub.agreementID, sub.accountID, awsmarketplace.AgreementStatusActive),
+		SandboxMode: org.SandboxMode,
+	}
+	install, err := s.helpers.CreateInstall(ctx, sub.cfg.AppID, params)
+	if err != nil {
+		return nil, fmt.Errorf("unable to create install: %w", err)
+	}
+	if _, err := s.provisionNewInstall(ctx, install.ID, false, nil); err != nil {
+		return nil, fmt.Errorf("unable to provision install: %w", err)
+	}
+	return install, nil
+}
+
+// enrollMarketplaceSubscription maps an agreement to its install, creating it
+// on first use, then shares the launch values with AWS Marketplace. It is safe
+// to call repeatedly for the same agreement.
+func (s *service) enrollMarketplaceSubscription(ctx *gin.Context, sub *marketplaceSubscription, region string, inputs map[string]*string) (*AWSMarketplaceEnrollment, error) {
+	install, err := s.existingMarketplaceInstall(ctx, sub)
+	if err != nil {
+		return nil, err
+	}
+	if install == nil {
+		ok, err := s.marketplaceAddonSubscribed(ctx, sub)
+		if err != nil {
+			return nil, fmt.Errorf("unable to check the container add-on subscription: %w", err)
+		}
+		if !ok {
+			return sub.enrollment(AWSMarketplaceEnrollmentStatusAddonRequired), nil
+		}
+		if region == "" {
+			return sub.enrollment(AWSMarketplaceEnrollmentStatusRegionRequired), nil
+		}
+		install, err = s.createMarketplaceInstall(ctx, sub, region, inputs)
+		if err != nil {
+			return nil, err
+		}
+		install, err = s.helpers.MarketplaceInstallByAgreement(ctx, sub.cfg.OrgID, sub.agreementID)
+		if err != nil {
+			return nil, fmt.Errorf("unable to reload install: %w", err)
+		}
+	}
+	return s.shareMarketplaceParameters(ctx, sub, install)
+}
+
+func (s *service) shareMarketplaceParameters(ctx *gin.Context, sub *marketplaceSubscription, install *app.Install) (*AWSMarketplaceEnrollment, error) {
+	out := sub.enrollment(AWSMarketplaceEnrollmentStatusPending)
+	out.InstallID = install.ID
+	if install.AWSAccount != nil {
+		out.Region = install.AWSAccount.Region
+	}
+
+	params, err := s.buildMarketplaceDeploymentParameters(ctx, install, sub.agreementID)
+	if err != nil {
+		var userErr stderr.ErrUser
+		if errors.As(err, &userErr) {
+			return out, nil
+		}
+		return nil, err
+	}
+	secret, err := json.Marshal(params)
+	if err != nil {
+		return nil, err
+	}
+	err = sub.seller.PutDeploymentParameter(ctx, sub.productID, sub.agreementID, string(secret), awsmarketplace.DeploymentParameterExpiry)
+	if errors.Is(err, awsmarketplace.ErrSetupIncomplete) {
+		out.Status = AWSMarketplaceEnrollmentStatusSetupIncomplete
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(install.Labels[app.InstallLabelAgreementStatus], awsmarketplace.AgreementStatusActive) {
+		if err := s.helpers.SetMarketplaceAgreementStatus(ctx, install, awsmarketplace.AgreementStatusActive); err != nil {
+			return nil, err
+		}
+	}
+	out.Status = AWSMarketplaceEnrollmentStatusReady
+	return out, nil
+}

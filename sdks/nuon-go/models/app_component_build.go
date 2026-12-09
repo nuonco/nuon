@@ -77,6 +77,12 @@ type AppComponentBuild struct {
 	// log stream
 	LogStream *AppLogStream `json:"log_stream,omitempty"`
 
+	// marketplace digest
+	MarketplaceDigest string `json:"marketplace_digest,omitempty"`
+
+	// marketplace repository
+	MarketplaceRepository string `json:"marketplace_repository,omitempty"`
+
 	// NoOp is true when the runner detected SourceDigest matches the previous
 	// build's SourceDigest and skipped the artifact push.
 	//

@@ -1,28 +1,58 @@
 package service
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	appbundles "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/cloudformation"
 )
 
 // marketplacePhoneHomeTokenTimeout matches the regular phone-home token: a deployed
 // stack can be updated or deleted years after it was launched.
 const marketplacePhoneHomeTokenTimeout = time.Hour * 24 * 365 * 10
 
+type CreateInstallAWSMarketplaceDeploymentParametersRequest struct {
+	AgreementID string `json:"agreement_id,omitempty"`
+}
+
 // AWSMarketplaceDeploymentParameters is the secret AWS Marketplace stores in the buyer
 // account and passes to the install stack as NuonInstallSecretArn.
 type AWSMarketplaceDeploymentParameters struct {
-	InstallID      string `json:"install_id"`
-	RunnerID       string `json:"runner_id"`
-	PhoneHomeID    string `json:"phone_home_id"`
-	Region         string `json:"region"`
-	PhoneHomeToken string `json:"phone_home_token"`
+	InstallID      string            `json:"install_id"`
+	RunnerID       string            `json:"runner_id"`
+	PhoneHomeID    string            `json:"phone_home_id"`
+	Region         string            `json:"region"`
+	PhoneHomeToken string            `json:"phone_home_token"`
+	AgreementID    string            `json:"agreement_id,omitempty"`
+	StackInputs    map[string]string `json:"stack_inputs,omitempty"`
+}
+
+func (p AWSMarketplaceDeploymentParameters) MarshalJSON() ([]byte, error) {
+	m := map[string]any{
+		"install_id":       p.InstallID,
+		"runner_id":        p.RunnerID,
+		"phone_home_id":    p.PhoneHomeID,
+		"region":           p.Region,
+		"phone_home_token": p.PhoneHomeToken,
+	}
+	if p.AgreementID != "" {
+		m["agreement_id"] = p.AgreementID
+	}
+	if len(p.StackInputs) > 0 {
+		m["stack_inputs"] = p.StackInputs
+		for name, val := range p.StackInputs {
+			m[cloudformation.MarketplaceInputSecretKey(name)] = val
+		}
+	}
+	return json.Marshal(m)
 }
 
 // @ID						CreateInstallAWSMarketplaceDeploymentParameters
@@ -41,17 +71,33 @@ type AWSMarketplaceDeploymentParameters struct {
 // @Success				201	{object}	AWSMarketplaceDeploymentParameters
 // @Router					/v1/installs/{install_id}/aws-marketplace-deployment-parameters [post]
 func (s *service) CreateInstallAWSMarketplaceDeploymentParameters(ctx *gin.Context) {
+	var req CreateInstallAWSMarketplaceDeploymentParametersRequest
+	if ctx.Request != nil && ctx.Request.ContentLength > 0 {
+		if err := ctx.ShouldBindJSON(&req); err != nil {
+			ctx.Error(stderr.NewInvalidRequest(err))
+			return
+		}
+	}
+
 	install, err := s.getInstall(ctx, ctx.Param("install_id"))
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
+	params, err := s.buildMarketplaceDeploymentParameters(ctx, install, req.AgreementID)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, params)
+}
+
+func (s *service) buildMarketplaceDeploymentParameters(ctx *gin.Context, install *app.Install, agreementID string) (*AWSMarketplaceDeploymentParameters, error) {
 	if install.AWSAccount == nil || install.AWSAccount.Region == "" {
-		ctx.Error(stderr.ErrUser{
+		return nil, stderr.ErrUser{
 			Err:         fmt.Errorf("install %s has no AWS region", install.ID),
 			Description: "AWS Marketplace installs need the region they were registered for",
-		})
-		return
+		}
 	}
 
 	var runners []app.Runner
@@ -61,15 +107,13 @@ func (s *service) CreateInstallAWSMarketplaceDeploymentParameters(ctx *gin.Conte
 		Order("runners.created_at desc").
 		Limit(1).
 		Find(&runners).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to get install runner: %w", err))
-		return
+		return nil, fmt.Errorf("unable to get install runner: %w", err)
 	}
 	if len(runners) == 0 {
-		ctx.Error(stderr.ErrUser{
+		return nil, stderr.ErrUser{
 			Err:         fmt.Errorf("install %s has no runner", install.ID),
 			Description: "install has no runner yet",
-		})
-		return
+		}
 	}
 
 	var versions []app.InstallStackVersion
@@ -78,29 +122,82 @@ func (s *service) CreateInstallAWSMarketplaceDeploymentParameters(ctx *gin.Conte
 		Order("created_at desc").
 		Limit(1).
 		Find(&versions).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to get install stack version: %w", err))
-		return
+		return nil, fmt.Errorf("unable to get install stack version: %w", err)
 	}
 	if len(versions) == 0 || versions[0].PhoneHomeID == "" {
-		ctx.Error(stderr.ErrUser{
+		return nil, stderr.ErrUser{
 			Err:         fmt.Errorf("install %s has no stack version", install.ID),
 			Description: "install has no stack version yet",
-		})
-		return
+		}
 	}
 	version := versions[0]
 
 	token, err := s.acctClient.IssuePhoneHomeToken(ctx, version.ID, marketplacePhoneHomeTokenTimeout)
 	if err != nil {
-		ctx.Error(fmt.Errorf("unable to issue phone home token: %w", err))
-		return
+		return nil, fmt.Errorf("unable to issue phone home token: %w", err)
 	}
 
-	ctx.JSON(http.StatusCreated, AWSMarketplaceDeploymentParameters{
+	stackInputs, err := s.loadMarketplaceStackInputs(ctx, install, version.AppConfigID)
+	if err != nil {
+		return nil, fmt.Errorf("unable to resolve marketplace stack inputs: %w", err)
+	}
+
+	agreementID = strings.TrimSpace(agreementID)
+	if agreementID == "" && install.Labels != nil {
+		if v := install.Labels[app.InstallLabelAgreementID]; v != "" {
+			agreementID = v
+		} else if v := install.Labels[app.InstallLabelLegacyAgreementKey]; v != "" {
+			agreementID = v
+		}
+	}
+
+	return &AWSMarketplaceDeploymentParameters{
 		InstallID:      install.ID,
 		RunnerID:       runners[0].ID,
 		PhoneHomeID:    version.PhoneHomeID,
 		Region:         install.AWSAccount.Region,
 		PhoneHomeToken: token.Token,
-	})
+		AgreementID:    agreementID,
+		StackInputs:    stackInputs,
+	}, nil
+}
+
+func (s *service) loadMarketplaceStackInputs(ctx *gin.Context, install *app.Install, versionAppConfigID string) (map[string]string, error) {
+	appConfigID := versionAppConfigID
+	if appConfigID == "" {
+		appConfigID = install.AppConfigID
+	}
+	if appConfigID == "" {
+		return nil, nil
+	}
+
+	cfg, err := s.appsHelpers.GetAppBundleAppConfig(ctx, install.OrgID, install.AppID, appConfigID)
+	if err != nil {
+		return nil, err
+	}
+	referenced, err := appbundles.StackReferencedInputs(ctx, s.db, cfg)
+	if err != nil || len(referenced) == 0 {
+		return nil, err
+	}
+
+	var currentValues map[string]*string
+	installInputs, err := s.getInstallInputs(ctx, install.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(installInputs) > 0 {
+		currentValues = installInputs[0].Values
+	}
+
+	out := make(map[string]string, len(referenced))
+	for _, spec := range referenced {
+		val := spec.Default
+		if currentValues != nil {
+			if v, ok := currentValues[spec.Name]; ok && v != nil {
+				val = *v
+			}
+		}
+		out[spec.Name] = val
+	}
+	return out, nil
 }

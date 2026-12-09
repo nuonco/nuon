@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -32,6 +33,38 @@ func VirtualInstallID(appID string) string {
 // placeholder tokens, which root template validation rejects if they leak
 // into the compiled stack. Returns a copy: rendered blocks are deep-copied
 // so the caller's config is never mutated.
+func ExportInputSpecs(ctx context.Context, db *gorm.DB, appConfigID string) ([]appbundle.InputSpec, error) {
+	return exportInputSpecs(ctx, db, appConfigID)
+}
+
+func StackReferencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig) ([]appbundle.InputSpec, error) {
+	inputs, err := exportInputSpecs(ctx, db, cfg.ID)
+	if err != nil || len(inputs) == 0 {
+		return nil, err
+	}
+	rendered, err := renderConfigForStackCompile(cfg, VirtualInstallID(cfg.AppID), inputs)
+	if err != nil {
+		return nil, err
+	}
+	blob, err := json.Marshal([]any{
+		rendered.PermissionsConfig,
+		rendered.BreakGlassConfig,
+		rendered.SecretsConfig,
+		rendered.StackConfig,
+	})
+	if err != nil {
+		return nil, err
+	}
+	haystack := string(blob)
+	var referenced []appbundle.InputSpec
+	for _, in := range inputs {
+		if strings.Contains(haystack, appbundle.InputPlaceholder(in.Name)) {
+			referenced = append(referenced, in)
+		}
+	}
+	return referenced, nil
+}
+
 func RenderConfigForStackCompile(ctx context.Context, db *gorm.DB, cfg *app.AppConfig, installID string) (*app.AppConfig, error) {
 	inputs, err := exportInputSpecs(ctx, db, cfg.ID)
 	if err != nil {

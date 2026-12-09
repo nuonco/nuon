@@ -11,6 +11,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	actionshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/actions/helpers"
 	appshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
+	cloudconnectionshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections/helpers"
 	componenthelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/components/helpers"
 	runbookshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runbooks/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
@@ -84,6 +85,7 @@ type Params struct {
 	RunbooksHelpers  *runbookshelpers.Helpers
 	AppsHelpers      *appshelpers.Helpers
 	RunnersHelpers   *runnershelpers.Helpers
+	CloudConnections *cloudconnectionshelpers.Helpers `optional:"true"`
 	QueueClient      *queueclient.Client
 	EmitterClient    *emitterclient.Client
 	FeaturesClient   *features.Features
@@ -107,6 +109,8 @@ type Helpers struct {
 	blobSvc          blobstore.Service
 	mw               metrics.Writer
 	stateMetrics     *state.Metrics
+
+	cloudConnectionsHelpers *cloudconnectionshelpers.Helpers
 }
 
 func (h *Helpers) WithDB(db *gorm.DB) *Helpers {
@@ -131,5 +135,7 @@ func New(params Params) *Helpers {
 		blobSvc:          params.BlobService,
 		mw:               params.MW,
 		stateMetrics:     state.NewMetrics(params.MeterProvider),
+
+		cloudConnectionsHelpers: params.CloudConnections,
 	}
 }

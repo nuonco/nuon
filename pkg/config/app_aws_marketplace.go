@@ -1,0 +1,66 @@
+package config
+
+import (
+	"fmt"
+	"regexp"
+
+	"github.com/invopop/jsonschema"
+)
+
+var awsMarketplaceRepoPrefixPattern = regexp.MustCompile(`^[a-z0-9]+(?:[._/-][a-z0-9]+)*$`)
+
+type AWSMarketplaceConfig struct {
+	SaaSProductID           string   `mapstructure:"saas_product_id,omitempty" toml:"saas_product_id,omitempty" json:"saas_product_id,omitempty"`
+	ContainerProductID      string   `mapstructure:"container_product_id,omitempty" toml:"container_product_id,omitempty" json:"container_product_id,omitempty"`
+	DeliveryOptionID        string   `mapstructure:"delivery_option_id,omitempty" toml:"delivery_option_id,omitempty" json:"delivery_option_id,omitempty"`
+	SellerCloudConnectionID string   `mapstructure:"seller_cloud_connection_id,omitempty" toml:"seller_cloud_connection_id,omitempty" json:"seller_cloud_connection_id,omitempty"`
+	RepositoryPrefix        string   `mapstructure:"repository_prefix,omitempty" toml:"repository_prefix,omitempty" json:"repository_prefix,omitempty"`
+	PackageBucketName       string   `mapstructure:"package_bucket_name,omitempty" toml:"package_bucket_name,omitempty" json:"package_bucket_name,omitempty"`
+	PackageBucketRegion     string   `mapstructure:"package_bucket_region,omitempty" toml:"package_bucket_region,omitempty" json:"package_bucket_region,omitempty"`
+	DirectECRPull           bool     `mapstructure:"direct_ecr_pull,omitempty" toml:"direct_ecr_pull,omitempty" json:"direct_ecr_pull,omitempty"`
+	AutoPublishTemplates    bool     `mapstructure:"auto_publish_templates,omitempty" toml:"auto_publish_templates,omitempty" json:"auto_publish_templates,omitempty"`
+	BuyerInputs             []string `mapstructure:"buyer_inputs,omitempty" toml:"buyer_inputs,omitempty" json:"buyer_inputs,omitempty"`
+}
+
+func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
+	NewSchemaBuilder(schema).
+		Field("saas_product_id").Short("AWS Marketplace SaaS product ID").
+		Long("Entity ID of the AWS Marketplace SaaS product backing Quick Launch subscriptions.").
+		Example("prod-0123456789abcdef0").
+		Field("container_product_id").Short("AWS Marketplace container add-on product ID").
+		Long("Entity ID of the AWS Marketplace container product hosting runner and component images.").
+		Example("prod-abcdef0123456789a").
+		Field("delivery_option_id").Short("Quick Launch delivery option ID").
+		Long("Delivery option ID of the SaaS Quick Launch CloudFormation template.").
+		Example("do-0123456789abcdef0").
+		Field("seller_cloud_connection_id").Short("seller AWS cloud connection ID").
+		Long("CloudConnection ID used to assume the seller IAM role in the vendor's AWS Marketplace account.").
+		Field("repository_prefix").Short("Marketplace ECR repository prefix").
+		Long("Repository prefix under 709825985650.dkr.ecr.us-east-1.amazonaws.com where images are published.").
+		Example("acme/enterprise").
+		Field("package_bucket_name").Short("Quick Launch S3 package bucket").
+		Long("S3 bucket in the seller account where compiled Quick Launch template packages are uploaded.").
+		Field("package_bucket_region").Short("Quick Launch S3 package bucket region").
+		Long("AWS region of package_bucket_name.").
+		Example("us-east-1").
+		Field("direct_ecr_pull").Short("pull images directly from Marketplace ECR").
+		Long("When true, Marketplace installs skip copying images into a buyer ECR repository and reference 709825985650.dkr.ecr.us-east-1.amazonaws.com digests directly.").
+		Example(true).
+		Field("auto_publish_templates").Short("submit template change sets automatically").
+		Long("When true, stack changes submit Marketplace Quick Launch template change sets without waiting for manual approval.").
+		Example(false).
+		Field("buyer_inputs").Short("install inputs collected during Marketplace fulfillment").
+		Long("Names of app inputs collected during Step 2 Marketplace fulfillment.")
+}
+
+func (a *AWSMarketplaceConfig) Validate() error {
+	if a == nil {
+		return nil
+	}
+	if a.RepositoryPrefix != "" && !awsMarketplaceRepoPrefixPattern.MatchString(a.RepositoryPrefix) {
+		return ErrConfig{
+			Description: fmt.Sprintf("aws_marketplace repository_prefix %q is invalid, must be a lowercase OCI repository path", a.RepositoryPrefix),
+		}
+	}
+	return nil
+}

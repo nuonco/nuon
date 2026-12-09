@@ -25,9 +25,10 @@ type MarketplaceIdentity struct {
 // copies nested templates from the defaults of the MPS3 parameters when the package is
 // published, and buyers launch that copy, so a stale default ships a stale template.
 type MarketplacePackage struct {
-	S3BucketName   string
-	S3BucketRegion string
-	S3KeyPrefix    string
+	S3BucketName      string
+	S3BucketRegion    string
+	S3KeyPrefix       string
+	AgreementCheckURL string
 	// NestedKeys maps the source URL of each nested template to its key under S3KeyPrefix.
 	NestedKeys map[string]string
 }
@@ -145,6 +146,7 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	}
 
 	resources, _ := doc["Resources"].(map[string]any)
+	stripSupersededRoleBoundaries(doc, resources)
 	for _, logicalID := range sortedKeys(resources) {
 		if m.contains(logicalID) {
 			return nil, fmt.Errorf("resource logical ID %q contains an install identity", logicalID)
@@ -158,7 +160,7 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 		}
 	}
 
-	if err := addRegionGuard(resources); err != nil {
+	if err := addSetupGuard(resources, pkg); err != nil {
 		return nil, err
 	}
 	if err := addDeprovision(resources); err != nil {
@@ -167,7 +169,10 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	if err := addWorkloadBoundary(resources); err != nil {
 		return nil, err
 	}
-	gateOnRegionGuard(resources)
+	if err := boundPolicyAttachGrants(resources); err != nil {
+		return nil, err
+	}
+	gateOnSetupGuard(resources)
 	deprovisionFirst(resources)
 
 	for _, section := range []string{"Outputs", "Metadata", "Conditions", "Rules", "Mappings"} {
@@ -181,7 +186,19 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 		}
 	}
 
-	return json.Marshal(doc)
+	encoded, err := json.Marshal(doc)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range m.identities {
+		if len(id.Sentinel) >= 12 {
+			prefix := id.Sentinel[:12]
+			if strings.Contains(string(encoded), prefix) {
+				return nil, fmt.Errorf("template contains truncated sentinel prefix %q; do not slice install/runner identities in stack templates", prefix)
+			}
+		}
+	}
+	return encoded, nil
 }
 
 type marketplaceRewriter struct {
@@ -244,8 +261,13 @@ func (m marketplaceRewriter) rewriteResource(resources map[string]any, logicalID
 			props["Tags"] = kept
 		}
 	case typ == "AWS::CloudFormation::CustomResource" || strings.HasPrefix(typ, "Custom::"):
-		if err := m.moveURLToFunctionEnv(resources, logicalID, props); err != nil {
+		redirected, err := m.moveURLToFunctionEnv(resources, logicalID, props)
+		if err != nil {
 			return err
+		}
+		if redirected {
+			rsrc["Properties"] = m.rewritePhoneHomeProps(props)
+			return nil
 		}
 		if m.containsAny(props) {
 			return fmt.Errorf("custom resource %q passes an install identity as a property, which CloudFormation does not resolve from a secret", logicalID)
@@ -256,20 +278,52 @@ func (m marketplaceRewriter) rewriteResource(resources map[string]any, logicalID
 	return nil
 }
 
-func (m marketplaceRewriter) moveURLToFunctionEnv(resources map[string]any, logicalID string, props map[string]any) error {
+func MarketplacePhoneHomeToken(secretKey string) string {
+	return "__NUON_MP_SECRET_" + secretKey + "__"
+}
+
+func (m marketplaceRewriter) replacePhoneHomeSentinels(s string) string {
+	for _, id := range m.identities {
+		if strings.Contains(s, id.Sentinel) {
+			s = strings.ReplaceAll(s, id.Sentinel, MarketplacePhoneHomeToken(id.SecretKey))
+		}
+	}
+	return s
+}
+
+func (m marketplaceRewriter) rewritePhoneHomeProps(v any) any {
+	switch node := v.(type) {
+	case string:
+		return m.replacePhoneHomeSentinels(node)
+	case map[string]any:
+		out := make(map[string]any, len(node))
+		for k, child := range node {
+			out[m.replacePhoneHomeSentinels(k)] = m.rewritePhoneHomeProps(child)
+		}
+		return out
+	case []any:
+		for i, child := range node {
+			node[i] = m.rewritePhoneHomeProps(child)
+		}
+		return node
+	}
+	return v
+}
+
+func (m marketplaceRewriter) moveURLToFunctionEnv(resources map[string]any, logicalID string, props map[string]any) (bool, error) {
 	url, ok := props["url"].(string)
 	if !ok || !m.contains(url) {
-		return nil
+		return false, nil
 	}
 
 	fnID, err := serviceTokenFunction(props["ServiceToken"])
 	if err != nil {
-		return fmt.Errorf("custom resource %q: %w", logicalID, err)
+		return false, fmt.Errorf("custom resource %q: %w", logicalID, err)
 	}
 	fn, _ := resources[fnID].(map[string]any)
 	fnProps, _ := fn["Properties"].(map[string]any)
 	if fnProps == nil {
-		return fmt.Errorf("custom resource %q: service token function %q not found", logicalID, fnID)
+		return false, fmt.Errorf("custom resource %q: service token function %q not found", logicalID, fnID)
 	}
 
 	env, _ := fnProps["Environment"].(map[string]any)
@@ -290,7 +344,10 @@ func (m marketplaceRewriter) moveURLToFunctionEnv(resources map[string]any, logi
 	vars["NUON_PHONE_HOME_SECRET_ARN"] = map[string]any{"Ref": MarketplaceSecretParam}
 	vars["NUON_PHONE_HOME_SECRET_REGION"] = secretRegion()
 	vars["NUON_PHONE_HOME_ID"] = MarketplacePhoneHomeTokenSecretKey
-	return grantSecretRead(resources, fnID, fnProps)
+	if err := grantSecretRead(resources, fnID, fnProps); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // MarketplacePhoneHomeTokenSecretKey is the deployment parameter that holds the
@@ -393,7 +450,7 @@ func (m marketplaceRewriter) rewriteSub(sub any) any {
 		if !m.contains(body) {
 			return []any{body, existing}
 		}
-		body, vars := m.sub(body)
+		body, vars := m.subWithExisting(body, existing)
 		for k, val := range vars {
 			existing[k] = val
 		}
@@ -403,16 +460,36 @@ func (m marketplaceRewriter) rewriteSub(sub any) any {
 }
 
 func (m marketplaceRewriter) sub(body string) (string, map[string]any) {
+	return m.subWithExisting(body, nil)
+}
+
+func (m marketplaceRewriter) subWithExisting(body string, existing map[string]any) (string, map[string]any) {
 	vars := map[string]any{}
 	for _, id := range m.identities {
 		if !strings.Contains(body, id.Sentinel) {
 			continue
 		}
-		name := subVarName(id.SecretKey)
-		body = strings.ReplaceAll(body, id.Sentinel, "${"+name+"}")
-		vars[name] = map[string]any{
+		target := map[string]any{
 			"Fn::Sub": fmt.Sprintf("{{resolve:secretsmanager:${%s}:SecretString:%s}}", MarketplaceSecretParam, id.SecretKey),
 		}
+		base := subVarName(id.SecretKey)
+		name := base
+		for suffix := 2; ; suffix++ {
+			var collision any
+			var taken bool
+			if existing != nil {
+				collision, taken = existing[name]
+			}
+			if !taken {
+				collision, taken = vars[name]
+			}
+			if !taken || canonicalJSONKey(collision) == canonicalJSONKey(target) {
+				break
+			}
+			name = fmt.Sprintf("%s%d", base, suffix)
+		}
+		body = strings.ReplaceAll(body, id.Sentinel, "${"+name+"}")
+		vars[name] = target
 	}
 	return body, vars
 }
@@ -422,32 +499,40 @@ func escapeSub(s string) string {
 }
 
 func subVarName(secretKey string) string {
-	parts := strings.Split(secretKey, "_")
-	for i, p := range parts {
+	parts := nonAlnumSplitPattern.Split(secretKey, -1)
+	var b strings.Builder
+	b.WriteString("Marketplace")
+	for _, p := range parts {
 		if p != "" {
-			parts[i] = strings.ToUpper(p[:1]) + p[1:]
+			b.WriteString(strings.ToUpper(p[:1]))
+			b.WriteString(p[1:])
 		}
 	}
-	return "Marketplace" + strings.Join(parts, "")
+	return b.String()
 }
 
 // addWorkloadBoundary is the ceiling on every role this stack creates. It allows the
 // role's own policies through, and refuses two things: a role created without this
 // boundary, and any change to the runner role or to the boundary itself. The runner
 // role lives in the nested stack and is matched by its name suffix.
+const workloadBoundaryID = "WorkloadPermissionBoundary"
+
 func addWorkloadBoundary(resources map[string]any) error {
-	const logicalID = "WorkloadPermissionBoundary"
+	const logicalID = workloadBoundaryID
 	if _, exists := resources[logicalID]; exists {
 		return fmt.Errorf("template already defines %s", logicalID)
 	}
+	stripSupersededRoleBoundaries(nil, resources)
 
 	allowed, err := boundaryAllowStatements(resources)
 	if err != nil {
 		return err
 	}
 
-	boundaryARN := map[string]any{
-		"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${AWS::StackName}-workload-boundary",
+	boundaryARN := workloadBoundaryARN()
+	allowed, err = foldBoundaryAttachGrants(allowed, boundaryARN)
+	if err != nil {
+		return err
 	}
 	boundary := map[string]any{
 		"Type": "AWS::IAM::ManagedPolicy",
@@ -466,27 +551,21 @@ func addWorkloadBoundary(resources map[string]any) error {
 							"StringNotEquals": map[string]any{"iam:PermissionsBoundary": boundaryARN},
 						},
 					},
+					// Role actions never match the policy ARN and policy actions never match
+					// the role ARNs, so one statement denies exactly what two would.
 					map[string]any{
-						"Sid":    "DenyRunnerRoleChanges",
+						"Sid":    "DenyRunnerAndBoundaryChanges",
 						"Effect": "Deny",
 						"Action": []string{
-							"iam:AttachRolePolicy", "iam:DeleteRole", "iam:DeleteRolePermissionsBoundary",
-							"iam:DeleteRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePermissionsBoundary",
-							"iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole", "iam:UpdateAssumeRolePolicy",
-							"iam:UpdateRole", "iam:UpdateRoleDescription",
+							"iam:AttachRolePolicy", "iam:CreatePolicyVersion", "iam:DeletePolicy*",
+							"iam:DeleteRole*", "iam:DetachRolePolicy", "iam:PutRole*",
+							"iam:SetDefaultPolicyVersion", "iam:TagRole", "iam:UntagRole", "iam:Update*",
 						},
 						"Resource": []any{
 							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-runner-instance"},
 							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-phone-home"},
+							boundaryARN,
 						},
-					},
-					map[string]any{
-						"Sid":    "DenyBoundaryChanges",
-						"Effect": "Deny",
-						"Action": []string{
-							"iam:CreatePolicyVersion", "iam:DeletePolicy", "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion",
-						},
-						"Resource": boundaryARN,
 					},
 				),
 			},
@@ -501,6 +580,11 @@ func addWorkloadBoundary(resources map[string]any) error {
 		return fmt.Errorf("workload boundary is %d characters, over the %d character IAM limit", policyLen, maxManagedPolicyChars)
 	}
 	resources[logicalID] = boundary
+	if php, ok := resources["PhoneHomeProps"].(map[string]any); ok {
+		if phpProps, ok := php["Properties"].(map[string]any); ok {
+			phpProps["workload_boundary_arn"] = map[string]any{"Ref": logicalID}
+		}
+	}
 
 	for _, logicalID := range sortedKeys(resources) {
 		rsrc, ok := resources[logicalID].(map[string]any)
@@ -530,12 +614,7 @@ var boundableManagedPolicies = map[string][]any{
 const maxManagedPolicyChars = 6144
 
 func policyDocumentLength(policy map[string]any) (int, error) {
-	props, _ := policy["Properties"].(map[string]any)
-	doc, err := json.Marshal(props["PolicyDocument"])
-	if err != nil {
-		return 0, err
-	}
-	return len(doc), nil
+	return renderedPolicyDocumentLength(policy)
 }
 
 // boundaryAllowStatements is the union of what the roles in this template are
@@ -567,20 +646,8 @@ func boundaryAllowStatements(resources map[string]any) ([]any, error) {
 			}
 		}
 
-		arns, _ := props["ManagedPolicyArns"].([]any)
-		for _, arn := range arns {
-			switch v := arn.(type) {
-			case string:
-				known, ok := boundableManagedPolicies[v]
-				if !ok {
-					return nil, fmt.Errorf("role %s attaches %s, which cannot be bounded in a Marketplace template: use inline or named policies", id, v)
-				}
-				statements = append(statements, known...)
-			case map[string]any:
-				if ref, ok := v["Ref"].(string); ok {
-					attached[ref] = true
-				}
-			}
+		if err := collectManagedPolicy(id, props["ManagedPolicyArns"], attached, &statements); err != nil {
+			return nil, err
 		}
 	}
 
@@ -596,16 +663,62 @@ func boundaryAllowStatements(resources map[string]any) ([]any, error) {
 				statements = append(statements, allowStatements(props["PolicyDocument"])...)
 			}
 		case "AWS::IAM::Policy":
-			roles, _ := props["Roles"].([]any)
-			for _, r := range roles {
-				if ref, ok := r.(map[string]any); ok && roleIDs[fmt.Sprint(ref["Ref"])] {
-					statements = append(statements, allowStatements(props["PolicyDocument"])...)
-					break
-				}
+			if policyTargetsRole(props["Roles"], roleIDs) {
+				statements = append(statements, allowStatements(props["PolicyDocument"])...)
 			}
 		}
 	}
-	return dedupeStatements(statements), nil
+	return compactBoundaryStatements(dedupeStatements(statements)), nil
+}
+
+func collectManagedPolicy(roleID string, v any, attached map[string]bool, statements *[]any) error {
+	switch node := v.(type) {
+	case string:
+		known, ok := boundableManagedPolicies[node]
+		if !ok {
+			return fmt.Errorf("role %s attaches %s, which cannot be bounded in a Marketplace template: use inline or named policies", roleID, node)
+		}
+		*statements = append(*statements, known...)
+	case []any:
+		for _, item := range node {
+			if err := collectManagedPolicy(roleID, item, attached, statements); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		if ref, ok := node["Ref"].(string); ok {
+			if ref != "AWS::NoValue" {
+				attached[ref] = true
+			}
+			return nil
+		}
+		if branch, ok := node["Fn::If"].([]any); ok && len(branch) == 3 {
+			if err := collectManagedPolicy(roleID, branch[1], attached, statements); err != nil {
+				return err
+			}
+			return collectManagedPolicy(roleID, branch[2], attached, statements)
+		}
+	}
+	return nil
+}
+
+func policyTargetsRole(v any, roleIDs map[string]bool) bool {
+	switch node := v.(type) {
+	case []any:
+		for _, item := range node {
+			if policyTargetsRole(item, roleIDs) {
+				return true
+			}
+		}
+	case map[string]any:
+		if ref, ok := node["Ref"].(string); ok {
+			return roleIDs[ref]
+		}
+		if branch, ok := node["Fn::If"].([]any); ok && len(branch) == 3 {
+			return policyTargetsRole(branch[1], roleIDs) || policyTargetsRole(branch[2], roleIDs)
+		}
+	}
+	return false
 }
 
 // A managed policy is capped at 6,144 characters, and several roles usually share statements.
@@ -647,35 +760,108 @@ func allowStatements(document any) []any {
 const MarketplaceRegionSecretKey = "region"
 
 const (
-	regionGuardID         = "RegionGuard"
-	regionGuardFunctionID = "RegionGuardFunction"
-	regionGuardRoleID     = "RegionGuardRole"
+	setupGuardID         = "SetupGuard"
+	setupGuardFunctionID = "SetupGuardFunction"
+	setupGuardRoleID     = "SetupGuardRole"
 )
 
-const regionGuardCode = `import os
+const setupGuardCode = `import datetime
+import json
+import os
+import urllib.request
+
+import boto3
 import cfnresponse
 
+NOT_FINISHED = (
+    "Setup is not finished. Go back to the AWS Marketplace page, choose Step 2 "
+    "'Sign in or create an account', complete the setup, refresh the page, then launch this template again."
+)
+EXPIRED = (
+    "Your setup expired on %s. Go back to the AWS Marketplace page, repeat Step 2 "
+    "'Sign in or create an account', refresh the page, then launch this template again."
+)
+REGION_MISMATCH = "This install is registered for %s. Launch the stack in %s, not %s."
+ENDED = (
+    "This subscription is no longer active. Subscribe again in AWS Marketplace, complete Step 2 "
+    "'Sign in or create an account', refresh the page, then launch this template again."
+)
+UNVERIFIED = (
+    "We could not confirm your subscription. Try launching again in a few minutes. If it keeps "
+    "failing, contact support with your AWS account ID."
+)
+
+
 def handler(event, context):
-    expected = os.environ["NUON_EXPECTED_REGION"]
-    actual = os.environ["AWS_REGION"]
-    if event["RequestType"] != "Delete" and expected != actual:
-        reason = "This install is registered for %s. Launch the stack in %s, not %s." % (expected, expected, actual)
-        cfnresponse.send(event, context, cfnresponse.FAILED, {}, "region-guard", reason=reason)
+    req_type = event.get("RequestType")
+    if req_type == "Delete":
+        cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "setup-guard")
         return
-    cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "region-guard")
+    arn = os.environ["NUON_SECRET_ARN"]
+    sm = boto3.client("secretsmanager", region_name=os.environ["NUON_SECRET_REGION"])
+    try:
+        meta = sm.describe_secret(SecretId=arn)
+        values = json.loads(sm.get_secret_value(SecretId=arn)["SecretString"])
+    except Exception:
+        cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=NOT_FINISHED)
+        return
+    install_id = values.get("install_id", "")
+    if not install_id:
+        cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=NOT_FINISHED)
+        return
+    expected_region = values.get("region", "")
+    actual_region = os.environ.get("AWS_REGION", "")
+    if expected_region and expected_region != actual_region:
+        reason = REGION_MISMATCH % (expected_region, expected_region, actual_region)
+        cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=reason)
+        return
+    if req_type == "Create":
+        tags = {x["Key"]: x["Value"] for x in meta.get("Tags", [])}
+        raw = tags.get("expirationDate")
+        if raw:
+            expires = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if expires < datetime.datetime.now(datetime.timezone.utc):
+                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=EXPIRED % expires.strftime("%Y-%m-%d %H:%M UTC"))
+                return
+        check_url = os.environ.get("NUON_AGREEMENT_CHECK_URL", "")
+        if check_url:
+            headers = {"Content-Type": "application/json"}
+            if values.get("phone_home_token"):
+                headers["Authorization"] = "Bearer " + values["phone_home_token"]
+            body = json.dumps({"install_id": install_id, "agreement_id": values.get("agreement_id", "")}).encode("utf-8")
+            req = urllib.request.Request(check_url, data=body, method="POST", headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    result = json.loads(resp.read())
+            except Exception:
+                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=UNVERIFIED)
+                return
+            if not result.get("active"):
+                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=ENDED)
+                return
+    cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "setup-guard")
 `
 
-// addRegionGuard fails the stack when it is launched outside the registered region.
-// Rules cannot read a dynamic reference, so the check runs in a Lambda that receives
-// the region through its environment, where CloudFormation does resolve it.
-func addRegionGuard(resources map[string]any) error {
-	for _, id := range []string{regionGuardID, regionGuardFunctionID, regionGuardRoleID} {
+func addSetupGuard(resources map[string]any, pkg *MarketplacePackage) error {
+	for _, id := range []string{setupGuardID, setupGuardFunctionID, setupGuardRoleID} {
 		if _, exists := resources[id]; exists {
 			return fmt.Errorf("template already defines %s", id)
 		}
 	}
 
-	resources[regionGuardRoleID] = map[string]any{
+	checkURL := ""
+	if pkg != nil && pkg.AgreementCheckURL != "" {
+		checkURL = pkg.AgreementCheckURL
+	} else {
+		derived, err := defaultAgreementCheckURL(resources)
+		if err != nil {
+			return err
+		}
+		checkURL = derived
+	}
+
+	functionName := map[string]any{"Fn::Sub": "${AWS::StackName}-setup-guard"}
+	resources[setupGuardRoleID] = map[string]any{
 		"Type": "AWS::IAM::Role",
 		"Properties": map[string]any{
 			"AssumeRolePolicyDocument": map[string]any{
@@ -688,39 +874,85 @@ func addRegionGuard(resources map[string]any) error {
 					},
 				},
 			},
-		},
-	}
-	resources[regionGuardFunctionID] = map[string]any{
-		"Type": "AWS::Lambda::Function",
-		"Properties": map[string]any{
-			"Runtime": "python3.12",
-			"Handler": "index.handler",
-			"Timeout": 30,
-			"Role":    map[string]any{"Fn::GetAtt": []any{regionGuardRoleID, "Arn"}},
-			"Code":    map[string]any{"ZipFile": regionGuardCode},
-			"Environment": map[string]any{
-				"Variables": map[string]any{
-					"NUON_EXPECTED_REGION": map[string]any{
-						"Fn::Sub": fmt.Sprintf("{{resolve:secretsmanager:${%s}:SecretString:%s}}", MarketplaceSecretParam, MarketplaceRegionSecretKey),
+			"Policies": []any{
+				map[string]any{
+					"PolicyName": "ReadSetupSecret",
+					"PolicyDocument": map[string]any{
+						"Version": "2012-10-17",
+						"Statement": []any{
+							map[string]any{
+								"Effect":   "Allow",
+								"Action":   []string{"secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"},
+								"Resource": map[string]any{"Ref": MarketplaceSecretParam},
+							},
+							map[string]any{
+								"Effect": "Allow",
+								"Action": []string{"logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"},
+								"Resource": map[string]any{
+									"Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-setup-guard:*",
+								},
+							},
+						},
 					},
 				},
 			},
 		},
 	}
-	resources[regionGuardID] = map[string]any{
-		"Type": "Custom::RegionGuard",
+	resources[setupGuardFunctionID] = map[string]any{
+		"Type": "AWS::Lambda::Function",
 		"Properties": map[string]any{
-			"ServiceToken": map[string]any{"Fn::GetAtt": []any{regionGuardFunctionID, "Arn"}},
+			"FunctionName": functionName,
+			"Runtime":      "python3.12",
+			"Handler":      "index.handler",
+			"Timeout":      60,
+			"Role":         map[string]any{"Fn::GetAtt": []any{setupGuardRoleID, "Arn"}},
+			"Code":         map[string]any{"ZipFile": setupGuardCode},
+			"Environment": map[string]any{
+				"Variables": map[string]any{
+					"NUON_SECRET_ARN":          map[string]any{"Ref": MarketplaceSecretParam},
+					"NUON_SECRET_REGION":       secretRegion(),
+					"NUON_AGREEMENT_CHECK_URL": checkURL,
+				},
+			},
+		},
+	}
+	resources[setupGuardID] = map[string]any{
+		"Type": "Custom::SetupGuard",
+		"Properties": map[string]any{
+			"ServiceToken": map[string]any{"Fn::GetAtt": []any{setupGuardFunctionID, "Arn"}},
 		},
 	}
 	return nil
 }
 
-// gateOnRegionGuard makes every other resource wait for the guard, so a stack in the
-// wrong region fails before it creates anything.
-func gateOnRegionGuard(resources map[string]any) {
+func defaultAgreementCheckURL(resources map[string]any) (string, error) {
+	phoneHomeURL, err := phoneHomeURLVar(resources)
+	if err != nil {
+		return "", err
+	}
+	raw := ""
+	switch v := phoneHomeURL.(type) {
+	case string:
+		raw = v
+	case map[string]any:
+		switch sub := v["Fn::Sub"].(type) {
+		case string:
+			raw = sub
+		case []any:
+			if len(sub) > 0 {
+				raw, _ = sub[0].(string)
+			}
+		}
+	}
+	if idx := strings.Index(raw, "/v1/installs/"); idx > 0 {
+		return raw[:idx] + "/v1/aws-marketplace/agreement-check", nil
+	}
+	return "", nil
+}
+
+func gateOnSetupGuard(resources map[string]any) {
 	skip := map[string]bool{
-		regionGuardID: true, regionGuardFunctionID: true, regionGuardRoleID: true,
+		setupGuardID: true, setupGuardFunctionID: true, setupGuardRoleID: true,
 		"WorkloadPermissionBoundary": true,
 	}
 	for _, logicalID := range sortedKeys(resources) {
@@ -730,11 +962,11 @@ func gateOnRegionGuard(resources map[string]any) {
 		}
 		switch deps := rsrc["DependsOn"].(type) {
 		case nil:
-			rsrc["DependsOn"] = []any{regionGuardID}
+			rsrc["DependsOn"] = []any{setupGuardID}
 		case string:
-			rsrc["DependsOn"] = []any{deps, regionGuardID}
+			rsrc["DependsOn"] = []any{deps, setupGuardID}
 		case []any:
-			rsrc["DependsOn"] = append(deps, regionGuardID)
+			rsrc["DependsOn"] = append(deps, setupGuardID)
 		}
 	}
 }
@@ -916,7 +1148,11 @@ func phoneHomeURLVar(resources map[string]any) (any, error) {
 }
 
 func appendToSub(v any, suffix string) any {
-	sub, _ := v.(map[string]any)["Fn::Sub"].([]any)
+	if s, ok := v.(string); ok {
+		return s + suffix
+	}
+	node, _ := v.(map[string]any)
+	sub, _ := node["Fn::Sub"].([]any)
 	if len(sub) != 2 {
 		return v
 	}
@@ -935,7 +1171,7 @@ func deprovisionFirst(resources map[string]any) {
 	var conditional []any
 	for _, logicalID := range sortedKeys(resources) {
 		switch logicalID {
-		case deprovisionID, deprovisionFunctionID, deprovisionRoleID, regionGuardID:
+		case deprovisionID, deprovisionFunctionID, deprovisionRoleID, setupGuardID:
 			continue
 		}
 		other, _ := resources[logicalID].(map[string]any)
@@ -953,7 +1189,7 @@ func deprovisionFirst(resources map[string]any) {
 	}
 }
 
-func sortedKeys(m map[string]any) []string {
+func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

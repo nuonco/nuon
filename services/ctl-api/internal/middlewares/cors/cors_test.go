@@ -93,6 +93,32 @@ func TestCORSAllowsConfiguredOriginOnly(t *testing.T) {
 		},
 	}
 
+	t.Run("marketplace pages accept form posts from aws", func(t *testing.T) {
+		m := New(nil, zap.NewNop(), &internal.Config{AppURL: "https://app.byoc.example.com"})
+		e := gin.New()
+		e.Use(m.Handler())
+		for _, path := range []string{"/v1/aws-marketplace/fulfillment", "/v1/aws-marketplace/launch", "/v1/orgs"} {
+			e.POST(path, func(c *gin.Context) { c.Status(http.StatusOK) })
+		}
+		for path, want := range map[string]int{
+			"/v1/aws-marketplace/fulfillment": http.StatusOK,
+			"/v1/aws-marketplace/launch":      http.StatusOK,
+			"/v1/orgs":                        http.StatusForbidden,
+		} {
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("x-amzn-marketplace-token=t"))
+			req.Header.Set("Origin", "https://aws.amazon.com")
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Errorf("POST %s = %d, want %d", path, rec.Code, want)
+			}
+			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+				t.Errorf("POST %s Access-Control-Allow-Origin = %q, want none", path, got)
+			}
+		}
+	})
+
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := New(nil, zap.NewNop(), &internal.Config{

@@ -51,6 +51,10 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ecr v1.55.3
 	github.com/aws/aws-sdk-go-v2/service/ecrpublic v1.38.10
 	github.com/aws/aws-sdk-go-v2/service/eks v1.64.0
+	github.com/aws/aws-sdk-go-v2/service/marketplaceagreement v1.30.2
+	github.com/aws/aws-sdk-go-v2/service/marketplacecatalog v1.53.0
+	github.com/aws/aws-sdk-go-v2/service/marketplacedeployment v1.19.4
+	github.com/aws/aws-sdk-go-v2/service/marketplacemetering v1.46.3
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.61.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.102.2
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.35.4

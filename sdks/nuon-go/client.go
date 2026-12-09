@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/go-openapi/runtime"
 	httptransport "github.com/go-openapi/runtime/client"
 	"github.com/go-playground/validator/v10"
 
@@ -104,6 +106,12 @@ type Client interface {
 	GetAppBundle(ctx context.Context, appID, bundleID string) (*models.ServiceBundleResponse, error)
 	CreateAppBundle(ctx context.Context, appID string, req *models.ServiceCreateBundleRequest) (*models.ServiceBundleResponse, error)
 	CreateAppBundleDownloadGrant(ctx context.Context, appID, bundleID string) (*models.ServiceDownloadGrantResponse, error)
+
+	GetAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID, bucket, region, keyPrefix string, w io.Writer) error
+	StageAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID string, req *models.ServiceStageAWSMarketplacePackageRequest) (*models.ServiceAWSMarketplaceStagedPackage, error)
+	CreateAppAWSMarketplaceContainerVersion(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceContainerVersionRequest) (*models.AwsmarketplaceChangeSet, error)
+	GetAppAWSMarketplaceChangeSet(ctx context.Context, appID, changeSetID string) (*models.AwsmarketplaceChangeSet, error)
+	EnrollAWSMarketplaceSubscription(ctx context.Context, appID string, req *models.ServiceEnrollAWSMarketplaceSubscriptionRequest) (*models.ServiceAWSMarketplaceEnrollment, error)
 
 	// app branch methods
 	GetOrgBranches(ctx context.Context) ([]*models.AppAppBranch, error)
@@ -461,6 +469,7 @@ func New(opts ...clientOption) (*client, error) {
 	}
 
 	transport := httptransport.New(apiURL.Host, apiURL.Path, []string{apiURL.Scheme})
+	transport.Consumers["application/zip"] = runtime.ByteStreamConsumer()
 	appTransport := &appTransport{
 		authToken: c.APIToken,
 		orgID:     c.OrgID,

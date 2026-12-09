@@ -1,6 +1,9 @@
 package plan
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/pkg/errors"
 	"go.temporal.io/sdk/workflow"
 	"go.uber.org/zap"
@@ -8,6 +11,7 @@ import (
 	"github.com/nuonco/nuon/pkg/config/refs"
 	"github.com/nuonco/nuon/pkg/generics"
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
+	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
@@ -78,12 +82,42 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 		return nil, nil, errors.Wrap(err, "unable to get role for deploy")
 	}
 
-	ociConfig, err := p.getInstallRegistryRepositoryConfig(ctx, installDeploy, build, appCfg, stack, installState, roleSelection)
-	if err != nil {
-		return nil, nil, errors.Wrap(err, "unable to get install registry repository config")
+	var (
+		ociConfig *configs.OCIRegistryRepository
+		srcTag    string
+		srcDigest string
+	)
+	if app.IsAWSMarketplaceInstall(install) && build.MarketplaceRepository != "" && strings.HasPrefix(build.MarketplaceDigest, "sha256:") {
+		sessionName := fmt.Sprintf("oci-pull-%s-%s", installDeploy.InstallID, installDeploy.ID)
+		cloudAuth, authErr := p.getAuthForDeploy(ctx, roleSelection, stack, sessionName)
+		if authErr != nil {
+			return nil, nil, errors.Wrap(authErr, "unable to get auth for marketplace artifact pull")
+		}
+		ociConfig = &configs.OCIRegistryRepository{
+			Plugin:       "oci",
+			RegistryType: configs.OCIRegistryTypeECR,
+			Repository:   build.MarketplaceRepository,
+			LoginServer:  app.AWSMarketplaceECRDomain,
+			Region:       app.AWSMarketplaceECRRegion,
+			ECRAuth:      cloudAuth.AWS,
+		}
+		srcTag = build.MarketplaceDigest
+		srcDigest = build.MarketplaceDigest
+	} else {
+		ociConfig, err = p.getInstallRegistryRepositoryConfig(ctx, installDeploy, build, appCfg, stack, installState, roleSelection)
+		if app.IsAWSMarketplaceInstall(install) && (err != nil || ociConfig == nil || strings.TrimSpace(ociConfig.Repository) == "") {
+			ociConfig, err = p.getOrgRegistryRepositoryConfig(ctx, install.ID, installDeploy.ID)
+			if err != nil {
+				return nil, nil, errors.Wrap(err, "unable to get org registry repository config")
+			}
+			srcTag = generics.FirstNonEmptyString(build.SourceDigest, build.ID)
+			srcDigest = build.SourceDigest
+		} else if err != nil {
+			return nil, nil, errors.Wrap(err, "unable to get install registry repository config")
+		} else {
+			srcTag, srcDigest = DeploySrcRef(deploy, build)
+		}
 	}
-
-	srcTag, srcDigest := DeploySrcRef(deploy, build)
 
 	componentInputs := installhelpers.ComponentInputNames(&build.ComponentConfigConnection, installState.Inputs)
 	consumedOutputs, err := installhelpers.ComponentOutputValues(&build.ComponentConfigConnection, installState)
