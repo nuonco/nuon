@@ -44,6 +44,10 @@ const (
 type MirrorConfig struct {
 	TerraformVersion string
 	MirrorPlatforms  []string
+
+	// SourceRoot is the checkout containing srcDir. Symlinks anywhere in it
+	// must resolve inside it. Defaults to srcDir.
+	SourceRoot string
 }
 
 // resolveMirrorPlatforms returns the `<os>_<arch>` platform set the build
@@ -119,6 +123,7 @@ func (h *handler) generateProviderMirror(ctx context.Context, srcDir string) err
 	if h.cfg != nil {
 		mirrorCfg.MirrorPlatforms = h.cfg.TerraformMirrorPlatforms
 	}
+	mirrorCfg.SourceRoot = h.state.workspace.Source().Root
 	return GenerateProviderMirror(ctx, srcDir, mirrorCfg)
 }
 
@@ -153,7 +158,17 @@ func GenerateProviderMirror(ctx context.Context, srcDir string, cfg MirrorConfig
 	}
 	defer cleanup()
 
-	tf, err := newBuildTerraform(execPath, srcDir)
+	hostEnv := os.Environ()
+	sanitize, err := newOutputSanitizer(ctx, hostEnv, readCredentialFile)
+	if err != nil {
+		return err
+	}
+
+	if err := rejectEscapingSymlinks(cfg.SourceRoot, srcDir); err != nil {
+		return err
+	}
+
+	tf, err := newBuildTerraform(execPath, srcDir, buildEnv(ctx, hostEnv))
 	if err != nil {
 		return fmt.Errorf("unable to construct tfexec client: %w", err)
 	}
@@ -162,7 +177,7 @@ func GenerateProviderMirror(ctx context.Context, srcDir string, cfg MirrorConfig
 	// provider requirements transitively through the module graph, so the
 	// modules need to be on disk before we mirror providers.
 	if err := op.Run(ctx, "terraform", "vendor_modules", func(ctx context.Context) error {
-		return vendorModules(ctx, l, tf)
+		return checkVendoredModules(vendorModules(ctx, l, tf, sanitize), cfg.SourceRoot, srcDir)
 	}); err != nil {
 		return fmt.Errorf("unable to vendor terraform modules: %w", err)
 	}
@@ -171,7 +186,7 @@ func GenerateProviderMirror(ctx context.Context, srcDir string, cfg MirrorConfig
 	// Done before `providers mirror` so the mirror downloads honor the
 	// versions the lockfile pins.
 	if err := op.Run(ctx, "terraform", "lock_providers", func(ctx context.Context) error {
-		return lockProviders(ctx, l, tf, srcDir, platforms)
+		return lockProviders(ctx, l, tf, srcDir, platforms, sanitize)
 	}); err != nil {
 		return fmt.Errorf("unable to update terraform lockfile: %w", err)
 	}
@@ -189,7 +204,7 @@ func GenerateProviderMirror(ctx context.Context, srcDir string, cfg MirrorConfig
 
 		l.Info("running terraform providers mirror", zap.String("mirror_dir", mirrorDir))
 
-		if err := runTF(l, "providers mirror", func(stdout, stderr io.Writer) error {
+		if err := runTF(l, "providers mirror", sanitize, func(stdout, stderr io.Writer) error {
 			tf.SetStdout(stdout)
 			tf.SetStderr(stderr)
 			return tf.ProvidersMirror(ctx, mirrorDir, mirrorOpts...)
@@ -340,7 +355,7 @@ const terraformLockFile = ".terraform.lock.hcl"
 // signal a developer has that the build runner is touching their lockfile
 // on their behalf — the install side will silently consume whatever we
 // produce here.
-func lockProviders(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, srcDir string, platforms []string) error {
+func lockProviders(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, srcDir string, platforms []string, sanitize *outputSanitizer) error {
 	lockPath := filepath.Join(srcDir, terraformLockFile)
 
 	pre, preErr := os.ReadFile(lockPath)
@@ -363,7 +378,7 @@ func lockProviders(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, src
 
 	l.Info("running terraform providers lock")
 
-	if err := runTF(l, "providers lock", func(stdout, stderr io.Writer) error {
+	if err := runTF(l, "providers lock", sanitize, func(stdout, stderr io.Writer) error {
 		tf.SetStdout(stdout)
 		tf.SetStderr(stderr)
 		return tf.ProvidersLock(ctx, opts...)
@@ -420,10 +435,10 @@ func lockProviders(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, src
 // runner's environment. The same constraint applied before this feature —
 // the install runner needed those creds at deploy time — but is now visible
 // at build time instead.
-func vendorModules(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform) error {
+func vendorModules(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, sanitize *outputSanitizer) error {
 	l.Info("running terraform get to vendor modules")
 
-	if err := runTF(l, "get", func(stdout, stderr io.Writer) error {
+	if err := runTF(l, "get", sanitize, func(stdout, stderr io.Writer) error {
 		tf.SetStdout(stdout)
 		tf.SetStderr(stderr)
 		return tf.Get(ctx)
@@ -435,18 +450,18 @@ func vendorModules(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform) err
 }
 
 // newBuildTerraform constructs a *tfexec.Terraform pointing at srcDir
-// with a scrubbed environment, suitable for the build-time vendoring
+// with the given environment, suitable for the build-time vendoring
 // commands (`get`, `providers lock`, `providers mirror`).
 //
 // stdout/stderr are intentionally left unset — each runTF call attaches
 // fresh capture buffers so its log entry only contains output from the
 // command it ran, not output from a sibling command on the same client.
-func newBuildTerraform(execPath, srcDir string) (*tfexec.Terraform, error) {
+func newBuildTerraform(execPath, srcDir string, env map[string]string) (*tfexec.Terraform, error) {
 	tf, err := tfexec.NewTerraform(srcDir, execPath)
 	if err != nil {
 		return nil, fmt.Errorf("init tfexec: %w", err)
 	}
-	if err := tf.SetEnv(scrubbedEnvMap(os.Environ())); err != nil {
+	if err := tf.SetEnv(env); err != nil {
 		return nil, fmt.Errorf("set tfexec env: %w", err)
 	}
 	return tf, nil
@@ -469,15 +484,28 @@ func newBuildTerraform(execPath, srcDir string) (*tfexec.Terraform, error) {
 // us drop the line buffer + envelope state machine entirely — terraform
 // can change anything inside the box without breaking us, because we no
 // longer parse the box.
-func runTF(l *zap.Logger, name string, fn func(stdout, stderr io.Writer) error) error {
+func runTF(l *zap.Logger, name string, sanitize *outputSanitizer, fn func(stdout, stderr io.Writer) error) error {
 	var stdout, stderr bytes.Buffer
 	err := fn(&stdout, &stderr)
 
+	clean := func(s string) string { return stripANSI(s) }
+	if sanitize != nil {
+		clean = func(s string) string { return sanitize.Sanitize(stripANSI(s)) }
+		raw := []string{stripANSI(stdout.String()), stripANSI(stderr.String())}
+		if err != nil {
+			raw = append(raw, stripANSI(err.Error()))
+			err = &sanitizedError{msg: clean(err.Error()), err: err}
+		}
+		if sources := sanitize.CredentialSources(raw...); len(sources) > 0 {
+			l.Error(credentialInOutputMsg, zap.String("command", "terraform "+name), zap.Strings("credential_sources", sources))
+		}
+	}
+
 	fields := make([]zap.Field, 0, 3)
-	if s := strings.TrimRight(stripANSI(stdout.String()), "\n"); s != "" {
+	if s := strings.TrimRight(clean(stdout.String()), "\n"); s != "" {
 		fields = append(fields, zap.String("stdout", s))
 	}
-	if s := strings.TrimRight(stripANSI(stderr.String()), "\n"); s != "" {
+	if s := strings.TrimRight(clean(stderr.String()), "\n"); s != "" {
 		fields = append(fields, zap.String("stderr", s))
 	}
 
@@ -489,6 +517,10 @@ func runTF(l *zap.Logger, name string, fn func(stdout, stderr io.Writer) error) 
 	l.Info("terraform "+name+" completed", fields...)
 	return nil
 }
+
+// credentialInOutputMsg is matched by the security alert monitor, so keep it
+// stable.
+const credentialInOutputMsg = "control-plane build output contained a platform credential"
 
 // ansiEscapeRe matches CSI SGR sequences ("\x1b[…m"), which terraform
 // uses to color its diagnostic envelope and severity labels. Stripped

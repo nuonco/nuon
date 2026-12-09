@@ -429,6 +429,9 @@ func TestPublicInitFetchesCommitOutsideClonedRefs(t *testing.T) {
 					}
 					require.NoError(t, err)
 					requireGitTree(t, w, "dir", "git:040000:"+tree, commit)
+					shallow, err := os.ReadFile(filepath.Join(w.Root(), ".git", "shallow"))
+					require.NoError(t, err)
+					require.Equal(t, commit, strings.TrimSpace(string(shallow)))
 				})
 			}
 		})

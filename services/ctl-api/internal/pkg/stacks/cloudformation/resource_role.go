@@ -2,9 +2,12 @@ package cloudformation
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
+	"strings"
 
 	"github.com/awslabs/goformation/v7/cloudformation"
 	"github.com/awslabs/goformation/v7/cloudformation/iam"
@@ -33,6 +36,17 @@ func (t *Templates) getRoleConditions(inp *stacks.TemplateInput) map[string]any 
 
 	for _, role := range inp.AppCfg.PermissionsConfig.CustomRoles {
 		conditions[role.CloudFormationStackParamName] = cloudformation.Equals(cloudformation.Ref(t.roleConditionName(role)), "true")
+	}
+
+	for logicalID, refs := range rolePoliciesByLogicalID(inp) {
+		if !mergeableSharedRolePolicy(refs) {
+			continue
+		}
+		roleConditions := make([]string, 0, len(refs))
+		for _, ref := range sortedByRole(refs) {
+			roleConditions = append(roleConditions, t.roleConditionName(ref.role))
+		}
+		conditions[sharedRolePolicyConditionName(logicalID)] = orConditions(roleConditions)
 	}
 
 	return conditions
@@ -119,15 +133,6 @@ func (a *Templates) getRoleResources(role app.AppAWSIAMRoleConfig, named map[str
 	// Add the role resource
 	rsrcs[role.CloudFormationStackName] = roleRsrc
 
-	// create each policy
-	for _, policy := range role.Policies {
-		if policy.ManagedPolicyName != "" {
-			continue
-		}
-
-		rsrcs[policy.CloudFormationStackName] = a.getRolePolicy(role, policy)
-	}
-
 	return rsrcs
 }
 
@@ -154,7 +159,169 @@ func (a *Templates) getRolesResources(inp *stacks.TemplateInput, t tagBuilder) m
 		maps.Copy(rsrcs, resources)
 	}
 
+	groups := rolePoliciesByLogicalID(inp)
+	taken := reservedRoleLogicalIDs(inp, groups)
+	for id := range rsrcs {
+		taken[id] = struct{}{}
+	}
+
+	for _, logicalID := range slices.Sorted(maps.Keys(groups)) {
+		refs := groups[logicalID]
+		switch {
+		case len(refs) == 1:
+			rsrcs[logicalID] = a.getRolePolicy(refs[0].role, refs[0].policy)
+		case mergeableSharedRolePolicy(refs):
+			rsrcs[logicalID] = a.getSharedRolePolicy(logicalID, refs)
+		default:
+			owner := len(refs) - 1
+			rsrcs[logicalID] = a.getRolePolicy(refs[owner].role, refs[owner].policy)
+			for _, ref := range refs[:owner] {
+				id := splitRolePolicyLogicalID(ref.role, logicalID, taken)
+				taken[id] = struct{}{}
+				rsrcs[id] = a.getRolePolicy(ref.role, ref.policy)
+			}
+		}
+	}
+
 	return rsrcs
+}
+
+func reservedRoleLogicalIDs(inp *stacks.TemplateInput, groups map[string][]rolePolicyRef) map[string]struct{} {
+	taken := map[string]struct{}{}
+	for id := range groups {
+		taken[id] = struct{}{}
+	}
+	for _, policy := range inp.AppCfg.PermissionsConfig.NamedPolicies {
+		taken[namedPolicyLogicalID(policy)] = struct{}{}
+	}
+	for _, role := range allRoles(inp) {
+		for _, id := range []string{
+			role.CloudFormationStackName,
+			role.CloudFormationStackParamName,
+			role.CloudFormationStackName + "Boundary",
+			eksAccessClusterParamName(role),
+			eksAccessConditionName(role),
+			eksAccessEntryLogicalID(role),
+		} {
+			taken[id] = struct{}{}
+		}
+	}
+	return taken
+}
+
+func splitRolePolicyLogicalID(role app.AppAWSIAMRoleConfig, logicalID string, taken map[string]struct{}) string {
+	base := role.CloudFormationStackName + "Policy" + logicalID
+	id := base
+	for n := 2; ; n++ {
+		if _, ok := taken[id]; !ok {
+			return id
+		}
+		id = fmt.Sprintf("%s%d", base, n)
+	}
+}
+
+func allRoles(inp *stacks.TemplateInput) []app.AppAWSIAMRoleConfig {
+	return slices.Concat(inp.AppCfg.PermissionsConfig.Roles, inp.AppCfg.BreakGlassConfig.Roles, inp.AppCfg.PermissionsConfig.CustomRoles)
+}
+
+type rolePolicyRef struct {
+	role   app.AppAWSIAMRoleConfig
+	policy app.AppAWSIAMPolicyConfig
+}
+
+// rolePoliciesByLogicalID groups inline role policies by logical ID, in config order.
+// The ID comes from the policy name alone, so roles that declare the same policy name
+// share one. Templates rendered before policies were grouped wrote them in this order
+// with the last role winning, so that role owns the existing resource.
+func rolePoliciesByLogicalID(inp *stacks.TemplateInput) map[string][]rolePolicyRef {
+	out := map[string][]rolePolicyRef{}
+	for _, role := range allRoles(inp) {
+		for _, policy := range role.Policies {
+			if policy.ManagedPolicyName != "" {
+				continue
+			}
+			refs := slices.DeleteFunc(out[policy.CloudFormationStackName], func(ref rolePolicyRef) bool {
+				return ref.role.CloudFormationStackName == role.CloudFormationStackName
+			})
+			out[policy.CloudFormationStackName] = append(refs, rolePolicyRef{role: role, policy: policy})
+		}
+	}
+	return out
+}
+
+func sortedByRole(refs []rolePolicyRef) []rolePolicyRef {
+	return slices.SortedFunc(slices.Values(refs), func(a, b rolePolicyRef) int {
+		return strings.Compare(a.role.CloudFormationStackName, b.role.CloudFormationStackName)
+	})
+}
+
+// mergeableSharedRolePolicy reports whether roles sharing a policy logical ID can keep
+// that ID on one policy attached to all of them. Keeping the ID matters: renaming an
+// AWS::IAM::Policy that keeps its PolicyName makes CloudFormation delete the policy
+// from the role after creating the replacement.
+func mergeableSharedRolePolicy(refs []rolePolicyRef) bool {
+	if len(refs) < 2 {
+		return false
+	}
+	first := refs[0].policy
+	if strings.Contains(first.Name, "${RoleName}") {
+		return false
+	}
+	for _, ref := range refs[1:] {
+		if ref.policy.Name != first.Name || !bytes.Equal(ref.policy.Contents, first.Contents) {
+			return false
+		}
+	}
+	return true
+}
+
+// Fn::Or takes between 2 and 10 conditions.
+const maxOrConditions = 10
+
+// orConditions is base64-encoded because Template.JSON only passes encoded
+// intrinsics through untouched; a raw Fn::Or map, nested or not, is evaluated
+// and dropped. More than 10 names are nested into Fn::Or groups of at most 10.
+func orConditions(names []string) string {
+	terms := make([]any, 0, len(names))
+	for _, name := range names {
+		terms = append(terms, map[string]any{"Condition": name})
+	}
+	for len(terms) > maxOrConditions {
+		grouped := make([]any, 0, (len(terms)+maxOrConditions-1)/maxOrConditions)
+		for chunk := range slices.Chunk(terms, maxOrConditions) {
+			if len(chunk) == 1 {
+				grouped = append(grouped, chunk[0])
+				continue
+			}
+			grouped = append(grouped, encodedOr(chunk))
+		}
+		terms = grouped
+	}
+	return encodedOr(terms)
+}
+
+func encodedOr(terms []any) string {
+	byts, _ := json.Marshal(map[string]any{"Fn::Or": terms})
+	return base64.StdEncoding.EncodeToString(byts)
+}
+
+func sharedRolePolicyConditionName(logicalID string) string {
+	return logicalID + "AnyRoleEnabled"
+}
+
+func (a *Templates) getSharedRolePolicy(logicalID string, refs []rolePolicyRef) cloudformation.Resource {
+	refs = sortedByRole(refs)
+	roles := make([]string, 0, len(refs))
+	for _, r := range refs {
+		roles = append(roles, cloudformation.If(a.roleConditionName(r.role), cloudformation.Ref(r.role.CloudFormationStackName), cloudformation.Ref("AWS::NoValue")))
+	}
+	policy := refs[0].policy
+	return &iam.Policy{
+		AWSCloudFormationCondition: sharedRolePolicyConditionName(logicalID),
+		PolicyName:                 cloudformation.Sub(policy.Name),
+		PolicyDocument:             json.RawMessage([]byte(policy.Contents)),
+		Roles:                      roles,
+	}
 }
 
 func namedPolicyByName(inp *stacks.TemplateInput) map[string]app.AppNamedIAMPolicyConfig {

@@ -153,6 +153,8 @@ func triggerFromLegacyFields(eventType string, runType app.AppBranchRunType) app
 		return app.AppBranchRunTriggerOnboarding
 	case string(app.AppBranchRunTriggerManual):
 		return app.AppBranchRunTriggerManual
+	case string(app.AppBranchRunTriggerImageUpdate):
+		return app.AppBranchRunTriggerImageUpdate
 	}
 	if runType == app.AppBranchRunTypeGitPreview {
 		return app.AppBranchRunTriggerPullRequest
