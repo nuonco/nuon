@@ -92,6 +92,10 @@ const (
 	OrgFeatureFleetView            OrgFeature = "fleet-view"
 	OrgFeatureDeploymentLiveView   OrgFeature = "deployment-live-view"
 	OrgFeatureProductTours         OrgFeature = "product-tours"
+	// OrgFeatureControlPlaneBuildIsolation runs the org's control-plane builds
+	// that execute customer code outside the ctl-api worker, holding only a
+	// job token and per-job registry credentials.
+	OrgFeatureControlPlaneBuildIsolation OrgFeature = "control-plane-build-isolation"
 )
 
 type OrgTelemetrySettings struct {
@@ -244,21 +248,22 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureNewAppIA:        true,
 		OrgFeaturePRPreviewUI:     true,
 		// Disabled by default
-		OrgFeatureNotebooks:               false,
-		OrgFeaturePhoneHomeAuth:           false,
-		OrgFeatureRunbookStudio:           false,
-		OrgFeatureCronNamespaceIsolation:  false,
-		OrgFeatureOrgHealthcheckSweeps:    false,
-		OrgFeatureAppInstallSyncing:       false,
-		OrgFeatureDisableAppSync:          false,
-		OrgFeatureAzureLegacyRoleFallback: false,
-		OrgFeatureInstallUIWizards:        false,
-		OrgFeatureManualBuildSelection:    false,
-		OrgFeatureRunnerVendorSTS:         false,
-		OrgFeatureDesiredConfigRollout:    false,
-		OrgFeatureFleetView:               false,
-		OrgFeatureDeploymentLiveView:      false,
-		OrgFeatureProductTours:            false,
+		OrgFeatureNotebooks:                  false,
+		OrgFeaturePhoneHomeAuth:              false,
+		OrgFeatureRunbookStudio:              false,
+		OrgFeatureCronNamespaceIsolation:     false,
+		OrgFeatureOrgHealthcheckSweeps:       false,
+		OrgFeatureAppInstallSyncing:          false,
+		OrgFeatureDisableAppSync:             false,
+		OrgFeatureAzureLegacyRoleFallback:    false,
+		OrgFeatureInstallUIWizards:           false,
+		OrgFeatureManualBuildSelection:       false,
+		OrgFeatureRunnerVendorSTS:            false,
+		OrgFeatureDesiredConfigRollout:       false,
+		OrgFeatureFleetView:                  false,
+		OrgFeatureDeploymentLiveView:         false,
+		OrgFeatureProductTours:               false,
+		OrgFeatureControlPlaneBuildIsolation: false,
 	}
 }
 
@@ -285,6 +290,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureFleetView,
 		OrgFeatureDeploymentLiveView,
 		OrgFeatureProductTours,
+		OrgFeatureControlPlaneBuildIsolation,
 	}
 }
 
@@ -300,26 +306,27 @@ type OrgFeatureInfo struct {
 // GetFeatureDescriptions returns a map of feature names to their descriptions
 func GetFeatureDescriptions() map[OrgFeature]string {
 	return map[OrgFeature]string{
-		OrgFeatureUserManagedFeatures:     "Allow organization users to manage feature flags through the public API (admin-only flag)",
-		OrgFeatureAutoSkipNoop:            "Automatically skip noop plans without requiring approval, overriding per-component skip_noops settings",
-		OrgFeatureNotebooks:               "Enable install-scoped Notebooks — a Jupyter-style surface where each cell runs a command on the install's runner via a long-lived, warm per-notebook Temporal workflow, skipping the cold install-workflow step tree for near-real-time adhoc execution.",
-		OrgFeaturePhoneHomeAuth:           "Require install phone-home requests to carry an HMAC signature derived from a per-install secret, and require a target cloud account identifier (AWS account ID, GCP project ID, or Azure subscription ID) at install creation. Depends on the phone-home CMK and management-role IAM grants being in place.",
-		OrgFeatureRunbookStudio:           "Enable the runbook studio in the dashboard — a literate editor for authoring runbook markdown around executable steps with a live install-state preview.",
-		OrgFeatureCronNamespaceIsolation:  "Route the org's runner-healthcheck and install cron queues into dedicated Temporal namespaces + task queues polled by their own workers, isolating cron load from the api task queue.",
-		OrgFeatureNewAppIA:                "Enable the branch-centric app and install information architecture in the dashboard: branches as the app landing page, grouped navigation, the app source header, and the new install pages.",
-		OrgFeatureOrgHealthcheckSweeps:    "Replace per-runner and per-process healthcheck cron emitters with two per-org sweep emitters that check all runners/processes in paginated batches. Toggle via POST /v1/orgs/{org_id}/migrate-healthcheck-sweeps, which also migrates the emitters.",
-		OrgFeatureAppInstallSyncing:       "Enable app install config syncing: point an app at a git repo of per-install configs so pushes to that repo sync every install's config and create missing installs behind an approval step. Gates the install syncs API, the VCS push fan-out, and the dashboard install syncs tab.",
-		OrgFeatureDisableAppSync:          "Block standalone `nuon apps sync`. Config changes ship through config-managed app branches (`nuon branches sync`) instead; on a TTY the CLI offers a wizard that creates a branch config file and moves the app's installs onto it.",
-		OrgFeatureAppBundleExport:         "Enable the app bundle export API: package pinned sandbox and component builds for an app-config version into a portable OCI-layout tar.zst with presigned download grants.",
-		OrgFeatureAzureLegacyRoleFallback: "Let Azure installs whose install stack predates per-operation managed identities run deploys, sandbox runs, and actions as the runner's own identity instead of failing with \"role not found in install stack outputs\".",
-		OrgFeatureInstallUIWizards:        "Enable the install create and teardown wizards in the dashboard.",
-		OrgFeaturePRPreviewUI:             "Enable the pull request preview page in the dashboard.",
-		OrgFeatureManualBuildSelection:    "Temporarily allow manual component build selection for installs with branch-run app configs whose builds are pinned, bypassing the requirement to deploy through an app branch run.",
-		OrgFeatureRunnerVendorSTS:         "Allow this org's runner groups to use the sts-vendor AWS auth method (runner assumes its Nuon-side identity role and authenticates via POST /v1/runner-auth/aws/sts). Enabling it provisions the vendor identity role for every AWS install runner in the org; each runner group is then switched individually.",
-		OrgFeatureDesiredConfigRollout:    "Ship app branch config changes by desired state: approving a branch run only moves each install's desired app config; nothing deploys until you reconcile from the drift view.",
-		OrgFeatureFleetView:               "Enable the app fleet view in the dashboard: installs grouped by app branch and install group, with rollout state, health, and runner status, served by the paginated /v1/apps/:app_id/fleet endpoints.",
-		OrgFeatureDeploymentLiveView:      "Enable the deployment live view in the dashboard: follow an in-progress deployment step by step, including its logs, approvals, and attempts.",
-		OrgFeatureProductTours:            "Enable guided product tours in the dashboard: step-by-step overlays that introduce pages to new accounts and announce new features, with a tours list in user preferences.",
+		OrgFeatureUserManagedFeatures:        "Allow organization users to manage feature flags through the public API (admin-only flag)",
+		OrgFeatureAutoSkipNoop:               "Automatically skip noop plans without requiring approval, overriding per-component skip_noops settings",
+		OrgFeatureNotebooks:                  "Enable install-scoped Notebooks — a Jupyter-style surface where each cell runs a command on the install's runner via a long-lived, warm per-notebook Temporal workflow, skipping the cold install-workflow step tree for near-real-time adhoc execution.",
+		OrgFeaturePhoneHomeAuth:              "Require install phone-home requests to carry an HMAC signature derived from a per-install secret, and require a target cloud account identifier (AWS account ID, GCP project ID, or Azure subscription ID) at install creation. Depends on the phone-home CMK and management-role IAM grants being in place.",
+		OrgFeatureRunbookStudio:              "Enable the runbook studio in the dashboard — a literate editor for authoring runbook markdown around executable steps with a live install-state preview.",
+		OrgFeatureCronNamespaceIsolation:     "Route the org's runner-healthcheck and install cron queues into dedicated Temporal namespaces + task queues polled by their own workers, isolating cron load from the api task queue.",
+		OrgFeatureNewAppIA:                   "Enable the branch-centric app and install information architecture in the dashboard: branches as the app landing page, grouped navigation, the app source header, and the new install pages.",
+		OrgFeatureOrgHealthcheckSweeps:       "Replace per-runner and per-process healthcheck cron emitters with two per-org sweep emitters that check all runners/processes in paginated batches. Toggle via POST /v1/orgs/{org_id}/migrate-healthcheck-sweeps, which also migrates the emitters.",
+		OrgFeatureAppInstallSyncing:          "Enable app install config syncing: point an app at a git repo of per-install configs so pushes to that repo sync every install's config and create missing installs behind an approval step. Gates the install syncs API, the VCS push fan-out, and the dashboard install syncs tab.",
+		OrgFeatureDisableAppSync:             "Block standalone `nuon apps sync`. Config changes ship through config-managed app branches (`nuon branches sync`) instead; on a TTY the CLI offers a wizard that creates a branch config file and moves the app's installs onto it.",
+		OrgFeatureAppBundleExport:            "Enable the app bundle export API: package pinned sandbox and component builds for an app-config version into a portable OCI-layout tar.zst with presigned download grants.",
+		OrgFeatureAzureLegacyRoleFallback:    "Let Azure installs whose install stack predates per-operation managed identities run deploys, sandbox runs, and actions as the runner's own identity instead of failing with \"role not found in install stack outputs\".",
+		OrgFeatureInstallUIWizards:           "Enable the install create and teardown wizards in the dashboard.",
+		OrgFeaturePRPreviewUI:                "Enable the pull request preview page in the dashboard.",
+		OrgFeatureManualBuildSelection:       "Temporarily allow manual component build selection for installs with branch-run app configs whose builds are pinned, bypassing the requirement to deploy through an app branch run.",
+		OrgFeatureRunnerVendorSTS:            "Allow this org's runner groups to use the sts-vendor AWS auth method (runner assumes its Nuon-side identity role and authenticates via POST /v1/runner-auth/aws/sts). Enabling it provisions the vendor identity role for every AWS install runner in the org; each runner group is then switched individually.",
+		OrgFeatureDesiredConfigRollout:       "Ship app branch config changes by desired state: approving a branch run only moves each install's desired app config; nothing deploys until you reconcile from the drift view.",
+		OrgFeatureFleetView:                  "Enable the app fleet view in the dashboard: installs grouped by app branch and install group, with rollout state, health, and runner status, served by the paginated /v1/apps/:app_id/fleet endpoints.",
+		OrgFeatureDeploymentLiveView:         "Enable the deployment live view in the dashboard: follow an in-progress deployment step by step, including its logs, approvals, and attempts.",
+		OrgFeatureProductTours:               "Enable guided product tours in the dashboard: step-by-step overlays that introduce pages to new accounts and announce new features, with a tours list in user preferences.",
+		OrgFeatureControlPlaneBuildIsolation: "Push Terraform, Helm, Kubernetes manifest, Pulumi, and sandbox build artifacts with per-job registry credentials, and run those builds in an isolated executor once the deployment enables it.",
 	}
 }
 
@@ -345,10 +352,11 @@ func GetFeaturesWithDescriptions() []OrgFeatureInfo {
 // because they gate the flag system itself or because enabling them depends on
 // infrastructure prerequisites outside the org's control.
 var adminOnlyFeatures = map[OrgFeature]struct{}{
-	OrgFeatureRunnerVendorSTS:      {},
-	OrgFeatureUserManagedFeatures:  {},
-	OrgFeaturePhoneHomeAuth:        {},
-	OrgFeatureDesiredConfigRollout: {},
+	OrgFeatureRunnerVendorSTS:            {},
+	OrgFeatureUserManagedFeatures:        {},
+	OrgFeaturePhoneHomeAuth:              {},
+	OrgFeatureDesiredConfigRollout:       {},
+	OrgFeatureControlPlaneBuildIsolation: {},
 }
 
 // GetUserManageableFeatures returns features that users are allowed to toggle

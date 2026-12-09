@@ -2,6 +2,7 @@ package service
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -22,6 +23,7 @@ import (
 type Params struct {
 	fx.In
 
+	V    *validator.Validate
 	DB   *gorm.DB `name:"psql"`
 	CHDB *gorm.DB `name:"ch"`
 	Cfg  *internal.Config
@@ -47,6 +49,7 @@ func New(params Params) *service {
 		db: params.DB,
 		l:  params.L,
 		activities: controlplanejob.NewActivities(controlplanejob.ActivityParams{
+			V:                       params.V,
 			DB:                      params.DB,
 			CHDB:                    params.CHDB,
 			Cfg:                     params.Cfg,
@@ -67,6 +70,7 @@ func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
 	plans := s.jobRoute(api, permissions.RunnerJobPlanRead)
 	plans.GET(runnercontrolplane.RoutePlan, s.GetJobPlanJSON)
 	plans.GET(runnercontrolplane.RouteCompositePlan, s.GetJobCompositePlan)
+	plans.POST(runnercontrolplane.RouteRegistryCredentials, s.CreateJobRegistryCredentials)
 
 	reports := s.jobRoute(api, permissions.RunnerJobReport)
 	reports.PATCH(runnercontrolplane.RouteExecution, s.UpdateJobExecution)

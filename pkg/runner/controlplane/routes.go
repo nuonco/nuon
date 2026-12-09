@@ -8,15 +8,16 @@ import (
 // Runner API routes an isolated build executor uses to run one control-plane
 // job. Every route is authenticated with that job's own token.
 const (
-	RoutePrefix           = "/v1/control-plane-jobs"
-	RouteJob              = RoutePrefix + "/:job_id"
-	RoutePlan             = RouteJob + "/plan"
-	RouteCompositePlan    = RouteJob + "/composite-plan"
-	RouteExecution        = RouteJob + "/executions/:execution_id"
-	RouteExecutionResult  = RouteExecution + "/result"
-	RouteExecutionOutputs = RouteExecution + "/outputs"
-	RouteLogs             = RouteJob + "/logs"
-	RouteTraces           = RouteJob + "/traces"
+	RoutePrefix              = "/v1/control-plane-jobs"
+	RouteJob                 = RoutePrefix + "/:job_id"
+	RoutePlan                = RouteJob + "/plan"
+	RouteCompositePlan       = RouteJob + "/composite-plan"
+	RouteRegistryCredentials = RouteJob + "/registry-credentials"
+	RouteExecution           = RouteJob + "/executions/:execution_id"
+	RouteExecutionResult     = RouteExecution + "/result"
+	RouteExecutionOutputs    = RouteExecution + "/outputs"
+	RouteLogs                = RouteJob + "/logs"
+	RouteTraces              = RouteJob + "/traces"
 )
 
 type PlanJSONResponse struct {

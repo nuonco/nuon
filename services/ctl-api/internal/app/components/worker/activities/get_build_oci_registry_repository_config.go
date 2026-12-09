@@ -10,6 +10,7 @@ import (
 	azurecredentials "github.com/nuonco/nuon/pkg/azure/credentials"
 	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 )
 
 type GetComponentOCIRegistryRepository struct {
@@ -27,6 +28,10 @@ func (a *Activities) GetComponentOCIRegistryRepository(ctx context.Context, req 
 	compApp, err := a.getApp(ctx, comp.AppID)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get app")
+	}
+
+	if orgregistry.ManagedBuildDestination(compApp.Org) {
+		return orgregistry.New(a.v, a.db, a.cfg).Repository(ctx, compApp.ID)
 	}
 
 	cfg := &configs.OCIRegistryRepository{
@@ -65,6 +70,7 @@ func (a *Activities) getApp(ctx context.Context, appID string) (*app.App, error)
 	var currentApp app.App
 	if res := a.db.WithContext(ctx).
 		Preload("Repository").
+		Preload("Org").
 		First(&currentApp, "id = ?", appID); res.Error != nil {
 		return nil, errors.Wrap(res.Error, "unable to get app")
 	}

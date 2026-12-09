@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -8,6 +9,7 @@ import (
 	runnercontrolplane "github.com/nuonco/nuon/pkg/runner/controlplane"
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 )
 
 func (s *service) GetJob(ctx *gin.Context) {
@@ -52,6 +54,29 @@ func (s *service) GetJobCompositePlan(ctx *gin.Context) {
 	}
 	ctx.Header("Cache-Control", "no-store")
 	ctx.JSON(http.StatusOK, plan)
+}
+
+func (s *service) CreateJobRegistryCredentials(ctx *gin.Context) {
+	job, reqCtx, err := jobContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	cred, err := s.activities.CreateJobRegistryCredentials(reqCtx, job.ID)
+	if err != nil {
+		switch {
+		case errors.Is(err, orgregistry.ErrNoManagedRegistry),
+			errors.Is(err, orgregistry.ErrJobApp),
+			errors.Is(err, orgregistry.ErrRegistryMismatch):
+			ctx.Error(stderr.ErrNotFound{Err: err, Description: "job plan has no managed registry for its app"})
+		default:
+			ctx.Error(stderr.ErrSystem{Err: err, Description: "unable to create registry credentials"})
+		}
+		return
+	}
+	ctx.Header("Cache-Control", "no-store")
+	ctx.Header("Pragma", "no-cache")
+	ctx.JSON(http.StatusOK, cred)
 }
 
 func (s *service) UpdateJobExecution(ctx *gin.Context) {

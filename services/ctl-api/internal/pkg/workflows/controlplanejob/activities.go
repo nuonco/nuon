@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
@@ -17,6 +18,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/metrics"
+	plantypes "github.com/nuonco/nuon/pkg/plans/types"
 	"github.com/nuonco/nuon/pkg/redact"
 	runnercontrolplane "github.com/nuonco/nuon/pkg/runner/controlplane"
 	"github.com/nuonco/nuon/pkg/runner/errcapture"
@@ -37,6 +39,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/compositeerrors"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/kafka"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
@@ -51,11 +54,13 @@ type Activities struct {
 	kafka                   *kafka.Producer
 	cloudConnectionsHelpers cloudconnections.ImageAuthorizer
 	vcsHelpers              *vcshelpers.Helpers
+	orgRegistry             *orgregistry.Client
 }
 
 type ActivityParams struct {
 	fx.In
 
+	V    *validator.Validate
 	DB   *gorm.DB `name:"psql"`
 	CHDB *gorm.DB `name:"ch"`
 	Cfg  *internal.Config
@@ -81,6 +86,7 @@ func NewActivities(params ActivityParams) *Activities {
 		kafka:                   params.Kafka,
 		cloudConnectionsHelpers: params.CloudConnectionsHelpers,
 		vcsHelpers:              params.VcsHelpers,
+		orgRegistry:             orgregistry.New(params.V, params.DB, params.Cfg),
 	}
 }
 
@@ -310,24 +316,12 @@ func (a *Activities) GetJobPlanJSON(ctx context.Context, jobID string) (string, 
 }
 
 func (a *Activities) GetJobCompositePlan(ctx context.Context, jobID string) (*models.PlantypesCompositePlan, error) {
-	var plan app.RunnerJobPlan
-	if err := a.db.WithContext(ctx).Where(&app.RunnerJobPlan{RunnerJobID: jobID}).First(&plan).Error; err != nil {
-		return nil, fmt.Errorf("unable to get runner job plan: %w", err)
+	compositePlan, err := a.storedCompositePlan(ctx, jobID)
+	if err != nil {
+		return nil, err
 	}
 
-	compositePlan, _ := plan.GetCompositePlan(ctx, a.cfg.BlobReadEnabled)
-	if compositePlan.IsEmpty() {
-		job, err := a.getJob(ctx, jobID)
-		if err != nil {
-			return nil, err
-		}
-		compositePlan, err = plan.DeriveCompositePlan(job)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	compositePlan, err := runnerhelpers.ResumeBuildSource(ctx, a.db, jobID, compositePlan)
+	compositePlan, err = runnerhelpers.ResumeBuildSource(ctx, a.db, jobID, compositePlan)
 	if err != nil {
 		return nil, err
 	}
@@ -344,6 +338,54 @@ func (a *Activities) GetJobCompositePlan(ctx context.Context, jobID string) (*mo
 		return nil, fmt.Errorf("unable to convert composite plan: %w", err)
 	}
 	return &result, nil
+}
+
+func (a *Activities) storedCompositePlan(ctx context.Context, jobID string) (*plantypes.CompositePlan, error) {
+	var plan app.RunnerJobPlan
+	if err := a.db.WithContext(ctx).Where(&app.RunnerJobPlan{RunnerJobID: jobID}).First(&plan).Error; err != nil {
+		return nil, fmt.Errorf("unable to get runner job plan: %w", err)
+	}
+
+	compositePlan, _ := plan.GetCompositePlan(ctx, a.cfg.BlobReadEnabled)
+	if !compositePlan.IsEmpty() {
+		return compositePlan, nil
+	}
+	job, err := a.getJob(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	return plan.DeriveCompositePlan(job)
+}
+
+func (a *Activities) CreateJobRegistryCredentials(ctx context.Context, jobID string) (*models.ServiceCreateRunnerJobRegistryCredentialsResponse, error) {
+	job, err := a.getJob(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	if job.Status != app.RunnerJobStatusInProgress {
+		return nil, fmt.Errorf("runner job %s is %s", job.ID, job.Status)
+	}
+	compositePlan, err := a.storedCompositePlan(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	cred, err := a.orgRegistry.MintForJob(ctx, job, compositePlan)
+	if err != nil {
+		return nil, fmt.Errorf("unable to mint registry credentials for job %s: %w", job.ID, err)
+	}
+
+	a.l.Info("minted control-plane job registry credentials",
+		zap.String("runner_job.id", job.ID),
+		zap.String("runner_job.type", string(job.Type)),
+		zap.String("app.id", cred.AppID),
+		zap.Bool("push", cred.Push),
+	)
+	return &models.ServiceCreateRunnerJobRegistryCredentialsResponse{
+		Username:      cred.Username,
+		Password:      cred.Password,
+		ServerAddress: cred.ServerAddress,
+		Repository:    cred.Repository,
+	}, nil
 }
 
 func (a *Activities) UpdateJobExecution(ctx context.Context, jobID, executionID string, req *models.ServiceUpdateRunnerJobExecutionRequest) (*models.AppRunnerJobExecution, error) {

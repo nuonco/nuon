@@ -64,6 +64,10 @@ func (c *fakeClient) CreateJobExecutionOutputs(ctx context.Context, jobID, execu
 	return &models.AppRunnerJobExecutionOutputs{}, nil
 }
 
+func (c *fakeClient) CreateJobRegistryCredentials(ctx context.Context, jobID string) (*models.ServiceCreateRunnerJobRegistryCredentialsResponse, error) {
+	return &models.ServiceCreateRunnerJobRegistryCredentialsResponse{}, nil
+}
+
 func (c *fakeClient) WriteControlPlaneLogs(ctx context.Context, logStreamID string, records []OTELLogRecord) error {
 	return nil
 }
