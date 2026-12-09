@@ -177,10 +177,7 @@ func GenerateProviderMirror(ctx context.Context, srcDir string, cfg MirrorConfig
 	// provider requirements transitively through the module graph, so the
 	// modules need to be on disk before we mirror providers.
 	if err := op.Run(ctx, "terraform", "vendor_modules", func(ctx context.Context) error {
-		if err := vendorModules(ctx, l, tf, sanitize); err != nil {
-			return err
-		}
-		return rejectEscapingSymlinks(cfg.SourceRoot, srcDir)
+		return checkVendoredModules(vendorModules(ctx, l, tf, sanitize), cfg.SourceRoot, srcDir)
 	}); err != nil {
 		return fmt.Errorf("unable to vendor terraform modules: %w", err)
 	}
@@ -358,7 +355,7 @@ const terraformLockFile = ".terraform.lock.hcl"
 // signal a developer has that the build runner is touching their lockfile
 // on their behalf — the install side will silently consume whatever we
 // produce here.
-func lockProviders(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, srcDir string, platforms []string, sanitize func(string) string) error {
+func lockProviders(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, srcDir string, platforms []string, sanitize *outputSanitizer) error {
 	lockPath := filepath.Join(srcDir, terraformLockFile)
 
 	pre, preErr := os.ReadFile(lockPath)
@@ -438,7 +435,7 @@ func lockProviders(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, src
 // runner's environment. The same constraint applied before this feature —
 // the install runner needed those creds at deploy time — but is now visible
 // at build time instead.
-func vendorModules(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, sanitize func(string) string) error {
+func vendorModules(ctx context.Context, l *zap.Logger, tf *tfexec.Terraform, sanitize *outputSanitizer) error {
 	l.Info("running terraform get to vendor modules")
 
 	if err := runTF(l, "get", sanitize, func(stdout, stderr io.Writer) error {
@@ -487,15 +484,20 @@ func newBuildTerraform(execPath, srcDir string, env map[string]string) (*tfexec.
 // us drop the line buffer + envelope state machine entirely — terraform
 // can change anything inside the box without breaking us, because we no
 // longer parse the box.
-func runTF(l *zap.Logger, name string, sanitize func(string) string, fn func(stdout, stderr io.Writer) error) error {
+func runTF(l *zap.Logger, name string, sanitize *outputSanitizer, fn func(stdout, stderr io.Writer) error) error {
 	var stdout, stderr bytes.Buffer
 	err := fn(&stdout, &stderr)
 
 	clean := func(s string) string { return stripANSI(s) }
 	if sanitize != nil {
-		clean = func(s string) string { return sanitize(stripANSI(s)) }
+		clean = func(s string) string { return sanitize.Sanitize(stripANSI(s)) }
+		raw := []string{stripANSI(stdout.String()), stripANSI(stderr.String())}
 		if err != nil {
+			raw = append(raw, stripANSI(err.Error()))
 			err = &sanitizedError{msg: clean(err.Error()), err: err}
+		}
+		if sources := sanitize.CredentialSources(raw...); len(sources) > 0 {
+			l.Error(credentialInOutputMsg, zap.String("command", "terraform "+name), zap.Strings("credential_sources", sources))
 		}
 	}
 
@@ -515,6 +517,10 @@ func runTF(l *zap.Logger, name string, sanitize func(string) string, fn func(std
 	l.Info("terraform "+name+" completed", fields...)
 	return nil
 }
+
+// credentialInOutputMsg is matched by the security alert monitor, so keep it
+// stable.
+const credentialInOutputMsg = "control-plane build output contained a platform credential"
 
 // ansiEscapeRe matches CSI SGR sequences ("\x1b[…m"), which terraform
 // uses to color its diagnostic envelope and severity labels. Stripped
