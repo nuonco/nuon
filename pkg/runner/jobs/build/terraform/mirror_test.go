@@ -46,7 +46,7 @@ func TestRunTF_FailureWithDiagnostic(t *testing.T) {
 	l, obs := observedLogger(t)
 	wantErr := errors.New("exit status 1")
 
-	err := runTF(l, "get", func(stdout, stderr io.Writer) error {
+	err := runTF(l, "get", nil, func(stdout, stderr io.Writer) error {
 		_, _ = stderr.Write([]byte(gitMissingDiagnosticFixture))
 		return wantErr
 	})
@@ -83,7 +83,7 @@ func TestRunTF_FailureWithDiagnostic(t *testing.T) {
 func TestRunTF_SuccessWithStdout(t *testing.T) {
 	l, obs := observedLogger(t)
 
-	err := runTF(l, "get", func(stdout, stderr io.Writer) error {
+	err := runTF(l, "get", nil, func(stdout, stderr io.Writer) error {
 		_, _ = stdout.Write([]byte("Downloading registry.terraform.io/terraform-aws-modules/apigateway-v2/aws 5.3.1 for api_gateway...\n"))
 		return nil
 	})
@@ -108,7 +108,7 @@ func TestRunTF_SuccessWithStdout(t *testing.T) {
 func TestRunTF_SilentSuccess(t *testing.T) {
 	l, obs := observedLogger(t)
 
-	err := runTF(l, "providers mirror", func(stdout, stderr io.Writer) error {
+	err := runTF(l, "providers mirror", nil, func(stdout, stderr io.Writer) error {
 		return nil
 	})
 	require.NoError(t, err)
