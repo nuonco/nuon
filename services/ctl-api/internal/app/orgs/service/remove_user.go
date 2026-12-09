@@ -1,14 +1,19 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/credentialcleanup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -39,6 +44,10 @@ func (s *service) RemoveUser(ctx *gin.Context) {
 		return
 	}
 
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgMemberRemove, permissions.ServiceAccountDelete); err != nil {
+		ctx.Error(err)
+		return
+	}
 	acct, err := cctx.AccountFromGinContext(ctx)
 	if err != nil {
 		ctx.Error(err)
@@ -54,7 +63,32 @@ func (s *service) RemoveUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.acctClient.RemoveOrgAccess(ctx, org.ID, req.UserID, false); err != nil {
+	if req.UserID == "" {
+		ctx.Error(stderr.NewInvalidRequest(fmt.Errorf("provide another org member's account ID")))
+		return
+	}
+	if req.UserID == acct.ID {
+		ctx.Error(stderr.ErrAuthorization{Err: fmt.Errorf("cannot remove your own access"), Description: "cannot remove your own access"})
+		return
+	}
+	target, err := s.getOrgAccount(ctx, org.ID, req.UserID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			ctx.Error(stderr.ErrNotFound{Err: err, Description: "account not found in org"})
+		} else {
+			ctx.Error(err)
+		}
+		return
+	}
+	operation := permissions.OrgMemberRemove
+	if target.AccountType == app.AccountTypeService {
+		operation = permissions.ServiceAccountDelete
+	}
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
+		ctx.Error(err)
+		return
+	}
+	if err := s.acctClient.RemoveCustomerOrgAccess(ctx, org.ID, req.UserID, false); err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -70,5 +104,10 @@ func (s *service) RemoveUser(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusAccepted, acct)
+	accounts := []app.Account{*acct}
+	if err := s.accountsHelpers.HydrateAccountBindings(ctx, org.ID, accounts); err != nil {
+		ctx.Error(err)
+		return
+	}
+	ctx.JSON(http.StatusAccepted, accounts[0])
 }

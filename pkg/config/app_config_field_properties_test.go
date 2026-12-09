@@ -43,6 +43,10 @@ func TestAppConfigDiff_RootFields(t *testing.T) {
 		"BreakGlass": {"break_glass", func(c *AppConfig, v string) {
 			c.BreakGlass = &BreakGlass{Roles: []*AppAWSIAMRole{{Name: "emergency", Description: v}}}
 		}},
+		"RegistryRetention": {"registry_retention", func(c *AppConfig, v string) {
+			count := len(v)
+			c.RegistryRetention = &RegistryRetention{RetainCount: &count}
+		}},
 		"Stack": {"stack", func(c *AppConfig, v string) { c.Stack.Description = v }},
 		"OperationRoles": {"operation_roles", func(c *AppConfig, v string) {
 			c.OperationRoles = &OperationRolesConfig{Type: OperationRuleConfigTypeMatrix, RuleMatrix: []*OperationRoleRule{{Principal: "nuon::component:*", Operation: OperationDeploy, RoleName: v}}}
@@ -158,7 +162,7 @@ func TestAppConfigDiff_RunbookStepFields(t *testing.T) {
 	fields := map[string]string{
 		"Name": "identity", "Type": "orchestration", "PlanOnly": "orchestration",
 		"ComponentName": "orchestration", "DeployDependents": "orchestration", "TearDownDependents": "orchestration",
-		"DeployDependenciesLegacy": "legacy-alias", "SkipComponentDeploys": "orchestration", "ActionName": "orchestration",
+		"DeployDependenciesLegacy": "legacy-alias", "SkipComponentDeploys": "orchestration", "RunLifecycleActions": "orchestration", "ActionName": "orchestration",
 		"Command": "execution", "InlineContents": "execution", "EnvVarMap": "execution", "Timeout": "execution", "Role": "execution",
 		"Trigger": "orchestration", "EventTypes": "orchestration", "Filters": "orchestration", "MatchAll": "orchestration",
 		"References": "derived",
@@ -179,7 +183,7 @@ func TestAppConfigDiff_RunbookStepFields(t *testing.T) {
 			switch name {
 			case "Type":
 				s.Type, s.Command = RunbookStepTypeSandboxReprovision, ""
-			case "PlanOnly", "ComponentName", "DeployDependents":
+			case "PlanOnly", "ComponentName", "DeployDependents", "RunLifecycleActions":
 				s.Type, s.ComponentName, s.Command = RunbookStepTypeComponentDeploy, "api", ""
 			case "TearDownDependents":
 				s.Type, s.ComponentName, s.Command = RunbookStepTypeComponentTearDown, "api", ""

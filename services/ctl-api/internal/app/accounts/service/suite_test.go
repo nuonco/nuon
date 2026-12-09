@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -21,6 +22,11 @@ import (
 	"github.com/nuonco/nuon/pkg/metrics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/apisurface"
+	authmw "github.com/nuonco/nuon/services/ctl-api/internal/middlewares/auth"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/global"
+	orgmw "github.com/nuonco/nuon/services/ctl-api/internal/middlewares/org"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -49,6 +55,7 @@ type AccountsServiceTestSuite struct {
 	ctx     context.Context
 	testOrg *app.Org
 	testAcc *app.Account
+	bearer  string
 }
 
 func TestAccountsServiceSuite(t *testing.T) {
@@ -80,12 +87,14 @@ func (s *AccountsServiceTestSuite) SetupSuite() {
 func (s *AccountsServiceTestSuite) SetupTest() {
 	s.BaseDBTestSuite.SetupTest()
 	s.setupTestData()
+	s.bearer = ""
 
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
+		NativeAuth: true,
 	})
 
 	err := s.service.AccountsService.RegisterPublicRoutes(s.router)
@@ -100,6 +109,19 @@ func (s *AccountsServiceTestSuite) setupTestData() {
 	s.ctx = context.Background()
 	s.ctx, s.testAcc = s.service.Seeder.EnsureAccount(s.ctx, s.T())
 	s.ctx, s.testOrg = s.service.Seeder.EnsureOrg(s.ctx, s.T())
+}
+
+func (s *AccountsServiceTestSuite) useBearerAccount(caller *app.Account) {
+	client := s.service.AccountsService
+	token := s.service.Seeder.CreateToken(s.ctx, s.T(), caller, time.Now().Add(time.Hour))
+	s.bearer = token.Token
+	s.router = tests.NewTestRouter(tests.RouterOptions{L: s.service.L, DB: s.service.DB, AdditionalMiddlewares: []gin.HandlerFunc{
+		global.New(s.service.L).Handler(),
+		authmw.New(authmw.Params{L: s.service.L, DB: s.service.DB, AcctClient: client.acctClient, MW: s.service.MW}).Handler(),
+		orgmw.New(orgmw.Params{DB: s.service.DB, AuthzClient: client.authzClient}).Handler(),
+		apisurface.New(apisurface.Params{}).Handler(permissions.APICtl),
+	}})
+	require.NoError(s.T(), client.RegisterPublicRoutes(s.router))
 }
 
 // makeRequest sends an HTTP request through the test router and returns the recorder.
@@ -117,6 +139,10 @@ func (s *AccountsServiceTestSuite) makeRequest(method, path string, body interfa
 	req, err := http.NewRequest(method, path, reqBody)
 	require.NoError(s.T(), err)
 	req.Header.Set("Content-Type", "application/json")
+	if s.bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+s.bearer)
+		req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
+	}
 
 	rr := httptest.NewRecorder()
 	s.router.ServeHTTP(rr, req)
@@ -129,6 +155,10 @@ func (s *AccountsServiceTestSuite) makeRawRequest(method, path string, rawBody s
 	req, err := http.NewRequest(method, path, bytes.NewBufferString(rawBody))
 	require.NoError(s.T(), err)
 	req.Header.Set("Content-Type", "application/json")
+	if s.bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+s.bearer)
+		req.Header.Set("X-Nuon-Org-ID", s.testOrg.ID)
+	}
 
 	rr := httptest.NewRecorder()
 	s.router.ServeHTTP(rr, req)

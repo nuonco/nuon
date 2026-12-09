@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.temporal.io/sdk/client"
 	"go.uber.org/zap"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/metrics"
@@ -58,6 +60,7 @@ type healthConn struct{ db *healthDB }
 type healthRows struct {
 	values []driver.Value
 	err    error
+	column string
 }
 
 func (d *healthDB) Connect(context.Context) (driver.Conn, error) { return healthConn{d}, nil }
@@ -71,13 +74,21 @@ func (c healthConn) Ping(context.Context) error {
 	return c.db.pingErr
 }
 func (c healthConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	if strings.Contains(query, `FROM "migrations"`) {
+		return &healthRows{column: "status", values: []driver.Value{"applied"}}, nil
+	}
 	c.db.queries++
 	require.Equal(c.db.t, "SELECT table FROM system.replicas WHERE database = 'ctl_api' AND is_readonly = 1", query)
 	require.Empty(c.db.t, args)
 	return &healthRows{values: c.db.values, err: c.db.rowsErr}, c.db.queryErr
 }
-func (healthRows) Columns() []string { return []string{"table"} }
-func (healthRows) Close() error      { return nil }
+func (r healthRows) Columns() []string {
+	if r.column != "" {
+		return []string{r.column}
+	}
+	return []string{"table"}
+}
+func (healthRows) Close() error { return nil }
 func (r *healthRows) Next(dest []driver.Value) error {
 	if len(r.values) == 0 {
 		if r.err != nil {
@@ -128,7 +139,9 @@ func TestReadyzDependencyMetrics(t *testing.T) {
 				}
 				db := sql.OpenDB(d)
 				t.Cleanup(func() { require.NoError(t, db.Close()) })
-				return &gorm.DB{Config: &gorm.Config{ConnPool: db}}
+				gormDB, err := gorm.Open(postgres.New(postgres.Config{Conn: db}), &gorm.Config{DisableAutomaticPing: true})
+				require.NoError(t, err)
+				return gormDB
 			}
 			tc := &healthTemporalClient{
 				checkHealth: func(context.Context, *client.CheckHealthRequest) (*client.CheckHealthResponse, error) {
@@ -253,7 +266,9 @@ func TestReadyzDependencyRecovery(t *testing.T) {
 	database := func(d *healthDB) *gorm.DB {
 		db := sql.OpenDB(d)
 		t.Cleanup(func() { require.NoError(t, db.Close()) })
-		return &gorm.DB{Config: &gorm.Config{ConnPool: db}}
+		gormDB, err := gorm.Open(postgres.New(postgres.Config{Conn: db}), &gorm.Config{DisableAutomaticPing: true})
+		require.NoError(t, err)
+		return gormDB
 	}
 	tc := &healthTemporalClient{
 		checkHealth: func(context.Context, *client.CheckHealthRequest) (*client.CheckHealthResponse, error) {

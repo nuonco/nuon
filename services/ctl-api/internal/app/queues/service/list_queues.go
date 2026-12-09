@@ -4,7 +4,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm/clause"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -48,7 +51,11 @@ func (s *service) ListQueues(ctx *gin.Context) {
 		req.Limit = 50
 	}
 
-	queues, err := s.queueClient.ListQueues(ctx, org.ID, req.OwnerID, req.OwnerType, req.Limit, req.Offset)
+	var queues []app.Queue
+	err = s.db.WithContext(ctx.Request.Context()).
+		Where(&app.Queue{OrgID: &org.ID, OwnerID: req.OwnerID, OwnerType: req.OwnerType}).
+		Scopes(require.CollectionScope(ctx, clause.Column{Table: "queues", Name: "id"})).
+		Limit(req.Limit).Offset(req.Offset).Order("created_at DESC").Find(&queues).Error
 	if err != nil {
 		ctx.Error(err)
 		return

@@ -7,6 +7,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/appbranchchanged"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/appconfigupdated"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/queuenames"
 	sharedactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/activities"
@@ -92,6 +93,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	for _, ic := range installConfigs.Installs {
 		result, err := activities.AwaitSyncInstallConfig(ctx, &activities.SyncInstallConfigInput{
 			AppID:               install.AppID,
+			InstallID:           install.ID,
 			InstallConfig:       ic.Config,
 			InstallConfigSyncID: syncRecord.ID,
 			FilePath:            ic.FilePath,
@@ -109,6 +111,19 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 			synced++
 			if result.Created {
 				created++
+			}
+		}
+		if result.RegistryRetentionChanged && result.InstallID != "" {
+			if _, err := sharedactivities.AwaitEnqueueSignalToOwner(ctx, &sharedactivities.EnqueueSignalToOwnerRequest{
+				OwnerID:   result.InstallID,
+				OwnerType: "installs",
+				QueueName: queuenames.InstallSignalsQueueName,
+				Signal:    &appconfigupdated.Signal{InstallID: result.InstallID},
+			}); err != nil {
+				logger.Warn("failed to enqueue install emitter reconcile",
+					"install_name", result.InstallName,
+					"error", err,
+				)
 			}
 		}
 		if result.AppBranchChanged {

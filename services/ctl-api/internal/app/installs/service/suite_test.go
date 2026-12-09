@@ -27,9 +27,11 @@ import (
 	temporal "github.com/nuonco/nuon/pkg/temporal/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	cloudconnectionshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections/helpers"
-	cloudconnectionsservice "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections/service"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	runbookshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runbooks/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	sharedactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/activities"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
@@ -59,6 +61,7 @@ type InstallsTestDeps struct {
 	MW        metrics.Writer
 	Seeder    *testseed.Seeder
 	CCHelpers *cloudconnectionshelpers.Helpers
+	Runbooks  *runbookshelpers.Helpers
 }
 
 // InstallsServiceTestSuite is the shared testify suite for all installs service endpoint tests.
@@ -128,12 +131,20 @@ func (s *InstallsServiceTestSuite) SetupTest() {
 		TestOrg: s.testOrg,
 		TestAcc: s.testAcc,
 	})
+	// Supply native authority alongside the existing fixture identity while the
+	// install family still contains legacy routes. Bearer tests use real middleware.
+	s.router.Use(func(ctx *gin.Context) {
+		cctx.SetTokenIDGinContext(ctx, "test_token")
+		authority, err := authz.New(authz.Params{DB: s.deps.DB}).LoadAuthority(ctx.Request.Context(), authz.Identity{
+			AccountID: s.testAcc.ID, CredentialID: "test_token", OrgID: s.testOrg.ID,
+		})
+		require.NoError(s.T(), err)
+		ctx.Request = ctx.Request.WithContext(authz.WithAuthority(ctx.Request.Context(), authority))
+		ctx.Next()
+	})
 
 	err := s.installsService.RegisterPublicRoutes(s.router)
 	require.NoError(s.T(), err)
-	connections, err := cloudconnectionsservice.New(cloudconnectionsservice.Params{DB: s.deps.DB, Helpers: s.deps.CCHelpers})
-	require.NoError(s.T(), err)
-	require.NoError(s.T(), connections.RegisterPublicRoutes(s.router))
 }
 
 func (s *InstallsServiceTestSuite) TearDownTest() {
@@ -160,6 +171,13 @@ func (s *InstallsServiceTestSuite) setupTestData() {
 	s.ctx = context.Background()
 	s.ctx, s.testAcc = s.deps.Seeder.EnsureAccount(s.ctx, s.T())
 	s.ctx, s.testOrg = s.deps.Seeder.EnsureOrg(s.ctx, s.T())
+	require.NoError(s.T(), authz.New(authz.Params{DB: s.deps.DB}).EnsureStandardRoles(s.ctx, s.testOrg.ID))
+	role, err := authz.New(authz.Params{DB: s.deps.DB}).StandardRole(s.ctx, s.testOrg.ID, roles.OrgAdmin)
+	require.NoError(s.T(), err)
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Create(&app.RoleBinding{
+		OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: s.testAcc.ID,
+		RoleID: role.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer,
+	}).Error)
 	seedOrgQueues(s.T(), s.deps.DB, s.testOrg)
 	s.testApp = s.deps.Seeder.CreateApp(s.ctx, s.T())
 	s.testAppConfig = s.deps.Seeder.CreateAppConfig(s.ctx, s.T(), s.testApp.ID)

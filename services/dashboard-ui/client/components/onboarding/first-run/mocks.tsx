@@ -381,6 +381,7 @@ const MockStack = (seed: IMockScenario | undefined, mock: TMock, memory: TMemory
 
     return (
       <StackStepView
+        path={mock.path}
         cloud={mock.cloud}
         appName={labelFor(mock)}
         region={defaultRegion(mock.cloud)}
@@ -408,6 +409,7 @@ const MockProvision = (nav: TNav, mock: TMock) =>
   function MockProvisionStep({ onGoBack }: IWizardStepComponentProps) {
     return (
       <ProvisionStepView
+        path={mock.path}
         cloud={mock.cloud}
         appName={labelFor(mock)}
         region={defaultRegion(mock.cloud)}

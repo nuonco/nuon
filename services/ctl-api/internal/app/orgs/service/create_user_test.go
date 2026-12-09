@@ -26,6 +26,7 @@ import (
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
@@ -90,10 +91,11 @@ func (s *CreateUserTestSuite) SetupTest() {
 
 	// Create test router with standard middlewares
 	s.router = tests.NewTestRouter(tests.RouterOptions{
-		L:       s.service.L,
-		DB:      s.service.DB,
-		TestOrg: s.testOrg,
-		TestAcc: s.testAcc,
+		NativeAuth: true,
+		L:          s.service.L,
+		DB:         s.service.DB,
+		TestOrg:    s.testOrg,
+		TestAcc:    s.testAcc,
 	})
 
 	err := s.orgsService.RegisterPublicRoutes(s.router)
@@ -109,9 +111,8 @@ func (s *CreateUserTestSuite) setupTestData() {
 	ctx, s.testAcc = s.service.Seeder.EnsureAccount(ctx, s.T())
 	ctx, s.testOrg = s.service.Seeder.EnsureOrg(ctx, s.T())
 
-	// Create org roles (required for role assignment)
-	err := s.service.AuthzClient.CreateOrgRoles(ctx, s.testOrg.ID)
-	require.NoError(s.T(), err)
+	require.NoError(s.T(), s.service.AuthzClient.EnsureStandardRoles(ctx, s.testOrg.ID))
+	require.NoError(s.T(), s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, s.testAcc.ID, app.RoleTypeOrgAdmin))
 }
 
 func (s *CreateUserTestSuite) makeRequest(method, path string, body interface{}) *httptest.ResponseRecorder {
@@ -143,9 +144,8 @@ func (s *CreateUserTestSuite) TestCreateUser() {
 		expectedRoleType app.RoleType
 	}{
 		{
-			name: "successfully adds authenticated user to org",
+			name: "preserves authorized authenticated user membership",
 			setupFunc: func() *app.Account {
-				// Create a new account that's not yet in the org
 				accID := domains.NewAccountID()
 				acc := &app.Account{
 					ID:          accID,
@@ -165,20 +165,14 @@ func (s *CreateUserTestSuite) TestCreateUser() {
 			expectedStatus:   http.StatusCreated,
 			expectedRoleType: app.RoleTypeOrgAdmin,
 			validateFunc: func(acc *app.Account) {
-				// Verify AccountRole was created
-				var accountRole app.AccountRole
-				err := s.service.DB.
-					Where("account_id = ? AND org_id = ?", acc.ID, s.testOrg.ID).
-					Preload("Role").
-					First(&accountRole).Error
+				var binding app.RoleBinding
+				err := s.service.DB.Where(app.RoleBinding{PrincipalID: acc.ID, OrgID: s.testOrg.ID}).First(&binding).Error
 				require.NoError(s.T(), err)
-
-				// Verify role type is org_admin
-				assert.Equal(s.T(), app.RoleTypeOrgAdmin, accountRole.Role.RoleType)
-				assert.Equal(s.T(), s.testOrg.ID, accountRole.OrgID.String)
-
-				// Verify role belongs to correct org
-				assert.Equal(s.T(), s.testOrg.ID, accountRole.Role.OrgID.String)
+				definition, err := binding.ResolveRole(s.service.DB)
+				require.NoError(s.T(), err)
+				require.NotNil(s.T(), definition.SystemKey)
+				assert.Equal(s.T(), "org_admin", string(*definition.SystemKey))
+				assert.Equal(s.T(), s.testOrg.ID, definition.OrgID)
 			},
 		},
 		{
@@ -228,11 +222,10 @@ func (s *CreateUserTestSuite) TestCreateUser() {
 			expectedStatus:   http.StatusCreated,
 			expectedRoleType: app.RoleTypeOrgAdmin,
 			validateFunc: func(acc *app.Account) {
-				// Verify role assignment still works
-				var accountRole app.AccountRole
+				var binding app.RoleBinding
 				err := s.service.DB.
-					Where("account_id = ? AND org_id = ?", acc.ID, s.testOrg.ID).
-					First(&accountRole).Error
+					Where(app.RoleBinding{PrincipalID: acc.ID, OrgID: s.testOrg.ID}).
+					First(&binding).Error
 				require.NoError(s.T(), err)
 			},
 		},
@@ -242,13 +235,16 @@ func (s *CreateUserTestSuite) TestCreateUser() {
 		s.Run(tc.name, func() {
 			// Setup test-specific account
 			testAccount := tc.setupFunc()
+			ctx := cctx.SetOrgContext(cctx.SetAccountContext(context.Background(), s.testAcc), s.testOrg)
+			require.NoError(s.T(), s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, testAccount.ID, app.RoleTypeOrgAdmin))
 
 			// Create router with test-specific account context
 			router := tests.NewTestRouter(tests.RouterOptions{
-				L:       s.service.L,
-				DB:      s.service.DB,
-				TestOrg: s.testOrg,
-				TestAcc: testAccount,
+				NativeAuth: true,
+				L:          s.service.L,
+				DB:         s.service.DB,
+				TestOrg:    s.testOrg,
+				TestAcc:    testAccount,
 			})
 			err := s.orgsService.RegisterPublicRoutes(router)
 			require.NoError(s.T(), err)
@@ -285,6 +281,9 @@ func (s *CreateUserTestSuite) TestCreateUser() {
 			assert.Equal(s.T(), testAccount.ID, response.ID)
 			assert.Equal(s.T(), testAccount.Email, response.Email)
 			assert.Equal(s.T(), testAccount.Subject, response.Subject)
+			require.Len(s.T(), response.RoleBindings, 1)
+			require.Len(s.T(), response.Roles, 1)
+			assert.Equal(s.T(), tc.expectedRoleType, response.Roles[0].RoleType)
 
 			// Run additional validations
 			if tc.validateFunc != nil {
@@ -308,4 +307,29 @@ func (s *CreateUserTestSuite) TestCreateUserInvalidJSON() {
 		s.T().Logf("Status: %d, Body: %s", rr.Code, rr.Body.String())
 	}
 	assert.Equal(s.T(), http.StatusBadRequest, rr.Code)
+}
+
+func (s *CreateUserTestSuite) TestCreateUserCannotSelfEscalate() {
+	for name, role := range map[string]app.RoleType{"outsider": "", "reader": app.RoleTypeOrgReadOnly} {
+		s.Run(name, func() {
+			_, caller := s.service.Seeder.EnsureAccount(context.Background(), s.T())
+			ctx := cctx.SetOrgContext(cctx.SetAccountContext(context.Background(), s.testAcc), s.testOrg)
+			if role != "" {
+				require.NoError(s.T(), s.orgsService.acctClient.AddOrgRole(ctx, s.testOrg.ID, caller.ID, role))
+			}
+			var before int64
+			query := s.service.DB.Model(&app.RoleBinding{}).Where(app.RoleBinding{OrgID: s.testOrg.ID, PrincipalID: caller.ID})
+			require.NoError(s.T(), query.Count(&before).Error)
+			router := tests.NewTestRouter(tests.RouterOptions{L: s.service.L, DB: s.service.DB, TestOrg: s.testOrg, TestAcc: caller, NativeAuth: true})
+			require.NoError(s.T(), s.orgsService.RegisterPublicRoutes(router))
+			rr := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/v1/orgs/current/user", bytes.NewBufferString(`{}`))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(rr, req)
+			require.Equal(s.T(), http.StatusForbidden, rr.Code, rr.Body.String())
+			var after int64
+			require.NoError(s.T(), query.Count(&after).Error)
+			require.Equal(s.T(), before, after)
+		})
+	}
 }

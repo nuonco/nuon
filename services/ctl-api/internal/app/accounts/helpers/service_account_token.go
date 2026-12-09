@@ -10,10 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -21,53 +23,50 @@ const DefaultTokenDuration = "8760h"
 
 // IsOrgAdmin reports whether acct has the org-admin role for orgID.
 func (h *Helpers) IsOrgAdmin(acct *app.Account, orgID string) bool {
-	for _, role := range acct.Roles {
-		if role.RoleType == app.RoleTypeOrgAdmin && role.OrgID.ValueString() == orgID {
-			return true
-		}
-	}
-	return false
+	return OrgRoleType(acct, orgID) == app.RoleTypeOrgAdmin
 }
 
 // RequireOrgAdmin loads the request's org and account and ensures the account
 // is an org admin for that org.
 func (h *Helpers) RequireOrgAdmin(ctx *gin.Context) (*app.Org, error) {
+	return h.RequireOrgOperation(ctx, permissions.OrgMemberRoleUpdate)
+}
+
+func (h *Helpers) RequireOrgOperation(ctx *gin.Context, operation permissions.OperationID) (*app.Org, error) {
 	org, err := cctx.OrgFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	acct, err := cctx.AccountFromGinContext(ctx)
-	if err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
 		return nil, err
 	}
-
-	if !h.IsOrgAdmin(acct, org.ID) {
-		return nil, stderr.ErrAuthorization{
-			Err:         fmt.Errorf("only org admins can manage static tokens"),
-			Description: "only org admins can manage static tokens",
-		}
-	}
-
 	return org, nil
 }
 
 // OrgRoleType reports the account's org role for display only.
 func OrgRoleType(acct *app.Account, orgID string) app.RoleType {
-	for _, role := range acct.Roles {
-		if role.OrgID.ValueString() == orgID {
-			return role.RoleType
+	var result app.RoleType
+	for _, binding := range acct.RoleBindings {
+		if binding.OrgID != orgID || binding.PrincipalID != acct.ID || binding.PrincipalType != app.BindingPrincipalAccount ||
+			binding.DeletedAt != 0 || binding.ScopeKind != permissions.KindOrg || (binding.ScopeID != orgID && binding.ScopeID != "*") ||
+			binding.Role == nil || binding.Role.OrgID != orgID || binding.Role.DeletedAt != 0 || binding.Role.SystemKey == nil {
+			continue
+		}
+		switch *binding.Role.SystemKey {
+		case roles.OrgAdmin:
+			return app.RoleTypeOrgAdmin
+		case roles.OrgReader:
+			result = app.RoleTypeOrgReadOnly
 		}
 	}
-
-	return ""
+	return result
 }
 
 // GetOrgServiceAccount looks up an account by ID and ensures it is a service
 // account that belongs to the given org.
 func (h *Helpers) GetOrgServiceAccount(ctx context.Context, orgID, accountID string) (*app.Account, error) {
-	acct, err := h.acctClient.FindAccount(ctx, accountID)
-	if err != nil {
+	var acct app.Account
+	if err := h.db.WithContext(ctx).Where(app.Account{ID: accountID}, "id").First(&acct).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, stderr.ErrNotFound{
 				Err:         fmt.Errorf("service account %q not found", accountID),
@@ -84,30 +83,23 @@ func (h *Helpers) GetOrgServiceAccount(ctx context.Context, orgID, accountID str
 		}
 	}
 
-	found := false
-	for _, orgIDValue := range acct.OrgIDs {
-		if orgIDValue == orgID {
-			found = true
-			break
-		}
+	accounts := []app.Account{acct}
+	if err := h.HydrateAccountBindings(ctx, orgID, accounts); err != nil {
+		return nil, err
 	}
-	if !found {
+	if len(accounts[0].RoleBindings) == 0 {
 		return nil, stderr.ErrAuthorization{
 			Err:         fmt.Errorf("service account %q does not belong to org %q", accountID, orgID),
 			Description: "service account not found for this org",
 		}
 	}
 
-	return acct, nil
+	return &accounts[0], nil
 }
 
-// OrgServiceAccountIDs resolves the org's service accounts off the
-// account_roles org index. Joining accounts to account_roles in the list query
-// instead lets the planner walk the whole accounts table in email order to
-// satisfy the ORDER BY and LIMIT, which took tens of seconds on a cold cache.
 func (h *Helpers) OrgServiceAccountIDs(ctx context.Context, orgID string, includeRunners, includeStacks bool) ([]string, error) {
 	accountIDs := []string{}
-	if err := h.OrgServiceAccounts(ctx, orgID, includeRunners, includeStacks).Pluck("account_roles.account_id", &accountIDs).Error; err != nil {
+	if err := h.OrgServiceAccounts(ctx, orgID, includeRunners, includeStacks).Pluck("role_bindings.principal_id", &accountIDs).Error; err != nil {
 		return nil, fmt.Errorf("unable to list service account ids for org %s: %w", orgID, err)
 	}
 
@@ -116,27 +108,27 @@ func (h *Helpers) OrgServiceAccountIDs(ctx context.Context, orgID string, includ
 
 func (h *Helpers) OrgServiceAccounts(ctx context.Context, orgID string, includeRunners, includeStacks bool) *gorm.DB {
 	tx := h.db.WithContext(ctx).
-		Model(&app.AccountRole{}).
-		Joins("JOIN accounts ON accounts.id = account_roles.account_id AND accounts.deleted_at = 0 AND accounts.account_type = ?", app.AccountTypeService).
-		Where(app.AccountRole{OrgID: generics.NewNullString(orgID)})
+		Model(&app.RoleBinding{}).
+		Joins("JOIN accounts ON accounts.id = role_bindings.principal_id AND accounts.deleted_at = 0 AND accounts.account_type = ?", app.AccountTypeService).
+		Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount})
 
-	excludedRoleTypes := []app.RoleType{}
+	excludedRoleTypes := []roles.Key{}
 	if !includeRunners {
-		excludedRoleTypes = append(excludedRoleTypes, app.RoleTypeRunner, app.RoleTypeRunnerInstall, app.RoleTypeRunnerIdentity)
+		excludedRoleTypes = append(excludedRoleTypes, roles.Runner, roles.RunnerInstall, roles.RunnerJob, roles.JobRunner, roles.JobInstall)
 	}
 	if !includeStacks {
-		excludedRoleTypes = append(excludedRoleTypes, app.RoleTypeStack)
+		excludedRoleTypes = append(excludedRoleTypes, roles.Stack)
 	}
 	if len(excludedRoleTypes) > 0 {
-		excludedAccounts := h.db.WithContext(ctx).Model(&app.AccountRole{}).
-			Select("account_roles.account_id").
-			Joins("JOIN roles ON roles.id = account_roles.role_id AND roles.deleted_at = 0").
-			Where(app.AccountRole{OrgID: generics.NewNullString(orgID)}).
-			Where("roles.role_type IN ?", excludedRoleTypes)
-		tx = tx.Where("account_roles.account_id NOT IN (?)", excludedAccounts)
+		excludedAccounts := h.db.WithContext(ctx).Model(&app.RoleBinding{}).
+			Select("role_bindings.principal_id").
+			Joins("JOIN role_definitions ON role_definitions.id = role_bindings.role_id AND role_definitions.org_id = role_bindings.org_id AND role_definitions.deleted_at = 0").
+			Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount}).
+			Where("role_definitions.system_key IN ?", excludedRoleTypes)
+		tx = tx.Where("role_bindings.principal_id NOT IN (?)", excludedAccounts)
 	}
 
-	return tx.Distinct("account_roles.account_id")
+	return tx.Distinct("role_bindings.principal_id")
 }
 
 // CreateServiceAccountToken creates a static token for the org's service account
@@ -169,7 +161,7 @@ func (h *Helpers) CreateServiceAccountToken(ctx *gin.Context, org *app.Org, acco
 		name = acct.Email
 	}
 
-	token, err := h.acctClient.IssueStaticToken(ctx, account.StaticTokenRequest{AccountID: acct.ID, OrgID: org.ID, CreatedByID: caller.ID, Name: name, Role: OrgRoleType(acct, org.ID), Duration: dur, Invalidate: invalidate})
+	token, err := h.acctClient.IssueCustomerStaticToken(ctx, account.StaticTokenRequest{AccountID: acct.ID, OrgID: org.ID, CreatedByID: caller.ID, Name: name, Role: OrgRoleType(acct, org.ID), Duration: dur, Invalidate: invalidate})
 	if err != nil {
 		return nil, fmt.Errorf("unable to create token: %w", err)
 	}

@@ -6,6 +6,7 @@ import {
   installRouteShouldRevalidate,
   redirectLegacyInstallRoute,
   redirectNestedInstallRoute,
+  redirectToNewInstallPage,
   redirectWorkflowDetailRoute,
   resolveInstallPrefix,
 } from '@/lib/install-routing'
@@ -28,6 +29,7 @@ import { NewInstallSandbox } from './NewInstallSandbox'
 import { NewInstallHealth } from './NewInstallHealth'
 import { NewInstallState } from './NewInstallState'
 import { NewInstallStack } from './NewInstallStack'
+import { NewInstallRoles } from './NewInstallRoles'
 import {
   NewInstallAppBranch,
   NewInstallConfigFile,
@@ -170,6 +172,10 @@ const installChildren = (): RouteObject[] => [
             path: 'images',
             element: <NewInstallImages />,
           },
+          {
+            path: 'roles',
+            element: <NewInstallRoles />,
+          },
         ],
       },
     ],
@@ -263,7 +269,11 @@ const installChildren = (): RouteObject[] => [
     path: 'notebooks/:notebookId',
     element: <NotebookDetail />,
   },
-  { path: 'roles', element: <Roles /> },
+  {
+    path: 'roles',
+    loader: redirectToNewInstallPage('/resources/roles'),
+    element: <Roles />,
+  },
   { path: 'policies', element: <Policies /> },
   { path: 'runner', element: <Runner /> },
   { path: 'inputs', element: <CurrentInputs /> },

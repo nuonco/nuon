@@ -12,6 +12,7 @@ import (
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag"
+	"github.com/go-openapi/validate"
 )
 
 // ServiceInstallResourceSyncStatusResource service install resource sync status resource
@@ -37,11 +38,20 @@ type ServiceInstallResourceSyncStatusResource struct {
 	// category
 	Category ServiceInstallResourceSyncStatusCategory `json:"category,omitempty"`
 
+	// changed inputs
+	ChangedInputs map[string]ServiceInstallResourceSyncStatusChangedInput `json:"changed_inputs,omitempty"`
+
+	// changed outputs
+	ChangedOutputs map[string]SyncstatusInstallResourceSyncStatusChangedOutput `json:"changed_outputs,omitempty"`
+
 	// component id
 	ComponentID string `json:"component_id,omitempty"`
 
 	// component type
 	ComponentType string `json:"component_type,omitempty"`
+
+	// drift causes
+	DriftCauses []string `json:"drift_causes"`
 
 	// expected build id
 	ExpectedBuildID string `json:"expected_build_id,omitempty"`
@@ -54,6 +64,9 @@ type ServiceInstallResourceSyncStatusResource struct {
 
 	// id
 	ID string `json:"id,omitempty"`
+
+	// inputs state
+	InputsState string `json:"inputs_state,omitempty"`
 
 	// kind
 	Kind ServiceInstallResourceSyncStatusResourceKind `json:"kind,omitempty"`
@@ -69,6 +82,9 @@ type ServiceInstallResourceSyncStatusResource struct {
 
 	// open deployment
 	OpenDeployment *ServiceInstallResourceSyncStatusOpenDeployment `json:"open_deployment,omitempty"`
+
+	// outputs state
+	OutputsState string `json:"outputs_state,omitempty"`
 
 	// plan
 	Plan *ServiceInstallResourceSyncStatusPlan `json:"plan,omitempty"`
@@ -92,6 +108,14 @@ func (m *ServiceInstallResourceSyncStatusResource) Validate(formats strfmt.Regis
 	}
 
 	if err := m.validateCategory(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateChangedInputs(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateChangedOutputs(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -164,6 +188,66 @@ func (m *ServiceInstallResourceSyncStatusResource) validateCategory(formats strf
 		}
 
 		return err
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallResourceSyncStatusResource) validateChangedInputs(formats strfmt.Registry) error {
+	if swag.IsZero(m.ChangedInputs) { // not required
+		return nil
+	}
+
+	for k := range m.ChangedInputs {
+
+		if err := validate.Required("changed_inputs"+"."+k, "body", m.ChangedInputs[k]); err != nil {
+			return err
+		}
+		if val, ok := m.ChangedInputs[k]; ok {
+			if err := val.Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("changed_inputs" + "." + k)
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("changed_inputs" + "." + k)
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallResourceSyncStatusResource) validateChangedOutputs(formats strfmt.Registry) error {
+	if swag.IsZero(m.ChangedOutputs) { // not required
+		return nil
+	}
+
+	for k := range m.ChangedOutputs {
+
+		if err := validate.Required("changed_outputs"+"."+k, "body", m.ChangedOutputs[k]); err != nil {
+			return err
+		}
+		if val, ok := m.ChangedOutputs[k]; ok {
+			if err := val.Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("changed_outputs" + "." + k)
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("changed_outputs" + "." + k)
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil
@@ -317,6 +401,14 @@ func (m *ServiceInstallResourceSyncStatusResource) ContextValidate(ctx context.C
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateChangedInputs(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateChangedOutputs(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateExplanation(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -389,6 +481,36 @@ func (m *ServiceInstallResourceSyncStatusResource) contextValidateCategory(ctx c
 		}
 
 		return err
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallResourceSyncStatusResource) contextValidateChangedInputs(ctx context.Context, formats strfmt.Registry) error {
+
+	for k := range m.ChangedInputs {
+
+		if val, ok := m.ChangedInputs[k]; ok {
+			if err := val.ContextValidate(ctx, formats); err != nil {
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallResourceSyncStatusResource) contextValidateChangedOutputs(ctx context.Context, formats strfmt.Registry) error {
+
+	for k := range m.ChangedOutputs {
+
+		if val, ok := m.ChangedOutputs[k]; ok {
+			if err := val.ContextValidate(ctx, formats); err != nil {
+				return err
+			}
+		}
+
 	}
 
 	return nil

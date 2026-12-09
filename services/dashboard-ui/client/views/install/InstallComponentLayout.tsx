@@ -16,7 +16,7 @@ import { DetailPage } from '@/components/layout/DetailPage'
 import { Breadcrumbs } from '@/components/navigation/Breadcrumb'
 import { useInstallPage } from '@/hooks/use-install-path'
 import { useInstallAppConfig } from '@/hooks/use-install-app-config'
-import { getComponentBuilds, getInstallComponent } from '@/lib'
+import { getInstallComponent, getInstallComponentBuilds } from '@/lib'
 import type { TNavLink } from '@/types'
 import { groupComponentOverrideInputs } from '@/utils/install-utils'
 import type { TInstallComponentOutletContext } from './install-component-tabs/types'
@@ -41,15 +41,22 @@ export const InstallComponentLayout = () => {
 
   const { data: latestBuilds } = useQuery({
     placeholderData: keepPreviousData,
-    queryKey: ['component-builds', org?.id, componentId, 0],
+    queryKey: [
+      'install-component-builds',
+      org?.id,
+      install?.id,
+      componentId,
+      0,
+    ],
     queryFn: () =>
-      getComponentBuilds({
+      getInstallComponentBuilds({
         orgId: org.id,
+        installId: install.id,
         componentId: componentId!,
         limit: 10,
         offset: 0,
       }),
-    enabled: !!org?.id && !!componentId,
+    enabled: !!org?.id && !!install?.id && !!componentId,
   })
 
   const component = installComponent?.component

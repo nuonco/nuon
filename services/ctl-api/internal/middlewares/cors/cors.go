@@ -12,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/pkg/metrics"
 	"github.com/nuonco/nuon/pkg/origin"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 )
 
 type middleware struct {
@@ -46,6 +47,7 @@ func (m *middleware) Handler() gin.HandlerFunc {
 		AllowHeaders: []string{
 			"Authorization",
 			"Content-Type",
+			"If-Match",
 			"X-Nuon-Org-ID",
 			"X-Nuon-Admin-Email",
 			"Origin",
@@ -59,12 +61,15 @@ func (m *middleware) Handler() gin.HandlerFunc {
 		},
 		ExposeHeaders: []string{
 			"Content-Length",
+			"ETag",
+			"X-Nuon-Role-Catalog-Revision",
 			"X-Nuon-Page-Next",
 			"X-Nuon-Page-Offset",
 			"X-Nuon-Page-Limit",
 			"X-Nuon-Page-Number",
 			"X-Nuon-API-Next",
 			"X-Nuon-API-Version",
+			require.AcceptedPermissionsHeader,
 		},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,

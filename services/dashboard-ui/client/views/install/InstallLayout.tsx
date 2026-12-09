@@ -57,7 +57,7 @@ export const InstallLayout = () => {
 const InstallContentError = () => (
   <PageSection>
     <EmptyState
-      variant="404"
+      variant="diagram"
       emptyTitle="Something went wrong"
       emptyMessage="We couldn't load this page. Some of its data may be unavailable right now."
       action={

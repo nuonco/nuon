@@ -57,7 +57,7 @@ func (s *service) LockTerraformWorkspace(ctx *gin.Context) {
 		return
 	}
 
-	_, err := s.helpers.LockWorkspace(ctx, workspaceID, sJobID, &lock)
+	_, err := s.helpers.LockWorkspace(ctx.Request.Context(), workspaceID, sJobID, &lock)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to lock workspace: %w", err))
 		return

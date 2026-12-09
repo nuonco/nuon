@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import type { TOrgMember, TRoleInfo } from '@/types/ctl-api.types'
+import { nativeRoleBindings } from '@/lib/fixtures/role-bindings'
 import { ComponentDocs } from '../../__stories__/ComponentDocs'
 import { TeamTable, type ITeamFilter } from './TeamTable'
 
@@ -110,7 +111,8 @@ export const Overview = () => (
     ]}
     rules={[
       'Email is the primary identity; name supports recognition and avatar initials.',
-      'Role titles come from the team role query and fall back to role_type.',
+      'Native role bindings show every assignment and scope. Legacy role_type is used only when bindings are absent or the row is an invite.',
+      'System and workload-only assignments are not editable. A managed role definition does not lock a customer assignment.',
       'Status is passed directly to Status without mapping a theme at the call site.',
       'Change role and revoke invite are hidden from non-admins, and change role is hidden on the current account row.',
       'Search and filter changes reset the URL-backed offset in the container.',
@@ -221,6 +223,23 @@ export const Overview = () => (
 )
 
 export const Default = () => <TeamTable {...props} />
+
+export const NativeAssignments = () => (
+  <TeamTable
+    {...props}
+    members={[
+      { ...MEMBERS[1], role_bindings: nativeRoleBindings },
+      { ...MEMBERS[0], role_bindings: [] },
+      MEMBERS[2],
+    ]}
+  />
+)
+
+export const NativeCards = () => (
+  <div className="max-w-lg p-4">
+    <NativeAssignments />
+  </div>
+)
 
 export const AllActive = () => (
   <TeamTable

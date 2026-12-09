@@ -29,4 +29,11 @@ type ContainerImagePullPlan struct {
 	// Empty when there is no prior active build, or when the prior build has
 	// no SourceDigest recorded (legacy builds).
 	PreviousSourceDigest string `json:"previous_source_digest,omitempty"`
+
+	// PinnedSourceDigest pins the source to an exact manifest digest,
+	// overriding Tag and UpdatePolicy as the pull ref. The control plane sets
+	// it to the digest the image policy evaluation fetched metadata for, so
+	// the build copies exactly the content that was checked even when the
+	// registry moves between the policy job and the build.
+	PinnedSourceDigest string `json:"pinned_source_digest,omitempty"`
 }

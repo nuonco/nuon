@@ -410,19 +410,25 @@ func TestBuildIngressURL(t *testing.T) {
 
 func TestIngressDerivedOrgContextPopulatesQueueRecords(t *testing.T) {
 	ctx, _ := gin.CreateTestContext(nil)
-	ctx.Request = nil
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/event-ingress/test", nil)
 	cctx.SetAccountIDGinContext(ctx, "acct-test")
 	cctx.SetOrgIDGinContext(ctx, "org-test")
 
-	signalContext := queuecctx.FromContext(ctx)
+	orgID, err := cctx.OrgIDFromContext(ctx.Request.Context())
+	require.NoError(t, err)
+	require.Equal(t, "org-test", orgID)
+	requestCtx := cctx.Snapshot(ctx)
+	signalContext := queuecctx.FromContext(requestCtx)
 	if signalContext.AccountID != "acct-test" || signalContext.OrgID != "org-test" {
 		t.Fatalf("unexpected signal context: %#v", signalContext)
 	}
 	if _, err := cctx.AccountFromGinContext(ctx); err == nil {
 		t.Fatal("account ID attribution installed an authenticated account")
 	}
+	_, err = cctx.AccountFromContext(requestCtx)
+	require.Error(t, err)
 
-	tx := &gorm.DB{Statement: &gorm.Statement{Context: context.Context(ctx)}}
+	tx := &gorm.DB{Statement: &gorm.Statement{Context: requestCtx}}
 	queue := app.Queue{}
 	if err := queue.BeforeCreate(tx); err != nil || queue.OrgID == nil || *queue.OrgID != "org-test" {
 		t.Fatalf("expected queue org context, got %#v: %v", queue.OrgID, err)

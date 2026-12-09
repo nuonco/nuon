@@ -111,6 +111,27 @@ export interface paths {
      */
     patch: operations["UpdateUserJourneyStep"];
   };
+  "/v1/accounts/{account_id}/access": {
+    /** Inspect the complete account access snapshot in the current org */
+    get: operations["GetAccountAccess"];
+    /**
+     * Atomically replace the complete editable account binding set
+     * @description Retain an existing binding by binding_id; new entries use role_id and scope. Protected bindings are not submitted. Missing/null bindings are invalid. Conflicts require review, never an automatic retry.
+     */
+    put: operations["SetAccountAccess"];
+  };
+  "/v1/accounts/{account_id}/bindings": {
+    /** List an account's bindings in the current org */
+    get: operations["ListAccountBindings"];
+    /** Grant a binding to an existing org account */
+    post: operations["GrantAccountBinding"];
+  };
+  "/v1/accounts/{account_id}/bindings/{binding_id}": {
+    /** Revoke an account binding in the current org */
+    delete: operations["RevokeAccountBinding"];
+    /** Replace an account binding in the current org */
+    patch: operations["ReplaceAccountBinding"];
+  };
   "/v1/action-workflows/configs/{action_workflow_config_id}": {
     /**
      * get an app action workflow config
@@ -420,7 +441,7 @@ export interface paths {
   "/v1/apps/{app_id}/branches/{app_branch_id}/sync-install-configs": {
     /**
      * trigger install config sync from git
-     * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+     * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
      */
     post: operations["TriggerInstallConfigSync"];
   };
@@ -457,6 +478,13 @@ export interface paths {
      * @description Returns a short-lived presigned URL that serves the bundle archive bytes directly from storage; requests never pass through ctl-api. Requires the bundle to be published with a verified upload.
      */
     post: operations["CreateAppBundleDownloadGrant"];
+  };
+  "/v1/apps/{app_id}/cloud-connections": {
+    /**
+     * list cloud connections an app's installs can use
+     * @description Lists verified AWS stacks and custom cloud connections that new AWS installs of this app can use.
+     */
+    get: operations["GetAppCloudConnections"];
   };
   "/v1/apps/{app_id}/component/{component_name_or_id}": {
     /**
@@ -1111,6 +1139,27 @@ export interface paths {
      */
     get: operations["GetAppConfigTemplate"];
   };
+  "/v1/apps/{app_id}/vcs-connections": {
+    /**
+     * list vcs connections an app can use
+     * @description Lists the org VCS connections available for configuring this app's sources.
+     */
+    get: operations["GetAppVCSConnections"];
+  };
+  "/v1/apps/{app_id}/vcs-connections/{connection_id}/branches": {
+    /**
+     * list branches of a repository an app can use
+     * @description Lists branches of a repository owned by the VCS connection's GitHub account.
+     */
+    get: operations["GetAppVCSConnectionRepoBranches"];
+  };
+  "/v1/apps/{app_id}/vcs-connections/{connection_id}/repos": {
+    /**
+     * list repositories an app can use from a vcs connection
+     * @description Lists repositories of an org VCS connection for configuring this app's sources.
+     */
+    get: operations["GetAppVCSConnectionRepos"];
+  };
   "/v1/auth/me": {
     /**
      * Get current account with identity information
@@ -1751,6 +1800,13 @@ export interface paths {
      */
     patch: operations["MoveInstallToAppBranch"];
   };
+  "/v1/installs/{install_id}/app-branches": {
+    /**
+     * get the app branches an install can move to
+     * @description Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
+     */
+    get: operations["GetInstallAppBranches"];
+  };
   "/v1/installs/{install_id}/app-config-updates": {
     /**
      * trigger an app config update for an install
@@ -1850,6 +1906,13 @@ export interface paths {
      * @description Return an install component by id.
      */
     get: operations["GetInstallComponent"];
+  };
+  "/v1/installs/{install_id}/components/{component_id}/builds": {
+    /**
+     * get builds of an install component
+     * @description Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
+     */
+    get: operations["GetInstallComponentBuilds"];
   };
   "/v1/installs/{install_id}/components/{component_id}/deploys": {
     /**
@@ -2208,6 +2271,13 @@ export interface paths {
      */
     get: operations["GetInstallHealthTimeline"];
   };
+  "/v1/installs/{install_id}/input-config": {
+    /**
+     * get the input schema of an install's app config
+     * @description Returns the input groups and inputs declared by the app config the install is pinned to. Requires permission to read the install's configuration, not to read the app.
+     */
+    get: operations["GetInstallInputConfig"];
+  };
   "/v1/installs/{install_id}/inputs": {
     /**
      * get an installs inputs
@@ -2349,6 +2419,20 @@ export interface paths {
      * @description Returns the latest observed state of every resource the install's components manage, filterable by component, kind, namespace, health, and provider.
      */
     get: operations["GetInstallResources"];
+  };
+  "/v1/installs/{install_id}/resources/{resource_id}/inputs-drift": {
+    /**
+     * Get input changes for a resource
+     * @description Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
+     */
+    get: operations["GetInstallResourceInputsDrift"];
+  };
+  "/v1/installs/{install_id}/resources/{resource_id}/outputs-drift": {
+    /**
+     * Get upstream output changes for a resource
+     * @description Returns a page of old/new upstream output values that changed since the resource was last applied.
+     */
+    get: operations["GetInstallResourceOutputsDrift"];
   };
   "/v1/installs/{install_id}/retry-workflow": {
     /**
@@ -2953,6 +3037,10 @@ export interface paths {
      */
     get: operations["GetQueueStatus"];
   };
+  "/v1/role-definitions": {
+    /** List the current org's native role definitions */
+    get: operations["ListRoleDefinitions"];
+  };
   "/v1/roles": {
     /**
      * List your org's roles
@@ -3222,6 +3310,8 @@ export interface paths {
     get: operations["ListServiceAccountPurposes"];
   };
   "/v1/service-accounts/{account_id}": {
+    /** Get a service account in the current org */
+    get: operations["GetServiceAccount"];
     /**
      * Delete a service account for the current org
      * @description Delete a service account from the current org.
@@ -3667,6 +3757,49 @@ export type webhooks = Record<string, never>;
 
 export interface components {
   schemas: {
+    "account.AccessAssignment": {
+      binding_id?: string;
+      role_id?: string;
+      scope?: components["schemas"]["permissions.BindingScope"];
+    };
+    "account.AccessBinding": {
+      created_at?: string;
+      created_by_id?: string;
+      editable?: boolean;
+      id?: string;
+      org_id?: string;
+      principal_id?: string;
+      principal_type?: components["schemas"]["app.BindingPrincipalType"];
+      role?: components["schemas"]["app.RoleDefinition"];
+      role_id?: string;
+      scope_id?: string;
+      scope_kind?: components["schemas"]["permissions.ResourceKind"];
+      scope_label?: string;
+      source?: components["schemas"]["app.BindingSource"];
+      status?: string;
+      updated_at?: string;
+    };
+    "account.AccessCapability": {
+      allowed?: boolean;
+      reason?: string;
+    };
+    "account.AccountAccess": {
+      account_id?: string;
+      bindings?: components["schemas"]["account.AccessBinding"][];
+      catalog_revision?: string;
+      manage?: components["schemas"]["account.AccessCapability"];
+      org_id?: string;
+      protected_bindings?: components["schemas"]["account.AccessBinding"][];
+      revision?: string;
+    };
+    "account.BindingAssignment": {
+      role_id?: string;
+      scope?: components["schemas"]["permissions.BindingScope"];
+    };
+    "account.SetAccountAccessRequest": {
+      bindings?: components["schemas"]["account.AccessAssignment"][];
+      catalog_revision?: string;
+    };
     "app.AWSAccount": {
       created_at?: string;
       created_by_id?: string;
@@ -3728,6 +3861,7 @@ export interface components {
       /** @description ReadOnly Fields */
       org_ids?: string[];
       permissions?: components["schemas"]["permissions.Set"];
+      role_bindings?: components["schemas"]["app.RoleBinding"][];
       roles?: components["schemas"]["app.Role"][];
       subject?: string;
       updated_at?: string;
@@ -3781,6 +3915,11 @@ export interface components {
       references?: string[];
       refs?: components["schemas"]["refs.Ref"][];
       role?: string;
+      /**
+       * @description SkipOnFailure lets the parent workflow continue when a lifecycle run of
+       * this action exhausts its retries. Unset stops the workflow.
+       */
+      skip_on_failure?: boolean;
       steps?: components["schemas"]["app.ActionWorkflowStepConfig"][];
       timeout?: number;
       /** @description INFO: if adding new associations here, ensure they are added to the batch delete activity */
@@ -4126,7 +4265,7 @@ export interface components {
     /** @enum {string} */
     "app.AppBranchRunPreviewSource": "pr" | "commit" | "branch" | "local";
     /** @enum {string} */
-    "app.AppBranchRunTrigger": "manual" | "push" | "pull_request" | "tag" | "github_label" | "onboarding";
+    "app.AppBranchRunTrigger": "manual" | "push" | "pull_request" | "tag" | "github_label" | "onboarding" | "image_update";
     /** @enum {string} */
     "app.AppBranchRunType": "manual-run" | "git-run" | "git-preview-run";
     "app.AppBreakGlassConfig": {
@@ -4172,6 +4311,7 @@ export interface components {
       permissions?: components["schemas"]["app.AppPermissionsConfig"];
       policies?: components["schemas"]["app.AppPoliciesConfig"];
       readme?: string;
+      registry_retention?: components["schemas"]["app.AppRegistryRetentionConfig"];
       runbook_ids?: string[];
       runner?: components["schemas"]["app.AppRunnerConfig"];
       sandbox?: components["schemas"]["app.AppSandboxConfig"];
@@ -4390,6 +4530,18 @@ export interface components {
       name?: string;
       org_id?: string;
       type?: components["schemas"]["config.AppPolicyType"];
+      updated_at?: string;
+    };
+    "app.AppRegistryRetentionConfig": {
+      app_config_id?: string;
+      app_id?: string;
+      created_at?: string;
+      created_by_id?: string;
+      grace_period_days?: number | null;
+      id?: string;
+      mode?: string | null;
+      org_id?: string;
+      retain_count?: number | null;
       updated_at?: string;
     };
     "app.AppRunnerConfig": {
@@ -4649,6 +4801,10 @@ export interface components {
       subscription_id?: string;
       subscription_tenant_id?: string;
     };
+    /** @enum {string} */
+    "app.BindingPrincipalType": "account";
+    /** @enum {string} */
+    "app.BindingSource": "customer" | "system" | "backfill";
     "app.CloudConnection": {
       azure_registry_id?: string;
       azure_registry_login_server?: string;
@@ -4834,6 +4990,7 @@ export interface components {
       pulumi?: components["schemas"]["app.PulumiComponentConfig"];
       references?: string[];
       refs?: components["schemas"]["refs.Ref"][];
+      registry_retain_count?: number | null;
       skip_noops?: boolean;
       teardown?: components["schemas"]["app.ComponentTeardown"];
       terraform_module?: components["schemas"]["app.TerraformModuleComponentConfig"];
@@ -5426,6 +5583,7 @@ export interface components {
       install_id?: string;
       labels?: components["schemas"]["github_com_nuonco_nuon_pkg_labels.Labels"];
       org_id?: string;
+      registry_retention_mode?: string | null;
       runner_image_auto_update?: boolean | null;
       runner_image_id?: string;
       runner_nested_template_url?: string;
@@ -6212,6 +6370,7 @@ export interface components {
       invite_id?: string;
       joined_at?: string;
       name?: string;
+      role_bindings?: components["schemas"]["app.RoleBinding"][];
       role_type?: components["schemas"]["app.RoleType"];
       status?: components["schemas"]["app.OrgMemberStatus"];
     };
@@ -6494,6 +6653,37 @@ export interface components {
       updated_at?: string;
       version?: number;
     };
+    "app.RoleBinding": {
+      created_at?: string;
+      created_by_id?: string;
+      id?: string;
+      org_id?: string;
+      principal_id?: string;
+      principal_type?: components["schemas"]["app.BindingPrincipalType"];
+      role?: components["schemas"]["app.RoleDefinition"];
+      role_id?: string;
+      scope_id?: string;
+      scope_kind?: components["schemas"]["permissions.ResourceKind"];
+      source?: components["schemas"]["app.BindingSource"];
+      updated_at?: string;
+    };
+    "app.RoleDefinition": {
+      created_at?: string;
+      created_by_id?: string;
+      description?: string;
+      id?: string;
+      /** @description Managed marks a Nuon-maintained standard definition, updated through migrations. */
+      managed?: boolean;
+      org_id?: string;
+      permissions?: string[];
+      scopes?: components["schemas"]["permissions.ResourceKind"][];
+      /** @description SystemKey identifies the standard role template; nil denotes a custom role. */
+      system_key?: components["schemas"]["roles.Key"];
+      title?: string;
+      updated_at?: string;
+      /** @description WorkloadOnly restricts assignment to workload service accounts. */
+      workload_only?: boolean;
+    };
     /** @enum {string} */
     "app.RoleType": "org_admin" | "org_support" | "org_read_only" | "org_builder" | "installer" | "runner" | "runner_identity" | "runner_install" | "runner_job" | "hosted-installer" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
     "app.Runbook": {
@@ -6560,6 +6750,7 @@ export interface components {
       name?: string;
       plan_only?: boolean;
       role?: string;
+      run_lifecycle_actions?: boolean;
       runbook_config_id?: string;
       /** @description sandbox lifecycle fields */
       skip_component_deploys?: boolean;
@@ -6851,7 +7042,7 @@ export interface components {
     /** @enum {string} */
     "app.RunnerJobStatus": "queued" | "available" | "in-progress" | "finished" | "failed" | "timed-out" | "not-attempted" | "cancelled" | "unknown";
     /** @enum {string} */
-    "app.RunnerJobType": "health-check" | "container-image-build" | "terraform-module-build" | "helm-chart-build" | "kubernetes-manifest-build" | "pulumi-build" | "noop-build" | "sandbox-build" | "oci-sync" | "noop-sync" | "fetch-image-metadata" | "terraform-deploy" | "helm-chart-deploy" | "job-deploy" | "kubernetes-manifest-deploy" | "pulumi-deploy" | "noop-deploy" | "shut-down" | "update-version" | "noop" | "mng-vm-shut-down" | "mng-shut-down" | "mng-runner-update-version" | "mng-runner-restart" | "mng-fetch-token" | "sandbox-terraform" | "sandbox-terraform-plan" | "sandbox-pulumi" | "sandbox-sync-secrets" | "runner-helm" | "runner-terraform" | "runner-local" | "actions-workflow";
+    "app.RunnerJobType": "health-check" | "container-image-build" | "terraform-module-build" | "helm-chart-build" | "kubernetes-manifest-build" | "pulumi-build" | "noop-build" | "sandbox-build" | "oci-sync" | "noop-sync" | "fetch-image-metadata" | "oci-prune" | "terraform-deploy" | "helm-chart-deploy" | "job-deploy" | "kubernetes-manifest-deploy" | "pulumi-deploy" | "noop-deploy" | "shut-down" | "update-version" | "noop" | "mng-vm-shut-down" | "mng-shut-down" | "mng-runner-update-version" | "mng-runner-restart" | "mng-fetch-token" | "sandbox-terraform" | "sandbox-terraform-plan" | "sandbox-pulumi" | "sandbox-sync-secrets" | "runner-helm" | "runner-terraform" | "runner-local" | "actions-workflow";
     "app.RunnerOperation": {
       created_at?: string;
       created_by_id?: string;
@@ -7490,6 +7681,47 @@ export interface components {
       name?: string;
       steps?: components["schemas"]["appbundle.RunbookStep"][];
     };
+    "authz.RoleAssignmentMetadata": {
+      catalog_revision?: string;
+      eligibility_basis?: string;
+      eligible?: boolean;
+      management_authorization_required?: boolean;
+      operations?: components["schemas"]["permissions.OperationID"][];
+      permission_details?: components["schemas"]["authz.RolePermissionDetails"];
+      presentation?: components["schemas"]["authz.RolePresentation"];
+      reason?: string;
+      supported_scopes?: components["schemas"]["permissions.ResourceKind"][];
+      warnings?: string[];
+    };
+    "authz.RoleDefinitionView": {
+      assignment?: components["schemas"]["authz.RoleAssignmentMetadata"];
+      created_at?: string;
+      created_by_id?: string;
+      description?: string;
+      id?: string;
+      /** @description Managed marks a Nuon-maintained standard definition, updated through migrations. */
+      managed?: boolean;
+      org_id?: string;
+      permissions?: string[];
+      scopes?: components["schemas"]["permissions.ResourceKind"][];
+      /** @description SystemKey identifies the standard role template; nil denotes a custom role. */
+      system_key?: components["schemas"]["roles.Key"];
+      title?: string;
+      updated_at?: string;
+      /** @description WorkloadOnly restricts assignment to workload service accounts. */
+      workload_only?: boolean;
+    };
+    "authz.RoleGridPlacement": {
+      column?: string;
+      row?: string;
+    };
+    "authz.RolePermissionDetails": {
+      bundles?: components["schemas"]["permissions.BundleDefinition"][];
+      operations?: components["schemas"]["permissions.OperationDefinition"][];
+    };
+    "authz.RolePresentation": {
+      grid?: components["schemas"]["authz.RoleGridPlacement"];
+    };
     "blobstore.Blob": Record<string, never>;
     "blobstore.BlobMetadata": {
       /** @description S3 key (blob_id) */
@@ -7813,6 +8045,7 @@ export interface components {
       labels?: {
         [key: string]: string;
       };
+      registry_retention_mode?: string | null;
       runner_image_auto_update?: boolean | null;
       runner_image_id?: string;
       runner_nested_template_url?: string;
@@ -7945,8 +8178,39 @@ export interface components {
       name?: string;
       timestamp?: string;
     };
+    "permissions.BindingScope": {
+      id?: string;
+      kind?: components["schemas"]["permissions.ResourceKind"];
+    };
+    "permissions.BundleDefinition": {
+      description?: string;
+      id?: components["schemas"]["permissions.BundleID"];
+      members?: string[];
+      /** @description Every member must support every advertised binding scope. */
+      scopes?: components["schemas"]["permissions.ResourceKind"][];
+      title?: string;
+    };
+    /** @enum {string} */
+    "permissions.BundleID": "org:read" | "org:write" | "app:read" | "install:read" | "install:write" | "install:editor" | "install:admin" | "org_access:read" | "org_reader:compatibility" | "runner:protocol" | "runner_install:protocol" | "runner_job:protocol" | "job_runner:protocol" | "job_install:protocol" | "stack:protocol" | "collector:protocol" | "phone_home:protocol" | "log_writer:protocol" | "runner_job:read" | "app_definition:read" | "app_definition:write" | "app:editor" | "app:admin" | "org:edit";
+    "permissions.OperationCaution": {
+      code?: string;
+      description?: string;
+    };
+    "permissions.OperationDefinition": {
+      cautions?: components["schemas"]["permissions.OperationCaution"][];
+      description?: string;
+      id?: components["schemas"]["permissions.OperationID"];
+      /** @description Scopes lists the resource kinds at which this permission can be bound. */
+      scopes?: components["schemas"]["permissions.ResourceKind"][];
+      /** @description Targets lists the resource kinds this operation acts on. */
+      targets?: components["schemas"]["permissions.ResourceKind"][];
+      title?: string;
+    };
+    "permissions.OperationID": "action.inspect" | "action.create" | "action.update" | "action.delete" | "action.config.create" | "install.action.inspect" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.inspect" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.create" | "install.runbook.inspect" | "notebook.inspect" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credentials.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.inspect" | "app.inspect" | "install.inspect" | "install.create" | "install.configure" | "install.execute" | "runner_job.inspect" | "runner_job.cancel" | "log_stream.append" | "workflow.inspect" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.inspect" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.inspect" | "queue.graph.read" | "org.update" | "org.delete" | "org.telemetry.update" | "org.members.read" | "org.member.add" | "org.member.remove" | "org.member.role.update" | "org.invites.read" | "org.invite.create" | "org.invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "org.webhooks.read" | "org.webhook.create" | "org.webhook.update" | "org.webhook.delete" | "onboarding.manage" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack.read" | "slack.connect" | "slack.disconnect" | "slack.subscription.write" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secrets.read" | "app.secrets.write" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.build.read" | "app.build.create" | "component.inspect" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.components.build" | "component.build.create" | "component_build.inspect" | "component_build.cancel" | "runner.inspect" | "runner.control" | "runner.settings.update" | "runner.tokens.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create";
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
+    /** @enum {string} */
+    "permissions.ResourceKind": "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "workflow" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job";
     "permissions.Set": {
       [key: string]: components["schemas"]["permissions.Permission"];
     };
@@ -8019,12 +8283,21 @@ export interface components {
       build_plan?: components["schemas"]["plantypes.BuildPlan"];
       deploy_plan?: components["schemas"]["plantypes.DeployPlan"];
       fetch_image_metadata_plan?: components["schemas"]["plantypes.FetchImageMetadataPlan"];
+      prune_oci_plan?: components["schemas"]["plantypes.PruneOCIPlan"];
       sandbox_run_plan?: components["schemas"]["plantypes.SandboxRunPlan"];
       sync_oci_plan?: components["schemas"]["plantypes.SyncOCIPlan"];
       sync_secrets_plan?: components["schemas"]["plantypes.SyncSecretsPlan"];
     };
     "plantypes.ContainerImagePullPlan": {
       image?: string;
+      /**
+       * @description PinnedSourceDigest pins the source to an exact manifest digest,
+       * overriding Tag and UpdatePolicy as the pull ref. The control plane sets
+       * it to the digest the image policy evaluation fetched metadata for, so
+       * the build copies exactly the content that was checked even when the
+       * registry moves between the policy job and the build.
+       */
+      pinned_source_digest?: string;
       /**
        * @description PreviousSourceDigest is the SourceDigest of the most recent prior Active
        * ComponentBuild for the same component, used by the runner as a dedup
@@ -8088,8 +8361,17 @@ export interface components {
       /** @description Registry configuration for the source image */
       registry: components["schemas"]["configs.OCIRegistryRepository"];
       sandbox_mode?: components["schemas"]["plantypes.SandboxMode"];
-      /** @description Tag is the image tag to fetch metadata for */
-      tag: string;
+      /**
+       * @description Tag is the image tag to fetch metadata for. Ignored when UpdatePolicy
+       * is set; the runner semver-selects the tag instead.
+       */
+      tag?: string;
+      /**
+       * @description UpdatePolicy is an optional Masterminds-compatible semver constraint.
+       * When set, the runner lists tags from the source registry and fetches
+       * metadata for the highest tag matching the constraint.
+       */
+      update_policy?: string;
     };
     "plantypes.GitSource": {
       path: string;
@@ -8238,6 +8520,17 @@ export interface components {
     "plantypes.OCISource": {
       registry?: components["schemas"]["configs.OCIRegistryRepository"];
       tag?: string;
+    };
+    "plantypes.PruneOCIPlan": {
+      cluster_info: components["schemas"]["kube.ClusterInfo"];
+      dry_run?: boolean;
+      grace_period_seconds?: number;
+      keep_tags?: string[];
+      max_deletes?: number;
+      owned_tag_patterns?: string[];
+      owned_tags?: string[];
+      registry: components["schemas"]["configs.OCIRegistryRepository"];
+      sandbox_mode?: components["schemas"]["plantypes.SandboxMode"];
     };
     "plantypes.PulumiBackend": {
       config?: {
@@ -8422,6 +8715,16 @@ export interface components {
     };
     /** @enum {string} */
     "refs.RefType": "sandbox" | "install_stack" | "component" | "inputs" | "install_inputs" | "secrets" | "actions";
+    /** @enum {string} */
+    "roles.Key": "org_admin" | "org_editor" | "org_reader" | "app_reader" | "app_editor" | "app_admin" | "install_reader" | "install_editor" | "install_admin" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
+    "service.AccessErrorResponse": {
+      binding_index?: number;
+      code?: string;
+      description?: string;
+      error?: string;
+      required_permission?: components["schemas"]["permissions.OperationID"];
+      user_error?: boolean;
+    };
     "service.AddActionLabelsRequest": {
       labels: {
         [key: string]: string;
@@ -8499,6 +8802,15 @@ export interface components {
       status?: string;
       vcs_connection_commit?: components["schemas"]["app.VCSConnectionCommit"];
       workflow_id?: string;
+    };
+    "service.AppCloudConnection": {
+      id?: string;
+      name?: string;
+      /** @enum {string} */
+      platform?: "aws" | "gcp" | "azure";
+      preset?: components["schemas"]["app.CloudConnectionPreset"];
+      status?: components["schemas"]["app.CloudConnectionStatus"];
+      target_id?: string;
     };
     "service.AppConfigDiffResponse": {
       changed?: string;
@@ -8636,6 +8948,20 @@ export interface components {
       name: string;
       required?: boolean;
     };
+    "service.AppVCSConnection": {
+      github_account_name?: string;
+      id?: string;
+      status?: string;
+    };
+    "service.AppVCSConnectionRepo": {
+      default_branch?: string;
+      full_name?: string;
+      name?: string;
+      private?: boolean;
+    };
+    "service.AppVCSConnectionReposResponse": {
+      repositories?: components["schemas"]["service.AppVCSConnectionRepo"][];
+    };
     "service.AuthMeIdentity": {
       identity_provider_id?: string;
       name?: string;
@@ -8652,6 +8978,7 @@ export interface components {
       /** @description ReadOnly Fields */
       org_ids?: string[];
       permissions?: components["schemas"]["permissions.Set"];
+      role_bindings?: components["schemas"]["app.RoleBinding"][];
       roles?: components["schemas"]["app.Role"][];
       subject?: string;
       updated_at?: string;
@@ -8836,6 +9163,7 @@ export interface components {
       kubernetes_context?: string;
       references?: string[];
       role?: string;
+      skip_on_failure?: boolean;
       steps: components["schemas"]["service.CreateActionWorkflowConfigStepRequest"][];
       timeout?: number;
       triggers: components["schemas"]["service.CreateActionWorkflowConfigTriggerRequest"][];
@@ -9199,6 +9527,7 @@ export interface components {
       labels?: {
         [key: string]: string;
       };
+      registry_retention_mode?: string | null;
       runner_image_auto_update?: boolean | null;
       runner_image_id?: string;
       runner_nested_template_url?: string;
@@ -9476,6 +9805,7 @@ export interface components {
       name: string;
       plan_only?: boolean;
       role?: string;
+      run_lifecycle_actions?: boolean;
       skip_component_deploys?: boolean;
       tear_down_dependents?: boolean;
       timeout?: number;
@@ -9491,10 +9821,11 @@ export interface components {
       token?: string;
     };
     "service.CreateServiceAccountRequest": {
+      bindings?: components["schemas"]["account.BindingAssignment"][];
       /** @description Name is a human-friendly label for the service account. */
       name: string;
       /** @description Role must be one of the service account roles returned by GET /v1/roles. */
-      role: string;
+      role?: string | null;
     };
     "service.CreateServiceAccountTokenRequest": {
       /**
@@ -10006,6 +10337,22 @@ export interface components {
     "service.InstallPhoneHomeRequest": {
       [key: string]: unknown;
     };
+    "service.InstallResourceChange": {
+      masked?: boolean;
+      name?: string;
+      new?: unknown;
+      new_present?: boolean;
+      old?: unknown;
+      old_present?: boolean;
+      source_component_id?: string;
+      source_deploy_id?: string;
+    };
+    "service.InstallResourceDrift": {
+      changes?: components["schemas"]["service.InstallResourceChange"][];
+      resource_id?: string;
+      state?: string;
+      total?: number;
+    };
     "service.InstallResourceSyncStatus": {
       error?: string;
       resources?: components["schemas"]["service.InstallResourceSyncStatusResource"][];
@@ -10020,6 +10367,10 @@ export interface components {
     };
     /** @enum {string} */
     "service.InstallResourceSyncStatusCategory": "changes-not-applied" | "state-drift-detected" | "in-sync" | "unknown" | "disabled" | "torn-down";
+    "service.InstallResourceSyncStatusChangedInput": {
+      new?: string;
+      old?: string;
+    };
     "service.InstallResourceSyncStatusExplanation": {
       status?: string;
       step_id?: string;
@@ -10059,17 +10410,26 @@ export interface components {
       applied_deploy_at?: string;
       applied_deploy_id?: string;
       category?: components["schemas"]["service.InstallResourceSyncStatusCategory"];
+      changed_inputs?: {
+        [key: string]: components["schemas"]["service.InstallResourceSyncStatusChangedInput"];
+      };
+      changed_outputs?: {
+        [key: string]: components["schemas"]["syncstatus.InstallResourceSyncStatusChangedOutput"];
+      };
       component_id?: string;
       component_type?: string;
+      drift_causes?: string[];
       expected_build_id?: string;
       expected_config_id?: string;
       explanation?: components["schemas"]["service.InstallResourceSyncStatusExplanation"];
       id?: string;
+      inputs_state?: string;
       kind?: components["schemas"]["service.InstallResourceSyncStatusResourceKind"];
       last_attempt?: components["schemas"]["service.InstallResourceSyncStatusAttempt"];
       name?: string;
       newer_branch_runs?: number | null;
       open_deployment?: components["schemas"]["service.InstallResourceSyncStatusOpenDeployment"];
+      outputs_state?: string;
       plan?: components["schemas"]["service.InstallResourceSyncStatusPlan"];
       reason?: string;
       stack?: components["schemas"]["service.InstallResourceSyncStatusStack"];
@@ -10393,6 +10753,7 @@ export interface components {
       org_ids?: string[];
       permissions?: components["schemas"]["permissions.Set"];
       purposes?: string[];
+      role_bindings?: components["schemas"]["app.RoleBinding"][];
       roles?: components["schemas"]["app.Role"][];
       subject?: string;
       system_account?: boolean;
@@ -10592,6 +10953,7 @@ export interface components {
       labels?: {
         [key: string]: string;
       };
+      registry_retention_mode?: string | null;
       runner_image_auto_update?: boolean | null;
       runner_image_id?: string;
       runner_nested_template_url?: string;
@@ -10982,6 +11344,15 @@ export interface components {
       error?: string;
       user_error?: boolean;
     };
+    "syncstatus.InstallResourceSyncStatusChangedOutput": {
+      masked?: boolean;
+      new?: unknown;
+      new_present?: boolean;
+      old?: unknown;
+      old_present?: boolean;
+      source_component_id?: string;
+      source_deploy_id?: string;
+    };
     "types.StringBoolMap": {
       [key: string]: boolean;
     };
@@ -10999,6 +11370,174 @@ export type external = Record<string, never>;
 
 export interface operations {
 
+  /**
+   * get the app branches an install can move to
+   * @description Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
+   */
+  GetInstallAppBranches: {
+    parameters: {
+      query?: {
+        /** @description offset of branches to return */
+        offset?: number;
+        /** @description limit of branches to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppBranch"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get builds of an install component
+   * @description Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
+   */
+  GetInstallComponentBuilds: {
+    parameters: {
+      query?: {
+        /** @description offset of results to return */
+        offset?: number;
+        /** @description limit of results to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description component ID */
+        component_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.ComponentBuild"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get the input schema of an install's app config
+   * @description Returns the input groups and inputs declared by the app config the install is pinned to. Requires permission to read the install's configuration, not to read the app.
+   */
+  GetInstallInputConfig: {
+    parameters: {
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppInputConfig"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
   /**
    * Get OIDC signing public keys
    * @description Returns the public RSA keys used to verify cloud federation and telemetry tokens.
@@ -11488,6 +12027,317 @@ export interface operations {
       };
     };
   };
+  /** Inspect the complete account access snapshot in the current org */
+  GetAccountAccess: {
+    parameters: {
+      path: {
+        /** @description Account ID */
+        account_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Opaque snapshot validator for this caller, required by SetAccountAccess. It also covers caller-visible labels and the manage capability, so a rename or a change to the caller's own access returns 412. */
+          ETag?: string;
+        };
+        content: {
+          "application/json": components["schemas"]["account.AccountAccess"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Atomically replace the complete editable account binding set
+   * @description Retain an existing binding by binding_id; new entries use role_id and scope. Protected bindings are not submitted. Missing/null bindings are invalid. Conflicts require review, never an automatic retry.
+   */
+  SetAccountAccess: {
+    parameters: {
+      header: {
+        /** @description Exact strong ETag returned by GetAccountAccess; wildcard is not supported */
+        "If-Match": string;
+      };
+      path: {
+        /** @description Account ID */
+        account_id: string;
+      };
+    };
+    /** @description Desired complete editable binding set and reviewed catalog revision */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["account.SetAccountAccessRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Committed snapshot validator */
+          ETag?: string;
+        };
+        content: {
+          "application/json": components["schemas"]["account.AccountAccess"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** List an account's bindings in the current org */
+  ListAccountBindings: {
+    parameters: {
+      path: {
+        /** @description account ID */
+        account_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.RoleBinding"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Grant a binding to an existing org account */
+  GrantAccountBinding: {
+    parameters: {
+      path: {
+        /** @description account ID */
+        account_id: string;
+      };
+    };
+    /** @description Binding assignment */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["account.BindingAssignment"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        content: {
+          "application/json": components["schemas"]["app.RoleBinding"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Revoke an account binding in the current org */
+  RevokeAccountBinding: {
+    parameters: {
+      path: {
+        /** @description account ID */
+        account_id: string;
+        /** @description binding ID */
+        binding_id: string;
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        content: never;
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Replace an account binding in the current org */
+  ReplaceAccountBinding: {
+    parameters: {
+      path: {
+        /** @description account ID */
+        account_id: string;
+        /** @description binding ID */
+        binding_id: string;
+      };
+    };
+    /** @description Replacement binding assignment */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["account.BindingAssignment"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.RoleBinding"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
   /**
    * get an app action workflow config
    * @deprecated
@@ -11875,6 +12725,162 @@ export interface operations {
    * get all apps for the current org
    * @description Returns all apps for the authenticated user.
    */
+  GetAppVCSConnectionRepoBranches: {
+    parameters: {
+      query: {
+        /** @description repository owner */
+        owner: string;
+        /** @description repository name */
+        repo: string;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description connection ID */
+        connection_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.Branch"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  GetAppVCSConnectionRepos: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description connection ID */
+        connection_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppVCSConnectionReposResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  GetAppVCSConnections: {
+    parameters: {
+      query?: {
+        /** @description offset of results to return */
+        offset?: number;
+        /** @description limit of results to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppVCSConnection"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
   GetApps: {
     parameters: {
       query?: {
@@ -14129,7 +15135,7 @@ export interface operations {
   };
   /**
    * trigger install config sync from git
-   * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+   * @description Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
    */
   TriggerInstallConfigSync: {
     parameters: {
@@ -14306,10 +15312,12 @@ export interface operations {
         app_config_id?: string;
         /** @description publish status */
         status?: "queued" | "publishing" | "active" | "error";
-        /** @description pagination offset */
+        /** @description offset of results to return */
         offset?: number;
-        /** @description page size */
+        /** @description limit of results to return */
         limit?: number;
+        /** @description page number of results to return */
+        page?: number;
       };
       path: {
         /** @description app ID */
@@ -14477,6 +15485,60 @@ export interface operations {
    * get a components for a specific app
    * @description Return an app component by id or name.
    */
+  GetAppCloudConnections: {
+    parameters: {
+      query?: {
+        /** @description offset of results to return */
+        offset?: number;
+        /** @description limit of results to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppCloudConnection"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
   GetAppComponent: {
     parameters: {
       path: {
@@ -28235,6 +29297,110 @@ export interface operations {
     };
   };
   /**
+   * Get input changes for a resource
+   * @description Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
+   */
+  GetInstallResourceInputsDrift: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description install component, sandbox, or stack ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallResourceDrift"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Get upstream output changes for a resource
+   * @description Returns a page of old/new upstream output values that changed since the resource was last applied.
+   */
+  GetInstallResourceOutputsDrift: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description install component, sandbox, or stack ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallResourceDrift"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
    * rerun the workflow steps starting from input step id, can be used to retry a failed step
    * @deprecated
    * @description Retry a failed workflow execution.
@@ -32453,6 +33619,39 @@ export interface operations {
       };
     };
   };
+  /** List the current org's native role definitions */
+  ListRoleDefinitions: {
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Reviewed role assignment catalog revision */
+          "X-Nuon-Role-Catalog-Revision"?: string;
+        };
+        content: {
+          "application/json": components["schemas"]["authz.RoleDefinitionView"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
   /**
    * List your org's roles
    * @description List your org's roles. Each role carries its display metadata (`title`,
@@ -34318,6 +35517,41 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Get a service account in the current org */
+  GetServiceAccount: {
+    parameters: {
+      path: {
+        /** @description Service account ID */
+        account_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.ServiceAccount"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
         };

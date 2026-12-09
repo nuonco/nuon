@@ -11,6 +11,8 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -48,11 +50,8 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 		return
 	}
 
-	if !s.isOrgAdmin(caller, org.ID) {
-		ctx.Error(stderr.ErrAuthorization{
-			Err:         fmt.Errorf("only org admins can change member roles"),
-			Description: "only org admins can change member roles",
-		})
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate); err != nil {
+		ctx.Error(err)
 		return
 	}
 
@@ -65,7 +64,8 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 		return
 	}
 
-	if _, err := s.authzClient.ResolveAssignableRole(ctx, org.ID, req.RoleType, app.RoleContextTeam); err != nil {
+	role, err := s.authzClient.ResolveAssignableRole(ctx, org.ID, req.RoleType, app.RoleContextTeam)
+	if err != nil {
 		ctx.Error(stderr.ErrUser{
 			Err:         fmt.Errorf("invalid role type %s: %w", req.RoleType, err),
 			Description: err.Error(),
@@ -74,7 +74,7 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 	}
 
 	if accountID == caller.ID {
-		ctx.Error(stderr.ErrUser{
+		ctx.Error(stderr.ErrAuthorization{
 			Err:         fmt.Errorf("cannot change your own role"),
 			Description: "you cannot change your own role",
 		})
@@ -91,22 +91,20 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 		return
 	}
 
-	if s.isOrgAdmin(target, org.ID) && req.RoleType != app.RoleTypeOrgAdmin {
-		count, err := s.countOrgAdmins(ctx, org.ID)
-		if err != nil {
-			ctx.Error(fmt.Errorf("unable to count org admins: %w", err))
-			return
-		}
-		if count <= 1 {
-			ctx.Error(stderr.ErrUser{
-				Err:         fmt.Errorf("cannot demote the last org admin"),
-				Description: "the org must have at least one admin; promote another member before changing this role",
-			})
-			return
-		}
+	operation := permissions.OrgMemberRoleUpdate
+	if target.AccountType == app.AccountTypeService {
+		operation = permissions.ServiceAccountRoleUpdate
+	}
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
+		ctx.Error(err)
+		return
+	}
+	if err := s.authzClient.RequireRequestOrgRoleGrant(cctx.Snapshot(ctx), org.ID, role.ID); err != nil {
+		ctx.Error(err)
+		return
 	}
 
-	if err := s.acctClient.SetOrgRole(ctx, org.ID, accountID, req.RoleType); err != nil {
+	if err := s.acctClient.SetCustomerOrgRole(ctx, org.ID, accountID, req.RoleType); err != nil {
 		ctx.Error(fmt.Errorf("unable to change member role: %w", err))
 		return
 	}
@@ -123,27 +121,16 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 func (s *service) getOrgAccount(ctx context.Context, orgID, accountID string) (*app.Account, error) {
 	var account app.Account
 	res := s.db.WithContext(ctx).
-		Joins("JOIN account_roles ON account_roles.account_id = accounts.id AND account_roles.org_id = ? AND account_roles.deleted_at = 0", orgID).
+		Joins("JOIN role_bindings ON role_bindings.principal_id = accounts.id AND role_bindings.principal_type = ? AND role_bindings.org_id = ? AND role_bindings.deleted_at = 0", app.BindingPrincipalAccount, orgID).
 		Where("accounts.id = ?", accountID).
 		Group("accounts.id").
-		Preload("Roles", "org_id = ?", orgID).
-		Preload("Roles.Org").
-		Preload("Roles.Policies").
 		First(&account)
 	if res.Error != nil {
 		return nil, res.Error
 	}
-	return &account, nil
-}
-
-func (s *service) countOrgAdmins(ctx context.Context, orgID string) (int64, error) {
-	var count int64
-	res := s.db.WithContext(ctx).
-		Model(&app.AccountRole{}).
-		Joins("JOIN roles ON roles.id = account_roles.role_id").
-		Where("account_roles.org_id = ? AND account_roles.deleted_at = 0", orgID).
-		Where("roles.role_type = ?", app.RoleTypeOrgAdmin).
-		Distinct("account_roles.account_id").
-		Count(&count)
-	return count, res.Error
+	accounts := []app.Account{account}
+	if err := s.accountsHelpers.HydrateAccountBindings(ctx, orgID, accounts); err != nil {
+		return nil, err
+	}
+	return &accounts[0], nil
 }

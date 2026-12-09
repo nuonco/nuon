@@ -12,6 +12,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 )
@@ -133,7 +134,7 @@ type mcpAppBranchDeployInstall struct {
 }
 
 func (s *service) mcpGetAppBranch(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetAppBranchInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -144,7 +145,7 @@ func (s *service) mcpGetAppBranch(ctx context.Context, _ *mcp.CallToolRequest, i
 		return nil, nil, fmt.Errorf("branch is required")
 	}
 
-	a, err := s.findAppRef(ctx, orgID, in.App)
+	a, err := s.checkedMCPApp(ctx, permissions.AppBranchRead)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -8,6 +8,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
@@ -48,6 +50,9 @@ func (s *service) GetOrgAccounts(ctx *gin.Context) {
 }
 
 func (s *service) getOrgAccounts(ctx *gin.Context, orgID string) ([]app.Account, error) {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), orgID, permissions.OrgMembersRead); err != nil {
+		return nil, err
+	}
 	acct, err := cctx.AccountFromContext(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get account from context: %w", err)
@@ -55,11 +60,9 @@ func (s *service) getOrgAccounts(ctx *gin.Context, orgID string) ([]app.Account,
 
 	accounts := []app.Account{}
 
-	// Drive from the org's membership (indexed account_roles.org_id) rather than
-	// scanning the accounts table via an IN-subquery + LIMIT.
 	tx := s.db.WithContext(ctx).
 		Model(&app.Account{}).
-		Joins("JOIN account_roles ON account_roles.account_id = accounts.id AND account_roles.org_id = ? AND account_roles.deleted_at = 0", orgID).
+		Joins("JOIN role_bindings ON role_bindings.principal_id = accounts.id AND role_bindings.principal_type = ? AND role_bindings.org_id = ? AND role_bindings.deleted_at = 0", app.BindingPrincipalAccount, orgID).
 		Where("accounts.account_type != ?", app.AccountTypeService).
 		Group("accounts.id").
 		Order("accounts.email").
@@ -71,9 +74,6 @@ func (s *service) getOrgAccounts(ctx *gin.Context, orgID string) ([]app.Account,
 
 	tx = tx.
 		Scopes(scopes.WithOffsetPagination).
-		Preload("Roles", "org_id = ?", orgID).
-		Preload("Roles.Org").
-		Preload("Roles.Policies").
 		Find(&accounts)
 	if tx.Error != nil {
 		return nil, fmt.Errorf("unable to get org accounts %s: %w", orgID, tx.Error)
@@ -84,5 +84,8 @@ func (s *service) getOrgAccounts(ctx *gin.Context, orgID string) ([]app.Account,
 		return nil, fmt.Errorf("unable to handle paginated response: %w", err)
 	}
 
+	if err := s.accountsHelpers.HydrateAccountBindings(ctx, orgID, accounts); err != nil {
+		return nil, err
+	}
 	return accounts, nil
 }

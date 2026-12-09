@@ -40,7 +40,7 @@ type mcpWatchWorkflowResult struct {
 }
 
 func (s *service) mcpWatchWorkflow(ctx context.Context, req *mcp.CallToolRequest, in mcpWatchWorkflowInput) (*mcp.CallToolResult, any, error) {
-	orgID, err := require.Read(ctx)
+	orgID, err := require.Org(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

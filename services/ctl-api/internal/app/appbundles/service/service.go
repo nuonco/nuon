@@ -13,7 +13,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/transport"
 	appshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 )
@@ -63,11 +63,15 @@ func (s *service) requireBundleExport(ctx *gin.Context) bool {
 }
 
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
-	group := api.Group("/v1/apps/:app_id/bundles", require.AppInOrg(s.db))
-	group.POST("", s.CreateBundle)
-	group.GET("", s.ListBundles)
-	group.GET("/:bundle_id", s.GetBundle)
-	group.POST("/:bundle_id/download-grants", s.CreateDownloadGrant)
+	group := api.Group("/v1/apps/:app_id/bundles")
+	s.bundleRoute(group, permissions.AppBundleCreate).POST("", s.CreateBundle)
+	s.bundleRoute(group, permissions.AppBundleRead).GET("", s.ListBundles)
+	s.bundleRoute(group, permissions.AppBundleRead).GET("/:bundle_id", s.GetBundle)
+	s.bundleRoute(group, permissions.AppBundleDownload).POST("/:bundle_id/download-grants", s.CreateDownloadGrant)
+
+	configs := api.Group("/v1/apps/:app_id/configs/:config_id")
+	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-template", s.GetAppConfigAWSMarketplaceTemplate)
+	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-package", s.GetAppConfigAWSMarketplacePackage)
 	return nil
 }
 

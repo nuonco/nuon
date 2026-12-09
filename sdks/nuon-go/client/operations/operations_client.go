@@ -104,6 +104,11 @@ func WithAcceptApplicationPdf(r *runtime.ClientOperation) {
 	r.ProducesMediaTypes = []string{"application/pdf"}
 }
 
+// WithAcceptApplicationZip sets the Accept header to "application/zip".
+func WithAcceptApplicationZip(r *runtime.ClientOperation) {
+	r.ProducesMediaTypes = []string{"application/zip"}
+}
+
 // WithAcceptTextCsv sets the Accept header to "text/csv".
 func WithAcceptTextCsv(r *runtime.ClientOperation) {
 	r.ProducesMediaTypes = []string{"text/csv"}
@@ -248,6 +253,8 @@ type ClientService interface {
 
 	CreateInstall(params *CreateInstallParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateInstallCreated, error)
 
+	CreateInstallAWSMarketplaceDeploymentParameters(params *CreateInstallAWSMarketplaceDeploymentParametersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateInstallAWSMarketplaceDeploymentParametersCreated, error)
+
 	CreateInstallActionRun(params *CreateInstallActionRunParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateInstallActionRunCreated, error)
 
 	CreateInstallActionWorkflowRun(params *CreateInstallActionWorkflowRunParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateInstallActionWorkflowRunCreated, error)
@@ -390,6 +397,8 @@ type ClientService interface {
 
 	GenerateCLIInstallConfig(params *GenerateCLIInstallConfigParams, authInfo runtime.ClientAuthInfoWriter, writer io.Writer, opts ...ClientOption) (*GenerateCLIInstallConfigOK, error)
 
+	GetAccountAccess(params *GetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAccountAccessOK, error)
+
 	GetActionLabelKeys(params *GetActionLabelKeysParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetActionLabelKeysOK, error)
 
 	GetActionLatestConfig(params *GetActionLatestConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetActionLatestConfigOK, error)
@@ -446,6 +455,8 @@ type ClientService interface {
 
 	GetAppBundles(params *GetAppBundlesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppBundlesOK, error)
 
+	GetAppCloudConnections(params *GetAppCloudConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppCloudConnectionsOK, error)
+
 	GetAppComponent(params *GetAppComponentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppComponentOK, error)
 
 	GetAppComponentBuild(params *GetAppComponentBuildParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppComponentBuildOK, error)
@@ -467,6 +478,10 @@ type ClientService interface {
 	GetAppComponents(params *GetAppComponentsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppComponentsOK, error)
 
 	GetAppConfig(params *GetAppConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppConfigOK, error)
+
+	GetAppConfigAWSMarketplacePackage(params *GetAppConfigAWSMarketplacePackageParams, authInfo runtime.ClientAuthInfoWriter, writer io.Writer, opts ...ClientOption) (*GetAppConfigAWSMarketplacePackageOK, error)
+
+	GetAppConfigAWSMarketplaceTemplate(params *GetAppConfigAWSMarketplaceTemplateParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppConfigAWSMarketplaceTemplateOK, error)
 
 	GetAppConfigDiff(params *GetAppConfigDiffParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppConfigDiffOK, error)
 
@@ -533,6 +548,12 @@ type ClientService interface {
 	GetAppSecretsConfig(params *GetAppSecretsConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppSecretsConfigOK, error)
 
 	GetAppStackConfig(params *GetAppStackConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppStackConfigOK, error)
+
+	GetAppVCSConnectionRepoBranches(params *GetAppVCSConnectionRepoBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionRepoBranchesOK, error)
+
+	GetAppVCSConnectionRepos(params *GetAppVCSConnectionReposParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionReposOK, error)
+
+	GetAppVCSConnections(params *GetAppVCSConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionsOK, error)
 
 	GetApps(params *GetAppsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppsOK, error)
 
@@ -626,6 +647,8 @@ type ClientService interface {
 
 	GetInstallActivity(params *GetInstallActivityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallActivityOK, error)
 
+	GetInstallAppBranches(params *GetInstallAppBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAppBranchesOK, error)
+
 	GetInstallAppConfigTreeDiff(params *GetInstallAppConfigTreeDiffParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAppConfigTreeDiffOK, error)
 
 	GetInstallAppConfigVersionDiff(params *GetInstallAppConfigVersionDiffParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAppConfigVersionDiffOK, error)
@@ -637,6 +660,8 @@ type ClientService interface {
 	GetInstallAuditLogs(params *GetInstallAuditLogsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAuditLogsOK, error)
 
 	GetInstallComponent(params *GetInstallComponentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentOK, error)
+
+	GetInstallComponentBuilds(params *GetInstallComponentBuildsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentBuildsOK, error)
 
 	GetInstallComponentDeploy(params *GetInstallComponentDeployParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentDeployOK, error)
 
@@ -684,6 +709,8 @@ type ClientService interface {
 
 	GetInstallHealthTimeline(params *GetInstallHealthTimelineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallHealthTimelineOK, error)
 
+	GetInstallInputConfig(params *GetInstallInputConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallInputConfigOK, error)
+
 	GetInstallInputs(params *GetInstallInputsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallInputsOK, error)
 
 	GetInstallLabelKeys(params *GetInstallLabelKeysParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallLabelKeysOK, error)
@@ -693,6 +720,10 @@ type ClientService interface {
 	GetInstallOverview(params *GetInstallOverviewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallOverviewOK, error)
 
 	GetInstallReadme(params *GetInstallReadmeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReadmeOK, *GetInstallReadmePartialContent, error)
+
+	GetInstallResourceInputsDrift(params *GetInstallResourceInputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceInputsDriftOK, error)
+
+	GetInstallResourceOutputsDrift(params *GetInstallResourceOutputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceOutputsDriftOK, error)
 
 	GetInstallResources(params *GetInstallResourcesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourcesOK, error)
 
@@ -846,6 +877,8 @@ type ClientService interface {
 
 	GetRunnerSettings(params *GetRunnerSettingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetRunnerSettingsOK, error)
 
+	GetServiceAccount(params *GetServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetServiceAccountOK, error)
+
 	GetSlackInstallURL(params *GetSlackInstallURLParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSlackInstallURLOK, error)
 
 	GetStackServiceAccount(params *GetStackServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetStackServiceAccountOK, error)
@@ -914,6 +947,10 @@ type ClientService interface {
 
 	GracefulShutDownRunner(params *GracefulShutDownRunnerParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GracefulShutDownRunnerOK, error)
 
+	GrantAccountBinding(params *GrantAccountBindingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GrantAccountBindingCreated, error)
+
+	ListAccountBindings(params *ListAccountBindingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListAccountBindingsOK, error)
+
 	ListCloudConnections(params *ListCloudConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCloudConnectionsOK, error)
 
 	ListImageRepositories(params *ListImageRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListImageRepositoriesOK, error)
@@ -923,6 +960,8 @@ type ClientService interface {
 	ListOrgComponentBuilds(params *ListOrgComponentBuildsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListOrgComponentBuildsOK, error)
 
 	ListQueues(params *ListQueuesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListQueuesOK, error)
+
+	ListRoleDefinitions(params *ListRoleDefinitionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListRoleDefinitionsOK, error)
 
 	ListRoles(params *ListRolesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListRolesOK, error)
 
@@ -960,6 +999,8 @@ type ClientService interface {
 
 	PhoneHome(params *PhoneHomeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PhoneHomeCreated, error)
 
+	PhoneHomeDeprovision(params *PhoneHomeDeprovisionParams, opts ...ClientOption) (*PhoneHomeDeprovisionOK, error)
+
 	PruneTokens(params *PruneTokensParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PruneTokensOK, error)
 
 	PutInstallComponentHealthCheck(params *PutInstallComponentHealthCheckParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutInstallComponentHealthCheckOK, error)
@@ -977,6 +1018,8 @@ type ClientService interface {
 	RemoveUser(params *RemoveUserParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RemoveUserCreated, error)
 
 	ReorderNotebookCells(params *ReorderNotebookCellsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReorderNotebookCellsOK, error)
+
+	ReplaceAccountBinding(params *ReplaceAccountBindingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReplaceAccountBindingOK, error)
 
 	ReprovisionInstall(params *ReprovisionInstallParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReprovisionInstallCreated, error)
 
@@ -1000,9 +1043,13 @@ type ClientService interface {
 
 	RetryWorkflowStep(params *RetryWorkflowStepParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RetryWorkflowStepCreated, error)
 
+	RevokeAccountBinding(params *RevokeAccountBindingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RevokeAccountBindingNoContent, error)
+
 	RevokeOrgInvite(params *RevokeOrgInviteParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RevokeOrgInviteOK, error)
 
 	RunNotebookCell(params *RunNotebookCellParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RunNotebookCellAccepted, error)
+
+	SetAccountAccess(params *SetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetAccountAccessOK, error)
 
 	ShutDownRunnerMng(params *ShutDownRunnerMngParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ShutDownRunnerMngOK, error)
 
@@ -4211,6 +4258,52 @@ func (a *Client) CreateInstall(params *CreateInstallParams, authInfo runtime.Cli
 }
 
 /*
+CreateInstallAWSMarketplaceDeploymentParameters creates the a w s marketplace deployment parameters for an install
+
+Returns the values AWS Marketplace stores in the buyer's deployment parameter secret, including a phone home token for the install's latest stack version. Calling it again returns the same token while it is valid.
+*/
+func (a *Client) CreateInstallAWSMarketplaceDeploymentParameters(params *CreateInstallAWSMarketplaceDeploymentParametersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateInstallAWSMarketplaceDeploymentParametersCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewCreateInstallAWSMarketplaceDeploymentParametersParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "CreateInstallAWSMarketplaceDeploymentParameters",
+		Method:             "POST",
+		PathPattern:        "/v1/installs/{install_id}/aws-marketplace-deployment-parameters",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &CreateInstallAWSMarketplaceDeploymentParametersReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*CreateInstallAWSMarketplaceDeploymentParametersCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for CreateInstallAWSMarketplaceDeploymentParameters: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 CreateInstallActionRun creates an action run for an install
 */
 func (a *Client) CreateInstallActionRun(params *CreateInstallActionRunParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateInstallActionRunCreated, error) {
@@ -5502,12 +5595,24 @@ func (a *Client) CreateTerraformWorkspaceV2(params *CreateTerraformWorkspaceV2Pa
 
 Only service-account tokens are supported: `account_id` must be a service
 account in the current org (see `POST /v1/service-accounts`). The token
-uses the service account's role.
+uses the service account's current bindings.
+
+Issuance requires org-wide `token.create` for both customer-managed and
+resource-managed service accounts. Org Admin includes this capability;
+install- or app-scoped administration alone is insufficient.
+
+Managed credentials provide direct workload authority, including runner/job
+protocols and state access, rather than only configured workflow execution.
+Issuance reuses the existing identity and grants; it does not restore deleted
+accounts or revoked bindings, or claim a runner job. The service account must
+belong to the selected org and retain valid bindings there.
 
 The token secret is returned only in this response; it cannot be
 retrieved again. Defaults to a duration of one year (`8760h`) if
 `duration` is not specified. If `invalidate` is set, all existing tokens
-for the service account are revoked before the new token is created.
+for the service account are revoked before the new token is created; for
+a workload account this also disconnects processes using its current
+tokens.
 */
 func (a *Client) CreateToken(params *CreateTokenParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateTokenCreated, error) {
 	// NOTE: parameters are not validated before sending
@@ -7548,6 +7653,50 @@ func (a *Client) GenerateCLIInstallConfig(params *GenerateCLIInstallConfigParams
 }
 
 /*
+GetAccountAccess inspects the complete account access snapshot in the current org
+*/
+func (a *Client) GetAccountAccess(params *GetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAccountAccessOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAccountAccessParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAccountAccess",
+		Method:             "GET",
+		PathPattern:        "/v1/accounts/{account_id}/access",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAccountAccessReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAccountAccessOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAccountAccess: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetActionLabelKeys gets distinct label key value pairs across all actions for an app
 
 Returns all distinct label key:value pairs for actions in the given app.
@@ -8836,6 +8985,52 @@ func (a *Client) GetAppBundles(params *GetAppBundlesParams, authInfo runtime.Cli
 }
 
 /*
+GetAppCloudConnections lists cloud connections an app s installs can use
+
+Lists verified AWS stacks and custom cloud connections that new AWS installs of this app can use.
+*/
+func (a *Client) GetAppCloudConnections(params *GetAppCloudConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppCloudConnectionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppCloudConnectionsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppCloudConnections",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/cloud-connections",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppCloudConnectionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppCloudConnectionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppCloudConnections: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetAppComponent gets a components for a specific app
 
 Return an app component by id or name.
@@ -9338,6 +9533,98 @@ func (a *Client) GetAppConfig(params *GetAppConfigParams, authInfo runtime.Clien
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GetAppConfig: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppConfigAWSMarketplacePackage gets the a w s marketplace package for an app config
+
+Returns a zip with the root CloudFormation template and every nested template it loads. Upload the zip contents to the bucket and key prefix given here, then submit the root template to AWS Marketplace. Nested stacks load through the MPS3BucketName, MPS3BucketRegion and MPS3KeyPrefix parameters, which default to these values.
+*/
+func (a *Client) GetAppConfigAWSMarketplacePackage(params *GetAppConfigAWSMarketplacePackageParams, authInfo runtime.ClientAuthInfoWriter, writer io.Writer, opts ...ClientOption) (*GetAppConfigAWSMarketplacePackageOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppConfigAWSMarketplacePackageParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppConfigAWSMarketplacePackage",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/configs/{config_id}/aws-marketplace-package",
+		ProducesMediaTypes: []string{"application/zip"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppConfigAWSMarketplacePackageReader{formats: a.formats, writer: writer},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppConfigAWSMarketplacePackageOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppConfigAWSMarketplacePackage: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppConfigAWSMarketplaceTemplate gets the a w s marketplace install stack template for an app config
+
+Renders one static CloudFormation template for every install of this app config. Install identity is read at deploy time from the Secrets Manager secret passed as NuonInstallSecretArn.
+*/
+func (a *Client) GetAppConfigAWSMarketplaceTemplate(params *GetAppConfigAWSMarketplaceTemplateParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppConfigAWSMarketplaceTemplateOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppConfigAWSMarketplaceTemplateParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppConfigAWSMarketplaceTemplate",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/configs/{config_id}/aws-marketplace-template",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppConfigAWSMarketplaceTemplateReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppConfigAWSMarketplaceTemplateOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppConfigAWSMarketplaceTemplate: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -10860,6 +11147,144 @@ func (a *Client) GetAppStackConfig(params *GetAppStackConfigParams, authInfo run
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GetAppStackConfig: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppVCSConnectionRepoBranches lists branches of a repository an app can use
+
+Lists branches of a repository owned by the VCS connection's GitHub account.
+*/
+func (a *Client) GetAppVCSConnectionRepoBranches(params *GetAppVCSConnectionRepoBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionRepoBranchesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppVCSConnectionRepoBranchesParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppVCSConnectionRepoBranches",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/vcs-connections/{connection_id}/branches",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppVCSConnectionRepoBranchesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppVCSConnectionRepoBranchesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppVCSConnectionRepoBranches: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppVCSConnectionRepos lists repositories an app can use from a vcs connection
+
+Lists repositories of an org VCS connection for configuring this app's sources.
+*/
+func (a *Client) GetAppVCSConnectionRepos(params *GetAppVCSConnectionReposParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionReposOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppVCSConnectionReposParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppVCSConnectionRepos",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/vcs-connections/{connection_id}/repos",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppVCSConnectionReposReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppVCSConnectionReposOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppVCSConnectionRepos: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppVCSConnections lists vcs connections an app can use
+
+Lists the org VCS connections available for configuring this app's sources.
+*/
+func (a *Client) GetAppVCSConnections(params *GetAppVCSConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppVCSConnectionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppVCSConnectionsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppVCSConnections",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/vcs-connections",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppVCSConnectionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppVCSConnectionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppVCSConnections: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -13055,6 +13480,52 @@ func (a *Client) GetInstallActivity(params *GetInstallActivityParams, authInfo r
 }
 
 /*
+GetInstallAppBranches gets the app branches an install can move to
+
+Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
+*/
+func (a *Client) GetInstallAppBranches(params *GetInstallAppBranchesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAppBranchesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallAppBranchesParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallAppBranches",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/app-branches",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallAppBranchesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallAppBranchesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallAppBranches: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetInstallAppConfigTreeDiff diffs an app config against an install s applied entities
 
 Compares a new app config to the install. Stack, runner, sandbox, and each component use that entity's applied app config. An empty applied config compares that entity to nothing.
@@ -13325,6 +13796,52 @@ func (a *Client) GetInstallComponent(params *GetInstallComponentParams, authInfo
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GetInstallComponent: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallComponentBuilds gets builds of an install component
+
+Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
+*/
+func (a *Client) GetInstallComponentBuilds(params *GetInstallComponentBuildsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallComponentBuildsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallComponentBuildsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallComponentBuilds",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/components/{component_id}/builds",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallComponentBuildsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallComponentBuildsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallComponentBuilds: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -14413,6 +14930,52 @@ func (a *Client) GetInstallHealthTimeline(params *GetInstallHealthTimelineParams
 }
 
 /*
+GetInstallInputConfig gets the input schema of an install s app config
+
+Returns the input groups and inputs declared by the app config the install is pinned to. Requires permission to read the install's configuration, not to read the app.
+*/
+func (a *Client) GetInstallInputConfig(params *GetInstallInputConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallInputConfigOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallInputConfigParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallInputConfig",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/input-config",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallInputConfigReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallInputConfigOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallInputConfig: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetInstallInputs gets an installs inputs
 
 Returns input values for an install.
@@ -14641,6 +15204,98 @@ func (a *Client) GetInstallReadme(params *GetInstallReadmeParams, authInfo runti
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for operations: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallResourceInputsDrift gets input changes for a resource
+
+Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
+*/
+func (a *Client) GetInstallResourceInputsDrift(params *GetInstallResourceInputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceInputsDriftOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallResourceInputsDriftParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallResourceInputsDrift",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/resources/{resource_id}/inputs-drift",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallResourceInputsDriftReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallResourceInputsDriftOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallResourceInputsDrift: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallResourceOutputsDrift gets upstream output changes for a resource
+
+Returns a page of old/new upstream output values that changed since the resource was last applied.
+*/
+func (a *Client) GetInstallResourceOutputsDrift(params *GetInstallResourceOutputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceOutputsDriftOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallResourceOutputsDriftParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallResourceOutputsDrift",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/resources/{resource_id}/outputs-drift",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallResourceOutputsDriftReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallResourceOutputsDriftOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallResourceOutputsDrift: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -18112,6 +18767,50 @@ func (a *Client) GetRunnerSettings(params *GetRunnerSettingsParams, authInfo run
 }
 
 /*
+GetServiceAccount gets a service account in the current org
+*/
+func (a *Client) GetServiceAccount(params *GetServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetServiceAccountOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetServiceAccountParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetServiceAccount",
+		Method:             "GET",
+		PathPattern:        "/v1/service-accounts/{account_id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetServiceAccountReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetServiceAccountOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetServiceAccount: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetSlackInstallURL gets the slack o auth install URL for the current org
 
 Returns a Slack OAuth v2 authorize URL with a signed state JWT bound to the calling account and org. The dashboard redirects the user to this URL to begin the install flow.
@@ -19677,6 +20376,94 @@ func (a *Client) GracefulShutDownRunner(params *GracefulShutDownRunnerParams, au
 }
 
 /*
+GrantAccountBinding grants a binding to an existing org account
+*/
+func (a *Client) GrantAccountBinding(params *GrantAccountBindingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GrantAccountBindingCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGrantAccountBindingParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GrantAccountBinding",
+		Method:             "POST",
+		PathPattern:        "/v1/accounts/{account_id}/bindings",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GrantAccountBindingReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GrantAccountBindingCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GrantAccountBinding: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+ListAccountBindings lists an account s bindings in the current org
+*/
+func (a *Client) ListAccountBindings(params *ListAccountBindingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListAccountBindingsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListAccountBindingsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "ListAccountBindings",
+		Method:             "GET",
+		PathPattern:        "/v1/accounts/{account_id}/bindings",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &ListAccountBindingsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListAccountBindingsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for ListAccountBindings: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 ListCloudConnections lists cloud connections
 */
 func (a *Client) ListCloudConnections(params *ListCloudConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCloudConnectionsOK, error) {
@@ -19897,6 +20684,50 @@ func (a *Client) ListQueues(params *ListQueuesParams, authInfo runtime.ClientAut
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for ListQueues: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+ListRoleDefinitions lists the current org s native role definitions
+*/
+func (a *Client) ListRoleDefinitions(params *ListRoleDefinitionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListRoleDefinitionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListRoleDefinitionsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "ListRoleDefinitions",
+		Method:             "GET",
+		PathPattern:        "/v1/role-definitions",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &ListRoleDefinitionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListRoleDefinitionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for ListRoleDefinitions: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -20759,6 +21590,51 @@ func (a *Client) PhoneHome(params *PhoneHomeParams, authInfo runtime.ClientAuthI
 }
 
 /*
+PhoneHomeDeprovision deprovisions an install from its stack
+
+Called by an AWS Marketplace install stack while it is being deleted. Starts a deprovision that needs no approval and reports its status, so the stack can wait for it before removing the roles the runner uses. Authenticated with the stack version's phone home token.
+*/
+func (a *Client) PhoneHomeDeprovision(params *PhoneHomeDeprovisionParams, opts ...ClientOption) (*PhoneHomeDeprovisionOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPhoneHomeDeprovisionParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "PhoneHomeDeprovision",
+		Method:             "POST",
+		PathPattern:        "/v1/installs/{install_id}/phone-home/{phone_home_id}/deprovision",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &PhoneHomeDeprovisionReader{formats: a.formats},
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PhoneHomeDeprovisionOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for PhoneHomeDeprovision: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 	PruneTokens prunes old tokens for a runner
 
 	Prune old tokens for a specific runner by invalidating all tokens except the most recent one.
@@ -21195,6 +22071,50 @@ func (a *Client) ReorderNotebookCells(params *ReorderNotebookCellsParams, authIn
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for ReorderNotebookCells: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+ReplaceAccountBinding replaces an account binding in the current org
+*/
+func (a *Client) ReplaceAccountBinding(params *ReplaceAccountBindingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ReplaceAccountBindingOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewReplaceAccountBindingParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "ReplaceAccountBinding",
+		Method:             "PATCH",
+		PathPattern:        "/v1/accounts/{account_id}/bindings/{binding_id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &ReplaceAccountBindingReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ReplaceAccountBindingOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for ReplaceAccountBinding: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -21705,6 +22625,50 @@ func (a *Client) RetryWorkflowStep(params *RetryWorkflowStepParams, authInfo run
 }
 
 /*
+RevokeAccountBinding revokes an account binding in the current org
+*/
+func (a *Client) RevokeAccountBinding(params *RevokeAccountBindingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RevokeAccountBindingNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRevokeAccountBindingParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "RevokeAccountBinding",
+		Method:             "DELETE",
+		PathPattern:        "/v1/accounts/{account_id}/bindings/{binding_id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &RevokeAccountBindingReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RevokeAccountBindingNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for RevokeAccountBinding: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 	RevokeOrgInvite revokes an org invite
 
 	Revoke a pending org invite. The invite status is set to "revoked" and the record is soft-deleted, freeing the unique constraint so the same email can be re-invited.
@@ -21795,6 +22759,52 @@ func (a *Client) RunNotebookCell(params *RunNotebookCellParams, authInfo runtime
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for RunNotebookCell: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+SetAccountAccess atomicallies replace the complete editable account binding set
+
+Retain an existing binding by binding_id; new entries use role_id and scope. Protected bindings are not submitted. Missing/null bindings are invalid. Conflicts require review, never an automatic retry.
+*/
+func (a *Client) SetAccountAccess(params *SetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetAccountAccessOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetAccountAccessParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "SetAccountAccess",
+		Method:             "PUT",
+		PathPattern:        "/v1/accounts/{account_id}/access",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &SetAccountAccessReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetAccountAccessOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for SetAccountAccess: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -22479,7 +23489,7 @@ func (a *Client) TriggerAppInstallSync(params *TriggerAppInstallSyncParams, auth
 /*
 TriggerInstallConfigSync triggers install config sync from git
 
-Triggers a sync of install configs from the installs.toml VCS repo configured in the app config. Optionally specify install_name to sync a single install.
+Triggers a sync of install configs from the installs.toml VCS repo configured in the app config for installs on this app branch. Optionally specify install_name to sync a single install on the branch.
 */
 func (a *Client) TriggerInstallConfigSync(params *TriggerInstallConfigSyncParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*TriggerInstallConfigSyncAccepted, error) {
 	// NOTE: parameters are not validated before sending

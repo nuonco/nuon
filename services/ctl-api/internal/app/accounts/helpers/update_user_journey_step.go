@@ -8,17 +8,18 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
 
-// loadAccountWithJourneys loads account with appropriate preloads based on need
-func (h *Helpers) loadAccountWithJourneys(ctx context.Context, accountID string, needsRoles bool) (*app.Account, error) {
+// loadAccountWithJourneys includes native memberships for first-org checks.
+func (h *Helpers) loadAccountWithJourneys(ctx context.Context, accountID string, needsMemberships bool) (*app.Account, error) {
 	var account app.Account
 	query := h.db.WithContext(ctx)
 
-	if needsRoles {
-		query = query.Preload("Roles").Preload("Roles.Org").Preload("Roles.Policies")
-	}
-
 	if err := query.Where("id = ?", accountID).First(&account).Error; err != nil {
 		return nil, fmt.Errorf("unable to get account: %w", err)
+	}
+	if needsMemberships {
+		if err := h.acctClient.LoadMemberships(ctx, &account); err != nil {
+			return nil, err
+		}
 	}
 
 	return &account, nil
@@ -90,7 +91,7 @@ type UpdateJourneyStepParams struct {
 
 // updateUserJourneyStepIfIncomplete is the consolidated method that handles all journey step updates
 func (h *Helpers) updateUserJourneyStepIfIncomplete(ctx context.Context, params UpdateJourneyStepParams) error {
-	// 1. Load account (with roles only if needed)
+	// 1. Load account (with memberships only if needed)
 	account, err := h.loadAccountWithJourneys(ctx, params.AccountID, params.NeedsRoleData)
 	if err != nil {
 		return err
@@ -194,17 +195,26 @@ func (h *Helpers) UpdateUserJourneyStep(ctx context.Context, accountID, journeyN
 }
 
 // UpdateUserJourneyStepForCLIInstalled updates the cli_installed step when CLI usage is detected
-func (h *Helpers) UpdateUserJourneyStepForCLIInstalled(ctx context.Context, accountID string) error {
-	return h.updateUserJourneyStepIfIncomplete(ctx, UpdateJourneyStepParams{
-		AccountID:        accountID,
-		JourneyName:      "evaluation",
-		StepName:         "cli_installed",
-		Complete:         true,
-		CompletionMethod: "auto",
-		CompletionSource: "cli", // Detected via CLI User-Agent
-		Metadata:         make(map[string]interface{}),
-		NeedsRoleData:    false,
-	})
+func (h *Helpers) UpdateUserJourneyStepForCLIInstalled(ctx context.Context, account *app.Account) error {
+	for _, journey := range account.UserJourneys {
+		if journey.Name != "evaluation" {
+			continue
+		}
+		for _, step := range journey.Steps {
+			if step.Name == "cli_installed" && !step.Complete {
+				return h.updateUserJourneyStepIfIncomplete(ctx, UpdateJourneyStepParams{
+					AccountID:        account.ID,
+					JourneyName:      "evaluation",
+					StepName:         "cli_installed",
+					Complete:         true,
+					CompletionMethod: "auto",
+					CompletionSource: "cli",
+				})
+			}
+		}
+		break
+	}
+	return nil
 }
 
 // UpdateUserJourneyStepForFirstAppSync updates the app_synced step when app config becomes active

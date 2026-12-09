@@ -1,30 +1,62 @@
 ---
 title: "Nuon Overview"
 sidebarTitle: "Nuon Overview"
-description: "Nuon primitives that enable you to scale a BYOC-deployed version of your app to any customer on any cloud."
+description: "How Nuon packages your app, installs it in each customer's cloud account, and keeps every install up to date."
 boost: 5
-mode: "wide"
 keywords: ["concepts", "how Nuon works", "platform overview", "app template", "app templates", "what is an app", "apps", "app config", "app configuration", "configure an app", "application packaging", "installs", "what is an install", "updates", "change management", "BYOC", "bring your own cloud", "BYOC deployment platform", "managed BYOC"]
 ---
 
-import { PlatformDiagram, RelationshipTree } from "/snippets/platform-diagram.jsx";
+import { AppTemplateDiagram, InstallDiagram } from "/snippets/platform-diagram.jsx";
+import { FlowSteps } from "/snippets/flow-steps.jsx";
 
 You define your app once. Each customer runs their own copy in their own cloud account.
 
-<PlatformDiagram />
+## App templates
 
-- **[App templates](/concepts/apps)**: your product as TOML in your git repo. It lists your
-  [components](/concepts/components), plus the [inputs](/concepts/app-inputs) and [secrets](/concepts/app-secrets)
-  that change per customer.
-- **[Installs](/concepts/installs)**: one copy of your app in a customer's cloud account. The customer applies
-  the [stack](/concepts/stacks) with their own credentials, and the [runner](/concepts/runners) deploys the
-  [sandbox](/concepts/sandboxes) and your components.
-- **[Updates and operations](/concepts/updates-and-operations)**: push to git and an
-  [app branch](/concepts/app-branches) rolls the change out in order, with a plan you can review first.
-  [Actions](/concepts/actions) and [runbooks](/concepts/runbooks) handle migrations and day-2 work.
+An [app template](/concepts/apps) describes your product once, so Nuon can install it for any customer. It lists your
+[components](/concepts/components) and declares the [inputs](/concepts/app-inputs) and
+[secrets](/concepts/app-secrets) each install needs. Each install sets its own values.
 
-## How the pieces relate
+<AppTemplateDiagram />
 
-An app template has app branches. Each app branch splits its installs into install groups that deploy in order.
+<CardGroup cols={3}>
+  <Card title="App Templates" href="/concepts/apps" />
+  <Card title="Components" href="/concepts/components" />
+  <Card title="Inputs" href="/concepts/app-inputs" />
+</CardGroup>
 
-<RelationshipTree />
+## Installs
+
+An [install](/concepts/installs) is one copy of your app in a customer's cloud account. The customer applies the
+[stack](/concepts/stacks) with their own credentials, and the [runner](/concepts/runners) deploys the
+[sandbox](/concepts/sandboxes) and your components.
+
+<InstallDiagram />
+
+<CardGroup cols={3}>
+  <Card title="Installs" href="/concepts/installs" />
+  <Card title="Stack" href="/concepts/stacks" />
+  <Card title="Runner" href="/concepts/runners" />
+</CardGroup>
+
+## Updates and operations
+
+To [update](/concepts/updates-and-operations) your installs, push to git. An [app branch](/concepts/app-branches)
+rolls the change out one install group at a time, with a plan you can review first.
+[Actions](/concepts/actions) and [runbooks](/concepts/runbooks) handle migrations and day-2 work.
+
+<FlowSteps
+  horizontal
+  steps={[
+    { title: "git push" },
+    { title: "App branch", href: "/concepts/app-branches" },
+    { title: "Install groups", href: "/concepts/app-branches#install-groups" },
+    { title: "Installs", href: "/concepts/installs" },
+  ]}
+/>
+
+<CardGroup cols={3}>
+  <Card title="Updates and Operations" href="/concepts/updates-and-operations" />
+  <Card title="App Branches" href="/concepts/app-branches" />
+  <Card title="Workflows" href="/concepts/workflows" />
+</CardGroup>

@@ -22,6 +22,13 @@ type PlantypesContainerImagePullPlan struct {
 	// image
 	Image string `json:"image,omitempty"`
 
+	// PinnedSourceDigest pins the source to an exact manifest digest,
+	// overriding Tag and UpdatePolicy as the pull ref. The control plane sets
+	// it to the digest the image policy evaluation fetched metadata for, so
+	// the build copies exactly the content that was checked even when the
+	// registry moves between the policy job and the build.
+	PinnedSourceDigest string `json:"pinned_source_digest,omitempty"`
+
 	// PreviousSourceDigest is the SourceDigest of the most recent prior Active
 	// ComponentBuild for the same component, used by the runner as a dedup
 	// hint. When the resolver returns a manifest descriptor whose digest matches

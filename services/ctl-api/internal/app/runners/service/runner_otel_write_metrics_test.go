@@ -82,7 +82,7 @@ func (s *RunnerOtelWriteMetricsTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with public routes
-	s.router = tests.NewTestRouter(tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner.telemetry.write", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,

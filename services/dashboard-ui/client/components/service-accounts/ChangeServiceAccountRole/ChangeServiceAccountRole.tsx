@@ -29,7 +29,7 @@ export const ChangeServiceAccountRoleModal = ({
 } & Omit<IModal, 'onSubmit'>) => {
   const form = useForm({
     defaultValues: {
-      role: currentRole || roleOptions[0]?.value || '',
+      role: currentRole || '',
     } as ChangeServiceAccountRoleValues,
     validators: {
       onMount: changeServiceAccountRoleSchema,
@@ -46,7 +46,7 @@ export const ChangeServiceAccountRoleModal = ({
       heading={
         <Text flex className="gap-4" variant="h3" weight="strong">
           <Icon variant="UserCheckIcon" size="24" />
-          Change role
+          Change org preset
         </Text>
       }
       primaryActionTrigger={{
@@ -55,7 +55,7 @@ export const ChangeServiceAccountRoleModal = ({
             <Icon variant="Loading" /> Saving
           </span>
         ) : (
-          'Save'
+          'Save org preset'
         ),
         disabled: !canSubmit || isPending || role === currentRole,
         onClick: () => form.handleSubmit(),
@@ -72,7 +72,9 @@ export const ChangeServiceAccountRoleModal = ({
         <FormErrorBanner error={error} fallback="Unable to change role" />
 
         <Text>
-          Change the role for <strong>{accountIdentity}</strong>.
+          Change the org preset for <strong>{accountIdentity}</strong>. Other
+          role assignments, including scoped and system assignments, are
+          preserved.
         </Text>
 
         <form.Field name="role">
@@ -81,7 +83,7 @@ export const ChangeServiceAccountRoleModal = ({
               field={field}
               options={roleOptions}
               disabled={isPending}
-              labelProps={{ labelText: 'Role' }}
+              labelProps={{ labelText: 'Org preset' }}
             />
           )}
         </form.Field>

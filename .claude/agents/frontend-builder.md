@@ -33,6 +33,8 @@ The conventions for this service live in three files. They are the source of tru
 2. **`services/dashboard-ui/COPY_STYLE.md`** — all user-facing text: voice, capitalization, buttons, modal copy, toasts, empty states, errors, forms, word list. **Read before writing any copy.**
 3. **`services/dashboard-ui/DESIGN.md`** — visual conventions: Stratus tokens, spacing rhythm, anti-slop rules, interaction patterns, accessibility. **Read before any visual/styling work.**
 
+For guided product tours (`client/content/tours/`, `data-tour` anchors), follow `.agents/skills/tour-builder/SKILL.md`.
+
 There are also step-by-step skills in `.claude/commands/dashboard-ui/` for common tasks (new view, API function, component, form, pagination, button→modal flow, admin action) — follow the matching one when your task fits. If a command disagrees with the three docs above, the docs win.
 
 ## Before writing UI

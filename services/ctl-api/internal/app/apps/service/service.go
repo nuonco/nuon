@@ -16,6 +16,7 @@ import (
 	installshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
@@ -66,201 +67,201 @@ type service struct {
 var _ api.Service = (*service)(nil)
 
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
-	ge.GET("/v1/branches", s.GetOrgBranches)
+	require.NativeRoute(ge, s.appCollection(permissions.AppBranchRead)).GET("/v1/branches", s.GetOrgBranches)
 
 	// manage apps
 	apps := ge.Group("/v1/apps")
 	{
-		apps.POST("", s.CreateApp)
-		apps.GET("", s.GetApps)
+		require.NativeRoute(apps, require.Organization(permissions.AppCreate)).POST("", s.CreateApp)
+		require.NativeRoute(apps, s.appCollection(permissions.AppInspect)).GET("", s.GetApps)
 		appByID := apps.Group("/:app_id", require.AppInOrg(s.db))
-		appByID.PATCH("", s.UpdateApp)
-		appByID.GET("", s.GetApp)
-		appByID.DELETE("", s.DeleteApp)
+		s.appRoute(appByID, permissions.AppUpdate).PATCH("", s.UpdateApp)
+		s.appRoute(appByID, permissions.AppInspect).GET("", s.GetApp)
+		s.appRoute(appByID, permissions.AppDelete).DELETE("", s.DeleteApp)
 	}
 
 	// app-specific routes
 	app := ge.Group("/v1/apps/:app_id", require.AppInOrg(s.db))
 	{
 		// app configs
-		app.GET("/template-config", s.GetAppConfigTemplate)
+		s.appRoute(app, permissions.AppConfigRead).GET("/template-config", s.GetAppConfigTemplate)
 		appConfig := app.Group("/config") // deprecated singular route
 		{
-			s.POST(appConfig, "", s.CreateAppConfig, api.APIContextTypePublic, true)                                        // deprecated singular route
-			s.GET(appConfig, "/:app_config_id", s.GetAppConfig, api.APIContextTypePublic, true)                             // deprecated singular route
-			s.PATCH(appConfig, "/:app_config_id", s.UpdateAppConfig, api.APIContextTypePublic, true)                        // deprecated singular route
-			s.POST(appConfig, "/:app_config_id/update-installs", s.UpdateAppConfigInstalls, api.APIContextTypePublic, true) // deprecated singular route
-			s.GET(appConfig, "/:app_config_id/graph", s.GetAppConfigGraph, api.APIContextTypePublic, true)                  // deprecated singular route
+			s.POST(s.appRoute(appConfig, permissions.AppConfigWrite), "", s.CreateAppConfig, api.APIContextTypePublic, true)
+			s.GET(s.appRoute(appConfig, permissions.AppConfigRead), "/:app_config_id", s.GetAppConfig, api.APIContextTypePublic, true)
+			s.PATCH(s.appRoute(appConfig, permissions.AppConfigWrite), "/:app_config_id", s.UpdateAppConfig, api.APIContextTypePublic, true)
+			s.POST(s.appRoute(appConfig, permissions.AppConfigApply), "/:app_config_id/update-installs", s.UpdateAppConfigInstalls, api.APIContextTypePublic, true)
+			s.GET(s.appRoute(appConfig, permissions.AppConfigRead), "/:app_config_id/graph", s.GetAppConfigGraph, api.APIContextTypePublic, true)
 		}
 
 		appConfigs := app.Group("/configs")
 		{
-			appConfigs.GET("", s.GetAppConfigs)
-			appConfigs.POST("", s.CreateAppConfigV2)
-			appConfigs.PATCH("/:config_id", s.UpdateAppConfigV2)
-			appConfigs.GET("/:config_id", s.GetAppConfigV2)
-			appConfigs.POST("/:config_id/update-installs", s.UpdateAppConfigInstallsV2)
-			appConfigs.GET("/:config_id/graph", s.GetAppConfigGraphV2)
-			appConfigs.POST("/:config_id/sync", s.SyncAppConfig)
-			appConfigs.POST("/:config_id/build", s.BuildAppConfig)
-			appConfigs.GET("/:config_id/diff", s.GetAppConfigDiff)
-			appConfigs.GET("/:config_id/source-files/*path", s.GetAppConfigSourceFile)
+			s.appRoute(appConfigs, permissions.AppConfigRead).GET("", s.GetAppConfigs)
+			s.appRoute(appConfigs, permissions.AppConfigWrite).POST("", s.CreateAppConfigV2)
+			s.appRoute(appConfigs, permissions.AppConfigWrite).PATCH("/:config_id", s.UpdateAppConfigV2)
+			s.appRoute(appConfigs, permissions.AppConfigRead).GET("/:config_id", s.GetAppConfigV2)
+			s.appRoute(appConfigs, permissions.AppConfigApply).POST("/:config_id/update-installs", s.UpdateAppConfigInstallsV2)
+			s.appRoute(appConfigs, permissions.AppConfigRead).GET("/:config_id/graph", s.GetAppConfigGraphV2)
+			s.appRoute(appConfigs, permissions.AppAutomationManage).POST("/:config_id/sync", s.SyncAppConfig)
+			s.appRoute(appConfigs, permissions.AppAutomationManage).POST("/:config_id/build", s.BuildAppConfig)
+			s.appRoute(appConfigs, permissions.AppConfigRead).GET("/:config_id/diff", s.GetAppConfigDiff)
+			s.appRoute(appConfigs, permissions.AppConfigRead).GET("/:config_id/source-files/*path", s.GetAppConfigSourceFile)
 		}
 
 		// app sandbox builds
 		sandboxBuilds := app.Group("/sandbox/builds")
 		{
-			sandboxBuilds.GET("", s.GetAppSandboxBuilds)
-			sandboxBuilds.POST("", s.CreateAppSandboxBuild)
-			sandboxBuilds.GET("/:build_id", s.GetAppSandboxBuild)
+			s.appRoute(sandboxBuilds, permissions.AppBuildRead).GET("", s.GetAppSandboxBuilds)
+			s.appRoute(sandboxBuilds, permissions.AppBuildCreate).POST("", s.CreateAppSandboxBuild)
+			s.appRoute(sandboxBuilds, permissions.AppBuildRead).GET("/:build_id", s.GetAppSandboxBuild)
 		}
 
 		// app sandbox management
 		sandboxConfig := app.Group("/sandbox-config")
 		{
-			s.POST(sandboxConfig, "", s.CreateAppSandboxConfigV2, api.APIContextTypePublic, true) // deprecated singular route
+			s.POST(s.appRoute(sandboxConfig, permissions.AppConfigWrite), "", s.CreateAppSandboxConfigV2, api.APIContextTypePublic, true) // deprecated singular route
 		}
 
 		sandboxConfigs := app.Group("/sandbox-configs")
 		{
-			sandboxConfigs.GET("", s.GetAppSandboxConfigs)
-			sandboxConfigs.POST("", s.CreateAppSandboxConfigV2)
+			s.appRoute(sandboxConfigs, permissions.AppConfigRead).GET("", s.GetAppSandboxConfigs)
+			s.appRoute(sandboxConfigs, permissions.AppConfigWrite).POST("", s.CreateAppSandboxConfigV2)
 		}
 
-		app.GET("/labels", s.GetAppLabels)
-		app.GET("/allowed-hosts", s.GetAppAllowedHosts)
+		s.appRoute(app, permissions.AppInspect).GET("/labels", s.GetAppLabels)
+		s.appRoute(app, permissions.AppInspect).GET("/allowed-hosts", s.GetAppAllowedHosts)
 
 		// app secrets configs management
 		secretsConfigs := app.Group("/secrets-configs")
 		{
-			secretsConfigs.POST("", s.CreateAppSecretsConfig)
-			secretsConfigs.GET("/:config_id", s.GetAppSecretsConfig)
+			s.appRoute(secretsConfigs, permissions.AppConfigWrite).POST("", s.CreateAppSecretsConfig)
+			s.appRoute(secretsConfigs, permissions.AppConfigRead).GET("/:config_id", s.GetAppSecretsConfig)
 		}
 
 		// app kubernetes contexts management
 		kubernetesContextsConfigs := app.Group("/kubernetes-contexts-configs")
 		{
-			kubernetesContextsConfigs.POST("", s.CreateAppKubernetesContextsConfig)
+			s.appRoute(kubernetesContextsConfigs, permissions.AppConfigWrite).POST("", s.CreateAppKubernetesContextsConfig)
 		}
 
 		// app stack configs
 		stackConfigs := app.Group("/stack-configs")
 		{
-			stackConfigs.POST("", s.CreateAppStackConfig)
-			stackConfigs.GET("/:config_id", s.GetAppSecretsConfig)
+			s.appRoute(stackConfigs, permissions.AppConfigWrite).POST("", s.CreateAppStackConfig)
+			s.appRoute(stackConfigs, permissions.AppConfigRead).GET("/:config_id", s.GetAppSecretsConfig)
 		}
 
 		// app policies management
 		policiesConfigs := app.Group("/policies-configs")
 		{
-			policiesConfigs.GET("", s.GetAppPoliciesConfigs)
-			policiesConfigs.POST("", s.CreateAppPoliciesConfig)
-			policiesConfigs.GET("/:config_id", s.GetAppPoliciesConfig)
+			s.appRoute(policiesConfigs, permissions.AppConfigRead).GET("", s.GetAppPoliciesConfigs)
+			s.appRoute(policiesConfigs, permissions.AppConfigWrite).POST("", s.CreateAppPoliciesConfig)
+			s.appRoute(policiesConfigs, permissions.AppConfigRead).GET("/:config_id", s.GetAppPoliciesConfig)
 		}
 
 		// individual policy config lookup
-		app.GET("/policy-config/:policy_config_id", s.GetAppPolicyConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/policy-config/:policy_config_id", s.GetAppPolicyConfig)
 
 		// app break glass
 		breakGlassConfigs := app.Group("/break-glass-configs")
 		{
-			breakGlassConfigs.POST("", s.CreateAppBreakGlasssConfig)
-			breakGlassConfigs.GET("/:config_id", s.GetAppBreakGlassConfig)
+			s.appRoute(breakGlassConfigs, permissions.AppConfigWrite).POST("", s.CreateAppBreakGlasssConfig)
+			s.appRoute(breakGlassConfigs, permissions.AppConfigRead).GET("/:config_id", s.GetAppBreakGlassConfig)
 		}
 
 		// app permissions
 		permissionsConfigs := app.Group("/permissions-configs")
 		{
-			permissionsConfigs.POST("", s.CreateAppPermissionsConfig)
-			permissionsConfigs.GET("/:config_id", s.GetAppPermissionsConfig)
+			s.appRoute(permissionsConfigs, permissions.AppConfigWrite).POST("", s.CreateAppPermissionsConfig)
+			s.appRoute(permissionsConfigs, permissions.AppConfigRead).GET("/:config_id", s.GetAppPermissionsConfig)
 		}
 
 		operationRoleConfigs := app.Group("/operation-role-configs")
 		{
-			operationRoleConfigs.POST("", s.CreateAppOperationRoleConfig)
-			operationRoleConfigs.GET("/:operation_role_config_id", s.GetAppOperationRoleConfigs)
+			s.appRoute(operationRoleConfigs, permissions.AppConfigWrite).POST("", s.CreateAppOperationRoleConfig)
+			s.appRoute(operationRoleConfigs, permissions.AppConfigRead).GET("/:operation_role_config_id", s.GetAppOperationRoleConfigs)
 		}
 
 		// app runner management
 		runnerConfigs := app.Group("/runner-configs")
 		{
-			runnerConfigs.POST("", s.CreateAppRunnerConfig)
-			runnerConfigs.GET("", s.GetAppRunnerConfigs)
+			s.appRoute(runnerConfigs, permissions.AppConfigWrite).POST("", s.CreateAppRunnerConfig)
+			s.appRoute(runnerConfigs, permissions.AppConfigRead).GET("", s.GetAppRunnerConfigs)
 		}
 
 		// app input management
-		app.POST("/input-config", s.CreateAppInputsConfig)
+		s.appRoute(app, permissions.AppConfigWrite).POST("/input-config", s.CreateAppInputsConfig)
 		inputConfigs := app.Group("/input-configs")
 		{
-			inputConfigs.GET("", s.GetAppInputConfigs)
-			inputConfigs.GET("/:input_config_id", s.GetAppInputConfig)
+			s.appRoute(inputConfigs, permissions.AppConfigRead).GET("", s.GetAppInputConfigs)
+			s.appRoute(inputConfigs, permissions.AppConfigRead).GET("/:input_config_id", s.GetAppInputConfig)
 		}
 
 		// app secrets management
-		s.POST(app, "/secret", s.CreateAppSecretV2, api.APIContextTypePublic, true) // deprecated singular route
-		app.POST("/secrets", s.CreateAppSecretV2)
+		s.POST(s.appRoute(app, permissions.AppSecretsWrite), "/secret", s.CreateAppSecretV2, api.APIContextTypePublic, true) // deprecated singular route
+		s.appRoute(app, permissions.AppSecretsWrite).POST("/secrets", s.CreateAppSecretV2)
 		secret := app.Group("/secret")
 		{
-			s.DELETE(secret, "/:secret_id", s.DeleteAppSecret, api.APIContextTypePublic, true) // deprecated singular route
+			s.DELETE(s.appRoute(secret, permissions.AppSecretsWrite), "/:secret_id", s.DeleteAppSecret, api.APIContextTypePublic, true) // deprecated singular route
 		}
 
 		secrets := app.Group("/secrets")
 		{
-			secrets.GET("", s.GetAppSecrets)
-			secrets.DELETE("/:secret_id", s.DeleteAppSecretV2)
+			s.appRoute(secrets, permissions.AppSecretsRead).GET("", s.GetAppSecrets)
+			s.appRoute(secrets, permissions.AppSecretsWrite).DELETE("/:secret_id", s.DeleteAppSecretV2)
 
 		}
 
 		// app branches
 		branches := app.Group("/branches")
 		{
-			branches.POST("", s.CreateAppBranch)
-			branches.GET("", s.GetAppBranches)
-			branches.GET("/:app_branch_id", s.GetAppBranch)
-			branches.PATCH("/:app_branch_id", s.UpdateAppBranch)
-			branches.DELETE("/:app_branch_id", s.DeleteAppBranch)
-			branches.GET("/:app_branch_id/configs", s.GetAppBranchAppConfigs)
-			branches.POST("/:app_branch_id/configs", s.CreateAppBranchConfig)
-			branches.PATCH("/:app_branch_id/configs/:config_id", s.UpdateAppBranchConfig)
-			branches.GET("/:app_branch_id/latest-config", s.GetAppBranchLatestConfig)
-			branches.GET("/:app_branch_id/preview-sources", s.GetAppBranchPreviewSources)
-			branches.GET("/:app_branch_id/preview-install-candidates", s.GetAppBranchPreviewInstallCandidates)
-			branches.POST("/:app_branch_id/runs", s.TriggerAppBranchRun)
-			branches.GET("/:app_branch_id/runs", s.GetAppBranchRuns)
-			branches.GET("/:app_branch_id/runs/:run_id", s.GetAppBranchRun)
-			branches.GET("/:app_branch_id/runs/:run_id/builds", s.GetAppBranchRunBuilds)
-			branches.GET("/:app_branch_id/runs/:run_id/comparison", s.GetAppBranchRunComparison)
-			branches.GET("/:app_branch_id/runs/:run_id/install-groups", s.GetAppBranchRunInstallGroups)
-			branches.GET("/:app_branch_id/runs/:run_id/install-group-runs", s.GetInstallGroupRuns)
-			branches.GET("/:app_branch_id/runs/:run_id/install-group-runs/:install_group_run_id", s.GetInstallGroupRun)
-			branches.POST("/:app_branch_id/sync-install-configs", s.TriggerInstallConfigSync)
+			s.appRoute(branches, permissions.AppBranchWrite).POST("", s.CreateAppBranch)
+			s.appRoute(branches, permissions.AppBranchRead).GET("", s.GetAppBranches)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id", s.GetAppBranch)
+			s.appRoute(branches, permissions.AppBranchWrite).PATCH("/:app_branch_id", s.UpdateAppBranch)
+			s.appRoute(branches, permissions.AppBranchDelete).DELETE("/:app_branch_id", s.DeleteAppBranch)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/configs", s.GetAppBranchAppConfigs)
+			s.appRoute(branches, permissions.AppAutomationManage).POST("/:app_branch_id/configs", s.CreateAppBranchConfig)
+			s.appRoute(branches, permissions.AppAutomationManage).PATCH("/:app_branch_id/configs/:config_id", s.UpdateAppBranchConfig)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/latest-config", s.GetAppBranchLatestConfig)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/preview-sources", s.GetAppBranchPreviewSources)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/preview-install-candidates", s.GetAppBranchPreviewInstallCandidates)
+			s.appRoute(branches, permissions.AppAutomationManage).POST("/:app_branch_id/runs", s.TriggerAppBranchRun)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/runs", s.GetAppBranchRuns)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/runs/:run_id", s.GetAppBranchRun)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/runs/:run_id/builds", s.GetAppBranchRunBuilds)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/runs/:run_id/comparison", s.GetAppBranchRunComparison)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/runs/:run_id/install-groups", s.GetAppBranchRunInstallGroups)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/runs/:run_id/install-group-runs", s.GetInstallGroupRuns)
+			s.appRoute(branches, permissions.AppBranchRead).GET("/:app_branch_id/runs/:run_id/install-group-runs/:install_group_run_id", s.GetInstallGroupRun)
+			s.appRoute(branches, permissions.AppAutomationManage).POST("/:app_branch_id/sync-install-configs", s.TriggerInstallConfigSync)
 		}
 
 		installSyncs := app.Group("/install-syncs")
 		{
-			installSyncs.GET("", s.GetAppInstallSyncs)
-			installSyncs.POST("", s.TriggerAppInstallSync)
-			installSyncs.GET("/:sync_id", s.GetAppInstallSync)
-			installSyncs.POST("/:sync_id/approvals/:approval_id/response", s.RespondInstallCreationApproval)
+			s.appRoute(installSyncs, permissions.AppBranchRead).GET("", s.GetAppInstallSyncs)
+			s.appRoute(installSyncs, permissions.AppAutomationManage).POST("", s.TriggerAppInstallSync)
+			s.appRoute(installSyncs, permissions.AppBranchRead).GET("/:sync_id", s.GetAppInstallSync)
+			s.appRoute(installSyncs, permissions.AppAutomationManage).POST("/:sync_id/approvals/:approval_id/response", s.RespondInstallCreationApproval)
 		}
 
 		installsConfigs := app.Group("/installs-configs")
 		{
-			installsConfigs.GET("", s.GetAppInstallsConfig)
-			installsConfigs.POST("", s.CreateAppInstallsConfig)
-			installsConfigs.DELETE("/:config_id", s.DeleteAppInstallsConfig)
+			s.appRoute(installsConfigs, permissions.AppConfigRead).GET("", s.GetAppInstallsConfig)
+			s.appRoute(installsConfigs, permissions.AppAutomationManage).POST("", s.CreateAppInstallsConfig)
+			s.appRoute(installsConfigs, permissions.AppAutomationManage).DELETE("/:config_id", s.DeleteAppInstallsConfig)
 		}
 
 		// TODO deprecate - latest config routes
-		app.GET("/latest-break-glass-config", s.GetLatestAppBreakGlassConfig)
-		app.GET("/runner-latest-config", s.GetAppRunnerLatestConfig)
-		app.GET("/input-latest-config", s.GetAppInputLatestConfig)
-		app.GET("/install-input-config", s.GetAppInstallInputConfig)
-		app.GET("/latest-policies-config", s.GetLatestAppPoliciesConfig)
-		app.GET("/latest-config", s.GetAppLatestConfig)
-		app.GET("/sandbox-latest-config", s.GetAppSandboxLatestConfig)
-		app.GET("/latest-secrets-config", s.GetLatestAppSecretsConfig)
-		app.GET("/latest-permissions-config", s.GetLatestAppPermissionsConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/latest-break-glass-config", s.GetLatestAppBreakGlassConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/runner-latest-config", s.GetAppRunnerLatestConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/input-latest-config", s.GetAppInputLatestConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/install-input-config", s.GetAppInstallInputConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/latest-policies-config", s.GetLatestAppPoliciesConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/latest-config", s.GetAppLatestConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/sandbox-latest-config", s.GetAppSandboxLatestConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/latest-secrets-config", s.GetLatestAppSecretsConfig)
+		s.appRoute(app, permissions.AppConfigRead).GET("/latest-permissions-config", s.GetLatestAppPermissionsConfig)
 	}
 
 	return nil
@@ -292,7 +293,7 @@ func (s *service) RegisterInternalRoutes(api *gin.Engine) error {
 }
 
 func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
-	require.OrgOrInstallRoute(api).GET("/v1/apps/:app_id/config/:app_config_id", s.GetRunnerAppConfig)
+	require.NativeRoute(api, require.Point(permissions.ExecutionConfigRead, s.executionConfigTarget)).GET("/v1/apps/:app_id/config/:app_config_id", s.GetRunnerAppConfig)
 	return nil
 }
 

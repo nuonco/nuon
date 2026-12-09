@@ -2,17 +2,20 @@ package imagemetadata_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/go-playground/validator/v10"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx/fxtest"
 	"go.uber.org/zap"
 	"oras.land/oras-go/v2/registry/remote/retry"
 
+	"github.com/nuonco/nuon/pkg/plugins/configs"
 	pkgctx "github.com/nuonco/nuon/pkg/runner/ctx"
 	"github.com/nuonco/nuon/pkg/runner/errs"
 	"github.com/nuonco/nuon/pkg/runner/jobs/sync/imagemetadata"
@@ -27,6 +30,16 @@ type planClient struct {
 
 func (c *planClient) GetJobCompositePlan(context.Context, string) (*models.PlantypesCompositePlan, error) {
 	return c.plan, nil
+}
+
+type stubResolver struct{}
+
+func (stubResolver) Resolve(context.Context, *configs.OCIRegistryRepository, string) (*ocispec.Descriptor, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (stubResolver) Tags(context.Context, *configs.OCIRegistryRepository) ([]string, error) {
+	return nil, errors.New("not implemented")
 }
 
 type registryTransport func(*http.Request) (*http.Response, error)
@@ -49,7 +62,7 @@ func TestMetadataUsesAuthorizedRegistry(t *testing.T) {
 			t.Cleanup(func() { retry.DefaultClient = old })
 
 			tag := "release-42"
-			plan := &models.PlantypesFetchImageMetadataPlan{Tag: &tag}
+			plan := &models.PlantypesFetchImageMetadataPlan{Tag: tag}
 			plan.Registry.RegistryType = models.ConfigsOCIRegistryTypePrivateOci
 			plan.Registry.Repository = tc.repository
 			plan.Registry.LoginServer = tc.host
@@ -58,6 +71,7 @@ func TestMetadataUsesAuthorizedRegistry(t *testing.T) {
 			h, err := imagemetadata.New(imagemetadata.HandlerParams{
 				V: validator.New(), APIClient: client,
 				ErrRecorder: errs.NewRecorder(errs.Params{L: zap.NewNop(), LC: fxtest.NewLifecycle(t)}),
+				OCIResolve:  stubResolver{},
 			})
 			require.NoError(t, err)
 			ctx := pkgctx.SetLogger(context.Background(), zap.NewNop())

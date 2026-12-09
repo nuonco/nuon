@@ -18,18 +18,29 @@ let latest: ReturnType<typeof useLogFilters> | undefined
 const HookProbe = ({
   logs,
   streamId,
+  lockSystemLogs,
 }: {
   logs: TOTELLog[]
   streamId?: string
+  lockSystemLogs?: boolean
 }) => {
-  latest = useLogFilters(logs, undefined, streamId)
+  latest = useLogFilters(logs, undefined, streamId, { lockSystemLogs })
   return null
 }
 
-const renderHook = (logs: TOTELLog[], search: string, streamId?: string) => {
+const renderHook = (
+  logs: TOTELLog[],
+  search: string,
+  streamId?: string,
+  lockSystemLogs?: boolean
+) => {
   const view = render(
     <MemoryRouter initialEntries={[`/logs${search}`]}>
-      <HookProbe logs={logs} streamId={streamId} />
+      <HookProbe
+        logs={logs}
+        streamId={streamId}
+        lockSystemLogs={lockSystemLogs}
+      />
     </MemoryRouter>
   )
   return {
@@ -70,8 +81,34 @@ test('useLogFilters serverFilters matches buildServerFilters for the same URL', 
   const logs = [toolLog('1', 'terraform')]
   renderHook(logs, '?severity=Error&system_logs=false&tool=helm&q=%20boom%20')
   expect(latest?.serverFilters).toStrictEqual(
-    buildServerFilters(new URLSearchParams('?severity=Error&system_logs=false&tool=helm&q=%20boom%20'))
+    buildServerFilters(
+      new URLSearchParams(
+        '?severity=Error&system_logs=false&tool=helm&q=%20boom%20'
+      )
+    )
   )
+  cleanup()
+})
+
+test('buildServerFilters ignores system_logs=false when system logs are locked', () => {
+  const sp = new URLSearchParams('?system_logs=false')
+  expect(
+    buildServerFilters(sp, { lockSystemLogs: true }).scope_name
+  ).toBeUndefined()
+})
+
+test('locked system logs stay on and ignore the URL param', () => {
+  const systemLog = {
+    ...toolLog('1', 'runner'),
+    scope_name: 'system',
+  } as TOTELLog
+  renderHook([systemLog], '?system_logs=false', 'ls1', true)
+
+  expect(latest?.includeSystemLogs).toBe(true)
+  expect(latest?.systemLogsLocked).toBe(true)
+  expect(latest?.isFiltered).toBe(false)
+  expect(latest?.serverFilters.scope_name).toBeUndefined()
+  expect(latest?.filteredLogs).toHaveLength(1)
   cleanup()
 })
 

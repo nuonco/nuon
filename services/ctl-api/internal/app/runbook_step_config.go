@@ -58,6 +58,8 @@ type RunbookStepConfig struct {
 	// sandbox lifecycle fields
 	SkipComponentDeploys bool `json:"skip_component_deploys,omitzero" gorm:"default:false" temporaljson:"skip_component_deploys,omitzero,omitempty"`
 
+	RunLifecycleActions bool `json:"run_lifecycle_actions,omitzero" gorm:"default:false" temporaljson:"run_lifecycle_actions,omitzero,omitempty"`
+
 	// action reference field
 	ActionWorkflowID generics.NullString `json:"action_workflow_id,omitzero" swaggertype:"string" temporaljson:"action_workflow_id,omitzero,omitempty"`
 

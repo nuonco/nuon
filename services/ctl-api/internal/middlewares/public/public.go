@@ -27,11 +27,12 @@ var publicEndpointList map[[2]string]struct{} = map[[2]string]struct{}{
 	{"*", "/httpbin/*any"}: {},
 
 	// cli / ui methods
-	{"GET", "/v1/general/cli-config"}:                              {},
-	{"GET", "/v1/general/cloud-platform/:cloud_platform/regions"}:  {},
-	{"POST", "/v1/vcs/webhooks/:subscription_id/events"}:           {},
-	{"POST", "/v1/event-ingress/:ingress_key"}:                     {},
-	{"POST", "/v1/installs/:install_id/phone-home/:phone_home_id"}: {},
+	{"GET", "/v1/general/cli-config"}:                                          {},
+	{"GET", "/v1/general/cloud-platform/:cloud_platform/regions"}:              {},
+	{"POST", "/v1/vcs/webhooks/:subscription_id/events"}:                       {},
+	{"POST", "/v1/event-ingress/:ingress_key"}:                                 {},
+	{"POST", "/v1/installs/:install_id/phone-home/:phone_home_id"}:             {},
+	{"POST", "/v1/installs/:install_id/phone-home/:phone_home_id/deprovision"}: {},
 
 	// oidc workload identity federation: trust is established by verifying
 	// the presented OIDC token against org trust policies

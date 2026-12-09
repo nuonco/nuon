@@ -25,6 +25,7 @@ import (
 
 type SyncInstallConfigInput struct {
 	AppID               string          `json:"app_id" validate:"required"`
+	InstallID           string          `json:"install_id,omitempty"`
 	InstallConfig       *config.Install `json:"install_config" validate:"required"`
 	InstallConfigSyncID string          `json:"install_config_sync_id" validate:"required"`
 	FilePath            string          `json:"file_path"`
@@ -40,6 +41,8 @@ type SyncInstallConfigOutput struct {
 	AppBranchChanged       bool   `json:"app_branch_changed,omitempty"`
 	AppBranchID            string `json:"app_branch_id,omitempty"`
 	WorkflowID             string `json:"workflow_id,omitempty"`
+
+	RegistryRetentionChanged bool `json:"registry_retention_changed,omitempty"`
 }
 
 // @temporal-gen-v2 activity
@@ -63,6 +66,8 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 			InstallID:              version.InstallID, InstallName: version.InstallName, Created: version.Created, Changed: true,
 			AppBranchChanged: version.Metadata["app_branch_changed"] == "true",
 			AppBranchID:      version.Metadata["app_branch_id"], WorkflowID: version.Metadata["workflow_id"],
+
+			RegistryRetentionChanged: version.Metadata["registry_retention_changed"] == "true",
 		}, nil
 	}
 	if input.CreateOnly && version.ID == "" {
@@ -76,6 +81,9 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 		}
 	}
 	result, err := installs.SyncInstall(ctx, a.db, a.helpers, input.AppID, input.InstallConfig, func(db *gorm.DB, planned *sync.InstallSyncResult) error {
+		if input.InstallID != "" && (planned.Created || planned.InstallID != input.InstallID) {
+			return fmt.Errorf("install config %q no longer names install %s", input.InstallConfig.Name, input.InstallID)
+		}
 		if version.ID != "" {
 			return nil
 		}
@@ -106,6 +114,9 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 	if err != nil {
 		return nil, fmt.Errorf("unable to sync install config %s: %w", input.InstallConfig.Name, err)
 	}
+	if input.InstallID != "" && result.InstallID != input.InstallID {
+		return nil, fmt.Errorf("install config %q no longer names install %s", input.InstallConfig.Name, input.InstallID)
+	}
 
 	if version.ID == "" {
 		return &SyncInstallConfigOutput{
@@ -135,6 +146,7 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 	}
 	metadata := version.Metadata
 	metadata["app_branch_changed"] = strconv.FormatBool(result.AppBranchChanged || metadata["app_branch_changed"] == "true")
+	metadata["registry_retention_changed"] = strconv.FormatBool(result.RegistryRetentionChanged || metadata["registry_retention_changed"] == "true")
 	if result.AppBranchID != "" {
 		metadata["app_branch_id"] = result.AppBranchID
 	}
@@ -187,8 +199,10 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 		Created:                version.Created,
 		Changed:                true,
 		AppBranchChanged:       metadata["app_branch_changed"] == "true",
-		AppBranchID:            metadata["app_branch_id"],
-		WorkflowID:             workflowID,
+
+		RegistryRetentionChanged: metadata["registry_retention_changed"] == "true",
+		AppBranchID:              metadata["app_branch_id"],
+		WorkflowID:               workflowID,
 	}, nil
 }
 

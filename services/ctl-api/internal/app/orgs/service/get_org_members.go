@@ -9,6 +9,8 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
@@ -58,6 +60,9 @@ func (s *service) GetOrgMembers(ctx *gin.Context) {
 }
 
 func (s *service) getOrgMembers(ctx *gin.Context, orgID, q, status, roleType string) ([]app.OrgMember, error) {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), orgID, permissions.OrgMembersRead); err != nil {
+		return nil, err
+	}
 	acct, err := cctx.AccountFromContext(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get account from context: %w", err)
@@ -75,20 +80,23 @@ func (s *service) getOrgMembers(ctx *gin.Context, orgID, q, status, roleType str
 
 	membersQuery := s.db.WithContext(ctx).
 		Model(&app.Account{}).
-		Select(`DISTINCT ON (accounts.id)
+		Select(`
 			accounts.id AS id,
 			accounts.id AS account_id,
 			CAST('' AS text) AS invite_id,
 			accounts.email AS email,
 			COALESCE(accounts.name, '') AS name,
 			CAST('active' AS text) AS status,
-			roles.role_type AS role_type,
-			account_roles.created_at AS joined_at,
+			CASE
+				WHEN bool_or(role_definitions.system_key = 'org_admin' AND role_bindings.scope_kind = 'org' AND role_bindings.scope_id IN (role_bindings.org_id, '*')) THEN 'org_admin'
+				WHEN bool_or(role_definitions.system_key = 'org_reader' AND role_bindings.scope_kind = 'org' AND role_bindings.scope_id IN (role_bindings.org_id, '*')) THEN 'org_read_only'
+				ELSE '' END AS role_type,
+			MIN(role_bindings.created_at) AS joined_at,
 			accounts.created_at AS created_at`).
-		Joins("JOIN account_roles ON account_roles.account_id = accounts.id AND account_roles.org_id = ? AND account_roles.deleted_at = 0", orgID).
-		Joins("JOIN roles ON roles.id = account_roles.role_id AND roles.deleted_at = 0").
+		Joins("JOIN role_bindings ON role_bindings.principal_id = accounts.id AND role_bindings.principal_type = ? AND role_bindings.org_id = ? AND role_bindings.deleted_at = 0", app.BindingPrincipalAccount, orgID).
+		Joins("LEFT JOIN role_definitions ON role_definitions.id = role_bindings.role_id AND role_definitions.org_id = role_bindings.org_id AND role_definitions.deleted_at = 0").
 		Where("accounts.account_type != ?", app.AccountTypeService).
-		Order("accounts.id, account_roles.created_at ASC")
+		Group("accounts.id")
 
 	invitesQuery := s.db.WithContext(ctx).
 		Model(&app.OrgInvite{}).
@@ -104,7 +112,7 @@ func (s *service) getOrgMembers(ctx *gin.Context, orgID, q, status, roleType str
 		Where(app.OrgInvite{OrgID: orgID, Status: app.OrgInviteStatusPending}).
 		Where(`NOT EXISTS (
 			SELECT 1 FROM accounts
-			JOIN account_roles ON account_roles.account_id = accounts.id AND account_roles.org_id = org_invites.org_id AND account_roles.deleted_at = 0
+			JOIN role_bindings ON role_bindings.principal_id = accounts.id AND role_bindings.principal_type = 'account' AND role_bindings.org_id = org_invites.org_id AND role_bindings.deleted_at = 0
 			WHERE accounts.email = org_invites.email
 			AND accounts.account_type != ?
 			AND accounts.deleted_at = 0
@@ -145,6 +153,22 @@ func (s *service) getOrgMembers(ctx *gin.Context, orgID, q, status, roleType str
 		return nil, fmt.Errorf("unable to handle paginated response: %w", err)
 	}
 
+	ids := make([]string, 0, len(members))
+	for _, member := range members {
+		if member.AccountID != "" {
+			ids = append(ids, member.AccountID)
+		}
+	}
+	bindings, err := s.accountsHelpers.AccountBindings(ctx, []string{orgID}, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range members {
+		members[i].RoleBindings = []app.RoleBinding{}
+		if members[i].AccountID != "" {
+			members[i].RoleBindings = bindings[members[i].AccountID]
+		}
+	}
 	return members, nil
 }
 

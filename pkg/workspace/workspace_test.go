@@ -244,10 +244,15 @@ func TestClonedWorkspace(t *testing.T) {
 	base := commit("before\n")
 	_, err = repo.CreateTag("v1", base, nil)
 	require.NoError(t, err)
+	_, err = repo.CreateTag("v1-annotated", base, &git.CreateTagOptions{
+		Message: "release",
+		Tagger:  &object.Signature{Name: "Acme", Email: "acme@example.com", When: time.Unix(1700000000, 0)},
+	})
+	require.NoError(t, err)
 	head := commit("after\n")
 
 	for _, memory := range []bool{false, true} {
-		for ref, expected := range map[string]plumbing.Hash{"main": head, "v1": base, head.String(): head} {
+		for ref, expected := range map[string]plumbing.Hash{"main": head, "v1": base, "v1-annotated": base, head.String(): head} {
 			t.Run(fmt.Sprintf("memory=%v/ref=%s", memory, ref), func(t *testing.T) {
 				var backing afero.Fs = afero.NewOsFs()
 				if memory {
@@ -295,17 +300,29 @@ func TestClonedWorkspace(t *testing.T) {
 					})
 				}
 
-				before, err := cloned.CommitObject(base)
-				require.NoError(t, err)
-				after, err := cloned.CommitObject(head)
-				require.NoError(t, err)
-				patch, err := before.Patch(after)
-				require.NoError(t, err)
-				require.Len(t, patch.Stats(), 1)
-				require.Equal(t, "input.txt", patch.Stats()[0].Name)
-				require.Equal(t, 1, patch.Stats()[0].Addition)
-				require.Equal(t, 1, patch.Stats()[0].Deletion)
-				require.Contains(t, patch.String(), "-before\n+after\n")
+				if ref != head.String() {
+					shallow, err := cloned.Storer.Shallow()
+					require.NoError(t, err)
+					require.Equal(t, []plumbing.Hash{expected}, shallow)
+					other := base
+					if expected == base {
+						other = head
+					}
+					_, err = cloned.CommitObject(other)
+					require.ErrorIs(t, err, plumbing.ErrObjectNotFound)
+				} else {
+					before, err := cloned.CommitObject(base)
+					require.NoError(t, err)
+					after, err := cloned.CommitObject(head)
+					require.NoError(t, err)
+					patch, err := before.Patch(after)
+					require.NoError(t, err)
+					require.Len(t, patch.Stats(), 1)
+					require.Equal(t, "input.txt", patch.Stats()[0].Name)
+					require.Equal(t, 1, patch.Stats()[0].Addition)
+					require.Equal(t, 1, patch.Stats()[0].Deletion)
+					require.Contains(t, patch.String(), "-before\n+after\n")
+				}
 				require.NoError(t, ws.Close())
 				require.NoError(t, ws.Close())
 				_, err = ws.Repository()

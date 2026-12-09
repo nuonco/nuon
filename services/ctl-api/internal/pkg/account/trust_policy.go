@@ -9,11 +9,26 @@ import (
 
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 )
 
 func (c *Client) CreateTrustPolicy(ctx context.Context, policy *app.OIDCTrustPolicy) error {
 	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		client := c.withDB(tx)
+		if err := client.lockManagementCaller(ctx, policy.OrgID, ""); err != nil {
+			return err
+		}
+		authority, err := client.authzClient.LoadManagementAuthority(ctx, policy.OrgID)
+		if err != nil {
+			return err
+		}
+		if err := authority.RequireAnyOrgOperation(policy.OrgID, permissions.TrustPolicyCreate); err != nil {
+			return err
+		}
+		if err := client.requirePresetGrant(ctx, policy.OrgID, app.RoleType(policy.Role), authority); err != nil {
+			return err
+		}
 		acct, err := client.CreateOrgServiceAccount(ctx, policy.OrgID, policy.OrgID+"-oidc-"+domains.NewAccountID(), "", app.RoleType(policy.Role))
 		if err != nil {
 			return err
@@ -28,12 +43,16 @@ func (c *Client) UpdateTrustPolicy(ctx context.Context, policy *app.OIDCTrustPol
 		return fmt.Errorf("trust policy is required")
 	}
 	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		current, err := lockTrustPolicy(tx, policy.OrgID, policy.ID)
+		client := c.withDB(tx)
+		current, authority, err := client.manageTrustPolicy(ctx, policy.OrgID, policy.ID, permissions.TrustPolicyUpdate)
 		if err != nil {
 			return err
 		}
 		if current.ServiceAccountID != policy.ServiceAccountID || !current.UpdatedAt.Equal(policy.UpdatedAt) {
 			return fmt.Errorf("trust policy changed during update; retry the request")
+		}
+		if err := client.requirePresetGrant(ctx, policy.OrgID, app.RoleType(policy.Role), authority); err != nil {
+			return err
 		}
 		if current.Role != policy.Role {
 			if err := c.withDB(tx).SetOrgRole(ctx, current.OrgID, current.ServiceAccountID, app.RoleType(policy.Role)); err != nil {
@@ -51,7 +70,7 @@ func (c *Client) UpdateTrustPolicy(ctx context.Context, policy *app.OIDCTrustPol
 
 func (c *Client) DeleteTrustPolicy(ctx context.Context, orgID, policyID string) error {
 	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		policy, err := lockTrustPolicy(tx, orgID, policyID)
+		policy, _, err := c.withDB(tx).manageTrustPolicy(ctx, orgID, policyID, permissions.TrustPolicyDelete)
 		if err != nil {
 			return err
 		}
@@ -65,11 +84,33 @@ func (c *Client) DeleteTrustPolicy(ctx context.Context, orgID, policyID string) 
 	})
 }
 
+func (c *Client) manageTrustPolicy(ctx context.Context, orgID, policyID string, operation permissions.OperationID) (*app.OIDCTrustPolicy, *authz.Authority, error) {
+	if err := lockOrgMembership(c.db, orgID); err != nil {
+		return nil, nil, err
+	}
+	var policy app.OIDCTrustPolicy
+	if err := c.db.Where(app.OIDCTrustPolicy{ID: policyID, OrgID: orgID}).Take(&policy).Error; err != nil {
+		return nil, nil, err
+	}
+	if err := c.lockManagementCaller(ctx, orgID, policy.ServiceAccountID); err != nil {
+		return nil, nil, err
+	}
+	authority, err := c.authzClient.LoadManagementAuthority(ctx, orgID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := authority.RequireAnyOrgOperation(orgID, operation); err != nil {
+		return nil, nil, err
+	}
+	locked, err := lockTrustPolicy(c.db, orgID, policyID)
+	return locked, authority, err
+}
+
 func lockTrustPolicy(tx *gorm.DB, orgID, policyID string) (*app.OIDCTrustPolicy, error) {
 	if policyID == "" {
 		return nil, fmt.Errorf("trust policy ID is required")
 	}
-	if err := lockOrg(tx, orgID); err != nil {
+	if err := lockOrgMembership(tx, orgID); err != nil {
 		return nil, err
 	}
 	var policy app.OIDCTrustPolicy
