@@ -53,7 +53,7 @@ func (p *Planner) createComponentBuildPlan(ctx workflow.Context, req *CreateComp
 	switch build.ComponentConfigConnection.Type {
 	case app.ComponentTypeExternalImage:
 		l.Info("generating container image build plan")
-		subPlan, err := p.createContainerImageBuildPlan(ctx, build)
+		subPlan, err := p.createContainerImageBuildPlan(ctx, build, req.PinnedSourceDigest)
 		if err != nil {
 			return nil, errors.Wrap(err, "unable to create docker build plan")
 		}
