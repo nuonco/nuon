@@ -69,7 +69,7 @@ func (s *service) GetLatestInstallRoles(ctx *gin.Context) {
 
 	var roles []app.InstallRoles
 	if source == installRolesConfigSourceAppliedStack {
-		roles, err = s.installRolesForAppliedStack(ctx, org.ID, installID, q)
+		roles, err = s.installRolesForAppliedStack(ctx, org.ID, install.AppID, installID, q)
 		if err != nil {
 			ctx.Error(err)
 			return
@@ -90,12 +90,14 @@ func (s *service) GetLatestInstallRoles(ctx *gin.Context) {
 		return
 	}
 
-	if len(roles) > 0 {
-		roleIDs := make([]string, len(roles))
-		for i := range roles {
-			roleIDs[i] = roles[i].ID
+	roleIDs := make([]string, 0, len(roles))
+	for i := range roles {
+		if roles[i].ID != "" {
+			roleIDs = append(roleIDs, roles[i].ID)
 		}
+	}
 
+	if len(roleIDs) > 0 {
 		type lastUsedRow struct {
 			InstallRoleID string
 			MaxCreatedAt  time.Time
@@ -118,6 +120,9 @@ func (s *service) GetLatestInstallRoles(ctx *gin.Context) {
 			lastUsedByID[r.InstallRoleID] = r.MaxCreatedAt
 		}
 		for i := range roles {
+			if roles[i].ID == "" {
+				continue
+			}
 			if t, ok := lastUsedByID[roles[i].ID]; ok {
 				roles[i].LastUsedAt = &t
 			}
@@ -166,8 +171,8 @@ func filterRoleConfigs(tx *gorm.DB, q, roleName string) *gorm.DB {
 	return tx.Where("display_name ILIKE ? OR id = ?", "%"+q+"%", q)
 }
 
-func (s *service) installRolesForAppliedStack(ctx *gin.Context, orgID, installID, q string) ([]app.InstallRoles, error) {
-	appConfigID, err := s.helpers.AppliedStackAppConfigID(ctx, installID)
+func (s *service) installRolesForAppliedStack(ctx *gin.Context, orgID, appID, installID, q string) ([]app.InstallRoles, error) {
+	appConfigID, err := s.helpers.AppliedStackAppConfigID(ctx, orgID, installID)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +195,7 @@ func (s *service) installRolesForAppliedStack(ctx *gin.Context, orgID, installID
 	latestPerm := s.db.WithContext(ctx).
 		Model(&app.AppPermissionsConfig{}).
 		Select("id").
-		Where(app.AppPermissionsConfig{AppConfigID: appConfigID, OrgID: orgID}).
+		Where(app.AppPermissionsConfig{AppID: appID, AppConfigID: appConfigID, OrgID: orgID}).
 		Order("created_at DESC").
 		Limit(1)
 
@@ -199,7 +204,7 @@ func (s *service) installRolesForAppliedStack(ctx *gin.Context, orgID, installID
 		Scopes(scopes.WithOffsetPagination).
 		Preload("Policies").
 		Where("owner_id = (?)", latestPerm).
-		Where(app.AppAWSIAMRoleConfig{AppConfigID: appConfigID, OrgID: orgID}).
+		Where(app.AppAWSIAMRoleConfig{AppConfigID: appConfigID, OrgID: orgID, OwnerType: "app_permissions_configs"}).
 		Order("created_at DESC")
 	if err := filterRoleConfigs(tx, q, matchedRoleName).Find(&configs).Error; err != nil {
 		return nil, fmt.Errorf("unable to get app role configs: %w", err)

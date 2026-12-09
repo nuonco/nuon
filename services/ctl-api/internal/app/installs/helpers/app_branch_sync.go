@@ -378,7 +378,7 @@ func (h *Helpers) InstallCompositeBaselines(ctx context.Context, install *app.In
 		DependencyBuildIDs: map[string]map[string]string{},
 	}
 
-	stackConfigID, err := h.AppliedStackAppConfigID(ctx, install.ID)
+	stackConfigID, err := h.AppliedStackAppConfigID(ctx, install.OrgID, install.ID)
 	if err != nil {
 		return baselines, err
 	}
@@ -441,11 +441,11 @@ func (h *Helpers) InstallCompositeBaselines(ctx context.Context, install *app.In
 	return baselines, nil
 }
 
-func (h *Helpers) AppliedStackAppConfigID(ctx context.Context, installID string) (string, error) {
+func (h *Helpers) AppliedStackAppConfigID(ctx context.Context, orgID, installID string) (string, error) {
 	var stack app.InstallStack
 	err := h.db.WithContext(ctx).
 		Select("app_config_ref").
-		Where(app.InstallStack{InstallID: installID}).
+		Where(app.InstallStack{InstallID: installID, OrgID: orgID}).
 		First(&stack).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", fmt.Errorf("unable to get install stack: %w", err)
@@ -454,7 +454,7 @@ func (h *Helpers) AppliedStackAppConfigID(ctx context.Context, installID string)
 		return stack.AppConfigRef.AppliedConfigID, nil
 	}
 
-	active, err := h.getActiveStackVersion(ctx, installID)
+	active, err := h.getActiveStackVersion(ctx, orgID, installID)
 	if err != nil {
 		return "", err
 	}
@@ -464,10 +464,10 @@ func (h *Helpers) AppliedStackAppConfigID(ctx context.Context, installID string)
 	return active.AppConfigID, nil
 }
 
-func (h *Helpers) getActiveStackVersion(ctx context.Context, installID string) (*app.InstallStackVersion, error) {
+func (h *Helpers) getActiveStackVersion(ctx context.Context, orgID, installID string) (*app.InstallStackVersion, error) {
 	var versions []app.InstallStackVersion
 	if err := h.db.WithContext(ctx).
-		Where(app.InstallStackVersion{InstallID: installID}).
+		Where(app.InstallStackVersion{InstallID: installID, OrgID: orgID}).
 		Where("status->>'status' = ?", app.InstallStackVersionStatusActive).
 		Order("created_at DESC").
 		Limit(1).
