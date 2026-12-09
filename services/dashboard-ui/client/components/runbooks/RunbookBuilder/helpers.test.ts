@@ -7,6 +7,17 @@ import {
 } from './helpers'
 
 describe('runbook builder helpers', () => {
+  test('serializes a sync secrets step role', () => {
+    const toml = serializeRunbook('rotate', '', [
+      {
+        key: '1',
+        operation: 'sync-secrets',
+        name: 'Sync secrets',
+        role: 'install-secrets',
+      },
+    ])
+    expect(toml).toContain('type = "sync_secrets"\nrole = "install-secrets"')
+  })
   test('serializes supported fields and escapes strings', () => {
     const toml = serializeRunbook('release "one"', '', [
       {
