@@ -23,7 +23,14 @@ const buildTimestamp = (build: TBuild) =>
 export const isDeployableBuild = (
   build: TBuild,
   installAppBranchId?: string
-) => !!installAppBranchId || !build?.is_preview
+) =>
+  !build?.is_preview ||
+  (!!installAppBranchId && buildMatchesInstallBranch(build, installAppBranchId))
+
+export const defaultSelectedBuild = (builds: TBuild[]) =>
+  builds.find(
+    (build) => build?.status_v2?.status === 'active' && !build?.is_preview
+  )
 
 export const buildBranchName = (build: TBuild) =>
   build.app_branch_run?.app_branch?.name
@@ -127,9 +134,7 @@ export const BuildSelect = ({
 
   useEffect(() => {
     if (!selectedBuildId && branchBuilds.length > 0) {
-      const mostRecentActiveBuild = branchBuilds.find(
-        (build) => build?.status_v2?.status === 'active'
-      )
+      const mostRecentActiveBuild = defaultSelectedBuild(branchBuilds)
       if (mostRecentActiveBuild) {
         onSelectBuild(mostRecentActiveBuild.id)
       }
