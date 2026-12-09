@@ -88,27 +88,45 @@ func buildEnv(ctx context.Context, env []string) map[string]string {
 // to four columns, so from line 1000 the plain format has no leading space.
 var diagnosticSnippetRe = regexp.MustCompile(`^\s*(?:│\s*)?(?:\d+:|\s+(?:│|├))`)
 
+// credentialEnvNameRe matches host env var names whose values are
+// credentials. Every other non-allowlisted value is still redacted, but a
+// region, role ARN or URL in terraform output is not a credential read.
+var credentialEnvNameRe = regexp.MustCompile(`(?i)(secret|token|passw|private|credential|api_?key|access_?key|_key$|dsn)`)
+
+// outputSanitizer filters terraform output and errors in control-plane builds.
+// A nil *outputSanitizer leaves output unchanged.
+type outputSanitizer struct {
+	replacer *strings.Replacer
+	// credentials maps each credential value to the env var or file it came
+	// from.
+	credentials map[string]string
+}
+
 // newOutputSanitizer returns the filter applied to terraform output and errors
 // before they are logged or returned, or nil outside the control plane.
 // Control-plane builds drop quoted source and redact every host environment
 // value and credential file, since the env allowlist does not stop terraform
 // from reading /proc/1/environ or a projected token. A credential file too
 // large to redact fails the build rather than going unredacted.
-func newOutputSanitizer(ctx context.Context, env []string, readFile func(string) ([]byte, error)) (func(string) string, error) {
+func newOutputSanitizer(ctx context.Context, env []string, readFile func(string) ([]byte, error)) (*outputSanitizer, error) {
 	if !publicnet.PublicOnly(ctx) {
 		return nil, nil
 	}
 
 	secrets := map[string]struct{}{}
+	credentials := map[string]string{}
 	addExact := func(v string) {
 		if v != "" {
 			secrets[v] = struct{}{}
 		}
 	}
-	add := func(v string) {
+	add := func(source, v string, credential bool) {
 		for _, s := range append([]string{v}, strings.Split(v, "\n")...) {
 			if s = strings.TrimSpace(s); len(s) >= minRedactedValueLen {
 				addExact(s)
+				if credential {
+					credentials[s] = source
+				}
 			}
 		}
 	}
@@ -125,13 +143,20 @@ func newOutputSanitizer(ctx context.Context, env []string, readFile func(string)
 			continue
 		}
 		if _, ok := unredacted[k]; !ok {
-			add(v)
+			add(k, v, credentialEnvNameRe.MatchString(k) && !slices.Contains(credentialFileEnvVars, k))
 		}
-		if slices.Contains(proxyEnvVars, k) {
-			if u, err := url.Parse(v); err == nil && u.User != nil {
-				pw, _ := u.User.Password()
+		if u, err := url.Parse(v); err == nil && u.User != nil {
+			pw, hasPassword := u.User.Password()
+			if slices.Contains(proxyEnvVars, k) {
 				addExact(pw)
 				addExact(u.User.String())
+			}
+			if hasPassword && pw != "" {
+				if slices.Contains(proxyEnvVars, k) {
+					credentials[pw] = k
+				}
+				add(k, pw, true)
+				add(k, u.User.String(), true)
 			}
 		}
 		if slices.Contains(credentialFileEnvVars, k) && v != "" {
@@ -146,11 +171,11 @@ func newOutputSanitizer(ctx context.Context, env []string, readFile func(string)
 		if len(b) > maxCredentialFileSize {
 			return nil, fmt.Errorf("credential file %s is larger than %d bytes and cannot be redacted", p, maxCredentialFileSize)
 		}
-		add(string(b))
+		add(p, string(b), true)
 		var doc any
 		if json.Unmarshal(b, &doc) == nil {
 			for _, s := range jsonStrings(doc) {
-				add(s)
+				add(p, s, true)
 			}
 		}
 	}
@@ -164,19 +189,48 @@ func newOutputSanitizer(ctx context.Context, env []string, readFile func(string)
 	for _, v := range values {
 		pairs = append(pairs, v, redactedPlaceholder)
 	}
-	replacer := strings.NewReplacer(pairs...)
-
-	return func(s string) string {
-		lines := strings.Split(s, "\n")
-		kept := lines[:0]
-		for _, line := range lines {
-			if diagnosticSnippetRe.MatchString(line) {
-				continue
-			}
-			kept = append(kept, line)
-		}
-		return replacer.Replace(strings.Join(kept, "\n"))
+	return &outputSanitizer{
+		replacer:    strings.NewReplacer(pairs...),
+		credentials: credentials,
 	}, nil
+}
+
+// Sanitize drops quoted source lines and redacts host values.
+func (o *outputSanitizer) Sanitize(s string) string {
+	if o == nil {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		if diagnosticSnippetRe.MatchString(line) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return o.replacer.Replace(strings.Join(kept, "\n"))
+}
+
+// CredentialSources returns the env vars and files whose credential values
+// appear in raw, unsanitized output. Terraform quotes a file it reads through
+// a symlink on the snippet lines Sanitize drops, so this must see them.
+func (o *outputSanitizer) CredentialSources(raw ...string) []string {
+	if o == nil {
+		return nil
+	}
+	s := strings.Join(raw, "\n")
+	seen := map[string]struct{}{}
+	for v, source := range o.credentials {
+		if strings.Contains(s, v) {
+			seen[source] = struct{}{}
+		}
+	}
+	sources := make([]string, 0, len(seen))
+	for source := range seen {
+		sources = append(sources, source)
+	}
+	sort.Strings(sources)
+	return sources
 }
 
 func jsonStrings(v any) []string {
@@ -217,6 +271,16 @@ func readCredentialFile(path string) ([]byte, error) {
 	}
 	defer f.Close()
 	return io.ReadAll(io.LimitReader(f, maxCredentialFileSize+1))
+}
+
+// checkVendoredModules runs the symlink check even when `terraform get`
+// failed: a module whose links point at host files fails to parse, and the
+// symlink error is what identifies the attempt.
+func checkVendoredModules(vendorErr error, sourceRoot, srcDir string) error {
+	if err := rejectEscapingSymlinks(sourceRoot, srcDir); err != nil {
+		return err
+	}
+	return vendorErr
 }
 
 // rejectEscapingSymlinks fails when a symlink in the checkout resolves
