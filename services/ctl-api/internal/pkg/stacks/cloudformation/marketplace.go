@@ -449,7 +449,7 @@ func addWorkloadBoundary(resources map[string]any) error {
 	boundaryARN := map[string]any{
 		"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${AWS::StackName}-workload-boundary",
 	}
-	resources[logicalID] = map[string]any{
+	boundary := map[string]any{
 		"Type": "AWS::IAM::ManagedPolicy",
 		"Properties": map[string]any{
 			"Description":       "Ceiling for roles this install creates. Terraform roles must set this as their permissions boundary.",
@@ -493,6 +493,15 @@ func addWorkloadBoundary(resources map[string]any) error {
 		},
 	}
 
+	policyLen, err := policyDocumentLength(boundary)
+	if err != nil {
+		return err
+	}
+	if policyLen > maxManagedPolicyChars {
+		return fmt.Errorf("workload boundary is %d characters, over the %d character IAM limit", policyLen, maxManagedPolicyChars)
+	}
+	resources[logicalID] = boundary
+
 	for _, logicalID := range sortedKeys(resources) {
 		rsrc, ok := resources[logicalID].(map[string]any)
 		if !ok || rsrc["Type"] != "AWS::IAM::Role" {
@@ -516,6 +525,17 @@ var boundableManagedPolicies = map[string][]any{
 			"Resource": "arn:aws:logs:*:*:*",
 		},
 	},
+}
+
+const maxManagedPolicyChars = 6144
+
+func policyDocumentLength(policy map[string]any) (int, error) {
+	props, _ := policy["Properties"].(map[string]any)
+	doc, err := json.Marshal(props["PolicyDocument"])
+	if err != nil {
+		return 0, err
+	}
+	return len(doc), nil
 }
 
 // boundaryAllowStatements is the union of what the roles in this template are
