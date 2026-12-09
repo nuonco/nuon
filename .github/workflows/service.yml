@@ -165,6 +165,22 @@ jobs:
         run: |
           CI=true nuonctl deploys deploy ${{inputs.service}} --env=prod --tag=${{inputs.tag}}
 
+      - name: 🐳 Publish to Docker Hub
+        if: ${{ inputs.is_promotion && contains(fromJSON('["ctl-api", "dashboard-ui"]'), inputs.service) }}
+        continue-on-error: true
+        run: |
+          trap 'docker logout docker.io' EXIT
+          echo "${DOCKERHUB_TOKEN}" | docker login docker.io --username "${DOCKERHUB_USERNAME}" --password-stdin
+          docker buildx imagetools create \
+            --tag "docker.io/nuonco/${SERVICE}:${TAG}" \
+            --tag "docker.io/nuonco/${SERVICE}:latest" \
+            "public.ecr.aws/p7e3r5y0/${SERVICE}:${TAG}"
+        env:
+          SERVICE: ${{ inputs.service }}
+          TAG: ${{ inputs.tag }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: 💾 Save cache
         if: ${{ !contains(fromJSON('["ctl-api","cli","lsp","runner","telemetry-agent"]'), inputs.service) }}
         run: |
