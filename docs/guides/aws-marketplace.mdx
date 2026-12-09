@@ -1,42 +1,47 @@
 ---
 title: "AWS Marketplace"
-description: "Sell your Nuon app through AWS Marketplace Quick Launch."
+description: "List your app on AWS Marketplace and let buyers deploy it with Quick Launch."
 keywords: ["aws marketplace", "quick launch", "cloudformation", "deployment parameters", "registration"]
 ---
 
-AWS Marketplace Quick Launch lets a customer subscribe to your product and launch its install stack from the
-listing. Nuon generates CloudFormation stack templates for app configs so you can upload and link the manifest
-in AWS Marketplace.
+AWS Marketplace [Quick Launch][aws-quick-launch-buyer] lets a buyer subscribe to your listing and deploy your
+product into their own AWS account. Nuon generates the CloudFormation template for your app config, and you add it
+to your listing as the Quick Launch template.
 
-This page covers the Nuon and vendor (seller) side details for listing and managing a Nuon app through AWS
-Marketplace and the Nuon control plane.
+This page covers what you set up in Nuon and in AWS Marketplace to list your app and manage the installs buyers
+create.
 
 ## How it works
 
-- Nuon bundles an AWS Marketplace template on the seller's behalf, which can be uploaded to S3 and linked to
-  AWS Marketplace.
-- The seller configures the registration and launch URLs in the AWS Marketplace listing.
-- Once the listing is live, a buyer can subscribe and install the SaaS product into their cloud.
-- Registration redirects the buyer to the seller's website or handler, where the buyer configures the install
-  and the seller creates the Nuon install.
-- Once registration is complete, the buyer launches the CloudFormation template, and the install provision
-  workflow in Nuon completes the installation.
+- Nuon packages a CloudFormation template for your [app config](/concepts/apps). You upload it to S3 and add it to
+  your listing.
+- You set the [registration and launch URLs][aws-quick-launch] on the listing.
+- A buyer subscribes and chooses **Set up your account**, which opens the **Configure and launch** page. From
+  there, AWS Marketplace sends them to your registration page.
+- On that page the buyer signs in and picks a region, and you create an instance of your product for them as a
+  Nuon [install](/concepts/installs).
+- The buyer launches the template, and Nuon provisions your product in their account.
 
 ## Prerequisites
 
-- A SaaS product in AWS Marketplace with a Quick Launch delivery option. Quick Launch has to be enabled when the
-  delivery option is created. `UpdateDeliveryOptions` cannot turn it on later.
-- An S3 bucket that AWS Marketplace can read from.
-- An AWS CloudFormation-backed app config.
-- A Nuon [service account](/concepts/service-accounts) for your registration handler, with permission to read app
-  bundles, create installs, and execute installs.
-- An API handler that registers customers and creates Nuon installs. See
-  [Register the customer](#register-the-customer).
+- A SaaS product in AWS Marketplace with Quick Launch enabled. Enable Quick Launch when you create the SaaS
+  delivery option.
+- An S3 bucket whose template URLs are publicly accessible. AWS Marketplace copies the root and nested templates
+  when you publish, and buyers launch that copy.
+- An app config that uses an AWS CloudFormation [stack](/concepts/stacks).
+- A registration handler: an HTTPS endpoint you host that registers buyers and creates their installs. See
+  [Register the buyer](#register-the-buyer).
+- A Nuon [service account](/concepts/service-accounts) for that handler, with permission to read app bundles,
+  create installs, and run operations on them.
 
 ## Package the app config
 
-Download the package for the app config. Pass the bucket, region, and key prefix you plan to upload to. The root
-template's nested stack parameters default to these values, so they have to match where the files end up.
+Nuon generates a Quick Launch package for a specific app config: a zip of the root CloudFormation template and the
+nested templates it loads. Request it from the API with the ID of the config you want to list.
+
+You host the package in the S3 bucket from the prerequisites. In the request, pass the bucket name, its
+region, and the key prefix (folder) where you will put the templates. Nuon writes that location into the root
+template, which loads its nested templates from there.
 
 ```bash
 curl -sS -G -L \
@@ -61,36 +66,40 @@ To review the root template without the nested templates, call
 `GET /v1/apps/{app_id}/configs/{config_id}/aws-marketplace-template`.
 
 <Note>
-  Uploading the marketplace package directly to AWS on app config runs using cloud connections is in alpha.
-  Subscribe to our newsletter to get notified about GA.
+  Nuon can upload the package to AWS for you through a [cloud connection](/guides/cloud-connections)
+  each time your app config updates.
 </Note>
 
-### IAM boundaries
+## Prepare your Terraform
 
-AWS Marketplace rejects templates that grant admin access or use `*` as a permission boundary. Nuon's template
-attaches a workload permission boundary to every IAM role it creates. Roles the stack creates must use that
-boundary. Workloads cannot change the runner role, the phone-home role, or the boundary itself.
+AWS Marketplace rejects templates with broad IAM permissions. To pass review, Nuon's template creates a
+[permission boundary][iam-boundaries] named `<stack name>-workload-boundary` and applies it to every role in the
+stack.
+
+In your Terraform, set `permissions_boundary` to that policy on every IAM role you create, or AWS denies the role.
+Roles you create cannot change the boundary or the roles the Nuon runner uses.
 
 ## Configure the listing
 
-In the Quick Launch delivery option, set:
+In the Quick Launch settings for your listing, set:
 
-- **Deployment template URL.** The S3 URL of `template.json`.
-- **Registration URL.** Your registration handler. AWS Marketplace sends the customer here with an
-  `x-amzn-marketplace-token` form field when they click **Set up your account**.
-- **Launch URL.** The page customers land on after the stack launches. You can show install progress there, using
+- **CloudFormation template URL:** the S3 URL of `template.json`, in the form
+  `https://<bucket>.s3.<region>.amazonaws.com/<prefix>/template.json`.
+- **Sign-in or registration URL:** your registration handler. In step 2 of the
+  [**Configure and launch**][aws-quick-launch-buyer] page, the buyer chooses **Log in or create an account**. AWS
+  Marketplace posts them here with three form fields: `x-amzn-marketplace-token`,
+  `x-amzn-marketplace-agreement-id`, and `x-amzn-marketplace-product-id`.
+- **Launch URL:** the page buyers land on after the stack launches. You can show install progress there, using
   [webhooks](/guides/webhooks) or the Nuon API.
 
-## Register the customer
+## Register the buyer
 
-Registering a buyer is handled by the vendor. AWS Marketplace redirects the buyer to the seller's registration URL
-(configurable), which lets the seller control the next steps in the installation.
+AWS Marketplace sends the buyer to your registration URL. Your handler runs these steps when they arrive.
 
-Your handler runs these steps when a customer reaches the registration URL.
-
-1. Call [`ResolveCustomer`][resolve-customer] from your seller account with the token. Use `Metadata.AgreementId` as
-   the agreement ID. `LicenseArn` is not the agreement ID.
-2. Ask the customer for their target region and any [app inputs](/concepts/app-inputs) you need. Then create the
+1. Call [`ResolveCustomer`][resolve-customer] from your seller account with the `x-amzn-marketplace-token` value
+   to get the buyer's AWS account ID. Take the agreement ID from the `x-amzn-marketplace-agreement-id` form field.
+   The `LicenseArn` in the `ResolveCustomer` response is a separate value.
+2. Ask the buyer for their target region and any [app inputs](/concepts/app-inputs) you need. Then create their
    install:
 
    ```bash
@@ -114,42 +123,62 @@ Your handler runs these steps when a customer reaches the registration URL.
      -H "X-Nuon-Org-ID: $NUON_ORG_ID"
    ```
 
-   The response is a `201` with `install_id`, `runner_id`, `phone_home_id`, `region`, and `phone_home_token`. The
-   token is valid for 10 years. Calling the endpoint again returns the same token while it is still valid.
+   The response is a `201`:
 
-   The call fails if the install has no region, no runner, or no stack version yet.
+   ```json
+   {
+     "install_id": "inl...",
+     "runner_id": "run...",
+     "phone_home_id": "...",
+     "region": "us-east-1",
+     "phone_home_token": "..."
+   }
+   ```
 
-4. Call [`PutDeploymentParameter`][put-deployment-parameter] from your seller account with the `agreementId`, your
-   product ID, and the response from step 3 as the deployment parameter. AWS Marketplace stores it in a Secrets
-   Manager secret in the buyer's account.
+   The token is valid for 10 years. Calling the endpoint again returns the same token while it is still valid.
+
+   Nuon creates the runner and stack version after the install. If the call fails because either is missing,
+   retry it.
+
+4. Call [`PutDeploymentParameter`][put-deployment-parameter] from your seller account. AWS Marketplace stores the
+   deployment parameter in a Secrets Manager secret in the buyer's account. Set:
+
+   - `catalog` to `AWSMarketplace`, `productId` to the value from `x-amzn-marketplace-product-id`, and `agreementId`
+     to the agreement ID from step 1.
+   - `deploymentParameter.name` to `NuonInstallSecretArn`, the name of the template parameter.
+   - `deploymentParameter.secretString` to the JSON response from step 3.
+   - `expirationDate` far in the future, for example `2099-12-31`. The stack reads the secret again when it is
+     updated or deleted.
+   - `clientToken` when you call the API without an AWS SDK.
 
    See the AWS documentation for request details and Quick Launch setup:
    - [PutDeploymentParameter API reference][put-deployment-parameter]
-   - [Configuring deployment parameters in AWS Marketplace][aws-deployment-params]
    - [AWS Marketplace Quick Launch seller guide][aws-quick-launch]
 
-Key your registration records by agreement ID. A retried request then finds the existing install instead of creating
-a second one.
+Store each agreement ID with the install ID you created for it. If the buyer reaches your registration page again,
+look up the existing install instead of creating a second one.
 
-## Customer launch
+## Buyer launch
 
-The customer picks a region in Quick Launch. It must be the same region they chose during registration. The stack
-has a region validation that compares the stack's region with the region in the secret. If they differ, the stack
-fails.
+Back on the **Configure and launch** page, the buyer chooses **Launch template** in step 3 and picks a region.
 
-When the region matches, the stack creates the network, the bounded IAM roles, and the Nuon runner. The runner phones
-home with the token from the secret, and the install starts provisioning.
+<Warning>
+  The region must match the one the buyer chose on your registration page. The stack checks its region against the
+  deployment parameter secret from step 4 and fails if they differ.
+</Warning>
+
+The stack creates the network, the bounded IAM roles, and the Nuon
+[runner](/concepts/runners). The stack reports back to Nuon with the token from the secret, the runner authenticates
+with its instance identity, and the install starts provisioning.
 
 ## Deleting the stack
 
-Deleting the CloudFormation stack deprovisions the install first.
+When a buyer deletes the CloudFormation stack, Nuon deprovisions the install first, then CloudFormation removes the
+runner and its roles. The stack waits up to an hour for the deprovision to finish. If the deprovision fails, the
+stack delete fails and the buyer can retry it.
 
-A `Deprovision` custom resource depends on every other resource in the template, so CloudFormation runs it before it
-deletes the runner roles and the permission boundary. Its Lambda calls
-`POST /v1/installs/{install_id}/phone-home/{phone_home_id}/deprovision` with the phone-home token. Nuon starts an
-approve-all deprovision keyed to the CloudFormation request ID.
-
-[resolve-customer]: https://docs.aws.amazon.com/marketplace/latest/APIReference/API_meteringmarketplace_ResolveCustomer.html
-[put-deployment-parameter]: https://docs.aws.amazon.com/marketplace-deployment/latest/APIReference/API_PutDeploymentParameter.html
-[aws-deployment-params]: https://docs.aws.amazon.com/marketplace/latest/userguide/deployment-parameters.html
-[aws-quick-launch]: https://docs.aws.amazon.com/marketplace/latest/userguide/saas-quick-launch.html
+[resolve-customer]: https://docs.aws.amazon.com/marketplace/latest/APIReference/API_marketplace-metering_ResolveCustomer.html
+[put-deployment-parameter]: https://docs.aws.amazon.com/marketplace/latest/APIReference/API_marketplace-deployment_PutDeploymentParameter.html
+[aws-quick-launch]: https://docs.aws.amazon.com/marketplace/latest/userguide/saas-product-settings.html#saas-quick-launch
+[aws-quick-launch-buyer]: https://docs.aws.amazon.com/marketplace/latest/buyerguide/quick-launch.html
+[iam-boundaries]: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
