@@ -99,7 +99,7 @@ func (s *service) marketplaceNestedTemplates(cfg *app.AppConfig) ([]marketplaceN
 		}
 		source := cloudformation.ResolveCustomNestedStackTemplateURL(s.cfg.AWSCloudFormationStackTemplateBaseURL, cfg.OrgID, cfg.AppID, stack)
 		nested = append(nested, marketplaceNestedTemplate{
-			key:          nestedTemplateKey("custom/"+stack.Name, source),
+			key:          nestedTemplateKey("custom-"+stack.Name, source),
 			source:       source,
 			contentsHash: stack.ContentsHash,
 		})
@@ -161,5 +161,5 @@ func nestedTemplateKey(name, source string) string {
 			ext = e
 		}
 	}
-	return "templates/" + name + ext
+	return name + ext
 }
