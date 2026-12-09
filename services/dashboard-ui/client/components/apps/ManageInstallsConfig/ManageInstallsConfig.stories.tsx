@@ -30,7 +30,11 @@ const mockRepos = [
   },
 ]
 
-const mockBranches = [{ name: 'main' }, { name: 'staging' }, { name: 'develop' }]
+const mockBranches = [
+  { name: 'main' },
+  { name: 'staging' },
+  { name: 'develop' },
+]
 
 const noop = () => {}
 
@@ -38,6 +42,8 @@ export const NewConfig = () => (
   <ModalStory>
     <ManageInstallsConfigComponent
       vcsConnections={[]}
+      loadingConnections={false}
+      connectionsError={null}
       repos={mockRepos}
       branches={mockBranches}
       loadingRepos={false}
@@ -71,6 +77,8 @@ export const WithExistingConfig = () => (
         source: 'config',
       }}
       vcsConnections={[]}
+      loadingConnections={false}
+      connectionsError={null}
       repos={mockRepos}
       branches={mockBranches}
       loadingRepos={false}

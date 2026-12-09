@@ -100,6 +100,9 @@ func (m *metricsWriterPlugin) Initialize(db *gorm.DB) error {
 }
 
 func (m *metricsWriterPlugin) beforeAll(tx *gorm.DB, operationType OperationType) {
+	if tx.DryRun {
+		return
+	}
 	ctx := cctx.Snapshot(tx.Statement.Context)
 	ts := time.Now()
 
@@ -120,10 +123,16 @@ func (m *metricsWriterPlugin) beforeAll(tx *gorm.DB, operationType OperationType
 // the preload and save/delete-association phases. This isolates the single contained psql request so afterAll can
 // report gorm_statement_latency per statement rather than cumulating association/preload round-trips.
 func (m *metricsWriterPlugin) beforeStatement(tx *gorm.DB) {
+	if tx.DryRun {
+		return
+	}
 	tx.Statement.Context = context.WithValue(tx.Statement.Context, statementStartKey, time.Now())
 }
 
 func (m *metricsWriterPlugin) afterStatement(tx *gorm.DB) {
+	if tx.DryRun {
+		return
+	}
 	ctx := tx.Statement.Context
 	val := ctx.Value(statementStartKey)
 	if val == nil {
@@ -133,6 +142,9 @@ func (m *metricsWriterPlugin) afterStatement(tx *gorm.DB) {
 }
 
 func (m *metricsWriterPlugin) afterAll(tx *gorm.DB, operationType OperationType) {
+	if tx.DryRun {
+		return
+	}
 	ctx := tx.Statement.Context
 	schema := tx.Statement.Schema
 

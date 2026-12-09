@@ -54,7 +54,10 @@ import {
 } from './CreateInstallFormFields'
 import { FormSkeleton } from './FormSkeleton'
 import { useInstallLink } from '@/hooks/use-install-path'
-import { useCloudConnections } from '@/components/cloud-connections/queries'
+import {
+  appCloudConnectionsError,
+  useAppCloudConnections,
+} from '@/components/cloud-connections/queries'
 
 export type CreateInstallPhase = 'select-branch' | 'form' | 'pick-group'
 
@@ -120,8 +123,7 @@ export const CreateInstallFromAppContainer = ({
   const platform = app.runner_config?.app_runner_type
   const requireTargetAccount = useOrgFeatureFlag('phone-home-auth')
   const installPlatform = normalizeInstallPlatform(platform)
-  const cloudConnectionsEnabled =
-    installPlatform === 'aws' || installPlatform === 'azure'
+  const cloudConnectionsEnabled = installPlatform === 'aws'
 
   const [fields, setFields] = useState<ICreateFormTriggerState>({
     canSubmit: false,
@@ -289,10 +291,13 @@ export const CreateInstallFromAppContainer = ({
     enabled: !!org?.id && !!configId && phase === 'form',
   })
 
-  const { data: cloudConnections, isLoading: cloudConnectionsLoading } =
-    useCloudConnections(org?.id || '', {
-      enabled: cloudConnectionsEnabled && phase === 'form',
-    })
+  const {
+    data: cloudConnections,
+    isLoading: cloudConnectionsLoading,
+    error: cloudConnectionsError,
+  } = useAppCloudConnections(org?.id || '', app.id, {
+    enabled: cloudConnectionsEnabled && phase === 'form',
+  })
 
   const {
     mutateAsync,
@@ -607,17 +612,11 @@ export const CreateInstallFromAppContainer = ({
           inputConfig={inputConfig}
           requireTargetAccount={requireTargetAccount}
           cloudConnections={
-            cloudConnectionsEnabled
-              ? (cloudConnections || []).filter(
-                  (connection) =>
-                    connection.platform === installPlatform &&
-                    connection.platform === 'aws' &&
-                    (connection.preset === 'stacks' ||
-                      connection.preset === 'custom') &&
-                    connection.status === 'verified'
-                )
-              : undefined
+            cloudConnectionsEnabled ? (cloudConnections ?? []) : undefined
           }
+          cloudConnectionsError={appCloudConnectionsError(
+            cloudConnectionsError
+          )}
           submitError={
             !selectedBranch && submitError
               ? ({

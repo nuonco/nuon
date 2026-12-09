@@ -50,6 +50,16 @@ export const redirectLegacyInstallRoute = async ({
   return redirect(`${prefix}${locationTail(request, params.installId)}`)
 }
 
+export const redirectToNewInstallPage =
+  (suffix: string) =>
+  async ({ params, request }: LoaderFunctionArgs) => {
+    if (!params.orgId || !params.installId) return null
+    if (!(await orgHasNewInstallIA(params.orgId))) return null
+    const prefix = await resolveInstallPrefix(params)
+    const { search, hash } = new URL(request.url)
+    return redirect(`${prefix}${suffix}${search}${hash}`)
+  }
+
 export const redirectNestedInstallRoute = async ({
   params,
   request,

@@ -10,6 +10,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -20,7 +21,8 @@ import (
 // @Produce json
 // @Security APIKey
 // @Security OrgID
-// @Success 200 {array} app.RoleDefinition
+// @Success 200 {array} authz.RoleDefinitionView
+// @Header 200 {string} X-Nuon-Role-Catalog-Revision "Reviewed role assignment catalog revision"
 // @Failure 401 {object} stderr.ErrResponse
 // @Failure 403 {object} stderr.ErrResponse
 // @Failure 500 {object} stderr.ErrResponse
@@ -31,11 +33,13 @@ func (s *service) ListRoleDefinitions(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	definitions, err := app.FindRoleDefinitions(s.db.WithContext(ctx).Where(app.RoleDefinition{OrgID: org.ID}).Order("title, id"))
+	definitions, revision, err := s.authzClient.AssignmentCatalog(ctx, org.ID)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
+	ctx.Header("Cache-Control", "no-store")
+	ctx.Header("X-Nuon-Role-Catalog-Revision", revision)
 	ctx.JSON(http.StatusOK, definitions)
 }
 
@@ -48,7 +52,7 @@ func (s *service) bindingPrincipal(ctx *gin.Context, write bool) (*app.Org, *app
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.authzClient.RequireAnyOrgOperation(ctx, org.ID, memberOperation, serviceOperation); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, memberOperation, serviceOperation); err != nil {
 		return nil, nil, err
 	}
 	var principal app.Account
@@ -72,7 +76,7 @@ func (s *service) bindingPrincipal(ctx *gin.Context, write bool) (*app.Org, *app
 	if principal.AccountType == app.AccountTypeService {
 		operation = serviceOperation
 	}
-	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, operation); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
 		return nil, nil, err
 	}
 	return org, &principal, nil

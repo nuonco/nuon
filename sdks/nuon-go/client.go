@@ -77,11 +77,15 @@ type Client interface {
 	// roles and service accounts
 	ListRoles(ctx context.Context) ([]*models.AppRole, error)
 	ListRoleDefinitions(ctx context.Context) ([]*models.AppRoleDefinition, error)
+	ListRoleDefinitionViews(ctx context.Context) ([]*models.AuthzRoleDefinitionView, error)
+	GetAccountAccess(ctx context.Context, accountID string) (*models.AccountAccountAccess, string, error)
+	SetAccountAccess(ctx context.Context, accountID, ifMatch string, req *models.AccountSetAccountAccessRequest) (*models.AccountAccountAccess, string, error)
 	ListAccountBindings(ctx context.Context, accountID string) ([]*models.AppRoleBinding, error)
 	GrantAccountBinding(ctx context.Context, accountID string, req *models.AccountBindingAssignment) (*models.AppRoleBinding, error)
 	ReplaceAccountBinding(ctx context.Context, accountID, bindingID string, req *models.AccountBindingAssignment) (*models.AppRoleBinding, error)
 	RevokeAccountBinding(ctx context.Context, accountID, bindingID string) error
 	ListServiceAccounts(ctx context.Context, includeRunners, includeStacks bool, query *models.GetPaginatedQuery) ([]*models.ServiceServiceAccount, bool, error)
+	GetServiceAccount(ctx context.Context, accountID string) (*models.ServiceServiceAccount, error)
 	CreateServiceAccount(ctx context.Context, req *models.ServiceCreateServiceAccountRequest) (*models.AppAccount, error)
 	UpdateServiceAccount(ctx context.Context, accountID string, req *models.ServiceUpdateServiceAccountRequest) (*models.AppAccount, error)
 	UpdateServiceAccountRole(ctx context.Context, accountID string, req *models.ServiceUpdateServiceAccountRoleRequest) (*models.AppAccount, error)
@@ -237,6 +241,8 @@ type Client interface {
 	GetVCSConnections(ctx context.Context, query *models.GetPaginatedQuery) ([]*models.AppVCSConnection, bool, error)
 	GetVCSConnection(ctx context.Context, connID string) (*models.AppVCSConnection, error)
 	GetVCSConnectionRepos(ctx context.Context, connID string) (*models.ServiceVCSConnectionReposResponse, error)
+	GetAppVCSConnections(ctx context.Context, appID string, query *models.GetPaginatedQuery) ([]*models.ServiceAppVCSConnection, bool, error)
+	GetAppVCSConnectionRepos(ctx context.Context, appID, connID string) (*models.ServiceAppVCSConnectionReposResponse, error)
 	DeleteVCSConnection(ctx context.Context, connID string) error
 
 	// installs

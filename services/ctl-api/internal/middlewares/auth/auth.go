@@ -16,6 +16,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/org"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
@@ -95,7 +96,14 @@ func (m *middleware) Handler() gin.HandlerFunc {
 			return
 		}
 		if acctToken != nil {
-			acct, err := m.acctClient.FetchNativeAccount(ctx.Request.Context(), acctToken.AccountID)
+			var acct *app.Account
+			var soleOrgAuthority *authz.Authority
+			switch {
+			case cctx.IsGlobal(ctx) || org.RequestedID(ctx) != "":
+				acct, err = m.acctClient.FetchAccountIdentity(ctx.Request.Context(), acctToken.AccountID)
+			default:
+				acct, soleOrgAuthority, err = m.acctClient.FetchAccountWithSoleOrgAuthority(ctx.Request.Context(), acctToken.AccountID, acctToken.ID)
+			}
 			if err != nil {
 				ctx.Error(err)
 				ctx.Abort()
@@ -114,6 +122,9 @@ func (m *middleware) Handler() gin.HandlerFunc {
 			cctx.SetAccountGinContext(ctx, acct)
 			cctx.SetTokenTypeGinContext(ctx, acctToken.TokenType)
 			cctx.SetTokenIDGinContext(ctx, acctToken.ID)
+			if soleOrgAuthority != nil {
+				ctx.Request = ctx.Request.WithContext(authz.WithAuthority(ctx.Request.Context(), soleOrgAuthority))
+			}
 			m.detectCLIUsage(ctx, acct)
 			m.recordPersonalStaticToken(ctx, acct, acctToken)
 			m.logAgentRequest(ctx, acct.ID)
@@ -149,7 +160,7 @@ func (m *middleware) detectCLIUsage(ctx *gin.Context, acct *app.Account) {
 		return
 	}
 
-	if err := m.accountsHelpers.UpdateUserJourneyStepForCLIInstalled(ctx, acct.ID); err != nil {
+	if err := m.accountsHelpers.UpdateUserJourneyStepForCLIInstalled(ctx, acct); err != nil {
 		m.l.Warn("failed to update cli_installed journey step",
 			zap.String("account_id", acct.ID),
 			zap.Error(err),

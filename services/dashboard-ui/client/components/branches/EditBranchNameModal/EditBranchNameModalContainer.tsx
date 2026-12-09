@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
@@ -36,7 +36,6 @@ export const EditBranchNameModalContainer = ({
   const { removeModal } = useSurfaces()
   const queryClient = useQueryClient()
 
-  const vcsConnections = org?.vcs_connections || []
   const existingConnectionId =
     currentConfig?.connected_github_vcs_config?.vcs_connection_id || ''
 
@@ -49,21 +48,12 @@ export const EditBranchNameModalContainer = ({
     currentConfig?.public_git_vcs_config?.branch ||
     'main'
 
-  const repoOwner = existingRepo.split('/')[0] ?? ''
-  const [vcsConnectionId, setVcsConnectionId] = useState(
-    existingConnectionId ||
-      vcsConnections.find(
-        (c) => c.github_account_name?.toLowerCase() === repoOwner.toLowerCase()
-      )?.id ||
-      vcsConnections[0]?.id ||
-      ''
-  )
-
   const vcsBrowser = useVcsRepoBrowser({
     orgId: org.id,
-    vcsConnectionId,
-    enabled: !!vcsConnectionId,
+    appId: app.id,
+    initialConnectionId: existingConnectionId,
     initialRepo: existingRepo,
+    initialRepoPrivate: !!currentConfig?.connected_github_vcs_config?.repo,
     initialBranch: existingBranch,
   })
 
@@ -181,15 +171,17 @@ export const EditBranchNameModalContainer = ({
   return (
     <BranchFormModal
       mode="edit"
-      vcsConnections={vcsConnections}
+      vcsConnections={vcsBrowser.vcsConnections}
+      loadingConnections={vcsBrowser.loadingConnections}
+      connectionsError={vcsBrowser.connectionsError}
       repos={repos}
       branches={vcsBrowser.branches}
       loadingRepos={vcsBrowser.loadingRepos}
       loadingBranches={vcsBrowser.loadingBranches}
       reposError={vcsBrowser.reposError}
       branchesError={vcsBrowser.branchesError}
-      selectedVcsConnectionId={vcsConnectionId}
-      onVcsConnectionChange={setVcsConnectionId}
+      selectedVcsConnectionId={vcsBrowser.vcsConnectionId}
+      onVcsConnectionChange={vcsBrowser.setVcsConnectionId}
       selectedRepo={vcsBrowser.selectedRepo}
       onRepoChange={vcsBrowser.setSelectedRepo}
       selectedBranch={vcsBrowser.selectedBranch}

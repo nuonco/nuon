@@ -76,7 +76,15 @@
               "concepts/components",
               "concepts/app-inputs",
               "concepts/app-secrets",
-              "concepts/app-variables"
+              "concepts/app-variables",
+              "concepts/sandboxes",
+              "concepts/stacks",
+              "concepts/runners",
+              "concepts/policies",
+              "concepts/actions",
+              "concepts/runbooks",
+              "concepts/operation-roles",
+              "concepts/break-glass"
             ]
           },
           {
@@ -85,9 +93,8 @@
             "expanded": true,
             "boost": 3,
             "pages": [
-              "concepts/stacks",
-              "concepts/runners",
-              "concepts/sandboxes"
+              "concepts/workflows",
+              "concepts/install-telemetry"
             ]
           },
           {
@@ -97,14 +104,7 @@
             "boost": 3,
             "pages": [
               "concepts/app-branches",
-              "concepts/workflows",
-              "concepts/policies",
-              "concepts/actions",
-              "concepts/runbooks",
-              "concepts/operation-roles",
-              "concepts/break-glass",
-              "concepts/triggers",
-              "concepts/install-telemetry"
+              "concepts/triggers"
             ]
           }
         ]
@@ -116,11 +116,11 @@
           {
             "group": "Guides",
             "pages": [
+              "guides/configure-your-app-for-nuon",
               {
                 "group": "Apps",
                 "boost": 3,
                 "pages": [
-                  "guides/building-nuon-apps",
                   "guides/configure-an-app-template",
                   "guides/multiple-app-configurations",
                   "guides/retaining-resources-on-teardown",
@@ -131,7 +131,7 @@
                   "guides/using-variables",
                   "guides/vcs"
                 ],
-                "expanded": true
+                "expanded": false
               },
               {
                 "group": "Components",
@@ -143,8 +143,27 @@
                   "guides/terraform-components",
                   "guides/helm-chart-components",
                   "guides/kubernetes-manifest-components",
-                  "guides/container-image-components",
-                  "guides/private-image-registries",
+                  {
+                    "group": "Container Image Components",
+                    "root": "guides/container-image-components",
+                    "expanded": false,
+                    "pages": [
+                      "guides/container-image-components/public",
+                      "guides/container-image-components/amazon-ecr",
+                      "guides/container-image-components/google-artifact-registry",
+                      "guides/container-image-components/azure-container-registry"
+                    ]
+                  },
+                  {
+                    "group": "Private Image Registries",
+                    "root": "guides/private-image-registries",
+                    "expanded": false,
+                    "pages": [
+                      "guides/private-image-registries/amazon-ecr",
+                      "guides/private-image-registries/google-artifact-registry",
+                      "guides/private-image-registries/azure-container-registry"
+                    ]
+                  },
                   "guides/image-signature-verification",
                   "guides/image-update-policies",
                   "guides/pulumi-components",
@@ -386,6 +405,7 @@
                   "config-ref/permissions",
                   "config-ref/permission-policy",
                   "config-ref/policies",
+                  "config-ref/registry-retention",
                   "config-ref/runner",
                   "config-ref/sandbox",
                   "config-ref/secrets",
@@ -411,6 +431,7 @@
         "icon": "clock-rotate-left",
         "pages": [
           "updates/updates",
+          "updates/045-fleet-view-reconciliation-private-registries",
           "updates/044-scoped-credentials-drift-resolution",
           "updates/043-release-rollouts-runner-control",
           "updates/042-deprovisions-and-new-dashboard",
@@ -510,11 +531,27 @@
     },
     {
       "source": "/guides",
-      "destination": "/guides/building-nuon-apps"
+      "destination": "/guides/configure-your-app-for-nuon"
     },
     {
       "source": "/guides/managing-apps",
-      "destination": "/guides/building-nuon-apps"
+      "destination": "/guides/configure-your-app-for-nuon"
+    },
+    {
+      "source": "/guides/building-nuon-apps",
+      "destination": "/guides/configure-your-app-for-nuon"
+    },
+    {
+      "source": "/guides/build-an-app",
+      "destination": "/guides/configure-your-app-for-nuon"
+    },
+    {
+      "source": "/guides/configure-an-app",
+      "destination": "/guides/configure-your-app-for-nuon"
+    },
+    {
+      "source": "/guides/configure-an-app-for-nuon",
+      "destination": "/guides/configure-your-app-for-nuon"
     },
     {
       "source": "/guides/agents/skills",

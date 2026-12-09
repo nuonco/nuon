@@ -53,9 +53,6 @@ type AppActionWorkflowConfig struct {
 	// is healthcheck
 	IsHealthcheck bool `json:"is_healthcheck,omitempty"`
 
-	// skip on failure
-	SkipOnFailure bool `json:"skip_on_failure,omitempty"`
-
 	// KubernetesContextName is the name of an AppKubernetesContextConfig on
 	// the same AppConfig. Empty means fall back to the implicit sandbox
 	// default. Stored as a name (not an FK) so it remains stable across
@@ -70,6 +67,10 @@ type AppActionWorkflowConfig struct {
 
 	// role
 	Role string `json:"role,omitempty"`
+
+	// SkipOnFailure lets the parent workflow continue when a lifecycle run of
+	// this action exhausts its retries. Unset stops the workflow.
+	SkipOnFailure bool `json:"skip_on_failure,omitempty"`
 
 	// steps
 	Steps []*AppActionWorkflowStepConfig `json:"steps"`

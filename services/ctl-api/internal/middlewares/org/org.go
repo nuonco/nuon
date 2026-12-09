@@ -1,8 +1,10 @@
 package org
 
 import (
+	"errors"
 	"fmt"
-	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
@@ -18,6 +20,13 @@ import (
 const (
 	orgIDHeaderKey string = "X-Nuon-Org-ID"
 )
+
+func RequestedID(ctx *gin.Context) string {
+	if id := ctx.GetHeader(orgIDHeaderKey); id != "" {
+		return id
+	}
+	return ctx.Query("org_id")
+}
 
 type Params struct {
 	fx.In
@@ -44,11 +53,7 @@ func (m middleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		orgID := ctx.Request.Header.Get(orgIDHeaderKey)
-		if orgID == "" {
-			orgID = ctx.Query("org_id")
-		}
-
+		orgID := RequestedID(ctx)
 		if orgID == "" {
 			ctx.Error(stderr.ErrAuthorization{
 				Err:         fmt.Errorf("org ID was empty"),
@@ -68,35 +73,40 @@ func (m middleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		if !slices.Contains(acct.OrgIDs, orgID) {
-			ctx.Error(stderr.ErrAuthorization{Err: fmt.Errorf("organization access denied"), Description: "organization access denied"})
+		denied := stderr.ErrAuthorization{Err: fmt.Errorf("organization access denied"), Description: "organization access denied"}
+		if !utf8.ValidString(orgID) || strings.ContainsRune(orgID, 0) {
+			ctx.Error(denied)
+			ctx.Abort()
+			return
+		}
+		org, err := m.loadOrg(ctx, acct, orgID)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				ctx.Error(denied)
+			} else {
+				ctx.Error(err)
+			}
 			ctx.Abort()
 			return
 		}
 
-		org := app.Org{}
-		res := m.db.WithContext(ctx.Request.Context()).
-			Preload("NotificationsConfig").
-			Where(app.Org{ID: orgID}).First(&org)
-		if res.Error != nil {
-			ctx.Error(stderr.ErrAuthorization{
-				Err:         fmt.Errorf("org %s was not found", orgID),
-				Description: "please make sure org ID is set properly",
-			})
-			ctx.Abort()
-			return
-		}
-
-		authority, err := m.authzClient.LoadAuthority(ctx.Request.Context(), authz.Identity{
-			AccountID: acct.ID, CredentialID: cctx.TokenIDFromContext(ctx), OrgID: org.ID,
-		})
+		authority, err := m.authzClient.LoadRequestAuthority(cctx.SetOrgContext(ctx.Request.Context(), org))
 		if err != nil {
 			ctx.Error(err)
 			ctx.Abort()
 			return
 		}
+		if !authority.HasGrants() {
+			ctx.Error(denied)
+			ctx.Abort()
+			return
+		}
+		if len(acct.OrgIDs) == 0 {
+			acct.OrgIDs = []string{org.ID}
+			acct.Orgs = []*app.Org{org}
+		}
 
-		cctx.SetOrgGinContext(ctx, &org)
+		cctx.SetOrgGinContext(ctx, org)
 		ctx.Request = ctx.Request.WithContext(authz.WithAuthority(ctx.Request.Context(), authority))
 		metricCtx, err := cctx.MetricsContextFromGinContext(ctx)
 		if err == nil {
@@ -105,6 +115,22 @@ func (m middleware) Handler() gin.HandlerFunc {
 
 		ctx.Next()
 	}
+}
+
+func (m middleware) loadOrg(ctx *gin.Context, acct *app.Account, orgID string) (*app.Org, error) {
+	db := m.db.WithContext(ctx.Request.Context())
+	if len(acct.Orgs) == 1 && acct.Orgs[0].ID == orgID {
+		org := acct.Orgs[0]
+		if err := db.Model(org).Association("NotificationsConfig").Find(&org.NotificationsConfig); err != nil {
+			return nil, err
+		}
+		return org, nil
+	}
+	org := app.Org{}
+	if err := db.Preload("NotificationsConfig").Where(app.Org{ID: orgID}).First(&org).Error; err != nil {
+		return nil, err
+	}
+	return &org, nil
 }
 
 func New(params Params) *middleware {

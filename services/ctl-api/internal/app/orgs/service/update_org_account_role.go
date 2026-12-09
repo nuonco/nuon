@@ -11,6 +11,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -49,7 +50,7 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 		return
 	}
 
-	if err := s.authzClient.RequireAnyOrgOperation(ctx, org.ID, permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate); err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -94,11 +95,11 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 	if target.AccountType == app.AccountTypeService {
 		operation = permissions.ServiceAccountRoleUpdate
 	}
-	if err := s.authzClient.RequireOrgOperation(ctx, org.ID, operation); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, operation); err != nil {
 		ctx.Error(err)
 		return
 	}
-	if err := s.authzClient.RequireOrgRoleGrant(ctx, org.ID, role.ID); err != nil {
+	if err := s.authzClient.RequireRequestOrgRoleGrant(cctx.Snapshot(ctx), org.ID, role.ID); err != nil {
 		ctx.Error(err)
 		return
 	}

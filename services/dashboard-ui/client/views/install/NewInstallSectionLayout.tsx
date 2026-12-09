@@ -11,6 +11,7 @@ export const NEW_INSTALL_RESOURCES_TABS: TNavLink[] = [
   { path: '/sandbox', text: 'Sandbox' },
   { path: '/components', text: 'Components' },
   { path: '/images', text: 'Images' },
+  { path: '/roles', text: 'Roles' },
 ]
 
 export const NEW_INSTALL_OPERATIONS_TABS: TNavLink[] = [

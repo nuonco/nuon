@@ -10,6 +10,7 @@ import (
 	gcpcredentials "github.com/nuonco/nuon/pkg/gcp/credentials"
 	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/installregistry"
 )
 
 func TestImageNameSegment(t *testing.T) {
@@ -28,7 +29,7 @@ func TestImageNameSegment(t *testing.T) {
 	}
 
 	for in, want := range cases {
-		assert.Equal(t, want, imageNameSegment(in), "input %q", in)
+		assert.Equal(t, want, installregistry.ImageNameSegment(in), "input %q", in)
 	}
 }
 

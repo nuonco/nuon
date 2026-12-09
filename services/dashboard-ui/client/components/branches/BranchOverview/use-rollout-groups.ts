@@ -39,7 +39,7 @@ import { commitUrl, resolveRunSource } from './run-source'
 
 const TERMINAL = new Set(['success', 'failed', 'error', 'cancelled'])
 
-const installRolloutDetail = (
+export const installRolloutDetail = (
   install: NonNullable<TInstallGroupRun['installs']>[number]
 ) => {
   switch (install.release_reason) {
@@ -144,6 +144,13 @@ const fromGroupRun = (
         name: installsById[id]?.name ?? id,
         status: install.status || 'pending',
         detail: installRolloutDetail(install),
+        runbooks: install.runbooks?.map((runbook) => ({
+          id: runbook.runbook_id || runbook.runbook_name || '',
+          name: runbook.runbook_name || runbook.runbook_id || 'Runbook',
+          status: runbook.status || 'pending',
+          workflowId: runbook.workflow_id,
+          attempt: runbook.attempt,
+        })),
         ...installSnapshot(installsById[id], installLink),
         workflowId: install.workflow_id,
         workflowHref:

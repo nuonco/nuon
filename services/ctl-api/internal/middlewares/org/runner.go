@@ -39,7 +39,7 @@ func (m *runnerMiddleware) Handler() gin.HandlerFunc {
 
 		// Existing workload clients omit the org header. Multi-org callers must
 		// select one explicitly, just as they do on the public listener.
-		if ctx.GetHeader(orgIDHeaderKey) == "" && ctx.Query("org_id") == "" {
+		if RequestedID(ctx) == "" {
 			if len(acct.OrgIDs) != 1 || len(acct.Orgs) != 1 {
 				ctx.Error(stderr.ErrAuthorization{Err: fmt.Errorf("an explicit organization is required"), Description: "set X-Nuon-Org-ID"})
 				ctx.Abort()
