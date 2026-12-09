@@ -17,7 +17,7 @@ import (
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
 )
 
-const controlPlaneRunnerID = "control-plane"
+const ControlPlaneRunnerID = "control-plane"
 
 type OTELLogRecord struct {
 	RunnerID               string
@@ -115,7 +115,7 @@ func runnerIDForJob(job *models.AppRunnerJob) string {
 	if job.RunnerID != "" {
 		return job.RunnerID
 	}
-	return controlPlaneRunnerID
+	return ControlPlaneRunnerID
 }
 
 func newJobLogger(lp *sdklog.LoggerProvider, sysLog *zap.Logger) *zap.Logger {
