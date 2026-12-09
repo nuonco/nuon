@@ -89,3 +89,45 @@ export const Running = () => (
     }}
   />
 )
+
+const approvalStep = (
+  id: string,
+  name: string,
+  response: 'auto-approve' | 'approve',
+  metadata?: Record<string, unknown>
+) =>
+  ({
+    id,
+    name,
+    finished: true,
+    execution_type: 'approval',
+    approval: {
+      id: `apr-${id}`,
+      type: 'terraform_plan',
+      response: { type: response },
+    },
+    status: { status: 'approved', metadata },
+  }) as TWorkflowStep
+
+export const AutoApprovedSteps = () => (
+  <LiveView
+    steps={[
+      step('step-plan', 'Plan stack', 'success', true),
+      approvalStep('step-approve', 'Approve stack plan', 'auto-approve'),
+      step('step-apply', 'Apply stack', 'in-progress'),
+    ]}
+  />
+)
+
+export const ApprovalOutcomes = () => (
+  <LiveView
+    steps={[
+      approvalStep('step-auto', 'Approve api plan', 'auto-approve'),
+      approvalStep('step-policy', 'Approve worker plan', 'auto-approve', {
+        check: 'policy-auto-approve',
+        auto_approved: true,
+      }),
+      approvalStep('step-manual', 'Approve database plan', 'approve'),
+    ]}
+  />
+)

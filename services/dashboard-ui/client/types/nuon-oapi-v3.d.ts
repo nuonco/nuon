@@ -4277,7 +4277,7 @@ export interface components {
     /** @enum {string} */
     "app.AppBranchRunPreviewSource": "pr" | "commit" | "branch" | "local";
     /** @enum {string} */
-    "app.AppBranchRunTrigger": "manual" | "push" | "pull_request" | "tag" | "github_label" | "onboarding";
+    "app.AppBranchRunTrigger": "manual" | "push" | "pull_request" | "tag" | "github_label" | "onboarding" | "image_update";
     /** @enum {string} */
     "app.AppBranchRunType": "manual-run" | "git-run" | "git-preview-run";
     "app.AppBreakGlassConfig": {
@@ -8304,6 +8304,14 @@ export interface components {
     "plantypes.ContainerImagePullPlan": {
       image?: string;
       /**
+       * @description PinnedSourceDigest pins the source to an exact manifest digest,
+       * overriding Tag and UpdatePolicy as the pull ref. The control plane sets
+       * it to the digest the image policy evaluation fetched metadata for, so
+       * the build copies exactly the content that was checked even when the
+       * registry moves between the policy job and the build.
+       */
+      pinned_source_digest?: string;
+      /**
        * @description PreviousSourceDigest is the SourceDigest of the most recent prior Active
        * ComponentBuild for the same component, used by the runner as a dedup
        * hint. When the resolver returns a manifest descriptor whose digest matches
@@ -8366,8 +8374,17 @@ export interface components {
       /** @description Registry configuration for the source image */
       registry: components["schemas"]["configs.OCIRegistryRepository"];
       sandbox_mode?: components["schemas"]["plantypes.SandboxMode"];
-      /** @description Tag is the image tag to fetch metadata for */
-      tag: string;
+      /**
+       * @description Tag is the image tag to fetch metadata for. Ignored when UpdatePolicy
+       * is set; the runner semver-selects the tag instead.
+       */
+      tag?: string;
+      /**
+       * @description UpdatePolicy is an optional Masterminds-compatible semver constraint.
+       * When set, the runner lists tags from the source registry and fetches
+       * metadata for the highest tag matching the constraint.
+       */
+      update_policy?: string;
     };
     "plantypes.GitSource": {
       path: string;

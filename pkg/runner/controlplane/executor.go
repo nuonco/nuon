@@ -131,7 +131,7 @@ func NewExecutor(client Client, l *zap.Logger, cfg Config) (*Executor, error) {
 	if err := add(sandboxbuild.New(sandboxbuild.HandlerParams{V: v, APIClient: apiClient, Config: runnerCfg, OCICopy: copier, ErrRecorder: recorder, FS: fs})); err != nil {
 		return nil, err
 	}
-	if err := add(imagemetadatasync.New(imagemetadatasync.HandlerParams{V: v, APIClient: apiClient, Config: runnerCfg, ErrRecorder: recorder})); err != nil {
+	if err := add(imagemetadatasync.New(imagemetadatasync.HandlerParams{V: v, APIClient: apiClient, Config: runnerCfg, OCIResolve: resolver, ErrRecorder: recorder})); err != nil {
 		return nil, err
 	}
 

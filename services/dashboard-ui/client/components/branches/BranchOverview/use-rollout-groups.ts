@@ -39,7 +39,7 @@ import { commitUrl, resolveRunSource } from './run-source'
 
 const TERMINAL = new Set(['success', 'failed', 'error', 'cancelled'])
 
-const installRolloutDetail = (
+export const installRolloutDetail = (
   install: NonNullable<TInstallGroupRun['installs']>[number]
 ) => {
   switch (install.release_reason) {
