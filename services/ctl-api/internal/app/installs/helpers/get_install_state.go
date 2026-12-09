@@ -434,13 +434,20 @@ func ToDomainState(run *app.InstallSandboxRun) *state.DomainState {
 	if run == nil {
 		return st
 	}
-	if v, ok := run.Outputs["public_domain"].(string); ok {
-		st.PublicDomain = v
-	}
-	if v, ok := run.Outputs["internal_domain"].(string); ok {
-		st.InternalDomain = v
-	}
+	st.Populated = true
+	st.PublicDomain = domainName(run.Outputs, "public_domain")
+	st.InternalDomain = domainName(run.Outputs, "internal_domain")
 	return st
+}
+
+func domainName(outputs map[string]any, key string) string {
+	if v, ok := outputs[key].(string); ok {
+		return v
+	}
+	dns, _ := outputs["nuon_dns"].(map[string]any)
+	domain, _ := dns[key].(map[string]any)
+	name, _ := domain["name"].(string)
+	return name
 }
 
 func ToComponentState(installComp app.InstallComponent) *state.ComponentState {
