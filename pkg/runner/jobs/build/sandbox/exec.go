@@ -50,6 +50,7 @@ func (h *handler) Exec(ctx context.Context, job *models.AppRunnerJob, jobExecuti
 		err := terraformbuild.GenerateProviderMirror(opVendorCtx, src.AbsPath(), terraformbuild.MirrorConfig{
 			TerraformVersion: h.state.cfg.TerraformVersion,
 			MirrorPlatforms:  mirrorPlatforms,
+			SourceRoot:       src.Root,
 		})
 		endVendor(err)
 		if err != nil {
