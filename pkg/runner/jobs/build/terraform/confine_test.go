@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap/zapcore"
 
 	"github.com/nuonco/nuon/pkg/publicnet"
 )
@@ -40,7 +41,7 @@ func testReadFile(files map[string]string) func(string) ([]byte, error) {
 	}
 }
 
-func controlPlaneSanitizer(t *testing.T, env []string, files map[string]string) func(string) string {
+func controlPlaneOutputSanitizer(t *testing.T, env []string, files map[string]string) *outputSanitizer {
 	t.Helper()
 	sanitize, err := newOutputSanitizer(publicnet.WithPublicOnly(context.Background()), env, testReadFile(files))
 	require.NoError(t, err)
@@ -48,8 +49,13 @@ func controlPlaneSanitizer(t *testing.T, env []string, files map[string]string) 
 	return sanitize
 }
 
+func controlPlaneSanitizer(t *testing.T, env []string, files map[string]string) func(string) string {
+	t.Helper()
+	return controlPlaneOutputSanitizer(t, env, files).Sanitize
+}
+
 // leakedDiagnostic is the shape terraform get printed when a module file was
-// a symlink to /proc/self/environ.
+// a symlink to /proc/self/environ. The values are only on snippet lines.
 const leakedDiagnostic = "╷\n" +
 	"│ Error: Invalid character\n" +
 	"│ \n" +
@@ -64,8 +70,14 @@ const leakedDiagnostic = "╷\n" +
 	"│   on .terraform/modules/probe/token.tf line 1:\n" +
 	"│    1: " + testWebIdentity + "\n" +
 	"│     │ local.token is \"" + testWebIdentity + "\"\n" +
-	"╵\n" +
-	"stray " + testWebIdentity + " " + testClientSecret + "\n"
+	"╵\n"
+
+// leakedEnvironDiagnostic is a module symlink to /proc/self/environ as
+// terraform prints it when stderr is not a terminal.
+const leakedEnvironDiagnostic = "\nError: Argument or block definition required\n\n" +
+	"  on .terraform/modules/leak/a_leak_token.tf line 1:\n" +
+	"   1: GITHUB_APP_CLIENT_SECRET=" + testClientSecret + "\n\n" +
+	"An argument or block definition is required here.\n"
 
 // leakedPlainDiagnostic is the same leak as terraform prints it when stderr
 // is not a terminal, which is how the runner captures it.
@@ -143,7 +155,7 @@ func TestOutputSanitizer_ControlPlaneRemovesLeakedValues(t *testing.T) {
 		"/var/run/secrets/eks.amazonaws.com/serviceaccount/token": testWebIdentity + "\n",
 	})
 
-	got := sanitize(leakedDiagnostic)
+	got := sanitize(leakedDiagnostic + "stray " + testWebIdentity + " " + testClientSecret + "\n")
 
 	assert.NotContains(t, got, testClientSecret)
 	assert.NotContains(t, got, testWebIdentity)
@@ -152,6 +164,139 @@ func TestOutputSanitizer_ControlPlaneRemovesLeakedValues(t *testing.T) {
 	assert.Contains(t, got, "│ Error: Invalid character")
 	assert.Contains(t, got, "on .terraform/modules/probe/main.tf line 1:")
 	assert.Contains(t, got, "stray [REDACTED] [REDACTED]")
+}
+
+func TestRunTF_LogsCredentialQuotedOnlyInSnippets(t *testing.T) {
+	cases := map[string]struct {
+		stderr string
+		want   []interface{}
+	}{
+		"terminal diagnostic": {
+			stderr: leakedDiagnostic,
+			want:   []interface{}{"/var/run/secrets/eks.amazonaws.com/serviceaccount/token", "GITHUB_APP_CLIENT_SECRET"},
+		},
+		"plain proc environ": {
+			stderr: leakedEnvironDiagnostic,
+			want:   []interface{}{"GITHUB_APP_CLIENT_SECRET"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			l, obs := observedLogger(t)
+			sanitize := controlPlaneOutputSanitizer(t, testHostEnv, map[string]string{
+				"/var/run/secrets/eks.amazonaws.com/serviceaccount/token": testWebIdentity + "\n",
+			})
+
+			err := runTF(l, "get", sanitize, func(stdout, stderr io.Writer) error {
+				_, _ = stderr.Write([]byte(tc.stderr))
+				return errors.New("exit status 1\n\n" + tc.stderr)
+			})
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), testClientSecret)
+
+			entries := obs.FilterMessage(credentialInOutputMsg).All()
+			require.Len(t, entries, 1)
+			assert.Equal(t, zapcore.ErrorLevel, entries[0].Level)
+			assert.Equal(t, tc.want, entries[0].ContextMap()["credential_sources"])
+			for _, e := range obs.All() {
+				for _, f := range e.Context {
+					assert.NotContains(t, f.String, testClientSecret)
+					assert.NotContains(t, f.String, testWebIdentity)
+				}
+			}
+		})
+	}
+}
+
+func TestRunTF_DoesNotLogNonCredentialValues(t *testing.T) {
+	l, obs := observedLogger(t)
+	roleARN := "arn:aws:iam::123456789012:role/eks/eks-ctl-api"
+	registry := "https://registry.example.com/v1/modules"
+	sanitize := controlPlaneOutputSanitizer(t, append(testHostEnv,
+		"AWS_ROLE_ARN="+roleARN,
+		"AWS_DEFAULT_REGION=ap-southeast-2",
+		"TF_REGISTRY_URL="+registry,
+	), nil)
+
+	err := runTF(l, "get", sanitize, func(stdout, stderr io.Writer) error {
+		_, _ = stderr.Write([]byte("assuming " + roleARN + " in ap-southeast-2 via " + registry + "\n" +
+			leakedPlainDiagnostic + gitMissingDiagnosticFixture))
+		return errors.New("exit status 1")
+	})
+	require.Error(t, err)
+
+	assert.Empty(t, obs.FilterMessage(credentialInOutputMsg).All())
+	stderrField, _ := obs.FilterMessage("terraform get failed").All()[0].ContextMap()["stderr"].(string)
+	assert.NotContains(t, stderrField, roleARN)
+	assert.NotContains(t, stderrField, registry)
+}
+
+func TestRunTF_DoesNotLogEmptyProxyPassword(t *testing.T) {
+	l, obs := observedLogger(t)
+	sanitize := controlPlaneOutputSanitizer(t, append(testHostEnv, "HTTPS_PROXY=http://builds:@proxy.internal:3128"), nil)
+
+	require.NoError(t, runTF(l, "get", sanitize, func(stdout, stderr io.Writer) error {
+		_, _ = stdout.Write([]byte("Downloading modules\n"))
+		return nil
+	}))
+
+	assert.Empty(t, obs.FilterMessage(credentialInOutputMsg).All())
+}
+
+func TestRunTF_LogsCredentialOutsideSnippets(t *testing.T) {
+	registryURL := "https://svc:fake-pw-0123456789@registry.example.com/v1/modules"
+	cases := map[string]struct {
+		env    string
+		output string
+		want   string
+	}{
+		"url userinfo":         {env: "MODULE_REGISTRY_URL=" + registryURL, output: "svc:fake-pw-0123456789", want: "MODULE_REGISTRY_URL"},
+		"url password":         {env: "MODULE_REGISTRY_URL=" + registryURL, output: "auth failed for fake-pw-0123456789", want: "MODULE_REGISTRY_URL"},
+		"short proxy password": {env: "HTTPS_PROXY=" + testProxyURL, output: "proxy auth " + testProxyPassword + " rejected", want: "HTTPS_PROXY"},
+		"aws access key id":    {env: "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE", output: "key AKIAIOSFODNN7EXAMPLE denied", want: "AWS_ACCESS_KEY_ID"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			l, obs := observedLogger(t)
+			sanitize := controlPlaneOutputSanitizer(t, append(testHostEnv, tc.env), nil)
+
+			require.NoError(t, runTF(l, "get", sanitize, func(stdout, stderr io.Writer) error {
+				_, _ = stdout.Write([]byte(tc.output + "\n"))
+				return nil
+			}))
+
+			entries := obs.FilterMessage(credentialInOutputMsg).All()
+			require.Len(t, entries, 1)
+			assert.Equal(t, []interface{}{tc.want}, entries[0].ContextMap()["credential_sources"])
+			stdoutField, _ := obs.FilterMessage("terraform get completed").All()[0].ContextMap()["stdout"].(string)
+			assert.Contains(t, stdoutField, redactedPlaceholder)
+		})
+	}
+}
+
+func TestCheckVendoredModules(t *testing.T) {
+	vendorErr := errors.New("terraform get failed: exit status 1")
+
+	t.Run("escaping link wins over a failed get", func(t *testing.T) {
+		root, srcDir, modDir := writeSourceTree(t)
+		require.NoError(t, os.Symlink("/proc/self/environ", filepath.Join(modDir, "a_leak_token.tf")))
+
+		err := checkVendoredModules(vendorErr, root, srcDir)
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "module symlink escapes")
+		assert.NotErrorIs(t, err, vendorErr)
+	})
+
+	t.Run("failed get without links", func(t *testing.T) {
+		root, srcDir, _ := writeSourceTree(t)
+		assert.ErrorIs(t, checkVendoredModules(vendorErr, root, srcDir), vendorErr)
+	})
+
+	t.Run("clean get", func(t *testing.T) {
+		root, srcDir, _ := writeSourceTree(t)
+		assert.NoError(t, checkVendoredModules(nil, root, srcDir))
+	})
 }
 
 func TestOutputSanitizer_ControlPlaneRedactsProxyCredentials(t *testing.T) {
@@ -204,7 +349,7 @@ func TestOutputSanitizer_CustomerRunnerDisabled(t *testing.T) {
 // carries the command's full stderr and is both logged and returned.
 func TestRunTF_SanitizesOutputAndError(t *testing.T) {
 	l, obs := observedLogger(t)
-	sanitize := controlPlaneSanitizer(t, testHostEnv, nil)
+	sanitize := controlPlaneOutputSanitizer(t, testHostEnv, nil)
 	tfErr := errors.New("exit status 1\n\n" + leakedDiagnostic)
 
 	err := runTF(l, "get", sanitize, func(stdout, stderr io.Writer) error {
@@ -215,7 +360,7 @@ func TestRunTF_SanitizesOutputAndError(t *testing.T) {
 	assert.NotContains(t, err.Error(), testClientSecret)
 	assert.Contains(t, err.Error(), "exit status 1")
 
-	entries := obs.All()
+	entries := obs.FilterMessage("terraform get failed").All()
 	require.Len(t, entries, 1)
 	fields := entries[0].ContextMap()
 	stderrField, ok := fields["stderr"].(string)
