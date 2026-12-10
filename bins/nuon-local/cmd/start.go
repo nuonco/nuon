@@ -3,7 +3,9 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strings"
 
+	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
 	"github.com/nuonco/nuon/bins/nuon-local/internal/compose"
@@ -40,7 +42,7 @@ var initCmd = &cobra.Command{
 		}
 
 		if flagComposeFile == "" && os.Getenv(config.EnvComposeFile) == "" {
-			if err := config.ExtractAssets(paths.StateDir, flagForce); err != nil {
+			if err := config.ExtractAssets(paths.StateDir); err != nil {
 				return fmt.Errorf("extract stack files: %w", err)
 			}
 		}
@@ -72,12 +74,42 @@ var initCmd = &cobra.Command{
 
 		_, envErr := os.Stat(paths.EnvFile)
 		envExists := envErr == nil
+		if envExists && !flagForce {
+			missing, err := config.ValidateEnvFile(paths.EnvFile)
+			if err != nil {
+				return fmt.Errorf("validate existing %s: %w", paths.EnvFile, err)
+			}
+			if len(missing) > 0 {
+				if !isInteractive(flagNoTTY) {
+					return fmt.Errorf(
+						"existing %s is missing or has placeholder AWS settings (%s); re-run with --force and the required AWS flags (or --from-terraform)",
+						paths.EnvFile,
+						strings.Join(missing, ", "),
+					)
+				}
+				rerun := true
+				if err := huh.NewForm(huh.NewGroup(
+					huh.NewConfirm().
+						Title("Existing .env is missing required AWS settings").
+						Description(fmt.Sprintf("%s is missing or has placeholder values for: %s.\nRe-run interactive setup to regenerate it?", paths.EnvFile, strings.Join(missing, ", "))).
+						Value(&rerun),
+				)).Run(); err != nil {
+					return err
+				}
+				if !rerun {
+					return fmt.Errorf("aborted: re-run with `nuon-local init --force` when ready to update %s", paths.EnvFile)
+				}
+				opts.Force = true
+				flagForce = true
+			}
+		}
+
 		switch {
 		case isInteractive(flagNoTTY) && (!envExists || flagForce):
 			if err := runInteractiveInit(cmd.Context(), paths, &opts); err != nil {
 				return err
 			}
-		case !isInteractive(flagNoTTY) && flagFromTerraform && !envExists:
+		case !isInteractive(flagNoTTY) && flagFromTerraform && (!envExists || flagForce):
 			out, err := readTerraformOutputs(cmd.Context(), terraformDir(paths))
 			if err != nil {
 				return err
@@ -120,7 +152,7 @@ func init() {
 	initCmd.Flags().StringVar(&flagDashboardUIImage, "dashboard-ui-image", "", "override dashboard-ui image ref (default: $DASHBOARD_UI_IMAGE or dashboard-ui:main)")
 	initCmd.Flags().StringVar(&flagRunnerImage, "runner-image", "", "override runner image ref (default: $RUNNER_IMAGE or public.ecr.aws/p7e3r5y0/runner:main)")
 	initCmd.Flags().BoolVar(&flagDisableTailscale, "disable-tailscale", false, "skip Tailscale Funnel auto-detection for phone-home URLs (also DISABLE_TAILSCALE=true)")
-	initCmd.Flags().BoolVar(&flagNoTTY, "no-tty", false, "disable interactive prompts (auto-enabled when stdin is not a TTY; intended for agents and CI)")
+	initCmd.Flags().BoolVar(&flagNoTTY, "no-tty", false, "disable interactive prompts (intended for agents and CI)")
 	initCmd.Flags().BoolVar(&flagForce, "force", false, "overwrite existing ~/.nuon-local/.env")
 	initCmd.Flags().StringVar(&flagAWSAccountID, "aws-account-id", "", "12-digit AWS account ID for ECR & S3 (also $NUON_LOCAL_AWS_ACCOUNT_ID)")
 	initCmd.Flags().StringVar(&flagAWSRegion, "aws-region", "", "AWS region for ECR & S3 (also $NUON_LOCAL_AWS_REGION)")

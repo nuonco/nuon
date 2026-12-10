@@ -64,3 +64,46 @@ func ResolveAWS(opts EnvOptions) (AWSSettings, error) {
 func pickSetting(flagValue, envName string) string {
 	return firstNonEmpty(strings.TrimSpace(flagValue), strings.TrimSpace(os.Getenv(envName)))
 }
+
+// ValidateEnvFile checks an existing .env file for required AWS keys and
+// rejects legacy 000000000000 placeholders. Returns the list of missing or
+// placeholder key names.
+func ValidateEnvFile(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	vals := make(map[string]string)
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		vals[strings.TrimSpace(k)] = strings.Trim(strings.TrimSpace(v), `"'`)
+	}
+
+	var missing []string
+	acct := vals["MANAGEMENT_ACCOUNT_ID"]
+	if !ValidAWSAccountID(acct) || acct == "000000000000" {
+		missing = append(missing, "MANAGEMENT_ACCOUNT_ID")
+	}
+	if vals["MANAGEMENT_REGION"] == "" {
+		missing = append(missing, "MANAGEMENT_REGION")
+	}
+	if vals["BLOB_STORAGE_BUCKET"] == "" {
+		missing = append(missing, "BLOB_STORAGE_BUCKET")
+	}
+	if vals["AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET"] == "" {
+		missing = append(missing, "AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET")
+	}
+	role := vals["MANAGEMENT_IAM_ROLE_ARN"]
+	if role == "" || strings.Contains(role, "000000000000") {
+		missing = append(missing, "MANAGEMENT_IAM_ROLE_ARN")
+	}
+	return missing, nil
+}
