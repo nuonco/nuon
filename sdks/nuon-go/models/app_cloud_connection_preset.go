@@ -30,8 +30,11 @@ func (m AppCloudConnectionPreset) Pointer() *AppCloudConnectionPreset {
 
 const (
 
-	// AppCloudConnectionPresetStacks captures enum value "stacks"
-	AppCloudConnectionPresetStacks AppCloudConnectionPreset = "stacks"
+	// AppCloudConnectionPresetAcr captures enum value "acr"
+	AppCloudConnectionPresetAcr AppCloudConnectionPreset = "acr"
+
+	// AppCloudConnectionPresetCustom captures enum value "custom"
+	AppCloudConnectionPresetCustom AppCloudConnectionPreset = "custom"
 
 	// AppCloudConnectionPresetEcr captures enum value "ecr"
 	AppCloudConnectionPresetEcr AppCloudConnectionPreset = "ecr"
@@ -39,11 +42,8 @@ const (
 	// AppCloudConnectionPresetGar captures enum value "gar"
 	AppCloudConnectionPresetGar AppCloudConnectionPreset = "gar"
 
-	// AppCloudConnectionPresetAcr captures enum value "acr"
-	AppCloudConnectionPresetAcr AppCloudConnectionPreset = "acr"
-
-	// AppCloudConnectionPresetCustom captures enum value "custom"
-	AppCloudConnectionPresetCustom AppCloudConnectionPreset = "custom"
+	// AppCloudConnectionPresetStacks captures enum value "stacks"
+	AppCloudConnectionPresetStacks AppCloudConnectionPreset = "stacks"
 )
 
 // for schema
@@ -51,7 +51,7 @@ var appCloudConnectionPresetEnum []any
 
 func init() {
 	var res []AppCloudConnectionPreset
-	if err := json.Unmarshal([]byte(`["stacks","ecr","gar","acr","custom"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["acr","custom","ecr","gar","stacks"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

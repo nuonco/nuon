@@ -30,26 +30,26 @@ func (m AppOperationType) Pointer() *AppOperationType {
 
 const (
 
-	// AppOperationTypeProvision captures enum value "provision"
-	AppOperationTypeProvision AppOperationType = "provision"
+	// AppOperationTypeDeploy captures enum value "deploy"
+	AppOperationTypeDeploy AppOperationType = "deploy"
 
 	// AppOperationTypeDeprovision captures enum value "deprovision"
 	AppOperationTypeDeprovision AppOperationType = "deprovision"
 
-	// AppOperationTypeDeploy captures enum value "deploy"
-	AppOperationTypeDeploy AppOperationType = "deploy"
-
-	// AppOperationTypeTeardown captures enum value "teardown"
-	AppOperationTypeTeardown AppOperationType = "teardown"
+	// AppOperationTypeProvision captures enum value "provision"
+	AppOperationTypeProvision AppOperationType = "provision"
 
 	// AppOperationTypeReprovision captures enum value "reprovision"
 	AppOperationTypeReprovision AppOperationType = "reprovision"
 
-	// AppOperationTypeTrigger captures enum value "trigger"
-	AppOperationTypeTrigger AppOperationType = "trigger"
-
 	// AppOperationTypeSyncSecrets captures enum value "sync_secrets"
 	AppOperationTypeSyncSecrets AppOperationType = "sync_secrets"
+
+	// AppOperationTypeTeardown captures enum value "teardown"
+	AppOperationTypeTeardown AppOperationType = "teardown"
+
+	// AppOperationTypeTrigger captures enum value "trigger"
+	AppOperationTypeTrigger AppOperationType = "trigger"
 )
 
 // for schema
@@ -57,7 +57,7 @@ var appOperationTypeEnum []any
 
 func init() {
 	var res []AppOperationType
-	if err := json.Unmarshal([]byte(`["provision","deprovision","deploy","teardown","reprovision","trigger","sync_secrets"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["deploy","deprovision","provision","reprovision","sync_secrets","teardown","trigger"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

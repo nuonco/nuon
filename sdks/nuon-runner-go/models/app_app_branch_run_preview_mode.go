@@ -30,17 +30,17 @@ func (m AppAppBranchRunPreviewMode) Pointer() *AppAppBranchRunPreviewMode {
 
 const (
 
-	// AppAppBranchRunPreviewModeNone captures enum value "none"
-	AppAppBranchRunPreviewModeNone AppAppBranchRunPreviewMode = "none"
-
-	// AppAppBranchRunPreviewModePlanDashOnly captures enum value "plan-only"
-	AppAppBranchRunPreviewModePlanDashOnly AppAppBranchRunPreviewMode = "plan-only"
-
 	// AppAppBranchRunPreviewModeApply captures enum value "apply"
 	AppAppBranchRunPreviewModeApply AppAppBranchRunPreviewMode = "apply"
 
 	// AppAppBranchRunPreviewModeBuildDashOnly captures enum value "build-only"
 	AppAppBranchRunPreviewModeBuildDashOnly AppAppBranchRunPreviewMode = "build-only"
+
+	// AppAppBranchRunPreviewModeNone captures enum value "none"
+	AppAppBranchRunPreviewModeNone AppAppBranchRunPreviewMode = "none"
+
+	// AppAppBranchRunPreviewModePlanDashOnly captures enum value "plan-only"
+	AppAppBranchRunPreviewModePlanDashOnly AppAppBranchRunPreviewMode = "plan-only"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var appAppBranchRunPreviewModeEnum []any
 
 func init() {
 	var res []AppAppBranchRunPreviewMode
-	if err := json.Unmarshal([]byte(`["none","plan-only","apply","build-only"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["apply","build-only","none","plan-only"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

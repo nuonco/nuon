@@ -30,14 +30,14 @@ func (m ServiceTriggerAppBranchRunSource) Pointer() *ServiceTriggerAppBranchRunS
 
 const (
 
+	// ServiceTriggerAppBranchRunSourceCommit captures enum value "commit"
+	ServiceTriggerAppBranchRunSourceCommit ServiceTriggerAppBranchRunSource = "commit"
+
 	// ServiceTriggerAppBranchRunSourcePr captures enum value "pr"
 	ServiceTriggerAppBranchRunSourcePr ServiceTriggerAppBranchRunSource = "pr"
 
 	// ServiceTriggerAppBranchRunSourceTag captures enum value "tag"
 	ServiceTriggerAppBranchRunSourceTag ServiceTriggerAppBranchRunSource = "tag"
-
-	// ServiceTriggerAppBranchRunSourceCommit captures enum value "commit"
-	ServiceTriggerAppBranchRunSourceCommit ServiceTriggerAppBranchRunSource = "commit"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var serviceTriggerAppBranchRunSourceEnum []any
 
 func init() {
 	var res []ServiceTriggerAppBranchRunSource
-	if err := json.Unmarshal([]byte(`["pr","tag","commit"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["commit","pr","tag"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
