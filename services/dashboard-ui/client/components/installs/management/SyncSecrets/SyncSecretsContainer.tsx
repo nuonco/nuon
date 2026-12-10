@@ -10,6 +10,7 @@ import { useInstall } from '@/hooks/use-install'
 import { useInstallLink } from '@/hooks/use-install-path'
 import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
+import { RoleSelector } from '@/components/roles/RoleSelector'
 import { syncSecrets } from '@/lib'
 import { SyncSecretsModal } from './SyncSecrets'
 
@@ -25,11 +26,11 @@ export const SyncSecretsModalContainer = ({ ...props }: ISyncSecrets & Omit<IMod
   const queryClient = useQueryClient()
 
   const { mutate, isPending: isLoading, error } = useMutation({
-    mutationFn: () =>
+    mutationFn: ({ role }: { role: string }) =>
       syncSecrets({
         orgId: org.id,
         installId: install.id,
-        body: { plan_only: false },
+        body: { plan_only: false, ...(role ? { role } : {}) },
       }),
     onSuccess: (result) => {
       addToast(
@@ -61,7 +62,17 @@ export const SyncSecretsModalContainer = ({ ...props }: ISyncSecrets & Omit<IMod
       installName={install.name}
       isPending={isLoading}
       error={error}
-      onSubmit={() => mutate()}
+      onSubmit={({ role }) => mutate({ role })}
+      roleSelector={({ value, onChange }) => (
+        <RoleSelector
+          installId={install.id}
+          principalType="sandbox"
+          operationType="sync_secrets"
+          value={value}
+          onChange={onChange}
+          name="role"
+        />
+      )}
       {...props}
     />
   )
