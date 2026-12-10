@@ -506,10 +506,12 @@ func (s *DeleteServiceAccountTestSuite) TestNativeInviteReplayDoesNotRestoreAuth
 	db := s.deps.DB.WithContext(ctx)
 	require.NoError(t, s.deps.Client.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
 	member := s.deps.Seeder.CreateAccount(ctx, t)
-	invite := app.OrgInvite{OrgID: org.ID, Org: *org, Email: member.Email, Status: app.OrgInviteStatusPending, RoleType: app.RoleTypeOrgAdmin}
+	orgScope := permissions.BindingScope{Kind: permissions.KindOrg, ID: org.ID}
+	adminAccess := []app.OrgInviteBinding{{RoleID: ids[roles.OrgAdmin], Scope: orgScope}}
+	invite := app.OrgInvite{OrgID: org.ID, Org: *org, Email: member.Email, Status: app.OrgInviteStatusPending, Bindings: adminAccess}
 	require.NoError(t, db.Create(&invite).Error)
-	require.NoError(t, db.Model(&invite).UpdateColumn("role_type", app.RoleTypeOrgReadOnly).Error)
-	invite.RoleType = app.RoleTypeOrgAdmin
+	require.NoError(t, db.Model(&invite).Updates(app.OrgInvite{Bindings: []app.OrgInviteBinding{{RoleID: ids[roles.OrgReader], Scope: orgScope}}}).Error)
+	invite.Bindings = adminAccess
 	require.NoError(t, s.deps.Client.AcceptInvite(ctx, &invite, member))
 	var binding app.RoleBinding
 	require.NoError(t, db.Where(app.RoleBinding{OrgID: org.ID, PrincipalID: member.ID}).Take(&binding).Error)
@@ -530,6 +532,62 @@ func (s *DeleteServiceAccountTestSuite) TestNativeInviteReplayDoesNotRestoreAuth
 	require.Error(t, s.deps.Client.AcceptInvite(ctx, &invite, member))
 	require.NoError(t, db.Model(&app.RoleBinding{}).Where(app.RoleBinding{OrgID: org.ID, PrincipalID: member.ID}).Count(&count).Error)
 	require.Zero(t, count)
+}
+
+func (s *DeleteServiceAccountTestSuite) TestScopedInviteAccept() {
+	t := s.T()
+	ctx, admin := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	ids := s.standardRoleIDs(ctx, org.ID)
+	db := s.deps.DB.WithContext(ctx)
+	require.NoError(t, s.deps.Client.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
+	acme, existing, removed := s.deps.Seeder.CreateApp(ctx, t), s.deps.Seeder.CreateApp(ctx, t), s.deps.Seeder.CreateApp(ctx, t)
+	appScope := func(id string) permissions.BindingScope {
+		return permissions.BindingScope{Kind: permissions.KindApp, ID: id}
+	}
+	invite := func(member *app.Account, bindings []app.OrgInviteBinding) app.OrgInvite {
+		invite := app.OrgInvite{OrgID: org.ID, Org: *org, Email: member.Email, Status: app.OrgInviteStatusPending, Bindings: bindings}
+		require.NoError(t, db.Create(&invite).Error)
+		return invite
+	}
+	memberBindings := func(member *app.Account) []app.RoleBinding {
+		var bindings []app.RoleBinding
+		require.NoError(t, db.Where(app.RoleBinding{OrgID: org.ID, PrincipalID: member.ID}).Order("role_id").Find(&bindings).Error)
+		return bindings
+	}
+	inviteStatus := func(invite app.OrgInvite) app.OrgInviteStatus {
+		require.NoError(t, db.Where(app.OrgInvite{ID: invite.ID}).Take(&invite).Error)
+		return invite.Status
+	}
+
+	member := s.deps.Seeder.CreateAccount(ctx, t)
+	prior := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: member.ID,
+		RoleID: ids[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: existing.ID, Source: app.BindingSourceCustomer}
+	require.NoError(t, db.Create(&prior).Error)
+	accepted := invite(member, []app.OrgInviteBinding{{RoleID: ids[roles.AppEditor], Scope: appScope(acme.ID)}, {RoleID: ids[roles.AppReader], Scope: appScope(existing.ID)}})
+	require.NoError(t, s.deps.Client.AcceptInvite(ctx, &accepted, member))
+	got := map[string]string{}
+	for _, binding := range memberBindings(member) {
+		got[binding.ScopeID] = binding.RoleID
+	}
+	require.Equal(t, map[string]string{acme.ID: ids[roles.AppEditor], existing.ID: ids[roles.AppReader]}, got)
+	require.Equal(t, app.OrgInviteStatusAccepted, inviteStatus(accepted))
+
+	stale := s.deps.Seeder.CreateAccount(ctx, t)
+	pending := invite(stale, []app.OrgInviteBinding{{RoleID: ids[roles.AppEditor], Scope: appScope(acme.ID)}, {RoleID: ids[roles.AppEditor], Scope: appScope(removed.ID)}})
+	require.NoError(t, db.Delete(removed).Error)
+	var accessError account.AccessError
+	require.ErrorAs(t, s.deps.Client.AcceptInvite(ctx, &pending, stale), &accessError)
+	require.Equal(t, "scope_not_found", accessError.Code)
+	require.Equal(t, 1, *accessError.BindingIndex)
+	require.Empty(t, memberBindings(stale))
+	require.Equal(t, app.OrgInviteStatusPending, inviteStatus(pending))
+
+	empty := s.deps.Seeder.CreateAccount(ctx, t)
+	none := invite(empty, []app.OrgInviteBinding{})
+	require.Error(t, s.deps.Client.AcceptInvite(ctx, &none, empty))
+	require.Empty(t, memberBindings(empty))
+	require.Equal(t, app.OrgInviteStatusPending, inviteStatus(none))
 }
 
 func (s *DeleteServiceAccountTestSuite) TestNativeFederationRoleReplacement() {
