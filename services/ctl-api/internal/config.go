@@ -241,7 +241,17 @@ func init() {
 
 	config.RegisterDefault("cors_allow_all_origins", false)
 	config.RegisterDefault("cors_allow_loopback_origins", false)
+
+	config.RegisterDefault("control_plane_build_isolation", BuildIsolationInProcess)
+	config.RegisterDefault("control_plane_build_cpu", "2")
+	config.RegisterDefault("control_plane_build_memory", "4Gi")
+	config.RegisterDefault("control_plane_build_ephemeral_storage", "20Gi")
 }
+
+const (
+	BuildIsolationInProcess = "in-process"
+	BuildIsolationPod       = "pod"
+)
 
 type Config struct {
 	worker.Config `config:",squash"`
@@ -460,6 +470,24 @@ type Config struct {
 	EnableSupportUsers         bool          `config:"enable_support_users"`
 
 	RunnerPlanRegistryCredentials bool `config:"runner_plan_registry_credentials"`
+
+	// ControlPlaneBuildIsolation selects where control-plane builds that run
+	// customer code execute: in-process or in an isolated Kubernetes pod.
+	ControlPlaneBuildIsolation string `config:"control_plane_build_isolation" validate:"oneof=in-process pod"`
+	ControlPlaneBuildImage     string `config:"control_plane_build_image"`
+	// ControlPlaneBuildRunnerAPIURL is the runner API URL as the executor sees
+	// it; empty uses RunnerAPIURL.
+	ControlPlaneBuildRunnerAPIURL   string `config:"control_plane_build_runner_api_url"`
+	ControlPlaneBuildNamespace      string `config:"control_plane_build_namespace"`
+	ControlPlaneBuildServiceAccount string `config:"control_plane_build_service_account"`
+	ControlPlaneBuildRuntimeClass   string `config:"control_plane_build_runtime_class"`
+	// ControlPlaneBuildNodeSelector is a comma-separated key=value list.
+	ControlPlaneBuildNodeSelector string `config:"control_plane_build_node_selector"`
+	// ControlPlaneBuildTolerations is a comma-separated list of key[=value]:effect.
+	ControlPlaneBuildTolerations      string `config:"control_plane_build_tolerations"`
+	ControlPlaneBuildCPU              string `config:"control_plane_build_cpu"`
+	ControlPlaneBuildMemory           string `config:"control_plane_build_memory"`
+	ControlPlaneBuildEphemeralStorage string `config:"control_plane_build_ephemeral_storage"`
 
 	// ForcedEnabledFeatures lists flags this deployment pins on for every org: they
 	// resolve enabled regardless of the stored per-org value and cannot be toggled off.
@@ -944,6 +972,10 @@ func NewConfig() (*Config, error) {
 	}
 	cfg.URLPolicy = urlPolicy
 
+	if err := validateBuildIsolationConfig(&cfg); err != nil {
+		return nil, err
+	}
+
 	switch {
 	case cfg.IsGCP():
 		if cfg.ManagementGARRepositoryURL == "" {
@@ -963,4 +995,20 @@ func NewConfig() (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+func validateBuildIsolationConfig(cfg *Config) error {
+	if cfg.ControlPlaneBuildIsolation == BuildIsolationPod {
+		if cfg.ControlPlaneBuildImage == "" || cfg.ControlPlaneBuildNamespace == "" || cfg.ControlPlaneBuildServiceAccount == "" {
+			return fmt.Errorf("control_plane_build_image, control_plane_build_namespace, and control_plane_build_service_account are required when control_plane_build_isolation=pod")
+		}
+	}
+	return nil
+}
+
+func (c *Config) BuildExecutorRunnerAPIURL() string {
+	if c.ControlPlaneBuildRunnerAPIURL != "" {
+		return c.ControlPlaneBuildRunnerAPIURL
+	}
+	return c.RunnerAPIURL
 }
