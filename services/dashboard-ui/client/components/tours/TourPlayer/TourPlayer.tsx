@@ -113,6 +113,21 @@ const placePopover = (
   }
 }
 
+const scrollTargetIntoView = (el: Element) => {
+  const hidden: { node: Element; top: number; left: number }[] = []
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node)
+    if (overflowX === 'hidden' || overflowY === 'hidden') {
+      hidden.push({ node, top: node.scrollTop, left: node.scrollLeft })
+    }
+  }
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  hidden.forEach(({ node, top, left }) => {
+    node.scrollTop = top
+    node.scrollLeft = left
+  })
+}
+
 const StepShortcut = ({ shortcut }: { shortcut: string }) => {
   const mod = useMemo(() => (isMac() ? '⌘' : 'Ctrl'), [])
   const isChord = shortcut.includes('mod')
@@ -183,7 +198,7 @@ export const TourPlayer = ({ tour, role, isOpen, onClose }: ITourPlayer) => {
     const find = () => {
       const el = resolveAnchor(step.target)
       if (el) {
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        scrollTargetIntoView(el)
         setTarget(el)
         return
       }
