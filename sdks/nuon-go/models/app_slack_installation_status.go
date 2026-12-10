@@ -33,11 +33,11 @@ const (
 	// AppSlackInstallationStatusActive captures enum value "active"
 	AppSlackInstallationStatusActive AppSlackInstallationStatus = "active"
 
-	// AppSlackInstallationStatusUninstalled captures enum value "uninstalled"
-	AppSlackInstallationStatusUninstalled AppSlackInstallationStatus = "uninstalled"
-
 	// AppSlackInstallationStatusDisabled captures enum value "disabled"
 	AppSlackInstallationStatusDisabled AppSlackInstallationStatus = "disabled"
+
+	// AppSlackInstallationStatusUninstalled captures enum value "uninstalled"
+	AppSlackInstallationStatusUninstalled AppSlackInstallationStatus = "uninstalled"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appSlackInstallationStatusEnum []any
 
 func init() {
 	var res []AppSlackInstallationStatus
-	if err := json.Unmarshal([]byte(`["active","uninstalled","disabled"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["active","disabled","uninstalled"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
