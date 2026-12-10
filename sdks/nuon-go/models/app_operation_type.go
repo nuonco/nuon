@@ -47,6 +47,9 @@ const (
 
 	// AppOperationTypeTrigger captures enum value "trigger"
 	AppOperationTypeTrigger AppOperationType = "trigger"
+
+	// AppOperationTypeSyncSecrets captures enum value "sync_secrets"
+	AppOperationTypeSyncSecrets AppOperationType = "sync_secrets"
 )
 
 // for schema
@@ -54,7 +57,7 @@ var appOperationTypeEnum []any
 
 func init() {
 	var res []AppOperationType
-	if err := json.Unmarshal([]byte(`["provision","deprovision","deploy","teardown","reprovision","trigger"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["provision","deprovision","deploy","teardown","reprovision","trigger","sync_secrets"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
