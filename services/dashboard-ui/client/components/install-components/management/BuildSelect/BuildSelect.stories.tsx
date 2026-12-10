@@ -155,6 +155,26 @@ export const PreviewBuildsHidden = () => (
   />
 )
 
+export const PreviewBuildOnInstallBranch = () => (
+  <BuildSelect
+    builds={[
+      {
+        ...mockBuilds[0],
+        id: 'bld-preview',
+        is_preview: true,
+        app_branch_id: 'br-1',
+      },
+      { ...mockBuilds[1], id: 'bld-main', app_branch_id: 'br-1' },
+    ]}
+    installAppBranchId="br-1"
+    isLoading={false}
+    isLoadingMore={false}
+    hasMorePages={false}
+    onSelectBuild={noop}
+    onScroll={noop}
+  />
+)
+
 export const WithError = () => (
   <BuildSelect
     builds={[]}

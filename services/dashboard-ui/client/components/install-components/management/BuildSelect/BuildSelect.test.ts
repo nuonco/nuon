@@ -3,21 +3,76 @@ import type { TBuild } from '@/types'
 import {
   buildMatchesInstallBranch,
   buildMatchesInstallConfig,
-  excludePreviewBuilds,
+  defaultSelectedBuild,
+  isDeployableBuild,
 } from './BuildSelect'
 
-describe('excludePreviewBuilds', () => {
-  test('removes preview builds from deploy choices', () => {
+describe('isDeployableBuild', () => {
+  test('hides preview builds when the install has no app branch', () => {
+    expect(isDeployableBuild({ is_preview: true } as TBuild)).toBe(false)
+    expect(isDeployableBuild({ is_preview: false } as TBuild)).toBe(true)
+    expect(isDeployableBuild({} as TBuild)).toBe(true)
+  })
+
+  test('keeps preview builds from the install app branch', () => {
+    expect(
+      isDeployableBuild(
+        { is_preview: true, app_branch_id: 'br-1' } as TBuild,
+        'br-1'
+      )
+    ).toBe(true)
+    expect(
+      isDeployableBuild(
+        {
+          is_preview: true,
+          app_branch_run: { app_branch: { id: 'br-1' } },
+        } as TBuild,
+        'br-1'
+      )
+    ).toBe(true)
+  })
+
+  test('rejects preview builds from another branch or with no branch', () => {
+    expect(
+      isDeployableBuild(
+        { is_preview: true, app_branch_id: 'br-other' } as TBuild,
+        'br-1'
+      )
+    ).toBe(false)
+    expect(isDeployableBuild({ is_preview: true } as TBuild, 'br-1')).toBe(
+      false
+    )
+  })
+})
+
+describe('defaultSelectedBuild', () => {
+  test('skips newer active preview builds and picks the newest non-preview active build', () => {
     const builds = [
-      { id: 'bld-preview', is_preview: true },
-      { id: 'bld-main', is_preview: false },
-      { id: 'bld-legacy' },
+      {
+        id: 'bld-preview',
+        is_preview: true,
+        status_v2: { status: 'active' },
+      },
+      {
+        id: 'bld-regular',
+        is_preview: false,
+        status_v2: { status: 'active' },
+      },
     ] as TBuild[]
 
-    expect(excludePreviewBuilds(builds).map((build) => build.id)).toEqual([
-      'bld-main',
-      'bld-legacy',
-    ])
+    expect(defaultSelectedBuild(builds)?.id).toBe('bld-regular')
+  })
+
+  test('returns undefined when only preview builds are active', () => {
+    const builds = [
+      {
+        id: 'bld-preview',
+        is_preview: true,
+        status_v2: { status: 'active' },
+      },
+    ] as TBuild[]
+
+    expect(defaultSelectedBuild(builds)).toBeUndefined()
   })
 })
 
