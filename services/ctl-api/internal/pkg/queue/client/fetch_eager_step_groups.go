@@ -42,6 +42,9 @@ func (c *Client) FetchEagerStepGroups(ctx context.Context, req FetchEagerStepGro
 	if runID == "" {
 		resp, err := c.awaitHandlerReady(ctx, q)
 		if err != nil {
+			if IsFetchHandlerLost(err) {
+				return nil, err
+			}
 			return nil, errors.Wrap(err, "handler not ready")
 		}
 		runID = resp.RunID
