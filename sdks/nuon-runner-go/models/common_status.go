@@ -30,32 +30,32 @@ func (m CommonStatus) Pointer() *CommonStatus {
 
 const (
 
-	// CommonStatusUnknown captures enum value "unknown"
-	CommonStatusUnknown CommonStatus = "unknown"
-
 	// CommonStatusDeployed captures enum value "deployed"
 	CommonStatusDeployed CommonStatus = "deployed"
-
-	// CommonStatusUninstalled captures enum value "uninstalled"
-	CommonStatusUninstalled CommonStatus = "uninstalled"
-
-	// CommonStatusSuperseded captures enum value "superseded"
-	CommonStatusSuperseded CommonStatus = "superseded"
 
 	// CommonStatusFailed captures enum value "failed"
 	CommonStatusFailed CommonStatus = "failed"
 
-	// CommonStatusUninstalling captures enum value "uninstalling"
-	CommonStatusUninstalling CommonStatus = "uninstalling"
-
 	// CommonStatusPendingDashInstall captures enum value "pending-install"
 	CommonStatusPendingDashInstall CommonStatus = "pending-install"
+
+	// CommonStatusPendingDashRollback captures enum value "pending-rollback"
+	CommonStatusPendingDashRollback CommonStatus = "pending-rollback"
 
 	// CommonStatusPendingDashUpgrade captures enum value "pending-upgrade"
 	CommonStatusPendingDashUpgrade CommonStatus = "pending-upgrade"
 
-	// CommonStatusPendingDashRollback captures enum value "pending-rollback"
-	CommonStatusPendingDashRollback CommonStatus = "pending-rollback"
+	// CommonStatusSuperseded captures enum value "superseded"
+	CommonStatusSuperseded CommonStatus = "superseded"
+
+	// CommonStatusUninstalled captures enum value "uninstalled"
+	CommonStatusUninstalled CommonStatus = "uninstalled"
+
+	// CommonStatusUninstalling captures enum value "uninstalling"
+	CommonStatusUninstalling CommonStatus = "uninstalling"
+
+	// CommonStatusUnknown captures enum value "unknown"
+	CommonStatusUnknown CommonStatus = "unknown"
 )
 
 // for schema
@@ -63,7 +63,7 @@ var commonStatusEnum []any
 
 func init() {
 	var res []CommonStatus
-	if err := json.Unmarshal([]byte(`["unknown","deployed","uninstalled","superseded","failed","uninstalling","pending-install","pending-upgrade","pending-rollback"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["deployed","failed","pending-install","pending-rollback","pending-upgrade","superseded","uninstalled","uninstalling","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -30,15 +30,6 @@ func (m AppAWSIAMRoleType) Pointer() *AppAWSIAMRoleType {
 
 const (
 
-	// AppAWSIAMRoleTypeRunnerProvision captures enum value "runner_provision"
-	AppAWSIAMRoleTypeRunnerProvision AppAWSIAMRoleType = "runner_provision"
-
-	// AppAWSIAMRoleTypeRunnerDeprovision captures enum value "runner_deprovision"
-	AppAWSIAMRoleTypeRunnerDeprovision AppAWSIAMRoleType = "runner_deprovision"
-
-	// AppAWSIAMRoleTypeRunnerMaintenance captures enum value "runner_maintenance"
-	AppAWSIAMRoleTypeRunnerMaintenance AppAWSIAMRoleType = "runner_maintenance"
-
 	// AppAWSIAMRoleTypeBreakglass captures enum value "breakglass"
 	AppAWSIAMRoleTypeBreakglass AppAWSIAMRoleType = "breakglass"
 
@@ -47,6 +38,15 @@ const (
 
 	// AppAWSIAMRoleTypeRunnerBreakglass captures enum value "runner_breakglass"
 	AppAWSIAMRoleTypeRunnerBreakglass AppAWSIAMRoleType = "runner_breakglass"
+
+	// AppAWSIAMRoleTypeRunnerDeprovision captures enum value "runner_deprovision"
+	AppAWSIAMRoleTypeRunnerDeprovision AppAWSIAMRoleType = "runner_deprovision"
+
+	// AppAWSIAMRoleTypeRunnerMaintenance captures enum value "runner_maintenance"
+	AppAWSIAMRoleTypeRunnerMaintenance AppAWSIAMRoleType = "runner_maintenance"
+
+	// AppAWSIAMRoleTypeRunnerProvision captures enum value "runner_provision"
+	AppAWSIAMRoleTypeRunnerProvision AppAWSIAMRoleType = "runner_provision"
 )
 
 // for schema
@@ -54,7 +54,7 @@ var appAWSIAMRoleTypeEnum []any
 
 func init() {
 	var res []AppAWSIAMRoleType
-	if err := json.Unmarshal([]byte(`["runner_provision","runner_deprovision","runner_maintenance","breakglass","custom","runner_breakglass"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["breakglass","custom","runner_breakglass","runner_deprovision","runner_maintenance","runner_provision"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

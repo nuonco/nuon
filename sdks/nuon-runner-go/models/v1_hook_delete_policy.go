@@ -30,14 +30,14 @@ func (m V1HookDeletePolicy) Pointer() *V1HookDeletePolicy {
 
 const (
 
-	// V1HookDeletePolicyHookDashSucceeded captures enum value "hook-succeeded"
-	V1HookDeletePolicyHookDashSucceeded V1HookDeletePolicy = "hook-succeeded"
+	// V1HookDeletePolicyBeforeDashHookDashCreation captures enum value "before-hook-creation"
+	V1HookDeletePolicyBeforeDashHookDashCreation V1HookDeletePolicy = "before-hook-creation"
 
 	// V1HookDeletePolicyHookDashFailed captures enum value "hook-failed"
 	V1HookDeletePolicyHookDashFailed V1HookDeletePolicy = "hook-failed"
 
-	// V1HookDeletePolicyBeforeDashHookDashCreation captures enum value "before-hook-creation"
-	V1HookDeletePolicyBeforeDashHookDashCreation V1HookDeletePolicy = "before-hook-creation"
+	// V1HookDeletePolicyHookDashSucceeded captures enum value "hook-succeeded"
+	V1HookDeletePolicyHookDashSucceeded V1HookDeletePolicy = "hook-succeeded"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var v1HookDeletePolicyEnum []any
 
 func init() {
 	var res []V1HookDeletePolicy
-	if err := json.Unmarshal([]byte(`["hook-succeeded","hook-failed","before-hook-creation"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["before-hook-creation","hook-failed","hook-succeeded"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
