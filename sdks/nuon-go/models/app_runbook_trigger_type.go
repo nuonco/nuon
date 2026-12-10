@@ -30,11 +30,11 @@ func (m AppRunbookTriggerType) Pointer() *AppRunbookTriggerType {
 
 const (
 
-	// AppRunbookTriggerTypeManual captures enum value "manual"
-	AppRunbookTriggerTypeManual AppRunbookTriggerType = "manual"
-
 	// AppRunbookTriggerTypeCron captures enum value "cron"
 	AppRunbookTriggerTypeCron AppRunbookTriggerType = "cron"
+
+	// AppRunbookTriggerTypeManual captures enum value "manual"
+	AppRunbookTriggerTypeManual AppRunbookTriggerType = "manual"
 )
 
 // for schema
@@ -42,7 +42,7 @@ var appRunbookTriggerTypeEnum []any
 
 func init() {
 	var res []AppRunbookTriggerType
-	if err := json.Unmarshal([]byte(`["manual","cron"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["cron","manual"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
