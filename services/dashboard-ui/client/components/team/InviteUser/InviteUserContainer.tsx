@@ -11,6 +11,7 @@ import { Text } from '@/components/common/Text'
 import { Toast } from '@/components/surfaces/Toast'
 import { useAuth } from '@/hooks/use-auth'
 import { useOrg } from '@/hooks/use-org'
+import { useRoleDefinitions } from '@/hooks/use-roles'
 import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import {
@@ -18,7 +19,6 @@ import {
   getInstalls,
   getOrgInvites,
   inviteUserScoped,
-  listRoleDefinitions,
   resendOrgInvite,
 } from '@/lib'
 import { trackEvent } from '@/lib/posthog-analytics'
@@ -52,38 +52,23 @@ const InviteUserModalContainer = (props: Record<string, any>) => {
   const queryClient = useQueryClient()
   const [scopeKind, setScopeKind] = useState<TInviteScopeKind>('org')
 
-  const {
-    data: roles,
-    isFetching: rolesLoading,
-    error: rolesError,
-    refetch: retryRoles,
-  } = useQuery({
-    queryKey: ['role-definitions', org?.id],
-    queryFn: () => listRoleDefinitions({ orgId: org.id }),
-    enabled: !!org?.id,
-  })
+  const rolesQuery = useRoleDefinitions()
 
-  const {
-    data: apps,
-    isFetching: appsLoading,
-    error: appsError,
-    refetch: retryApps,
-  } = useQuery({
+  const appsQuery = useQuery({
     queryKey: ['invite-scope-apps', org?.id],
     queryFn: () => fetchAll((page) => getApps({ orgId: org.id, ...page })),
     enabled: !!org?.id && scopeKind === 'app',
+    staleTime: 5 * 60 * 1000,
   })
 
-  const {
-    data: installs,
-    isFetching: installsLoading,
-    error: installsError,
-    refetch: retryInstalls,
-  } = useQuery({
+  const installsQuery = useQuery({
     queryKey: ['invite-scope-installs', org?.id],
     queryFn: () => fetchAll((page) => getInstalls({ orgId: org.id, ...page })),
     enabled: !!org?.id && scopeKind === 'install',
+    staleTime: 5 * 60 * 1000,
   })
+
+  const resourcesQuery = scopeKind === 'app' ? appsQuery : installsQuery
 
   const { data: invites } = useQuery({
     placeholderData: keepPreviousData,
@@ -163,21 +148,15 @@ const InviteUserModalContainer = (props: Record<string, any>) => {
       error={error}
       invites={invites}
       orgId={org?.id ?? ''}
-      roles={roles ?? []}
-      rolesLoading={rolesLoading}
-      rolesError={rolesError}
-      onRetryRoles={() => void retryRoles()}
-      apps={apps}
-      installs={installs}
-      resourcesError={scopeKind === 'app' ? appsError : installsError}
-      onRetryResources={() => {
-        if (scopeKind === 'app') void retryApps()
-        if (scopeKind === 'install') void retryInstalls()
-      }}
-      resourcesLoading={
-        (scopeKind === 'app' && appsLoading) ||
-        (scopeKind === 'install' && installsLoading)
-      }
+      roles={rolesQuery.data ?? []}
+      rolesLoading={!rolesQuery.data && rolesQuery.isFetching}
+      rolesError={rolesQuery.data ? null : rolesQuery.error}
+      onRetryRoles={() => void rolesQuery.refetch()}
+      apps={appsQuery.data}
+      installs={installsQuery.data}
+      resourcesError={resourcesQuery.data ? null : resourcesQuery.error}
+      onRetryResources={() => void resourcesQuery.refetch()}
+      resourcesLoading={!resourcesQuery.data && resourcesQuery.isFetching}
       onScopeKindChange={setScopeKind}
       onSubmit={(values) => mutate(values)}
       onResend={(inviteId) => resend({ inviteId })}

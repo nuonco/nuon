@@ -98,9 +98,9 @@ export const RolesError = () => {
       roles={failed ? [] : inviteRoles}
       roleTitles={roleTitles}
       isLoading={false}
-      isError={failed}
-      errorTitle="Unable to load invite roles"
-      onRetry={() => setFailed(false)}
+      isError={false}
+      rolesError={failed}
+      onRetryRoles={() => setFailed(false)}
     />
   )
 }
