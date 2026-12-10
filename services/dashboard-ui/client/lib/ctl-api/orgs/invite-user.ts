@@ -1,5 +1,5 @@
 import { api } from '@/lib/api'
-import type { TOrgInvite } from '@/types'
+import type { TOrgInvite, TOrgInviteBinding } from '@/types'
 
 export type TInviteUserBody = {
   email: string
@@ -18,4 +18,18 @@ export const inviteUser = ({
     method: 'POST',
     orgId,
     path: `orgs/current/invites`,
+  })
+
+export const inviteUserScoped = ({
+  body,
+  orgId,
+}: {
+  body: { email: string; bindings: TOrgInviteBinding[] }
+  orgId: string
+}) =>
+  api<TOrgInvite>({
+    body,
+    method: 'POST',
+    orgId,
+    path: `orgs/current/invites/scoped`,
   })
