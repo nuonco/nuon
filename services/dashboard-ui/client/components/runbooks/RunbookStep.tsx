@@ -32,7 +32,9 @@ export const RunbookStep = ({ index, step, actionBasePath }: IRunbookStep) => {
                   : step.type === 'sandbox_reprovision' ||
                       step.type === 'sandbox_deprovision'
                     ? 'CubeIcon'
-                    : 'TerminalIcon'
+                    : step.type === 'sync_secrets'
+                      ? 'KeyIcon'
+                      : 'TerminalIcon'
             }
             size={16}
           />
@@ -91,7 +93,8 @@ export const RunbookStep = ({ index, step, actionBasePath }: IRunbookStep) => {
           step.type === 'deploy' ||
           step.type === 'component_tear_down' ||
           step.type === 'sandbox_reprovision' ||
-          step.type === 'sandbox_deprovision' ? (
+          step.type === 'sandbox_deprovision' ||
+          step.type === 'sync_secrets' ? (
             <div className="flex items-center py-2 gap-4">
               <Text variant="subtext" theme="neutral" className="w-48 shrink-0">
                 Run lifecycle actions

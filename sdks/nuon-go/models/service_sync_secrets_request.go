@@ -25,6 +25,9 @@ type ServiceSyncSecretsRequest struct {
 	// request id
 	// Max Length: 255
 	RequestID string `json:"request_id,omitempty"`
+
+	// role
+	Role string `json:"role,omitempty"`
 }
 
 // Validate validates this service sync secrets request

@@ -82,6 +82,14 @@ export function StepEditor({ step, components, actions, onChange }: IStepEditor)
           onChange={(value) => onChange({ actionName: value })}
         />
       ) : null}
+      {step.operation === 'sync-secrets' ? (
+        <Input
+          id={`step-role-${step.key}`}
+          labelProps={{ labelText: 'Role' }}
+          value={step.role ?? ''}
+          onChange={(event) => onChange({ role: event.target.value })}
+        />
+      ) : null}
       {step.operation === 'command' ? (
         <>
           <Input
