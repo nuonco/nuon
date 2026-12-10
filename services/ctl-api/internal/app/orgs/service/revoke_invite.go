@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/nuonco/nuon/pkg/analytics/events"
-	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
@@ -51,28 +50,9 @@ func (s *service) RevokeOrgInvite(ctx *gin.Context) {
 		return
 	}
 
-	invite, err := s.getOrgInviteByID(ctx, org.ID, inviteID)
+	invite, err := s.acctClient.RevokeOrgInvite(ctx, org.ID, inviteID)
 	if err != nil {
-		ctx.Error(fmt.Errorf("unable to get invite: %w", err))
-		return
-	}
-
-	if invite.Status != app.OrgInviteStatusPending {
-		ctx.Error(stderr.ErrUser{
-			Err:         fmt.Errorf("only pending invites can be revoked"),
-			Description: "only pending invites can be revoked",
-		})
-		return
-	}
-
-	invite.Status = app.OrgInviteStatusRevoked
-	if err := s.db.WithContext(ctx).Save(invite).Error; err != nil {
 		ctx.Error(fmt.Errorf("unable to revoke invite: %w", err))
-		return
-	}
-
-	if err := s.db.WithContext(ctx).Delete(invite).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to soft-delete invite: %w", err))
 		return
 	}
 
