@@ -30,14 +30,14 @@ func (m AppCloudConnectionStatus) Pointer() *AppCloudConnectionStatus {
 
 const (
 
+	// AppCloudConnectionStatusError captures enum value "error"
+	AppCloudConnectionStatusError AppCloudConnectionStatus = "error"
+
 	// AppCloudConnectionStatusPending captures enum value "pending"
 	AppCloudConnectionStatusPending AppCloudConnectionStatus = "pending"
 
 	// AppCloudConnectionStatusVerified captures enum value "verified"
 	AppCloudConnectionStatusVerified AppCloudConnectionStatus = "verified"
-
-	// AppCloudConnectionStatusError captures enum value "error"
-	AppCloudConnectionStatusError AppCloudConnectionStatus = "error"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appCloudConnectionStatusEnum []any
 
 func init() {
 	var res []AppCloudConnectionStatus
-	if err := json.Unmarshal([]byte(`["pending","verified","error"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["error","pending","verified"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
