@@ -30,14 +30,14 @@ func (m CompositeerrorsSectionKind) Pointer() *CompositeerrorsSectionKind {
 
 const (
 
+	// CompositeerrorsSectionKindCode captures enum value "code"
+	CompositeerrorsSectionKindCode CompositeerrorsSectionKind = "code"
+
 	// CompositeerrorsSectionKindMarkdown captures enum value "markdown"
 	CompositeerrorsSectionKindMarkdown CompositeerrorsSectionKind = "markdown"
 
 	// CompositeerrorsSectionKindText captures enum value "text"
 	CompositeerrorsSectionKindText CompositeerrorsSectionKind = "text"
-
-	// CompositeerrorsSectionKindCode captures enum value "code"
-	CompositeerrorsSectionKindCode CompositeerrorsSectionKind = "code"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var compositeerrorsSectionKindEnum []any
 
 func init() {
 	var res []CompositeerrorsSectionKind
-	if err := json.Unmarshal([]byte(`["markdown","text","code"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["code","markdown","text"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -30,17 +30,17 @@ func (m AppAppBranchRunMode) Pointer() *AppAppBranchRunMode {
 
 const (
 
-	// AppAppBranchRunModePush captures enum value "push"
-	AppAppBranchRunModePush AppAppBranchRunMode = "push"
-
-	// AppAppBranchRunModeOnTag captures enum value "on_tag"
-	AppAppBranchRunModeOnTag AppAppBranchRunMode = "on_tag"
+	// AppAppBranchRunModeManualOnly captures enum value "manual_only"
+	AppAppBranchRunModeManualOnly AppAppBranchRunMode = "manual_only"
 
 	// AppAppBranchRunModeOnGithubLabel captures enum value "on_github_label"
 	AppAppBranchRunModeOnGithubLabel AppAppBranchRunMode = "on_github_label"
 
-	// AppAppBranchRunModeManualOnly captures enum value "manual_only"
-	AppAppBranchRunModeManualOnly AppAppBranchRunMode = "manual_only"
+	// AppAppBranchRunModeOnTag captures enum value "on_tag"
+	AppAppBranchRunModeOnTag AppAppBranchRunMode = "on_tag"
+
+	// AppAppBranchRunModePush captures enum value "push"
+	AppAppBranchRunModePush AppAppBranchRunMode = "push"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var appAppBranchRunModeEnum []any
 
 func init() {
 	var res []AppAppBranchRunMode
-	if err := json.Unmarshal([]byte(`["push","on_tag","on_github_label","manual_only"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["manual_only","on_github_label","on_tag","push"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

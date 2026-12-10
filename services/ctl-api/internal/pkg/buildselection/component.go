@@ -115,7 +115,7 @@ func ValidateComponent(ctx context.Context, db *gorm.DB, appConfigID, componentI
 }
 
 func OnPinnedBranch(build *app.ComponentBuild, branchID string) bool {
-	if branchID == "" || build == nil || build.AppBranchRun == nil || build.AppBranchRun.IsPreview() {
+	if branchID == "" || build == nil || build.AppBranchRun == nil {
 		return false
 	}
 	return build.AppBranchRun.AppBranchID == branchID

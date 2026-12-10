@@ -52,6 +52,7 @@ export type TAppBranchRunMetadata = {
     | 'tag'
     | 'github_label'
     | 'onboarding'
+    | 'image_update'
   head_sha?: string
   git_ref?: string
   base_branch?: string

@@ -156,6 +156,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 
 	dstCfg, err := sharedactivities.AwaitGetSandboxBuildOCIRegistry(ctx, sharedactivities.GetSandboxBuildOCIRegistryRequest{
 		AppID: appConfig.AppID,
+		Build: true,
 	})
 	if err != nil {
 		s.updateStatus(ctx, build.ID, app.AppSandboxBuildStatusError, "unable to get OCI registry")

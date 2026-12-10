@@ -21,12 +21,12 @@ import (
 	sharedactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/workflow/activities"
 )
 
-func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, buildJobID, componentName string) error {
+func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, buildJobID, componentName string) (string, error) {
 	w.updateBuildStatus(ctx, buildID, app.ComponentBuildStatusPlanning, "evaluating image policies")
 
 	l, err := log.WorkflowLogger(ctx)
 	if err != nil {
-		return fmt.Errorf("unable to get workflow logger: %w", err)
+		return "", fmt.Errorf("unable to get workflow logger: %w", err)
 	}
 
 	l.Info("starting policy evaluation", zap.String("build_id", buildID))
@@ -37,32 +37,32 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 		BuildID: buildID,
 	})
 	if err != nil {
-		return fmt.Errorf("unable to check for container image policies: %w", err)
+		return "", fmt.Errorf("unable to check for container image policies: %w", err)
 	}
 
 	if !policyCheckResult.HasPolicies {
 		l.Info("no container image policies configured, skipping policy evaluation")
-		return nil
+		return "", nil
 	}
 
 	build, err := activities.AwaitGetComponentBuildByID(ctx, buildID)
 	if err != nil {
-		return fmt.Errorf("unable to get component build: %w", err)
+		return "", fmt.Errorf("unable to get component build: %w", err)
 	}
 	org, err := activities.AwaitGetOrgByID(ctx, build.OrgID)
 	if err != nil {
-		return fmt.Errorf("unable to get org: %w", err)
+		return "", fmt.Errorf("unable to get org: %w", err)
 	}
 	if !shouldFetchImageMetadataForPolicy(policyCheckResult.HasPolicies, org.SandboxMode) {
 		l.Info("sandbox mode enabled, skipping image metadata fetch and policy evaluation")
-		return nil
+		return "", nil
 	}
 
 	l.Info("container image policies found, proceeding with metadata fetch")
 
 	logStreamID, err := cctx.GetLogStreamIDWorkflow(ctx)
 	if err != nil {
-		return fmt.Errorf("unable to get log stream ID: %w", err)
+		return "", fmt.Errorf("unable to get log stream ID: %w", err)
 	}
 
 	// Create a fetch-image-metadata job on the control plane
@@ -77,7 +77,7 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 	})
 	if err != nil {
 		w.failRunnerJob(ctx, buildJobID, "unable to create metadata job")
-		return fmt.Errorf("unable to create metadata job: %w", err)
+		return "", fmt.Errorf("unable to create metadata job: %w", err)
 	}
 
 	// Save the job plan
@@ -86,7 +86,7 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 		BuildID: buildID,
 	}); err != nil {
 		w.failRunnerJob(ctx, buildJobID, "unable to save metadata job plan")
-		return fmt.Errorf("unable to save metadata job plan: %w", err)
+		return "", fmt.Errorf("unable to save metadata job plan: %w", err)
 	}
 
 	// Execute the job (queue and poll for completion)
@@ -98,7 +98,7 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 		if !temporal.IsCanceledError(err) {
 			w.failRunnerJob(ctx, buildJobID, "unable to fetch image metadata")
 		}
-		return fmt.Errorf("unable to fetch image metadata: %w", err)
+		return "", fmt.Errorf("unable to fetch image metadata: %w", err)
 	}
 
 	// Get the metadata from the job result
@@ -107,7 +107,12 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 	})
 	if err != nil {
 		w.failRunnerJob(ctx, buildJobID, "unable to get image metadata")
-		return fmt.Errorf("unable to get image metadata: %w", err)
+		return "", fmt.Errorf("unable to get image metadata: %w", err)
+	}
+
+	evaluatedDigest := ""
+	if metadataResult.Metadata != nil {
+		evaluatedDigest = metadataResult.Metadata.Digest
 	}
 
 	prepResult, err := activities.AwaitPrepExternalImagePolicy(ctx, &activities.PrepExternalImagePolicyRequest{
@@ -116,12 +121,12 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 	})
 	if err != nil {
 		w.failRunnerJob(ctx, buildJobID, "unable to prepare policy evaluation")
-		return fmt.Errorf("unable to prepare policy evaluation: %w", err)
+		return "", fmt.Errorf("unable to prepare policy evaluation: %w", err)
 	}
 
 	if !prepResult.HasPolicies {
 		l.Info("no policies configured, skipping policy evaluation")
-		return nil
+		return evaluatedDigest, nil
 	}
 
 	l.Info("evaluating policies", zap.Int("policy_count", len(prepResult.Policies)))
@@ -158,7 +163,7 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 				w.recordComponentPolicyEvaluationFailure(ctx, l, metadataJob.ID)
 				description := truncateErrorMessage("unable to evaluate named policy checks", err)
 				w.failRunnerJob(ctx, buildJobID, description)
-				return fmt.Errorf("image policy evaluation failed: %w", err)
+				return "", fmt.Errorf("image policy evaluation failed: %w", err)
 			}
 			l.Error("policy evaluation failed; continuing with warning", zap.Error(err))
 			evaluationFailed = true
@@ -226,7 +231,7 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 		description := formatPolicyViolations("policy violations", denyViolations)
 		l.Error("policy evaluation failed", zap.Int("deny_count", len(denyViolations)))
 		w.failRunnerJob(ctx, buildJobID, description)
-		return temporal.NewNonRetryableApplicationError(description, "component-build-policy", nil)
+		return "", temporal.NewNonRetryableApplicationError(description, "component-build-policy", nil)
 	}
 
 	if len(warnViolations) > 0 {
@@ -238,7 +243,7 @@ func (w *Workflows) evaluateExternalImagePolicy(ctx workflow.Context, buildID, b
 	}
 
 	l.Info("policy evaluation completed", zap.Int("warn_count", len(warnViolations)))
-	return nil
+	return evaluatedDigest, nil
 }
 
 func (w *Workflows) recordComponentPolicyEvaluationFailure(ctx workflow.Context, l *zap.Logger, runnerJobID string) {

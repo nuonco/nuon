@@ -30,23 +30,26 @@ func (m AppAppBranchRunTrigger) Pointer() *AppAppBranchRunTrigger {
 
 const (
 
+	// AppAppBranchRunTriggerGithubLabel captures enum value "github_label"
+	AppAppBranchRunTriggerGithubLabel AppAppBranchRunTrigger = "github_label"
+
+	// AppAppBranchRunTriggerImageUpdate captures enum value "image_update"
+	AppAppBranchRunTriggerImageUpdate AppAppBranchRunTrigger = "image_update"
+
 	// AppAppBranchRunTriggerManual captures enum value "manual"
 	AppAppBranchRunTriggerManual AppAppBranchRunTrigger = "manual"
 
-	// AppAppBranchRunTriggerPush captures enum value "push"
-	AppAppBranchRunTriggerPush AppAppBranchRunTrigger = "push"
+	// AppAppBranchRunTriggerOnboarding captures enum value "onboarding"
+	AppAppBranchRunTriggerOnboarding AppAppBranchRunTrigger = "onboarding"
 
 	// AppAppBranchRunTriggerPullRequest captures enum value "pull_request"
 	AppAppBranchRunTriggerPullRequest AppAppBranchRunTrigger = "pull_request"
 
+	// AppAppBranchRunTriggerPush captures enum value "push"
+	AppAppBranchRunTriggerPush AppAppBranchRunTrigger = "push"
+
 	// AppAppBranchRunTriggerTag captures enum value "tag"
 	AppAppBranchRunTriggerTag AppAppBranchRunTrigger = "tag"
-
-	// AppAppBranchRunTriggerGithubLabel captures enum value "github_label"
-	AppAppBranchRunTriggerGithubLabel AppAppBranchRunTrigger = "github_label"
-
-	// AppAppBranchRunTriggerOnboarding captures enum value "onboarding"
-	AppAppBranchRunTriggerOnboarding AppAppBranchRunTrigger = "onboarding"
 )
 
 // for schema
@@ -54,7 +57,7 @@ var appAppBranchRunTriggerEnum []any
 
 func init() {
 	var res []AppAppBranchRunTrigger
-	if err := json.Unmarshal([]byte(`["manual","push","pull_request","tag","github_label","onboarding"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["github_label","image_update","manual","onboarding","pull_request","push","tag"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

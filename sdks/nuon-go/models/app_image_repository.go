@@ -40,7 +40,7 @@ type AppImageRepository struct {
 	OrgID string `json:"org_id,omitempty"`
 
 	// platform
-	// Enum: ["aws","gcp","azure"]
+	// Enum: ["aws","azure","gcp"]
 	Platform string `json:"platform,omitempty"`
 
 	// repository
@@ -95,7 +95,7 @@ var appImageRepositoryTypePlatformPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["aws","gcp","azure"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws","azure","gcp"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -108,11 +108,11 @@ const (
 	// AppImageRepositoryPlatformAws captures enum value "aws"
 	AppImageRepositoryPlatformAws string = "aws"
 
-	// AppImageRepositoryPlatformGcp captures enum value "gcp"
-	AppImageRepositoryPlatformGcp string = "gcp"
-
 	// AppImageRepositoryPlatformAzure captures enum value "azure"
 	AppImageRepositoryPlatformAzure string = "azure"
+
+	// AppImageRepositoryPlatformGcp captures enum value "gcp"
+	AppImageRepositoryPlatformGcp string = "gcp"
 )
 
 // prop value enum
