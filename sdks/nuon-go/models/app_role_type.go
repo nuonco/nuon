@@ -30,20 +30,29 @@ func (m AppRoleType) Pointer() *AppRoleType {
 
 const (
 
+	// AppRoleTypeHostedDashInstaller captures enum value "hosted-installer"
+	AppRoleTypeHostedDashInstaller AppRoleType = "hosted-installer"
+
+	// AppRoleTypeInstaller captures enum value "installer"
+	AppRoleTypeInstaller AppRoleType = "installer"
+
+	// AppRoleTypeLogStream captures enum value "log_stream"
+	AppRoleTypeLogStream AppRoleType = "log_stream"
+
 	// AppRoleTypeOrgAdmin captures enum value "org_admin"
 	AppRoleTypeOrgAdmin AppRoleType = "org_admin"
-
-	// AppRoleTypeOrgSupport captures enum value "org_support"
-	AppRoleTypeOrgSupport AppRoleType = "org_support"
-
-	// AppRoleTypeOrgReadOnly captures enum value "org_read_only"
-	AppRoleTypeOrgReadOnly AppRoleType = "org_read_only"
 
 	// AppRoleTypeOrgBuilder captures enum value "org_builder"
 	AppRoleTypeOrgBuilder AppRoleType = "org_builder"
 
-	// AppRoleTypeInstaller captures enum value "installer"
-	AppRoleTypeInstaller AppRoleType = "installer"
+	// AppRoleTypeOrgReadOnly captures enum value "org_read_only"
+	AppRoleTypeOrgReadOnly AppRoleType = "org_read_only"
+
+	// AppRoleTypeOrgSupport captures enum value "org_support"
+	AppRoleTypeOrgSupport AppRoleType = "org_support"
+
+	// AppRoleTypePhoneHome captures enum value "phone_home"
+	AppRoleTypePhoneHome AppRoleType = "phone_home"
 
 	// AppRoleTypeRunner captures enum value "runner"
 	AppRoleTypeRunner AppRoleType = "runner"
@@ -57,20 +66,11 @@ const (
 	// AppRoleTypeRunnerJob captures enum value "runner_job"
 	AppRoleTypeRunnerJob AppRoleType = "runner_job"
 
-	// AppRoleTypeHostedDashInstaller captures enum value "hosted-installer"
-	AppRoleTypeHostedDashInstaller AppRoleType = "hosted-installer"
-
 	// AppRoleTypeStack captures enum value "stack"
 	AppRoleTypeStack AppRoleType = "stack"
 
 	// AppRoleTypeTelemetryCollector captures enum value "telemetry_collector"
 	AppRoleTypeTelemetryCollector AppRoleType = "telemetry_collector"
-
-	// AppRoleTypePhoneHome captures enum value "phone_home"
-	AppRoleTypePhoneHome AppRoleType = "phone_home"
-
-	// AppRoleTypeLogStream captures enum value "log_stream"
-	AppRoleTypeLogStream AppRoleType = "log_stream"
 )
 
 // for schema
@@ -78,7 +78,7 @@ var appRoleTypeEnum []any
 
 func init() {
 	var res []AppRoleType
-	if err := json.Unmarshal([]byte(`["org_admin","org_support","org_read_only","org_builder","installer","runner","runner_identity","runner_install","runner_job","hosted-installer","stack","telemetry_collector","phone_home","log_stream"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["hosted-installer","installer","log_stream","org_admin","org_builder","org_read_only","org_support","phone_home","runner","runner_identity","runner_install","runner_job","stack","telemetry_collector"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

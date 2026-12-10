@@ -30,11 +30,11 @@ func (m StatsdEventPriority) Pointer() *StatsdEventPriority {
 
 const (
 
-	// StatsdEventPriorityNormal captures enum value "normal"
-	StatsdEventPriorityNormal StatsdEventPriority = "normal"
-
 	// StatsdEventPriorityLow captures enum value "low"
 	StatsdEventPriorityLow StatsdEventPriority = "low"
+
+	// StatsdEventPriorityNormal captures enum value "normal"
+	StatsdEventPriorityNormal StatsdEventPriority = "normal"
 )
 
 // for schema
@@ -42,7 +42,7 @@ var statsdEventPriorityEnum []any
 
 func init() {
 	var res []StatsdEventPriority
-	if err := json.Unmarshal([]byte(`["normal","low"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["low","normal"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -30,8 +30,8 @@ func (m AppAppRunnerType) Pointer() *AppAppRunnerType {
 
 const (
 
-	// AppAppRunnerTypeUnknown captures enum value "unknown"
-	AppAppRunnerTypeUnknown AppAppRunnerType = "unknown"
+	// AppAppRunnerTypeAws captures enum value "aws"
+	AppAppRunnerTypeAws AppAppRunnerType = "aws"
 
 	// AppAppRunnerTypeAwsDashEcs captures enum value "aws-ecs"
 	AppAppRunnerTypeAwsDashEcs AppAppRunnerType = "aws-ecs"
@@ -39,11 +39,17 @@ const (
 	// AppAppRunnerTypeAwsDashEks captures enum value "aws-eks"
 	AppAppRunnerTypeAwsDashEks AppAppRunnerType = "aws-eks"
 
-	// AppAppRunnerTypeAzureDashAks captures enum value "azure-aks"
-	AppAppRunnerTypeAzureDashAks AppAppRunnerType = "azure-aks"
+	// AppAppRunnerTypeAzure captures enum value "azure"
+	AppAppRunnerTypeAzure AppAppRunnerType = "azure"
 
 	// AppAppRunnerTypeAzureDashAcs captures enum value "azure-acs"
 	AppAppRunnerTypeAzureDashAcs AppAppRunnerType = "azure-acs"
+
+	// AppAppRunnerTypeAzureDashAks captures enum value "azure-aks"
+	AppAppRunnerTypeAzureDashAks AppAppRunnerType = "azure-aks"
+
+	// AppAppRunnerTypeGcp captures enum value "gcp"
+	AppAppRunnerTypeGcp AppAppRunnerType = "gcp"
 
 	// AppAppRunnerTypeGcpDashGke captures enum value "gcp-gke"
 	AppAppRunnerTypeGcpDashGke AppAppRunnerType = "gcp-gke"
@@ -51,14 +57,8 @@ const (
 	// AppAppRunnerTypeLocal captures enum value "local"
 	AppAppRunnerTypeLocal AppAppRunnerType = "local"
 
-	// AppAppRunnerTypeAws captures enum value "aws"
-	AppAppRunnerTypeAws AppAppRunnerType = "aws"
-
-	// AppAppRunnerTypeAzure captures enum value "azure"
-	AppAppRunnerTypeAzure AppAppRunnerType = "azure"
-
-	// AppAppRunnerTypeGcp captures enum value "gcp"
-	AppAppRunnerTypeGcp AppAppRunnerType = "gcp"
+	// AppAppRunnerTypeUnknown captures enum value "unknown"
+	AppAppRunnerTypeUnknown AppAppRunnerType = "unknown"
 )
 
 // for schema
@@ -66,7 +66,7 @@ var appAppRunnerTypeEnum []any
 
 func init() {
 	var res []AppAppRunnerType
-	if err := json.Unmarshal([]byte(`["unknown","aws-ecs","aws-eks","azure-aks","azure-acs","gcp-gke","local","aws","azure","gcp"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws","aws-ecs","aws-eks","azure","azure-acs","azure-aks","gcp","gcp-gke","local","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

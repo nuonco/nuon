@@ -30,20 +30,20 @@ func (m AppWorkflowStepExecutionType) Pointer() *AppWorkflowStepExecutionType {
 
 const (
 
+	// AppWorkflowStepExecutionTypeApproval captures enum value "approval"
+	AppWorkflowStepExecutionTypeApproval AppWorkflowStepExecutionType = "approval"
+
+	// AppWorkflowStepExecutionTypeHidden captures enum value "hidden"
+	AppWorkflowStepExecutionTypeHidden AppWorkflowStepExecutionType = "hidden"
+
+	// AppWorkflowStepExecutionTypeSkipped captures enum value "skipped"
+	AppWorkflowStepExecutionTypeSkipped AppWorkflowStepExecutionType = "skipped"
+
 	// AppWorkflowStepExecutionTypeSystem captures enum value "system"
 	AppWorkflowStepExecutionTypeSystem AppWorkflowStepExecutionType = "system"
 
 	// AppWorkflowStepExecutionTypeUser captures enum value "user"
 	AppWorkflowStepExecutionTypeUser AppWorkflowStepExecutionType = "user"
-
-	// AppWorkflowStepExecutionTypeApproval captures enum value "approval"
-	AppWorkflowStepExecutionTypeApproval AppWorkflowStepExecutionType = "approval"
-
-	// AppWorkflowStepExecutionTypeSkipped captures enum value "skipped"
-	AppWorkflowStepExecutionTypeSkipped AppWorkflowStepExecutionType = "skipped"
-
-	// AppWorkflowStepExecutionTypeHidden captures enum value "hidden"
-	AppWorkflowStepExecutionTypeHidden AppWorkflowStepExecutionType = "hidden"
 )
 
 // for schema
@@ -51,7 +51,7 @@ var appWorkflowStepExecutionTypeEnum []any
 
 func init() {
 	var res []AppWorkflowStepExecutionType
-	if err := json.Unmarshal([]byte(`["system","user","approval","skipped","hidden"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["approval","hidden","skipped","system","user"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

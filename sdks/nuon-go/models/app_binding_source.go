@@ -30,14 +30,14 @@ func (m AppBindingSource) Pointer() *AppBindingSource {
 
 const (
 
+	// AppBindingSourceBackfill captures enum value "backfill"
+	AppBindingSourceBackfill AppBindingSource = "backfill"
+
 	// AppBindingSourceCustomer captures enum value "customer"
 	AppBindingSourceCustomer AppBindingSource = "customer"
 
 	// AppBindingSourceSystem captures enum value "system"
 	AppBindingSourceSystem AppBindingSource = "system"
-
-	// AppBindingSourceBackfill captures enum value "backfill"
-	AppBindingSourceBackfill AppBindingSource = "backfill"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appBindingSourceEnum []any
 
 func init() {
 	var res []AppBindingSource
-	if err := json.Unmarshal([]byte(`["customer","system","backfill"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["backfill","customer","system"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
