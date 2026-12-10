@@ -263,7 +263,6 @@
                 "pages": [
                   "guides/ui-integration",
                   "guides/control-plane-integration",
-                  "guides/aws-marketplace",
                   "guides/idempotent-operations",
                   "guides/github-actions",
                   "guides/webhooks",
