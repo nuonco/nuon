@@ -83,3 +83,38 @@ func TestResolveAWSPrefersFlagOverEnv(t *testing.T) {
 		t.Errorf("region = %q, want flag value us-east-2", s.Region)
 	}
 }
+
+func TestValidateEnvFile(t *testing.T) {
+	tmp := t.TempDir()
+
+	stale := filepath.Join(tmp, "stale.env")
+	if err := os.WriteFile(stale, []byte("MANAGEMENT_ACCOUNT_ID=000000000000\nMANAGEMENT_REGION=us-west-2\n"), 0o600); err != nil {
+		t.Fatalf("write stale.env: %v", err)
+	}
+	missing, err := ValidateEnvFile(stale)
+	if err != nil {
+		t.Fatalf("ValidateEnvFile(stale): %v", err)
+	}
+	if len(missing) != 4 {
+		t.Fatalf("expected 4 missing keys, got %v", missing)
+	}
+
+	valid := filepath.Join(tmp, "valid.env")
+	content := strings.Join([]string{
+		"MANAGEMENT_ACCOUNT_ID=123456789012",
+		"MANAGEMENT_REGION=us-west-2",
+		"BLOB_STORAGE_BUCKET=my-blobs",
+		"AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET=my-cfn",
+		"MANAGEMENT_IAM_ROLE_ARN=arn:aws:iam::123456789012:role/nuon-local",
+	}, "\n") + "\n"
+	if err := os.WriteFile(valid, []byte(content), 0o600); err != nil {
+		t.Fatalf("write valid.env: %v", err)
+	}
+	missing, err = ValidateEnvFile(valid)
+	if err != nil {
+		t.Fatalf("ValidateEnvFile(valid): %v", err)
+	}
+	if len(missing) != 0 {
+		t.Fatalf("expected no missing keys, got %v", missing)
+	}
+}

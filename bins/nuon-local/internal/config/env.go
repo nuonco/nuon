@@ -58,14 +58,12 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 	if err != nil {
 		return err
 	}
-	pgPass, err := randomHex(16)
-	if err != nil {
-		return err
-	}
-	chPass, err := randomHex(16)
-	if err != nil {
-		return err
-	}
+	// Deterministic local-only DB passwords (matching nuonctl dev, bound to
+	// 127.0.0.1) so re-running `init --force` does not break existing volumes.
+	const (
+		pgPass = "password"
+		chPass = "ctl-api"
+	)
 	oidcSecret, err := randomHex(16)
 	if err != nil {
 		return err

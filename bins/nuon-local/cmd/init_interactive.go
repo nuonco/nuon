@@ -11,16 +11,12 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/huh"
-	"golang.org/x/term"
 
 	"github.com/nuonco/nuon/bins/nuon-local/internal/config"
 )
 
 func isInteractive(noTTY bool) bool {
-	if noTTY {
-		return false
-	}
-	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+	return !noTTY
 }
 
 func firstNonEmpty(vals ...string) string {

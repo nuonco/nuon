@@ -155,8 +155,12 @@ services:
 
   runner:
     image: ${RUNNER_IMAGE}
+    # run-local is only registered when ENV=development (same path nuonctl uses).
+    command: ["run-local", "install"]
     environment:
+      ENV: development
       RUNNER_API_URL: http://ctl-api:8083
+      INTERNAL_API_URL: http://ctl-api:8082
       SANDBOX_MODE: "true"
     depends_on:
       - ctl-api

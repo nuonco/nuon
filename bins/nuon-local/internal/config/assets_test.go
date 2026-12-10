@@ -18,7 +18,7 @@ func TestExtractAssets(t *testing.T) {
 	}
 
 	dest := t.TempDir()
-	if err := ExtractAssets(dest, false); err != nil {
+	if err := ExtractAssets(dest); err != nil {
 		t.Fatalf("ExtractAssets: %v", err)
 	}
 
@@ -28,25 +28,24 @@ func TestExtractAssets(t *testing.T) {
 		}
 	}
 
-	// Existing files are preserved when force is false.
+	// Embedded files are regenerated on every extract, and unembedded files
+	// (such as terraform state) are left alone.
 	composePath := filepath.Join(dest, "compose.yaml")
-	if err := os.WriteFile(composePath, []byte("custom\n"), 0o644); err != nil {
-		t.Fatalf("write custom compose.yaml: %v", err)
+	if err := os.WriteFile(composePath, []byte("stale\n"), 0o644); err != nil {
+		t.Fatalf("write stale compose.yaml: %v", err)
 	}
-	if err := ExtractAssets(dest, false); err != nil {
-		t.Fatalf("ExtractAssets (no force): %v", err)
+	statePath := filepath.Join(dest, "terraform", "terraform.tfstate")
+	if err := os.WriteFile(statePath, []byte("{}\n"), 0o600); err != nil {
+		t.Fatalf("write tfstate: %v", err)
+	}
+	if err := ExtractAssets(dest); err != nil {
+		t.Fatalf("ExtractAssets (rerun): %v", err)
 	}
 	got, _ := os.ReadFile(composePath)
-	if string(got) != "custom\n" {
-		t.Fatalf("compose.yaml was overwritten without force: got %q", got)
-	}
-
-	// force=true overwrites existing files.
-	if err := ExtractAssets(dest, true); err != nil {
-		t.Fatalf("ExtractAssets (force): %v", err)
-	}
-	got, _ = os.ReadFile(composePath)
 	if string(got) != "name: nuon-local\n" {
-		t.Fatalf("compose.yaml was not overwritten with force: got %q", got)
+		t.Fatalf("compose.yaml was not regenerated: got %q", got)
+	}
+	if _, err := os.Stat(statePath); err != nil {
+		t.Fatalf("terraform state was removed: %v", err)
 	}
 }
