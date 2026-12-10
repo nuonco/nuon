@@ -5,7 +5,7 @@ import type {
   TResourceKind,
   TRoleDefinitionView,
 } from '@/types'
-import type { TRoleAssignment } from './role-bindings'
+import { formatWildcardScope, type TRoleAssignment } from './role-bindings'
 import { humanize } from './string-utils'
 
 export type TInviteScopeKind = Extract<TResourceKind, 'org' | 'app' | 'install'>
@@ -72,7 +72,7 @@ export function inviteBindingSummary(
       : kind === 'org'
         ? 'Org-wide'
         : id === '*'
-          ? `All ${kind}s · current and future`
+          ? formatWildcardScope(kind)
           : (SCOPE_LABELS[kind as TInviteScopeKind] ?? humanize(kind)),
     scopeId: kind === 'org' || id === '*' ? undefined : id,
   }
