@@ -316,5 +316,9 @@ func (m *Migrations) All() []migrations.Migration {
 			Name: "160-app-roles-org-scope",
 			Fn:   m.Migration160AppRolesOrgScope,
 		},
+		migrations.Migration{
+			Name: "161-scoped-invite-bindings",
+			Fn:   m.Migration161ScopedInviteBindings,
+		},
 	)
 }
