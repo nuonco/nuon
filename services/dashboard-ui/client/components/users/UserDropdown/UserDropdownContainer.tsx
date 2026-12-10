@@ -3,6 +3,8 @@ import { useConfig } from '@/hooks/use-config'
 import { useNotifications } from '@/hooks/use-notifications'
 import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
+import { useTours } from '@/hooks/use-tours'
+import { ToursPanel } from '@/components/tours/ToursPanel'
 import { trackEvent } from '@/lib/posthog-analytics'
 import { UserDropdown, type IUserDropdown } from './UserDropdown'
 
@@ -27,6 +29,7 @@ type IUserDropdownContainerProps = Omit<
   | 'isUserLoading'
   | 'onboardingFirstRun'
   | 'onReopenOnboarding'
+  | 'onOpenTours'
 >
 
 export const UserDropdownContainer = (props: IUserDropdownContainerProps) => {
@@ -41,6 +44,7 @@ export const UserDropdownContainer = (props: IUserDropdownContainerProps) => {
     onboardingFirstRun,
   } = useConfig()
   const { addPanel } = useSurfaces()
+  const { isEnabled: isToursEnabled, tours } = useTours()
   const { addToast } = useToast()
   const { permission, requestPermission, isSupported, muted, toggleMute } =
     useNotifications()
@@ -70,6 +74,11 @@ export const UserDropdownContainer = (props: IUserDropdownContainerProps) => {
       isUserLoading={isLoading}
       onboardingFirstRun={onboardingFirstRun}
       onReopenOnboarding={onboardingFirstRun ? reopenOnboarding : undefined}
+      onOpenTours={
+        isToursEnabled && tours.length
+          ? () => addPanel(<ToursPanel />)
+          : undefined
+      }
       {...props}
     />
   )

@@ -54,3 +54,28 @@ export const Admin = () => (
     </div>
   </ThemeProvider>
 )
+
+export const WithTours = () => (
+  <ThemeProvider>
+    <div className="p-4">
+      <UserDropdown
+        isByoc={false}
+        isAdmin={false}
+        isNuonEmployee={false}
+        isDev={false}
+        apiUrl="https://api.nuon.co"
+        authServiceUrl="https://auth.nuon.co"
+        notificationsSupported={false}
+        notificationPermission="default"
+        muted={false}
+        onToggleMute={() => {}}
+        onRequestPermission={async () => 'denied'}
+        onAddPanel={() => ''}
+        onAddToast={() => ''}
+        user={{ name: 'Jane Smith', email: 'jane@example.com' }}
+        isUserLoading={false}
+        onOpenTours={() => {}}
+      />
+    </div>
+  </ThemeProvider>
+)
