@@ -165,6 +165,16 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 	), permissions.InstallExecute, func(in *mcpDeployInstallComponentsInput) *string { return &in.Install }, s.mcpDeployInstallComponents)
 
 	installMCPTool(s, server, apiPkg.MCPWriteTool(
+		"sync_secrets",
+		"Sync install secrets",
+		"WRITE OPERATION: Sync configured secrets into the install cluster. "+
+			"Set plan_only to generate the plan without applying. Call list_available_roles (operation_type=sync_secrets, principal_type=sandbox) before passing role. "+
+			mcpWatchAfterStart,
+		true,
+		false,
+	), permissions.InstallConfigure, func(in *mcpSyncSecretsInput) *string { return &in.Install }, s.mcpSyncSecrets)
+
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"reprovision_install",
 		"Reprovision install",
 		"WRITE OPERATION: Reprovision an install (stack, sandbox, then components). "+
