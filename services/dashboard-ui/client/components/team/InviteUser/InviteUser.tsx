@@ -1,33 +1,94 @@
-import { useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { Banner } from '@/components/common/Banner'
+import { Button } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
-import { Input } from '@/components/common/form/Input'
-import { Label } from '@/components/common/form/Label'
+import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
+import { FormInput } from '@/components/common/form/FormInput'
+import { FormSelect } from '@/components/common/form/FormSelect'
 import { Select } from '@/components/common/form/Select'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
-import type { TAPIError, TOrgInvite } from '@/types'
+import type {
+  TAPIError,
+  TApp,
+  TInstall,
+  TOrgInvite,
+  TRoleDefinitionView,
+} from '@/types'
+import {
+  defaultInviteScopeId,
+  defaultInviteScopeKind,
+  inviteError,
+  inviteRoleOptions,
+  inviteScopeOptions,
+  type TInviteScopeKind,
+} from '@/utils/invite-bindings'
+import { inviteUserSchema, type InviteUserValues } from './schema'
 
 export const InviteUserModal = ({
+  orgId,
   isPending,
   isResendPending,
   error,
   invites,
-  roleOptions,
+  roles,
+  rolesLoading,
+  rolesError,
+  onRetryRoles,
+  apps,
+  installs,
+  resourcesLoading,
+  resourcesError,
+  onRetryResources,
+  onScopeKindChange,
   onSubmit,
   onResend,
   ...props
 }: {
+  orgId: string
   isPending: boolean
   isResendPending?: boolean
   error: TAPIError | null
   invites?: TOrgInvite[]
-  roleOptions: { value: string; label: string; description?: string }[]
-  onSubmit: (params: { email: string; roleType: string }) => void
+  roles: TRoleDefinitionView[]
+  rolesLoading?: boolean
+  rolesError?: TAPIError | null
+  onRetryRoles?: () => void
+  apps?: TApp[]
+  installs?: TInstall[]
+  resourcesLoading?: boolean
+  resourcesError?: TAPIError | null
+  onRetryResources?: () => void
+  onScopeKindChange?: (kind: TInviteScopeKind) => void
+  onSubmit: (values: InviteUserValues) => void
   onResend?: (inviteId: string) => void
 } & Omit<IModal, 'onSubmit'>) => {
-  const [email, setEmail] = useState('')
-  const [roleType, setRoleType] = useState('org_admin')
+  const form = useForm({
+    defaultValues: {
+      email: '',
+      roleId: '',
+      scopeKind: 'org',
+      scopeId: orgId,
+    } as InviteUserValues,
+    validators: { onMount: inviteUserSchema, onChange: inviteUserSchema },
+    onSubmit: ({ value }) => onSubmit(value),
+  })
+
+  const canSubmit = useStore(form.store, (s) => s.canSubmit)
+  const email = useStore(form.store, (s) => s.values.email)
+  const roleId = useStore(form.store, (s) => s.values.roleId)
+  const scopeKind = useStore(form.store, (s) => s.values.scopeKind)
+
+  const selectedRole = roles.find((role) => role.id === roleId)
+  const scopeOptions = inviteScopeOptions(selectedRole)
+  const loadError = rolesError || (scopeKind !== 'org' && resourcesError)
+  const loading = rolesLoading || (scopeKind !== 'org' && resourcesLoading)
+
+  const setScopeKind = (kind: TInviteScopeKind) => {
+    form.setFieldValue('scopeKind', kind)
+    form.setFieldValue('scopeId', defaultInviteScopeId(kind, orgId))
+    onScopeKindChange?.(kind)
+  }
 
   const normalizedEmail = email.trim().toLowerCase()
   const matchedInvite = normalizedEmail
@@ -38,11 +99,40 @@ export const InviteUserModal = ({
       )
     : undefined
 
+  const resourceOptions =
+    scopeKind === 'app'
+      ? [
+          { value: '*', label: 'All apps · current and future' },
+          ...(apps ?? []).map((app) => ({
+            value: app.id ?? '',
+            label: app.name ?? app.id ?? '',
+          })),
+        ]
+      : [
+          { value: '*', label: 'All installs · current and future' },
+          ...(installs ?? []).map((install) => ({
+            value: install.id ?? '',
+            label: `${install.app?.name || install.app_id} / ${install.name || install.id}`,
+            content: (
+              <Text family="mono">
+                {install.app?.name || install.app_id} /{' '}
+                {install.name || install.id}
+              </Text>
+            ),
+            detail: (
+              <Text family="mono" variant="subtext">
+                {install.id}
+              </Text>
+            ),
+            searchText: `${install.id} ${install.app_id}`,
+          })),
+        ]
+
   const primaryActionTrigger = matchedInvite
     ? {
         children: isResendPending ? (
           <span className="flex items-center gap-2">
-            <Icon variant="Loading" /> Resending...
+            <Icon variant="Loading" /> Resending invite
           </span>
         ) : (
           <span className="flex items-center gap-2">
@@ -51,14 +141,13 @@ export const InviteUserModal = ({
           </span>
         ),
         disabled: isResendPending,
-        onClick: () =>
-          matchedInvite.id && onResend?.(matchedInvite.id),
+        onClick: () => matchedInvite.id && onResend?.(matchedInvite.id),
         variant: 'primary' as const,
       }
     : {
         children: isPending ? (
           <span className="flex items-center gap-2">
-            <Icon variant="Loading" /> Inviting...
+            <Icon variant="Loading" /> Inviting user
           </span>
         ) : (
           <span className="flex items-center gap-2">
@@ -66,8 +155,8 @@ export const InviteUserModal = ({
             Invite user
           </span>
         ),
-        disabled: !email || isPending,
-        onClick: () => onSubmit({ email, roleType }),
+        disabled: !canSubmit || isPending || loading || !!loadError,
+        onClick: () => form.handleSubmit(),
         variant: 'primary' as const,
       }
 
@@ -82,40 +171,117 @@ export const InviteUserModal = ({
       primaryActionTrigger={primaryActionTrigger}
       {...props}
     >
-      <div className="flex flex-col gap-6">
-        {error ? (
-          <Banner theme="error">
-            {error?.error || 'Unable to invite user to organization'}
-          </Banner>
-        ) : null}
+      <form
+        autoComplete="off"
+        noValidate
+        onSubmit={(e) => e.preventDefault()}
+        className="flex flex-col gap-6"
+      >
+        <FormErrorBanner error={inviteError(error)} fallback="Invite failed" />
         {matchedInvite ? (
           <Banner theme="info">
             {email} already has a pending invite. Resend it to send another
-            email.
+            email, or revoke it and invite again to change their access.
           </Banner>
         ) : null}
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="invite-email">
-            Email address of the user you want to invite
-          </Label>
-          <Input
-            id="invite-email"
-            placeholder="user@email.com"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
+
+        <form.Field name="email">
+          {(field) => (
+            <FormInput
+              field={field}
+              id="invite-email"
+              placeholder="user@example.com"
+              type="email"
+              disabled={isPending}
+              labelProps={{ labelText: 'Email address' }}
+            />
+          )}
+        </form.Field>
+
         {matchedInvite ? null : (
-          <Select
-            value={roleType}
-            onChange={(value) => setRoleType(value)}
-            options={roleOptions}
-            labelProps={{ labelText: 'Role' }}
-          />
+          <>
+            {loadError ? (
+              <Banner theme="error">
+                <div className="flex flex-col items-start gap-2">
+                  <Text>
+                    {rolesError
+                      ? 'Unable to load roles'
+                      : `Unable to load ${scopeKind}s`}
+                  </Text>
+                  <Text variant="subtext">
+                    {loadError.description ||
+                      'Try again before sending this invite.'}
+                  </Text>
+                  <Button
+                    type="button"
+                    disabled={rolesError ? rolesLoading : resourcesLoading}
+                    onClick={rolesError ? onRetryRoles : onRetryResources}
+                  >
+                    {(rolesError ? rolesLoading : resourcesLoading)
+                      ? 'Retrying...'
+                      : 'Retry'}
+                  </Button>
+                </div>
+              </Banner>
+            ) : null}
+            <form.Field
+              name="roleId"
+              listeners={{
+                onChange: ({ value }) =>
+                  setScopeKind(
+                    defaultInviteScopeKind(
+                      roles.find((role) => role.id === value)
+                    )
+                  ),
+              }}
+            >
+              {(field) => (
+                <FormSelect
+                  field={field}
+                  options={inviteRoleOptions(roles)}
+                  disabled={isPending || rolesLoading || !!rolesError}
+                  placeholder={
+                    rolesLoading ? 'Loading roles...' : 'Select a role'
+                  }
+                  labelProps={{ labelText: 'Role' }}
+                  helperText={selectedRole?.description}
+                />
+              )}
+            </form.Field>
+
+            {selectedRole && scopeOptions.length > 1 ? (
+              <Select
+                value={scopeKind}
+                options={scopeOptions}
+                disabled={isPending}
+                onChange={(value) => setScopeKind(value as TInviteScopeKind)}
+                labelProps={{ labelText: 'Applies to' }}
+              />
+            ) : null}
+
+            {selectedRole && scopeKind !== 'org' ? (
+              <form.Field name="scopeId">
+                {(field) => (
+                  <FormSelect
+                    field={field}
+                    options={resourceOptions}
+                    disabled={isPending || resourcesLoading || !!resourcesError}
+                    searchable
+                    placeholder={
+                      resourcesLoading
+                        ? `Loading ${scopeKind}s...`
+                        : `Select an ${scopeKind}`
+                    }
+                    labelProps={{
+                      labelText: scopeKind === 'app' ? 'App' : 'Install',
+                    }}
+                  />
+                )}
+              </form.Field>
+            ) : null}
+          </>
         )}
-      </div>
+      </form>
     </Modal>
   )
 }
