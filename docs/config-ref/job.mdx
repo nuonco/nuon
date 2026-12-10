@@ -34,7 +34,7 @@ title: 'Job'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`operation`**<br/>string | operation type<br/>Type of operation: provision, deprovision, update, reprovision, or trigger | **✅ Required** | `"provision"`, `"deploy"`, `"deprovision"` |
+| **`operation`**<br/>string | operation type<br/>Sandbox: provision, deprovision, reprovision, or sync_secrets. Components: deploy or teardown. sync_secrets is only valid on the sandbox | **✅ Required** | `"provision"`, `"deploy"`, `"sync_secrets"` |
 | **`role`**<br/>string | IAM role name<br/>Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs | **✅ Required** | `"{{.nuon.install.id}}-maintenance"`, `"{{.nuon.install.id}}-provision"` |
 
 ### `registry_retention`
