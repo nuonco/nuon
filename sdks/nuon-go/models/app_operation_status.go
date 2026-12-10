@@ -30,8 +30,8 @@ func (m AppOperationStatus) Pointer() *AppOperationStatus {
 
 const (
 
-	// AppOperationStatusStarted captures enum value "started"
-	AppOperationStatusStarted AppOperationStatus = "started"
+	// AppOperationStatusFailed captures enum value "failed"
+	AppOperationStatusFailed AppOperationStatus = "failed"
 
 	// AppOperationStatusFinished captures enum value "finished"
 	AppOperationStatusFinished AppOperationStatus = "finished"
@@ -39,8 +39,8 @@ const (
 	// AppOperationStatusNoop captures enum value "noop"
 	AppOperationStatusNoop AppOperationStatus = "noop"
 
-	// AppOperationStatusFailed captures enum value "failed"
-	AppOperationStatusFailed AppOperationStatus = "failed"
+	// AppOperationStatusStarted captures enum value "started"
+	AppOperationStatusStarted AppOperationStatus = "started"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var appOperationStatusEnum []any
 
 func init() {
 	var res []AppOperationStatus
-	if err := json.Unmarshal([]byte(`["started","finished","noop","failed"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["failed","finished","noop","started"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

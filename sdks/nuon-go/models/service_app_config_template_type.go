@@ -45,14 +45,26 @@ const (
 	// ServiceAppConfigTemplateTypeAzureDashAks captures enum value "azure-aks"
 	ServiceAppConfigTemplateTypeAzureDashAks ServiceAppConfigTemplateType = "azure-aks"
 
+	// ServiceAppConfigTemplateTypeContainerDashImage captures enum value "container-image"
+	ServiceAppConfigTemplateTypeContainerDashImage ServiceAppConfigTemplateType = "container-image"
+
+	// ServiceAppConfigTemplateTypeEcrDashContainerDashImage captures enum value "ecr-container-image"
+	ServiceAppConfigTemplateTypeEcrDashContainerDashImage ServiceAppConfigTemplateType = "ecr-container-image"
+
 	// ServiceAppConfigTemplateTypeFlat captures enum value "flat"
 	ServiceAppConfigTemplateTypeFlat ServiceAppConfigTemplateType = "flat"
 
-	// ServiceAppConfigTemplateTypeTopDashLevel captures enum value "top-level"
-	ServiceAppConfigTemplateTypeTopDashLevel ServiceAppConfigTemplateType = "top-level"
+	// ServiceAppConfigTemplateTypeHelm captures enum value "helm"
+	ServiceAppConfigTemplateTypeHelm ServiceAppConfigTemplateType = "helm"
+
+	// ServiceAppConfigTemplateTypeInputs captures enum value "inputs"
+	ServiceAppConfigTemplateTypeInputs ServiceAppConfigTemplateType = "inputs"
 
 	// ServiceAppConfigTemplateTypeInstaller captures enum value "installer"
 	ServiceAppConfigTemplateTypeInstaller ServiceAppConfigTemplateType = "installer"
+
+	// ServiceAppConfigTemplateTypeJob captures enum value "job"
+	ServiceAppConfigTemplateTypeJob ServiceAppConfigTemplateType = "job"
 
 	// ServiceAppConfigTemplateTypeRunner captures enum value "runner"
 	ServiceAppConfigTemplateTypeRunner ServiceAppConfigTemplateType = "runner"
@@ -60,26 +72,14 @@ const (
 	// ServiceAppConfigTemplateTypeSandbox captures enum value "sandbox"
 	ServiceAppConfigTemplateTypeSandbox ServiceAppConfigTemplateType = "sandbox"
 
-	// ServiceAppConfigTemplateTypeInputs captures enum value "inputs"
-	ServiceAppConfigTemplateTypeInputs ServiceAppConfigTemplateType = "inputs"
-
 	// ServiceAppConfigTemplateTypeTerraform captures enum value "terraform"
 	ServiceAppConfigTemplateTypeTerraform ServiceAppConfigTemplateType = "terraform"
 
 	// ServiceAppConfigTemplateTypeTerraformInfra captures enum value "terraformInfra"
 	ServiceAppConfigTemplateTypeTerraformInfra ServiceAppConfigTemplateType = "terraformInfra"
 
-	// ServiceAppConfigTemplateTypeHelm captures enum value "helm"
-	ServiceAppConfigTemplateTypeHelm ServiceAppConfigTemplateType = "helm"
-
-	// ServiceAppConfigTemplateTypeJob captures enum value "job"
-	ServiceAppConfigTemplateTypeJob ServiceAppConfigTemplateType = "job"
-
-	// ServiceAppConfigTemplateTypeContainerDashImage captures enum value "container-image"
-	ServiceAppConfigTemplateTypeContainerDashImage ServiceAppConfigTemplateType = "container-image"
-
-	// ServiceAppConfigTemplateTypeEcrDashContainerDashImage captures enum value "ecr-container-image"
-	ServiceAppConfigTemplateTypeEcrDashContainerDashImage ServiceAppConfigTemplateType = "ecr-container-image"
+	// ServiceAppConfigTemplateTypeTopDashLevel captures enum value "top-level"
+	ServiceAppConfigTemplateTypeTopDashLevel ServiceAppConfigTemplateType = "top-level"
 )
 
 // for schema
@@ -87,7 +87,7 @@ var serviceAppConfigTemplateTypeEnum []any
 
 func init() {
 	var res []ServiceAppConfigTemplateType
-	if err := json.Unmarshal([]byte(`["aws-ecs","aws-ecs-byovpc","aws-eks","aws-eks-byovpc","azure-aks","flat","top-level","installer","runner","sandbox","inputs","terraform","terraformInfra","helm","job","container-image","ecr-container-image"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws-ecs","aws-ecs-byovpc","aws-eks","aws-eks-byovpc","azure-aks","container-image","ecr-container-image","flat","helm","inputs","installer","job","runner","sandbox","terraform","terraformInfra","top-level"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

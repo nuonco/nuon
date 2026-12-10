@@ -30,20 +30,20 @@ func (m AppRunnerProcessType) Pointer() *AppRunnerProcessType {
 
 const (
 
-	// AppRunnerProcessTypeMng captures enum value "mng"
-	AppRunnerProcessTypeMng AppRunnerProcessType = "mng"
-
-	// AppRunnerProcessTypeInstall captures enum value "install"
-	AppRunnerProcessTypeInstall AppRunnerProcessType = "install"
+	// AppRunnerProcessTypeEmpty captures enum value ""
+	AppRunnerProcessTypeEmpty AppRunnerProcessType = ""
 
 	// AppRunnerProcessTypeBuild captures enum value "build"
 	AppRunnerProcessTypeBuild AppRunnerProcessType = "build"
 
+	// AppRunnerProcessTypeInstall captures enum value "install"
+	AppRunnerProcessTypeInstall AppRunnerProcessType = "install"
+
+	// AppRunnerProcessTypeMng captures enum value "mng"
+	AppRunnerProcessTypeMng AppRunnerProcessType = "mng"
+
 	// AppRunnerProcessTypeOrg captures enum value "org"
 	AppRunnerProcessTypeOrg AppRunnerProcessType = "org"
-
-	// AppRunnerProcessTypeEmpty captures enum value ""
-	AppRunnerProcessTypeEmpty AppRunnerProcessType = ""
 )
 
 // for schema
@@ -51,7 +51,7 @@ var appRunnerProcessTypeEnum []any
 
 func init() {
 	var res []AppRunnerProcessType
-	if err := json.Unmarshal([]byte(`["mng","install","build","org",""]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["","build","install","mng","org"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

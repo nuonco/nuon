@@ -33,11 +33,11 @@ const (
 	// ServiceInstallActivityTypeActionRun captures enum value "action_run"
 	ServiceInstallActivityTypeActionRun ServiceInstallActivityType = "action_run"
 
-	// ServiceInstallActivityTypeRunbookRun captures enum value "runbook_run"
-	ServiceInstallActivityTypeRunbookRun ServiceInstallActivityType = "runbook_run"
-
 	// ServiceInstallActivityTypePolicyCheck captures enum value "policy_check"
 	ServiceInstallActivityTypePolicyCheck ServiceInstallActivityType = "policy_check"
+
+	// ServiceInstallActivityTypeRunbookRun captures enum value "runbook_run"
+	ServiceInstallActivityTypeRunbookRun ServiceInstallActivityType = "runbook_run"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var serviceInstallActivityTypeEnum []any
 
 func init() {
 	var res []ServiceInstallActivityType
-	if err := json.Unmarshal([]byte(`["action_run","runbook_run","policy_check"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["action_run","policy_check","runbook_run"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
