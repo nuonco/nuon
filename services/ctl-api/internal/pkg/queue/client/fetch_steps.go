@@ -153,9 +153,6 @@ func (c *Client) awaitHandlerReady(ctx context.Context, q *app.QueueSignal) (*ha
 			return nil, errors.Wrap(reloadErr, "unable to reload queue signal")
 		}
 		q = reloaded
-		if q.Workflow.RunID != "" {
-			return &handler.ReadyResponse{RunID: q.Workflow.RunID}, nil
-		}
 
 		timer := time.NewTimer(handlerReadyPoll)
 		select {
