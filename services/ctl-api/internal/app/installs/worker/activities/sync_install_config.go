@@ -43,6 +43,9 @@ type SyncInstallConfigOutput struct {
 	WorkflowID             string `json:"workflow_id,omitempty"`
 
 	RegistryRetentionChanged bool `json:"registry_retention_changed,omitempty"`
+
+	Skipped    bool   `json:"skipped,omitempty"`
+	SkipReason string `json:"skip_reason,omitempty"`
 }
 
 // @temporal-gen-v2 activity
@@ -116,6 +119,21 @@ func (a *Activities) SyncInstallConfig(ctx context.Context, input *SyncInstallCo
 	}
 	if input.InstallID != "" && result.InstallID != input.InstallID {
 		return nil, fmt.Errorf("install config %q no longer names install %s", input.InstallConfig.Name, input.InstallID)
+	}
+
+	// Checked before the version branch so a retry with a pending version cannot schedule a workflow.
+	if result.Skipped {
+		a.l.Info("skipped install config sync",
+			zap.String("install_id", result.InstallID),
+			zap.String("install_name", result.InstallName),
+			zap.String("skip_reason", result.SkipReason),
+		)
+		return &SyncInstallConfigOutput{
+			InstallID:   result.InstallID,
+			InstallName: result.InstallName,
+			Skipped:     true,
+			SkipReason:  result.SkipReason,
+		}, nil
 	}
 
 	if version.ID == "" {

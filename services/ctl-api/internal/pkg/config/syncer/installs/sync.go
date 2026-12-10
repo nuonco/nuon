@@ -61,6 +61,15 @@ func SyncInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelper
 		Where(app.Install{AppID: appID, Name: install.Name}).
 		First(&existing).Error
 
+	if err == nil && dbgenerics.HstoreValue(existing.Metadata, "managed_by") == app.ManagedByDashboard {
+		return &sync.InstallSyncResult{
+			InstallID:   existing.ID,
+			InstallName: existing.Name,
+			Skipped:     true,
+			SkipReason:  "install is managed from the dashboard (managed_by nuon/dashboard); git install config was not applied",
+		}, nil
+	}
+
 	var cloudConnectionID string
 	if install.CloudConnection != "" {
 		connection, resolveErr := resolveCloudConnection(ctx, db, application.OrgID, install)

@@ -101,6 +101,9 @@ type InstallSyncResult struct {
 	AppBranchID      string     `json:"app_branch_id,omitempty"`
 
 	RegistryRetentionChanged bool `json:"registry_retention_changed,omitempty"`
+
+	Skipped    bool   `json:"skipped,omitempty"`
+	SkipReason string `json:"skip_reason,omitempty"`
 }
 
 // ComponentState represents the synchronized state of a component.
