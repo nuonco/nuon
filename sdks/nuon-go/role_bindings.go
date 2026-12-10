@@ -56,7 +56,7 @@ func (c *client) SetAccountAccess(ctx context.Context, accountID, ifMatch string
 		Context: ctx, AccountID: accountID, IfMatch: ifMatch, Req: req,
 	}, c.getOrgIDAuthInfo())
 	if err != nil {
-		return nil, "", err
+		return nil, "", wrapAccessError(err)
 	}
 	return resp.Payload, resp.ETag, nil
 }
