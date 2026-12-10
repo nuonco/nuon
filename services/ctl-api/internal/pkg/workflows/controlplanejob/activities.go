@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
@@ -17,6 +20,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/metrics"
+	plantypes "github.com/nuonco/nuon/pkg/plans/types"
 	"github.com/nuonco/nuon/pkg/redact"
 	runnercontrolplane "github.com/nuonco/nuon/pkg/runner/controlplane"
 	"github.com/nuonco/nuon/pkg/runner/errcapture"
@@ -31,12 +35,15 @@ import (
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/errparse/all"
 	runnerhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/buildisolation"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/buildsource"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/compositeerrors"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/kafka"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
@@ -51,11 +58,18 @@ type Activities struct {
 	kafka                   *kafka.Producer
 	cloudConnectionsHelpers cloudconnections.ImageAuthorizer
 	vcsHelpers              *vcshelpers.Helpers
+	orgRegistry             *orgregistry.Client
+	acctClient              *account.Client
+
+	dispatcherOnce sync.Once
+	dispatcher     *buildisolation.Dispatcher
+	dispatcherErr  error
 }
 
 type ActivityParams struct {
 	fx.In
 
+	V    *validator.Validate
 	DB   *gorm.DB `name:"psql"`
 	CHDB *gorm.DB `name:"ch"`
 	Cfg  *internal.Config
@@ -63,13 +77,18 @@ type ActivityParams struct {
 	MW   metrics.Writer
 
 	BlobSvc                 blobstore.Service
-	StatusActivities        *statusactivities.Activities
+	StatusActivities        *statusactivities.Activities `optional:"true"`
 	Kafka                   *kafka.Producer
 	CloudConnectionsHelpers *cloudconnectionshelpers.Helpers
 	VcsHelpers              *vcshelpers.Helpers
+	AcctClient              *account.Client
 }
 
 func NewActivities(params ActivityParams) *Activities {
+	statusActs := params.StatusActivities
+	if statusActs == nil {
+		statusActs = statusactivities.New(statusactivities.Params{DB: params.DB, MW: params.MW, L: params.L})
+	}
 	return &Activities{
 		db:                      params.DB,
 		chDB:                    params.CHDB,
@@ -77,10 +96,12 @@ func NewActivities(params ActivityParams) *Activities {
 		l:                       params.L,
 		mw:                      params.MW,
 		blobSvc:                 params.BlobSvc,
-		statusActivities:        params.StatusActivities,
+		statusActivities:        statusActs,
 		kafka:                   params.Kafka,
 		cloudConnectionsHelpers: params.CloudConnectionsHelpers,
 		vcsHelpers:              params.VcsHelpers,
+		orgRegistry:             orgregistry.New(params.V, params.DB, params.Cfg),
+		acctClient:              params.AcctClient,
 	}
 }
 
@@ -91,6 +112,10 @@ func (a *Activities) AllActivities() []any {
 		a.ControlPlaneJobFinalize,
 	}
 }
+
+var ErrJobNotInProgress = errors.New("runner job is not in progress")
+
+const isolatedTokenGrace = 10 * time.Minute
 
 type EnsureExecutionResponse struct {
 	ExecutionID         string        `json:"execution_id"`
@@ -148,7 +173,11 @@ func (a *Activities) ensureExecution(ctx context.Context, jobID string) (*Ensure
 	if err := a.updateJob(ctx, job.ID, app.RunnerJobStatusInProgress, "in-progress"); err != nil {
 		return nil, err
 	}
-	return &EnsureExecutionResponse{ExecutionID: execution.ID, JobExecutionTimeout: job.ExecutionTimeout}, nil
+	timeout := job.ExecutionTimeout
+	if timeout > 0 && buildisolation.MayApply(a.cfg, job.Type) {
+		timeout += buildisolation.StartupGrace
+	}
+	return &EnsureExecutionResponse{ExecutionID: execution.ID, JobExecutionTimeout: timeout}, nil
 }
 
 // @temporal-gen-v2 activity
@@ -172,11 +201,21 @@ func (a *Activities) runJob(ctx context.Context, jobID, executionID string) erro
 	capture := errcapture.New()
 	ctx = errcapture.NewContext(ctx, capture)
 
-	executor, err := runnercontrolplane.NewExecutor(a, a.l, runnercontrolplane.Config{GitRef: a.cfg.GitRef})
-	if err != nil {
-		return fmt.Errorf("unable to create control-plane executor: %w", err)
+	isolated := false
+	if buildisolation.MayApply(a.cfg, job.Type) {
+		var org app.Org
+		if err := a.db.WithContext(ctx).Select("id", "sandbox_mode").Where(&app.Org{ID: job.OrgID}).First(&org).Error; err != nil {
+			return fmt.Errorf("unable to get org: %w", err)
+		}
+		isolated = buildisolation.Applies(a.cfg, &org, job.Type)
 	}
-	if err := executor.Execute(ctx, toRunnerJobModel(job), toRunnerExecutionModel(&execution)); err != nil {
+
+	if isolated {
+		err = a.runIsolated(ctx, job, &execution)
+	} else {
+		err = a.runInProcess(ctx, job, &execution)
+	}
+	if err != nil {
 		if failureErr := a.ensureFailureResult(ctx, jobID, executionID, err.Error()); failureErr != nil {
 			a.l.Warn("unable to persist control-plane failure result", zap.Error(failureErr))
 		}
@@ -186,6 +225,74 @@ func (a *Activities) runJob(ctx context.Context, jobID, executionID string) erro
 		return err
 	}
 	return nil
+}
+
+func (a *Activities) runInProcess(ctx context.Context, job *app.RunnerJob, execution *app.RunnerJobExecution) error {
+	executor, err := runnercontrolplane.NewExecutor(a, a.l, runnercontrolplane.Config{GitRef: a.cfg.GitRef})
+	if err != nil {
+		return fmt.Errorf("unable to create control-plane executor: %w", err)
+	}
+	return executor.Execute(ctx, toRunnerJobModel(job), toRunnerExecutionModel(execution))
+}
+
+func (a *Activities) getDispatcher() (*buildisolation.Dispatcher, error) {
+	a.dispatcherOnce.Do(func() {
+		a.dispatcher, a.dispatcherErr = buildisolation.New(a.cfg)
+	})
+	if a.dispatcherErr != nil {
+		return nil, fmt.Errorf("unable to create build dispatcher: %w", a.dispatcherErr)
+	}
+	return a.dispatcher, nil
+}
+
+func (a *Activities) runIsolated(ctx context.Context, job *app.RunnerJob, execution *app.RunnerJobExecution) error {
+	dispatcher, err := a.getDispatcher()
+	if err != nil {
+		return err
+	}
+
+	timeout := job.ExecutionTimeout
+	if timeout <= 0 {
+		timeout = time.Hour
+	}
+	token, err := a.acctClient.IssueControlPlaneJobToken(ctx, job.OrgID, job.ID, timeout+isolatedTokenGrace)
+	if err != nil {
+		return fmt.Errorf("unable to issue build executor token: %w", err)
+	}
+	var revoked atomic.Bool
+	revoke := func() {
+		if revoked.Load() {
+			return
+		}
+		if a.revokeJobTokens(job.ID) {
+			revoked.Store(true)
+		}
+	}
+	defer revoke()
+
+	a.l.Info("dispatching isolated control-plane build",
+		zap.String("runner_job.id", job.ID),
+		zap.String("runner_job.type", string(job.Type)),
+		zap.String("isolation", a.cfg.ControlPlaneBuildIsolation),
+	)
+	return dispatcher.Run(ctx, buildisolation.Request{
+		OrgID:       job.OrgID,
+		JobID:       job.ID,
+		ExecutionID: execution.ID,
+		Token:       token.Token,
+		Timeout:     timeout,
+		Revoke:      revoke,
+	})
+}
+
+func (a *Activities) revokeJobTokens(jobID string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := a.acctClient.RevokeControlPlaneJobTokens(ctx, jobID); err != nil {
+		a.l.Warn("unable to revoke build executor token", zap.String("runner_job.id", jobID), zap.Error(err))
+		return false
+	}
+	return true
 }
 
 type FinalizeOutcome struct {
@@ -205,6 +312,18 @@ func (a *Activities) finalize(ctx context.Context, jobID, executionID string, ou
 	job, err := a.getJob(ctx, jobID)
 	if err != nil {
 		return nil, err
+	}
+	if buildisolation.MayApply(a.cfg, job.Type) {
+		a.revokeJobTokens(jobID)
+		if outcome.Status != app.RunnerJobExecutionStatusFinished {
+			dispatcher, err := a.getDispatcher()
+			if err == nil {
+				err = dispatcher.Delete(ctx, executionID)
+			}
+			if err != nil {
+				a.l.Warn("unable to delete build executor job", zap.String("runner_job.id", jobID), zap.Error(err))
+			}
+		}
 	}
 	ctx = cctx.SetOrgIDContext(ctx, job.OrgID)
 	ctx = cctx.SetAccountIDContext(ctx, job.CreatedByID)
@@ -310,24 +429,12 @@ func (a *Activities) GetJobPlanJSON(ctx context.Context, jobID string) (string, 
 }
 
 func (a *Activities) GetJobCompositePlan(ctx context.Context, jobID string) (*models.PlantypesCompositePlan, error) {
-	var plan app.RunnerJobPlan
-	if err := a.db.WithContext(ctx).Where(&app.RunnerJobPlan{RunnerJobID: jobID}).First(&plan).Error; err != nil {
-		return nil, fmt.Errorf("unable to get runner job plan: %w", err)
+	compositePlan, err := a.storedCompositePlan(ctx, jobID)
+	if err != nil {
+		return nil, err
 	}
 
-	compositePlan, _ := plan.GetCompositePlan(ctx, a.cfg.BlobReadEnabled)
-	if compositePlan.IsEmpty() {
-		job, err := a.getJob(ctx, jobID)
-		if err != nil {
-			return nil, err
-		}
-		compositePlan, err = plan.DeriveCompositePlan(job)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	compositePlan, err := runnerhelpers.ResumeBuildSource(ctx, a.db, jobID, compositePlan)
+	compositePlan, err = runnerhelpers.ResumeBuildSource(ctx, a.db, jobID, compositePlan)
 	if err != nil {
 		return nil, err
 	}
@@ -344,6 +451,57 @@ func (a *Activities) GetJobCompositePlan(ctx context.Context, jobID string) (*mo
 		return nil, fmt.Errorf("unable to convert composite plan: %w", err)
 	}
 	return &result, nil
+}
+
+func (a *Activities) storedCompositePlan(ctx context.Context, jobID string) (*plantypes.CompositePlan, error) {
+	var plan app.RunnerJobPlan
+	if err := a.db.WithContext(ctx).Where(&app.RunnerJobPlan{RunnerJobID: jobID}).First(&plan).Error; err != nil {
+		return nil, fmt.Errorf("unable to get runner job plan: %w", err)
+	}
+
+	compositePlan, _ := plan.GetCompositePlan(ctx, a.cfg.BlobReadEnabled)
+	if !compositePlan.IsEmpty() {
+		return compositePlan, nil
+	}
+	job, err := a.getJob(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	return plan.DeriveCompositePlan(job)
+}
+
+func (a *Activities) CreateJobRegistryCredentials(ctx context.Context, jobID string) (*models.ServiceCreateRunnerJobRegistryCredentialsResponse, error) {
+	job, err := a.getJob(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	if job.Status != app.RunnerJobStatusInProgress {
+		return nil, fmt.Errorf("%w: runner job %s is %s", ErrJobNotInProgress, job.ID, job.Status)
+	}
+	if a.cfg.IsGCP() {
+		return nil, fmt.Errorf("control-plane job registry credentials are not supported on GCP")
+	}
+	compositePlan, err := a.storedCompositePlan(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+	cred, err := a.orgRegistry.MintForJob(ctx, job, compositePlan)
+	if err != nil {
+		return nil, fmt.Errorf("unable to mint registry credentials for job %s: %w", job.ID, err)
+	}
+
+	a.l.Info("minted control-plane job registry credentials",
+		zap.String("runner_job.id", job.ID),
+		zap.String("runner_job.type", string(job.Type)),
+		zap.String("app.id", cred.AppID),
+		zap.Bool("push", cred.Push),
+	)
+	return &models.ServiceCreateRunnerJobRegistryCredentialsResponse{
+		Username:      cred.Username,
+		Password:      cred.Password,
+		ServerAddress: cred.ServerAddress,
+		Repository:    cred.Repository,
+	}, nil
 }
 
 func (a *Activities) UpdateJobExecution(ctx context.Context, jobID, executionID string, req *models.ServiceUpdateRunnerJobExecutionRequest) (*models.AppRunnerJobExecution, error) {
