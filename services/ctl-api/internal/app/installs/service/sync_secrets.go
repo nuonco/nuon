@@ -18,6 +18,7 @@ import (
 type SyncSecretsRequest struct {
 	RequestID string `json:"request_id,omitempty" validate:"omitempty,max=255"`
 	PlanOnly  bool   `json:"plan_only"`
+	Role      string `json:"role,omitempty"`
 }
 
 // @ID						SyncSecrets
@@ -53,6 +54,11 @@ func (s *service) SyncSecrets(ctx *gin.Context) {
 		return
 	}
 
+	if err := s.helpers.ValidateInstallRole(ctx, install.ID, req.Role); err != nil {
+		ctx.Error(stderr.NewInvalidRequest(err))
+		return
+	}
+
 	if req.RequestID != "" {
 		hashReq := req
 		hashReq.RequestID = ""
@@ -66,7 +72,7 @@ func (s *service) SyncSecrets(ctx *gin.Context) {
 			WorkflowType: app.WorkflowTypeSyncSecrets,
 			Metadata:     map[string]string{},
 			PlanOnly:     req.PlanOnly,
-			Role:         "",
+			Role:         req.Role,
 			RequestID:    req.RequestID,
 			RequestHash:  hash,
 			Operation:    "sync-secrets",
@@ -80,12 +86,12 @@ func (s *service) SyncSecrets(ctx *gin.Context) {
 		return
 	}
 
-	workflow, err := s.helpers.CreateWorkflow(ctx,
+	workflow, err := s.helpers.CreateWorkflowWithRole(ctx,
 		install.ID,
 		app.WorkflowTypeSyncSecrets,
 		map[string]string{},
 		req.PlanOnly,
-		nil,
+		req.Role,
 	)
 	if err != nil {
 		ctx.Error(err)

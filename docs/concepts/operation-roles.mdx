@@ -38,6 +38,7 @@ When you need to resolve a deeper issue or outage, use a [break glass role](/con
 Each time Nuon changes something in your customer's account, the runner assumes a role to do it. That happens when it:
 
 - Sets up, updates, or removes the install's base infrastructure (the [sandbox](/concepts/sandboxes))
+- Syncs configured secrets into the install cluster
 - Deploys or removes a [component](/concepts/components)
 - Runs an [action](/concepts/actions)
 
@@ -45,7 +46,7 @@ By default, each of these uses one of the three standard roles. You can choose a
 
 - **On the sandbox, a component, or an action:** in its config file.
 - **For the whole app:** with rules in `operation_roles.toml`, such as one role for every component teardown.
-- **For a single run:** from the dashboard or command line.
+- **For a single run:** from the dashboard, a runbook step, or the command line.
 
 If you set a role in more than one place, see [which role a run uses](/guides/operation-roles#which-role-a-run-uses).
 

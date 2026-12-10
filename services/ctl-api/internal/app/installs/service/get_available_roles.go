@@ -35,7 +35,7 @@ type AvailableRolesResponse struct {
 // @Description.markdown	get_available_roles.md
 // @Param					install_id					path	string	true	"install ID"
 // @Param					principal_type				query	principal.Type	false	"principal type: component, sandbox, action"
-// @Param					operation_type				query	app.OperationType	false	"operation type: provision, reprovision, deprovision, deploy, teardown, trigger"
+// @Param					operation_type				query	app.OperationType	false	"operation type: provision, reprovision, deprovision, deploy, teardown, trigger, sync_secrets"
 // @Param					workflow_type				query	app.WorkflowType	false	"parent workflow type used to preview the default role"
 // @Param					principal_id				query	string	false	"component ID (required for component) or action workflow ID (omit for adhoc actions)"
 // @Tags					installs
@@ -209,6 +209,13 @@ func (s *service) getDefaultRoleName(
 		return roleSelection.RoleName, nil
 
 	case principal.TypeSandbox:
+		if operationType == app.OperationSyncSecrets {
+			roleSelection, err := operationroles.GetRoleForSecretSync(s.l, appCfg, installStack, installState, "", legacyAzureRoleFallback, legacyGCPRoleFallback)
+			if err != nil {
+				return "", err
+			}
+			return roleSelection.RoleName, nil
+		}
 		var runType app.SandboxRunType
 		switch operationType {
 		case app.OperationDeprovision:
@@ -393,5 +400,5 @@ func validateOperationType(operationType string) error {
 		}
 	}
 
-	return fmt.Errorf("operation_type must be one of: provision, reprovision, deprovision, deploy, teardown, trigger (got: %s)", operationType)
+	return fmt.Errorf("operation_type must be one of: provision, reprovision, deprovision, deploy, teardown, trigger, sync_secrets (got: %s)", operationType)
 }
