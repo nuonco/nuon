@@ -30,11 +30,11 @@ func (m AppAppInputSource) Pointer() *AppAppInputSource {
 
 const (
 
-	// AppAppInputSourceVendor captures enum value "vendor"
-	AppAppInputSourceVendor AppAppInputSource = "vendor"
-
 	// AppAppInputSourceCustomer captures enum value "customer"
 	AppAppInputSourceCustomer AppAppInputSource = "customer"
+
+	// AppAppInputSourceVendor captures enum value "vendor"
+	AppAppInputSourceVendor AppAppInputSource = "vendor"
 )
 
 // for schema
@@ -42,7 +42,7 @@ var appAppInputSourceEnum []any
 
 func init() {
 	var res []AppAppInputSource
-	if err := json.Unmarshal([]byte(`["vendor","customer"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["customer","vendor"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

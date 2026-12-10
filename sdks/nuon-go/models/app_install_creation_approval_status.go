@@ -30,14 +30,14 @@ func (m AppInstallCreationApprovalStatus) Pointer() *AppInstallCreationApprovalS
 
 const (
 
-	// AppInstallCreationApprovalStatusPending captures enum value "pending"
-	AppInstallCreationApprovalStatusPending AppInstallCreationApprovalStatus = "pending"
-
 	// AppInstallCreationApprovalStatusApproved captures enum value "approved"
 	AppInstallCreationApprovalStatusApproved AppInstallCreationApprovalStatus = "approved"
 
 	// AppInstallCreationApprovalStatusDenied captures enum value "denied"
 	AppInstallCreationApprovalStatusDenied AppInstallCreationApprovalStatus = "denied"
+
+	// AppInstallCreationApprovalStatusPending captures enum value "pending"
+	AppInstallCreationApprovalStatusPending AppInstallCreationApprovalStatus = "pending"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appInstallCreationApprovalStatusEnum []any
 
 func init() {
 	var res []AppInstallCreationApprovalStatus
-	if err := json.Unmarshal([]byte(`["pending","approved","denied"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["approved","denied","pending"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
