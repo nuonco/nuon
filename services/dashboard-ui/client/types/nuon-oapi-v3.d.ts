@@ -3485,12 +3485,24 @@ export interface paths {
      *
      * Only service-account tokens are supported: `account_id` must be a service
      * account in the current org (see `POST /v1/service-accounts`). The token
-     * uses the service account's role.
+     * uses the service account's current bindings.
+     *
+     * Issuance requires org-wide `token.create` for both customer-managed and
+     * resource-managed service accounts. Org Admin includes this capability;
+     * install- or app-scoped administration alone is insufficient.
+     *
+     * Managed credentials provide direct workload authority, including runner/job
+     * protocols and state access, rather than only configured workflow execution.
+     * Issuance reuses the existing identity and grants; it does not restore deleted
+     * accounts or revoked bindings, or claim a runner job. The service account must
+     * belong to the selected org and retain valid bindings there.
      *
      * The token secret is returned only in this response; it cannot be
      * retrieved again. Defaults to a duration of one year (`8760h`) if
      * `duration` is not specified. If `invalidate` is set, all existing tokens
-     * for the service account are revoked before the new token is created.
+     * for the service account are revoked before the new token is created; for
+     * a workload account this also disconnects processes using its current
+     * tokens.
      */
     post: operations["CreateToken"];
   };
@@ -6313,7 +6325,7 @@ export interface components {
     /** @enum {string} */
     "app.OperationStatus": "started" | "finished" | "noop" | "failed";
     /** @enum {string} */
-    "app.OperationType": "provision" | "deprovision" | "deploy" | "teardown" | "reprovision" | "trigger";
+    "app.OperationType": "provision" | "deprovision" | "deploy" | "teardown" | "reprovision" | "trigger" | "sync_secrets";
     "app.Org": {
       /** @description Transient fields for counts (not persisted to database) */
       app_count?: number;
@@ -8206,7 +8218,8 @@ export interface components {
       targets?: components["schemas"]["permissions.ResourceKind"][];
       title?: string;
     };
-    "permissions.OperationID": "action.inspect" | "action.create" | "action.update" | "action.delete" | "action.config.create" | "install.action.inspect" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.inspect" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.create" | "install.runbook.inspect" | "notebook.inspect" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credentials.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.inspect" | "app.inspect" | "install.inspect" | "install.create" | "install.configure" | "install.execute" | "runner_job.inspect" | "runner_job.cancel" | "log_stream.append" | "workflow.inspect" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.inspect" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.inspect" | "queue.graph.read" | "org.update" | "org.delete" | "org.telemetry.update" | "org.members.read" | "org.member.add" | "org.member.remove" | "org.member.role.update" | "org.invites.read" | "org.invite.create" | "org.invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "org.webhooks.read" | "org.webhook.create" | "org.webhook.update" | "org.webhook.delete" | "onboarding.manage" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack.read" | "slack.connect" | "slack.disconnect" | "slack.subscription.write" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secrets.read" | "app.secrets.write" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.build.read" | "app.build.create" | "component.inspect" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.components.build" | "component.build.create" | "component_build.inspect" | "component_build.cancel" | "runner.inspect" | "runner.control" | "runner.settings.update" | "runner.tokens.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create";
+    /** @enum {string} */
+    "permissions.OperationID": "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack.read" | "slack.connect" | "slack.disconnect" | "slack.subscription.write" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "runner.inspect" | "runner.control" | "runner.settings.update" | "runner.tokens.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "action.inspect" | "action.create" | "action.update" | "action.delete" | "action.config.create" | "install.action.inspect" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.inspect" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.create" | "install.runbook.inspect" | "notebook.inspect" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credentials.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secrets.read" | "app.secrets.write" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.build.read" | "app.build.create" | "component.inspect" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.components.build" | "component.build.create" | "component_build.inspect" | "component_build.cancel" | "org.update" | "org.delete" | "org.telemetry.update" | "org.members.read" | "org.member.add" | "org.member.remove" | "org.member.role.update" | "org.invites.read" | "org.invite.create" | "org.invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "org.webhooks.read" | "org.webhook.create" | "org.webhook.update" | "org.webhook.delete" | "onboarding.manage" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.inspect" | "app.inspect" | "install.inspect" | "install.create" | "install.configure" | "install.execute" | "runner_job.inspect" | "runner_job.cancel" | "log_stream.append" | "workflow.inspect" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.inspect" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.inspect" | "queue.graph.read";
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
     /** @enum {string} */
@@ -8527,7 +8540,6 @@ export interface components {
       grace_period_seconds?: number;
       keep_tags?: string[];
       max_deletes?: number;
-      owned_tag_patterns?: string[];
       owned_tags?: string[];
       registry: components["schemas"]["configs.OCIRegistryRepository"];
       sandbox_mode?: components["schemas"]["plantypes.SandboxMode"];
@@ -10810,6 +10822,7 @@ export interface components {
     "service.SyncSecretsRequest": {
       plan_only?: boolean;
       request_id?: string;
+      role?: string;
     };
     "service.TeardownInstallComponentRequest": {
       plan_only?: boolean;
@@ -11370,174 +11383,6 @@ export type external = Record<string, never>;
 
 export interface operations {
 
-  /**
-   * get the app branches an install can move to
-   * @description Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
-   */
-  GetInstallAppBranches: {
-    parameters: {
-      query?: {
-        /** @description offset of branches to return */
-        offset?: number;
-        /** @description limit of branches to return */
-        limit?: number;
-        /** @description page number of results to return */
-        page?: number;
-      };
-      path: {
-        /** @description install ID */
-        install_id: string;
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        content: {
-          "application/json": components["schemas"]["app.AppBranch"][];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-    };
-  };
-  /**
-   * get builds of an install component
-   * @description Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
-   */
-  GetInstallComponentBuilds: {
-    parameters: {
-      query?: {
-        /** @description offset of results to return */
-        offset?: number;
-        /** @description limit of results to return */
-        limit?: number;
-        /** @description page number of results to return */
-        page?: number;
-      };
-      path: {
-        /** @description install ID */
-        install_id: string;
-        /** @description component ID */
-        component_id: string;
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        content: {
-          "application/json": components["schemas"]["app.ComponentBuild"][];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-    };
-  };
-  /**
-   * get the input schema of an install's app config
-   * @description Returns the input groups and inputs declared by the app config the install is pinned to. Requires permission to read the install's configuration, not to read the app.
-   */
-  GetInstallInputConfig: {
-    parameters: {
-      path: {
-        /** @description install ID */
-        install_id: string;
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        content: {
-          "application/json": components["schemas"]["app.AppInputConfig"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-    };
-  };
   /**
    * Get OIDC signing public keys
    * @description Returns the public RSA keys used to verify cloud federation and telemetry tokens.
@@ -12725,162 +12570,6 @@ export interface operations {
    * get all apps for the current org
    * @description Returns all apps for the authenticated user.
    */
-  GetAppVCSConnectionRepoBranches: {
-    parameters: {
-      query: {
-        /** @description repository owner */
-        owner: string;
-        /** @description repository name */
-        repo: string;
-      };
-      path: {
-        /** @description app ID */
-        app_id: string;
-        /** @description connection ID */
-        connection_id: string;
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        content: {
-          "application/json": components["schemas"]["service.Branch"][];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-    };
-  };
-  GetAppVCSConnectionRepos: {
-    parameters: {
-      path: {
-        /** @description app ID */
-        app_id: string;
-        /** @description connection ID */
-        connection_id: string;
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        content: {
-          "application/json": components["schemas"]["service.AppVCSConnectionReposResponse"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-    };
-  };
-  GetAppVCSConnections: {
-    parameters: {
-      query?: {
-        /** @description offset of results to return */
-        offset?: number;
-        /** @description limit of results to return */
-        limit?: number;
-        /** @description page number of results to return */
-        page?: number;
-      };
-      path: {
-        /** @description app ID */
-        app_id: string;
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        content: {
-          "application/json": components["schemas"]["service.AppVCSConnection"][];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        content: {
-          "application/json": components["schemas"]["stderr.ErrResponse"];
-        };
-      };
-    };
-  };
   GetApps: {
     parameters: {
       query?: {
@@ -15312,12 +15001,10 @@ export interface operations {
         app_config_id?: string;
         /** @description publish status */
         status?: "queued" | "publishing" | "active" | "error";
-        /** @description offset of results to return */
+        /** @description pagination offset */
         offset?: number;
-        /** @description limit of results to return */
+        /** @description page size */
         limit?: number;
-        /** @description page number of results to return */
-        page?: number;
       };
       path: {
         /** @description app ID */
@@ -15482,8 +15169,8 @@ export interface operations {
     };
   };
   /**
-   * get a components for a specific app
-   * @description Return an app component by id or name.
+   * list cloud connections an app's installs can use
+   * @description Lists verified AWS stacks and custom cloud connections that new AWS installs of this app can use.
    */
   GetAppCloudConnections: {
     parameters: {
@@ -15539,6 +15226,10 @@ export interface operations {
       };
     };
   };
+  /**
+   * get a components for a specific app
+   * @description Return an app component by id or name.
+   */
   GetAppComponent: {
     parameters: {
       path: {
@@ -21244,6 +20935,174 @@ export interface operations {
     };
   };
   /**
+   * list vcs connections an app can use
+   * @description Lists the org VCS connections available for configuring this app's sources.
+   */
+  GetAppVCSConnections: {
+    parameters: {
+      query?: {
+        /** @description offset of results to return */
+        offset?: number;
+        /** @description limit of results to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppVCSConnection"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * list branches of a repository an app can use
+   * @description Lists branches of a repository owned by the VCS connection's GitHub account.
+   */
+  GetAppVCSConnectionRepoBranches: {
+    parameters: {
+      query: {
+        /** @description repository owner */
+        owner: string;
+        /** @description repository name */
+        repo: string;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description connection ID */
+        connection_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.Branch"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * list repositories an app can use from a vcs connection
+   * @description Lists repositories of an org VCS connection for configuring this app's sources.
+   */
+  GetAppVCSConnectionRepos: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description connection ID */
+        connection_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppVCSConnectionReposResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
    * Get current account with identity information
    * @description Returns the authenticated account with identity profile information (provider_type, name, picture)
    */
@@ -25295,6 +25154,64 @@ export interface operations {
     };
   };
   /**
+   * get the app branches an install can move to
+   * @description Lists the names of the install's app branches with the install groups of each branch's latest config; other branch config fields are omitted. Requires permission to configure the install, not to read the app.
+   */
+  GetInstallAppBranches: {
+    parameters: {
+      query?: {
+        /** @description offset of branches to return */
+        offset?: number;
+        /** @description limit of branches to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppBranch"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
    * trigger an app config update for an install
    * @description Creates a workflow to diff and deploy a new app config to an install.
    */
@@ -25638,8 +25555,8 @@ export interface operations {
       query?: {
         /** @description principal type: component, sandbox, action */
         principal_type?: "component" | "sandbox" | "action";
-        /** @description operation type: provision, reprovision, deprovision, deploy, teardown, trigger */
-        operation_type?: "provision" | "deprovision" | "deploy" | "teardown" | "reprovision" | "trigger";
+        /** @description operation type: provision, reprovision, deprovision, deploy, teardown, trigger, sync_secrets */
+        operation_type?: "provision" | "deprovision" | "deploy" | "teardown" | "reprovision" | "trigger" | "sync_secrets";
         /** @description parent workflow type used to preview the default role */
         workflow_type?: "provision" | "deprovision" | "deprovision_sandbox" | "manual_deploy" | "input_update" | "deploy_components" | "teardown_component" | "teardown_components" | "reprovision_sandbox" | "drift_run_reprovision_sandbox" | "action_workflow_run" | "sync_secrets" | "drift_run" | "app_branches_manual_update" | "app_branches_config_repo_update" | "app_branches_component_repo_update" | "app_branch_config_update" | "app_install_sync" | "reprovision" | "reprovision_stack" | "app_config_build" | "runbook_run" | "component_enabled" | "component_disabled" | "recover_helm_release";
         /** @description component ID (required for component) or action workflow ID (omit for adhoc actions) */
@@ -25958,6 +25875,66 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["app.InstallComponent"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get builds of an install component
+   * @description Lists non-preview builds of a component installed on this install, newest first. When the install is on an app branch, only builds from that branch's runs are returned. Requires permission to read the install's configuration, not to read the app.
+   */
+  GetInstallComponentBuilds: {
+    parameters: {
+      query?: {
+        /** @description offset of results to return */
+        offset?: number;
+        /** @description limit of results to return */
+        limit?: number;
+        /** @description page number of results to return */
+        page?: number;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+        /** @description component ID */
+        component_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.ComponentBuild"][];
         };
       };
       /** @description Bad Request */
@@ -28177,6 +28154,56 @@ export interface operations {
     };
   };
   /**
+   * get the input schema of an install's app config
+   * @description Returns the input groups and inputs declared by the app config the install is pinned to. Requires permission to read the install's configuration, not to read the app.
+   */
+  GetInstallInputConfig: {
+    parameters: {
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppInputConfig"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
    * get an installs inputs
    * @description Returns input values for an install.
    */
@@ -29303,10 +29330,12 @@ export interface operations {
   GetInstallResourceInputsDrift: {
     parameters: {
       query?: {
-        /** @description pagination offset */
+        /** @description offset of results to return */
         offset?: number;
-        /** @description page size */
+        /** @description limit of results to return */
         limit?: number;
+        /** @description page number of results to return */
+        page?: number;
       };
       path: {
         /** @description install ID */
@@ -29355,10 +29384,12 @@ export interface operations {
   GetInstallResourceOutputsDrift: {
     parameters: {
       query?: {
-        /** @description pagination offset */
+        /** @description offset of results to return */
         offset?: number;
-        /** @description page size */
+        /** @description limit of results to return */
         limit?: number;
+        /** @description page number of results to return */
+        page?: number;
       };
       path: {
         /** @description install ID */
@@ -31644,6 +31675,12 @@ export interface operations {
           "application/json": components["schemas"]["stderr.ErrResponse"];
         };
       };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
       /** @description Internal Server Error */
       500: {
         content: {
@@ -31678,6 +31715,12 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
         };
@@ -36755,12 +36798,24 @@ export interface operations {
    *
    * Only service-account tokens are supported: `account_id` must be a service
    * account in the current org (see `POST /v1/service-accounts`). The token
-   * uses the service account's role.
+   * uses the service account's current bindings.
+   *
+   * Issuance requires org-wide `token.create` for both customer-managed and
+   * resource-managed service accounts. Org Admin includes this capability;
+   * install- or app-scoped administration alone is insufficient.
+   *
+   * Managed credentials provide direct workload authority, including runner/job
+   * protocols and state access, rather than only configured workflow execution.
+   * Issuance reuses the existing identity and grants; it does not restore deleted
+   * accounts or revoked bindings, or claim a runner job. The service account must
+   * belong to the selected org and retain valid bindings there.
    *
    * The token secret is returned only in this response; it cannot be
    * retrieved again. Defaults to a duration of one year (`8760h`) if
    * `duration` is not specified. If `invalidate` is set, all existing tokens
-   * for the service account are revoked before the new token is created.
+   * for the service account are revoked before the new token is created; for
+   * a workload account this also disconnects processes using its current
+   * tokens.
    */
   CreateToken: {
     /** @description Input */
