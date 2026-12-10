@@ -30,23 +30,23 @@ func (m AppManagedServiceAccountPurpose) Pointer() *AppManagedServiceAccountPurp
 
 const (
 
+	// AppManagedServiceAccountPurposeLogStream captures enum value "log_stream"
+	AppManagedServiceAccountPurposeLogStream AppManagedServiceAccountPurpose = "log_stream"
+
+	// AppManagedServiceAccountPurposePhoneHome captures enum value "phone_home"
+	AppManagedServiceAccountPurposePhoneHome AppManagedServiceAccountPurpose = "phone_home"
+
+	// AppManagedServiceAccountPurposeRunner captures enum value "runner"
+	AppManagedServiceAccountPurposeRunner AppManagedServiceAccountPurpose = "runner"
+
+	// AppManagedServiceAccountPurposeRunnerJob captures enum value "runner_job"
+	AppManagedServiceAccountPurposeRunnerJob AppManagedServiceAccountPurpose = "runner_job"
+
 	// AppManagedServiceAccountPurposeStack captures enum value "stack"
 	AppManagedServiceAccountPurposeStack AppManagedServiceAccountPurpose = "stack"
 
 	// AppManagedServiceAccountPurposeTelemetryCollector captures enum value "telemetry_collector"
 	AppManagedServiceAccountPurposeTelemetryCollector AppManagedServiceAccountPurpose = "telemetry_collector"
-
-	// AppManagedServiceAccountPurposePhoneHome captures enum value "phone_home"
-	AppManagedServiceAccountPurposePhoneHome AppManagedServiceAccountPurpose = "phone_home"
-
-	// AppManagedServiceAccountPurposeRunnerJob captures enum value "runner_job"
-	AppManagedServiceAccountPurposeRunnerJob AppManagedServiceAccountPurpose = "runner_job"
-
-	// AppManagedServiceAccountPurposeRunner captures enum value "runner"
-	AppManagedServiceAccountPurposeRunner AppManagedServiceAccountPurpose = "runner"
-
-	// AppManagedServiceAccountPurposeLogStream captures enum value "log_stream"
-	AppManagedServiceAccountPurposeLogStream AppManagedServiceAccountPurpose = "log_stream"
 )
 
 // for schema
@@ -54,7 +54,7 @@ var appManagedServiceAccountPurposeEnum []any
 
 func init() {
 	var res []AppManagedServiceAccountPurpose
-	if err := json.Unmarshal([]byte(`["stack","telemetry_collector","phone_home","runner_job","runner","log_stream"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["log_stream","phone_home","runner","runner_job","stack","telemetry_collector"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
