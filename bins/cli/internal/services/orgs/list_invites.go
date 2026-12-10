@@ -30,6 +30,7 @@ func (s *Service) ListInvites(ctx context.Context, offset, limit int, asJSON boo
 			"ID",
 			"EMAIL",
 			"STATUS",
+			"ACCESS",
 		},
 	}
 
@@ -38,6 +39,7 @@ func (s *Service) ListInvites(ctx context.Context, offset, limit int, asJSON boo
 			invite.ID,
 			invite.Email,
 			string(invite.Status),
+			inviteAccess(invite),
 		})
 	}
 	view.RenderPaging(data, offset, limit, hasMore)
