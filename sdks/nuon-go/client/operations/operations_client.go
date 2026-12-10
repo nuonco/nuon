@@ -16626,7 +16626,7 @@ func (a *Client) GetLatestAppSecretsConfig(params *GetLatestAppSecretsConfigPara
 /*
 GetLatestInstallRoles gets latest install roles
 
-get install roles for the current app config
+get install roles for the active app config, or for the app config the last applied stack version was applied with
 */
 func (a *Client) GetLatestInstallRoles(params *GetLatestInstallRolesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetLatestInstallRolesOK, error) {
 	// NOTE: parameters are not validated before sending

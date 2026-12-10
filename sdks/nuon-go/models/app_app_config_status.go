@@ -33,17 +33,17 @@ const (
 	// AppAppConfigStatusActive captures enum value "active"
 	AppAppConfigStatusActive AppAppConfigStatus = "active"
 
-	// AppAppConfigStatusPending captures enum value "pending"
-	AppAppConfigStatusPending AppAppConfigStatus = "pending"
-
-	// AppAppConfigStatusSyncing captures enum value "syncing"
-	AppAppConfigStatusSyncing AppAppConfigStatus = "syncing"
-
 	// AppAppConfigStatusError captures enum value "error"
 	AppAppConfigStatusError AppAppConfigStatus = "error"
 
 	// AppAppConfigStatusOutdated captures enum value "outdated"
 	AppAppConfigStatusOutdated AppAppConfigStatus = "outdated"
+
+	// AppAppConfigStatusPending captures enum value "pending"
+	AppAppConfigStatusPending AppAppConfigStatus = "pending"
+
+	// AppAppConfigStatusSyncing captures enum value "syncing"
+	AppAppConfigStatusSyncing AppAppConfigStatus = "syncing"
 )
 
 // for schema
@@ -51,7 +51,7 @@ var appAppConfigStatusEnum []any
 
 func init() {
 	var res []AppAppConfigStatus
-	if err := json.Unmarshal([]byte(`["active","pending","syncing","error","outdated"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["active","error","outdated","pending","syncing"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

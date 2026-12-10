@@ -23,7 +23,7 @@ import (
 type ServiceAppAWSIAMRoleConfig struct {
 
 	// cloud platform
-	// Enum: ["aws","gcp","azure"]
+	// Enum: ["aws","azure","gcp"]
 	CloudPlatform string `json:"cloud_platform,omitempty"`
 
 	// description
@@ -93,7 +93,7 @@ var serviceAppAWSIAMRoleConfigTypeCloudPlatformPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["aws","gcp","azure"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws","azure","gcp"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -106,11 +106,11 @@ const (
 	// ServiceAppAWSIAMRoleConfigCloudPlatformAws captures enum value "aws"
 	ServiceAppAWSIAMRoleConfigCloudPlatformAws string = "aws"
 
-	// ServiceAppAWSIAMRoleConfigCloudPlatformGcp captures enum value "gcp"
-	ServiceAppAWSIAMRoleConfigCloudPlatformGcp string = "gcp"
-
 	// ServiceAppAWSIAMRoleConfigCloudPlatformAzure captures enum value "azure"
 	ServiceAppAWSIAMRoleConfigCloudPlatformAzure string = "azure"
+
+	// ServiceAppAWSIAMRoleConfigCloudPlatformGcp captures enum value "gcp"
+	ServiceAppAWSIAMRoleConfigCloudPlatformGcp string = "gcp"
 )
 
 // prop value enum
