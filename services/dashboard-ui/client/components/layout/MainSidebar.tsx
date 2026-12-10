@@ -1,7 +1,6 @@
 import { useSidebar } from '@/hooks/use-sidebar'
 import { Icon } from '@/components/common/Icon'
 import { SidebarLogo } from '@/components/common/Logo/Logo'
-import { TransitionDiv } from '@/components/common/TransitionDiv'
 import { Text } from '@/components/common/Text'
 import { MainNav } from '@/components/navigation/MainNav'
 import { OrgSwitcher } from '@/components/orgs/OrgSwitcher'
