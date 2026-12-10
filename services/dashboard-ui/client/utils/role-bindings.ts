@@ -30,7 +30,7 @@ export function roleAssignments(
           : scopeId === '*'
             ? kind === 'org'
               ? 'Org-wide'
-              : `${humanize(kind)} · All of this kind`
+              : `All ${kind}s · current and future`
             : humanize(kind),
         scopeId:
           scopeId === '*'

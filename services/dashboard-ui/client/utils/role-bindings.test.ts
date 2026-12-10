@@ -20,7 +20,7 @@ describe('native role assignments', () => {
       'Runner',
     ])
     expect(assignments[1].scopeId).toBe('app-acme-payments')
-    expect(assignments[2].scope).toBe('Install · All of this kind')
+    expect(assignments[2].scope).toBe('All installs · current and future')
     expect(assignments[2].scopeId).toBeUndefined()
   })
 
