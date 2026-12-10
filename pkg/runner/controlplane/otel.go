@@ -17,7 +17,7 @@ import (
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
 )
 
-const controlPlaneRunnerID = "control-plane"
+const ControlPlaneRunnerID = "control-plane"
 
 type OTELLogRecord struct {
 	RunnerID               string
@@ -84,7 +84,7 @@ func (e *Executor) telemetryProviders(job *models.AppRunnerJob) (*sdklog.LoggerP
 		sdklog.WithResource(rsrc),
 		sdklog.WithProcessor(
 			sdklog.NewBatchProcessor(&logExporter{client: e.client, logStreamID: job.LogStreamID},
-				sdklog.WithExportMaxBatchSize(25),
+				sdklog.WithExportMaxBatchSize(512),
 				sdklog.WithExportInterval(time.Second),
 			),
 		),
@@ -92,7 +92,7 @@ func (e *Executor) telemetryProviders(job *models.AppRunnerJob) (*sdklog.LoggerP
 	traceProvider := sdktrace.NewTracerProvider(
 		sdktrace.WithResource(rsrc),
 		sdktrace.WithBatcher(&traceExporter{client: e.client, runnerID: runnerIDForJob(job)},
-			sdktrace.WithMaxExportBatchSize(64),
+			sdktrace.WithMaxExportBatchSize(512),
 			sdktrace.WithBatchTimeout(time.Second),
 		),
 	)
@@ -115,7 +115,7 @@ func runnerIDForJob(job *models.AppRunnerJob) string {
 	if job.RunnerID != "" {
 		return job.RunnerID
 	}
-	return controlPlaneRunnerID
+	return ControlPlaneRunnerID
 }
 
 func newJobLogger(lp *sdklog.LoggerProvider, sysLog *zap.Logger) *zap.Logger {

@@ -9,13 +9,11 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
-	plantypes "github.com/nuonco/nuon/pkg/plans/types"
-	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/pkg/shortid"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/runnerguard"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 )
 
 type CreateRunnerJobRegistryCredentialsResponse struct {
@@ -85,61 +83,29 @@ func (s *service) CreateRunnerJobRegistryCredentials(ctx *gin.Context) {
 		ctx.Error(fmt.Errorf("unable to get runner job plan: %w", err))
 		return
 	}
-	registries, push := managedRegistries(cp)
-	if len(registries) == 0 {
-		ctx.Error(stderr.ErrNotFound{
-			Err:         fmt.Errorf("job %s plan has no managed registry", job.ID),
-			Description: "job plan has no managed registry",
-		})
-		return
-	}
-
-	installID, err := runnerguard.ResolveInstallID(ctx.Request.Context(), s.db, job.OwnerType, job.OwnerID)
+	cred, err := s.orgRegistry.MintForJob(ctx.Request.Context(), &job, cp)
 	if err != nil {
-		ctx.Error(stderr.ErrNotFound{
-			Err:         fmt.Errorf("job %s owner: %w", job.ID, err),
-			Description: "job is not owned by an install",
-		})
-		return
-	}
-	var install app.Install
-	if err := s.db.WithContext(ctx.Request.Context()).
-		Where(app.Install{ID: installID, OrgID: org.ID}).
-		First(&install).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to get install %s: %w", installID, err))
-		return
-	}
-
-	for _, registry := range registries {
-		ok, err := s.orgRegistry.Matches(ctx.Request.Context(), install.AppID, registry)
-		if err != nil {
-			ctx.Error(fmt.Errorf("unable to resolve org registry repository: %w", err))
-			return
-		}
-		if !ok {
-			ctx.Error(stderr.ErrNotFound{
-				Err:         fmt.Errorf("job %s plan registry %s/%s is not app %s repository", job.ID, registry.LoginServer, registry.Repository, install.AppID),
-				Description: "job plan registry does not match the app repository",
+		switch {
+		case errors.Is(err, orgregistry.ErrNoManagedRegistry):
+			ctx.Error(stderr.ErrNotFound{Err: err, Description: "job plan has no managed registry"})
+		case errors.Is(err, orgregistry.ErrJobApp):
+			ctx.Error(stderr.ErrNotFound{Err: err, Description: "job is not owned by an app"})
+		case errors.Is(err, orgregistry.ErrRegistryMismatch):
+			ctx.Error(stderr.ErrNotFound{Err: err, Description: "job plan registry does not match the app repository"})
+		default:
+			ctx.Error(stderr.ErrSystem{
+				Err:         fmt.Errorf("mint registry credentials for job %s: %w", job.ID, err),
+				Description: "unable to create registry credentials",
 			})
-			return
 		}
-	}
-
-	cred, err := s.orgRegistry.Mint(ctx.Request.Context(), org.ID, install.AppID, push)
-	if err != nil {
-		ctx.Error(stderr.ErrSystem{
-			Err:         fmt.Errorf("mint registry credentials for job %s: %w", job.ID, err),
-			Description: "unable to create registry credentials",
-		})
 		return
 	}
 
 	s.l.Info("minted job registry credentials",
 		zap.String("runner_job.id", job.ID),
 		zap.String("runner_job.type", string(job.Type)),
-		zap.String("install.id", install.ID),
-		zap.String("app.id", install.AppID),
-		zap.Bool("push", push),
+		zap.String("app.id", cred.AppID),
+		zap.Bool("push", cred.Push),
 	)
 
 	ctx.Header("Cache-Control", "no-store")
@@ -159,35 +125,4 @@ func runnerJobAcceptsCredentials(status app.RunnerJobStatus) bool {
 	default:
 		return false
 	}
-}
-
-func managedRegistries(cp *plantypes.CompositePlan) ([]*configs.OCIRegistryRepository, bool) {
-	if cp == nil {
-		return nil, false
-	}
-
-	var (
-		out  []*configs.OCIRegistryRepository
-		push bool
-	)
-	add := func(cfg *configs.OCIRegistryRepository, writes bool) {
-		if cfg == nil || !cfg.ManagedCredential {
-			return
-		}
-		out = append(out, cfg)
-		push = push || writes
-	}
-
-	if p := cp.SyncOCIPlan; p != nil {
-		add(p.Src, false)
-		add(p.Dst, true)
-	}
-	if p := cp.ActionWorkflowRunPlan; p != nil {
-		add(p.ImageRegistry, false)
-	}
-	if p := cp.SandboxRunPlan; p != nil && p.OCISource != nil {
-		add(p.OCISource.Registry, false)
-	}
-
-	return out, push
 }
