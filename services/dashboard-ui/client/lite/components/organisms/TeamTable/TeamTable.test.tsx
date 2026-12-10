@@ -86,7 +86,7 @@ describe('TeamTable', () => {
     expect(screen.queryByText('Org admin')).toBeNull()
     expect(screen.getByText('Org Admin')).toBeInTheDocument()
     expect(screen.getByText('app-acme-payments')).toBeInTheDocument()
-    expect(screen.getByText('Install · All of this kind')).toBeInTheDocument()
+    expect(screen.getByText('All installs · current and future')).toBeInTheDocument()
     expect(screen.getByText('System · Not editable')).toBeInTheDocument()
     openActions('active@example.com')
     expect(
