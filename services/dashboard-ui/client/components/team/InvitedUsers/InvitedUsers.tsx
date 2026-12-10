@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
+import { Button } from '@/components/common/Button'
 import { Dropdown } from '@/components/common/Dropdown'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Icon } from '@/components/common/Icon'
@@ -8,15 +9,21 @@ import { Status } from '@/components/common/Status'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
+import { RoleAssignments } from '@/components/team/RoleAssignments'
 import { ResendOrgInviteButton } from '@/components/team/ResendOrgInvite'
 import { RevokeOrgInviteButton } from '@/components/team/RevokeOrgInvite'
-import type { TOrgInvite } from '@/types'
+import type { TOrgInvite, TRoleDefinitionView } from '@/types'
+import { inviteAssignments } from '@/utils/invite-bindings'
 
 export interface IInvitedUsers {
   invites: TOrgInvite[]
+  roles: TRoleDefinitionView[]
   roleTitles: (roleType: string | undefined) => string
   isLoading: boolean
   isError: boolean
+  errorTitle?: string
+  onRetry?: () => void
+  isRetrying?: boolean
 }
 
 const ActionCell = ({ invite }: { invite: TOrgInvite }) => (
@@ -41,9 +48,13 @@ const ActionCell = ({ invite }: { invite: TOrgInvite }) => (
 
 export const InvitedUsers = ({
   invites,
+  roles,
   roleTitles,
   isLoading,
   isError,
+  errorTitle,
+  onRetry,
+  isRetrying,
 }: IInvitedUsers) => {
   const pendingInvites = useMemo(
     () => invites?.filter((invite) => invite?.status !== 'accepted') ?? [],
@@ -59,10 +70,12 @@ export const InvitedUsers = ({
       },
       {
         id: 'role',
-        accessorFn: (invite) => roleTitles(invite?.role_type),
-        header: 'Role',
+        header: 'Role assignments',
+        enableSorting: false,
         cell: ({ row }) => (
-          <Text variant="body">{roleTitles(row.original?.role_type)}</Text>
+          <RoleAssignments
+            assignments={inviteAssignments(row.original, roles, roleTitles)}
+          />
         ),
       },
       {
@@ -91,10 +104,17 @@ export const InvitedUsers = ({
         cell: ({ row }) => <ActionCell invite={row.original} />,
       },
     ],
-    [roleTitles]
+    [roles, roleTitles]
   )
 
-  if (isError) return <InvitedUsersError />
+  if (isError)
+    return (
+      <InvitedUsersError
+        title={errorTitle}
+        onRetry={onRetry}
+        isRetrying={isRetrying}
+      />
+    )
 
   return (
     <Table<TOrgInvite>
@@ -114,13 +134,28 @@ export const InvitedUsers = ({
 }
 
 export const InvitedUsersError = ({
-  message = 'Unable to load invites. Try refreshing the page.',
+  message = 'Try loading the invites again.',
   title = 'Unable to load user invites',
+  onRetry,
+  isRetrying,
 }: {
   message?: string
   title?: string
+  onRetry?: () => void
+  isRetrying?: boolean
 }) => {
   return (
-    <EmptyState variant="table" emptyMessage={message} emptyTitle={title} />
+    <EmptyState
+      variant="table"
+      emptyMessage={message}
+      emptyTitle={title}
+      action={
+        onRetry ? (
+          <Button onClick={onRetry} disabled={isRetrying}>
+            {isRetrying ? 'Retrying...' : 'Retry'}
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }
