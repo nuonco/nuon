@@ -120,10 +120,10 @@ export const InvitedUsers = ({
       {rolesError ? (
         <Banner theme="warn">
           <div className="flex flex-col items-start gap-2">
-            <Text>Unable to load role details</Text>
+            <Text>Unable to load roles</Text>
             <Text variant="subtext">
-              Invites are listed, but their roles show as unknown until the role
-              catalog loads.
+              Invites are listed, but their roles show as unknown until roles
+              load.
             </Text>
             {onRetryRoles ? (
               <Button

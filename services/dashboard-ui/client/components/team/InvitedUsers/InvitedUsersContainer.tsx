@@ -31,7 +31,7 @@ export const InvitedUsersContainer = ({
       invites={invitesQuery.data ?? []}
       roles={rolesQuery.data ?? []}
       roleTitles={roleTitles}
-      isLoading={invitesQuery.isLoading}
+      isLoading={invitesQuery.isLoading || rolesQuery.isLoading}
       isError={invitesFailed}
       onRetry={() => void invitesQuery.refetch()}
       isRetrying={invitesFailed && invitesQuery.isFetching}

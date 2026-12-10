@@ -34,7 +34,7 @@ test('a role catalog failure keeps invite rows and actions, with its own retry',
   expect(screen.getByText('app-editor@example.com')).toBeInTheDocument()
   expect(screen.getByText('Unknown role')).toBeInTheDocument()
   expect(screen.getByText('All apps · current and future')).toBeInTheDocument()
-  expect(screen.getByText('Unable to load role details')).toBeInTheDocument()
+  expect(screen.getByText('Unable to load roles')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(retried).toBe(1)
 })

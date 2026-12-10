@@ -12,6 +12,14 @@ export type TRoleAssignment = {
 export const isReadOnlyBinding = (binding: TRoleBinding) =>
   binding?.source === 'system' || !!binding?.role?.workload_only
 
+export function formatWildcardScope(kind: string): string {
+  if (kind === 'org') return 'Org-wide'
+  if (kind === 'app' || kind === 'install') {
+    return `All ${kind}s · current and future`
+  }
+  return `${humanize(kind)} · All of this kind`
+}
+
 export function roleAssignments(
   account: Pick<TAccount, 'role_bindings' | 'roles'>,
   roleTitle: (roleType: string) => string = humanize
@@ -28,9 +36,7 @@ export function roleAssignments(
         scope: !kind
           ? 'Scope unavailable'
           : scopeId === '*'
-            ? kind === 'org'
-              ? 'Org-wide'
-              : `All ${kind}s · current and future`
+            ? formatWildcardScope(kind)
             : humanize(kind),
         scopeId:
           scopeId === '*'
