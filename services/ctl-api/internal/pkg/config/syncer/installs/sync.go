@@ -21,9 +21,10 @@ import (
 	installhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/build"
+	dbgenerics "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/generics"
 )
 
-const ManagedByGitInstallConfig = "nuon/git/install-config"
+const ManagedByGitInstallConfig = app.ManagedByGit
 
 func SyncInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelpers.Helpers, appID string, install *config.Install, beforeApply ...func(*gorm.DB, *sync.InstallSyncResult) error) (*sync.InstallSyncResult, error) {
 	if install == nil {
@@ -425,9 +426,9 @@ func updateInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelp
 		}
 	}
 
-	db.WithContext(ctx).Model(&app.Install{}).Where("id = ?", existing.ID).Updates(map[string]any{
-		"metadata": map[string]string{"managed_by": ManagedByGitInstallConfig},
-	})
+	if err := writeManagedByMetadata(ctx, db, existing); err != nil {
+		return nil, err
+	}
 
 	return &sync.InstallSyncResult{
 		InstallID:        existing.ID,
@@ -440,6 +441,20 @@ func updateInstall(ctx context.Context, db *gorm.DB, installHelpers *installhelp
 
 		RegistryRetentionChanged: registryRetentionChanged,
 	}, nil
+}
+
+// mergeManagedBy keeps the install's other metadata keys and only sets managed_by.
+func mergeManagedBy(existing pgtype.Hstore) pgtype.Hstore {
+	return dbgenerics.MergeHstore(existing, map[string]string{"managed_by": ManagedByGitInstallConfig})
+}
+
+func writeManagedByMetadata(ctx context.Context, db *gorm.DB, existing *app.Install) error {
+	if err := db.WithContext(ctx).Model(&app.Install{}).
+		Where(app.Install{ID: existing.ID}).
+		Updates(map[string]any{"metadata": mergeManagedBy(existing.Metadata)}).Error; err != nil {
+		return fmt.Errorf("unable to update managed_by metadata for install %s: %w", existing.ID, err)
+	}
+	return nil
 }
 
 // syncLabels merges config labels over current labels so out-of-band values

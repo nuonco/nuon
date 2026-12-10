@@ -9,11 +9,13 @@ import (
 	"net/http/httptest"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/generics"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
 
@@ -150,6 +152,82 @@ func (s *InstallsServiceTestSuite) TestUpdateInstallForeignConfigRowNotRewritten
 	assert.Equal(s.T(), app.InstallApprovalOptionPrompt, cfg.ApprovalOption)
 }
 
+func (s *InstallsServiceTestSuite) seedInstallMetadata(install *app.Install, metadata map[string]string) {
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Install{}).
+		Where(app.Install{ID: install.ID}).
+		Update("metadata", generics.ToHstore(metadata)).Error)
+}
+
+func (s *InstallsServiceTestSuite) loadInstallMetadata(installID string) pgtype.Hstore {
+	var after app.Install
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Where(app.Install{ID: installID}).First(&after).Error)
+	return after.Metadata
+}
+
+func (s *InstallsServiceTestSuite) TestUpdateInstall_MergesMetadata() {
+	install := s.createTestInstall()
+	s.seedInstallMetadata(install, map[string]string{
+		"managed_by":          "nuon/dashboard",
+		"previous_managed_by": "nuon/cli/install-config",
+	})
+
+	body := map[string]interface{}{
+		"metadata": map[string]interface{}{
+			"managed_by": "nuon/git/install-config",
+		},
+	}
+	rr := s.makeRequest(http.MethodPatch, fmt.Sprintf("/v1/installs/%s", install.ID), body)
+	require.Equal(s.T(), http.StatusOK, rr.Code, "body: %s", rr.Body.String())
+
+	md := s.loadInstallMetadata(install.ID)
+	assert.Equal(s.T(), "nuon/git/install-config", generics.HstoreValue(md, "managed_by"))
+	assert.Equal(s.T(), "nuon/cli/install-config", generics.HstoreValue(md, "previous_managed_by"), "PATCH with only managed_by must keep previous_managed_by")
+}
+
+func (s *InstallsServiceTestSuite) TestUpdateInstall_SetsPreviousManagedBy() {
+	install := s.createTestInstall()
+	s.seedInstallMetadata(install, map[string]string{
+		"managed_by": "nuon/git/install-config",
+	})
+
+	body := map[string]interface{}{
+		"metadata": map[string]interface{}{
+			"managed_by":          "nuon/git/install-config",
+			"previous_managed_by": "nuon/dashboard",
+		},
+	}
+	rr := s.makeRequest(http.MethodPatch, fmt.Sprintf("/v1/installs/%s", install.ID), body)
+	require.Equal(s.T(), http.StatusOK, rr.Code, "body: %s", rr.Body.String())
+
+	md := s.loadInstallMetadata(install.ID)
+	assert.Equal(s.T(), "nuon/dashboard", generics.HstoreValue(md, "previous_managed_by"))
+	assert.Equal(s.T(), "nuon/git/install-config", generics.HstoreValue(md, "managed_by"))
+}
+
+func (s *InstallsServiceTestSuite) TestUpdateInstall_EmptyPreviousManagedByDeletesKey() {
+	install := s.createTestInstall()
+	s.seedInstallMetadata(install, map[string]string{
+		"managed_by":          "nuon/git/install-config",
+		"previous_managed_by": "nuon/dashboard",
+		"team":                "platform",
+	})
+
+	body := map[string]interface{}{
+		"metadata": map[string]interface{}{
+			"managed_by":          "nuon/git/install-config",
+			"previous_managed_by": "",
+		},
+	}
+	rr := s.makeRequest(http.MethodPatch, fmt.Sprintf("/v1/installs/%s", install.ID), body)
+	require.Equal(s.T(), http.StatusOK, rr.Code, "body: %s", rr.Body.String())
+
+	md := s.loadInstallMetadata(install.ID)
+	_, ok := md["previous_managed_by"]
+	assert.False(s.T(), ok, "empty previous_managed_by must delete the key")
+	assert.Equal(s.T(), "platform", generics.HstoreValue(md, "team"), "other keys must be untouched")
+	assert.Equal(s.T(), "nuon/git/install-config", generics.HstoreValue(md, "managed_by"))
+}
+
 func patchVia(s *InstallsServiceTestSuite, router *gin.Engine, path string, body interface{}) *httptest.ResponseRecorder {
 	b, err := json.Marshal(body)
 	require.NoError(s.T(), err)
@@ -159,4 +237,24 @@ func patchVia(s *InstallsServiceTestSuite, router *gin.Engine, path string, body
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 	return rr
+}
+
+func (s *InstallsServiceTestSuite) TestUpdateInstall_EmptyManagedByKeepsExisting() {
+	install := s.createTestInstall()
+	s.seedInstallMetadata(install, map[string]string{
+		"managed_by":          "nuon/cli/install-config",
+		"previous_managed_by": "x",
+	})
+
+	body := map[string]interface{}{
+		"metadata": map[string]interface{}{
+			"managed_by": "",
+		},
+	}
+	rr := s.makeRequest(http.MethodPatch, fmt.Sprintf("/v1/installs/%s", install.ID), body)
+	require.Equal(s.T(), http.StatusOK, rr.Code, "body: %s", rr.Body.String())
+
+	md := s.loadInstallMetadata(install.ID)
+	assert.Equal(s.T(), "nuon/cli/install-config", generics.HstoreValue(md, "managed_by"), "empty managed_by must not overwrite the existing value")
+	assert.Equal(s.T(), "x", generics.HstoreValue(md, "previous_managed_by"), "empty managed_by must not touch previous_managed_by")
 }
