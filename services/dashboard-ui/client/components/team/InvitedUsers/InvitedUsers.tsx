@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
+import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Dropdown } from '@/components/common/Dropdown'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -21,9 +22,11 @@ export interface IInvitedUsers {
   roleTitles: (roleType: string | undefined) => string
   isLoading: boolean
   isError: boolean
-  errorTitle?: string
   onRetry?: () => void
   isRetrying?: boolean
+  rolesError?: boolean
+  onRetryRoles?: () => void
+  isRetryingRoles?: boolean
 }
 
 const ActionCell = ({ invite }: { invite: TOrgInvite }) => (
@@ -52,9 +55,11 @@ export const InvitedUsers = ({
   roleTitles,
   isLoading,
   isError,
-  errorTitle,
   onRetry,
   isRetrying,
+  rolesError,
+  onRetryRoles,
+  isRetryingRoles,
 }: IInvitedUsers) => {
   const pendingInvites = useMemo(
     () => invites?.filter((invite) => invite?.status !== 'accepted') ?? [],
@@ -108,28 +113,44 @@ export const InvitedUsers = ({
   )
 
   if (isError)
-    return (
-      <InvitedUsersError
-        title={errorTitle}
-        onRetry={onRetry}
-        isRetrying={isRetrying}
-      />
-    )
+    return <InvitedUsersError onRetry={onRetry} isRetrying={isRetrying} />
 
   return (
-    <Table<TOrgInvite>
-      tableId="team-invites"
-      columns={columns}
-      data={pendingInvites}
-      enableSearch={false}
-      isLoading={isLoading}
-      skeletonRows={2}
-      emptyStateProps={{
-        variant: 'table',
-        emptyTitle: 'No active invites',
-        emptyMessage: 'No outstanding invites to this org.',
-      }}
-    />
+    <div className="flex flex-col gap-4">
+      {rolesError ? (
+        <Banner theme="warn">
+          <div className="flex flex-col items-start gap-2">
+            <Text>Unable to load roles</Text>
+            <Text variant="subtext">
+              Invites are listed, but their roles show as unknown until roles
+              load.
+            </Text>
+            {onRetryRoles ? (
+              <Button
+                type="button"
+                disabled={isRetryingRoles}
+                onClick={onRetryRoles}
+              >
+                {isRetryingRoles ? 'Retrying...' : 'Retry'}
+              </Button>
+            ) : null}
+          </div>
+        </Banner>
+      ) : null}
+      <Table<TOrgInvite>
+        tableId="team-invites"
+        columns={columns}
+        data={pendingInvites}
+        enableSearch={false}
+        isLoading={isLoading}
+        skeletonRows={2}
+        emptyStateProps={{
+          variant: 'table',
+          emptyTitle: 'No active invites',
+          emptyMessage: 'No outstanding invites to this org.',
+        }}
+      />
+    </div>
   )
 }
 
