@@ -30,44 +30,20 @@ func (m AppRunnerJobType) Pointer() *AppRunnerJobType {
 
 const (
 
-	// AppRunnerJobTypeHealthDashCheck captures enum value "health-check"
-	AppRunnerJobTypeHealthDashCheck AppRunnerJobType = "health-check"
+	// AppRunnerJobTypeActionsDashWorkflow captures enum value "actions-workflow"
+	AppRunnerJobTypeActionsDashWorkflow AppRunnerJobType = "actions-workflow"
 
 	// AppRunnerJobTypeContainerDashImageDashBuild captures enum value "container-image-build"
 	AppRunnerJobTypeContainerDashImageDashBuild AppRunnerJobType = "container-image-build"
 
-	// AppRunnerJobTypeTerraformDashModuleDashBuild captures enum value "terraform-module-build"
-	AppRunnerJobTypeTerraformDashModuleDashBuild AppRunnerJobType = "terraform-module-build"
-
-	// AppRunnerJobTypeHelmDashChartDashBuild captures enum value "helm-chart-build"
-	AppRunnerJobTypeHelmDashChartDashBuild AppRunnerJobType = "helm-chart-build"
-
-	// AppRunnerJobTypeKubernetesDashManifestDashBuild captures enum value "kubernetes-manifest-build"
-	AppRunnerJobTypeKubernetesDashManifestDashBuild AppRunnerJobType = "kubernetes-manifest-build"
-
-	// AppRunnerJobTypePulumiDashBuild captures enum value "pulumi-build"
-	AppRunnerJobTypePulumiDashBuild AppRunnerJobType = "pulumi-build"
-
-	// AppRunnerJobTypeNoopDashBuild captures enum value "noop-build"
-	AppRunnerJobTypeNoopDashBuild AppRunnerJobType = "noop-build"
-
-	// AppRunnerJobTypeSandboxDashBuild captures enum value "sandbox-build"
-	AppRunnerJobTypeSandboxDashBuild AppRunnerJobType = "sandbox-build"
-
-	// AppRunnerJobTypeOciDashSync captures enum value "oci-sync"
-	AppRunnerJobTypeOciDashSync AppRunnerJobType = "oci-sync"
-
-	// AppRunnerJobTypeNoopDashSync captures enum value "noop-sync"
-	AppRunnerJobTypeNoopDashSync AppRunnerJobType = "noop-sync"
-
 	// AppRunnerJobTypeFetchDashImageDashMetadata captures enum value "fetch-image-metadata"
 	AppRunnerJobTypeFetchDashImageDashMetadata AppRunnerJobType = "fetch-image-metadata"
 
-	// AppRunnerJobTypeOciDashPrune captures enum value "oci-prune"
-	AppRunnerJobTypeOciDashPrune AppRunnerJobType = "oci-prune"
+	// AppRunnerJobTypeHealthDashCheck captures enum value "health-check"
+	AppRunnerJobTypeHealthDashCheck AppRunnerJobType = "health-check"
 
-	// AppRunnerJobTypeTerraformDashDeploy captures enum value "terraform-deploy"
-	AppRunnerJobTypeTerraformDashDeploy AppRunnerJobType = "terraform-deploy"
+	// AppRunnerJobTypeHelmDashChartDashBuild captures enum value "helm-chart-build"
+	AppRunnerJobTypeHelmDashChartDashBuild AppRunnerJobType = "helm-chart-build"
 
 	// AppRunnerJobTypeHelmDashChartDashDeploy captures enum value "helm-chart-deploy"
 	AppRunnerJobTypeHelmDashChartDashDeploy AppRunnerJobType = "helm-chart-deploy"
@@ -75,44 +51,62 @@ const (
 	// AppRunnerJobTypeJobDashDeploy captures enum value "job-deploy"
 	AppRunnerJobTypeJobDashDeploy AppRunnerJobType = "job-deploy"
 
+	// AppRunnerJobTypeKubernetesDashManifestDashBuild captures enum value "kubernetes-manifest-build"
+	AppRunnerJobTypeKubernetesDashManifestDashBuild AppRunnerJobType = "kubernetes-manifest-build"
+
 	// AppRunnerJobTypeKubernetesDashManifestDashDeploy captures enum value "kubernetes-manifest-deploy"
 	AppRunnerJobTypeKubernetesDashManifestDashDeploy AppRunnerJobType = "kubernetes-manifest-deploy"
-
-	// AppRunnerJobTypePulumiDashDeploy captures enum value "pulumi-deploy"
-	AppRunnerJobTypePulumiDashDeploy AppRunnerJobType = "pulumi-deploy"
-
-	// AppRunnerJobTypeNoopDashDeploy captures enum value "noop-deploy"
-	AppRunnerJobTypeNoopDashDeploy AppRunnerJobType = "noop-deploy"
-
-	// AppRunnerJobTypeShutDashDown captures enum value "shut-down"
-	AppRunnerJobTypeShutDashDown AppRunnerJobType = "shut-down"
-
-	// AppRunnerJobTypeUpdateDashVersion captures enum value "update-version"
-	AppRunnerJobTypeUpdateDashVersion AppRunnerJobType = "update-version"
-
-	// AppRunnerJobTypeNoop captures enum value "noop"
-	AppRunnerJobTypeNoop AppRunnerJobType = "noop"
-
-	// AppRunnerJobTypeMngDashVMDashShutDashDown captures enum value "mng-vm-shut-down"
-	AppRunnerJobTypeMngDashVMDashShutDashDown AppRunnerJobType = "mng-vm-shut-down"
-
-	// AppRunnerJobTypeMngDashShutDashDown captures enum value "mng-shut-down"
-	AppRunnerJobTypeMngDashShutDashDown AppRunnerJobType = "mng-shut-down"
-
-	// AppRunnerJobTypeMngDashRunnerDashUpdateDashVersion captures enum value "mng-runner-update-version"
-	AppRunnerJobTypeMngDashRunnerDashUpdateDashVersion AppRunnerJobType = "mng-runner-update-version"
-
-	// AppRunnerJobTypeMngDashRunnerDashRestart captures enum value "mng-runner-restart"
-	AppRunnerJobTypeMngDashRunnerDashRestart AppRunnerJobType = "mng-runner-restart"
 
 	// AppRunnerJobTypeMngDashFetchDashToken captures enum value "mng-fetch-token"
 	AppRunnerJobTypeMngDashFetchDashToken AppRunnerJobType = "mng-fetch-token"
 
-	// AppRunnerJobTypeSandboxDashTerraform captures enum value "sandbox-terraform"
-	AppRunnerJobTypeSandboxDashTerraform AppRunnerJobType = "sandbox-terraform"
+	// AppRunnerJobTypeMngDashRunnerDashRestart captures enum value "mng-runner-restart"
+	AppRunnerJobTypeMngDashRunnerDashRestart AppRunnerJobType = "mng-runner-restart"
 
-	// AppRunnerJobTypeSandboxDashTerraformDashPlan captures enum value "sandbox-terraform-plan"
-	AppRunnerJobTypeSandboxDashTerraformDashPlan AppRunnerJobType = "sandbox-terraform-plan"
+	// AppRunnerJobTypeMngDashRunnerDashUpdateDashVersion captures enum value "mng-runner-update-version"
+	AppRunnerJobTypeMngDashRunnerDashUpdateDashVersion AppRunnerJobType = "mng-runner-update-version"
+
+	// AppRunnerJobTypeMngDashShutDashDown captures enum value "mng-shut-down"
+	AppRunnerJobTypeMngDashShutDashDown AppRunnerJobType = "mng-shut-down"
+
+	// AppRunnerJobTypeMngDashVMDashShutDashDown captures enum value "mng-vm-shut-down"
+	AppRunnerJobTypeMngDashVMDashShutDashDown AppRunnerJobType = "mng-vm-shut-down"
+
+	// AppRunnerJobTypeNoop captures enum value "noop"
+	AppRunnerJobTypeNoop AppRunnerJobType = "noop"
+
+	// AppRunnerJobTypeNoopDashBuild captures enum value "noop-build"
+	AppRunnerJobTypeNoopDashBuild AppRunnerJobType = "noop-build"
+
+	// AppRunnerJobTypeNoopDashDeploy captures enum value "noop-deploy"
+	AppRunnerJobTypeNoopDashDeploy AppRunnerJobType = "noop-deploy"
+
+	// AppRunnerJobTypeNoopDashSync captures enum value "noop-sync"
+	AppRunnerJobTypeNoopDashSync AppRunnerJobType = "noop-sync"
+
+	// AppRunnerJobTypeOciDashPrune captures enum value "oci-prune"
+	AppRunnerJobTypeOciDashPrune AppRunnerJobType = "oci-prune"
+
+	// AppRunnerJobTypeOciDashSync captures enum value "oci-sync"
+	AppRunnerJobTypeOciDashSync AppRunnerJobType = "oci-sync"
+
+	// AppRunnerJobTypePulumiDashBuild captures enum value "pulumi-build"
+	AppRunnerJobTypePulumiDashBuild AppRunnerJobType = "pulumi-build"
+
+	// AppRunnerJobTypePulumiDashDeploy captures enum value "pulumi-deploy"
+	AppRunnerJobTypePulumiDashDeploy AppRunnerJobType = "pulumi-deploy"
+
+	// AppRunnerJobTypeRunnerDashHelm captures enum value "runner-helm"
+	AppRunnerJobTypeRunnerDashHelm AppRunnerJobType = "runner-helm"
+
+	// AppRunnerJobTypeRunnerDashLocal captures enum value "runner-local"
+	AppRunnerJobTypeRunnerDashLocal AppRunnerJobType = "runner-local"
+
+	// AppRunnerJobTypeRunnerDashTerraform captures enum value "runner-terraform"
+	AppRunnerJobTypeRunnerDashTerraform AppRunnerJobType = "runner-terraform"
+
+	// AppRunnerJobTypeSandboxDashBuild captures enum value "sandbox-build"
+	AppRunnerJobTypeSandboxDashBuild AppRunnerJobType = "sandbox-build"
 
 	// AppRunnerJobTypeSandboxDashPulumi captures enum value "sandbox-pulumi"
 	AppRunnerJobTypeSandboxDashPulumi AppRunnerJobType = "sandbox-pulumi"
@@ -120,17 +114,23 @@ const (
 	// AppRunnerJobTypeSandboxDashSyncDashSecrets captures enum value "sandbox-sync-secrets"
 	AppRunnerJobTypeSandboxDashSyncDashSecrets AppRunnerJobType = "sandbox-sync-secrets"
 
-	// AppRunnerJobTypeRunnerDashHelm captures enum value "runner-helm"
-	AppRunnerJobTypeRunnerDashHelm AppRunnerJobType = "runner-helm"
+	// AppRunnerJobTypeSandboxDashTerraform captures enum value "sandbox-terraform"
+	AppRunnerJobTypeSandboxDashTerraform AppRunnerJobType = "sandbox-terraform"
 
-	// AppRunnerJobTypeRunnerDashTerraform captures enum value "runner-terraform"
-	AppRunnerJobTypeRunnerDashTerraform AppRunnerJobType = "runner-terraform"
+	// AppRunnerJobTypeSandboxDashTerraformDashPlan captures enum value "sandbox-terraform-plan"
+	AppRunnerJobTypeSandboxDashTerraformDashPlan AppRunnerJobType = "sandbox-terraform-plan"
 
-	// AppRunnerJobTypeRunnerDashLocal captures enum value "runner-local"
-	AppRunnerJobTypeRunnerDashLocal AppRunnerJobType = "runner-local"
+	// AppRunnerJobTypeShutDashDown captures enum value "shut-down"
+	AppRunnerJobTypeShutDashDown AppRunnerJobType = "shut-down"
 
-	// AppRunnerJobTypeActionsDashWorkflow captures enum value "actions-workflow"
-	AppRunnerJobTypeActionsDashWorkflow AppRunnerJobType = "actions-workflow"
+	// AppRunnerJobTypeTerraformDashDeploy captures enum value "terraform-deploy"
+	AppRunnerJobTypeTerraformDashDeploy AppRunnerJobType = "terraform-deploy"
+
+	// AppRunnerJobTypeTerraformDashModuleDashBuild captures enum value "terraform-module-build"
+	AppRunnerJobTypeTerraformDashModuleDashBuild AppRunnerJobType = "terraform-module-build"
+
+	// AppRunnerJobTypeUpdateDashVersion captures enum value "update-version"
+	AppRunnerJobTypeUpdateDashVersion AppRunnerJobType = "update-version"
 )
 
 // for schema
@@ -138,7 +138,7 @@ var appRunnerJobTypeEnum []any
 
 func init() {
 	var res []AppRunnerJobType
-	if err := json.Unmarshal([]byte(`["health-check","container-image-build","terraform-module-build","helm-chart-build","kubernetes-manifest-build","pulumi-build","noop-build","sandbox-build","oci-sync","noop-sync","fetch-image-metadata","oci-prune","terraform-deploy","helm-chart-deploy","job-deploy","kubernetes-manifest-deploy","pulumi-deploy","noop-deploy","shut-down","update-version","noop","mng-vm-shut-down","mng-shut-down","mng-runner-update-version","mng-runner-restart","mng-fetch-token","sandbox-terraform","sandbox-terraform-plan","sandbox-pulumi","sandbox-sync-secrets","runner-helm","runner-terraform","runner-local","actions-workflow"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["actions-workflow","container-image-build","fetch-image-metadata","health-check","helm-chart-build","helm-chart-deploy","job-deploy","kubernetes-manifest-build","kubernetes-manifest-deploy","mng-fetch-token","mng-runner-restart","mng-runner-update-version","mng-shut-down","mng-vm-shut-down","noop","noop-build","noop-deploy","noop-sync","oci-prune","oci-sync","pulumi-build","pulumi-deploy","runner-helm","runner-local","runner-terraform","sandbox-build","sandbox-pulumi","sandbox-sync-secrets","sandbox-terraform","sandbox-terraform-plan","shut-down","terraform-deploy","terraform-module-build","update-version"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

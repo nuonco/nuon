@@ -30,14 +30,14 @@ func (m AppSandboxRunType) Pointer() *AppSandboxRunType {
 
 const (
 
+	// AppSandboxRunTypeDeprovision captures enum value "deprovision"
+	AppSandboxRunTypeDeprovision AppSandboxRunType = "deprovision"
+
 	// AppSandboxRunTypeProvision captures enum value "provision"
 	AppSandboxRunTypeProvision AppSandboxRunType = "provision"
 
 	// AppSandboxRunTypeReprovision captures enum value "reprovision"
 	AppSandboxRunTypeReprovision AppSandboxRunType = "reprovision"
-
-	// AppSandboxRunTypeDeprovision captures enum value "deprovision"
-	AppSandboxRunTypeDeprovision AppSandboxRunType = "deprovision"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appSandboxRunTypeEnum []any
 
 func init() {
 	var res []AppSandboxRunType
-	if err := json.Unmarshal([]byte(`["provision","reprovision","deprovision"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["deprovision","provision","reprovision"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

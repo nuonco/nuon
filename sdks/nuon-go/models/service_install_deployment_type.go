@@ -30,35 +30,35 @@ func (m ServiceInstallDeploymentType) Pointer() *ServiceInstallDeploymentType {
 
 const (
 
-	// ServiceInstallDeploymentTypeProvision captures enum value "provision"
-	ServiceInstallDeploymentTypeProvision ServiceInstallDeploymentType = "provision"
-
-	// ServiceInstallDeploymentTypeReprovision captures enum value "reprovision"
-	ServiceInstallDeploymentTypeReprovision ServiceInstallDeploymentType = "reprovision"
-
-	// ServiceInstallDeploymentTypeSandboxReprovision captures enum value "sandbox_reprovision"
-	ServiceInstallDeploymentTypeSandboxReprovision ServiceInstallDeploymentType = "sandbox_reprovision"
-
 	// ServiceInstallDeploymentTypeAppBranchUpdate captures enum value "app_branch_update"
 	ServiceInstallDeploymentTypeAppBranchUpdate ServiceInstallDeploymentType = "app_branch_update"
 
 	// ServiceInstallDeploymentTypeComponentDeploy captures enum value "component_deploy"
 	ServiceInstallDeploymentTypeComponentDeploy ServiceInstallDeploymentType = "component_deploy"
 
+	// ServiceInstallDeploymentTypeDeprovision captures enum value "deprovision"
+	ServiceInstallDeploymentTypeDeprovision ServiceInstallDeploymentType = "deprovision"
+
 	// ServiceInstallDeploymentTypeImageUpdate captures enum value "image_update"
 	ServiceInstallDeploymentTypeImageUpdate ServiceInstallDeploymentType = "image_update"
-
-	// ServiceInstallDeploymentTypeStackUpdate captures enum value "stack_update"
-	ServiceInstallDeploymentTypeStackUpdate ServiceInstallDeploymentType = "stack_update"
 
 	// ServiceInstallDeploymentTypeInstallConfigUpdate captures enum value "install_config_update"
 	ServiceInstallDeploymentTypeInstallConfigUpdate ServiceInstallDeploymentType = "install_config_update"
 
-	// ServiceInstallDeploymentTypeDeprovision captures enum value "deprovision"
-	ServiceInstallDeploymentTypeDeprovision ServiceInstallDeploymentType = "deprovision"
+	// ServiceInstallDeploymentTypeProvision captures enum value "provision"
+	ServiceInstallDeploymentTypeProvision ServiceInstallDeploymentType = "provision"
+
+	// ServiceInstallDeploymentTypeReprovision captures enum value "reprovision"
+	ServiceInstallDeploymentTypeReprovision ServiceInstallDeploymentType = "reprovision"
 
 	// ServiceInstallDeploymentTypeSandboxDeprovision captures enum value "sandbox_deprovision"
 	ServiceInstallDeploymentTypeSandboxDeprovision ServiceInstallDeploymentType = "sandbox_deprovision"
+
+	// ServiceInstallDeploymentTypeSandboxReprovision captures enum value "sandbox_reprovision"
+	ServiceInstallDeploymentTypeSandboxReprovision ServiceInstallDeploymentType = "sandbox_reprovision"
+
+	// ServiceInstallDeploymentTypeStackUpdate captures enum value "stack_update"
+	ServiceInstallDeploymentTypeStackUpdate ServiceInstallDeploymentType = "stack_update"
 )
 
 // for schema
@@ -66,7 +66,7 @@ var serviceInstallDeploymentTypeEnum []any
 
 func init() {
 	var res []ServiceInstallDeploymentType
-	if err := json.Unmarshal([]byte(`["provision","reprovision","sandbox_reprovision","app_branch_update","component_deploy","image_update","stack_update","install_config_update","deprovision","sandbox_deprovision"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app_branch_update","component_deploy","deprovision","image_update","install_config_update","provision","reprovision","sandbox_deprovision","sandbox_reprovision","stack_update"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
