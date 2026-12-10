@@ -65,7 +65,7 @@ export const TOUR_ANCHORS: Record<string, TTourAnchor> = {
       ) ?? null,
   },
   'branch.overview': {
-    description: 'Overview header on a branch deployment',
+    description: 'Latest run and commit at the top of a branch overview',
     resolve: () =>
       Array.from(document.querySelectorAll('h2')).find(
         (h) => h.textContent?.trim() === 'Overview'

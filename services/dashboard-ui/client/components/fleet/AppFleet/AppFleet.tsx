@@ -432,14 +432,14 @@ export const AppFleet = ({
 
       {isLoading ? (
         <FleetInstallsTable installs={[]} isLoading />
-      ) : !total ? (
+      ) : !total && !branches.length ? (
         <EmptyState
           variant="table"
           emptyTitle="No installs yet"
           emptyMessage="Installs will appear here once you create one for this app."
           action={emptyAction}
         />
-      ) : !matched ? (
+      ) : isFiltered && !matched ? (
         <EmptyState
           variant="search"
           emptyTitle="No matching installs"
