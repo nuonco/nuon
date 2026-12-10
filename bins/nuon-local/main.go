@@ -12,6 +12,7 @@ import (
 //go:embed clickhouse/config.d/cluster.xml
 //go:embed oidc/Dockerfile oidc/main.go
 //go:embed log-collector/collect.sh
+//go:embed temporal/setup-namespaces.sh
 //go:embed terraform/main.tf terraform/variables.tf terraform/outputs.tf
 var embeddedAssets embed.FS
 

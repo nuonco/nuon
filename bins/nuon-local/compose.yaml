@@ -42,6 +42,16 @@ services:
       postgres:
         condition: service_healthy
 
+  temporal-setup:
+    image: temporalio/admin-tools:latest
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    volumes:
+      - ./temporal/setup-namespaces.sh:/setup-namespaces.sh:ro
+    entrypoint: ["/bin/sh", "/setup-namespaces.sh"]
+    depends_on:
+      - temporal
+
   temporal-ui:
     image: temporalio/ui:2.34.0
     ports:
@@ -87,8 +97,8 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
-      temporal:
-        condition: service_started
+      temporal-setup:
+        condition: service_completed_successfully
 
   oidc:
     build: ./oidc
