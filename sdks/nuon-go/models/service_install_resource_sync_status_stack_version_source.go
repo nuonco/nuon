@@ -30,11 +30,11 @@ func (m ServiceInstallResourceSyncStatusStackVersionSource) Pointer() *ServiceIn
 
 const (
 
-	// ServiceInstallResourceSyncStatusStackVersionSourceRecorded captures enum value "recorded"
-	ServiceInstallResourceSyncStatusStackVersionSourceRecorded ServiceInstallResourceSyncStatusStackVersionSource = "recorded"
-
 	// ServiceInstallResourceSyncStatusStackVersionSourceInferred captures enum value "inferred"
 	ServiceInstallResourceSyncStatusStackVersionSourceInferred ServiceInstallResourceSyncStatusStackVersionSource = "inferred"
+
+	// ServiceInstallResourceSyncStatusStackVersionSourceRecorded captures enum value "recorded"
+	ServiceInstallResourceSyncStatusStackVersionSourceRecorded ServiceInstallResourceSyncStatusStackVersionSource = "recorded"
 )
 
 // for schema
@@ -42,7 +42,7 @@ var serviceInstallResourceSyncStatusStackVersionSourceEnum []any
 
 func init() {
 	var res []ServiceInstallResourceSyncStatusStackVersionSource
-	if err := json.Unmarshal([]byte(`["recorded","inferred"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["inferred","recorded"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -30,26 +30,26 @@ func (m ConfigAppPolicyType) Pointer() *ConfigAppPolicyType {
 
 const (
 
-	// ConfigAppPolicyTypeKubernetesCluster captures enum value "kubernetes_cluster"
-	ConfigAppPolicyTypeKubernetesCluster ConfigAppPolicyType = "kubernetes_cluster"
-
-	// ConfigAppPolicyTypeTerraformModule captures enum value "terraform_module"
-	ConfigAppPolicyTypeTerraformModule ConfigAppPolicyType = "terraform_module"
+	// ConfigAppPolicyTypeContainerImage captures enum value "container_image"
+	ConfigAppPolicyTypeContainerImage ConfigAppPolicyType = "container_image"
 
 	// ConfigAppPolicyTypeHelmChart captures enum value "helm_chart"
 	ConfigAppPolicyTypeHelmChart ConfigAppPolicyType = "helm_chart"
 
+	// ConfigAppPolicyTypeKubernetesCluster captures enum value "kubernetes_cluster"
+	ConfigAppPolicyTypeKubernetesCluster ConfigAppPolicyType = "kubernetes_cluster"
+
 	// ConfigAppPolicyTypeKubernetesManifest captures enum value "kubernetes_manifest"
 	ConfigAppPolicyTypeKubernetesManifest ConfigAppPolicyType = "kubernetes_manifest"
-
-	// ConfigAppPolicyTypeContainerImage captures enum value "container_image"
-	ConfigAppPolicyTypeContainerImage ConfigAppPolicyType = "container_image"
 
 	// ConfigAppPolicyTypePulumi captures enum value "pulumi"
 	ConfigAppPolicyTypePulumi ConfigAppPolicyType = "pulumi"
 
 	// ConfigAppPolicyTypeSandbox captures enum value "sandbox"
 	ConfigAppPolicyTypeSandbox ConfigAppPolicyType = "sandbox"
+
+	// ConfigAppPolicyTypeTerraformModule captures enum value "terraform_module"
+	ConfigAppPolicyTypeTerraformModule ConfigAppPolicyType = "terraform_module"
 )
 
 // for schema
@@ -57,7 +57,7 @@ var configAppPolicyTypeEnum []any
 
 func init() {
 	var res []ConfigAppPolicyType
-	if err := json.Unmarshal([]byte(`["kubernetes_cluster","terraform_module","helm_chart","kubernetes_manifest","container_image","pulumi","sandbox"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["container_image","helm_chart","kubernetes_cluster","kubernetes_manifest","pulumi","sandbox","terraform_module"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
