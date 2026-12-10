@@ -36,6 +36,7 @@ export interface IUserDropdown
   isUserLoading: boolean
   onboardingFirstRun?: boolean
   onReopenOnboarding?: () => void
+  onOpenTours?: () => void
 }
 
 export const UserDropdown = ({
@@ -62,6 +63,7 @@ export const UserDropdown = ({
   isUserLoading,
   onboardingFirstRun,
   onReopenOnboarding,
+  onOpenTours,
   ...props
 }: IUserDropdown) => {
   return (
@@ -87,6 +89,11 @@ export const UserDropdown = ({
         )}
         {!hideOrgSettings && <InviteUserButton isMenuButton />}
         {!hideOrgSettings && <OrgTelemetryButton isMenuButton />}
+        {!hideOrgSettings && onOpenTours && (
+          <Button onClick={onOpenTours} isMenuButton>
+            Product tours <Icon variant="SignpostIcon" />
+          </Button>
+        )}
         {!hideOrgSettings && (isByoc || !onboardingFirstRun) && (
           <Link href={isByoc ? '/byoc-setup' : '/onboarding'}>
             {isByoc ? 'Setup guide' : 'Re-open onboarding'}{' '}
