@@ -1,11 +1,13 @@
+import { useEffect, type ReactNode } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
-import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { FormRadioGroup } from '@/components/common/form/FormRadioGroup'
-import { Icon } from '@/components/common/Icon'
-import { Panel, type IPanel } from '@/components/surfaces/Panel'
+import { FormToggle } from '@/components/common/form/FormToggle'
+import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
+import { ToggleButton } from '@/components/common/ToggleButton'
+import { Panel, type IPanel } from '@/components/surfaces/Panel'
 import type {
   TDiffView,
   TDiffViewer,
@@ -52,8 +54,14 @@ const THEME_OPTIONS: Array<{
   },
 ]
 
+const TABS = {
+  appearance: 'Appearance',
+  display: 'Display',
+  beta: 'Beta features',
+}
+
 const sectionLabel = (label: string) => (
-  <Text variant="label" theme="neutral">
+  <Text variant="body" weight="strong">
     {label}
   </Text>
 )
@@ -62,17 +70,6 @@ const sectionDescription = (description: string) => (
   <Text variant="subtext" theme="neutral">
     {description}
   </Text>
-)
-
-const betaLabel = (label: string) => (
-  <span className="inline-flex items-center gap-2">
-    <Text as="span" variant="label" theme="neutral">
-      {label}
-    </Text>
-    <Badge size="sm" theme="info">
-      Beta
-    </Badge>
-  </span>
 )
 
 const preferencesSchema = z.object({
@@ -84,15 +81,33 @@ const preferencesSchema = z.object({
     'high-contrast',
     'monochrome',
   ]),
-  showIds: z.enum(['hidden', 'shown']),
-  installsTab: z.enum(['hidden', 'shown']),
-  statusBar: z.enum(['hidden', 'shown']),
-  tableVersion: z.enum(['legacy', 'v2']),
-  diffViewer: z.enum(['legacy', 'v2']),
+  showIds: z.boolean(),
+  installsTab: z.boolean(),
+  statusBar: z.boolean(),
+  newTables: z.boolean(),
+  newDiffViewer: z.boolean(),
   diffView: z.enum(['unified', 'split']),
-  diffWrap: z.enum(['scroll', 'wrap']),
+  wrapLines: z.boolean(),
   planSections: z.enum(['collapsed', 'expanded']),
 })
+
+const SegmentedSetting = ({
+  label,
+  description,
+  children,
+}: {
+  label: string
+  description: string
+  children: ReactNode
+}) => (
+  <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-0.5">
+      {sectionLabel(label)}
+      {sectionDescription(description)}
+    </div>
+    {children}
+  </div>
+)
 
 export interface IUserPreferencesPanel extends IPanel {
   theme: TThemePreference
@@ -114,7 +129,6 @@ export interface IUserPreferencesPanel extends IPanel {
   planSections: TPlanSections
   onPlanSectionsChange: (sections: TPlanSections) => void
   onResetPreferences: () => void
-  onOpenTours?: () => void
 }
 
 export const UserPreferencesPanel = ({
@@ -137,20 +151,17 @@ export const UserPreferencesPanel = ({
   planSections,
   onPlanSectionsChange,
   onResetPreferences,
-  onOpenTours,
   ...props
 }: IUserPreferencesPanel) => {
   const values = {
     theme,
-    showIds: showIds ? ('shown' as const) : ('hidden' as const),
-    installsTab: isInstallsTabEnabled
-      ? ('shown' as const)
-      : ('hidden' as const),
-    statusBar: isStatusBarEnabled ? ('shown' as const) : ('hidden' as const),
-    tableVersion,
-    diffViewer,
+    showIds,
+    installsTab: isInstallsTabEnabled,
+    statusBar: isStatusBarEnabled,
+    newTables: tableVersion === 'v2',
+    newDiffViewer: diffViewer === 'v2',
     diffView,
-    diffWrap,
+    wrapLines: diffWrap === 'wrap',
     planSections,
   }
 
@@ -162,11 +173,203 @@ export const UserPreferencesPanel = ({
     },
   })
 
+  const valuesKey = JSON.stringify(values)
+  useEffect(() => {
+    form.reset(values)
+  }, [valuesKey])
+
+  const appearance = (
+    <div className="flex flex-col gap-6 pt-6">
+      <form.Field
+        name="theme"
+        listeners={{
+          onChange: ({ value }) => onThemeChange(value as TThemePreference),
+        }}
+      >
+        {(field) => (
+          <FormRadioGroup
+            field={field}
+            label={sectionLabel('Theme')}
+            description={sectionDescription(
+              'How the dashboard looks in this browser. Classic is the previous purple theme. Monochrome is black and white, with color kept for status.'
+            )}
+            optionsClassName="grid grid-cols-2 gap-x-4 gap-y-1"
+            options={THEME_OPTIONS.map((option) => ({
+              value: option.value,
+              label: (
+                <span className="inline-flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="inline-block size-5 shrink-0 rounded-full"
+                    style={{
+                      background: option.swatch,
+                      boxShadow:
+                        'inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.35)',
+                    }}
+                  />
+                  {option.label}
+                </span>
+              ),
+            }))}
+          />
+        )}
+      </form.Field>
+    </div>
+  )
+
+  const display = (
+    <div className="flex flex-col gap-6 pt-6">
+      <form.Field
+        name="showIds"
+        listeners={{
+          onChange: ({ value }) => onShowIdsChange(!!value),
+        }}
+      >
+        {(field) => (
+          <FormToggle
+            field={field}
+            label="Resource IDs"
+            description="Show the raw ID under names on cards, tables and headers."
+          />
+        )}
+      </form.Field>
+      <form.Field
+        name="installsTab"
+        listeners={{
+          onChange: ({ value }) => onInstallsTabChange(!!value),
+        }}
+      >
+        {(field) => (
+          <FormToggle
+            field={field}
+            label="Installs page"
+            description="Show the org-level installs page in the main navigation."
+          />
+        )}
+      </form.Field>
+      <form.Field
+        name="statusBar"
+        listeners={{
+          onChange: ({ value }) => onStatusBarChange(!!value),
+        }}
+      >
+        {(field) => (
+          <FormToggle
+            field={field}
+            label="Status bar"
+            description="Show the status bar along the bottom of the dashboard."
+          />
+        )}
+      </form.Field>
+    </div>
+  )
+
+  const beta = (
+    <div className="flex flex-col gap-6 pt-6">
+      {sectionDescription(
+        'Early versions of new views. They may change, and you can switch back at any time.'
+      )}
+      <form.Field
+        name="newTables"
+        listeners={{
+          onChange: ({ value }) => onTableVersionChange(value ? 'v2' : 'legacy'),
+        }}
+      >
+        {(field) => (
+          <FormToggle
+            field={field}
+            label="New tables"
+            description="Choose columns and a card layout. Saved per table in this browser."
+          />
+        )}
+      </form.Field>
+      <form.Field
+        name="newDiffViewer"
+        listeners={{
+          onChange: ({ value }) => onDiffViewerChange(value ? 'v2' : 'legacy'),
+        }}
+      >
+        {(field) => (
+          <FormToggle
+            field={field}
+            label="New plan diff viewer"
+            description="Adds search, chunk collapsing and split view. Plan graphs stay in the current viewer."
+          />
+        )}
+      </form.Field>
+      {diffViewer === 'v2' ? (
+        <div className="flex flex-col gap-6 border-l pl-4 ml-3">
+          <form.Field
+            name="diffView"
+            listeners={{
+              onChange: ({ value }) => onDiffViewChange(value as TDiffView),
+            }}
+          >
+            {(field) => (
+              <SegmentedSetting
+                label="Plan diff view"
+                description="Before and after in one column, or side by side."
+              >
+                <ToggleButton
+                  label="Plan diff view"
+                  value={field.state.value as TDiffView}
+                  onChange={(value) => field.handleChange(value)}
+                  options={[
+                    { value: 'unified', label: 'Unified' },
+                    { value: 'split', label: 'Split' },
+                  ]}
+                />
+              </SegmentedSetting>
+            )}
+          </form.Field>
+          <form.Field
+            name="wrapLines"
+            listeners={{
+              onChange: ({ value }) => onDiffWrapChange(value ? 'wrap' : 'scroll'),
+            }}
+          >
+            {(field) => (
+              <FormToggle
+                field={field}
+                label="Wrap long lines"
+                description="Wrap lines to the available width instead of scrolling."
+              />
+            )}
+          </form.Field>
+          <form.Field
+            name="planSections"
+            listeners={{
+              onChange: ({ value }) =>
+                onPlanSectionsChange(value as TPlanSections),
+            }}
+          >
+            {(field) => (
+              <SegmentedSetting
+                label="Plan sections"
+                description="Whether sections start open when a plan loads."
+              >
+                <ToggleButton
+                  label="Plan sections"
+                  value={field.state.value as TPlanSections}
+                  onChange={(value) => field.handleChange(value)}
+                  options={[
+                    { value: 'collapsed', label: 'Collapsed' },
+                    { value: 'expanded', label: 'Expanded' },
+                  ]}
+                />
+              </SegmentedSetting>
+            )}
+          </form.Field>
+        </div>
+      ) : null}
+    </div>
+  )
+
   return (
     <Panel
       heading="Preferences"
       footer={
-        <Button variant="secondary" onClick={onResetPreferences}>
+        <Button type="button" variant="ghost" onClick={onResetPreferences}>
           Reset preferences
         </Button>
       }
@@ -175,233 +378,13 @@ export const UserPreferencesPanel = ({
       <form
         autoComplete="off"
         noValidate
-        className="flex flex-col gap-8"
         onSubmit={(event) => event.preventDefault()}
       >
-        {onOpenTours ? (
-          <div className="flex flex-col gap-2">
-            {sectionLabel('Product tours')}
-            {sectionDescription(
-              'Walk through a part of the dashboard again, or try one you skipped.'
-            )}
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-fit"
-              onClick={onOpenTours}
-            >
-              <Icon variant="SignpostIcon" />
-              Browse tours
-            </Button>
-          </div>
-        ) : null}
-
-        <form.Field
-          name="theme"
-          listeners={{
-            onChange: ({ value }) => onThemeChange(value as TThemePreference),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              label={sectionLabel('Appearance')}
-              description={sectionDescription(
-                'How the dashboard looks in this browser. Classic is the previous purple theme. Monochrome is black and white, with color kept for status.'
-              )}
-              options={THEME_OPTIONS.map((option) => ({
-                value: option.value,
-                label: (
-                  <span className="inline-flex items-center gap-2">
-                    <span
-                      aria-hidden
-                      className="inline-block size-5 shrink-0 rounded-full"
-                      style={{
-                        background: option.swatch,
-                        boxShadow:
-                          'inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.35)',
-                      }}
-                    />
-                    {option.label}
-                  </span>
-                ),
-              }))}
-            />
-          )}
-        </form.Field>
-
-        <form.Field
-          name="showIds"
-          listeners={{
-            onChange: ({ value }) => onShowIdsChange(value === 'shown'),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              label={sectionLabel('Resource IDs')}
-              description={sectionDescription(
-                'Show the raw resource ID under names on cards, tables and headers.'
-              )}
-              options={[
-                { value: 'shown', label: 'Shown' },
-                { value: 'hidden', label: 'Hidden' },
-              ]}
-            />
-          )}
-        </form.Field>
-
-        <form.Field
-          name="installsTab"
-          listeners={{
-            onChange: ({ value }) => onInstallsTabChange(value === 'shown'),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              label={sectionLabel('Installs page')}
-              description={sectionDescription(
-                'Show the org-level installs page in the main navigation.'
-              )}
-              options={[
-                { value: 'shown', label: 'Shown' },
-                { value: 'hidden', label: 'Hidden' },
-              ]}
-            />
-          )}
-        </form.Field>
-
-        <form.Field
-          name="statusBar"
-          listeners={{
-            onChange: ({ value }) => onStatusBarChange(value === 'shown'),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              label={sectionLabel('Status bar')}
-              description={sectionDescription(
-                'Show the persistent status bar along the bottom of the dashboard.'
-              )}
-              options={[
-                { value: 'shown', label: 'Shown' },
-                { value: 'hidden', label: 'Hidden' },
-              ]}
-            />
-          )}
-        </form.Field>
-
-        <form.Field
-          name="tableVersion"
-          listeners={{
-            onChange: ({ value }) =>
-              onTableVersionChange(value as TTableVersion),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              label={betaLabel('Tables')}
-              description={sectionDescription(
-                'The new tables let you choose which columns to show and switch to a card grid. Small screens show the grid. Column and layout choices are saved per table in this browser.'
-              )}
-              options={[
-                { value: 'legacy', label: 'Current' },
-                { value: 'v2', label: 'New' },
-              ]}
-            />
-          )}
-        </form.Field>
-
-        <form.Field
-          name="diffViewer"
-          listeners={{
-            onChange: ({ value }) => onDiffViewerChange(value as TDiffViewer),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              label={betaLabel('Plan diff viewer')}
-              description={sectionDescription(
-                'The new viewer adds search, chunk collapsing and split view. The plan graphs and attribute tree are only in the current viewer.'
-              )}
-              options={[
-                { value: 'legacy', label: 'Current' },
-                { value: 'v2', label: 'New' },
-              ]}
-            />
-          )}
-        </form.Field>
-
-        <form.Field
-          name="diffView"
-          listeners={{
-            onChange: ({ value }) => onDiffViewChange(value as TDiffView),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              disabled={diffViewer === 'legacy'}
-              label={sectionLabel('Plan diff view')}
-              description={sectionDescription(
-                'Show before and after in one column, or side by side.'
-              )}
-              options={[
-                { value: 'unified', label: 'Unified' },
-                { value: 'split', label: 'Split' },
-              ]}
-            />
-          )}
-        </form.Field>
-
-        <form.Field
-          name="diffWrap"
-          listeners={{
-            onChange: ({ value }) => onDiffWrapChange(value as TDiffWrap),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              disabled={diffViewer === 'legacy'}
-              label={sectionLabel('Plan diff lines')}
-              description={sectionDescription(
-                'Keep long lines on one row, or wrap them to the available width.'
-              )}
-              options={[
-                { value: 'scroll', label: 'Scroll' },
-                { value: 'wrap', label: 'Wrap' },
-              ]}
-            />
-          )}
-        </form.Field>
-
-        <form.Field
-          name="planSections"
-          listeners={{
-            onChange: ({ value }) =>
-              onPlanSectionsChange(value as TPlanSections),
-          }}
-        >
-          {(field) => (
-            <FormRadioGroup
-              field={field}
-              disabled={diffViewer === 'legacy'}
-              label={sectionLabel('Plan sections')}
-              description={sectionDescription(
-                'Whether plan sections start open when a plan loads.'
-              )}
-              options={[
-                { value: 'collapsed', label: 'Collapsed' },
-                { value: 'expanded', label: 'Expanded' },
-              ]}
-            />
-          )}
-        </form.Field>
+        <Tabs
+          naturalHeight
+          tabs={{ appearance, display, beta }}
+          tabLabels={TABS}
+        />
       </form>
     </Panel>
   )
