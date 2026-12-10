@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useOrg } from '@/hooks/use-org'
 import { useRoleTitles } from '@/hooks/use-roles'
-import { getOrgInvites } from '@/lib'
+import { getOrgInvites, listRoleDefinitions } from '@/lib'
 import { InvitedUsers } from './InvitedUsers'
 
 export const InvitedUsersContainer = ({
@@ -14,7 +14,25 @@ export const InvitedUsersContainer = ({
   const { org } = useOrg()
   const roleTitles = useRoleTitles()
 
-  const { data: invites, isLoading, isError } = useQuery({
+  const {
+    data: roles,
+    isLoading: rolesLoading,
+    isError: rolesError,
+    isFetching: rolesFetching,
+    refetch: retryRoles,
+  } = useQuery({
+    queryKey: ['role-definitions', org?.id],
+    queryFn: () => listRoleDefinitions({ orgId: org.id }),
+    enabled: !!org?.id,
+  })
+
+  const {
+    data: invites,
+    isLoading,
+    isError,
+    isFetching,
+    refetch: retryInvites,
+  } = useQuery({
     placeholderData: keepPreviousData,
     queryKey: ['org-invites', org?.id],
     queryFn: () => getOrgInvites({ orgId: org.id }),
@@ -25,9 +43,16 @@ export const InvitedUsersContainer = ({
   return (
     <InvitedUsers
       invites={invites ?? []}
+      roles={roles ?? []}
       roleTitles={roleTitles}
-      isLoading={isLoading}
-      isError={isError}
+      isLoading={isLoading || rolesLoading}
+      isError={isError || rolesError}
+      errorTitle={rolesError ? 'Unable to load invite roles' : undefined}
+      isRetrying={isFetching || rolesFetching}
+      onRetry={() => {
+        if (rolesError) void retryRoles()
+        if (isError) void retryInvites()
+      }}
     />
   )
 }
