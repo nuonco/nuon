@@ -512,6 +512,8 @@ export type TBuild = TComponentBuild & {
 
 export type TOrg = components['schemas']['app.Org']
 export type TOrgInvite = components['schemas']['app.OrgInvite']
+export type TOrgInviteBinding = components['schemas']['app.OrgInviteBinding']
+export type TResourceKind = components['schemas']['permissions.ResourceKind']
 // Hand-written mirror of app.OrgFeatureInfo: the generated schema lags until
 // the next SDK regen, and the dashboard reads `deprecated` before then.
 export type TOrgFeatureInfo = {
