@@ -35,7 +35,7 @@ func ResolvePaths(opts PathOptions) (Paths, error) {
 		return Paths{}, err
 	}
 
-	composeFile, err := resolveComposeFile(opts.ComposeFile)
+	composeFile, err := resolveComposeFile(stateDir, opts.ComposeFile)
 	if err != nil {
 		return Paths{}, err
 	}
@@ -62,7 +62,7 @@ func resolveStateDir(override string) (string, error) {
 	return filepath.Join(home, DefaultStateDirName), nil
 }
 
-func resolveComposeFile(override string) (string, error) {
+func resolveComposeFile(stateDir, override string) (string, error) {
 	if override != "" {
 		return filepath.Abs(override)
 	}
@@ -70,29 +70,5 @@ func resolveComposeFile(override string) (string, error) {
 		return filepath.Abs(env)
 	}
 
-	// Look beside the running binary first, then in Homebrew's share directory
-	// (../share/nuon-local/compose.yaml), and finally in the working directory
-	// for `go run ./bins/nuon-local`.
-	var candidates []string
-	if exe, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exe)
-		candidates = append(candidates,
-			filepath.Join(exeDir, ComposeFileName),
-			filepath.Join(exeDir, "..", "share", "nuon-local", ComposeFileName),
-		)
-	}
-	if cwd, err := os.Getwd(); err == nil {
-		candidates = append(candidates,
-			filepath.Join(cwd, ComposeFileName),
-			filepath.Join(cwd, "bins", "nuon-local", ComposeFileName),
-		)
-	}
-
-	for _, candidate := range candidates {
-		if _, err := os.Stat(candidate); err == nil {
-			return filepath.Abs(candidate)
-		}
-	}
-
-	return "", fmt.Errorf("%s not found; pass --compose-file or set %s", ComposeFileName, EnvComposeFile)
+	return filepath.Join(stateDir, ComposeFileName), nil
 }
