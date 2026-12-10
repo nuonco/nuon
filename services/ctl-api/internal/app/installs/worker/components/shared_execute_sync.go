@@ -30,6 +30,25 @@ func (w *Workflows) execSync(ctx workflow.Context, install *app.Install, install
 	l.Info("syncing image into install OCI repository")
 	w.updateDeployStatusWithoutStatusSync(ctx, installDeploy.ID, app.InstallDeployStatusPlanning, "creating sync plan")
 
+	mpRes, err := activities.AwaitResolveMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
+		InstallID:       install.ID,
+		InstallDeployID: installDeploy.ID,
+	})
+	if err != nil {
+		w.updateDeployStatusWithoutStatusSync(ctx, installDeploy.ID, app.InstallDeployStatusError, "unable to resolve marketplace artifact")
+		return fmt.Errorf("unable to resolve marketplace artifact: %w", err)
+	}
+	if mpRes != nil && mpRes.Resolved {
+		if _, err := activities.AwaitCreateOCIArtifact(ctx, activities.CreateOCIArtifactRequest{
+			OwnerID:   installDeploy.ID,
+			OwnerType: plugins.TableName(w.db, installDeploy),
+			Outputs:   mpRes.Outputs,
+		}); err != nil {
+			return errors.Wrap(err, "unable to create oci artifact")
+		}
+		return nil
+	}
+
 	build, err := activities.AwaitGetComponentBuildByComponentBuildID(ctx, installDeploy.ComponentBuildID)
 	if err != nil {
 		w.updateDeployStatusWithoutStatusSync(ctx, installDeploy.ID, app.InstallDeployStatusError, "unable to get component build")

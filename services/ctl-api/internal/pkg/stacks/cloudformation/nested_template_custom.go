@@ -264,7 +264,7 @@ func (tpl *Templates) buildCustomNestedStack(inp *stacks.TemplateInput, stack co
 
 	for cfnParamName, templateValue := range stack.Parameters {
 		explicitlyConfigured[cfnParamName] = true
-		if inp.BundleCompile && strings.Contains(templateValue, appbundle.InputPlaceholderPrefix) {
+		if inp.BundleCompile && !inp.MarketplaceCompile && strings.Contains(templateValue, appbundle.InputPlaceholderPrefix) {
 			inputName, ok := appbundle.ParseInputPlaceholder(templateValue)
 			if !ok {
 				return nil, nil, nil, nil, nil, fmt.Errorf("parameter %q embeds install input %q inside a larger value; reference the input as the entire parameter value so it can be exported as a CloudFormation parameter", cfnParamName, templateValue)

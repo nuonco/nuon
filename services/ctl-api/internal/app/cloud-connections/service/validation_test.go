@@ -77,7 +77,19 @@ func TestValidateAWS(t *testing.T) {
 		"ecr rejects govcloud": {edit: func(c *app.CloudConnection) {
 			c.Preset, c.DefaultRegion = app.CloudConnectionPresetECR, "us-gov-west-1"
 		}, wantErr: "commercial AWS region"},
-		"ecr rejects china":       {edit: func(c *app.CloudConnection) { c.Preset, c.DefaultRegion = app.CloudConnectionPresetECR, "cn-north-1" }, wantErr: "commercial AWS region"},
+		"ecr rejects china": {edit: func(c *app.CloudConnection) { c.Preset, c.DefaultRegion = app.CloudConnectionPresetECR, "cn-north-1" }, wantErr: "commercial AWS region"},
+		"marketplace seller defaults region": {
+			edit: func(c *app.CloudConnection) {
+				c.Preset, c.DefaultRegion = app.CloudConnectionPresetAWSMarketplaceSeller, ""
+			},
+			wantRegion: "us-east-1",
+		},
+		"marketplace seller rejects other regions": {
+			edit: func(c *app.CloudConnection) {
+				c.Preset, c.DefaultRegion = app.CloudConnectionPresetAWSMarketplaceSeller, "us-west-2"
+			},
+			wantErr: "default_region must be us-east-1",
+		},
 		"missing preset":          {edit: func(c *app.CloudConnection) { c.Preset = "" }, wantErr: "preset must be"},
 		"gar preset":              {edit: func(c *app.CloudConnection) { c.Preset = app.CloudConnectionPresetGAR }, wantErr: "preset must be"},
 		"short account":           {edit: func(c *app.CloudConnection) { c.TargetID = "12345678901" }, wantErr: "exactly 12 digits"},

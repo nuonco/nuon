@@ -67,6 +67,7 @@ import (
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/awaitcomponenthealthy"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/awaitinstallstackversionrun"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/awaitrunnerhealthy"
+	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/awsmarketplacegrace"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/componentdeployapplyplan"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/componentdeployplanonly"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/componentdeploysyncandplan"

@@ -18,6 +18,7 @@ import (
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/syncer/appconfig"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/syncer/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/syncer/branches"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/syncer/breakglass"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/syncer/components"
@@ -235,6 +236,12 @@ func (s *syncer) syncSteps() []syncStep {
 			Resource: "app-registry-retention",
 			Method: func(ctx context.Context) error {
 				return registryretention.Sync(ctx, s.db, s.cfg, s.appID, s.appConfigID)
+			},
+		},
+		{
+			Resource: "app-aws-marketplace",
+			Method: func(ctx context.Context) error {
+				return awsmarketplace.Sync(ctx, s.db, s.cfg, s.appID, s.appConfigID)
 			},
 		},
 		{

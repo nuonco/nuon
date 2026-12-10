@@ -74,6 +74,9 @@ func (a *AppConfig) Diff(old *AppConfig, changedInputs ...diff.NodeID) *diff.Dif
 	if d := diffRegistryRetention(old.RegistryRetention, a.RegistryRetention); d != nil {
 		children = append(children, d)
 	}
+	if d := diffAWSMarketplace(old.AWSMarketplace, a.AWSMarketplace); d != nil {
+		children = append(children, d)
+	}
 	if d := diffOperationRoles(old.OperationRoles, a.OperationRoles); d != nil {
 		children = append(children, d)
 	}
@@ -905,6 +908,31 @@ func diffRegistryRetention(old, new *RegistryRetention) *diff.Diff {
 		diff.NewDiff(diff.WithKey("grace_period_days"), diff.WithOptionalIntDiff(old.GracePeriodDays, new.GracePeriodDays)),
 	}
 	return sectionDiff("registry_retention", old, new, children)
+}
+
+func diffAWSMarketplace(old, new *AWSMarketplaceConfig) *diff.Diff {
+	if old == nil && new == nil {
+		return nil
+	}
+	if old == nil {
+		old = &AWSMarketplaceConfig{}
+	}
+	if new == nil {
+		new = &AWSMarketplaceConfig{}
+	}
+	children := []*diff.Diff{
+		diff.NewDiff(diff.WithKey("saas_product_id"), diff.WithStringDiff(old.SaaSProductID, new.SaaSProductID)),
+		diff.NewDiff(diff.WithKey("container_product_id"), diff.WithStringDiff(old.ContainerProductID, new.ContainerProductID)),
+		diff.NewDiff(diff.WithKey("delivery_option_id"), diff.WithStringDiff(old.DeliveryOptionID, new.DeliveryOptionID)),
+		diff.NewDiff(diff.WithKey("seller_cloud_connection_id"), diff.WithStringDiff(old.SellerCloudConnectionID, new.SellerCloudConnectionID)),
+		diff.NewDiff(diff.WithKey("repository_prefix"), diff.WithStringDiff(old.RepositoryPrefix, new.RepositoryPrefix)),
+		diff.NewDiff(diff.WithKey("package_bucket_name"), diff.WithStringDiff(old.PackageBucketName, new.PackageBucketName)),
+		diff.NewDiff(diff.WithKey("package_bucket_region"), diff.WithStringDiff(old.PackageBucketRegion, new.PackageBucketRegion)),
+		diff.NewDiff(diff.WithKey("direct_ecr_pull"), diff.WithBoolDiff(old.DirectECRPull, new.DirectECRPull)),
+		diff.NewDiff(diff.WithKey("auto_publish_templates"), diff.WithBoolDiff(old.AutoPublishTemplates, new.AutoPublishTemplates)),
+		diff.NewDiff(diff.WithKey("buyer_inputs"), diff.WithStringSliceDiff(old.BuyerInputs, new.BuyerInputs)),
+	}
+	return sectionDiff("aws_marketplace", old, new, children)
 }
 
 // --- OperationRoles ---

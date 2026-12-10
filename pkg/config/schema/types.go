@@ -36,6 +36,7 @@ var SchemaMapping = map[string]func() (*jsonschema.Schema, error){
 	"policies":            PoliciesConfigSchema,
 	"pulumi":              PulumiConfigSchema,
 	"registry-retention":  RegistryRetentionConfigSchema,
+	"aws-marketplace":     AWSMarketplaceConfigSchema,
 	"runbook":             RunbookConfigSchema,
 	"runner":              RunnerConfigSchema,
 	"sandbox":             SandboxConfigSchema,
@@ -145,6 +146,19 @@ func RegistryRetentionConfigSchema() (*jsonschema.Schema, error) {
 	}
 
 	return r.Reflect(config.RegistryRetention{}), nil
+}
+
+func AWSMarketplaceConfigSchema() (*jsonschema.Schema, error) {
+	if err := ValidateJSONSchemaExtend(config.AWSMarketplaceConfig{}); err != nil {
+		return nil, errors.Wrap(err, "AWSMarketplaceConfig validation failed")
+	}
+
+	r, err := reflector()
+	if err != nil {
+		return nil, err
+	}
+
+	return r.Reflect(config.AWSMarketplaceConfig{}), nil
 }
 
 func InputGroupSchema() (*jsonschema.Schema, error) {

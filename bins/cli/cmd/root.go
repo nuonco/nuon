@@ -89,6 +89,7 @@ nuon sync
 		c.componentsCmd(),
 		c.cloudConnectionsCmd(),
 		c.imageRepositoriesCmd(),
+		c.marketplaceCmd(),
 		c.orgsCmd(),
 		c.serviceAccountsCmd(),
 		c.rolesCmd(),

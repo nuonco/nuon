@@ -9,6 +9,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/azure/acr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	cloudconnections "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections"
 )
 
 var (
@@ -50,8 +51,10 @@ func rejectOtherPlatformFields(connection *app.CloudConnection) error {
 }
 
 func validateAWS(connection *app.CloudConnection) error {
-	if connection.Preset != app.CloudConnectionPresetStacks && connection.Preset != app.CloudConnectionPresetECR && connection.Preset != app.CloudConnectionPresetCustom {
-		return fmt.Errorf("preset must be stacks, ecr, or custom")
+	switch connection.Preset {
+	case app.CloudConnectionPresetStacks, app.CloudConnectionPresetECR, app.CloudConnectionPresetCustom, app.CloudConnectionPresetAWSMarketplaceSeller:
+	default:
+		return fmt.Errorf("preset must be stacks, ecr, aws-marketplace-seller, or custom")
 	}
 	if !accountIDPattern.MatchString(connection.TargetID) {
 		return fmt.Errorf("target_id must be exactly 12 digits for AWS")
@@ -66,6 +69,9 @@ func validateAWS(connection *app.CloudConnection) error {
 		}
 		connection.DefaultRegion = "us-east-1"
 	}
+	if connection.Preset == app.CloudConnectionPresetAWSMarketplaceSeller && connection.DefaultRegion != cloudconnections.MarketplaceSellerRegion {
+		return fmt.Errorf("default_region must be %s for AWS Marketplace seller connections, where the Marketplace APIs and agreement events live", cloudconnections.MarketplaceSellerRegion)
+	}
 	if connection.Preset == app.CloudConnectionPresetECR && (!awsImageRegionPattern.MatchString(connection.DefaultRegion) || strings.HasPrefix(connection.DefaultRegion, "us-gov-") || strings.HasPrefix(connection.DefaultRegion, "cn-")) {
 		return fmt.Errorf("default_region must be a supported commercial AWS region for image access")
 	}
@@ -74,7 +80,7 @@ func validateAWS(connection *app.CloudConnection) error {
 
 func validateGCP(connection *app.CloudConnection) error {
 	if connection.Preset != app.CloudConnectionPresetGAR {
-		return fmt.Errorf("only aws cloud connections support stacks, ecr, and custom; GCP requires the gar preset")
+		return fmt.Errorf("only aws cloud connections support stacks, ecr, aws-marketplace-seller, and custom; GCP requires the gar preset")
 	}
 	if !gcpIDPattern.MatchString(connection.TargetID) {
 		return fmt.Errorf("target_id must be a GCP project ID")
@@ -94,7 +100,7 @@ func validateGCP(connection *app.CloudConnection) error {
 
 func validateAzure(connection *app.CloudConnection) error {
 	if connection.Preset != app.CloudConnectionPresetACR {
-		return fmt.Errorf("only aws cloud connections support stacks, ecr, and custom; Azure requires the acr preset")
+		return fmt.Errorf("only aws cloud connections support stacks, ecr, aws-marketplace-seller, and custom; Azure requires the acr preset")
 	}
 	if !azureUUIDPattern.MatchString(connection.TargetID) {
 		return fmt.Errorf("target_id must be an Azure subscription UUID")

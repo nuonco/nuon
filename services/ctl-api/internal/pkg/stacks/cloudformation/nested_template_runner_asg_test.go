@@ -83,6 +83,22 @@ Parameters:
     MaxValue: 200
 `
 
+func TestGetRunnerParameters_RunnerImageDefault(t *testing.T) {
+	tpl := &Templates{}
+	image := "709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/runner@sha256:abc"
+
+	inp := runnerTemplateInput(t, "", "Parameters:\n  RunnerImage:\n    Type: String\n    Default: "+image+"\n")
+	assert.Equal(t, image, tpl.getRunnerParameters(inp)["RunnerImage"].Default)
+
+	inp = runnerTemplateInput(t, "", "Parameters:\n  RunnerImage:\n    Type: String\n")
+	p, ok := tpl.getRunnerParameters(inp)["RunnerImage"]
+	require.True(t, ok)
+	assert.Nil(t, p.Default)
+
+	inp = runnerTemplateInput(t, "", "Parameters:\n  SubnetId:\n    Type: String\n")
+	assert.NotContains(t, tpl.getRunnerParameters(inp), "RunnerImage")
+}
+
 func TestGetRunnerParameters_NestedTemplateDefaults(t *testing.T) {
 	tpl := &Templates{}
 

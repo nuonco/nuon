@@ -13,6 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/cloudformation"
 	"github.com/aws/aws-sdk-go-v2/service/ecr"
+	"github.com/aws/aws-sdk-go-v2/service/marketplacecatalog"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	stsTypes "github.com/aws/aws-sdk-go-v2/service/sts/types"
 	"github.com/aws/smithy-go"
@@ -128,6 +129,18 @@ func (v *providerVerifier) Verify(ctx context.Context, connection *app.CloudConn
 			return VerificationResult{}, fmt.Errorf("probe ECR authorization: %w", err)
 		}
 		return VerificationResult{Status: app.CloudConnectionStatusVerified, Message: "AWS role trust, foreign-subject rejection, and ECR token retrieval passed. Cloud IAM controls repository access; component builds check image pull permissions."}, nil
+	}
+	if connection.Preset == app.CloudConnectionPresetAWSMarketplaceSeller {
+		_, err := marketplacecatalog.NewFromConfig(assumed).ListEntities(ctx, &marketplacecatalog.ListEntitiesInput{
+			Catalog: aws.String("AWSMarketplace"), EntityType: aws.String("SaaSProduct"), MaxResults: aws.Int32(1),
+		})
+		if err != nil {
+			if IsAccessDenied(err) {
+				return verificationFailure("The role lacks aws-marketplace:ListEntities. Attach the AWS Marketplace seller permissions policy in step 3. " + VerificationErrorMessage(err)), nil
+			}
+			return VerificationResult{}, fmt.Errorf("probe AWS Marketplace Catalog access: %w", err)
+		}
+		return VerificationResult{Status: app.CloudConnectionStatusVerified, Message: "AWS role trust, foreign-subject rejection, and AWS Marketplace Catalog access passed."}, nil
 	}
 	return VerificationResult{Status: app.CloudConnectionStatusVerified, Message: "Cloud connection verified."}, nil
 }

@@ -23,6 +23,31 @@ const (
 )
 
 func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanRequest) (*plantypes.SyncOCIPlan, error) {
+	mpRes, mpErr := activities.AwaitResolveMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
+		InstallID:       req.InstallID,
+		InstallDeployID: req.InstallDeployID,
+	})
+	if mpErr == nil && mpRes != nil && mpRes.Resolved {
+		return &plantypes.SyncOCIPlan{
+			Src: &configs.OCIRegistryRepository{
+				Plugin:      "oci",
+				Repository:  mpRes.Outputs.Repository,
+				LoginServer: app.AWSMarketplaceECRDomain,
+			},
+			SrcTag: mpRes.Outputs.Digest,
+			Dst: &configs.OCIRegistryRepository{
+				Plugin:      "oci",
+				Repository:  mpRes.Outputs.Repository,
+				LoginServer: app.AWSMarketplaceECRDomain,
+			},
+			DstTag: mpRes.Outputs.Tag,
+			SandboxMode: &plantypes.SandboxMode{
+				Enabled: true,
+				Outputs: map[string]any{"image": mpRes.Outputs},
+			},
+		}, nil
+	}
+
 	deploy, err := activities.AwaitGetDeployByDeployID(ctx, req.InstallDeployID)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get install deploy")

@@ -16,6 +16,7 @@ import (
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/kube"
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
+	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
@@ -244,6 +245,34 @@ func (p *Planner) setActionImagePlan(
 	named, err := reference.ParseDockerRef(sourceImage)
 	if err != nil {
 		return fmt.Errorf("invalid action image reference %q: %w", sourceImage, err)
+	}
+
+	if reference.Domain(named) == app.AWSMarketplaceECRDomain {
+		digested, ok := named.(reference.Digested)
+		if !ok {
+			return fmt.Errorf(
+				"action image %q resolves to AWS Marketplace ECR (%s) but is not digest-pinned",
+				sourceImage,
+				app.AWSMarketplaceECRDomain,
+			)
+		}
+		if cloudAuth == nil || cloudAuth.AWS == nil {
+			return fmt.Errorf("unable to build AWS Marketplace ECR auth for action image %q", sourceImage)
+		}
+		plan.ImageRegistry = &configs.OCIRegistryRepository{
+			Plugin:       "oci",
+			RegistryType: configs.OCIRegistryTypeECR,
+			Repository:   reference.TrimNamed(named).String(),
+			LoginServer:  app.AWSMarketplaceECRDomain,
+			Region:       app.AWSMarketplaceECRRegion,
+			ECRAuth:      cloudAuth.AWS,
+		}
+		plan.ImageDigestRef = sourceImage
+		l.Info("action image resolved to AWS Marketplace ECR, skipping mirror",
+			zap.String("action.image", sourceImage),
+			zap.String("image.digest", digested.Digest().String()),
+		)
+		return nil
 	}
 
 	loginServer := installRegistryLoginServer(stateMap, stack)

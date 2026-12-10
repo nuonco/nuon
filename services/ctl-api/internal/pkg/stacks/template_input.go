@@ -81,6 +81,11 @@ type TemplateInput struct {
 	// template parameters instead of baking synthetic compile-time values.
 	BundleCompile bool
 
+	// Keeps install-input placeholders inline in custom nested stack parameters so
+	// ToMarketplaceTemplate rewrites them to NuonInstallSecretArn keys instead of
+	// hoisting top-level CloudFormation parameters.
+	MarketplaceCompile bool
+
 	// Each custom stack's Parameters as authored, keyed by stack name, before
 	// RenderCustomNestedStackParameters rewrites install-input references into
 	// literals.

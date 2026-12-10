@@ -1,0 +1,313 @@
+package awsmarketplace
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/marketplacecatalog"
+	catalogtypes "github.com/aws/aws-sdk-go-v2/service/marketplacecatalog/types"
+
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+)
+
+const (
+	ChangeSetSucceeded = "SUCCEEDED"
+	ChangeSetFailed    = "FAILED"
+	ChangeSetCancelled = "CANCELLED"
+
+	containerProductEntityType = "ContainerProduct@1.0"
+	saasProductEntityType      = "SaaSProduct@1.0"
+	cloudFormationTemplateType = "CloudFormation@1.0"
+)
+
+var DefaultContainerCompatibleServices = []string{"ECS", "EKS"}
+
+type Change struct {
+	ChangeType string
+	EntityType string
+	EntityID   string
+	Details    any
+}
+
+type ChangeSet struct {
+	ID                 string   `json:"id"`
+	Name               string   `json:"name,omitempty"`
+	Status             string   `json:"status"`
+	FailureCode        string   `json:"failure_code,omitempty"`
+	FailureDescription string   `json:"failure_description,omitempty"`
+	Errors             []string `json:"errors,omitempty"`
+}
+
+func (c *ChangeSet) Done() bool {
+	switch c.Status {
+	case ChangeSetSucceeded, ChangeSetFailed, ChangeSetCancelled:
+		return true
+	}
+	return false
+}
+
+type CatalogClient interface {
+	StartChangeSet(ctx context.Context, name, requestToken string, changes []Change) (string, error)
+	DescribeChangeSet(ctx context.Context, id string) (*ChangeSet, error)
+	DescribeEntity(ctx context.Context, entityID string) (map[string]any, error)
+}
+
+func NewCatalog(cfg aws.Config) CatalogClient {
+	cfg = cfg.Copy()
+	cfg.Region = Region
+	return &catalog{client: marketplacecatalog.NewFromConfig(cfg)}
+}
+
+type catalog struct {
+	client *marketplacecatalog.Client
+}
+
+func (c *catalog) StartChangeSet(ctx context.Context, name, requestToken string, changes []Change) (string, error) {
+	input := &marketplacecatalog.StartChangeSetInput{
+		Catalog:       aws.String(Catalog),
+		ChangeSetName: aws.String(name),
+	}
+	if requestToken != "" {
+		input.ClientRequestToken = aws.String(requestToken)
+	}
+	for _, ch := range changes {
+		details, err := json.Marshal(ch.Details)
+		if err != nil {
+			return "", fmt.Errorf("unable to encode %s details: %w", ch.ChangeType, err)
+		}
+		input.ChangeSet = append(input.ChangeSet, catalogtypes.Change{
+			ChangeType: aws.String(ch.ChangeType),
+			Entity: &catalogtypes.Entity{
+				Type:       aws.String(ch.EntityType),
+				Identifier: aws.String(ch.EntityID),
+			},
+			Details: aws.String(string(details)),
+		})
+	}
+	out, err := c.client.StartChangeSet(ctx, input)
+	if err != nil {
+		return "", fmt.Errorf("unable to start change set: %w", err)
+	}
+	return aws.ToString(out.ChangeSetId), nil
+}
+
+func (c *catalog) DescribeChangeSet(ctx context.Context, id string) (*ChangeSet, error) {
+	out, err := c.client.DescribeChangeSet(ctx, &marketplacecatalog.DescribeChangeSetInput{
+		Catalog:     aws.String(Catalog),
+		ChangeSetId: aws.String(id),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("unable to describe change set %s: %w", id, err)
+	}
+	cs := &ChangeSet{
+		ID:                 aws.ToString(out.ChangeSetId),
+		Name:               aws.ToString(out.ChangeSetName),
+		Status:             string(out.Status),
+		FailureCode:        string(out.FailureCode),
+		FailureDescription: aws.ToString(out.FailureDescription),
+	}
+	for _, ch := range out.ChangeSet {
+		for _, e := range ch.ErrorDetailList {
+			cs.Errors = append(cs.Errors, strings.TrimSpace(aws.ToString(e.ErrorCode)+": "+aws.ToString(e.ErrorMessage)))
+		}
+	}
+	return cs, nil
+}
+
+func (c *catalog) DescribeEntity(ctx context.Context, entityID string) (map[string]any, error) {
+	out, err := c.client.DescribeEntity(ctx, &marketplacecatalog.DescribeEntityInput{
+		Catalog:  aws.String(Catalog),
+		EntityId: aws.String(entityID),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("unable to describe entity %s: %w", entityID, err)
+	}
+	var details map[string]any
+	if err := json.Unmarshal([]byte(aws.ToString(out.Details)), &details); err != nil {
+		return nil, fmt.Errorf("unable to decode entity %s details: %w", entityID, err)
+	}
+	return details, nil
+}
+
+type ContainerVersion struct {
+	Version            string
+	ReleaseNotes       string
+	DeliveryTitle      string
+	Description        string
+	UsageInstructions  string
+	Images             []string
+	CompatibleServices []string
+}
+
+func ContainerVersionChange(productID string, v ContainerVersion) (Change, error) {
+	if productID == "" {
+		return Change{}, fmt.Errorf("container product ID is required")
+	}
+	if v.Version == "" {
+		return Change{}, fmt.Errorf("version is required")
+	}
+	if len(v.Images) == 0 {
+		return Change{}, fmt.Errorf("at least one image is required")
+	}
+	for _, img := range v.Images {
+		if !strings.HasPrefix(img, app.AWSMarketplaceECRDomain+"/") {
+			return Change{}, fmt.Errorf("image %s is not in the AWS Marketplace registry %s", img, app.AWSMarketplaceECRDomain)
+		}
+	}
+	services := v.CompatibleServices
+	if len(services) == 0 {
+		services = DefaultContainerCompatibleServices
+	}
+	releaseNotes := v.ReleaseNotes
+	if releaseNotes == "" {
+		releaseNotes = "Release " + v.Version
+	}
+	title := v.DeliveryTitle
+	if title == "" {
+		title = "Container images"
+	}
+	description := v.Description
+	if description == "" {
+		description = "Images pulled by digest into the buyer account."
+	}
+	usage := v.UsageInstructions
+	if usage == "" {
+		usage = "Subscribe to this add-on alongside the SaaS listing, then launch the CloudFormation stack from Quick Launch."
+	}
+	return Change{
+		ChangeType: "AddDeliveryOptions",
+		EntityType: containerProductEntityType,
+		EntityID:   productID,
+		Details: map[string]any{
+			"Version": map[string]any{
+				"VersionTitle": v.Version,
+				"ReleaseNotes": releaseNotes,
+			},
+			"DeliveryOptions": []any{
+				map[string]any{
+					"DeliveryOptionTitle": title,
+					"Details": map[string]any{
+						"EcrDeliveryOptionDetails": map[string]any{
+							"ContainerImages":    v.Images,
+							"CompatibleServices": services,
+							"Description":        description,
+							"UsageInstructions":  usage,
+						},
+					},
+				},
+			},
+		},
+	}, nil
+}
+
+// QuickLaunchTemplateChange points the SaaS product's Quick Launch delivery
+// option at a new template. UpdateDeliveryOptions replaces the option's details,
+// so everything except the template URL is carried over from the live entity.
+func QuickLaunchTemplateChange(productID, deliveryOptionID, templateURL string, entity map[string]any) (Change, string, error) {
+	opt, err := quickLaunchDeliveryOption(entity, deliveryOptionID)
+	if err != nil {
+		return Change{}, "", err
+	}
+	id, _ := opt["Id"].(string)
+
+	var templates []any
+	cfnCount := 0
+	for _, raw := range asSlice(opt["DeploymentTemplates"]) {
+		tpl, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		cfn := map[string]any{"TemplateUrl": tpl["TemplateUrl"]}
+		if name, ok := tpl["DefaultStackName"]; ok {
+			cfn["DefaultStackName"] = name
+		}
+		if t, _ := tpl["Type"].(string); t == cloudFormationTemplateType || t == "" {
+			cfnCount++
+			cfn["TemplateUrl"] = templateURL
+		}
+		out := map[string]any{"CloudFormationDetails": cfn}
+		for _, k := range []string{"Title", "Description", "IamPolicy"} {
+			if v, ok := tpl[k]; ok {
+				out[k] = v
+			}
+		}
+		templates = append(templates, out)
+	}
+	if cfnCount != 1 {
+		return Change{}, "", fmt.Errorf("delivery option %s has %d CloudFormation templates, expected exactly 1", id, cfnCount)
+	}
+
+	details := map[string]any{"DeploymentTemplates": templates}
+	for _, k := range []string{"LaunchUrl", "FulfillmentUrl", "UsageInstructions"} {
+		if v, ok := opt[k]; ok {
+			details[k] = v
+		}
+	}
+	return Change{
+		ChangeType: "UpdateDeliveryOptions",
+		EntityType: saasProductEntityType,
+		EntityID:   productID,
+		Details: map[string]any{
+			"DeliveryOptions": []any{
+				map[string]any{
+					"Id":      id,
+					"Details": map[string]any{"SaaSUrlDeliveryOptionDetails": details},
+				},
+			},
+		},
+	}, id, nil
+}
+
+// CurrentQuickLaunchTemplateURL returns the template URL AWS Marketplace
+// serves today. Marketplace copies submitted templates into its own bucket.
+func CurrentQuickLaunchTemplateURL(entity map[string]any, deliveryOptionID string) (string, error) {
+	opt, err := quickLaunchDeliveryOption(entity, deliveryOptionID)
+	if err != nil {
+		return "", err
+	}
+	for _, raw := range asSlice(opt["DeploymentTemplates"]) {
+		if tpl, ok := raw.(map[string]any); ok {
+			if u, _ := tpl["TemplateUrl"].(string); u != "" {
+				return u, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+func quickLaunchDeliveryOption(entity map[string]any, deliveryOptionID string) (map[string]any, error) {
+	var matches []map[string]any
+	for _, rawVersion := range asSlice(entity["Versions"]) {
+		version, ok := rawVersion.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, rawOpt := range asSlice(version["DeliveryOptions"]) {
+			opt, ok := rawOpt.(map[string]any)
+			if !ok || len(asSlice(opt["DeploymentTemplates"])) == 0 {
+				continue
+			}
+			if deliveryOptionID == "" || opt["Id"] == deliveryOptionID {
+				matches = append(matches, opt)
+			}
+		}
+	}
+	switch {
+	case len(matches) == 1:
+		return matches[0], nil
+	case len(matches) == 0 && deliveryOptionID != "":
+		return nil, fmt.Errorf("delivery option %s with a deployment template was not found", deliveryOptionID)
+	case len(matches) == 0:
+		return nil, fmt.Errorf("the product has no delivery option with a deployment template; enable Quick Launch first")
+	default:
+		return nil, fmt.Errorf("the product has %d delivery options with deployment templates; set delivery_option_id", len(matches))
+	}
+}
+
+func asSlice(v any) []any {
+	s, _ := v.([]any)
+	return s
+}

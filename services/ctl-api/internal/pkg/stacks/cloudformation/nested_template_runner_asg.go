@@ -139,10 +139,11 @@ func (a *Templates) getRunnerParameters(inp *stacks.TemplateInput) map[string]cl
 		"RunnerInstanceType":   a.runnerInstanceTypeParameter(inp, tmplParams["InstanceType"]),
 		"RunnerRootVolumeSize": a.runnerRootVolumeSizeParameter(tmplParams["RootVolumeSize"]),
 	}
-	if _, ok := tmplParams["RunnerImage"]; ok {
+	if image, ok := tmplParams["RunnerImage"]; ok {
 		params["RunnerImage"] = cloudformation.Parameter{
 			Type:        "String",
 			Description: generics.ToPtr("Runner container image, pulled by the instance. The image carries the runner binary."),
+			Default:     image.Default,
 		}
 	}
 	return params
