@@ -5,7 +5,7 @@ import type { TTour } from '@/lib/tours'
 import { ToursPanel } from './ToursPanel'
 
 export const ToursPanelContainer = (props: IPanel) => {
-  const { tours, progress, role, start, startBlocker } = useTours()
+  const { tours, progress, role, start } = useTours()
   const { panels, removePanel } = useSurfaces()
 
   const onStart = (tour: TTour) => {
@@ -18,7 +18,6 @@ export const ToursPanelContainer = (props: IPanel) => {
       tours={tours}
       progress={progress}
       userRole={role}
-      startBlocker={startBlocker}
       onStart={onStart}
       {...props}
     />
