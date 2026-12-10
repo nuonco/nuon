@@ -2452,7 +2452,7 @@ export interface paths {
   "/v1/installs/{install_id}/roles/latest": {
     /**
      * get latest install roles
-     * @description get install roles for the current app config
+     * @description get install roles for the active app config, or for the app config the last applied stack version was applied with
      */
     get: operations["GetLatestInstallRoles"];
   };
@@ -29519,11 +29519,13 @@ export interface operations {
   };
   /**
    * get latest install roles
-   * @description get install roles for the current app config
+   * @description get install roles for the active app config, or for the app config the last applied stack version was applied with
    */
   GetLatestInstallRoles: {
     parameters: {
       query?: {
+        /** @description active (default) returns roles for the active app config; applied_stack returns roles for the app config the last applied stack version was applied with */
+        config_source?: "active" | "applied_stack";
         /** @description offset of results to return */
         offset?: number;
         /** @description limit of results to return */
