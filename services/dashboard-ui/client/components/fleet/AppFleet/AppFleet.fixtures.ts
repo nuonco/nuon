@@ -159,3 +159,40 @@ export const emptyAppFleet: TAppFleet = {
   },
   branches: [],
 }
+
+const emptyCounts = {
+  total: 0,
+  matched: 0,
+  applied: 0,
+  behind: 0,
+  unknown: 0,
+}
+
+const emptyGroup = (name: string, order: number) => ({
+  name,
+  order,
+  match_labels: {},
+  counts: emptyCounts,
+  installs: [],
+  has_more: false,
+})
+
+export const branchesWithoutInstallsFleet: TAppFleet = {
+  ...emptyAppFleet,
+  branches: [
+    {
+      id: 'branch-main',
+      name: 'main',
+      target_run: null,
+      counts: emptyCounts,
+      groups: [emptyGroup('canary', 1), emptyGroup('default', 2)],
+    },
+    {
+      id: 'branch-release',
+      name: 'release',
+      target_run: null,
+      counts: emptyCounts,
+      groups: [emptyGroup('default', 1)],
+    },
+  ],
+}
