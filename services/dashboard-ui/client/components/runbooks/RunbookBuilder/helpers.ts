@@ -10,6 +10,7 @@ export type TBuilderOperation =
   | 'reprovision-sandbox'
   | 'check-sandbox-drift'
   | 'deprovision-sandbox'
+  | 'sync-secrets'
   | 'configured-action'
   | 'command'
 
@@ -37,6 +38,7 @@ export const operationLabels: Record<TBuilderOperation, string> = {
   'reprovision-sandbox': 'Reprovision sandbox',
   'check-sandbox-drift': 'Check sandbox drift',
   'deprovision-sandbox': 'Deprovision sandbox',
+  'sync-secrets': 'Sync secrets',
   'configured-action': 'Run configured action',
   command: 'Run command',
 }
@@ -145,7 +147,9 @@ export function serializeRunbook(
           ? 'sandbox_reprovision'
           : step.operation === 'deprovision-sandbox'
             ? 'sandbox_deprovision'
-            : 'action'
+            : step.operation === 'sync-secrets'
+              ? 'sync_secrets'
+              : 'action'
     lines.push(`type = ${escapeToml(type)}`)
     if (
       ['check-component-drift', 'check-sandbox-drift'].includes(step.operation)
@@ -257,6 +261,7 @@ function convertImportedStep(
   if (step.type === 'sandbox_reprovision')
     operation = step.plan_only ? 'check-sandbox-drift' : 'reprovision-sandbox'
   if (step.type === 'sandbox_deprovision') operation = 'deprovision-sandbox'
+  if (step.type === 'sync_secrets') operation = 'sync-secrets'
   if (step.type === 'action' && step.command) operation = 'command'
   if (step.type === 'action' && step.inline_contents) {
     errors.push(`${label} uses inline script contents and was skipped.`)

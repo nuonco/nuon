@@ -23,6 +23,7 @@ const (
 	RunbookStepTypeAction             RunbookStepType = "action"
 	RunbookStepTypeSandboxReprovision RunbookStepType = "sandbox_reprovision"
 	RunbookStepTypeSandboxDeprovision RunbookStepType = "sandbox_deprovision"
+	RunbookStepTypeSyncSecrets        RunbookStepType = "sync_secrets"
 	RunbookStepTypeWaitForEvent       RunbookStepType = "wait_for_event"
 
 	// RunbookStepTypeDeployLegacy is the prior name for component_deploy. Accepted
