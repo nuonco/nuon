@@ -11,12 +11,19 @@ You can add users to your Nuon Org using our CLI.
 You can invite a user by email to your Nuon Org using our cli:
 
 ```sh
-nuon orgs invite --email=user@yourdomain.com --role=org_read_only
+nuon orgs invite --email=user@yourdomain.com --role=app_editor --scope-kind=app --scope-id=<app id>
 ```
 
-Pass `--role` to set what the new member can do. See [Access control](/concepts/access-control) for the available
-roles and what each grants; run `nuon roles list` to see the current set. If you omit `--role`, the member is
-invited as an admin.
+Pass `--role` with a role key from `nuon roles catalog`, and the scope it applies to. See
+[Access control](/concepts/access-control) for what each role grants. `--scope-kind` must be one of the role's scopes
+in the catalog. For org scope you can leave out `--scope-id`. Pass `--scope-id='*'` to cover every app or install in
+the Org, including ones created later. `--role-id` takes a role's ID from the catalog instead of its key.
+
+Without a scope, `--role` takes the legacy `org_admin` or `org_read_only` preset for the whole Org, and omitting
+`--role` invites the user as an admin. These legacy presets are kept so existing scripts keep working.
+
+Accepting the invite adds this access to anything the user already has in the Org. If the app or install is deleted
+before the user signs in, the invite stays pending; revoke it and send a new one.
 
 The invited user will get a welcome email, and when they sign into the dashboard next will automatically be added to
 your Org.
