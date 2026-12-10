@@ -30,8 +30,8 @@ func (m PermissionsResourceKind) Pointer() *PermissionsResourceKind {
 
 const (
 
-	// PermissionsResourceKindWorkflow captures enum value "workflow"
-	PermissionsResourceKindWorkflow PermissionsResourceKind = "workflow"
+	// PermissionsResourceKindApp captures enum value "app"
+	PermissionsResourceKindApp PermissionsResourceKind = "app"
 
 	// PermissionsResourceKindComponent captures enum value "component"
 	PermissionsResourceKindComponent PermissionsResourceKind = "component"
@@ -42,17 +42,17 @@ const (
 	// PermissionsResourceKindComponentConfig captures enum value "component_config"
 	PermissionsResourceKindComponentConfig PermissionsResourceKind = "component_config"
 
-	// PermissionsResourceKindRunner captures enum value "runner"
-	PermissionsResourceKindRunner PermissionsResourceKind = "runner"
-
-	// PermissionsResourceKindLogStream captures enum value "log_stream"
-	PermissionsResourceKindLogStream PermissionsResourceKind = "log_stream"
+	// PermissionsResourceKindEvent captures enum value "event"
+	PermissionsResourceKindEvent PermissionsResourceKind = "event"
 
 	// PermissionsResourceKindExecutionState captures enum value "execution_state"
 	PermissionsResourceKindExecutionState PermissionsResourceKind = "execution_state"
 
-	// PermissionsResourceKindEvent captures enum value "event"
-	PermissionsResourceKindEvent PermissionsResourceKind = "event"
+	// PermissionsResourceKindInstall captures enum value "install"
+	PermissionsResourceKindInstall PermissionsResourceKind = "install"
+
+	// PermissionsResourceKindLogStream captures enum value "log_stream"
+	PermissionsResourceKindLogStream PermissionsResourceKind = "log_stream"
 
 	// PermissionsResourceKindNotification captures enum value "notification"
 	PermissionsResourceKindNotification PermissionsResourceKind = "notification"
@@ -63,11 +63,14 @@ const (
 	// PermissionsResourceKindOrg captures enum value "org"
 	PermissionsResourceKindOrg PermissionsResourceKind = "org"
 
-	// PermissionsResourceKindApp captures enum value "app"
-	PermissionsResourceKindApp PermissionsResourceKind = "app"
+	// PermissionsResourceKindPhoneHome captures enum value "phone_home"
+	PermissionsResourceKindPhoneHome PermissionsResourceKind = "phone_home"
 
-	// PermissionsResourceKindInstall captures enum value "install"
-	PermissionsResourceKindInstall PermissionsResourceKind = "install"
+	// PermissionsResourceKindRunner captures enum value "runner"
+	PermissionsResourceKindRunner PermissionsResourceKind = "runner"
+
+	// PermissionsResourceKindRunnerDashJob captures enum value "runner-job"
+	PermissionsResourceKindRunnerDashJob PermissionsResourceKind = "runner-job"
 
 	// PermissionsResourceKindStack captures enum value "stack"
 	PermissionsResourceKindStack PermissionsResourceKind = "stack"
@@ -75,11 +78,8 @@ const (
 	// PermissionsResourceKindTelemetry captures enum value "telemetry"
 	PermissionsResourceKindTelemetry PermissionsResourceKind = "telemetry"
 
-	// PermissionsResourceKindPhoneHome captures enum value "phone_home"
-	PermissionsResourceKindPhoneHome PermissionsResourceKind = "phone_home"
-
-	// PermissionsResourceKindRunnerDashJob captures enum value "runner-job"
-	PermissionsResourceKindRunnerDashJob PermissionsResourceKind = "runner-job"
+	// PermissionsResourceKindWorkflow captures enum value "workflow"
+	PermissionsResourceKindWorkflow PermissionsResourceKind = "workflow"
 )
 
 // for schema
@@ -87,7 +87,7 @@ var permissionsResourceKindEnum []any
 
 func init() {
 	var res []PermissionsResourceKind
-	if err := json.Unmarshal([]byte(`["workflow","component","component_build","component_config","runner","log_stream","execution_state","event","notification","operation","org","app","install","stack","telemetry","phone_home","runner-job"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app","component","component_build","component_config","event","execution_state","install","log_stream","notification","operation","org","phone_home","runner","runner-job","stack","telemetry","workflow"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

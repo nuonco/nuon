@@ -30,32 +30,32 @@ func (m AppTokenType) Pointer() *AppTokenType {
 
 const (
 
+	// AppTokenTypeAdmin captures enum value "admin"
+	AppTokenTypeAdmin AppTokenType = "admin"
+
 	// AppTokenTypeAuth captures enum value "auth"
 	AppTokenTypeAuth AppTokenType = "auth"
 
 	// AppTokenTypeAuth0 captures enum value "auth0"
 	AppTokenTypeAuth0 AppTokenType = "auth0"
 
-	// AppTokenTypeAdmin captures enum value "admin"
-	AppTokenTypeAdmin AppTokenType = "admin"
-
-	// AppTokenTypeStatic captures enum value "static"
-	AppTokenTypeStatic AppTokenType = "static"
-
-	// AppTokenTypeIntegration captures enum value "integration"
-	AppTokenTypeIntegration AppTokenType = "integration"
-
 	// AppTokenTypeCanary captures enum value "canary"
 	AppTokenTypeCanary AppTokenType = "canary"
-
-	// AppTokenTypeNuon captures enum value "nuon"
-	AppTokenTypeNuon AppTokenType = "nuon"
 
 	// AppTokenTypeFederated captures enum value "federated"
 	AppTokenTypeFederated AppTokenType = "federated"
 
+	// AppTokenTypeIntegration captures enum value "integration"
+	AppTokenTypeIntegration AppTokenType = "integration"
+
+	// AppTokenTypeNuon captures enum value "nuon"
+	AppTokenTypeNuon AppTokenType = "nuon"
+
 	// AppTokenTypeOauth captures enum value "oauth"
 	AppTokenTypeOauth AppTokenType = "oauth"
+
+	// AppTokenTypeStatic captures enum value "static"
+	AppTokenTypeStatic AppTokenType = "static"
 )
 
 // for schema
@@ -63,7 +63,7 @@ var appTokenTypeEnum []any
 
 func init() {
 	var res []AppTokenType
-	if err := json.Unmarshal([]byte(`["auth","auth0","admin","static","integration","canary","nuon","federated","oauth"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["admin","auth","auth0","canary","federated","integration","nuon","oauth","static"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

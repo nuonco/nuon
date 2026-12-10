@@ -30,14 +30,14 @@ func (m AppInstallAppBranchGroupAssignmentSource) Pointer() *AppInstallAppBranch
 
 const (
 
+	// AppInstallAppBranchGroupAssignmentSourceDefault captures enum value "default"
+	AppInstallAppBranchGroupAssignmentSourceDefault AppInstallAppBranchGroupAssignmentSource = "default"
+
 	// AppInstallAppBranchGroupAssignmentSourceExplicit captures enum value "explicit"
 	AppInstallAppBranchGroupAssignmentSourceExplicit AppInstallAppBranchGroupAssignmentSource = "explicit"
 
 	// AppInstallAppBranchGroupAssignmentSourceLabels captures enum value "labels"
 	AppInstallAppBranchGroupAssignmentSourceLabels AppInstallAppBranchGroupAssignmentSource = "labels"
-
-	// AppInstallAppBranchGroupAssignmentSourceDefault captures enum value "default"
-	AppInstallAppBranchGroupAssignmentSourceDefault AppInstallAppBranchGroupAssignmentSource = "default"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appInstallAppBranchGroupAssignmentSourceEnum []any
 
 func init() {
 	var res []AppInstallAppBranchGroupAssignmentSource
-	if err := json.Unmarshal([]byte(`["explicit","labels","default"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["default","explicit","labels"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
