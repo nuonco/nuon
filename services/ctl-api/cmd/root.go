@@ -24,6 +24,7 @@ func Execute() {
 	c.registerStartup()
 	c.registerPreflight()
 	c.registerAdmin()
+	c.registerBuildExecutor()
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(2)
