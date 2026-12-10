@@ -12,10 +12,11 @@ import (
 // Terraform files embedded in the binary so nuon-local can run standalone.
 var EmbeddedAssets fs.FS
 
-// ExtractAssets writes the embedded compose.yaml, supporting service configs,
-// and Terraform files into destDir. Existing files are preserved unless force
-// is true.
-func ExtractAssets(destDir string, force bool) error {
+// ExtractAssets regenerates the embedded compose.yaml, supporting service
+// configs, and Terraform files in destDir from the binary. Files are always
+// overwritten so the stack and Terraform match the installed version. Files
+// that are not embedded (such as .env and terraform state) are never touched.
+func ExtractAssets(destDir string) error {
 	if EmbeddedAssets == nil {
 		return nil
 	}
@@ -29,11 +30,6 @@ func ExtractAssets(destDir string, force bool) error {
 		}
 
 		target := filepath.Join(destDir, filepath.FromSlash(path))
-		if !force {
-			if _, statErr := os.Stat(target); statErr == nil {
-				return nil
-			}
-		}
 
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return fmt.Errorf("create directory for %s: %w", path, err)
