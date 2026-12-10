@@ -30,8 +30,8 @@ func (m AppRunnerJobOperationType) Pointer() *AppRunnerJobOperationType {
 
 const (
 
-	// AppRunnerJobOperationTypeExec captures enum value "exec"
-	AppRunnerJobOperationTypeExec AppRunnerJobOperationType = "exec"
+	// AppRunnerJobOperationTypeApplyDashPlan captures enum value "apply-plan"
+	AppRunnerJobOperationTypeApplyDashPlan AppRunnerJobOperationType = "apply-plan"
 
 	// AppRunnerJobOperationTypeBuild captures enum value "build"
 	AppRunnerJobOperationTypeBuild AppRunnerJobOperationType = "build"
@@ -42,8 +42,8 @@ const (
 	// AppRunnerJobOperationTypeCreateDashTeardownDashPlan captures enum value "create-teardown-plan"
 	AppRunnerJobOperationTypeCreateDashTeardownDashPlan AppRunnerJobOperationType = "create-teardown-plan"
 
-	// AppRunnerJobOperationTypeApplyDashPlan captures enum value "apply-plan"
-	AppRunnerJobOperationTypeApplyDashPlan AppRunnerJobOperationType = "apply-plan"
+	// AppRunnerJobOperationTypeExec captures enum value "exec"
+	AppRunnerJobOperationTypeExec AppRunnerJobOperationType = "exec"
 
 	// AppRunnerJobOperationTypeUnknown captures enum value "unknown"
 	AppRunnerJobOperationTypeUnknown AppRunnerJobOperationType = "unknown"
@@ -54,7 +54,7 @@ var appRunnerJobOperationTypeEnum []any
 
 func init() {
 	var res []AppRunnerJobOperationType
-	if err := json.Unmarshal([]byte(`["exec","build","create-apply-plan","create-teardown-plan","apply-plan","unknown"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["apply-plan","build","create-apply-plan","create-teardown-plan","exec","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

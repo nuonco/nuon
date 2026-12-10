@@ -30,11 +30,11 @@ func (m V1HookOutputLogPolicy) Pointer() *V1HookOutputLogPolicy {
 
 const (
 
-	// V1HookOutputLogPolicyHookDashSucceeded captures enum value "hook-succeeded"
-	V1HookOutputLogPolicyHookDashSucceeded V1HookOutputLogPolicy = "hook-succeeded"
-
 	// V1HookOutputLogPolicyHookDashFailed captures enum value "hook-failed"
 	V1HookOutputLogPolicyHookDashFailed V1HookOutputLogPolicy = "hook-failed"
+
+	// V1HookOutputLogPolicyHookDashSucceeded captures enum value "hook-succeeded"
+	V1HookOutputLogPolicyHookDashSucceeded V1HookOutputLogPolicy = "hook-succeeded"
 )
 
 // for schema
@@ -42,7 +42,7 @@ var v1HookOutputLogPolicyEnum []any
 
 func init() {
 	var res []V1HookOutputLogPolicy
-	if err := json.Unmarshal([]byte(`["hook-succeeded","hook-failed"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["hook-failed","hook-succeeded"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

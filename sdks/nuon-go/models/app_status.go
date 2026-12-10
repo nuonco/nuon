@@ -30,104 +30,104 @@ func (m AppStatus) Pointer() *AppStatus {
 
 const (
 
-	// AppStatusError captures enum value "error"
-	AppStatusError AppStatus = "error"
-
-	// AppStatusPending captures enum value "pending"
-	AppStatusPending AppStatus = "pending"
-
-	// AppStatusInDashProgress captures enum value "in-progress"
-	AppStatusInDashProgress AppStatus = "in-progress"
-
-	// AppStatusCheckingDashPlan captures enum value "checking-plan"
-	AppStatusCheckingDashPlan AppStatus = "checking-plan"
-
-	// AppStatusSuccess captures enum value "success"
-	AppStatusSuccess AppStatus = "success"
-
-	// AppStatusNotDashAttempted captures enum value "not-attempted"
-	AppStatusNotDashAttempted AppStatus = "not-attempted"
-
-	// AppStatusCancelled captures enum value "cancelled"
-	AppStatusCancelled AppStatus = "cancelled"
-
-	// AppStatusRetrying captures enum value "retrying"
-	AppStatusRetrying AppStatus = "retrying"
-
-	// AppStatusDiscarded captures enum value "discarded"
-	AppStatusDiscarded AppStatus = "discarded"
-
-	// AppStatusUserDashSkipped captures enum value "user-skipped"
-	AppStatusUserDashSkipped AppStatus = "user-skipped"
-
-	// AppStatusAutoDashSkipped captures enum value "auto-skipped"
-	AppStatusAutoDashSkipped AppStatus = "auto-skipped"
-
-	// AppStatusPlanning captures enum value "planning"
-	AppStatusPlanning AppStatus = "planning"
+	// AppStatusActive captures enum value "active"
+	AppStatusActive AppStatus = "active"
 
 	// AppStatusApplying captures enum value "applying"
 	AppStatusApplying AppStatus = "applying"
 
-	// AppStatusQueued captures enum value "queued"
-	AppStatusQueued AppStatus = "queued"
-
-	// AppStatusWarning captures enum value "warning"
-	AppStatusWarning AppStatus = "warning"
-
-	// AppStatusFailedDashPendingDashRetry captures enum value "failed-pending-retry"
-	AppStatusFailedDashPendingDashRetry AppStatus = "failed-pending-retry"
-
-	// AppStatusDisabled captures enum value "disabled"
-	AppStatusDisabled AppStatus = "disabled"
-
-	// AppStatusGenerating captures enum value "generating"
-	AppStatusGenerating AppStatus = "generating"
-
-	// AppStatusAwaitingDashUserDashRun captures enum value "awaiting-user-run"
-	AppStatusAwaitingDashUserDashRun AppStatus = "awaiting-user-run"
-
-	// AppStatusProvisioning captures enum value "provisioning"
-	AppStatusProvisioning AppStatus = "provisioning"
-
-	// AppStatusActive captures enum value "active"
-	AppStatusActive AppStatus = "active"
-
-	// AppStatusOutdated captures enum value "outdated"
-	AppStatusOutdated AppStatus = "outdated"
-
-	// AppStatusExpired captures enum value "expired"
-	AppStatusExpired AppStatus = "expired"
-
-	// AppStatusApproved captures enum value "approved"
-	AppStatusApproved AppStatus = "approved"
-
-	// AppStatusDrifted captures enum value "drifted"
-	AppStatusDrifted AppStatus = "drifted"
-
-	// AppStatusNoDashDrift captures enum value "no-drift"
-	AppStatusNoDashDrift AppStatus = "no-drift"
-
-	// AppStatusApprovalDashExpired captures enum value "approval-expired"
-	AppStatusApprovalDashExpired AppStatus = "approval-expired"
+	// AppStatusApprovalDashAwaiting captures enum value "approval-awaiting"
+	AppStatusApprovalDashAwaiting AppStatus = "approval-awaiting"
 
 	// AppStatusApprovalDashDenied captures enum value "approval-denied"
 	AppStatusApprovalDashDenied AppStatus = "approval-denied"
 
+	// AppStatusApprovalDashExpired captures enum value "approval-expired"
+	AppStatusApprovalDashExpired AppStatus = "approval-expired"
+
 	// AppStatusApprovalDashRetry captures enum value "approval-retry"
 	AppStatusApprovalDashRetry AppStatus = "approval-retry"
+
+	// AppStatusApproved captures enum value "approved"
+	AppStatusApproved AppStatus = "approved"
+
+	// AppStatusAutoDashSkipped captures enum value "auto-skipped"
+	AppStatusAutoDashSkipped AppStatus = "auto-skipped"
+
+	// AppStatusAwaitingDashUserDashRun captures enum value "awaiting-user-run"
+	AppStatusAwaitingDashUserDashRun AppStatus = "awaiting-user-run"
 
 	// AppStatusBuilding captures enum value "building"
 	AppStatusBuilding AppStatus = "building"
 
+	// AppStatusCancelled captures enum value "cancelled"
+	AppStatusCancelled AppStatus = "cancelled"
+
+	// AppStatusCheckingDashPlan captures enum value "checking-plan"
+	AppStatusCheckingDashPlan AppStatus = "checking-plan"
+
 	// AppStatusDeleting captures enum value "deleting"
 	AppStatusDeleting AppStatus = "deleting"
+
+	// AppStatusDisabled captures enum value "disabled"
+	AppStatusDisabled AppStatus = "disabled"
+
+	// AppStatusDiscarded captures enum value "discarded"
+	AppStatusDiscarded AppStatus = "discarded"
+
+	// AppStatusDrifted captures enum value "drifted"
+	AppStatusDrifted AppStatus = "drifted"
+
+	// AppStatusError captures enum value "error"
+	AppStatusError AppStatus = "error"
+
+	// AppStatusExpired captures enum value "expired"
+	AppStatusExpired AppStatus = "expired"
+
+	// AppStatusFailedDashPendingDashRetry captures enum value "failed-pending-retry"
+	AppStatusFailedDashPendingDashRetry AppStatus = "failed-pending-retry"
+
+	// AppStatusGenerating captures enum value "generating"
+	AppStatusGenerating AppStatus = "generating"
+
+	// AppStatusInDashProgress captures enum value "in-progress"
+	AppStatusInDashProgress AppStatus = "in-progress"
+
+	// AppStatusNoDashDrift captures enum value "no-drift"
+	AppStatusNoDashDrift AppStatus = "no-drift"
 
 	// AppStatusNoop captures enum value "noop"
 	AppStatusNoop AppStatus = "noop"
 
-	// AppStatusApprovalDashAwaiting captures enum value "approval-awaiting"
-	AppStatusApprovalDashAwaiting AppStatus = "approval-awaiting"
+	// AppStatusNotDashAttempted captures enum value "not-attempted"
+	AppStatusNotDashAttempted AppStatus = "not-attempted"
+
+	// AppStatusOutdated captures enum value "outdated"
+	AppStatusOutdated AppStatus = "outdated"
+
+	// AppStatusPending captures enum value "pending"
+	AppStatusPending AppStatus = "pending"
+
+	// AppStatusPlanning captures enum value "planning"
+	AppStatusPlanning AppStatus = "planning"
+
+	// AppStatusProvisioning captures enum value "provisioning"
+	AppStatusProvisioning AppStatus = "provisioning"
+
+	// AppStatusQueued captures enum value "queued"
+	AppStatusQueued AppStatus = "queued"
+
+	// AppStatusRetrying captures enum value "retrying"
+	AppStatusRetrying AppStatus = "retrying"
+
+	// AppStatusSuccess captures enum value "success"
+	AppStatusSuccess AppStatus = "success"
+
+	// AppStatusUserDashSkipped captures enum value "user-skipped"
+	AppStatusUserDashSkipped AppStatus = "user-skipped"
+
+	// AppStatusWarning captures enum value "warning"
+	AppStatusWarning AppStatus = "warning"
 )
 
 // for schema
@@ -135,7 +135,7 @@ var appStatusEnum []any
 
 func init() {
 	var res []AppStatus
-	if err := json.Unmarshal([]byte(`["error","pending","in-progress","checking-plan","success","not-attempted","cancelled","retrying","discarded","user-skipped","auto-skipped","planning","applying","queued","warning","failed-pending-retry","disabled","generating","awaiting-user-run","provisioning","active","outdated","expired","approved","drifted","no-drift","approval-expired","approval-denied","approval-retry","building","deleting","noop","approval-awaiting"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["active","applying","approval-awaiting","approval-denied","approval-expired","approval-retry","approved","auto-skipped","awaiting-user-run","building","cancelled","checking-plan","deleting","disabled","discarded","drifted","error","expired","failed-pending-retry","generating","in-progress","no-drift","noop","not-attempted","outdated","pending","planning","provisioning","queued","retrying","success","user-skipped","warning"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
