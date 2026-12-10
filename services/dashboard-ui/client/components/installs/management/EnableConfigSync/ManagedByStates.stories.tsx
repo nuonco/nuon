@@ -7,7 +7,10 @@ import { ModalStory } from '@/components/__stories__/helpers'
 import { Text } from '@/components/common/Text'
 import { EnableConfigSyncButton } from '@/components/installs/management/EnableConfigSync'
 import { InstallContext } from '@/providers/install-provider'
-import { DisableConfigSyncModal, EnableConfigSyncModal } from './EnableConfigSync'
+import {
+  DisableConfigSyncModal,
+  EnableConfigSyncModal,
+} from './EnableConfigSync'
 import {
   cliManagedInstall,
   dashboardNoneInstall,
@@ -37,9 +40,7 @@ const StateFrame = ({
   </InstallContext.Provider>
 )
 
-// The real EnableConfigSyncButton picks its label from managed_by alone, so a
-// git-managed install reads "Enable config sync" today. The target label for
-// git-managed installs is "Disable config sync"; the modal shown next to it is the target.
+// Git-managed installs read "Disable config sync", matching the CLI-managed state.
 export const GitManaged = () => (
   <StateFrame
     install={gitManagedInstall}

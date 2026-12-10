@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { Button } from '@/components/common/Button'
 import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
 import { Text } from '@/components/common/Text'
@@ -92,7 +93,7 @@ export const InstallTelemetryModalContainer = ({
       installName={install.name || installId}
       settings={settings.data}
       isManagedByConfig={
-        install.metadata?.managed_by === 'nuon/cli/install-config'
+        isConfigManaged(install)
       }
       isPending={mutation.isPending}
       error={mutation.error}

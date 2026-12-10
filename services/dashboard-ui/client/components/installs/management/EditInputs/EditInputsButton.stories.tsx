@@ -3,8 +3,6 @@ export default {
 }
 
 import type { ReactNode } from 'react'
-import { Button } from '@/components/common/Button'
-import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
 import { EditInputsButton } from '@/components/installs/management/EditInputs'
 import {
@@ -37,31 +35,12 @@ const StateFrame = ({
   </InstallContext.Provider>
 )
 
-// Story-only mirror of the target lock. Production EditInputsButton only locks
-// managed_by === 'nuon/cli/install-config', so git-managed installs are enabled
-// there today. Remove this wrapper once the production check covers git.
-const TargetLockedEditInputsButton = () => (
-  <Button
-    disabled
-    tooltipProps={{
-      tipContent: 'Managed by config. Disable config sync to edit.',
-      position: 'left',
-      tipContentClassName:
-        '!whitespace-normal !w-auto max-w-[200px] text-xs',
-      className: 'w-full',
-    }}
-  >
-    <Icon variant="PencilSimpleLineIcon" />
-    Edit inputs
-  </Button>
-)
-
 export const GitManaged = () => (
   <StateFrame
     install={gitManagedInstall}
-    note="Locked (target). Production enables this button for git-managed installs today."
+    note="Locked: tooltip 'Managed by config. Disable config sync to edit.'"
   >
-    <TargetLockedEditInputsButton />
+    <EditInputsButton />
   </StateFrame>
 )
 

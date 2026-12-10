@@ -1,3 +1,4 @@
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { Button } from '@/components/common/Button'
 import { Dropdown } from '@/components/common/Dropdown'
 import { Icon } from '@/components/common/Icon'
@@ -41,7 +42,7 @@ export const ResourceComponentActions = ({
   const isImage = variant === 'image'
   const disabled = enabled === false
   const managedByConfig =
-    install?.metadata?.managed_by === 'nuon/cli/install-config'
+    isConfigManaged(install)
 
   return (
     <div className="flex flex-wrap items-center gap-2">

@@ -82,9 +82,9 @@ func (s *Service) Sync(ctx context.Context, fileOrDir string, appID string, conf
 				continue
 			}
 
-			// Check if the install is managed by Nuon CLI config.
+			// Check if the install is managed by an install config file (CLI or git).
 			// If not, return an error to prevent overwriting.
-			if appInstall.Metadata["managed_by"] != ManagedByNuonCLIConfig {
+			if shouldSkipInstallSync(appInstall.Metadata["managed_by"]) {
 				return ui.PrintError(fmt.Errorf("install %s is not managed by an install config file, aborting sync to prevent overwriting", installCfg.Name))
 			}
 		}

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
@@ -78,7 +79,7 @@ export const EnableAutoApproveButton = ({
 
   const hasInstallConfig = Boolean(install?.install_config)
   const isApproveAll = hasInstallConfig && install?.install_config?.approval_option === 'approve-all'
-  const isManagedByConfig = install?.metadata?.managed_by === 'nuon/cli/install-config'
+  const isManagedByConfig = isConfigManaged(install)
 
   const buttonText = isApproveAll ? 'Disable auto approval' : 'Enable auto approval'
   const buttonIcon = isApproveAll ? 'ToggleRightIcon' : 'ToggleLeftIcon'

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
@@ -8,10 +9,19 @@ import { useInstall } from '@/hooks/use-install'
 import { useOrg } from '@/hooks/use-org'
 import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import { updateInstall } from '@/lib'
-import { DisableConfigSyncModal, EnableConfigSyncModal } from './EnableConfigSync'
+import { type TUpdateInstallBody, updateInstall } from '@/lib'
+import {
+  DisableConfigSyncModal,
+  EnableConfigSyncModal,
+} from './EnableConfigSync'
+import {
+  buildDisableConfigSyncBody,
+  buildEnableConfigSyncBody,
+} from './config-sync-body'
 
-const DisableConfigSyncModalContainer = ({ ...props }: Omit<IModal, 'onSubmit'>) => {
+const DisableConfigSyncModalContainer = ({
+  ...props
+}: Omit<IModal, 'onSubmit'>) => {
   const queryClient = useQueryClient()
   const { org } = useOrg()
   const { install } = useInstall()
@@ -23,11 +33,13 @@ const DisableConfigSyncModalContainer = ({ ...props }: Omit<IModal, 'onSubmit'>)
       updateInstall({
         orgId: org.id,
         installId: install.id,
-        body: { metadata: { managed_by: 'nuon/dashboard' } },
+        body: buildDisableConfigSyncBody(install) as TUpdateInstallBody,
       }),
     onSuccess: () => {
       removeModal(props.modalId)
-      queryClient.invalidateQueries({ queryKey: ['install', org.id, install.id] })
+      queryClient.invalidateQueries({
+        queryKey: ['install', org.id, install.id],
+      })
       addToast(
         <Toast heading="Config sync disabled" theme="success">
           <Text>Config sync has been disabled for {install.name}.</Text>
@@ -54,7 +66,9 @@ const DisableConfigSyncModalContainer = ({ ...props }: Omit<IModal, 'onSubmit'>)
   )
 }
 
-const EnableConfigSyncModalContainer = ({ ...props }: Omit<IModal, 'onSubmit'>) => {
+const EnableConfigSyncModalContainer = ({
+  ...props
+}: Omit<IModal, 'onSubmit'>) => {
   const queryClient = useQueryClient()
   const { org } = useOrg()
   const { install } = useInstall()
@@ -66,11 +80,13 @@ const EnableConfigSyncModalContainer = ({ ...props }: Omit<IModal, 'onSubmit'>) 
       updateInstall({
         orgId: org.id,
         installId: install.id,
-        body: { metadata: { managed_by: 'nuon/cli/install-config' } },
+        body: buildEnableConfigSyncBody(install) as TUpdateInstallBody,
       }),
     onSuccess: () => {
       removeModal(props.modalId)
-      queryClient.invalidateQueries({ queryKey: ['install', org.id, install.id] })
+      queryClient.invalidateQueries({
+        queryKey: ['install', org.id, install.id],
+      })
       addToast(
         <Toast heading="Config sync enabled" theme="success">
           <Text>Config sync has been enabled for {install.name}.</Text>
@@ -100,7 +116,7 @@ export const EnableConfigSyncButton = ({ ...props }: IButtonAsButton) => {
   const { install } = useInstall()
   const { addModal } = useSurfaces()
 
-  const isManagedByConfig = install?.metadata?.managed_by === 'nuon/cli/install-config'
+  const isManagedByConfig = isConfigManaged(install)
 
   const handleClick = () => {
     if (isManagedByConfig) {
