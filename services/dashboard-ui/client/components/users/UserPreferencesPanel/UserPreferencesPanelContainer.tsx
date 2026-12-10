@@ -1,23 +1,10 @@
 import { useDashboardPreferences } from '@/hooks/use-dashboard-preferences'
-import { useSurfaces } from '@/hooks/use-surfaces'
 import { useTheme } from '@/hooks/use-theme'
-import { useTours } from '@/hooks/use-tours'
 import type { IPanel } from '@/components/surfaces/Panel'
-import { ToursPanel } from '@/components/tours/ToursPanel'
 import { UserPreferencesPanel } from './UserPreferencesPanel'
 
-export const UserPreferencesPanelContainer = ({
-  onOpenTours,
-  ...props
-}: IPanel & { onOpenTours?: () => void }) => {
+export const UserPreferencesPanelContainer = (props: IPanel) => {
   const { preference, setPreference } = useTheme()
-  const { isEnabled: isToursEnabled, tours } = useTours()
-  const { addPanel } = useSurfaces()
-  const openTours =
-    onOpenTours ??
-    (isToursEnabled && tours.length
-      ? () => addPanel(<ToursPanel />)
-      : undefined)
   const {
     showIds,
     setShowIds,
@@ -62,7 +49,6 @@ export const UserPreferencesPanelContainer = ({
         setPreference('system')
         resetPreferences()
       }}
-      onOpenTours={openTours}
       {...props}
     />
   )
