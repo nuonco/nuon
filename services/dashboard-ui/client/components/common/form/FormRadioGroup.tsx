@@ -4,6 +4,7 @@ import { Label } from './Label'
 import { RadioInput } from './RadioInput'
 import { Text } from '@/components/common/Text'
 import { fieldErrorMessage } from './field-error'
+import { cn } from '@/utils/classnames'
 
 export interface IFormRadioGroupOption {
   value: string
@@ -18,6 +19,7 @@ export interface IFormRadioGroup {
   label?: ReactNode
   description?: ReactNode
   disabled?: boolean
+  optionsClassName?: string
 }
 
 export const FormRadioGroup = ({
@@ -26,6 +28,7 @@ export const FormRadioGroup = ({
   label,
   description,
   disabled,
+  optionsClassName,
 }: IFormRadioGroup) => {
   const errorMessage = fieldErrorMessage(field)
 
@@ -37,7 +40,7 @@ export const FormRadioGroup = ({
           {description}
         </div>
       ) : null}
-      <div className="flex flex-col gap-1">
+      <div className={cn('flex flex-col gap-1', optionsClassName)}>
         {options.map((option) => (
           <RadioInput
             key={option.value}
