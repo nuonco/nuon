@@ -6,7 +6,7 @@ import (
 
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
 
-	"github.com/nuonco/nuon/bins/runner/internal/pkg/managedregistry"
+	"github.com/nuonco/nuon/pkg/runner/managedregistry"
 	ociarchive "github.com/nuonco/nuon/pkg/runner/oci/archive"
 
 	pkgctx "github.com/nuonco/nuon/pkg/runner/ctx"
