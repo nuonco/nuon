@@ -1,6 +1,7 @@
 package generics
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -10,45 +11,57 @@ func mergeTestPtr(s string) *string {
 	return &s
 }
 
-func TestMergeHstore_KeepsOtherKeys(t *testing.T) {
-	existing := pgtype.Hstore{
-		"managed_by":          mergeTestPtr("nuon/dashboard"),
-		"previous_managed_by": mergeTestPtr("nuon/cli/install-config"),
+func TestMergeHstore(t *testing.T) {
+	cases := map[string]struct {
+		existing pgtype.Hstore
+		updates  map[string]string
+		want     pgtype.Hstore
+	}{
+		"keeps_other_keys": {
+			existing: pgtype.Hstore{
+				"managed_by":          mergeTestPtr("nuon/dashboard"),
+				"previous_managed_by": mergeTestPtr("nuon/cli/install-config"),
+			},
+			updates: map[string]string{"managed_by": "nuon/git/install-config"},
+			want: pgtype.Hstore{
+				"managed_by":          mergeTestPtr("nuon/git/install-config"),
+				"previous_managed_by": mergeTestPtr("nuon/cli/install-config"),
+			},
+		},
+		"empty_value_deletes_key": {
+			existing: pgtype.Hstore{
+				"a": mergeTestPtr("1"),
+				"b": mergeTestPtr("2"),
+			},
+			updates: map[string]string{"a": ""},
+			want: pgtype.Hstore{
+				"b": mergeTestPtr("2"),
+			},
+		},
+		"nil_existing": {
+			existing: nil,
+			updates:  map[string]string{"managed_by": "nuon/git/install-config"},
+			want: pgtype.Hstore{
+				"managed_by": mergeTestPtr("nuon/git/install-config"),
+			},
+		},
+		"update_overrides_existing_key": {
+			existing: pgtype.Hstore{
+				"a": mergeTestPtr("1"),
+			},
+			updates: map[string]string{"a": "2"},
+			want: pgtype.Hstore{
+				"a": mergeTestPtr("2"),
+			},
+		},
 	}
 
-	got := MergeHstore(existing, map[string]string{"managed_by": "nuon/git/install-config"})
-
-	if v, ok := got["managed_by"]; !ok || v == nil || *v != "nuon/git/install-config" {
-		t.Fatalf("managed_by = %v, want nuon/git/install-config", got["managed_by"])
-	}
-	if v, ok := got["previous_managed_by"]; !ok || v == nil || *v != "nuon/cli/install-config" {
-		t.Fatalf("previous_managed_by = %v, want nuon/cli/install-config (other keys must be kept)", got["previous_managed_by"])
-	}
-}
-
-func TestMergeHstore_EmptyValueDeletesKey(t *testing.T) {
-	existing := pgtype.Hstore{
-		"a": mergeTestPtr("1"),
-		"b": mergeTestPtr("2"),
-	}
-
-	got := MergeHstore(existing, map[string]string{"a": ""})
-
-	if _, ok := got["a"]; ok {
-		t.Fatalf("key a present after empty-value update, want deleted")
-	}
-	if v, ok := got["b"]; !ok || v == nil || *v != "2" {
-		t.Fatalf("key b = %v, want 2 (untouched)", got["b"])
-	}
-}
-
-func TestMergeHstore_NilExisting(t *testing.T) {
-	got := MergeHstore(nil, map[string]string{"managed_by": "nuon/git/install-config"})
-
-	if v, ok := got["managed_by"]; !ok || v == nil || *v != "nuon/git/install-config" {
-		t.Fatalf("managed_by = %v, want nuon/git/install-config", got["managed_by"])
-	}
-	if len(got) != 1 {
-		t.Fatalf("len(got) = %d, want 1", len(got))
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := MergeHstore(tc.existing, tc.updates)
+			if !reflect.DeepEqual(pgtype.Hstore(got), tc.want) {
+				t.Errorf("MergeHstore() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

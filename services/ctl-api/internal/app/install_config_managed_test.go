@@ -6,53 +6,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func TestManagedByConstants_Values(t *testing.T) {
-	if ManagedByGit != "nuon/git/install-config" {
-		t.Errorf("ManagedByGit = %q, want %q", ManagedByGit, "nuon/git/install-config")
+func TestManagedByConstants(t *testing.T) {
+	cases := map[string]struct {
+		got  string
+		want string
+	}{
+		"git":       {got: ManagedByGit, want: "nuon/git/install-config"},
+		"cli":       {got: ManagedByCLI, want: "nuon/cli/install-config"},
+		"dashboard": {got: ManagedByDashboard, want: "nuon/dashboard"},
 	}
-	if ManagedByCLI != "nuon/cli/install-config" {
-		t.Errorf("ManagedByCLI = %q, want %q", ManagedByCLI, "nuon/cli/install-config")
-	}
-	if ManagedByDashboard != "nuon/dashboard" {
-		t.Errorf("ManagedByDashboard = %q, want %q", ManagedByDashboard, "nuon/dashboard")
-	}
-}
 
-func TestIsConfigManaged_GitValue(t *testing.T) {
-	value := "nuon/git/install-config"
-	install := &Install{Metadata: pgtype.Hstore{"managed_by": &value}}
-
-	if !IsConfigManaged(install) {
-		t.Fatalf("IsConfigManaged() = false for managed_by=%q, want true", value)
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if tc.got != tc.want {
+				t.Errorf("got %q, want %q", tc.got, tc.want)
+			}
+		})
 	}
 }
 
-func TestIsConfigManaged_CLIValue(t *testing.T) {
-	value := "nuon/cli/install-config"
-	install := &Install{Metadata: pgtype.Hstore{"managed_by": &value}}
+func TestIsConfigManaged(t *testing.T) {
+	gitValue := "nuon/git/install-config"
+	cliValue := "nuon/cli/install-config"
+	dashboardValue := "nuon/dashboard"
+	emptyValue := ""
 
-	if !IsConfigManaged(install) {
-		t.Fatalf("IsConfigManaged() = false for managed_by=%q, want true", value)
-	}
-}
-
-func TestIsConfigManaged_DashboardAndEmpty(t *testing.T) {
-	dashboard := "nuon/dashboard"
-	empty := ""
-
-	cases := map[string]*Install{
-		"dashboard value": {Metadata: pgtype.Hstore{"managed_by": &dashboard}},
-		"empty value":     {Metadata: pgtype.Hstore{"managed_by": &empty}},
-		"nil metadata":    {},
-	}
-
-	for name, install := range cases {
-		if IsConfigManaged(install) {
-			t.Errorf("%s: IsConfigManaged() = true, want false", name)
-		}
+	cases := map[string]struct {
+		install *Install
+		want    bool
+	}{
+		"git_value":       {install: &Install{Metadata: pgtype.Hstore{"managed_by": &gitValue}}, want: true},
+		"cli_value":       {install: &Install{Metadata: pgtype.Hstore{"managed_by": &cliValue}}, want: true},
+		"dashboard_value": {install: &Install{Metadata: pgtype.Hstore{"managed_by": &dashboardValue}}, want: false},
+		"empty_value":     {install: &Install{Metadata: pgtype.Hstore{"managed_by": &emptyValue}}, want: false},
+		"nil_metadata":    {install: &Install{}, want: false},
+		"nil_install":     {install: nil, want: false},
 	}
 
-	if IsConfigManaged(nil) {
-		t.Errorf("nil install: IsConfigManaged() = true, want false")
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := IsConfigManaged(tc.install); got != tc.want {
+				t.Errorf("IsConfigManaged() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
