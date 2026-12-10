@@ -40,21 +40,11 @@ func (s *service) GetInstallRoles(ctx *gin.Context) {
 	}
 
 	installID := ctx.Param("install_id")
-	q := ctx.Query("q")
 
 	var roles []app.InstallRoles
-	tx := s.db.WithContext(ctx).
+	res := s.installRolesQuery(ctx, org.ID, installID, ctx.Query("q"), false).
 		Scopes(scopes.WithOffsetPagination).
-		Preload("AppRoleConfig").
-		Where("install_roles.install_id = ? AND install_roles.org_id = ?", installID, org.ID).
-		Order("install_roles.created_at DESC")
-
-	if q != "" {
-		tx = tx.Joins("JOIN app_awsiam_role_configs ON app_awsiam_role_configs.id = install_roles.app_role_config_id").
-			Where("app_awsiam_role_configs.display_name ILIKE ? OR install_roles.id = ?", "%"+q+"%", q)
-	}
-
-	res := tx.Find(&roles)
+		Find(&roles)
 	if res.Error != nil {
 		ctx.Error(fmt.Errorf("unable to get install roles: %w", res.Error))
 		return
