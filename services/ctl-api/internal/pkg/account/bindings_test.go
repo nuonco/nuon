@@ -741,6 +741,13 @@ func (s *DeleteServiceAccountTestSuite) TestAtomicAccountAccess() {
 	saved, err = client.SetAccountAccess(ctx, org.ID, target.ID, scoped.ETag(), retain)
 	require.NoError(t, err)
 	require.Equal(t, scoped, saved)
+
+	retain.Bindings = append(retain.Bindings, account.AccessAssignment{RoleID: ids[roles.AppAdmin], Scope: permissions.BindingScope{Kind: permissions.KindOrg, ID: org.ID}})
+	orgWide, err := client.SetAccountAccess(ctx, org.ID, target.ID, saved.ETag(), retain)
+	require.NoError(t, err)
+	require.True(t, slices.ContainsFunc(orgWide.Bindings, func(binding account.AccessBinding) bool {
+		return binding.RoleID == ids[roles.AppAdmin] && binding.ScopeKind == permissions.KindOrg && binding.Status == "valid"
+	}))
 }
 
 func (s *DeleteServiceAccountTestSuite) TestAtomicAccessHistoricalAndCatalogChanges() {
