@@ -60,14 +60,14 @@ var builtins = map[Key]Role{
 		Scopes:      []permissions.ResourceKind{permissions.KindOrg},
 	},
 	AppEditor: {
-		Key: AppEditor, Title: "App Editor", Description: "Manage this app's configuration, branches, builds and automation, and create and operate its installs, including future installs. Cannot delete or forget installs, delete the app or manage access.",
+		Key: AppEditor, Title: "App Editor", Description: "Manage the scoped apps' configuration, branches, builds and automation, and create and operate their installs, including future apps and installs within the scope. Cannot create or delete apps, delete or forget installs, or manage access.",
 		Permissions: []permissions.PermissionRef{permissions.AppEditor.Ref()},
-		Scopes:      []permissions.ResourceKind{permissions.KindApp},
+		Scopes:      []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp},
 	},
 	AppAdmin: {
-		Key: AppAdmin, Title: "App Admin", Description: "Manage this app and its installs, including deleting or forgetting installs. Cannot delete the app or manage access.",
+		Key: AppAdmin, Title: "App Admin", Description: "Manage the scoped apps and their installs, including deleting or forgetting installs. Cannot create or delete apps or manage access.",
 		Permissions: []permissions.PermissionRef{permissions.AppAdmin.Ref()},
-		Scopes:      []permissions.ResourceKind{permissions.KindApp},
+		Scopes:      []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp},
 	},
 	AppReader: {
 		Key: AppReader, Title: "App Reader", Description: "Read apps and their supported owned resources.",
