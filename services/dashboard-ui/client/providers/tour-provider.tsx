@@ -7,17 +7,22 @@ import {
   type ReactNode,
 } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { generatePath, matchPath, useLocation, useNavigate } from 'react-router'
+import { matchPath, useLocation, useNavigate } from 'react-router'
+import { Text } from '@/components/common/Text'
+import { Toast } from '@/components/surfaces/Toast'
 import { TourPlayer } from '@/components/tours/TourPlayer'
 import { TOURS, tourById } from '@/content/tours'
 import { useAuth } from '@/hooks/use-auth'
 import { useOrg } from '@/hooks/use-org'
+import { useToast } from '@/hooks/use-toast'
 import { getAccount } from '@/lib'
 import { trackEvent } from '@/lib/posthog-analytics'
 import {
   mergeTourProgress,
   nextAutoStartTour,
   readTourProgress,
+  resolveTourPath,
+  tourRouteParams,
   tourUserFromAccount,
   visibleTours,
   type TTour,
@@ -42,7 +47,6 @@ export interface ITourContext {
   tours: TTour[]
   progress: TTourProgress
   role: TTourRole
-  startBlocker: (tour: TTour) => string | undefined
   start: (tour: TTour) => void
 }
 
@@ -51,10 +55,8 @@ export const TourContext = createContext<ITourContext | undefined>(undefined)
 const matchesRoute = (tour: TTour, pathname: string) =>
   !!matchPath({ path: tour.trigger.route, end: true }, pathname)
 
-const needsOnlyOrg = (tour: TTour) =>
-  (tour.trigger.route.match(/:[A-Za-z]+/g) ?? []).every(
-    (param) => param === ':orgId'
-  )
+const missingResource = (tour: TTour) =>
+  tourRouteParams(tour).includes('branchId') ? 'an app branch' : 'an app'
 
 export const TourProvider = ({ children }: { children: ReactNode }) => {
   const { org } = useOrg()
@@ -63,6 +65,7 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { addToast } = useToast()
 
   const { data: account } = useQuery({
     queryKey: ['account'],
@@ -156,24 +159,32 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
     if (activeTour && !matchesRoute(activeTour, pathname)) setActiveTourId(null)
   }, [activeTour, pathname])
 
-  const startBlocker = useCallback(
-    (tour: TTour) =>
-      matchesRoute(tour, pathname) || needsOnlyOrg(tour)
-        ? undefined
-        : 'Open the page this tour covers to start it.',
-    [pathname]
-  )
-
   const start = useCallback(
-    (tour: TTour) => {
+    async (tour: TTour) => {
       if (matchesRoute(tour, pathname)) {
         open(tour, 'manual')
-      } else if (needsOnlyOrg(tour) && org?.id) {
-        setPendingTourId(tour.id)
-        navigate(generatePath(tour.trigger.route, { orgId: org.id }))
+        return
       }
+      if (!org?.id) return
+      const path = await resolveTourPath(tour, {
+        orgId: org.id,
+        pathname,
+      }).catch(() => null)
+      if (!path) {
+        addToast(
+          <Toast heading="Tour unavailable" theme="warn">
+            <Text>
+              {tour.name} needs {missingResource(tour)}. Create one, then start
+              the tour again.
+            </Text>
+          </Toast>
+        )
+        return
+      }
+      setPendingTourId(tour.id)
+      navigate(path)
     },
-    [pathname, org?.id, navigate, open]
+    [pathname, org?.id, navigate, open, addToast]
   )
 
   const finish = useCallback(
@@ -206,10 +217,9 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
       tours,
       progress,
       role: tourUser.role,
-      startBlocker,
       start,
     }),
-    [isEnabled, tours, progress, tourUser.role, startBlocker, start]
+    [isEnabled, tours, progress, tourUser.role, start]
   )
 
   return (

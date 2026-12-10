@@ -1,7 +1,12 @@
 import { useState } from 'react'
 import type { TAppFleet, TAppFleetFilters } from '@/types'
 import { AppFleet } from './AppFleet'
-import { appFleet, emptyAppFleet, filteredAppFleet } from './AppFleet.fixtures'
+import {
+  appFleet,
+  branchesWithoutInstallsFleet,
+  emptyAppFleet,
+  filteredAppFleet,
+} from './AppFleet.fixtures'
 import { FleetGroupInstalls } from './FleetGroupInstalls'
 import { hasActiveFilters, type TFleetView } from './fleet-utils'
 
@@ -83,5 +88,13 @@ export const NoMatches = () => (
 )
 
 export const Empty = () => <FleetStory fleet={emptyAppFleet} />
+
+export const BranchesWithoutInstalls = () => (
+  <FleetStory fleet={branchesWithoutInstallsFleet} />
+)
+
+export const BranchesWithoutInstallsBoard = () => (
+  <FleetStory fleet={branchesWithoutInstallsFleet} initialView="board" />
+)
 
 export const Loading = () => <FleetStory isLoading />
