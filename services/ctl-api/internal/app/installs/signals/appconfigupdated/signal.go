@@ -68,18 +68,6 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return fmt.Errorf("unable to get install: %w", err)
 	}
 
-	if s.OldAppConfigID != "" && s.OldAppConfigID != install.AppConfigID {
-		if err := activities.AwaitMigrateInstallInputs(ctx, &activities.MigrateInstallInputsInput{
-			InstallID:      s.InstallID,
-			OldAppConfigID: s.OldAppConfigID,
-			NewAppConfigID: install.AppConfigID,
-		}); err != nil {
-			l.Warn("unable to migrate install inputs",
-				zap.String("install_id", s.InstallID),
-				zap.Error(err))
-		}
-	}
-
 	// Best-effort: default-label reconciliation must not fail config updates.
 	if err := activities.AwaitApplyAppDefaultLabels(ctx, &activities.ApplyAppDefaultLabelsRequest{
 		InstallID: s.InstallID,

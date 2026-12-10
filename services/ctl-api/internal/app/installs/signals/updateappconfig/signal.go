@@ -79,6 +79,19 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return nil
 	}
 
+	// Migration is idempotent, and the old app_config_id is only recoverable while the
+	// install still points at the old config. A retried signal must migrate before
+	// app_config_id is committed, or the old ID is lost and migration cannot run.
+	if install.AppConfigID != "" && install.AppConfigID != s.NewAppConfigID {
+		if err := activities.AwaitMigrateInstallInputs(ctx, &activities.MigrateInstallInputsInput{
+			InstallID:      s.InstallID,
+			OldAppConfigID: install.AppConfigID,
+			NewAppConfigID: s.NewAppConfigID,
+		}); err != nil {
+			return fmt.Errorf("unable to migrate install inputs: %w", err)
+		}
+	}
+
 	if err := activities.AwaitUpdateInstallAppConfigID(ctx, &activities.UpdateInstallAppConfigIDInput{
 		InstallID:      s.InstallID,
 		NewAppConfigID: s.NewAppConfigID,
