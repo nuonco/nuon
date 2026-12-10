@@ -39,6 +39,12 @@ var initCmd = &cobra.Command{
 			return err
 		}
 
+		if flagComposeFile == "" && os.Getenv(config.EnvComposeFile) == "" {
+			if err := config.ExtractAssets(paths.StateDir, flagForce); err != nil {
+				return fmt.Errorf("extract stack files: %w", err)
+			}
+		}
+
 		var ghAppKey string
 		if flagGitHubAppKeyFile != "" {
 			data, err := os.ReadFile(expandHome(flagGitHubAppKeyFile))
