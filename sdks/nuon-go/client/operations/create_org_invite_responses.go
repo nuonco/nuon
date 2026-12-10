@@ -153,7 +153,7 @@ CreateOrgInviteBadRequest describes a response with status code 400, with defaul
 Bad Request
 */
 type CreateOrgInviteBadRequest struct {
-	Payload *models.StderrErrResponse
+	Payload *models.ServiceAccessErrorResponse
 }
 
 // IsSuccess returns true when this create org invite bad request response has a 2xx status code
@@ -196,13 +196,13 @@ func (o *CreateOrgInviteBadRequest) String() string {
 	return fmt.Sprintf("[POST /v1/orgs/current/invites][%d] createOrgInviteBadRequest %s", 400, payload)
 }
 
-func (o *CreateOrgInviteBadRequest) GetPayload() *models.StderrErrResponse {
+func (o *CreateOrgInviteBadRequest) GetPayload() *models.ServiceAccessErrorResponse {
 	return o.Payload
 }
 
 func (o *CreateOrgInviteBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.StderrErrResponse)
+	o.Payload = new(models.ServiceAccessErrorResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
@@ -293,7 +293,7 @@ CreateOrgInviteForbidden describes a response with status code 403, with default
 Forbidden
 */
 type CreateOrgInviteForbidden struct {
-	Payload *models.StderrErrResponse
+	Payload *models.ServiceAccessErrorResponse
 }
 
 // IsSuccess returns true when this create org invite forbidden response has a 2xx status code
@@ -336,13 +336,13 @@ func (o *CreateOrgInviteForbidden) String() string {
 	return fmt.Sprintf("[POST /v1/orgs/current/invites][%d] createOrgInviteForbidden %s", 403, payload)
 }
 
-func (o *CreateOrgInviteForbidden) GetPayload() *models.StderrErrResponse {
+func (o *CreateOrgInviteForbidden) GetPayload() *models.ServiceAccessErrorResponse {
 	return o.Payload
 }
 
 func (o *CreateOrgInviteForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.StderrErrResponse)
+	o.Payload = new(models.ServiceAccessErrorResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
@@ -363,7 +363,7 @@ CreateOrgInviteNotFound describes a response with status code 404, with default 
 Not Found
 */
 type CreateOrgInviteNotFound struct {
-	Payload *models.StderrErrResponse
+	Payload *models.ServiceAccessErrorResponse
 }
 
 // IsSuccess returns true when this create org invite not found response has a 2xx status code
@@ -406,13 +406,13 @@ func (o *CreateOrgInviteNotFound) String() string {
 	return fmt.Sprintf("[POST /v1/orgs/current/invites][%d] createOrgInviteNotFound %s", 404, payload)
 }
 
-func (o *CreateOrgInviteNotFound) GetPayload() *models.StderrErrResponse {
+func (o *CreateOrgInviteNotFound) GetPayload() *models.ServiceAccessErrorResponse {
 	return o.Payload
 }
 
 func (o *CreateOrgInviteNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.StderrErrResponse)
+	o.Payload = new(models.ServiceAccessErrorResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
