@@ -20,4 +20,6 @@ type OrgMember struct {
 	JoinedAt     *time.Time      `json:"joined_at,omitzero"`
 	CreatedAt    time.Time       `json:"created_at"`
 	RoleBindings []RoleBinding   `json:"role_bindings" gorm:"-"`
+
+	InviteBindings []OrgInviteBinding `json:"invite_bindings,omitzero" gorm:"serializer:json"`
 }
