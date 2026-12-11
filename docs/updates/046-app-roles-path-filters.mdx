@@ -51,7 +51,7 @@ Set `run_lifecycle_actions = true` on a component deploy, component tear-down, o
 
 ### A dedicated IAM role for secret sync
 
-Secret sync can now use its own [operation role](/guides/operation-roles) on the sandbox, set in config or picked when you start a sync or a runbook step. Give secret sync only the permissions it needs, separate from the role that provisions the sandbox.
+Secret sync can now use its own [operation role](/guides/operation-roles) on the sandbox, set in config or picked when you start a sync or a runbook step. Use it to separate the role that provisions the sandbox from the role that syncs secrets.
 
 ### Install status in branch run groups
 
