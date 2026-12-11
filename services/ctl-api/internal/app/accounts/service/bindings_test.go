@@ -537,7 +537,7 @@ func (s *AccountsServiceTestSuite) TestAccountAccessHTTP() {
 		if definition.SystemKey != nil && *definition.SystemKey == roles.AppEditor {
 			require.True(t, definition.Assignment.Eligible)
 			require.Contains(t, definition.Assignment.Operations, permissions.AppAutomationManage)
-			require.Equal(t, []permissions.ResourceKind{permissions.KindApp}, definition.Assignment.SupportedScopes)
+			require.Equal(t, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp}, definition.Assignment.SupportedScopes)
 		}
 	}
 	service, err := client.CreateOrgServiceAccount(s.ctx, s.testOrg.ID, domains.NewAccountID(), "Acme automation", app.RoleTypeOrgReadOnly)

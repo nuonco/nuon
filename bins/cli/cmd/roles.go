@@ -80,7 +80,7 @@ func (c *cli) roleBindingsCmd() *cobra.Command {
 		if action == "grant" || action == "replace" {
 			cmd.Flags().StringVar(&roleID, "role-id", "", "The native role definition ID (see nuon roles catalog)")
 			cmd.Flags().StringVar(&scopeKind, "scope-kind", "", "The scope kind supported by the role, such as org, app, or install")
-			cmd.Flags().StringVar(&scopeID, "scope-id", "", "The scope resource ID")
+			cmd.Flags().StringVar(&scopeID, "scope-id", "", "The app or install ID, or the current org ID for org scope. Use * to cover every resource of that kind in the org, including ones created later")
 			cmd.MarkFlagRequired("role-id")
 			cmd.MarkFlagRequired("scope-kind")
 			cmd.MarkFlagRequired("scope-id")

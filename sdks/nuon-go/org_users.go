@@ -50,9 +50,19 @@ func (c *client) CreateOrgInvite(ctx context.Context, req *models.ServiceCreateO
 		Context: ctx,
 	}, c.getOrgIDAuthInfo())
 	if err != nil {
-		return nil, err
+		return nil, wrapAccessError(err)
 	}
 
+	return resp.Payload, nil
+}
+
+func (c *client) CreateScopedOrgInvite(ctx context.Context, req *models.ServiceCreateScopedOrgInviteRequest) (*models.AppOrgInvite, error) {
+	resp, err := c.genClient.Operations.CreateScopedOrgInvite(&operations.CreateScopedOrgInviteParams{
+		Req: req, Context: ctx,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, wrapAccessError(err)
+	}
 	return resp.Payload, nil
 }
 

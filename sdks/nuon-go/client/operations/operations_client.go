@@ -297,6 +297,8 @@ type ClientService interface {
 
 	CreateRunnerBootstrapToken(params *CreateRunnerBootstrapTokenParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateRunnerBootstrapTokenCreated, error)
 
+	CreateScopedOrgInvite(params *CreateScopedOrgInviteParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateScopedOrgInviteCreated, error)
+
 	CreateServiceAccount(params *CreateServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateServiceAccountCreated, error)
 
 	CreateServiceAccountToken(params *CreateServiceAccountTokenParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateServiceAccountTokenCreated, error)
@@ -4993,6 +4995,8 @@ func (a *Client) CreateOrg(params *CreateOrgParams, authInfo runtime.ClientAuthI
 	Invite a user (by email) to an org.
 
 This user will receive an email, and when they next log into the application will be added to the org.
+
+`role_type` is a legacy shorthand for `org_admin` or `org_read_only` across the whole org (the default is `org_admin`). It is stored as the matching org-scoped binding. This endpoint does not accept bindings; use `POST /v1/orgs/current/invites/scoped` to grant standard roles at org, app or install scope.
 */
 func (a *Client) CreateOrgInvite(params *CreateOrgInviteParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateOrgInviteCreated, error) {
 	// NOTE: parameters are not validated before sending
@@ -5252,6 +5256,50 @@ func (a *Client) CreateRunnerBootstrapToken(params *CreateRunnerBootstrapTokenPa
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for CreateRunnerBootstrapToken: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+CreateScopedOrgInvite invites a user with scoped standard role bindings
+*/
+func (a *Client) CreateScopedOrgInvite(params *CreateScopedOrgInviteParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateScopedOrgInviteCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewCreateScopedOrgInviteParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "CreateScopedOrgInvite",
+		Method:             "POST",
+		PathPattern:        "/v1/orgs/current/invites/scoped",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &CreateScopedOrgInviteReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*CreateScopedOrgInviteCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for CreateScopedOrgInvite: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -16626,7 +16674,7 @@ func (a *Client) GetLatestAppSecretsConfig(params *GetLatestAppSecretsConfigPara
 /*
 GetLatestInstallRoles gets latest install roles
 
-get install roles for the current app config
+get install roles for the active app config, or for the app config the last applied stack version was applied with
 */
 func (a *Client) GetLatestInstallRoles(params *GetLatestInstallRolesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetLatestInstallRolesOK, error) {
 	// NOTE: parameters are not validated before sending
