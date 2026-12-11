@@ -1,0 +1,58 @@
+---
+title: 046 - App Roles, Path Filters, and Runbook Lifecycle Actions
+description: Give teammates access to one app, start app branch runs only for the files that matter, and run lifecycle actions from runbook steps.
+boost: 0.3
+---
+
+_December 11, 2026_
+
+## Roles scoped to an app
+
+Give each teammate the access their work needs, on one app or across the org.
+
+- Invite a teammate as **App Editor** or **App Admin** on a single [app](/concepts/apps), or on the whole org
+- App Editors change app config, author [actions](/concepts/actions) and [runbooks](/guides/runbooks), and create and update installs
+- App Admins can also manage install records. Neither role can delete the app or manage access
+
+Pick the role and its scope in the dashboard invite dialog, or from the CLI:
+
+```bash
+nuon orgs invite --email=user@yourdomain.com --role=app_editor --scope-kind=app --scope-id=<app id>
+```
+
+<Card title="Team management" icon="users" href="/guides/team-management" horizontal />
+
+---
+
+## Filter app branch runs by changed paths
+
+Start an [app branch](/concepts/app-branches) run only when a change touches your app.
+
+- List the files that start a run with `paths`, or the files to skip with `paths_ignore`
+- Pull request previews that match nothing are marked not attempted and hidden from run lists
+
+Keep one repository for your product and your app config, and docs edits no longer start a run across your fleet.
+
+```toml
+[run]
+mode         = "push"
+paths_ignore = ["docs/**", "**/*.md"]
+```
+
+<Card title="Filter runs by changed paths" icon="code-branch" href="/guides/app-branches#filter-runs-by-changed-paths" horizontal />
+
+---
+
+## Other updates in this release
+
+### Lifecycle actions in runbook steps
+
+Set `run_lifecycle_actions = true` on a component deploy, component tear-down, or sandbox step to run the same pre and post [actions](/concepts/actions) as the standalone workflow. Runbooks now run the checks and hooks your installs already depend on. See [Runbooks](/guides/runbooks).
+
+### A dedicated IAM role for secret sync
+
+Secret sync can now use its own [operation role](/guides/operation-roles) on the sandbox, set in config or picked when you start a sync or a runbook step. Give secret sync only the permissions it needs, separate from the role that provisions the sandbox.
+
+### Install status in branch run groups
+
+The group drawer on an app branch run now shows each install's deploy status next to its post-deploy runbook runs. Search the list and open any runbook run from the drawer.
