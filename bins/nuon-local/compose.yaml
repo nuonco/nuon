@@ -161,6 +161,7 @@ services:
       NUON_APP_URL: http://localhost:4000
       NUON_AUTH_SERVICE_URL: http://localhost:8084
       NUON_TEMPORAL_UI_URL: http://localhost:8233
+      NUON_ONBOARDING_FIRST_RUN: "true"
       DISABLE_METRICS: "true"
     depends_on:
       - ctl-api
