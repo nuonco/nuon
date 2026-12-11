@@ -1,0 +1,140 @@
+---
+title: 046 - App Roles, Path Filters, and Runbook Lifecycle Actions
+description: Give teammates access to one app, start app branch runs only for the files that matter, and run lifecycle actions from runbook steps.
+boost: 0.3
+---
+
+_December 11, 2026_
+
+## Roles scoped to an app
+
+Give each teammate the access their work needs, on one app or across the org.
+
+- Invite a teammate as [**App Editor** or **App Admin**](/concepts/access-control#standard-roles) on a single [app](/concepts/apps), or on the whole org
+- App Editors change app config, author [actions](/concepts/actions) and [runbooks](/guides/runbooks), and create and update installs
+- App Admins can also manage install records. Neither role can delete the app or manage access
+
+Pick the role and its scope in the dashboard invite dialog, or from the CLI:
+
+```bash
+nuon orgs invite --email=user@yourdomain.com --role=app_editor --scope-kind=app --scope-id=<app id>
+```
+
+<Card title="Team management" icon="users" href="/guides/team-management" horizontal />
+
+---
+
+## Filter app branch runs by changed paths
+
+Choose which file changes start an [app branch](/concepts/app-branches) run.
+
+- List the files that start a run with `paths`, or the files to skip with `paths_ignore`
+- Pull request previews that match nothing are marked not attempted and hidden from run lists
+
+For example, skip runs for docs and Markdown changes:
+
+```toml
+[run]
+mode         = "push"
+paths_ignore = ["docs/**", "**/*.md"]
+```
+
+<Card title="Filter runs by changed paths" icon="code-branch" href="/guides/app-branches#filter-runs-by-changed-paths" horizontal />
+
+---
+
+## Other updates in this release
+
+### Lifecycle actions in runbook steps
+
+Set `run_lifecycle_actions = true` on a component deploy, component tear-down, or sandbox step to run the same pre and post [actions](/concepts/actions) as the standalone workflow. Runbooks now run the checks and hooks your installs already depend on. See [Runbooks](/guides/runbooks).
+
+### A dedicated IAM role for secret sync
+
+Secret sync can now use its own [operation role](/guides/operation-roles) on the sandbox, set in config or picked when you start a sync or a runbook step. Use it to separate the role that provisions the sandbox from the role that syncs secrets.
+
+### Install status in branch run groups
+
+The group drawer on an app branch run now shows each install's deploy status next to its post-deploy runbook runs. Search the list and open any runbook run from the drawer.
+
+<div style={{
+  backgroundImage: 'url(/images/changelog/038-bg.png)',
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+  padding: '32px 24px',
+  borderRadius: '12px',
+  display: 'flex',
+  justifyContent: 'center',
+  margin: '24px 0'
+}}>
+  <img
+    src="/images/changelog/046-branch-run-group-drawer.png"
+    alt="The group drawer on an app branch run listing installs with their deploy status, each install's post-deploy runbook runs with their status, and a View run button for each runbook run"
+    style={{
+      width: '100%',
+      maxWidth: '680px',
+      borderRadius: '8px',
+      boxShadow: '0 20px 60px rgba(0,0,0,0.4)'
+    }}
+  />
+</div>
+
+### Show resource IDs and the status bar
+
+Choose what the dashboard shows from **Preferences** in the account menu, on the **Display** tab.
+
+- Show each resource's ID under its name, ready to copy into the CLI or API
+- Keep the status bar along the bottom, or hide it for more room
+- Add the org-level Installs page to the main navigation
+
+<div style={{
+  backgroundImage: 'url(/images/changelog/038-bg.png)',
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+  padding: '32px 24px',
+  borderRadius: '12px',
+  display: 'flex',
+  justifyContent: 'center',
+  margin: '24px 0'
+}}>
+  <img
+    src="/images/changelog/046-preferences-display.png"
+    alt="The Display tab of Preferences with Resource IDs, Installs page, and Status bar turned on, next to an app installs table where each install shows its ID under its name and the status bar runs along the bottom"
+    style={{
+      width: '100%',
+      maxWidth: '820px',
+      borderRadius: '8px',
+      boxShadow: '0 20px 60px rgba(0,0,0,0.4)'
+    }}
+  />
+</div>
+
+### Set how plan diffs open
+
+Turn on the new plan diff viewer under **Beta features**, then pick how every plan diff opens.
+
+- Compare before and after side by side
+- Wrap long lines to fit the page
+- Start plan sections collapsed, and open only the ones you need
+
+<div style={{
+  backgroundImage: 'url(/images/changelog/038-bg.png)',
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+  padding: '32px 24px',
+  borderRadius: '12px',
+  display: 'flex',
+  justifyContent: 'center',
+  margin: '24px 0'
+}}>
+  <img
+    src="/images/changelog/046-preferences-plan-diff.png"
+    alt="The Beta features tab of Preferences with the new plan diff viewer on, Split view, Wrap long lines on, and sections Collapsed, next to a plan diff shown side by side with unchanged lines collapsed"
+    style={{
+      width: '100%',
+      maxWidth: '820px',
+      borderRadius: '8px',
+      boxShadow: '0 20px 60px rgba(0,0,0,0.4)'
+    }}
+  />
+</div>
