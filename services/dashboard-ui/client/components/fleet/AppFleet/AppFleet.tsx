@@ -306,7 +306,7 @@ const FleetSummary = ({
     },
   ]
   return (
-    <div className="flex flex-wrap gap-6">
+    <div className="flex flex-wrap gap-6" data-tour="fleet.summary">
       {items.map((item) => (
         <LabeledValue
           key={item.label}
@@ -345,6 +345,19 @@ export const AppFleet = ({
   const branches = (fleet?.branches ?? []).filter(
     (branch) => !isFiltered || (branch.counts?.matched ?? 0) > 0
   )
+
+  if (!isLoading && !isFiltered && !total && !branches.length) {
+    return (
+      <Card>
+        <EmptyState
+          variant="diagram"
+          emptyTitle="No app branches yet"
+          emptyMessage="Create an app branch and connect a repository to start deploying this app from git."
+          action={emptyAction}
+        />
+      </Card>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
@@ -392,7 +405,10 @@ export const AppFleet = ({
             </Text>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          data-tour="fleet.filters"
+        >
           {labelOptions.length ? (
             <LabelsFilterDropdown
               options={labelOptions}
@@ -432,13 +448,6 @@ export const AppFleet = ({
 
       {isLoading ? (
         <FleetInstallsTable installs={[]} isLoading />
-      ) : !total && !branches.length ? (
-        <EmptyState
-          variant="table"
-          emptyTitle="No installs yet"
-          emptyMessage="Installs will appear here once you create one for this app."
-          action={emptyAction}
-        />
       ) : isFiltered && !matched ? (
         <EmptyState
           variant="search"
@@ -448,8 +457,12 @@ export const AppFleet = ({
         />
       ) : view === 'board' ? (
         <div className="flex flex-col gap-8 md:gap-10">
-          {branches.map((branch) => (
-            <div key={branch.id ?? 'no-branch'} className="flex flex-col gap-4">
+          {branches.map((branch, index) => (
+            <div
+              key={branch.id ?? 'no-branch'}
+              className="flex flex-col gap-4"
+              data-tour={index === 0 ? 'fleet.first-branch' : undefined}
+            >
               <BranchHeading
                 branch={branch}
                 orgId={orgId}
@@ -472,8 +485,12 @@ export const AppFleet = ({
         </div>
       ) : (
         <div className="flex flex-col gap-8 md:gap-10">
-          {branches.map((branch) => (
-            <div key={branch.id ?? 'no-branch'} className="flex flex-col gap-4">
+          {branches.map((branch, index) => (
+            <div
+              key={branch.id ?? 'no-branch'}
+              className="flex flex-col gap-4"
+              data-tour={index === 0 ? 'fleet.first-branch' : undefined}
+            >
               <BranchHeading
                 branch={branch}
                 orgId={orgId}
