@@ -367,7 +367,7 @@ sandbox and components unprovisioned:
 		Long:  "Deploy a single component on an install (alias for `nuon installs deploys create --type=deploy`). Uses the component's latest active build on the install's app branch unless --build-id is given.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.installs
-			return svc.ComponentDeployCreate(cmd.Context(), id, componentID, deployID, deployDeps, deployDependencies, requestID, PrintJSON)
+			return svc.ComponentDeployCreate(cmd.Context(), id, componentID, deployID, deployDeps, deployDependencies, roleName, requestID, PrintJSON)
 		}),
 	}
 	componentsDeployCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID or name of the install")
@@ -377,6 +377,7 @@ sandbox and components unprovisioned:
 	componentsDeployCmd.Flags().StringVarP(&deployID, "build-id", "b", "", "The build ID to deploy (defaults to the component's latest active build on the install's app branch)")
 	componentsDeployCmd.Flags().BoolVar(&deployDeps, "dependents", false, "Trigger a deploy for any component that depends on this component")
 	componentsDeployCmd.Flags().BoolVar(&deployDependencies, "dependency-images", false, "Sync any images that this component depends on")
+	addInstallRoleFlag(componentsDeployCmd, &roleName)
 	addRequestIDFlag(componentsDeployCmd, &requestID)
 	componentsCmd.AddCommand(componentsDeployCmd)
 
@@ -392,7 +393,8 @@ sandbox and components unprovisioned:
 	componentsDeployAllCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	componentsDeployAllCmd.MarkFlagRequired("install-id")
 	componentsDeployAllCmd.Flags().BoolVar(&planOnly, "plan-only", false, "Only plan, do not actually deploy")
-	componentsDeployAllCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use for component deploys")
+	addInstallRoleFlag(componentsDeployAllCmd, &roleName)
+	componentsDeployAllCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
 	addRequestIDFlag(componentsDeployAllCmd, &requestID)
 	componentsCmd.AddCommand(componentsDeployAllCmd)
 
@@ -434,7 +436,8 @@ sandbox and components unprovisioned:
 	componentsRecoverHelmReleaseCmd.MarkFlagRequired("install-id")
 	componentsRecoverHelmReleaseCmd.Flags().StringVarP(&componentID, "component-id", "c", "", "The ID of the component whose helm release you want to recover")
 	componentsRecoverHelmReleaseCmd.MarkFlagRequired("component-id")
-	componentsRecoverHelmReleaseCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use for the recovery")
+	addInstallRoleFlag(componentsRecoverHelmReleaseCmd, &roleName)
+	componentsRecoverHelmReleaseCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
 	componentsRecoverHelmReleaseCmd.Flags().BoolVarP(&recoverAutoApprove, "yes", "y", false, "Skip the confirmation prompt")
 	addRequestIDFlag(componentsRecoverHelmReleaseCmd, &requestID)
 	componentsCmd.AddCommand(componentsRecoverHelmReleaseCmd)
@@ -525,7 +528,7 @@ sandbox and components unprovisioned:
 			svc := c.installs
 			switch deployType {
 			case "deploy":
-				return svc.ComponentDeployCreate(cmd.Context(), id, componentID, deployID, deployDeps, deployDependencies, requestID, PrintJSON)
+				return svc.ComponentDeployCreate(cmd.Context(), id, componentID, deployID, deployDeps, deployDependencies, roleName, requestID, PrintJSON)
 			case "teardown":
 				return svc.TeardownComponent(cmd.Context(), id, componentID, roleName, requestID, PrintJSON)
 			default:
@@ -542,8 +545,8 @@ sandbox and components unprovisioned:
 	deploysCreateCmd.Flags().StringVarP(&deployID, "build-id", "b", "", "The build ID to deploy (defaults to the component's latest active build on the install's app branch; --type=deploy only)")
 	deploysCreateCmd.Flags().BoolVar(&deployDeps, "dependents", false, "Trigger a deploy for any component that depends on this component (--type=deploy only)")
 	deploysCreateCmd.Flags().BoolVar(&deployDependencies, "dependency-images", false, "Sync any images that this component depends on (--type=deploy only)")
-	deploysCreateCmd.Flags().StringVar(&roleName, "role", "", "IAM role name to use (--type=teardown only; omit to use the default)")
-	deploysCreateCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (--type=teardown only; alias for --role)")
+	addInstallRoleFlag(deploysCreateCmd, &roleName)
+	deploysCreateCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
 	addRequestIDFlag(deploysCreateCmd, &requestID)
 	deploysCmd.AddCommand(deploysCreateCmd)
 
@@ -605,13 +608,14 @@ sandbox and components unprovisioned:
 		Long:       "Create an install deploy by install ID and build ID",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.installs
-			return svc.CreateDeploy(cmd.Context(), id, deployID, deployDeps, deployDependencies, requestID, PrintJSON)
+			return svc.CreateDeploy(cmd.Context(), id, deployID, deployDeps, deployDependencies, roleName, requestID, PrintJSON)
 		}),
 	}
 	createDeployCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID or name of the install you want to view")
 	createDeployCmd.MarkFlagRequired("install-id")
 	createDeployCmd.Flags().StringVarP(&deployID, "build-id", "b", "", "The build ID for the deploy you want to create")
 	createDeployCmd.MarkFlagRequired("build-id")
+	addInstallRoleFlag(createDeployCmd, &roleName)
 	createDeployCmd.Flags().BoolVar((&deployDeps), "dependents", false, "Trigger a deploy for any component that depends on this component")
 	createDeployCmd.Flags().BoolVar((&deployDependencies), "dependency-images", false, "Sync any images that this component depends on")
 	addRequestIDFlag(createDeployCmd, &requestID)
@@ -1104,7 +1108,8 @@ redeployed. This is the same as ` + "`nuon installs stacks reprovision`" + `.`,
 	deployInstallComponentsCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	deployInstallComponentsCmd.MarkFlagRequired("install-id")
 	deployInstallComponentsCmd.Flags().BoolVar(&planOnly, "plan-only", false, "Only plan, do not actually deploy")
-	deployInstallComponentsCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use for component deploys")
+	addInstallRoleFlag(deployInstallComponentsCmd, &roleName)
+	deployInstallComponentsCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
 	addRequestIDFlag(deployInstallComponentsCmd, &requestID)
 	installsCmds.AddCommand(deployInstallComponentsCmd)
 
