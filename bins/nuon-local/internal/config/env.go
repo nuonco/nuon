@@ -30,7 +30,6 @@ type EnvOptions struct {
 	CFNTemplateBucket    string
 	ManagementIAMRoleARN string
 	GitHubAppID          string
-	GitHubInstallID      string
 	GitHubAppKey         string
 }
 
@@ -78,8 +77,6 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 		}
 	}
 	ghAppID := firstNonEmpty(strings.TrimSpace(opts.GitHubAppID), strings.TrimSpace(os.Getenv("NUON_LOCAL_GITHUB_APP_ID")), "1")
-	ghInstallID := firstNonEmpty(strings.TrimSpace(opts.GitHubInstallID), strings.TrimSpace(os.Getenv("NUON_LOCAL_GITHUB_INSTALL_ID")), "1")
-
 	ctlAPIImage := firstNonEmpty(opts.CTLAPIImage, os.Getenv("CTL_API_IMAGE"), DefaultCTLAPIImage)
 	dashboardImage := firstNonEmpty(opts.DashboardUIImage, os.Getenv("DASHBOARD_UI_IMAGE"), DefaultDashboardUIImage)
 	runnerImage := firstNonEmpty(opts.RunnerImage, os.Getenv("RUNNER_IMAGE"), DefaultRunnerImage)
@@ -158,7 +155,9 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 		// Raw PEM, quoted across lines: ctl-api parses the value as a PEM and
 		// does not decode base64.
 		"GITHUB_APP_KEY=\"" + ghKeyPEM + "\"",
-		"INTEGRATION_GITHUB_INSTALL_ID=" + ghInstallID,
+		// Dummy value: ctl-api requires a non-empty install ID at boot, and
+		// nothing in nuon-local depends on a real one.
+		"INTEGRATION_GITHUB_INSTALL_ID=1",
 		"DNS_ROOT_DOMAIN=nuon-local.invalid",
 		"DNS_ZONE_ID=Z00000000000000000000",
 		"DNS_MANAGEMENT_IAM_ROLE_ARN=" + aws.RoleARN,
