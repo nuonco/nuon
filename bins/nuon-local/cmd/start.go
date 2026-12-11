@@ -27,7 +27,6 @@ var (
 	flagManagementIAMRoleARN string
 	flagFromTerraform        bool
 	flagGitHubAppID          string
-	flagGitHubInstallID      string
 	flagGitHubAppKeyFile     string
 )
 
@@ -68,7 +67,6 @@ var initCmd = &cobra.Command{
 			CFNTemplateBucket:    flagCFNTemplateBucket,
 			ManagementIAMRoleARN: flagManagementIAMRoleARN,
 			GitHubAppID:          flagGitHubAppID,
-			GitHubInstallID:      flagGitHubInstallID,
 			GitHubAppKey:         ghAppKey,
 		}
 
@@ -161,6 +159,5 @@ func init() {
 	initCmd.Flags().StringVar(&flagCFNTemplateBucket, "cfn-template-bucket", "", "S3 bucket for CloudFormation templates (also $NUON_LOCAL_CFN_TEMPLATE_BUCKET)")
 	initCmd.Flags().StringVar(&flagManagementIAMRoleARN, "management-iam-role-arn", "", "IAM role ARN for ECR/S3 management (also $NUON_LOCAL_MANAGEMENT_IAM_ROLE_ARN)")
 	initCmd.Flags().StringVar(&flagGitHubAppID, "github-app-id", "", "GitHub App ID for private repos (also $NUON_LOCAL_GITHUB_APP_ID)")
-	initCmd.Flags().StringVar(&flagGitHubInstallID, "github-install-id", "", "GitHub App installation ID for private repos (also $NUON_LOCAL_GITHUB_INSTALL_ID)")
 	initCmd.Flags().StringVar(&flagGitHubAppKeyFile, "github-app-key-file", "", "path to GitHub App private key .pem file (also $NUON_LOCAL_GITHUB_APP_KEY)")
 }

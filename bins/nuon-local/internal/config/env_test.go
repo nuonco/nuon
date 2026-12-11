@@ -99,7 +99,6 @@ func TestEnsureEnvOverridesFromNuonLocalEnv(t *testing.T) {
 	}
 	t.Setenv("NUON_LOCAL_GITHUB_APP_KEY", strings.ReplaceAll(keyPEM, "\n", `\n`))
 	t.Setenv("NUON_LOCAL_GITHUB_APP_ID", "98765")
-	t.Setenv("NUON_LOCAL_GITHUB_INSTALL_ID", "54321")
 	t.Setenv("NUON_LOCAL_PHONE_HOME_URL", "https://custom.example.com/runner")
 	t.Setenv("NUON_LOCAL_PUBLIC_API_URL", "https://custom.example.com/api")
 	t.Setenv("NUON_LOCAL_AWS_ACCOUNT_ID", "123456789012")
@@ -122,7 +121,7 @@ func TestEnsureEnvOverridesFromNuonLocalEnv(t *testing.T) {
 	for _, want := range []string{
 		wantPEM,
 		"GITHUB_APP_ID=98765",
-		"INTEGRATION_GITHUB_INSTALL_ID=54321",
+		"INTEGRATION_GITHUB_INSTALL_ID=1",
 		"RUNNER_API_URL=https://custom.example.com/runner",
 		"STACK_API_URL=https://custom.example.com/runner",
 		"PUBLIC_API_URL=https://custom.example.com/api",
