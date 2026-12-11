@@ -38,6 +38,8 @@ services:
       POSTGRES_USER: ctl_api
       POSTGRES_PWD: ${POSTGRES_PASSWORD}
       POSTGRES_SEEDS: postgres
+    volumes:
+      - ./temporal/dynamicconfig.yaml:/etc/temporal/config/dynamicconfig/docker.yaml:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -140,12 +140,11 @@ func promptGitHubApp(opts *config.EnvOptions) error {
 	}
 
 	if !configureGitHub {
-		fmt.Println("Note: Using a throwaway GitHub App key. To use private repositories later, set NUON_LOCAL_GITHUB_APP_KEY, NUON_LOCAL_GITHUB_APP_ID, and NUON_LOCAL_GITHUB_INSTALL_ID (or edit ~/.nuon-local/.env).")
+		fmt.Println("Note: Using a throwaway GitHub App key. To use private repositories later, set NUON_LOCAL_GITHUB_APP_KEY and NUON_LOCAL_GITHUB_APP_ID (or edit ~/.nuon-local/.env).")
 		return nil
 	}
 
 	appID := strings.TrimSpace(firstNonEmpty(opts.GitHubAppID, os.Getenv("NUON_LOCAL_GITHUB_APP_ID")))
-	installID := strings.TrimSpace(firstNonEmpty(opts.GitHubInstallID, os.Getenv("NUON_LOCAL_GITHUB_INSTALL_ID")))
 	pemPath := ""
 
 	if err := huh.NewForm(huh.NewGroup(
@@ -155,12 +154,6 @@ func promptGitHubApp(opts *config.EnvOptions) error {
 			Placeholder("123456").
 			Value(&appID).
 			Validate(requiredText("GitHub App ID cannot be empty")),
-		huh.NewInput().
-			Title("GitHub Installation ID").
-			Description("Installation ID for the org/account where the app is installed.").
-			Placeholder("12345678").
-			Value(&installID).
-			Validate(requiredText("GitHub Installation ID cannot be empty")),
 		huh.NewInput().
 			Title("GitHub App private key (.pem file path)").
 			Description("Path to the downloaded private key PEM file.").
@@ -189,7 +182,6 @@ func promptGitHubApp(opts *config.EnvOptions) error {
 		return fmt.Errorf("read GitHub App PEM: %w", err)
 	}
 	opts.GitHubAppID = strings.TrimSpace(appID)
-	opts.GitHubInstallID = strings.TrimSpace(installID)
 	opts.GitHubAppKey = string(pemBytes)
 	return nil
 }
