@@ -346,6 +346,19 @@ export const AppFleet = ({
     (branch) => !isFiltered || (branch.counts?.matched ?? 0) > 0
   )
 
+  if (!isLoading && !isFiltered && !total && !branches.length) {
+    return (
+      <Card>
+        <EmptyState
+          variant="diagram"
+          emptyTitle="No app branches yet"
+          emptyMessage="Create an app branch and connect a repository to start deploying this app from git."
+          action={emptyAction}
+        />
+      </Card>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-6 md:gap-8">
       {orgId && appId ? (
@@ -432,13 +445,6 @@ export const AppFleet = ({
 
       {isLoading ? (
         <FleetInstallsTable installs={[]} isLoading />
-      ) : !total && !branches.length ? (
-        <EmptyState
-          variant="table"
-          emptyTitle="No installs yet"
-          emptyMessage="Installs will appear here once you create one for this app."
-          action={emptyAction}
-        />
       ) : isFiltered && !matched ? (
         <EmptyState
           variant="search"
