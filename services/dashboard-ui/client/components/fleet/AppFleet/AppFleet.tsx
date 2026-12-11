@@ -306,7 +306,7 @@ const FleetSummary = ({
     },
   ]
   return (
-    <div className="flex flex-wrap gap-6">
+    <div className="flex flex-wrap gap-6" data-tour="fleet.summary">
       {items.map((item) => (
         <LabeledValue
           key={item.label}
@@ -405,7 +405,10 @@ export const AppFleet = ({
             </Text>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          data-tour="fleet.filters"
+        >
           {labelOptions.length ? (
             <LabelsFilterDropdown
               options={labelOptions}
@@ -454,8 +457,12 @@ export const AppFleet = ({
         />
       ) : view === 'board' ? (
         <div className="flex flex-col gap-8 md:gap-10">
-          {branches.map((branch) => (
-            <div key={branch.id ?? 'no-branch'} className="flex flex-col gap-4">
+          {branches.map((branch, index) => (
+            <div
+              key={branch.id ?? 'no-branch'}
+              className="flex flex-col gap-4"
+              data-tour={index === 0 ? 'fleet.first-branch' : undefined}
+            >
               <BranchHeading
                 branch={branch}
                 orgId={orgId}
@@ -478,8 +485,12 @@ export const AppFleet = ({
         </div>
       ) : (
         <div className="flex flex-col gap-8 md:gap-10">
-          {branches.map((branch) => (
-            <div key={branch.id ?? 'no-branch'} className="flex flex-col gap-4">
+          {branches.map((branch, index) => (
+            <div
+              key={branch.id ?? 'no-branch'}
+              className="flex flex-col gap-4"
+              data-tour={index === 0 ? 'fleet.first-branch' : undefined}
+            >
               <BranchHeading
                 branch={branch}
                 orgId={orgId}
