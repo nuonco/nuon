@@ -79,13 +79,13 @@ The group drawer on an app branch run now shows each install's deploy status nex
   />
 </div>
 
-### Show or hide resource IDs and the status bar, and set plan diff defaults
+### Show resource IDs and the status bar
 
-Set up the dashboard the way you work, from **Preferences** in the account menu.
+Choose what the dashboard shows from **Preferences** in the account menu, on the **Display** tab.
 
-- Keep resource IDs in view for copying into the CLI or API, or hide them for a cleaner page
-- Hide the status bar and the Installs page when you do not use them
-- Read plan diffs side by side, with long lines wrapped and sections collapsed until you open them
+- Show each resource's ID under its name, ready to copy into the CLI or API
+- Keep the status bar along the bottom, or hide it for more room
+- Add the org-level Installs page to the main navigation
 
 <div style={{
   backgroundImage: 'url(/images/changelog/038-bg.png)',
@@ -94,32 +94,45 @@ Set up the dashboard the way you work, from **Preferences** in the account menu.
   padding: '32px 24px',
   borderRadius: '12px',
   display: 'flex',
-  flexWrap: 'wrap',
   justifyContent: 'center',
-  alignItems: 'flex-start',
-  gap: '16px',
   margin: '24px 0'
 }}>
   <img
     src="/images/changelog/046-preferences-display.png"
-    alt="The Display tab of Preferences with switches for Resource IDs, Installs page, and Status bar, all turned on"
+    alt="The Display tab of Preferences with Resource IDs, Installs page, and Status bar turned on, next to an app installs table where each install shows its ID under its name and the status bar runs along the bottom"
     style={{
-      flex: '1 1 280px',
-      minWidth: 0,
-      maxWidth: '360px',
-      margin: 0,
+      width: '100%',
+      maxWidth: '820px',
       borderRadius: '8px',
       boxShadow: '0 20px 60px rgba(0,0,0,0.4)'
     }}
   />
+</div>
+
+### Set how plan diffs open
+
+Turn on the new plan diff viewer under **Beta features**, then pick how every plan diff opens.
+
+- Compare before and after side by side
+- Wrap long lines to fit the page
+- Start plan sections collapsed, and open only the ones you need
+
+<div style={{
+  backgroundImage: 'url(/images/changelog/038-bg.png)',
+  backgroundSize: 'cover',
+  backgroundPosition: 'center',
+  padding: '32px 24px',
+  borderRadius: '12px',
+  display: 'flex',
+  justifyContent: 'center',
+  margin: '24px 0'
+}}>
   <img
     src="/images/changelog/046-preferences-plan-diff.png"
-    alt="The Beta features tab of Preferences with the new plan diff viewer turned on, the plan diff view set to Split, Wrap long lines turned on, and plan sections set to Collapsed"
+    alt="The Beta features tab of Preferences with the new plan diff viewer on, Split view, Wrap long lines on, and sections Collapsed, next to a plan diff shown side by side with unchanged lines collapsed"
     style={{
-      flex: '1 1 280px',
-      minWidth: 0,
-      maxWidth: '360px',
-      margin: 0,
+      width: '100%',
+      maxWidth: '820px',
       borderRadius: '8px',
       boxShadow: '0 20px 60px rgba(0,0,0,0.4)'
     }}
