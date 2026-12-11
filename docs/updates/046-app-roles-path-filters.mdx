@@ -79,9 +79,12 @@ The group drawer on an app branch run now shows each install's deploy status nex
   />
 </div>
 
-### Dashboard themes and preferences
+### Show or hide resource IDs and the status bar, and set plan diff defaults
 
-Choose a dashboard theme, including High contrast and Monochrome, from **Preferences** in the account menu. Preferences now groups appearance, display options and beta features into tabs, with switches to show or hide resource IDs, the status bar and the Installs page.
+Open **Preferences** in the account menu to choose what the dashboard shows and how plan diffs open.
+
+- On the **Display** tab, show or hide resource IDs, the status bar, and the Installs page in the main navigation
+- With the new plan diff viewer turned on under **Beta features**, open diffs unified or split, wrap long lines, and start plan sections collapsed or expanded
 
 <div style={{
   backgroundImage: 'url(/images/changelog/038-bg.png)',
@@ -90,15 +93,32 @@ Choose a dashboard theme, including High contrast and Monochrome, from **Prefere
   padding: '32px 24px',
   borderRadius: '12px',
   display: 'flex',
+  flexWrap: 'wrap',
   justifyContent: 'center',
+  alignItems: 'flex-start',
+  gap: '16px',
   margin: '24px 0'
 }}>
   <img
-    src="/images/changelog/046-dashboard-preferences.png"
-    alt="The Preferences panel on its Appearance tab, with Display and Beta features tabs beside it and theme options System, Light, Dark, Classic, High contrast, and Monochrome"
+    src="/images/changelog/046-preferences-display.png"
+    alt="The Display tab of Preferences with switches for Resource IDs, Installs page, and Status bar, all turned on"
     style={{
-      width: '100%',
-      maxWidth: '420px',
+      flex: '1 1 280px',
+      minWidth: 0,
+      maxWidth: '360px',
+      margin: 0,
+      borderRadius: '8px',
+      boxShadow: '0 20px 60px rgba(0,0,0,0.4)'
+    }}
+  />
+  <img
+    src="/images/changelog/046-preferences-plan-diff.png"
+    alt="The Beta features tab of Preferences with the new plan diff viewer turned on, the plan diff view set to Split, Wrap long lines turned on, and plan sections set to Collapsed"
+    style={{
+      flex: '1 1 280px',
+      minWidth: 0,
+      maxWidth: '360px',
+      margin: 0,
       borderRadius: '8px',
       boxShadow: '0 20px 60px rgba(0,0,0,0.4)'
     }}
