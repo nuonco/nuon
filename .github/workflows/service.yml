@@ -96,7 +96,7 @@ jobs:
 
       # nuonctl signs customer-side images with this; a pinned download since cosign-installer needs envsubst.
       - name: Install cosign
-        if: ${{ contains(fromJSON('["runner", "telemetry-agent"]'), inputs.service) && github.event_name != 'pull_request' }}
+        if: ${{ contains(fromJSON('["runner", "telemetry-agent", "ctl-api", "dashboard-ui"]'), inputs.service) && github.event_name != 'pull_request' }}
         env:
           COSIGN_VERSION: v2.6.5
           COSIGN_SHA256: c3b4f5410e608af03a5eb0aaac84a4313d8da131248e08ff1759ac70c79d1644
@@ -164,6 +164,25 @@ jobs:
         if: ${{ inputs.prod && contains(fromJSON('["runner", "cli", "lsp", "telemetry-agent"]'), inputs.service) }}
         run: |
           CI=true nuonctl deploys deploy ${{inputs.service}} --env=prod --tag=${{inputs.tag}}
+
+      - name: 🐳 Publish to Docker Hub
+        if: ${{ inputs.is_promotion && contains(fromJSON('["ctl-api", "dashboard-ui", "runner"]'), inputs.service) }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          trap 'docker logout docker.io' EXIT
+          echo "${DOCKERHUB_TOKEN}" | docker login docker.io --username "${DOCKERHUB_USERNAME}" --password-stdin
+
+          src="public.ecr.aws/p7e3r5y0/${SERVICE}:${TAG}"
+          dst="docker.io/nuonco/${SERVICE}"
+
+          cosign copy --force "${src}" "${dst}:${TAG}"
+          docker buildx imagetools create --tag "${dst}:latest" "${dst}:${TAG}"
+        env:
+          SERVICE: ${{ inputs.service }}
+          TAG: ${{ inputs.tag }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: 💾 Save cache
         if: ${{ !contains(fromJSON('["ctl-api","cli","lsp","runner","telemetry-agent"]'), inputs.service) }}
