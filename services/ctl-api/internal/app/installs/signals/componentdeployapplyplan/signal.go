@@ -205,6 +205,14 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		}
 	}()
 
+	if err := activities.AwaitUpdateInstallWorkflowStepTarget(ctx, activities.UpdateInstallWorkflowStepTargetRequest{
+		StepID:         s.InstallWorkflowStepID,
+		StepTargetID:   installDeploy.ID,
+		StepTargetType: "install_deploys",
+	}); err != nil {
+		return errors.Wrap(err, "unable to update install workflow")
+	}
+
 	logStream, err := activities.AwaitGetLogStreamByLogStreamID(ctx, installDeploy.LogStream.ID)
 	if err != nil {
 		return errors.Wrap(err, "unable to hydrate log stream")
@@ -221,7 +229,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 
 	l.Info("executing plan")
-	_, err = s.execApplyPlan(ctx, install, installDeploy, s.InstallWorkflowStepID, s.SandboxMode)
+	_, err = s.execApplyPlan(ctx, install, installDeploy, s.SandboxMode)
 	if err != nil {
 		s.updateDeployStatus(ctx, installDeploy.ID, app.InstallDeployStatusError, "unable to deploy")
 		return errors.Wrap(err, "unable to execute deploy")
@@ -254,7 +262,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	return baselineErr
 }
 
-func (s *Signal) execApplyPlan(ctx workflow.Context, install *app.Install, installDeploy *app.InstallDeploy, installWorkflowStepID string, sandboxMode bool) (*app.ComponentBuild, error) {
+func (s *Signal) execApplyPlan(ctx workflow.Context, install *app.Install, installDeploy *app.InstallDeploy, sandboxMode bool) (*app.ComponentBuild, error) {
 	l, err := log.WorkflowLogger(ctx)
 	if err != nil {
 		return nil, err
@@ -337,14 +345,6 @@ func (s *Signal) execApplyPlan(ctx workflow.Context, install *app.Install, insta
 			})
 		}
 		return nil, errors.Wrap(err, "unable to create deploy plan")
-	}
-
-	if err := activities.AwaitUpdateInstallWorkflowStepTarget(ctx, activities.UpdateInstallWorkflowStepTargetRequest{
-		StepID:         installWorkflowStepID,
-		StepTargetID:   installDeploy.ID,
-		StepTargetType: "install_deploys",
-	}); err != nil {
-		return nil, errors.Wrap(err, "unable to update install workflow")
 	}
 
 	// Add Plan contents from the result to the plan

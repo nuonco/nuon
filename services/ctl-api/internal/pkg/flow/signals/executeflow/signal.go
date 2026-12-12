@@ -111,6 +111,8 @@ type Signal struct {
 	// Pause state — set by "pause-workflow" update handler. When true, the
 	// flow will pause after the current group completes.
 	pauseRequested bool
+	pauseCleared   bool
+	drainRequested bool
 
 	// Metrics dependencies injected via SignalWithParams.
 	mw  metrics.Writer
@@ -391,6 +393,10 @@ func (s *Signal) RegisterUpdateHandlers(ctx workflow.Context) error {
 	}
 	if err := workflow.SetUpdateHandlerWithOptions(ctx, "retry-group",
 		s.retryGroupHandler, workflow.UpdateHandlerOptions{Validator: liveHostValidator[RetryGroupRequest](s)}); err != nil {
+		return err
+	}
+	if err := workflow.SetUpdateHandlerWithOptions(ctx, "graceful-cancel",
+		s.gracefulCancelHandler, workflow.UpdateHandlerOptions{}); err != nil {
 		return err
 	}
 	if err := workflow.SetUpdateHandlerWithOptions(ctx, "pause-workflow",
