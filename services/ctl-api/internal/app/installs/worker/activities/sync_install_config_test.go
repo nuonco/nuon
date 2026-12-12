@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/golang/mock/gomock"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/suite"
 	"go.temporal.io/sdk/mocks"
 	"go.uber.org/fx"
@@ -343,4 +344,98 @@ func (s *syncInstallConfigTestSuite) TestCloudFormationRequiresAWSConnection() {
 	var count int64
 	s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.Install{}).Where(app.Install{AppID: appID}).Count(&count).Error)
 	s.Zero(count)
+}
+
+func (s *syncInstallConfigTestSuite) setManagedBy(ctx context.Context, installID, managedBy string) {
+	value := managedBy
+	s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.Install{}).
+		Where(app.Install{ID: installID}).
+		Update("metadata", pgtype.Hstore{"managed_by": &value}).Error)
+}
+
+func (s *syncInstallConfigTestSuite) TestSkipsDashboardManagedInstall() {
+	for _, tt := range []struct {
+		name      string
+		managedBy string
+	}{
+		{"dashboard_managed_is_skipped", app.ManagedByDashboard},
+	} {
+		s.Run(tt.name, func() {
+			ctx, appID, cfg := s.fixture()
+			created, err := s.acts.SyncInstallConfig(ctx, s.input(ctx, appID, cfg))
+			s.Require().NoError(err)
+			s.workflow(ctx, created, app.WorkflowTypeProvision)
+			s.setManagedBy(ctx, created.InstallID, tt.managedBy)
+
+			var before app.Install
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.Install{ID: created.InstallID}).First(&before).Error)
+			var versionsBefore, inputsBefore int64
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.InstallConfigVersion{}).Where(app.InstallConfigVersion{InstallID: created.InstallID}).Count(&versionsBefore).Error)
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.InstallInputs{}).Where(app.InstallInputs{InstallID: created.InstallID}).Count(&inputsBefore).Error)
+
+			cfg.CloudFormation.Root.Parameters["RunnerInstanceType"] = "m6i.large"
+			input := s.input(ctx, appID, cfg)
+			input.InstallID = created.InstallID
+			result, err := s.acts.SyncInstallConfig(ctx, input)
+			s.Require().NoError(err)
+			s.True(result.Skipped)
+			s.Contains(result.SkipReason, "dashboard")
+			s.Equal(created.InstallID, result.InstallID)
+			s.False(result.Changed)
+			s.Empty(result.InstallConfigVersionID)
+			s.Empty(result.WorkflowID)
+
+			var after app.Install
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.Install{ID: created.InstallID}).First(&after).Error)
+			s.Equal(before.Metadata, after.Metadata)
+			s.Equal(before.LabelTemplates, after.LabelTemplates)
+			s.Equal(before.UpdatedAt, after.UpdatedAt)
+			var saved app.InstallConfig
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.InstallConfig{InstallID: created.InstallID}).Order("created_at DESC, id DESC").First(&saved).Error)
+			s.Equal(map[string]string{"RunnerInstanceType": "t3.small"}, saved.AWSStackParameters)
+
+			var versionsAfter, inputsAfter int64
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.InstallConfigVersion{}).Where(app.InstallConfigVersion{InstallID: created.InstallID}).Count(&versionsAfter).Error)
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Model(&app.InstallInputs{}).Where(app.InstallInputs{InstallID: created.InstallID}).Count(&inputsAfter).Error)
+			s.Equal(versionsBefore, versionsAfter, "config version count")
+			s.Equal(inputsBefore, inputsAfter, "install inputs count")
+			s.counts(ctx, created.InstallID, 1)
+		})
+	}
+}
+
+func (s *syncInstallConfigTestSuite) TestStillSyncsNonDashboardManaged() {
+	for _, tt := range []struct {
+		name      string
+		managedBy string
+	}{
+		{"git_managed", app.ManagedByGit},
+		{"cli_managed", app.ManagedByCLI},
+		{"empty_managed_by", ""},
+	} {
+		s.Run(tt.name, func() {
+			ctx, appID, cfg := s.fixture()
+			created, err := s.acts.SyncInstallConfig(ctx, s.input(ctx, appID, cfg))
+			s.Require().NoError(err)
+			s.workflow(ctx, created, app.WorkflowTypeProvision)
+			s.setManagedBy(ctx, created.InstallID, tt.managedBy)
+
+			cfg.CloudFormation.Root.Parameters["RunnerInstanceType"] = "m6i.large"
+			input := s.input(ctx, appID, cfg)
+			input.InstallID = created.InstallID
+			result, err := s.acts.SyncInstallConfig(ctx, input)
+			s.Require().NoError(err)
+			s.False(result.Skipped)
+			s.Empty(result.SkipReason)
+			s.Equal(created.InstallID, result.InstallID)
+			s.True(result.Changed)
+			s.False(result.Created)
+			s.workflow(ctx, result, app.WorkflowTypeReprovisionStack)
+			s.counts(ctx, created.InstallID, 2)
+
+			var saved app.InstallConfig
+			s.Require().NoError(s.deps.DB.WithContext(ctx).Where(app.InstallConfig{InstallID: created.InstallID}).Order("created_at DESC, id DESC").First(&saved).Error)
+			s.Equal(map[string]string{"RunnerInstanceType": "m6i.large"}, saved.AWSStackParameters)
+		})
+	}
 }

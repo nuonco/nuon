@@ -89,6 +89,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	synced := 0
 	failed := 0
 	created := 0
+	skipped := 0
 
 	for _, ic := range installConfigs.Installs {
 		result, err := activities.AwaitSyncInstallConfig(ctx, &activities.SyncInstallConfigInput{
@@ -107,6 +108,10 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 			continue
 		}
 
+		if result.Skipped {
+			skipped++
+			continue
+		}
 		if result.Changed {
 			synced++
 			if result.Created {
@@ -146,14 +151,10 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 
 	finalStatus := app.StatusSuccess
-	desc := fmt.Sprintf("%d installs synced", synced)
-	if created > 0 {
-		desc += fmt.Sprintf(" (%d created)", created)
-	}
 	if failed > 0 {
 		finalStatus = app.StatusError
-		desc += fmt.Sprintf(", %d failed", failed)
 	}
+	desc := syncStatusDescription(synced, created, skipped, failed)
 
 	_ = activities.AwaitUpdateInstallConfigSyncStatus(ctx, &activities.UpdateInstallConfigSyncStatusInput{
 		InstallConfigSyncID: syncRecord.ID,
@@ -164,6 +165,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	s.updateStepStatus(ctx, finalStatus, desc, map[string]any{
 		"synced":  synced,
 		"created": created,
+		"skipped": skipped,
 		"failed":  failed,
 		"total":   len(installConfigs.Installs),
 	})
@@ -173,6 +175,20 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 
 	return nil
+}
+
+func syncStatusDescription(synced, created, skipped, failed int) string {
+	desc := fmt.Sprintf("%d installs synced", synced)
+	if created > 0 {
+		desc += fmt.Sprintf(" (%d created)", created)
+	}
+	if skipped > 0 {
+		desc += fmt.Sprintf(", %d skipped", skipped)
+	}
+	if failed > 0 {
+		desc += fmt.Sprintf(", %d failed", failed)
+	}
+	return desc
 }
 
 func (s *Signal) updateStepStatus(ctx workflow.Context, status app.Status, desc string, metadata map[string]any) {
