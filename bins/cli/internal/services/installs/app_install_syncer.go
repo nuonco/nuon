@@ -25,6 +25,7 @@ import (
 
 const (
 	ManagedByNuonCLIConfig = "nuon/cli/install-config"
+	ManagedByNuonGitConfig = "nuon/git/install-config"
 	ManagedByNuonDashboard = "nuon/dashboard"
 )
 

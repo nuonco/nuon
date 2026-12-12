@@ -4,6 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { Text } from '@/components/common/Text'
 import { InstallConfigsTimelineComponent } from '@/components/install-configs/InstallConfigsTimeline'
 import { Toast } from '@/components/surfaces/Toast'
@@ -24,7 +25,7 @@ export const InstallConfigFileContainer = () => {
   const { addToast } = useToast()
   const queryClient = useQueryClient()
   const isManagedByConfig =
-    install?.metadata?.managed_by === 'nuon/cli/install-config'
+    isConfigManaged(install)
 
   const { data: generatedConfig, isLoading: configLoading } = useQuery({
     placeholderData: keepPreviousData,

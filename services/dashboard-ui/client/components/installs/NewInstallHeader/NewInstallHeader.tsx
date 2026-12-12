@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { AdminDashboardLink } from '@/components/admin/AdminDashboardLink'
 import { Card } from '@/components/common/Card'
 import { CloudPlatform } from '@/components/common/CloudPlatform'
@@ -45,7 +46,7 @@ export const NewInstallHeader = ({
 }: INewInstallHeader) => {
   const installPath = installPathProp ?? `/${orgId}/installs/${install.id}`
   const isManagedByConfig =
-    install?.metadata?.managed_by === 'nuon/cli/install-config'
+    isConfigManaged(install)
   const labels = Object.entries(install.labels ?? {})
   const platform = (install?.cloud_platform as TCloudPlatform) || 'unknown'
   const region = install.aws_account?.region ?? install.gcp_account?.region

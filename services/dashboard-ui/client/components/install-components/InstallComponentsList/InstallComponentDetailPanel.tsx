@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { CodeBlock } from '@/components/common/CodeBlock'
 import { Text } from '@/components/common/Text'
 import { DeployTimeline } from '@/components/deploys/DeployTimeline'
@@ -28,7 +29,7 @@ export const InstallComponentDetailPanel = ({
   })
   const title = name || component?.name || 'Component'
   const managedByConfig =
-    install?.metadata?.managed_by === 'nuon/cli/install-config'
+    isConfigManaged(install)
 
   return (
     <Panel

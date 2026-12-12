@@ -1,3 +1,4 @@
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { Toggle } from '@/components/common/form/Toggle'
 import { Tooltip } from '@/components/common/Tooltip'
 import { useInstall } from '@/hooks/use-install'
@@ -15,7 +16,7 @@ export const AutoApproveToggle = () => {
     hasInstallConfig &&
     install?.install_config?.approval_option === 'approve-all'
   const isManagedByConfig =
-    install?.metadata?.managed_by === 'nuon/cli/install-config'
+    isConfigManaged(install)
 
   const handleChange = () => {
     const modal = <EnableAutoApproveModalContainer />

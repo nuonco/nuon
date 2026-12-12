@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
@@ -98,7 +99,7 @@ export const EditStackOverridesButton = ({
   const { addModal } = useSurfaces()
   const { install } = useInstall()
 
-  const isManagedByConfig = install?.metadata?.managed_by === 'nuon/cli/install-config'
+  const isManagedByConfig = isConfigManaged(install)
 
   const handleClick = () => {
     const modal = <EditStackOverridesModalContainer />

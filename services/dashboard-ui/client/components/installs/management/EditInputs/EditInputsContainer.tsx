@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { Banner } from '@/components/common/Banner'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
@@ -205,7 +206,7 @@ export const EditInputsButton = ({
   const { addModal } = useSurfaces()
 
   const isManagedByConfig =
-    install?.metadata?.managed_by === 'nuon/cli/install-config'
+    isConfigManaged(install)
 
   if (isManagedByConfig) {
     return (

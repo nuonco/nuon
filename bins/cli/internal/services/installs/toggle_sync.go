@@ -22,15 +22,9 @@ func (s *Service) ToggleSync(ctx context.Context, installID string, enable, disa
 		return ui.PrintError(fmt.Errorf("error fetching install %s: %w", installID, err))
 	}
 
-	managedBy := ManagedByNuonCLIConfig
-	if appInstall.Metadata["managed_by"] == ManagedByNuonCLIConfig {
-		managedBy = ManagedByNuonDashboard
-	}
-	// Explicitly set managed_by based if overriding flags are set.
-	if enable {
-		managedBy = ManagedByNuonCLIConfig
-	} else if disable {
-		managedBy = ManagedByNuonDashboard
+	managedBy, err := nextManagedBy(appInstall.Metadata["managed_by"], enable, disable)
+	if err != nil {
+		return ui.PrintError(err)
 	}
 
 	appInstall, err = s.api.UpdateInstall(ctx, appInstall.ID, &models.ServiceUpdateInstallRequest{
@@ -45,7 +39,7 @@ func (s *Service) ToggleSync(ctx context.Context, installID string, enable, disa
 
 	configuredState := "disabled"
 	status := "sync_disabled"
-	if appInstall.Metadata["managed_by"] == ManagedByNuonCLIConfig {
+	if isConfigManaged(appInstall.Metadata["managed_by"]) {
 		configuredState = "enabled"
 		status = "sync_enabled"
 	}

@@ -1,4 +1,5 @@
 import { Outlet, useParams, useSearchParams, useLocation } from 'react-router'
+import { isConfigManaged } from '@/utils/is-config-managed'
 import { LabelBadge } from '@/components/common/LabelBadge'
 import { HeadingGroup } from '@/components/common/HeadingGroup'
 import { ID } from '@/components/common/ID'
@@ -239,7 +240,7 @@ const InstallTemplate = () => {
   }
 
   const isManagedByConfig =
-    install?.metadata?.managed_by === 'nuon/cli/install-config'
+    isConfigManaged(install)
 
   return (
     <>
