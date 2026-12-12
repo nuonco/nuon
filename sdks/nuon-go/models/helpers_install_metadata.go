@@ -19,6 +19,9 @@ type HelpersInstallMetadata struct {
 
 	// managed by
 	ManagedBy string `json:"managed_by,omitempty"`
+
+	// PreviousManagedBy is left untouched when nil, deletes the key when set to an empty string, and sets it otherwise.
+	PreviousManagedBy string `json:"previous_managed_by,omitempty"`
 }
 
 // Validate validates this helpers install metadata

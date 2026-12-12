@@ -148,9 +148,14 @@ func (s *service) updateInstall(ctx context.Context, installID string, req *Upda
 
 	updateObj := app.Install{Name: req.Name}
 	if req.Metadata != nil {
-		updateObj.Metadata = generics.ToHstore(map[string]string{
-			"managed_by": req.Metadata.ManagedBy,
-		})
+		metadataUpdates := map[string]string{}
+		if req.Metadata.ManagedBy != "" {
+			metadataUpdates["managed_by"] = req.Metadata.ManagedBy
+		}
+		if req.Metadata.PreviousManagedBy != nil {
+			metadataUpdates["previous_managed_by"] = *req.Metadata.PreviousManagedBy
+		}
+		updateObj.Metadata = generics.MergeHstore(currentInstall.Metadata, metadataUpdates)
 	}
 
 	res = s.db.WithContext(ctx).

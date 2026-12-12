@@ -22,6 +22,9 @@ import (
 
 type InstallMetadata struct {
 	ManagedBy string `json:"managed_by,omitempty"`
+
+	// PreviousManagedBy is left untouched when nil, deletes the key when set to an empty string, and sets it otherwise.
+	PreviousManagedBy *string `json:"previous_managed_by,omitempty"`
 }
 
 var awsAccountIDPattern = regexp.MustCompile(`^[0-9]{12}$`)

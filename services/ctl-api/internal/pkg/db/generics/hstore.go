@@ -37,6 +37,24 @@ func ToPtrStringMap(val map[string]string) map[string]*string {
 	return vals
 }
 
+// MergeHstore returns a copy of existing with updates applied. An empty update value deletes the key.
+func MergeHstore(existing pgtype.Hstore, updates map[string]string) pgtype.Hstore {
+	merged := make(pgtype.Hstore, len(existing)+len(updates))
+	for k, v := range existing {
+		merged[k] = v
+	}
+
+	for k, v := range updates {
+		if v == "" {
+			delete(merged, k)
+			continue
+		}
+		merged[k] = generics.ToPtr(v)
+	}
+
+	return merged
+}
+
 func HstoreValue(hstore pgtype.Hstore, k string) string {
 	if hstore == nil {
 		return ""
