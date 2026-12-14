@@ -28,6 +28,7 @@ func (p *Planner) createSandboxBuildPlan(ctx workflow.Context, req *CreateSandbo
 
 	dstCfg, err := sharedactivities.AwaitGetSandboxBuildOCIRegistry(ctx, sharedactivities.GetSandboxBuildOCIRegistryRequest{
 		AppID: build.AppID,
+		Build: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("unable to get OCI registry for sandbox build: %w", err)

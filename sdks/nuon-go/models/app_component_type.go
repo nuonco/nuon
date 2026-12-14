@@ -30,14 +30,11 @@ func (m AppComponentType) Pointer() *AppComponentType {
 
 const (
 
-	// AppComponentTypeTerraformModule captures enum value "terraform_module"
-	AppComponentTypeTerraformModule AppComponentType = "terraform_module"
+	// AppComponentTypeExternalImage captures enum value "external_image"
+	AppComponentTypeExternalImage AppComponentType = "external_image"
 
 	// AppComponentTypeHelmChart captures enum value "helm_chart"
 	AppComponentTypeHelmChart AppComponentType = "helm_chart"
-
-	// AppComponentTypeExternalImage captures enum value "external_image"
-	AppComponentTypeExternalImage AppComponentType = "external_image"
 
 	// AppComponentTypeJob captures enum value "job"
 	AppComponentTypeJob AppComponentType = "job"
@@ -48,6 +45,9 @@ const (
 	// AppComponentTypePulumi captures enum value "pulumi"
 	AppComponentTypePulumi AppComponentType = "pulumi"
 
+	// AppComponentTypeTerraformModule captures enum value "terraform_module"
+	AppComponentTypeTerraformModule AppComponentType = "terraform_module"
+
 	// AppComponentTypeUnknown captures enum value "unknown"
 	AppComponentTypeUnknown AppComponentType = "unknown"
 )
@@ -57,7 +57,7 @@ var appComponentTypeEnum []any
 
 func init() {
 	var res []AppComponentType
-	if err := json.Unmarshal([]byte(`["terraform_module","helm_chart","external_image","job","kubernetes_manifest","pulumi","unknown"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["external_image","helm_chart","job","kubernetes_manifest","pulumi","terraform_module","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

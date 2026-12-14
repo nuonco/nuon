@@ -5,7 +5,7 @@ ARG RUNTIME_IMAGE=821160992543.dkr.ecr.us-west-2.amazonaws.com/docker.io/library
 ARG ARTIFACT_PLATFORMS=full
 
 FROM ${BUILD_IMAGE} AS code
-RUN apk add --no-cache bash git ca-certificates perl-utils
+RUN apk add --no-cache bash git ca-certificates perl-utils jq
 WORKDIR /src
 ARG AGENT_SOURCE=.
 COPY --link go.mod go.sum ./

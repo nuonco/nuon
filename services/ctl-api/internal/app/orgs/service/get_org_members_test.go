@@ -231,17 +231,26 @@ func (s *GetOrgMembersTestSuite) TestGetOrgMembers() {
 				s.createMember("zeta@example.com", "Zeta", app.RoleTypeOrgAdmin)
 				s.createMember("alpha@example.com", "Alpha", app.RoleTypeOrgReadOnly)
 				s.createInvite("middle@example.com", app.OrgInviteStatusPending, app.RoleTypeOrgAdmin)
+				native := &app.OrgInvite{OrgID: s.testOrg.ID, Email: "native@example.com", Status: app.OrgInviteStatusPending,
+					Bindings: []app.OrgInviteBinding{{RoleID: "rolacme", Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: "appacme"}}}}
+				require.NoError(s.T(), s.service.DB.WithContext(s.accountCtx()).Create(native).Error)
+				s.cleanupInvite(native)
 			},
 			queryParams:   "",
-			expectedCount: 3,
+			expectedCount: 4,
 			expectedCode:  http.StatusOK,
 			validateFunc: func(members []app.OrgMember, _ *httptest.ResponseRecorder) {
 				assert.Equal(s.T(), "alpha@example.com", members[0].Email)
 				assert.Equal(s.T(), app.OrgMemberStatusActive, members[0].Status)
+				assert.Nil(s.T(), members[0].InviteBindings)
 				assert.Equal(s.T(), "middle@example.com", members[1].Email)
 				assert.Equal(s.T(), app.OrgMemberStatusInvited, members[1].Status)
-				assert.Equal(s.T(), "zeta@example.com", members[2].Email)
-				assert.Equal(s.T(), app.OrgMemberStatusActive, members[2].Status)
+				assert.Nil(s.T(), members[1].InviteBindings)
+				assert.Equal(s.T(), "native@example.com", members[2].Email)
+				assert.Equal(s.T(), app.OrgMemberStatusInvited, members[2].Status)
+				assert.Equal(s.T(), []app.OrgInviteBinding{{RoleID: "rolacme", Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: "appacme"}}}, members[2].InviteBindings)
+				assert.Equal(s.T(), "zeta@example.com", members[3].Email)
+				assert.Equal(s.T(), app.OrgMemberStatusActive, members[3].Status)
 			},
 		},
 		{

@@ -125,6 +125,14 @@ func (c *client) GetInstallRunbookRun(ctx context.Context, installID, runID stri
 
 // CreateInstallRunbookRun triggers a runbook run on an install.
 func (c *client) CreateInstallRunbookRun(ctx context.Context, installID, runbookID string, requestID ...string) (*models.AppInstallRunbookRun, error) {
+	var req *models.ServiceCreateRunbookRunRequest
+	if id := optionalRequestID(requestID); id != "" {
+		req = &models.ServiceCreateRunbookRunRequest{RequestID: id}
+	}
+	return c.CreateInstallRunbookRunWithRequest(ctx, installID, runbookID, req)
+}
+
+func (c *client) CreateInstallRunbookRunWithRequest(ctx context.Context, installID, runbookID string, req *models.ServiceCreateRunbookRunRequest) (*models.AppInstallRunbookRun, error) {
 	var result models.AppInstallRunbookRun
 	path := fmt.Sprintf(
 		"%s/v1/installs/%s/runbooks/%s/runs",
@@ -133,8 +141,8 @@ func (c *client) CreateInstallRunbookRun(ctx context.Context, installID, runbook
 		url.PathEscape(runbookID),
 	)
 	body := any(struct{}{})
-	if id := optionalRequestID(requestID); id != "" {
-		body = &models.ServiceCreateRunbookRunRequest{RequestID: id}
+	if req != nil {
+		body = req
 	}
 	err := c.triggerRequest(ctx, http.MethodPost, path, body, http.StatusCreated, &result)
 	if err != nil {

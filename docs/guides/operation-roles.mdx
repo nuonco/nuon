@@ -202,9 +202,16 @@ role      = "{{.nuon.install.id}}-sandbox-update-role"
 [[operation_roles]]
 operation = "deprovision"
 role      = "{{.nuon.install.id}}-sandbox-teardown-role"
+
+[[operation_roles]]
+operation = "sync_secrets"
+role      = "{{.nuon.install.id}}-secrets-role"
 ```
 
-Valid operations for sandbox: `provision`, `reprovision`, and `deprovision`.
+Valid operations for sandbox: `provision`, `reprovision`, `deprovision`, and `sync_secrets`. `sync_secrets` is only
+valid on the sandbox. Secret sync defaults to the `provision` role unless a `sync_secrets` role is configured (or
+selected at runtime on a manual sync or runbook step). A role passed to provision or reprovision does not change the
+secret sync role.
 
 ### Components (`components/<name>.toml`)
 
@@ -270,6 +277,11 @@ operation = "deprovision"
 role      = "{{.nuon.install.id}}-destroy-role"
 
 [[rules]]
+principal = "nuon::sandbox"
+operation = "sync_secrets"
+role      = "{{.nuon.install.id}}-secrets-role"
+
+[[rules]]
 principal = "nuon::action:db_migration"
 operation = "trigger"
 role      = "{{.nuon.install.id}}-migration-role"
@@ -325,7 +337,18 @@ Use the role's full name, including the install ID. If the name doesn't match, t
 ### Dashboard
 
 On the install page, before triggering a run, use the role selector in the run options panel to choose a role from the install's
-stack.
+stack. The sync secrets dialog uses the same selector. Leave it unset to use the sandbox `sync_secrets` role from config.
+
+A runbook step can set the same role:
+
+```toml runbooks/rotate.toml
+[[steps]]
+name = "sync-secrets"
+type = "sync_secrets"
+role = "{{.nuon.install.id}}-secrets-role"
+```
+
+Omit `role` to use the runbook role when one is set, then the configured sandbox `sync_secrets` role. Set `run_lifecycle_actions = true` to run pre-secrets-sync and post-secrets-sync around the step.
 
 ## Which role a run uses
 

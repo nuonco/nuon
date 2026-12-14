@@ -45,6 +45,14 @@
       "roles": ["org_admin"]
     },
     {
+      "target": "main-nav.settings",
+      "title": "Organization settings",
+      "body": "Manage your GitHub, Slack, and cloud connections, API tokens, and more for the whole organization.",
+      "placement": "right",
+      "shortcut": "g s",
+      "roles": ["org_admin"]
+    },
+    {
       "target": "topbar.search",
       "title": "Jump anywhere",
       "body": "Search apps, installs, and actions from any page.",

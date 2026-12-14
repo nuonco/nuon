@@ -62,6 +62,14 @@ GetLatestInstallRolesParams contains all the parameters to send to the API endpo
 */
 type GetLatestInstallRolesParams struct {
 
+	/* ConfigSource.
+
+	   active (default) returns roles for the active app config; applied_stack returns roles for the app config the last applied stack version was applied with
+
+	   Default: "active"
+	*/
+	ConfigSource *string
+
 	/* InstallID.
 
 	   install ID
@@ -112,6 +120,8 @@ func (o *GetLatestInstallRolesParams) WithDefaults() *GetLatestInstallRolesParam
 // All values with no default are reset to their zero value.
 func (o *GetLatestInstallRolesParams) SetDefaults() {
 	var (
+		configSourceDefault = string("active")
+
 		limitDefault = int64(10)
 
 		offsetDefault = int64(0)
@@ -120,9 +130,10 @@ func (o *GetLatestInstallRolesParams) SetDefaults() {
 	)
 
 	val := GetLatestInstallRolesParams{
-		Limit:  &limitDefault,
-		Offset: &offsetDefault,
-		Page:   &pageDefault,
+		ConfigSource: &configSourceDefault,
+		Limit:        &limitDefault,
+		Offset:       &offsetDefault,
+		Page:         &pageDefault,
 	}
 
 	val.timeout = o.timeout
@@ -162,6 +173,17 @@ func (o *GetLatestInstallRolesParams) WithHTTPClient(client *http.Client) *GetLa
 // SetHTTPClient adds the HTTPClient to the get latest install roles params
 func (o *GetLatestInstallRolesParams) SetHTTPClient(client *http.Client) {
 	o.HTTPClient = client
+}
+
+// WithConfigSource adds the configSource to the get latest install roles params
+func (o *GetLatestInstallRolesParams) WithConfigSource(configSource *string) *GetLatestInstallRolesParams {
+	o.SetConfigSource(configSource)
+	return o
+}
+
+// SetConfigSource adds the configSource to the get latest install roles params
+func (o *GetLatestInstallRolesParams) SetConfigSource(configSource *string) {
+	o.ConfigSource = configSource
 }
 
 // WithInstallID adds the installID to the get latest install roles params
@@ -226,6 +248,23 @@ func (o *GetLatestInstallRolesParams) WriteToRequest(r runtime.ClientRequest, re
 		return err
 	}
 	var res []error
+
+	if o.ConfigSource != nil {
+
+		// query param config_source
+		var qrConfigSource string
+
+		if o.ConfigSource != nil {
+			qrConfigSource = *o.ConfigSource
+		}
+		qConfigSource := qrConfigSource
+		if qConfigSource != "" {
+
+			if err := r.SetQueryParam("config_source", qConfigSource); err != nil {
+				return err
+			}
+		}
+	}
 
 	// path param install_id
 	if err := r.SetPathParam("install_id", o.InstallID); err != nil {

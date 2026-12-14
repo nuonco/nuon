@@ -4,12 +4,19 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
+	operationroles "github.com/nuonco/nuon/services/ctl-api/internal/pkg/operation-roles"
 )
 
 type CreateSyncSecretsPlanRequest struct {
 	InstallID string
+	Role      string
 
 	WorkflowID string
+}
+
+type CreateSyncSecretsPlanResponse struct {
+	Plan          *plantypes.SyncSecretsPlan
+	RoleSelection *operationroles.RoleSelection
 }
 
 // @temporal-gen-v2 workflow
@@ -17,7 +24,11 @@ type CreateSyncSecretsPlanRequest struct {
 // @task-timeout 1m
 // @task-queue "api"
 // @id-template {{.Req.WorkflowID}}
-func CreateSyncSecretsPlan(ctx workflow.Context, req *CreateSyncSecretsPlanRequest) (*plantypes.SyncSecretsPlan, error) {
+func CreateSyncSecretsPlan(ctx workflow.Context, req *CreateSyncSecretsPlanRequest) (CreateSyncSecretsPlanResponse, error) {
 	p := Planner{}
-	return p.createSyncSecretsPlan(ctx, req)
+	syncPlan, selection, err := p.createSyncSecretsPlan(ctx, req)
+	if err != nil {
+		return CreateSyncSecretsPlanResponse{}, err
+	}
+	return CreateSyncSecretsPlanResponse{Plan: syncPlan, RoleSelection: selection}, nil
 }

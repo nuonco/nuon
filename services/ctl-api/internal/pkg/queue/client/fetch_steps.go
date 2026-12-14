@@ -51,6 +51,9 @@ func (c *Client) FetchSteps(ctx context.Context, req FetchStepsRequest) (*app.Ge
 	if runID == "" {
 		resp, err := c.awaitHandlerReady(ctx, q)
 		if err != nil {
+			if IsFetchHandlerLost(err) {
+				return nil, err
+			}
 			return nil, errors.Wrap(err, "handler not ready")
 		}
 		runID = resp.RunID
@@ -124,14 +127,24 @@ func (c *Client) awaitHandlerReady(ctx context.Context, q *app.QueueSignal) (*ha
 		if err == nil {
 			var resp handler.ReadyResponse
 			if err := rawResp.Get(ctx, &resp); err != nil {
+				if handlerClosed(err) {
+					return nil, newHandlerLostError(handler.ReadyHandlerName, q.ID, q.Workflow.RunID, err)
+				}
 				return nil, fmt.Errorf("ready response failed for signal %s: %w", q.ID, err)
 			}
 			return &resp, nil
 		}
 
+		if handlerClosed(err) {
+			return nil, newHandlerLostError(handler.ReadyHandlerName, q.ID, q.Workflow.RunID, err)
+		}
+
 		var notFound *serviceerror.NotFound
 		if !stderrors.As(err, &notFound) {
 			return nil, fmt.Errorf("ready update failed for signal %s: %w", q.ID, err)
+		}
+		if q.Workflow.RunID != "" {
+			return nil, newHandlerLostError(handler.ReadyHandlerName, q.ID, q.Workflow.RunID, err)
 		}
 		lastErr = err
 

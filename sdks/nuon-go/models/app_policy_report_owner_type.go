@@ -30,14 +30,14 @@ func (m AppPolicyReportOwnerType) Pointer() *AppPolicyReportOwnerType {
 
 const (
 
+	// AppPolicyReportOwnerTypeComponentBuilds captures enum value "component_builds"
+	AppPolicyReportOwnerTypeComponentBuilds AppPolicyReportOwnerType = "component_builds"
+
 	// AppPolicyReportOwnerTypeInstallDeploys captures enum value "install_deploys"
 	AppPolicyReportOwnerTypeInstallDeploys AppPolicyReportOwnerType = "install_deploys"
 
 	// AppPolicyReportOwnerTypeInstallSandboxRuns captures enum value "install_sandbox_runs"
 	AppPolicyReportOwnerTypeInstallSandboxRuns AppPolicyReportOwnerType = "install_sandbox_runs"
-
-	// AppPolicyReportOwnerTypeComponentBuilds captures enum value "component_builds"
-	AppPolicyReportOwnerTypeComponentBuilds AppPolicyReportOwnerType = "component_builds"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appPolicyReportOwnerTypeEnum []any
 
 func init() {
 	var res []AppPolicyReportOwnerType
-	if err := json.Unmarshal([]byte(`["install_deploys","install_sandbox_runs","component_builds"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["component_builds","install_deploys","install_sandbox_runs"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -30,11 +30,11 @@ func (m AppSlackOrgLinkStatus) Pointer() *AppSlackOrgLinkStatus {
 
 const (
 
-	// AppSlackOrgLinkStatusVerified captures enum value "verified"
-	AppSlackOrgLinkStatusVerified AppSlackOrgLinkStatus = "verified"
-
 	// AppSlackOrgLinkStatusRevoked captures enum value "revoked"
 	AppSlackOrgLinkStatusRevoked AppSlackOrgLinkStatus = "revoked"
+
+	// AppSlackOrgLinkStatusVerified captures enum value "verified"
+	AppSlackOrgLinkStatusVerified AppSlackOrgLinkStatus = "verified"
 )
 
 // for schema
@@ -42,7 +42,7 @@ var appSlackOrgLinkStatusEnum []any
 
 func init() {
 	var res []AppSlackOrgLinkStatus
-	if err := json.Unmarshal([]byte(`["verified","revoked"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["revoked","verified"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

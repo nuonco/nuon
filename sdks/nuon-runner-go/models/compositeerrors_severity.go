@@ -30,17 +30,17 @@ func (m CompositeerrorsSeverity) Pointer() *CompositeerrorsSeverity {
 
 const (
 
-	// CompositeerrorsSeverityFatal captures enum value "fatal"
-	CompositeerrorsSeverityFatal CompositeerrorsSeverity = "fatal"
-
 	// CompositeerrorsSeverityError captures enum value "error"
 	CompositeerrorsSeverityError CompositeerrorsSeverity = "error"
 
-	// CompositeerrorsSeverityWarning captures enum value "warning"
-	CompositeerrorsSeverityWarning CompositeerrorsSeverity = "warning"
+	// CompositeerrorsSeverityFatal captures enum value "fatal"
+	CompositeerrorsSeverityFatal CompositeerrorsSeverity = "fatal"
 
 	// CompositeerrorsSeverityInfo captures enum value "info"
 	CompositeerrorsSeverityInfo CompositeerrorsSeverity = "info"
+
+	// CompositeerrorsSeverityWarning captures enum value "warning"
+	CompositeerrorsSeverityWarning CompositeerrorsSeverity = "warning"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var compositeerrorsSeverityEnum []any
 
 func init() {
 	var res []CompositeerrorsSeverity
-	if err := json.Unmarshal([]byte(`["fatal","error","warning","info"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["error","fatal","info","warning"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

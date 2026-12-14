@@ -30,32 +30,32 @@ func (m AppRunnerJobExecutionStatus) Pointer() *AppRunnerJobExecutionStatus {
 
 const (
 
-	// AppRunnerJobExecutionStatusPending captures enum value "pending"
-	AppRunnerJobExecutionStatusPending AppRunnerJobExecutionStatus = "pending"
-
-	// AppRunnerJobExecutionStatusInitializing captures enum value "initializing"
-	AppRunnerJobExecutionStatusInitializing AppRunnerJobExecutionStatus = "initializing"
-
-	// AppRunnerJobExecutionStatusInDashProgress captures enum value "in-progress"
-	AppRunnerJobExecutionStatusInDashProgress AppRunnerJobExecutionStatus = "in-progress"
+	// AppRunnerJobExecutionStatusCancelled captures enum value "cancelled"
+	AppRunnerJobExecutionStatusCancelled AppRunnerJobExecutionStatus = "cancelled"
 
 	// AppRunnerJobExecutionStatusCleaningDashUp captures enum value "cleaning-up"
 	AppRunnerJobExecutionStatusCleaningDashUp AppRunnerJobExecutionStatus = "cleaning-up"
 
-	// AppRunnerJobExecutionStatusFinished captures enum value "finished"
-	AppRunnerJobExecutionStatusFinished AppRunnerJobExecutionStatus = "finished"
-
 	// AppRunnerJobExecutionStatusFailed captures enum value "failed"
 	AppRunnerJobExecutionStatusFailed AppRunnerJobExecutionStatus = "failed"
 
-	// AppRunnerJobExecutionStatusTimedDashOut captures enum value "timed-out"
-	AppRunnerJobExecutionStatusTimedDashOut AppRunnerJobExecutionStatus = "timed-out"
+	// AppRunnerJobExecutionStatusFinished captures enum value "finished"
+	AppRunnerJobExecutionStatusFinished AppRunnerJobExecutionStatus = "finished"
+
+	// AppRunnerJobExecutionStatusInDashProgress captures enum value "in-progress"
+	AppRunnerJobExecutionStatusInDashProgress AppRunnerJobExecutionStatus = "in-progress"
+
+	// AppRunnerJobExecutionStatusInitializing captures enum value "initializing"
+	AppRunnerJobExecutionStatusInitializing AppRunnerJobExecutionStatus = "initializing"
 
 	// AppRunnerJobExecutionStatusNotDashAttempted captures enum value "not-attempted"
 	AppRunnerJobExecutionStatusNotDashAttempted AppRunnerJobExecutionStatus = "not-attempted"
 
-	// AppRunnerJobExecutionStatusCancelled captures enum value "cancelled"
-	AppRunnerJobExecutionStatusCancelled AppRunnerJobExecutionStatus = "cancelled"
+	// AppRunnerJobExecutionStatusPending captures enum value "pending"
+	AppRunnerJobExecutionStatusPending AppRunnerJobExecutionStatus = "pending"
+
+	// AppRunnerJobExecutionStatusTimedDashOut captures enum value "timed-out"
+	AppRunnerJobExecutionStatusTimedDashOut AppRunnerJobExecutionStatus = "timed-out"
 
 	// AppRunnerJobExecutionStatusUnknown captures enum value "unknown"
 	AppRunnerJobExecutionStatusUnknown AppRunnerJobExecutionStatus = "unknown"
@@ -66,7 +66,7 @@ var appRunnerJobExecutionStatusEnum []any
 
 func init() {
 	var res []AppRunnerJobExecutionStatus
-	if err := json.Unmarshal([]byte(`["pending","initializing","in-progress","cleaning-up","finished","failed","timed-out","not-attempted","cancelled","unknown"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["cancelled","cleaning-up","failed","finished","in-progress","initializing","not-attempted","pending","timed-out","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

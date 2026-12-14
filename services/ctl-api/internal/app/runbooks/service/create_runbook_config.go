@@ -164,6 +164,7 @@ func (s *service) CreateRunbookConfig(ctx *gin.Context) {
 			app.RunbookStepTypeAction,
 			app.RunbookStepTypeSandboxReprovision,
 			app.RunbookStepTypeSandboxDeprovision,
+			app.RunbookStepTypeSyncSecrets,
 			app.RunbookStepTypeWaitForEvent:
 		default:
 			ctx.Error(fmt.Errorf("invalid step type %q for step %s", stepReq.Type, stepReq.Name))

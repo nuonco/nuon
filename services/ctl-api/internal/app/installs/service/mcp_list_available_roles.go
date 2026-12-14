@@ -12,7 +12,7 @@ import (
 
 type mcpListAvailableRolesInput struct {
 	Install       string `json:"install" jsonschema:"install name or ID"`
-	OperationType string `json:"operation_type,omitempty" jsonschema:"operation: provision, reprovision, deprovision, deploy, teardown, or trigger. Use with principal_type to mark the default role"`
+	OperationType string `json:"operation_type,omitempty" jsonschema:"operation: provision, reprovision, deprovision, deploy, teardown, trigger, or sync_secrets. Use with principal_type to mark the default role"`
 	PrincipalType string `json:"principal_type,omitempty" jsonschema:"principal: sandbox, component, or action"`
 	PrincipalID   string `json:"principal_id,omitempty" jsonschema:"component ID or action workflow ID; required to mark default for component and action"`
 }

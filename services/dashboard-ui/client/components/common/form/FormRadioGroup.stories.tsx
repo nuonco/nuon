@@ -24,16 +24,23 @@ const OPTIONS_WITH_DESCRIPTIONS = [
 const Demo = ({
   options,
   label,
+  optionsClassName,
 }: {
   options: typeof OPTIONS
   label: string
+  optionsClassName?: string
 }) => {
   const form = useForm({ defaultValues: { mode: 'all' } })
   return (
     <div className="max-w-md p-4">
       <form.Field name="mode">
         {(field) => (
-          <FormRadioGroup field={field} label={label} options={options} />
+          <FormRadioGroup
+            field={field}
+            label={label}
+            options={options}
+            optionsClassName={optionsClassName}
+          />
         )}
       </form.Field>
     </div>
@@ -45,4 +52,11 @@ export const Default = () => (
 )
 export const WithDescriptions = () => (
   <Demo options={OPTIONS_WITH_DESCRIPTIONS} label="Principal" />
+)
+export const Grid = () => (
+  <Demo
+    options={OPTIONS}
+    label="What should this match?"
+    optionsClassName="grid grid-cols-2 gap-1"
+  />
 )

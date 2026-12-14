@@ -32,6 +32,9 @@ type AppOrgMember struct {
 	// id
 	ID string `json:"id,omitempty"`
 
+	// invite bindings
+	InviteBindings []*AppOrgInviteBinding `json:"invite_bindings"`
+
 	// invite id
 	InviteID string `json:"invite_id,omitempty"`
 
@@ -55,6 +58,10 @@ type AppOrgMember struct {
 func (m *AppOrgMember) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateInviteBindings(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateRoleBindings(formats); err != nil {
 		res = append(res, err)
 	}
@@ -70,6 +77,36 @@ func (m *AppOrgMember) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AppOrgMember) validateInviteBindings(formats strfmt.Registry) error {
+	if swag.IsZero(m.InviteBindings) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.InviteBindings); i++ {
+		if swag.IsZero(m.InviteBindings[i]) { // not required
+			continue
+		}
+
+		if m.InviteBindings[i] != nil {
+			if err := m.InviteBindings[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("invite_bindings" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("invite_bindings" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -149,6 +186,10 @@ func (m *AppOrgMember) validateStatus(formats strfmt.Registry) error {
 func (m *AppOrgMember) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateInviteBindings(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateRoleBindings(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -164,6 +205,35 @@ func (m *AppOrgMember) ContextValidate(ctx context.Context, formats strfmt.Regis
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AppOrgMember) contextValidateInviteBindings(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.InviteBindings); i++ {
+
+		if m.InviteBindings[i] != nil {
+
+			if swag.IsZero(m.InviteBindings[i]) { // not required
+				return nil
+			}
+
+			if err := m.InviteBindings[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("invite_bindings" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("invite_bindings" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

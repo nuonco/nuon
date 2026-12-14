@@ -73,7 +73,7 @@ type AppFleetResponse struct {
 
 // @ID						GetAppFleet
 // @Summary				app fleet summary, branches, and install groups
-// @Description			Returns the app's installs grouped by app branch and install group, with counts per lane and the first installs of each group. Filters apply to counts and to the returned installs. Rollout compares each install's applied app config against the target run of its branch.
+// @Description			Returns the app's installs grouped by app branch and install group, with counts per lane and the first installs of each group. Without filters, every app branch and configured install group is listed, including ones with no installs. Filters apply to counts and to the returned installs. Rollout compares each install's applied app config against the target run of its branch.
 // @Param					app_id			path	string	true	"app ID"
 // @Param					q				query	string	false	"search by install name or ID"
 // @Param					labels			query	string	false	"label filter (key:value,key:value; value * matches key presence)"
@@ -170,7 +170,7 @@ func (s *service) getAppFleet(ctx *gin.Context, orgID, appID string, f fleetFilt
 			return fmt.Errorf("unable to list fleet installs: %w", err)
 		}
 
-		resp = buildAppFleet(counts, rows, branches, configs)
+		resp = buildAppFleet(counts, rows, branches, configs, !f.active())
 		return nil
 	})
 	if err != nil {
@@ -305,7 +305,7 @@ type fleetBuilder struct {
 	groups   map[fleetGroupKey]*AppFleetGroup
 }
 
-func (b *fleetBuilder) ensure(branchID, group, branchName string) (*AppFleetBranch, *AppFleetGroup) {
+func (b *fleetBuilder) ensureBranch(branchID, branchName string) *AppFleetBranch {
 	branch, ok := b.branches[branchID]
 	if !ok {
 		branch = &AppFleetBranch{ID: nullableString(branchID), Groups: []*AppFleetGroup{}}
@@ -314,6 +314,11 @@ func (b *fleetBuilder) ensure(branchID, group, branchName string) (*AppFleetBran
 	if branch.Name == nil {
 		branch.Name = nullableString(branchName)
 	}
+	return branch
+}
+
+func (b *fleetBuilder) ensure(branchID, group, branchName string) (*AppFleetBranch, *AppFleetGroup) {
+	branch := b.ensureBranch(branchID, branchName)
 
 	key := fleetGroupKey{branchID: branchID, group: group}
 	g, ok := b.groups[key]
@@ -342,10 +347,20 @@ func buildAppFleet(
 	rows []fleetInstallRow,
 	branches fleetBranches,
 	configs map[string]map[string]fleetGroupConfig,
+	includeEmpty bool,
 ) AppFleetResponse {
 	b := &fleetBuilder{
 		branches: map[string]*AppFleetBranch{},
 		groups:   map[fleetGroupKey]*AppFleetGroup{},
+	}
+
+	if includeEmpty {
+		for branchID, name := range branches.names {
+			b.ensureBranch(branchID, name)
+			for group := range configs[branchID] {
+				b.ensure(branchID, group, name)
+			}
+		}
 	}
 
 	for _, c := range counts {

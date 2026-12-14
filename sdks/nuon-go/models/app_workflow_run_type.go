@@ -33,14 +33,14 @@ const (
 	// AppWorkflowRunTypeInitial captures enum value "initial"
 	AppWorkflowRunTypeInitial AppWorkflowRunType = "initial"
 
+	// AppWorkflowRunTypeResume captures enum value "resume"
+	AppWorkflowRunTypeResume AppWorkflowRunType = "resume"
+
 	// AppWorkflowRunTypeRetry captures enum value "retry"
 	AppWorkflowRunTypeRetry AppWorkflowRunType = "retry"
 
 	// AppWorkflowRunTypeSkip captures enum value "skip"
 	AppWorkflowRunTypeSkip AppWorkflowRunType = "skip"
-
-	// AppWorkflowRunTypeResume captures enum value "resume"
-	AppWorkflowRunTypeResume AppWorkflowRunType = "resume"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var appWorkflowRunTypeEnum []any
 
 func init() {
 	var res []AppWorkflowRunType
-	if err := json.Unmarshal([]byte(`["initial","retry","skip","resume"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["initial","resume","retry","skip"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

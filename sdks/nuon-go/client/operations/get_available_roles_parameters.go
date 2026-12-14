@@ -69,7 +69,7 @@ type GetAvailableRolesParams struct {
 
 	/* OperationType.
 
-	   operation type: provision, reprovision, deprovision, deploy, teardown, trigger
+	   operation type: provision, reprovision, deprovision, deploy, teardown, trigger, sync_secrets
 	*/
 	OperationType *string
 

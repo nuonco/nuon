@@ -30,11 +30,11 @@ func (m AppStackVersionRunType) Pointer() *AppStackVersionRunType {
 
 const (
 
-	// AppStackVersionRunTypeWorkflowDashRun captures enum value "workflow-run"
-	AppStackVersionRunTypeWorkflowDashRun AppStackVersionRunType = "workflow-run"
-
 	// AppStackVersionRunTypeOutDashOfDashBandDashUpdate captures enum value "out-of-band-update"
 	AppStackVersionRunTypeOutDashOfDashBandDashUpdate AppStackVersionRunType = "out-of-band-update"
+
+	// AppStackVersionRunTypeWorkflowDashRun captures enum value "workflow-run"
+	AppStackVersionRunTypeWorkflowDashRun AppStackVersionRunType = "workflow-run"
 )
 
 // for schema
@@ -42,7 +42,7 @@ var appStackVersionRunTypeEnum []any
 
 func init() {
 	var res []AppStackVersionRunType
-	if err := json.Unmarshal([]byte(`["workflow-run","out-of-band-update"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["out-of-band-update","workflow-run"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -30,14 +30,14 @@ func (m AppAppBranchRunType) Pointer() *AppAppBranchRunType {
 
 const (
 
-	// AppAppBranchRunTypeManualDashRun captures enum value "manual-run"
-	AppAppBranchRunTypeManualDashRun AppAppBranchRunType = "manual-run"
+	// AppAppBranchRunTypeGitDashPreviewDashRun captures enum value "git-preview-run"
+	AppAppBranchRunTypeGitDashPreviewDashRun AppAppBranchRunType = "git-preview-run"
 
 	// AppAppBranchRunTypeGitDashRun captures enum value "git-run"
 	AppAppBranchRunTypeGitDashRun AppAppBranchRunType = "git-run"
 
-	// AppAppBranchRunTypeGitDashPreviewDashRun captures enum value "git-preview-run"
-	AppAppBranchRunTypeGitDashPreviewDashRun AppAppBranchRunType = "git-preview-run"
+	// AppAppBranchRunTypeManualDashRun captures enum value "manual-run"
+	AppAppBranchRunTypeManualDashRun AppAppBranchRunType = "manual-run"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appAppBranchRunTypeEnum []any
 
 func init() {
 	var res []AppAppBranchRunType
-	if err := json.Unmarshal([]byte(`["manual-run","git-run","git-preview-run"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["git-preview-run","git-run","manual-run"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

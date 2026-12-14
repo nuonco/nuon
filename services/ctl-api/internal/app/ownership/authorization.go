@@ -2,6 +2,9 @@ package ownership
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"slices"
 
 	"gorm.io/gorm"
 
@@ -10,44 +13,70 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins"
 )
 
+func recordOwnerTypes(model any) ([]string, string) {
+	columns := "owned.id, owned.org_id, o.app_id, o.install_id"
+	switch model.(type) {
+	case *app.HelmChart:
+		return []string{"install_components"}, columns
+	case *app.PolicyReport:
+		return []string{"install_deploys", "install_sandbox_runs", "component_builds"}, columns
+	case *app.Queue:
+		return []string{"apps", "components", "app_branches", "installs", "notebooks", "runners", "runner_processes"}, columns
+	case *app.RunnerJob:
+		return []string{"component_builds", "app_sandbox_builds", "install_deploys", "install_sandbox_runs",
+			"install_action_workflow_runs", "install_workflow_steps", "runners"}, columns + ", owned.runner_id"
+	case *app.LogStream:
+		return []string{"component_builds", "app_sandbox_builds", "app_branch_runs", "install_deploys",
+			"install_sandbox_runs", "install_action_workflow_runs", "install_workflow_steps",
+			"runner_operations", "runners", "runner_processes"}, columns + ", owned.owner_id, owned.owner_type"
+	case *app.TerraformWorkspace:
+		return []string{"org", "orgs", "app", "apps", "install", "installs", "component", "components",
+			"component_builds", "app_sandbox_builds", "app_branches", "app_branch_configs", "app_branch_runs",
+			"install_components", "install_deploys", "install_sandboxes", "install_sandbox_runs",
+			"install_action_workflows", "install_action_workflow_runs", "notebooks", "install_workflows",
+			"install_workflow_steps", "runners", "runner_operations", "runner_processes"}, columns
+	default:
+		panic("unsupported authorization resource")
+	}
+}
+
 // Records projects live resources with tenant-verified ancestry, including
 // soft-deleted owners. Each family composes the ownership paths its producers use;
 // unresolved owners retain org membership only. Point and list checks share this query.
 func Records(ctx context.Context, db *gorm.DB, orgID string, model any) *gorm.DB {
-	var types []string
-	columns := "owned.id, owned.org_id, o.app_id, o.install_id"
-	switch model.(type) {
-	case *app.HelmChart:
-		types = []string{"install_components"}
-	case *app.PolicyReport:
-		types = []string{"install_deploys", "install_sandbox_runs", "component_builds"}
-	case *app.Queue:
-		types = []string{"apps", "components", "app_branches", "installs", "notebooks", "runners", "runner_processes"}
-	case *app.RunnerJob:
-		types = []string{"component_builds", "app_sandbox_builds", "install_deploys", "install_sandbox_runs",
-			"install_action_workflow_runs", "install_workflow_steps", "runners"}
-		// Runner-scoped collections select jobs by their runner.
-		columns += ", owned.runner_id"
-	case *app.LogStream:
-		types = []string{"component_builds", "app_sandbox_builds", "app_branch_runs", "install_deploys",
-			"install_sandbox_runs", "install_action_workflow_runs", "install_workflow_steps",
-			"runner_operations", "runners", "runner_processes"}
-		columns += ", owned.owner_id, owned.owner_type"
-	case *app.TerraformWorkspace:
-		// Public workspace creation accepts every recognized owner type. Retain
-		// that contract even though built-in writers use only components/sandboxes.
-		types = []string{"org", "orgs", "app", "apps", "install", "installs", "component", "components",
-			"component_builds", "app_sandbox_builds", "app_branches", "app_branch_configs", "app_branch_runs",
-			"install_components", "install_deploys", "install_sandboxes", "install_sandbox_runs",
-			"install_action_workflows", "install_action_workflow_runs", "notebooks", "install_workflows",
-			"install_workflow_steps", "runners", "runner_operations", "runner_processes"}
-	default:
-		panic("unsupported authorization resource")
-	}
+	types, columns := recordOwnerTypes(model)
 	return db.WithContext(ctx).Table(plugins.TableName(db, model)+" AS owned").
 		Select(columns).
 		Joins("LEFT JOIN LATERAL (?) o ON true", ownerAncestry(ctx, db, orgID, types)).
 		Where("owned.org_id = ? AND owned.deleted_at = 0", orgID)
+}
+
+func OwnerTarget(ctx context.Context, db *gorm.DB, model any, kind permissions.ResourceKind, orgID, id, ownerType, ownerID string) (permissions.Target, error) {
+	types, _ := recordOwnerTypes(model)
+	target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
+		Scope: permissions.Scope{Kind: kind, OrgID: orgID, ID: id},
+	}}
+	if ownerID == "" || !slices.Contains(types, ownerType) {
+		return target, nil
+	}
+	var row struct {
+		AppID     sql.NullString
+		InstallID sql.NullString
+	}
+	err := db.WithContext(ctx).
+		Table("(?) AS ancestry", Owner(ctx, db, orgID, ownerType)).
+		Select("ancestry.app_id, ancestry.install_id").
+		Where("ancestry.id = ?", ownerID).
+		Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return target, nil
+	}
+	if err != nil {
+		return permissions.Target{}, err
+	}
+	target.AppID = row.AppID.String
+	target.InstallID = row.InstallID.String
+	return target, nil
 }
 
 // Target reads the same ancestry projection used by collection selection.

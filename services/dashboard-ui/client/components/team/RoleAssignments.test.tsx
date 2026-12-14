@@ -15,7 +15,7 @@ test('renders every assignment with scope and locks only system/workload grants'
   expect(screen.getAllByRole('listitem')).toHaveLength(4)
   expect(screen.getByText('Org Admin')).toBeInTheDocument()
   expect(screen.getByText('app-acme-payments')).toBeInTheDocument()
-  expect(screen.getByText('Install · All of this kind')).toBeInTheDocument()
+  expect(screen.getByText('All installs · current and future')).toBeInTheDocument()
   expect(screen.getAllByText('System · Not editable')).toHaveLength(1)
   expect(screen.queryByRole('button', { name: /edit/i })).toBeNull()
 })

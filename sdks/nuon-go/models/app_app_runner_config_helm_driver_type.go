@@ -30,14 +30,14 @@ func (m AppAppRunnerConfigHelmDriverType) Pointer() *AppAppRunnerConfigHelmDrive
 
 const (
 
-	// AppAppRunnerConfigHelmDriverTypeSecret captures enum value "secret"
-	AppAppRunnerConfigHelmDriverTypeSecret AppAppRunnerConfigHelmDriverType = "secret"
+	// AppAppRunnerConfigHelmDriverTypeEmpty captures enum value ""
+	AppAppRunnerConfigHelmDriverTypeEmpty AppAppRunnerConfigHelmDriverType = ""
 
 	// AppAppRunnerConfigHelmDriverTypeConfigmap captures enum value "configmap"
 	AppAppRunnerConfigHelmDriverTypeConfigmap AppAppRunnerConfigHelmDriverType = "configmap"
 
-	// AppAppRunnerConfigHelmDriverTypeEmpty captures enum value ""
-	AppAppRunnerConfigHelmDriverTypeEmpty AppAppRunnerConfigHelmDriverType = ""
+	// AppAppRunnerConfigHelmDriverTypeSecret captures enum value "secret"
+	AppAppRunnerConfigHelmDriverTypeSecret AppAppRunnerConfigHelmDriverType = "secret"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appAppRunnerConfigHelmDriverTypeEnum []any
 
 func init() {
 	var res []AppAppRunnerConfigHelmDriverType
-	if err := json.Unmarshal([]byte(`["secret","configmap",""]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["","configmap","secret"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -21,6 +21,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/executeactionworkflow"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/reprovisionsandboxapplyplan"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/reprovisionsandboxplan"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/syncsecrets"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/waitforevent"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	dbgenerics "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/generics"
@@ -189,6 +190,12 @@ func RunRunbook(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResu
 				return nil, errors.Wrapf(err, "unable to generate sandbox %s step %s", stepCfg.Type, stepCfg.Name)
 			}
 			steps = append(steps, sbxSteps...)
+		case app.RunbookStepTypeSyncSecrets:
+			syncSteps, err := runbookSyncSecretsSteps(ctx, installID, &stepCfg, stepWorkflow, sg, lifecycle)
+			if err != nil {
+				return nil, errors.Wrapf(err, "unable to generate sync secrets step %s", stepCfg.Name)
+			}
+			steps = append(steps, syncSteps...)
 		case app.RunbookStepTypeWaitForEvent:
 			sg.nextGroupNamed(fmt.Sprintf("wait for event: %s", stepCfg.Name))
 			waitStep, err := sg.installSignalStep(ctx, installID, stepCfg.Name, pgtype.Hstore{}, &waitforevent.Signal{InstallID: installID, TriggerID: stepCfg.TriggerID, EventTypes: stepCfg.EventTypes, Filters: stepCfg.Filters, WaitTimeout: stepCfg.Timeout}, false)
@@ -680,6 +687,42 @@ func runbookActionStep(ctx workflow.Context, installID string, stepCfg *app.Runb
 	}
 
 	return sg.installSignalStep(ctx, installID, fmt.Sprintf("action: %s", stepCfg.Name), pgtype.Hstore{}, sig, false)
+}
+
+func runbookSyncSecretsSteps(ctx workflow.Context, installID string, stepCfg *app.RunbookStepConfig, flw *app.Workflow, sg *stepGroup, lifecycle *genCtx) ([]*app.WorkflowStep, error) {
+	role := stepCfg.Role
+	if role == "" {
+		role = flw.Role
+	}
+
+	runLifecycle := stepCfg.RunLifecycleActions && lifecycle != nil && !flw.PlanOnly
+	result := make([]*app.WorkflowStep, 0, 1)
+	if runLifecycle {
+		preSteps, err := getLifecycleActionsSteps(ctx, lifecycle, app.ActionWorkflowTriggerTypePreSecretsSync)
+		if err != nil {
+			return nil, errors.Wrap(err, "unable to generate pre-secrets-sync actions")
+		}
+		result = append(result, preSteps...)
+	}
+
+	sg.nextGroupNamed(fmt.Sprintf("sync secrets: %s", stepCfg.Name))
+	step, err := sg.installSignalStep(ctx, installID, fmt.Sprintf("sync secrets: %s", stepCfg.Name), pgtype.Hstore{}, &syncsecrets.Signal{
+		InstallID: installID,
+		Role:      role,
+	}, flw.PlanOnly, WithSkippable(false))
+	if err != nil {
+		return nil, err
+	}
+	result = append(result, step)
+
+	if !runLifecycle {
+		return result, nil
+	}
+	postSteps, err := getLifecycleActionsSteps(ctx, lifecycle, app.ActionWorkflowTriggerTypePostSecretsSync)
+	if err != nil {
+		return nil, errors.Wrap(err, "unable to generate post-secrets-sync actions")
+	}
+	return append(result, postSteps...), nil
 }
 
 func runbookSandboxLifecycleSteps(ctx workflow.Context, installID string, stepCfg *app.RunbookStepConfig, flw *app.Workflow, sg *stepGroup, install *app.Install, lifecycle *genCtx) ([]*app.WorkflowStep, error) {

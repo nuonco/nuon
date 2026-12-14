@@ -24,6 +24,7 @@ const (
 	RunbookStepTypeAction             RunbookStepType = "action"
 	RunbookStepTypeSandboxReprovision RunbookStepType = "sandbox_reprovision"
 	RunbookStepTypeSandboxDeprovision RunbookStepType = "sandbox_deprovision"
+	RunbookStepTypeSyncSecrets        RunbookStepType = "sync_secrets"
 	RunbookStepTypeWaitForEvent       RunbookStepType = "wait_for_event"
 
 	// RunbookStepTypeDeployLegacy is the prior name for component_deploy. Accepted
@@ -94,7 +95,7 @@ type RunbookStepConfig struct {
 func runbookStepSupportsLifecycleActions(t RunbookStepType) bool {
 	switch t {
 	case RunbookStepTypeComponentDeploy, RunbookStepTypeDeployLegacy, RunbookStepTypeComponentTearDown,
-		RunbookStepTypeSandboxReprovision, RunbookStepTypeSandboxDeprovision:
+		RunbookStepTypeSandboxReprovision, RunbookStepTypeSandboxDeprovision, RunbookStepTypeSyncSecrets:
 		return true
 	}
 	return false
@@ -135,7 +136,7 @@ func (r RunbookStepConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Example("deploy-database").
 		Example("run-migrations").
 		Field("type").Short("type of step").Required().
-		Long("One of: 'component_deploy' (deploy a component; 'deploy' is accepted as a legacy alias), 'component_tear_down' (tear down a component), 'action' (run an action), 'sandbox_reprovision', or 'sandbox_deprovision' (run the corresponding sandbox lifecycle plan + apply)").
+		Long("One of: 'component_deploy' (deploy a component; 'deploy' is accepted as a legacy alias), 'component_tear_down' (tear down a component), 'action' (run an action), 'sandbox_reprovision', 'sandbox_deprovision' (run the corresponding sandbox lifecycle plan + apply), or 'sync_secrets' (sync configured secrets into the install cluster)").
 		Example("component_deploy").
 		Example("component_tear_down").
 		Example("action").
@@ -167,12 +168,12 @@ func (r RunbookStepConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Long("Maximum execution time for inline action steps. Must be a valid Go duration string").
 		Example("30s").
 		Example("5m").
-		Field("role").Short("IAM role for inline action execution").
-		Long("IAM role name to use when executing the inline action step").
+		Field("role").Short("IAM role for this step").
+		Long("IAM role name for an inline action, a sandbox lifecycle step, or a sync_secrets step. A custom role must be defined in permissions and present in the install stack. Omit to use the runbook role when one is set").
 		Field("skip_component_deploys").Short("skip component deployments after sandbox reprovision").
 		Long("Only applies to 'sandbox_reprovision' steps. When true, only the sandbox infrastructure is reprovisioned and components are NOT redeployed on top. Matches the dashboard's 'Skip component deployments' option").
 		Field("run_lifecycle_actions").Short("run pre and post lifecycle action triggers").
-		Long("Only applies to component_deploy, component_tear_down, sandbox_reprovision, and sandbox_deprovision. A sandbox_reprovision that redeploys components always runs pre-deploy-all-components, post-deploy-all-components, and per-component deploy triggers, even when this is false. When true, also runs the triggers that wrap the step: pre-deploy-component and post-deploy-component, pre-teardown-component and post-teardown-component, pre-reprovision-sandbox and post-reprovision-sandbox, or pre-deprovision-sandbox and post-deprovision-sandbox. Plan-only steps skip those wrapping triggers. The step does not sync secrets, update DNS, or run pre-secrets-sync and post-secrets-sync").
+		Long("Only applies to component_deploy, component_tear_down, sandbox_reprovision, sandbox_deprovision, and sync_secrets. A sandbox_reprovision that redeploys components always runs pre-deploy-all-components, post-deploy-all-components, and per-component deploy triggers, even when this is false. When true, also runs the triggers that wrap the step: pre-deploy-component and post-deploy-component, pre-teardown-component and post-teardown-component, pre-reprovision-sandbox and post-reprovision-sandbox, pre-deprovision-sandbox and post-deprovision-sandbox, or pre-secrets-sync and post-secrets-sync. Plan-only steps skip those wrapping triggers. Component and sandbox steps do not sync secrets or update DNS").
 		Field("trigger").Short("trigger to wait on").
 		Long("Required for wait_for_event steps. The matched normalized event is available to later action steps by step name, for example {{.runbook_outputs.wait_for_tag.event.payload.tag}}. For names containing dashes, use {{(index .runbook_outputs \"wait-for-tag\").event.payload.tag}}. Event fields are id, external_id, source, type, occurred_at, received_at, trigger, and payload").
 		Field("event_types").Short("event types that can resume this step").

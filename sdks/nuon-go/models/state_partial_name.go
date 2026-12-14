@@ -30,38 +30,38 @@ func (m StatePartialName) Pointer() *StatePartialName {
 
 const (
 
-	// StatePartialNameOrg captures enum value "org"
-	StatePartialNameOrg StatePartialName = "org"
+	// StatePartialNameActions captures enum value "actions"
+	StatePartialNameActions StatePartialName = "actions"
 
 	// StatePartialNameApp captures enum value "app"
 	StatePartialNameApp StatePartialName = "app"
 
-	// StatePartialNameDomain captures enum value "domain"
-	StatePartialNameDomain StatePartialName = "domain"
-
-	// StatePartialNameRunner captures enum value "runner"
-	StatePartialNameRunner StatePartialName = "runner"
-
 	// StatePartialNameCloud captures enum value "cloud"
 	StatePartialNameCloud StatePartialName = "cloud"
-
-	// StatePartialNameActions captures enum value "actions"
-	StatePartialNameActions StatePartialName = "actions"
-
-	// StatePartialNameInputs captures enum value "inputs"
-	StatePartialNameInputs StatePartialName = "inputs"
 
 	// StatePartialNameComponents captures enum value "components"
 	StatePartialNameComponents StatePartialName = "components"
 
+	// StatePartialNameDomain captures enum value "domain"
+	StatePartialNameDomain StatePartialName = "domain"
+
+	// StatePartialNameInputs captures enum value "inputs"
+	StatePartialNameInputs StatePartialName = "inputs"
+
+	// StatePartialNameOrg captures enum value "org"
+	StatePartialNameOrg StatePartialName = "org"
+
+	// StatePartialNameRunner captures enum value "runner"
+	StatePartialNameRunner StatePartialName = "runner"
+
 	// StatePartialNameSandbox captures enum value "sandbox"
 	StatePartialNameSandbox StatePartialName = "sandbox"
 
-	// StatePartialNameStack captures enum value "stack"
-	StatePartialNameStack StatePartialName = "stack"
-
 	// StatePartialNameSecrets captures enum value "secrets"
 	StatePartialNameSecrets StatePartialName = "secrets"
+
+	// StatePartialNameStack captures enum value "stack"
+	StatePartialNameStack StatePartialName = "stack"
 )
 
 // for schema
@@ -69,7 +69,7 @@ var statePartialNameEnum []any
 
 func init() {
 	var res []StatePartialName
-	if err := json.Unmarshal([]byte(`["org","app","domain","runner","cloud","actions","inputs","components","sandbox","stack","secrets"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["actions","app","cloud","components","domain","inputs","org","runner","sandbox","secrets","stack"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

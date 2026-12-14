@@ -1,5 +1,6 @@
 import { SectionHeader } from '@/components/layout/SectionHeader'
 import { PageTitle } from '@/components/navigation/PageTitle'
+import { InstallRolesConfigSource } from '@/components/roles/InstallRolesConfigSource'
 import { InstallRolesTable } from '@/components/roles/InstallRolesTable'
 import { useInstall } from '@/hooks/use-install'
 
@@ -12,6 +13,7 @@ export const NewInstallRoles = () => {
       <SectionHeader
         title="Install roles"
         description="The roles and identities your install uses to access the customer's cloud account."
+        actions={<InstallRolesConfigSource />}
       />
       <InstallRolesTable />
     </div>

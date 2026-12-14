@@ -14,12 +14,6 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
-type AccessErrorResponse struct {
-	Error     string `json:"error"`
-	UserError bool   `json:"user_error"`
-	account.AccessError
-}
-
 // @ID GetAccountAccess
 // @Summary Inspect the complete account access snapshot in the current org
 // @Tags accounts
@@ -62,12 +56,12 @@ func (s *service) GetAccountAccess(ctx *gin.Context) {
 // @Param req body account.SetAccountAccessRequest true "Desired complete editable binding set and reviewed catalog revision"
 // @Success 200 {object} account.AccountAccess
 // @Header 200 {string} ETag "Committed snapshot validator"
-// @Failure 400 {object} AccessErrorResponse
-// @Failure 403 {object} AccessErrorResponse
-// @Failure 404 {object} AccessErrorResponse
-// @Failure 409 {object} AccessErrorResponse
-// @Failure 412 {object} AccessErrorResponse
-// @Failure 428 {object} AccessErrorResponse
+// @Failure 400 {object} account.AccessErrorResponse
+// @Failure 403 {object} account.AccessErrorResponse
+// @Failure 404 {object} account.AccessErrorResponse
+// @Failure 409 {object} account.AccessErrorResponse
+// @Failure 412 {object} account.AccessErrorResponse
+// @Failure 428 {object} account.AccessErrorResponse
 // @Failure 500 {object} stderr.ErrResponse
 // @Router /v1/accounts/{account_id}/access [put]
 func (s *service) SetAccountAccess(ctx *gin.Context) {
@@ -95,7 +89,7 @@ func (s *service) accountAccessError(ctx *gin.Context, err error) {
 	ctx.Header("Cache-Control", "no-store")
 	var accessError account.AccessError
 	if errors.As(err, &accessError) {
-		ctx.JSON(accessError.Status, AccessErrorResponse{Error: accessError.Code, UserError: true, AccessError: accessError})
+		ctx.JSON(accessError.Status, account.AccessErrorResponse{Error: accessError.Code, UserError: true, AccessError: accessError})
 		return
 	}
 	ctx.Error(bindingError(err))

@@ -56,7 +56,7 @@ type ServiceConnectionListResponse struct {
 	OrgID string `json:"org_id,omitempty"`
 
 	// platform
-	// Enum: ["aws","gcp","azure"]
+	// Enum: ["aws","azure","gcp"]
 	Platform string `json:"platform,omitempty"`
 
 	// preset
@@ -124,7 +124,7 @@ var serviceConnectionListResponseTypePlatformPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["aws","gcp","azure"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws","azure","gcp"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -137,11 +137,11 @@ const (
 	// ServiceConnectionListResponsePlatformAws captures enum value "aws"
 	ServiceConnectionListResponsePlatformAws string = "aws"
 
-	// ServiceConnectionListResponsePlatformGcp captures enum value "gcp"
-	ServiceConnectionListResponsePlatformGcp string = "gcp"
-
 	// ServiceConnectionListResponsePlatformAzure captures enum value "azure"
 	ServiceConnectionListResponsePlatformAzure string = "azure"
+
+	// ServiceConnectionListResponsePlatformGcp captures enum value "gcp"
+	ServiceConnectionListResponsePlatformGcp string = "gcp"
 )
 
 // prop value enum

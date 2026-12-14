@@ -30,20 +30,20 @@ func (m AppInstallActionWorkflowRunStepStatus) Pointer() *AppInstallActionWorkfl
 
 const (
 
+	// AppInstallActionWorkflowRunStepStatusError captures enum value "error"
+	AppInstallActionWorkflowRunStepStatusError AppInstallActionWorkflowRunStepStatus = "error"
+
 	// AppInstallActionWorkflowRunStepStatusFinished captures enum value "finished"
 	AppInstallActionWorkflowRunStepStatusFinished AppInstallActionWorkflowRunStepStatus = "finished"
-
-	// AppInstallActionWorkflowRunStepStatusPending captures enum value "pending"
-	AppInstallActionWorkflowRunStepStatusPending AppInstallActionWorkflowRunStepStatus = "pending"
 
 	// AppInstallActionWorkflowRunStepStatusInDashProgress captures enum value "in-progress"
 	AppInstallActionWorkflowRunStepStatusInDashProgress AppInstallActionWorkflowRunStepStatus = "in-progress"
 
+	// AppInstallActionWorkflowRunStepStatusPending captures enum value "pending"
+	AppInstallActionWorkflowRunStepStatusPending AppInstallActionWorkflowRunStepStatus = "pending"
+
 	// AppInstallActionWorkflowRunStepStatusTimedDashOut captures enum value "timed-out"
 	AppInstallActionWorkflowRunStepStatusTimedDashOut AppInstallActionWorkflowRunStepStatus = "timed-out"
-
-	// AppInstallActionWorkflowRunStepStatusError captures enum value "error"
-	AppInstallActionWorkflowRunStepStatusError AppInstallActionWorkflowRunStepStatus = "error"
 )
 
 // for schema
@@ -51,7 +51,7 @@ var appInstallActionWorkflowRunStepStatusEnum []any
 
 func init() {
 	var res []AppInstallActionWorkflowRunStepStatus
-	if err := json.Unmarshal([]byte(`["finished","pending","in-progress","timed-out","error"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["error","finished","in-progress","pending","timed-out"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

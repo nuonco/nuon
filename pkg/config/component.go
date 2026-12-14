@@ -144,6 +144,12 @@ func (c *Component) parse(cfg ParseOptions) error {
 }
 
 func (a *Component) Validate() error {
+	for _, role := range a.OperationRoles {
+		if role.Operation == OperationSyncSecrets {
+			return errors.Errorf("operation %q is only valid on the sandbox", role.Operation)
+		}
+	}
+
 	if err := a.RegistryRetention.Validate(); err != nil {
 		return err
 	}

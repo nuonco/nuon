@@ -30,29 +30,29 @@ func (m V1HookEvent) Pointer() *V1HookEvent {
 
 const (
 
-	// V1HookEventPreDashInstall captures enum value "pre-install"
-	V1HookEventPreDashInstall V1HookEvent = "pre-install"
+	// V1HookEventPostDashDelete captures enum value "post-delete"
+	V1HookEventPostDashDelete V1HookEvent = "post-delete"
 
 	// V1HookEventPostDashInstall captures enum value "post-install"
 	V1HookEventPostDashInstall V1HookEvent = "post-install"
 
-	// V1HookEventPreDashDelete captures enum value "pre-delete"
-	V1HookEventPreDashDelete V1HookEvent = "pre-delete"
-
-	// V1HookEventPostDashDelete captures enum value "post-delete"
-	V1HookEventPostDashDelete V1HookEvent = "post-delete"
-
-	// V1HookEventPreDashUpgrade captures enum value "pre-upgrade"
-	V1HookEventPreDashUpgrade V1HookEvent = "pre-upgrade"
+	// V1HookEventPostDashRollback captures enum value "post-rollback"
+	V1HookEventPostDashRollback V1HookEvent = "post-rollback"
 
 	// V1HookEventPostDashUpgrade captures enum value "post-upgrade"
 	V1HookEventPostDashUpgrade V1HookEvent = "post-upgrade"
 
+	// V1HookEventPreDashDelete captures enum value "pre-delete"
+	V1HookEventPreDashDelete V1HookEvent = "pre-delete"
+
+	// V1HookEventPreDashInstall captures enum value "pre-install"
+	V1HookEventPreDashInstall V1HookEvent = "pre-install"
+
 	// V1HookEventPreDashRollback captures enum value "pre-rollback"
 	V1HookEventPreDashRollback V1HookEvent = "pre-rollback"
 
-	// V1HookEventPostDashRollback captures enum value "post-rollback"
-	V1HookEventPostDashRollback V1HookEvent = "post-rollback"
+	// V1HookEventPreDashUpgrade captures enum value "pre-upgrade"
+	V1HookEventPreDashUpgrade V1HookEvent = "pre-upgrade"
 
 	// V1HookEventTest captures enum value "test"
 	V1HookEventTest V1HookEvent = "test"
@@ -63,7 +63,7 @@ var v1HookEventEnum []any
 
 func init() {
 	var res []V1HookEvent
-	if err := json.Unmarshal([]byte(`["pre-install","post-install","pre-delete","post-delete","pre-upgrade","post-upgrade","pre-rollback","post-rollback","test"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["post-delete","post-install","post-rollback","post-upgrade","pre-delete","pre-install","pre-rollback","pre-upgrade","test"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

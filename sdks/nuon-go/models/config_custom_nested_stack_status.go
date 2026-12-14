@@ -30,14 +30,14 @@ func (m ConfigCustomNestedStackStatus) Pointer() *ConfigCustomNestedStackStatus 
 
 const (
 
+	// ConfigCustomNestedStackStatusError captures enum value "error"
+	ConfigCustomNestedStackStatusError ConfigCustomNestedStackStatus = "error"
+
 	// ConfigCustomNestedStackStatusPending captures enum value "pending"
 	ConfigCustomNestedStackStatusPending ConfigCustomNestedStackStatus = "pending"
 
 	// ConfigCustomNestedStackStatusReady captures enum value "ready"
 	ConfigCustomNestedStackStatusReady ConfigCustomNestedStackStatus = "ready"
-
-	// ConfigCustomNestedStackStatusError captures enum value "error"
-	ConfigCustomNestedStackStatusError ConfigCustomNestedStackStatus = "error"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var configCustomNestedStackStatusEnum []any
 
 func init() {
 	var res []ConfigCustomNestedStackStatus
-	if err := json.Unmarshal([]byte(`["pending","ready","error"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["error","pending","ready"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

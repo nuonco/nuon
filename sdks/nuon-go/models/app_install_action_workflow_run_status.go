@@ -30,29 +30,29 @@ func (m AppInstallActionWorkflowRunStatus) Pointer() *AppInstallActionWorkflowRu
 
 const (
 
-	// AppInstallActionWorkflowRunStatusFinished captures enum value "finished"
-	AppInstallActionWorkflowRunStatusFinished AppInstallActionWorkflowRunStatus = "finished"
-
-	// AppInstallActionWorkflowRunStatusQueued captures enum value "queued"
-	AppInstallActionWorkflowRunStatusQueued AppInstallActionWorkflowRunStatus = "queued"
-
-	// AppInstallActionWorkflowRunStatusInDashProgress captures enum value "in-progress"
-	AppInstallActionWorkflowRunStatusInDashProgress AppInstallActionWorkflowRunStatus = "in-progress"
+	// AppInstallActionWorkflowRunStatusCancelled captures enum value "cancelled"
+	AppInstallActionWorkflowRunStatusCancelled AppInstallActionWorkflowRunStatus = "cancelled"
 
 	// AppInstallActionWorkflowRunStatusError captures enum value "error"
 	AppInstallActionWorkflowRunStatusError AppInstallActionWorkflowRunStatus = "error"
 
-	// AppInstallActionWorkflowRunStatusTimedDashOut captures enum value "timed-out"
-	AppInstallActionWorkflowRunStatusTimedDashOut AppInstallActionWorkflowRunStatus = "timed-out"
+	// AppInstallActionWorkflowRunStatusFinished captures enum value "finished"
+	AppInstallActionWorkflowRunStatusFinished AppInstallActionWorkflowRunStatus = "finished"
 
-	// AppInstallActionWorkflowRunStatusCancelled captures enum value "cancelled"
-	AppInstallActionWorkflowRunStatusCancelled AppInstallActionWorkflowRunStatus = "cancelled"
+	// AppInstallActionWorkflowRunStatusInDashProgress captures enum value "in-progress"
+	AppInstallActionWorkflowRunStatusInDashProgress AppInstallActionWorkflowRunStatus = "in-progress"
 
-	// AppInstallActionWorkflowRunStatusUnknown captures enum value "unknown"
-	AppInstallActionWorkflowRunStatusUnknown AppInstallActionWorkflowRunStatus = "unknown"
+	// AppInstallActionWorkflowRunStatusQueued captures enum value "queued"
+	AppInstallActionWorkflowRunStatusQueued AppInstallActionWorkflowRunStatus = "queued"
 
 	// AppInstallActionWorkflowRunStatusRetried captures enum value "retried"
 	AppInstallActionWorkflowRunStatusRetried AppInstallActionWorkflowRunStatus = "retried"
+
+	// AppInstallActionWorkflowRunStatusTimedDashOut captures enum value "timed-out"
+	AppInstallActionWorkflowRunStatusTimedDashOut AppInstallActionWorkflowRunStatus = "timed-out"
+
+	// AppInstallActionWorkflowRunStatusUnknown captures enum value "unknown"
+	AppInstallActionWorkflowRunStatusUnknown AppInstallActionWorkflowRunStatus = "unknown"
 )
 
 // for schema
@@ -60,7 +60,7 @@ var appInstallActionWorkflowRunStatusEnum []any
 
 func init() {
 	var res []AppInstallActionWorkflowRunStatus
-	if err := json.Unmarshal([]byte(`["finished","queued","in-progress","error","timed-out","cancelled","unknown","retried"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["cancelled","error","finished","in-progress","queued","retried","timed-out","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

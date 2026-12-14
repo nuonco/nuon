@@ -1,7 +1,14 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Button } from '@/components/common/Button'
+import { Icon } from '@/components/common/Icon'
 import type { TAppFleet, TAppFleetFilters } from '@/types'
 import { AppFleet } from './AppFleet'
-import { appFleet, emptyAppFleet, filteredAppFleet } from './AppFleet.fixtures'
+import {
+  appFleet,
+  branchesWithoutInstallsFleet,
+  emptyAppFleet,
+  filteredAppFleet,
+} from './AppFleet.fixtures'
 import { FleetGroupInstalls } from './FleetGroupInstalls'
 import { hasActiveFilters, type TFleetView } from './fleet-utils'
 
@@ -14,11 +21,13 @@ const FleetStory = ({
   isLoading,
   initialView = 'table',
   initialFilters = {},
+  emptyAction,
 }: {
   fleet?: TAppFleet
   isLoading?: boolean
   initialView?: TFleetView
   initialFilters?: TAppFleetFilters
+  emptyAction?: ReactNode
 }) => {
   const [view, setView] = useState<TFleetView>(initialView)
   const [filters, setFilters] = useState<TAppFleetFilters>(initialFilters)
@@ -36,6 +45,7 @@ const FleetStory = ({
       onClearFilters={() => setFilters({})}
       view={view}
       onViewChange={setView}
+      emptyAction={emptyAction}
       labelOptions={['env:prod', 'region:us-east-1', 'tier:canary']}
       componentChoices={[
         { value: 'cmp-api', label: 'api' },
@@ -82,6 +92,24 @@ export const NoMatches = () => (
   />
 )
 
-export const Empty = () => <FleetStory fleet={emptyAppFleet} />
+export const NoAppBranches = () => (
+  <FleetStory
+    fleet={emptyAppFleet}
+    emptyAction={
+      <Button>
+        <Icon variant="PlusIcon" size={16} />
+        Create branch
+      </Button>
+    }
+  />
+)
+
+export const BranchesWithoutInstalls = () => (
+  <FleetStory fleet={branchesWithoutInstallsFleet} />
+)
+
+export const BranchesWithoutInstallsBoard = () => (
+  <FleetStory fleet={branchesWithoutInstallsFleet} initialView="board" />
+)
 
 export const Loading = () => <FleetStory isLoading />

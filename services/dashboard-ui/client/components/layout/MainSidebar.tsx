@@ -1,7 +1,6 @@
 import { useSidebar } from '@/hooks/use-sidebar'
 import { Icon } from '@/components/common/Icon'
 import { SidebarLogo } from '@/components/common/Logo/Logo'
-import { TransitionDiv } from '@/components/common/TransitionDiv'
 import { Text } from '@/components/common/Text'
 import { MainNav } from '@/components/navigation/MainNav'
 import { OrgSwitcher } from '@/components/orgs/OrgSwitcher'
@@ -67,13 +66,15 @@ export const MainSidebar = ({
             'grid-rows-[0fr] opacity-0': !isSidebarOpen,
           })}
         >
-          <div className="flex flex-col items-end p-4 overflow-hidden">
-            <Text variant="label" theme="neutral">
-              API: <b>{versions?.api?.version}</b>
-            </Text>
-            <Text variant="label" theme="neutral">
-              UI: <b>{versions?.ui?.version}</b>
-            </Text>
+          <div className="min-h-0 overflow-hidden">
+            <div className="flex flex-col items-end p-4">
+              <Text variant="label" theme="neutral">
+                API: <b>{versions?.api?.version}</b>
+              </Text>
+              <Text variant="label" theme="neutral">
+                UI: <b>{versions?.ui?.version}</b>
+              </Text>
+            </div>
           </div>
         </div>
       }

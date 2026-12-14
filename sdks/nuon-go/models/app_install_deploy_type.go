@@ -30,17 +30,17 @@ func (m AppInstallDeployType) Pointer() *AppInstallDeployType {
 
 const (
 
-	// AppInstallDeployTypeSyncDashImage captures enum value "sync-image"
-	AppInstallDeployTypeSyncDashImage AppInstallDeployType = "sync-image"
-
 	// AppInstallDeployTypeApply captures enum value "apply"
 	AppInstallDeployTypeApply AppInstallDeployType = "apply"
 
-	// AppInstallDeployTypeTeardown captures enum value "teardown"
-	AppInstallDeployTypeTeardown AppInstallDeployType = "teardown"
-
 	// AppInstallDeployTypeRecover captures enum value "recover"
 	AppInstallDeployTypeRecover AppInstallDeployType = "recover"
+
+	// AppInstallDeployTypeSyncDashImage captures enum value "sync-image"
+	AppInstallDeployTypeSyncDashImage AppInstallDeployType = "sync-image"
+
+	// AppInstallDeployTypeTeardown captures enum value "teardown"
+	AppInstallDeployTypeTeardown AppInstallDeployType = "teardown"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var appInstallDeployTypeEnum []any
 
 func init() {
 	var res []AppInstallDeployType
-	if err := json.Unmarshal([]byte(`["sync-image","apply","teardown","recover"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["apply","recover","sync-image","teardown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

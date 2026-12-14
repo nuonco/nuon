@@ -30,14 +30,29 @@ func (m PermissionsBundleID) Pointer() *PermissionsBundleID {
 
 const (
 
-	// PermissionsBundleIDOrgRead captures enum value "org:read"
-	PermissionsBundleIDOrgRead PermissionsBundleID = "org:read"
+	// PermissionsBundleIDAppAdmin captures enum value "app:admin"
+	PermissionsBundleIDAppAdmin PermissionsBundleID = "app:admin"
 
-	// PermissionsBundleIDOrgWrite captures enum value "org:write"
-	PermissionsBundleIDOrgWrite PermissionsBundleID = "org:write"
+	// PermissionsBundleIDAppEditor captures enum value "app:editor"
+	PermissionsBundleIDAppEditor PermissionsBundleID = "app:editor"
 
 	// PermissionsBundleIDAppRead captures enum value "app:read"
 	PermissionsBundleIDAppRead PermissionsBundleID = "app:read"
+
+	// PermissionsBundleIDAppDefinitionRead captures enum value "app_definition:read"
+	PermissionsBundleIDAppDefinitionRead PermissionsBundleID = "app_definition:read"
+
+	// PermissionsBundleIDAppDefinitionWrite captures enum value "app_definition:write"
+	PermissionsBundleIDAppDefinitionWrite PermissionsBundleID = "app_definition:write"
+
+	// PermissionsBundleIDCollectorProtocol captures enum value "collector:protocol"
+	PermissionsBundleIDCollectorProtocol PermissionsBundleID = "collector:protocol"
+
+	// PermissionsBundleIDInstallAdmin captures enum value "install:admin"
+	PermissionsBundleIDInstallAdmin PermissionsBundleID = "install:admin"
+
+	// PermissionsBundleIDInstallEditor captures enum value "install:editor"
+	PermissionsBundleIDInstallEditor PermissionsBundleID = "install:editor"
 
 	// PermissionsBundleIDInstallRead captures enum value "install:read"
 	PermissionsBundleIDInstallRead PermissionsBundleID = "install:read"
@@ -45,17 +60,32 @@ const (
 	// PermissionsBundleIDInstallWrite captures enum value "install:write"
 	PermissionsBundleIDInstallWrite PermissionsBundleID = "install:write"
 
-	// PermissionsBundleIDInstallEditor captures enum value "install:editor"
-	PermissionsBundleIDInstallEditor PermissionsBundleID = "install:editor"
+	// PermissionsBundleIDJobInstallProtocol captures enum value "job_install:protocol"
+	PermissionsBundleIDJobInstallProtocol PermissionsBundleID = "job_install:protocol"
 
-	// PermissionsBundleIDInstallAdmin captures enum value "install:admin"
-	PermissionsBundleIDInstallAdmin PermissionsBundleID = "install:admin"
+	// PermissionsBundleIDJobRunnerProtocol captures enum value "job_runner:protocol"
+	PermissionsBundleIDJobRunnerProtocol PermissionsBundleID = "job_runner:protocol"
+
+	// PermissionsBundleIDLogWriterProtocol captures enum value "log_writer:protocol"
+	PermissionsBundleIDLogWriterProtocol PermissionsBundleID = "log_writer:protocol"
+
+	// PermissionsBundleIDOrgEdit captures enum value "org:edit"
+	PermissionsBundleIDOrgEdit PermissionsBundleID = "org:edit"
+
+	// PermissionsBundleIDOrgRead captures enum value "org:read"
+	PermissionsBundleIDOrgRead PermissionsBundleID = "org:read"
+
+	// PermissionsBundleIDOrgWrite captures enum value "org:write"
+	PermissionsBundleIDOrgWrite PermissionsBundleID = "org:write"
 
 	// PermissionsBundleIDOrgAccessRead captures enum value "org_access:read"
 	PermissionsBundleIDOrgAccessRead PermissionsBundleID = "org_access:read"
 
 	// PermissionsBundleIDOrgReaderCompatibility captures enum value "org_reader:compatibility"
 	PermissionsBundleIDOrgReaderCompatibility PermissionsBundleID = "org_reader:compatibility"
+
+	// PermissionsBundleIDPhoneHomeProtocol captures enum value "phone_home:protocol"
+	PermissionsBundleIDPhoneHomeProtocol PermissionsBundleID = "phone_home:protocol"
 
 	// PermissionsBundleIDRunnerProtocol captures enum value "runner:protocol"
 	PermissionsBundleIDRunnerProtocol PermissionsBundleID = "runner:protocol"
@@ -66,41 +96,11 @@ const (
 	// PermissionsBundleIDRunnerJobProtocol captures enum value "runner_job:protocol"
 	PermissionsBundleIDRunnerJobProtocol PermissionsBundleID = "runner_job:protocol"
 
-	// PermissionsBundleIDJobRunnerProtocol captures enum value "job_runner:protocol"
-	PermissionsBundleIDJobRunnerProtocol PermissionsBundleID = "job_runner:protocol"
-
-	// PermissionsBundleIDJobInstallProtocol captures enum value "job_install:protocol"
-	PermissionsBundleIDJobInstallProtocol PermissionsBundleID = "job_install:protocol"
-
-	// PermissionsBundleIDStackProtocol captures enum value "stack:protocol"
-	PermissionsBundleIDStackProtocol PermissionsBundleID = "stack:protocol"
-
-	// PermissionsBundleIDCollectorProtocol captures enum value "collector:protocol"
-	PermissionsBundleIDCollectorProtocol PermissionsBundleID = "collector:protocol"
-
-	// PermissionsBundleIDPhoneHomeProtocol captures enum value "phone_home:protocol"
-	PermissionsBundleIDPhoneHomeProtocol PermissionsBundleID = "phone_home:protocol"
-
-	// PermissionsBundleIDLogWriterProtocol captures enum value "log_writer:protocol"
-	PermissionsBundleIDLogWriterProtocol PermissionsBundleID = "log_writer:protocol"
-
 	// PermissionsBundleIDRunnerJobRead captures enum value "runner_job:read"
 	PermissionsBundleIDRunnerJobRead PermissionsBundleID = "runner_job:read"
 
-	// PermissionsBundleIDAppDefinitionRead captures enum value "app_definition:read"
-	PermissionsBundleIDAppDefinitionRead PermissionsBundleID = "app_definition:read"
-
-	// PermissionsBundleIDAppDefinitionWrite captures enum value "app_definition:write"
-	PermissionsBundleIDAppDefinitionWrite PermissionsBundleID = "app_definition:write"
-
-	// PermissionsBundleIDAppEditor captures enum value "app:editor"
-	PermissionsBundleIDAppEditor PermissionsBundleID = "app:editor"
-
-	// PermissionsBundleIDAppAdmin captures enum value "app:admin"
-	PermissionsBundleIDAppAdmin PermissionsBundleID = "app:admin"
-
-	// PermissionsBundleIDOrgEdit captures enum value "org:edit"
-	PermissionsBundleIDOrgEdit PermissionsBundleID = "org:edit"
+	// PermissionsBundleIDStackProtocol captures enum value "stack:protocol"
+	PermissionsBundleIDStackProtocol PermissionsBundleID = "stack:protocol"
 )
 
 // for schema
@@ -108,7 +108,7 @@ var permissionsBundleIdEnum []any
 
 func init() {
 	var res []PermissionsBundleID
-	if err := json.Unmarshal([]byte(`["org:read","org:write","app:read","install:read","install:write","install:editor","install:admin","org_access:read","org_reader:compatibility","runner:protocol","runner_install:protocol","runner_job:protocol","job_runner:protocol","job_install:protocol","stack:protocol","collector:protocol","phone_home:protocol","log_writer:protocol","runner_job:read","app_definition:read","app_definition:write","app:editor","app:admin","org:edit"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app:admin","app:editor","app:read","app_definition:read","app_definition:write","collector:protocol","install:admin","install:editor","install:read","install:write","job_install:protocol","job_runner:protocol","log_writer:protocol","org:edit","org:read","org:write","org_access:read","org_reader:compatibility","phone_home:protocol","runner:protocol","runner_install:protocol","runner_job:protocol","runner_job:read","stack:protocol"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

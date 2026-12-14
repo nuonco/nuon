@@ -20,7 +20,12 @@ if [ ! -f "$SWAGGER_FILE" ]; then
   exit 1
 fi
 
-swagger_hash="$(shasum -a 256 "$SWAGGER_FILE" | awk '{print $1}')"
+normalized_dir="$(mktemp -d "${TMPDIR:-/tmp}/nuon-runner-sdk-swagger.XXXXXX")"
+trap 'rm -rf "$normalized_dir"' EXIT
+normalized_spec="$normalized_dir/runner_swagger.json"
+jq -f "$REPO_DIR/sdks/sort-enums.jq" "$SWAGGER_FILE" > "$normalized_spec"
+
+swagger_hash="$(shasum -a 256 "$normalized_spec" | awk '{print $1}')"
 previous_hash=""
 if [ -f "$STAMP_FILE" ]; then
   previous_hash="$(cat "$STAMP_FILE")"
@@ -33,7 +38,7 @@ if [ "$swagger_hash" != "$previous_hash" ]; then
     generate \
     client \
     --skip-tag-packages \
-    -f "$SWAGGER_FILE"
+    -f "$normalized_spec"
   echo "$swagger_hash" > "$STAMP_FILE"
 else
   echo >&2 "swagger spec unchanged, skipping client generation"

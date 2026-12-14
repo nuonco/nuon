@@ -30,11 +30,8 @@ func (m RefsRefType) Pointer() *RefsRefType {
 
 const (
 
-	// RefsRefTypeSandbox captures enum value "sandbox"
-	RefsRefTypeSandbox RefsRefType = "sandbox"
-
-	// RefsRefTypeInstallStack captures enum value "install_stack"
-	RefsRefTypeInstallStack RefsRefType = "install_stack"
+	// RefsRefTypeActions captures enum value "actions"
+	RefsRefTypeActions RefsRefType = "actions"
 
 	// RefsRefTypeComponent captures enum value "component"
 	RefsRefTypeComponent RefsRefType = "component"
@@ -45,11 +42,14 @@ const (
 	// RefsRefTypeInstallInputs captures enum value "install_inputs"
 	RefsRefTypeInstallInputs RefsRefType = "install_inputs"
 
+	// RefsRefTypeInstallStack captures enum value "install_stack"
+	RefsRefTypeInstallStack RefsRefType = "install_stack"
+
+	// RefsRefTypeSandbox captures enum value "sandbox"
+	RefsRefTypeSandbox RefsRefType = "sandbox"
+
 	// RefsRefTypeSecrets captures enum value "secrets"
 	RefsRefTypeSecrets RefsRefType = "secrets"
-
-	// RefsRefTypeActions captures enum value "actions"
-	RefsRefTypeActions RefsRefType = "actions"
 )
 
 // for schema
@@ -57,7 +57,7 @@ var refsRefTypeEnum []any
 
 func init() {
 	var res []RefsRefType
-	if err := json.Unmarshal([]byte(`["sandbox","install_stack","component","inputs","install_inputs","secrets","actions"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["actions","component","inputs","install_inputs","install_stack","sandbox","secrets"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

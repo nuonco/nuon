@@ -30,11 +30,11 @@ func (m AppRunnerProcessShutdownType) Pointer() *AppRunnerProcessShutdownType {
 
 const (
 
-	// AppRunnerProcessShutdownTypeGraceful captures enum value "graceful"
-	AppRunnerProcessShutdownTypeGraceful AppRunnerProcessShutdownType = "graceful"
-
 	// AppRunnerProcessShutdownTypeForce captures enum value "force"
 	AppRunnerProcessShutdownTypeForce AppRunnerProcessShutdownType = "force"
+
+	// AppRunnerProcessShutdownTypeGraceful captures enum value "graceful"
+	AppRunnerProcessShutdownTypeGraceful AppRunnerProcessShutdownType = "graceful"
 
 	// AppRunnerProcessShutdownTypeRestart captures enum value "restart"
 	AppRunnerProcessShutdownTypeRestart AppRunnerProcessShutdownType = "restart"
@@ -45,7 +45,7 @@ var appRunnerProcessShutdownTypeEnum []any
 
 func init() {
 	var res []AppRunnerProcessShutdownType
-	if err := json.Unmarshal([]byte(`["graceful","force","restart"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["force","graceful","restart"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

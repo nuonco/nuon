@@ -9,6 +9,7 @@ import (
 
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
 	pkgctx "github.com/nuonco/nuon/pkg/runner/ctx"
+	"github.com/nuonco/nuon/pkg/runner/managedregistry"
 )
 
 func (h *handler) Fetch(ctx context.Context, job *models.AppRunnerJob, jobExecution *models.AppRunnerJobExecution) error {
@@ -40,6 +41,9 @@ func (h *handler) Fetch(ctx context.Context, job *models.AppRunnerJob, jobExecut
 	h.state.jobExecutionID = jobExecution.ID
 	h.state.cfg = plan.ContainerImagePullPlan
 	h.state.regCfg = plan.Dst
+	if err := managedregistry.Resolve(ctx, h.apiClient, job.ID, h.state.regCfg); err != nil {
+		return err
+	}
 	h.state.resultTag = job.OwnerID
 	return nil
 }

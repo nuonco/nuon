@@ -30,29 +30,29 @@ func (m AppWorkflowStepApprovalType) Pointer() *AppWorkflowStepApprovalType {
 
 const (
 
-	// AppWorkflowStepApprovalTypeNoop captures enum value "noop"
-	AppWorkflowStepApprovalTypeNoop AppWorkflowStepApprovalType = "noop"
+	// AppWorkflowStepApprovalTypeAppBranchPlan captures enum value "app_branch_plan"
+	AppWorkflowStepApprovalTypeAppBranchPlan AppWorkflowStepApprovalType = "app_branch_plan"
 
 	// AppWorkflowStepApprovalTypeApproveDashAll captures enum value "approve-all"
 	AppWorkflowStepApprovalTypeApproveDashAll AppWorkflowStepApprovalType = "approve-all"
 
-	// AppWorkflowStepApprovalTypeTerraformPlan captures enum value "terraform_plan"
-	AppWorkflowStepApprovalTypeTerraformPlan AppWorkflowStepApprovalType = "terraform_plan"
+	// AppWorkflowStepApprovalTypeHelmApproval captures enum value "helm_approval"
+	AppWorkflowStepApprovalTypeHelmApproval AppWorkflowStepApprovalType = "helm_approval"
+
+	// AppWorkflowStepApprovalTypeInstallCreation captures enum value "install_creation"
+	AppWorkflowStepApprovalTypeInstallCreation AppWorkflowStepApprovalType = "install_creation"
 
 	// AppWorkflowStepApprovalTypeKubernetesManifestApproval captures enum value "kubernetes_manifest_approval"
 	AppWorkflowStepApprovalTypeKubernetesManifestApproval AppWorkflowStepApprovalType = "kubernetes_manifest_approval"
 
-	// AppWorkflowStepApprovalTypeHelmApproval captures enum value "helm_approval"
-	AppWorkflowStepApprovalTypeHelmApproval AppWorkflowStepApprovalType = "helm_approval"
+	// AppWorkflowStepApprovalTypeNoop captures enum value "noop"
+	AppWorkflowStepApprovalTypeNoop AppWorkflowStepApprovalType = "noop"
 
 	// AppWorkflowStepApprovalTypePulumiPlan captures enum value "pulumi_plan"
 	AppWorkflowStepApprovalTypePulumiPlan AppWorkflowStepApprovalType = "pulumi_plan"
 
-	// AppWorkflowStepApprovalTypeAppBranchPlan captures enum value "app_branch_plan"
-	AppWorkflowStepApprovalTypeAppBranchPlan AppWorkflowStepApprovalType = "app_branch_plan"
-
-	// AppWorkflowStepApprovalTypeInstallCreation captures enum value "install_creation"
-	AppWorkflowStepApprovalTypeInstallCreation AppWorkflowStepApprovalType = "install_creation"
+	// AppWorkflowStepApprovalTypeTerraformPlan captures enum value "terraform_plan"
+	AppWorkflowStepApprovalTypeTerraformPlan AppWorkflowStepApprovalType = "terraform_plan"
 )
 
 // for schema
@@ -60,7 +60,7 @@ var appWorkflowStepApprovalTypeEnum []any
 
 func init() {
 	var res []AppWorkflowStepApprovalType
-	if err := json.Unmarshal([]byte(`["noop","approve-all","terraform_plan","kubernetes_manifest_approval","helm_approval","pulumi_plan","app_branch_plan","install_creation"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app_branch_plan","approve-all","helm_approval","install_creation","kubernetes_manifest_approval","noop","pulumi_plan","terraform_plan"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

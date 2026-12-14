@@ -28,7 +28,7 @@ type ServiceAppCloudConnection struct {
 	Name string `json:"name,omitempty"`
 
 	// platform
-	// Enum: ["aws","gcp","azure"]
+	// Enum: ["aws","azure","gcp"]
 	Platform string `json:"platform,omitempty"`
 
 	// preset
@@ -67,7 +67,7 @@ var serviceAppCloudConnectionTypePlatformPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["aws","gcp","azure"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws","azure","gcp"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -80,11 +80,11 @@ const (
 	// ServiceAppCloudConnectionPlatformAws captures enum value "aws"
 	ServiceAppCloudConnectionPlatformAws string = "aws"
 
-	// ServiceAppCloudConnectionPlatformGcp captures enum value "gcp"
-	ServiceAppCloudConnectionPlatformGcp string = "gcp"
-
 	// ServiceAppCloudConnectionPlatformAzure captures enum value "azure"
 	ServiceAppCloudConnectionPlatformAzure string = "azure"
+
+	// ServiceAppCloudConnectionPlatformGcp captures enum value "gcp"
+	ServiceAppCloudConnectionPlatformGcp string = "gcp"
 )
 
 // prop value enum

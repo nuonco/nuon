@@ -16,6 +16,43 @@ type stderrResponse interface {
 	GetPayload() *models.StderrErrResponse
 }
 
+type accessErrorResponse interface {
+	error
+	Code() int
+	IsSuccess() bool
+	IsRedirect() bool
+	IsClientError() bool
+	IsCode(int) bool
+	IsServerError() bool
+	GetPayload() *models.ServiceAccessErrorResponse
+}
+
+type accessAPIError struct {
+	accessErrorResponse
+}
+
+func wrapAccessError(err error) error {
+	var accessErr accessErrorResponse
+	if errors.As(err, &accessErr) {
+		return &accessAPIError{accessErrorResponse: accessErr}
+	}
+	return err
+}
+
+func (e *accessAPIError) GetPayload() *models.StderrErrResponse {
+	payload := e.accessErrorResponse.GetPayload()
+	if payload == nil {
+		return &models.StderrErrResponse{}
+	}
+	return &models.StderrErrResponse{
+		Error: payload.Error, Description: payload.Description, UserError: payload.UserError,
+	}
+}
+
+func (e *accessAPIError) Unwrap() error {
+	return e.accessErrorResponse
+}
+
 // httpAPIError is a simple error type for hand-written SDK methods that
 // satisfies the stderrResponse interface so IsNotFound/IsForbidden/etc work.
 type httpAPIError struct {

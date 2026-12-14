@@ -95,6 +95,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 			{
 				require.NativeRoute(invites, require.Organization(permissions.OrgInvitesRead)).GET("", s.GetOrgInvites)
 				require.NativeRoute(invites, require.Organization(permissions.OrgInviteCreate)).POST("", s.CreateOrgInvite)
+				require.NativeRoute(invites, require.Organization(permissions.OrgInviteCreate)).POST("/scoped", s.CreateScopedOrgInvite)
 				require.NativeRoute(invites, require.Organization(permissions.OrgInviteCreate)).POST("/:invite_id/resend", s.ResendOrgInvite)
 				require.NativeRoute(invites, require.Organization(permissions.OrgInviteRevoke)).POST("/:invite_id/revoke", s.RevokeOrgInvite)
 			}

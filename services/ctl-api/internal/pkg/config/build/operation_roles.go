@@ -50,6 +50,9 @@ func OperationRoleRules(rules []OperationRoleRuleInput, configID string) ([]*app
 		if err != nil {
 			return nil, fmt.Errorf("invalid principal %q: %w", rule.Principal, err)
 		}
+		if rule.Operation == app.OperationSyncSecrets && (p.Type != principal.TypeSandbox || p.Name != "") {
+			return nil, fmt.Errorf("operation sync_secrets is only valid for principal nuon::sandbox")
+		}
 
 		out = append(out, &app.AppOperationRoleRule{
 			AppOperationRoleConfigID: configID,

@@ -240,6 +240,62 @@ func (c *Client) IssueFederatedToken(ctx context.Context, verified *app.OIDCTrus
 	return token, err
 }
 
+// IssueControlPlaneJobToken issues the only credential an isolated build
+// executor holds: its job's token. Earlier tokens for the job are revoked, so a
+// redispatched execution leaves no older executor able to report.
+func (c *Client) IssueControlPlaneJobToken(ctx context.Context, orgID, jobID string, ttl time.Duration) (*app.Token, error) {
+	ctx = cctx.Snapshot(ctx)
+	if orgID == "" || jobID == "" {
+		return nil, fmt.Errorf("org and job IDs are required")
+	}
+	if ttl <= 0 {
+		return nil, fmt.Errorf("token TTL must be positive")
+	}
+	var token *app.Token
+	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockOrg(tx, orgID); err != nil {
+			return err
+		}
+		var job app.RunnerJob
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where(app.RunnerJob{ID: jobID, OrgID: orgID, Executor: app.RunnerJobExecutorControlPlane}).
+			Take(&job).Error; err != nil {
+			return err
+		}
+		if job.RunnerID != "" || job.Status != app.RunnerJobStatusInProgress {
+			return ErrJobClaimConflict
+		}
+		client := c.withDB(tx)
+		acct, err := client.findAccountIdentity(ctx, ServiceAccountEmail(job.ID))
+		if err != nil {
+			return fmt.Errorf("job service account not provisioned: %w", err)
+		}
+		if _, err := client.revokeTokens(ctx, tx.Where(app.Token{AccountID: acct.ID, SourceType: app.TokenSourceTypeRunnerJob, SourceID: job.ID})); err != nil {
+			return err
+		}
+		token, err = client.IssueToken(ctx, acct.ID, ttl, IssueTokenRequest{OrgID: orgID, SourceType: app.TokenSourceTypeRunnerJob, SourceID: job.ID})
+		return err
+	})
+	return token, err
+}
+
+// RevokeControlPlaneJobTokens revokes every token issued to a control-plane
+// job's executor.
+func (c *Client) RevokeControlPlaneJobTokens(ctx context.Context, jobID string) error {
+	if jobID == "" {
+		return fmt.Errorf("job ID is required")
+	}
+	acct, err := c.findAccountIdentity(ctx, ServiceAccountEmail(jobID))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	_, err = c.revokeTokens(ctx, c.db.Where(app.Token{AccountID: acct.ID, SourceType: app.TokenSourceTypeRunnerJob, SourceID: jobID}))
+	return err
+}
+
 func (c *Client) ClaimRunnerJobToken(ctx context.Context, orgID, runnerID, jobID string) (*app.Token, error) {
 	ctx = cctx.Snapshot(ctx)
 	if orgID == "" || runnerID == "" || jobID == "" {

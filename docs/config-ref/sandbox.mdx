@@ -22,7 +22,7 @@ title: 'Sandbox'
 | **`env_vars`**<br/>object | environment variables<br/>Map of environment variables passed to Terraform as key-value pairs | **Optional** | - |
 | **`vars`**<br/>object | Terraform variables<br/>Map of Terraform input variables as key-value pairs. Supports templating | **Optional** | - |
 | **`var_file`**<br/>[array](#var_file) | Terraform variable files<br/>Array of external Terraform variable files to load. Each file contents support templating and external file sources: HTTP(S) URLs (https://example.com/vars.tfvars), git repositories (git::https://github.com/org/repo//path/to/vars.tfvars), file paths (file:///path/to/vars.tfvars), and relative paths (./vars.tfvars) | **Optional** | - |
-| **`operation_roles`**<br/>[array](#operation_roles) | operation-specific IAM role assignments<br/>Map of sandbox operations to IAM role names. Allows using different roles for different operations (provision, deprovision, reprovision). Roles must be defined in the CloudFormation stack deployed to the customer's AWS account. If not specified, default roles are used based on operation type | **Optional** | - |
+| **`operation_roles`**<br/>[array](#operation_roles) | operation-specific IAM role assignments<br/>Map of sandbox operations to IAM role names. Allows using different roles for different operations (provision, deprovision, reprovision, sync_secrets). Roles must be defined in the CloudFormation stack deployed to the customer's AWS account. If not specified, default roles are used based on operation type | **Optional** | - |
 | **`max_auto_retries`**<br/>integer | maximum automatic retry attempts on sandbox apply failure<br/>Maximum number of automatic retry attempts for failed sandbox provision, reprovision, and deprovision applies. Set to 0 to disable auto-retry. Default: 0 (disabled) | **Optional**<br/>Default: `"0"` | `"3"`, `"5"` |
 | **`skip_noops`**<br/>boolean | Skip the sandbox apply when the plan has no changes (a no-op). Defaults to false | **Optional**<br/>Default: `"false"` | `"true"` |
 | **`auto_approve_on_policies_passing`**<br/>boolean | Auto-approve the sandbox apply when all policy checks pass. Defaults to false | **Optional**<br/>Default: `"false"` | `"true"` |
@@ -53,6 +53,6 @@ title: 'Sandbox'
 
 | Property | Description | Values | Example |
 |----------|----------|----------|----------|
-| **`operation`**<br/>string | operation type<br/>Type of operation: provision, deprovision, update, reprovision, or trigger | **✅ Required** | `"provision"`, `"deploy"`, `"deprovision"` |
+| **`operation`**<br/>string | operation type<br/>Sandbox: provision, deprovision, reprovision, or sync_secrets. Components: deploy or teardown. sync_secrets is only valid on the sandbox | **✅ Required** | `"provision"`, `"deploy"`, `"sync_secrets"` |
 | **`role`**<br/>string | IAM role name<br/>Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs | **✅ Required** | `"{{.nuon.install.id}}-maintenance"`, `"{{.nuon.install.id}}-provision"` |
 

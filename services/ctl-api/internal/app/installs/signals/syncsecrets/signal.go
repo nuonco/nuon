@@ -28,6 +28,7 @@ type Signal struct {
 	InstallID      string
 	WorkflowStepID string
 	SandboxMode    bool
+	Role           string
 
 	runnerJobID string
 }
@@ -117,16 +118,18 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 
 	l.Info("creating plan")
-	syncSecretsPlan, err := plan.AwaitCreateSyncSecretsPlan(ctx, &plan.CreateSyncSecretsPlanRequest{
+	planResponse, err := plan.AwaitCreateSyncSecretsPlan(ctx, &plan.CreateSyncSecretsPlanRequest{
 		InstallID: install.ID,
+		Role:      s.Role,
 	}, &workflow.ChildWorkflowOptions{
 		WorkflowID: fmt.Sprintf("%s-create-sync-secrets-plan", workflow.GetInfo(ctx).WorkflowExecution.ID),
 	})
 	if err != nil {
 		return errors.Wrap(err, "unable to create plan")
 	}
+	syncSecretsPlan := planResponse.Plan
 
-	if len(syncSecretsPlan.KubernetesSecrets) < 1 {
+	if syncSecretsPlan == nil || len(syncSecretsPlan.KubernetesSecrets) < 1 {
 		l.Debug("no secrets to sync")
 		return nil
 	}
@@ -162,6 +165,16 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		},
 	}); err != nil {
 		return fmt.Errorf("unable to save plan: %w", err)
+	}
+
+	if planResponse.RoleSelection != nil {
+		if err := activities.AwaitRecordInstallRoleUsage(ctx, &activities.RecordInstallRoleUsageRequest{
+			InstallID:     install.ID,
+			RunnerJobID:   runnerJob.ID,
+			RoleSelection: planResponse.RoleSelection,
+		}); err != nil {
+			return fmt.Errorf("unable to record install role usage: %w", err)
+		}
 	}
 
 	l.Info("queueing job and waiting on execution")

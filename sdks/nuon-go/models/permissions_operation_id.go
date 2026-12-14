@@ -30,17 +30,227 @@ func (m PermissionsOperationID) Pointer() *PermissionsOperationID {
 
 const (
 
-	// PermissionsOperationIDOrgDotUpdate captures enum value "org.update"
-	PermissionsOperationIDOrgDotUpdate PermissionsOperationID = "org.update"
+	// PermissionsOperationIDActionDotAdhocDotExecute captures enum value "action.adhoc.execute"
+	PermissionsOperationIDActionDotAdhocDotExecute PermissionsOperationID = "action.adhoc.execute"
+
+	// PermissionsOperationIDActionDotConfigDotCreate captures enum value "action.config.create"
+	PermissionsOperationIDActionDotConfigDotCreate PermissionsOperationID = "action.config.create"
+
+	// PermissionsOperationIDActionDotCreate captures enum value "action.create"
+	PermissionsOperationIDActionDotCreate PermissionsOperationID = "action.create"
+
+	// PermissionsOperationIDActionDotDelete captures enum value "action.delete"
+	PermissionsOperationIDActionDotDelete PermissionsOperationID = "action.delete"
+
+	// PermissionsOperationIDActionDotInspect captures enum value "action.inspect"
+	PermissionsOperationIDActionDotInspect PermissionsOperationID = "action.inspect"
+
+	// PermissionsOperationIDActionDotRunDotLogsDotDelete captures enum value "action.run.logs.delete"
+	PermissionsOperationIDActionDotRunDotLogsDotDelete PermissionsOperationID = "action.run.logs.delete"
+
+	// PermissionsOperationIDActionDotRunDotReport captures enum value "action.run.report"
+	PermissionsOperationIDActionDotRunDotReport PermissionsOperationID = "action.run.report"
+
+	// PermissionsOperationIDActionDotUpdate captures enum value "action.update"
+	PermissionsOperationIDActionDotUpdate PermissionsOperationID = "action.update"
+
+	// PermissionsOperationIDAppDotAutomationDotManage captures enum value "app.automation.manage"
+	PermissionsOperationIDAppDotAutomationDotManage PermissionsOperationID = "app.automation.manage"
+
+	// PermissionsOperationIDAppDotBranchDotDelete captures enum value "app.branch.delete"
+	PermissionsOperationIDAppDotBranchDotDelete PermissionsOperationID = "app.branch.delete"
+
+	// PermissionsOperationIDAppDotBranchDotRead captures enum value "app.branch.read"
+	PermissionsOperationIDAppDotBranchDotRead PermissionsOperationID = "app.branch.read"
+
+	// PermissionsOperationIDAppDotBranchDotWrite captures enum value "app.branch.write"
+	PermissionsOperationIDAppDotBranchDotWrite PermissionsOperationID = "app.branch.write"
+
+	// PermissionsOperationIDAppDotBuildDotCreate captures enum value "app.build.create"
+	PermissionsOperationIDAppDotBuildDotCreate PermissionsOperationID = "app.build.create"
+
+	// PermissionsOperationIDAppDotBuildDotRead captures enum value "app.build.read"
+	PermissionsOperationIDAppDotBuildDotRead PermissionsOperationID = "app.build.read"
+
+	// PermissionsOperationIDAppDotBundleDotCreate captures enum value "app.bundle.create"
+	PermissionsOperationIDAppDotBundleDotCreate PermissionsOperationID = "app.bundle.create"
+
+	// PermissionsOperationIDAppDotBundleDotDownload captures enum value "app.bundle.download"
+	PermissionsOperationIDAppDotBundleDotDownload PermissionsOperationID = "app.bundle.download"
+
+	// PermissionsOperationIDAppDotBundleDotRead captures enum value "app.bundle.read"
+	PermissionsOperationIDAppDotBundleDotRead PermissionsOperationID = "app.bundle.read"
+
+	// PermissionsOperationIDAppDotComponentsDotBuild captures enum value "app.components.build"
+	PermissionsOperationIDAppDotComponentsDotBuild PermissionsOperationID = "app.components.build"
+
+	// PermissionsOperationIDAppDotConfigDotApply captures enum value "app.config.apply"
+	PermissionsOperationIDAppDotConfigDotApply PermissionsOperationID = "app.config.apply"
+
+	// PermissionsOperationIDAppDotConfigDotRead captures enum value "app.config.read"
+	PermissionsOperationIDAppDotConfigDotRead PermissionsOperationID = "app.config.read"
+
+	// PermissionsOperationIDAppDotConfigDotWrite captures enum value "app.config.write"
+	PermissionsOperationIDAppDotConfigDotWrite PermissionsOperationID = "app.config.write"
+
+	// PermissionsOperationIDAppDotCreate captures enum value "app.create"
+	PermissionsOperationIDAppDotCreate PermissionsOperationID = "app.create"
+
+	// PermissionsOperationIDAppDotDelete captures enum value "app.delete"
+	PermissionsOperationIDAppDotDelete PermissionsOperationID = "app.delete"
+
+	// PermissionsOperationIDAppDotInspect captures enum value "app.inspect"
+	PermissionsOperationIDAppDotInspect PermissionsOperationID = "app.inspect"
+
+	// PermissionsOperationIDAppDotSecretsDotRead captures enum value "app.secrets.read"
+	PermissionsOperationIDAppDotSecretsDotRead PermissionsOperationID = "app.secrets.read"
+
+	// PermissionsOperationIDAppDotSecretsDotWrite captures enum value "app.secrets.write"
+	PermissionsOperationIDAppDotSecretsDotWrite PermissionsOperationID = "app.secrets.write"
+
+	// PermissionsOperationIDAppDotUpdate captures enum value "app.update"
+	PermissionsOperationIDAppDotUpdate PermissionsOperationID = "app.update"
+
+	// PermissionsOperationIDCloudConnectionDotCreate captures enum value "cloud_connection.create"
+	PermissionsOperationIDCloudConnectionDotCreate PermissionsOperationID = "cloud_connection.create"
+
+	// PermissionsOperationIDCloudConnectionDotDelete captures enum value "cloud_connection.delete"
+	PermissionsOperationIDCloudConnectionDotDelete PermissionsOperationID = "cloud_connection.delete"
+
+	// PermissionsOperationIDCloudConnectionDotRead captures enum value "cloud_connection.read"
+	PermissionsOperationIDCloudConnectionDotRead PermissionsOperationID = "cloud_connection.read"
+
+	// PermissionsOperationIDCloudConnectionDotVerify captures enum value "cloud_connection.verify"
+	PermissionsOperationIDCloudConnectionDotVerify PermissionsOperationID = "cloud_connection.verify"
+
+	// PermissionsOperationIDComponentDotBuildDotCreate captures enum value "component.build.create"
+	PermissionsOperationIDComponentDotBuildDotCreate PermissionsOperationID = "component.build.create"
+
+	// PermissionsOperationIDComponentDotConfigDotRead captures enum value "component.config.read"
+	PermissionsOperationIDComponentDotConfigDotRead PermissionsOperationID = "component.config.read"
+
+	// PermissionsOperationIDComponentDotConfigDotWrite captures enum value "component.config.write"
+	PermissionsOperationIDComponentDotConfigDotWrite PermissionsOperationID = "component.config.write"
+
+	// PermissionsOperationIDComponentDotCreate captures enum value "component.create"
+	PermissionsOperationIDComponentDotCreate PermissionsOperationID = "component.create"
+
+	// PermissionsOperationIDComponentDotDelete captures enum value "component.delete"
+	PermissionsOperationIDComponentDotDelete PermissionsOperationID = "component.delete"
+
+	// PermissionsOperationIDComponentDotInspect captures enum value "component.inspect"
+	PermissionsOperationIDComponentDotInspect PermissionsOperationID = "component.inspect"
+
+	// PermissionsOperationIDComponentDotUpdate captures enum value "component.update"
+	PermissionsOperationIDComponentDotUpdate PermissionsOperationID = "component.update"
+
+	// PermissionsOperationIDComponentBuildDotCancel captures enum value "component_build.cancel"
+	PermissionsOperationIDComponentBuildDotCancel PermissionsOperationID = "component_build.cancel"
+
+	// PermissionsOperationIDComponentBuildDotInspect captures enum value "component_build.inspect"
+	PermissionsOperationIDComponentBuildDotInspect PermissionsOperationID = "component_build.inspect"
+
+	// PermissionsOperationIDExecutionDotConfigDotRead captures enum value "execution.config.read"
+	PermissionsOperationIDExecutionDotConfigDotRead PermissionsOperationID = "execution.config.read"
+
+	// PermissionsOperationIDHelmDotReleaseDotDelete captures enum value "helm.release.delete"
+	PermissionsOperationIDHelmDotReleaseDotDelete PermissionsOperationID = "helm.release.delete"
+
+	// PermissionsOperationIDHelmDotReleaseDotRead captures enum value "helm.release.read"
+	PermissionsOperationIDHelmDotReleaseDotRead PermissionsOperationID = "helm.release.read"
+
+	// PermissionsOperationIDHelmDotReleaseDotWrite captures enum value "helm.release.write"
+	PermissionsOperationIDHelmDotReleaseDotWrite PermissionsOperationID = "helm.release.write"
+
+	// PermissionsOperationIDImageRepositoryDotCreate captures enum value "image_repository.create"
+	PermissionsOperationIDImageRepositoryDotCreate PermissionsOperationID = "image_repository.create"
+
+	// PermissionsOperationIDImageRepositoryDotDelete captures enum value "image_repository.delete"
+	PermissionsOperationIDImageRepositoryDotDelete PermissionsOperationID = "image_repository.delete"
+
+	// PermissionsOperationIDImageRepositoryDotRead captures enum value "image_repository.read"
+	PermissionsOperationIDImageRepositoryDotRead PermissionsOperationID = "image_repository.read"
+
+	// PermissionsOperationIDInstallDotActionDotInspect captures enum value "install.action.inspect"
+	PermissionsOperationIDInstallDotActionDotInspect PermissionsOperationID = "install.action.inspect"
+
+	// PermissionsOperationIDInstallDotAdminister captures enum value "install.administer"
+	PermissionsOperationIDInstallDotAdminister PermissionsOperationID = "install.administer"
+
+	// PermissionsOperationIDInstallDotCollectorDotManage captures enum value "install.collector.manage"
+	PermissionsOperationIDInstallDotCollectorDotManage PermissionsOperationID = "install.collector.manage"
+
+	// PermissionsOperationIDInstallDotConfigDotRead captures enum value "install.config.read"
+	PermissionsOperationIDInstallDotConfigDotRead PermissionsOperationID = "install.config.read"
+
+	// PermissionsOperationIDInstallDotConfigure captures enum value "install.configure"
+	PermissionsOperationIDInstallDotConfigure PermissionsOperationID = "install.configure"
+
+	// PermissionsOperationIDInstallDotCreate captures enum value "install.create"
+	PermissionsOperationIDInstallDotCreate PermissionsOperationID = "install.create"
+
+	// PermissionsOperationIDInstallDotExecute captures enum value "install.execute"
+	PermissionsOperationIDInstallDotExecute PermissionsOperationID = "install.execute"
+
+	// PermissionsOperationIDInstallDotHistoryDotRead captures enum value "install.history.read"
+	PermissionsOperationIDInstallDotHistoryDotRead PermissionsOperationID = "install.history.read"
+
+	// PermissionsOperationIDInstallDotInspect captures enum value "install.inspect"
+	PermissionsOperationIDInstallDotInspect PermissionsOperationID = "install.inspect"
+
+	// PermissionsOperationIDInstallDotRunbookDotInspect captures enum value "install.runbook.inspect"
+	PermissionsOperationIDInstallDotRunbookDotInspect PermissionsOperationID = "install.runbook.inspect"
+
+	// PermissionsOperationIDInstallDotRunnerDotBootstrap captures enum value "install.runner.bootstrap"
+	PermissionsOperationIDInstallDotRunnerDotBootstrap PermissionsOperationID = "install.runner.bootstrap"
+
+	// PermissionsOperationIDInstallDotStateDotRead captures enum value "install.state.read"
+	PermissionsOperationIDInstallDotStateDotRead PermissionsOperationID = "install.state.read"
+
+	// PermissionsOperationIDLogStreamDotAppend captures enum value "log_stream.append"
+	PermissionsOperationIDLogStreamDotAppend PermissionsOperationID = "log_stream.append"
+
+	// PermissionsOperationIDLogStreamDotRead captures enum value "log_stream.read"
+	PermissionsOperationIDLogStreamDotRead PermissionsOperationID = "log_stream.read"
+
+	// PermissionsOperationIDNotebookDotCreate captures enum value "notebook.create"
+	PermissionsOperationIDNotebookDotCreate PermissionsOperationID = "notebook.create"
+
+	// PermissionsOperationIDNotebookDotDelete captures enum value "notebook.delete"
+	PermissionsOperationIDNotebookDotDelete PermissionsOperationID = "notebook.delete"
+
+	// PermissionsOperationIDNotebookDotExecute captures enum value "notebook.execute"
+	PermissionsOperationIDNotebookDotExecute PermissionsOperationID = "notebook.execute"
+
+	// PermissionsOperationIDNotebookDotInspect captures enum value "notebook.inspect"
+	PermissionsOperationIDNotebookDotInspect PermissionsOperationID = "notebook.inspect"
+
+	// PermissionsOperationIDNotebookDotUpdate captures enum value "notebook.update"
+	PermissionsOperationIDNotebookDotUpdate PermissionsOperationID = "notebook.update"
+
+	// PermissionsOperationIDOnboardingDotManage captures enum value "onboarding.manage"
+	PermissionsOperationIDOnboardingDotManage PermissionsOperationID = "onboarding.manage"
 
 	// PermissionsOperationIDOrgDotDelete captures enum value "org.delete"
 	PermissionsOperationIDOrgDotDelete PermissionsOperationID = "org.delete"
 
-	// PermissionsOperationIDOrgDotTelemetryDotUpdate captures enum value "org.telemetry.update"
-	PermissionsOperationIDOrgDotTelemetryDotUpdate PermissionsOperationID = "org.telemetry.update"
+	// PermissionsOperationIDOrgDotFeaturesDotRead captures enum value "org.features.read"
+	PermissionsOperationIDOrgDotFeaturesDotRead PermissionsOperationID = "org.features.read"
 
-	// PermissionsOperationIDOrgDotMembersDotRead captures enum value "org.members.read"
-	PermissionsOperationIDOrgDotMembersDotRead PermissionsOperationID = "org.members.read"
+	// PermissionsOperationIDOrgDotFeaturesDotUpdate captures enum value "org.features.update"
+	PermissionsOperationIDOrgDotFeaturesDotUpdate PermissionsOperationID = "org.features.update"
+
+	// PermissionsOperationIDOrgDotInspect captures enum value "org.inspect"
+	PermissionsOperationIDOrgDotInspect PermissionsOperationID = "org.inspect"
+
+	// PermissionsOperationIDOrgDotInviteDotCreate captures enum value "org.invite.create"
+	PermissionsOperationIDOrgDotInviteDotCreate PermissionsOperationID = "org.invite.create"
+
+	// PermissionsOperationIDOrgDotInviteDotRevoke captures enum value "org.invite.revoke"
+	PermissionsOperationIDOrgDotInviteDotRevoke PermissionsOperationID = "org.invite.revoke"
+
+	// PermissionsOperationIDOrgDotInvitesDotRead captures enum value "org.invites.read"
+	PermissionsOperationIDOrgDotInvitesDotRead PermissionsOperationID = "org.invites.read"
 
 	// PermissionsOperationIDOrgDotMemberDotAdd captures enum value "org.member.add"
 	PermissionsOperationIDOrgDotMemberDotAdd PermissionsOperationID = "org.member.add"
@@ -51,173 +261,59 @@ const (
 	// PermissionsOperationIDOrgDotMemberDotRoleDotUpdate captures enum value "org.member.role.update"
 	PermissionsOperationIDOrgDotMemberDotRoleDotUpdate PermissionsOperationID = "org.member.role.update"
 
-	// PermissionsOperationIDOrgDotInvitesDotRead captures enum value "org.invites.read"
-	PermissionsOperationIDOrgDotInvitesDotRead PermissionsOperationID = "org.invites.read"
-
-	// PermissionsOperationIDOrgDotInviteDotCreate captures enum value "org.invite.create"
-	PermissionsOperationIDOrgDotInviteDotCreate PermissionsOperationID = "org.invite.create"
-
-	// PermissionsOperationIDOrgDotInviteDotRevoke captures enum value "org.invite.revoke"
-	PermissionsOperationIDOrgDotInviteDotRevoke PermissionsOperationID = "org.invite.revoke"
+	// PermissionsOperationIDOrgDotMembersDotRead captures enum value "org.members.read"
+	PermissionsOperationIDOrgDotMembersDotRead PermissionsOperationID = "org.members.read"
 
 	// PermissionsOperationIDOrgDotStatsDotRead captures enum value "org.stats.read"
 	PermissionsOperationIDOrgDotStatsDotRead PermissionsOperationID = "org.stats.read"
 
-	// PermissionsOperationIDOrgDotFeaturesDotRead captures enum value "org.features.read"
-	PermissionsOperationIDOrgDotFeaturesDotRead PermissionsOperationID = "org.features.read"
+	// PermissionsOperationIDOrgDotTelemetryDotUpdate captures enum value "org.telemetry.update"
+	PermissionsOperationIDOrgDotTelemetryDotUpdate PermissionsOperationID = "org.telemetry.update"
 
-	// PermissionsOperationIDOrgDotFeaturesDotUpdate captures enum value "org.features.update"
-	PermissionsOperationIDOrgDotFeaturesDotUpdate PermissionsOperationID = "org.features.update"
-
-	// PermissionsOperationIDOrgDotWebhooksDotRead captures enum value "org.webhooks.read"
-	PermissionsOperationIDOrgDotWebhooksDotRead PermissionsOperationID = "org.webhooks.read"
+	// PermissionsOperationIDOrgDotUpdate captures enum value "org.update"
+	PermissionsOperationIDOrgDotUpdate PermissionsOperationID = "org.update"
 
 	// PermissionsOperationIDOrgDotWebhookDotCreate captures enum value "org.webhook.create"
 	PermissionsOperationIDOrgDotWebhookDotCreate PermissionsOperationID = "org.webhook.create"
 
-	// PermissionsOperationIDOrgDotWebhookDotUpdate captures enum value "org.webhook.update"
-	PermissionsOperationIDOrgDotWebhookDotUpdate PermissionsOperationID = "org.webhook.update"
-
 	// PermissionsOperationIDOrgDotWebhookDotDelete captures enum value "org.webhook.delete"
 	PermissionsOperationIDOrgDotWebhookDotDelete PermissionsOperationID = "org.webhook.delete"
 
-	// PermissionsOperationIDOnboardingDotManage captures enum value "onboarding.manage"
-	PermissionsOperationIDOnboardingDotManage PermissionsOperationID = "onboarding.manage"
+	// PermissionsOperationIDOrgDotWebhookDotUpdate captures enum value "org.webhook.update"
+	PermissionsOperationIDOrgDotWebhookDotUpdate PermissionsOperationID = "org.webhook.update"
 
-	// PermissionsOperationIDRunnerDotInspect captures enum value "runner.inspect"
-	PermissionsOperationIDRunnerDotInspect PermissionsOperationID = "runner.inspect"
+	// PermissionsOperationIDOrgDotWebhooksDotRead captures enum value "org.webhooks.read"
+	PermissionsOperationIDOrgDotWebhooksDotRead PermissionsOperationID = "org.webhooks.read"
 
-	// PermissionsOperationIDRunnerDotControl captures enum value "runner.control"
-	PermissionsOperationIDRunnerDotControl PermissionsOperationID = "runner.control"
+	// PermissionsOperationIDPolicyAnalyticsDotRead captures enum value "policy_analytics.read"
+	PermissionsOperationIDPolicyAnalyticsDotRead PermissionsOperationID = "policy_analytics.read"
 
-	// PermissionsOperationIDRunnerDotSettingsDotUpdate captures enum value "runner.settings.update"
-	PermissionsOperationIDRunnerDotSettingsDotUpdate PermissionsOperationID = "runner.settings.update"
+	// PermissionsOperationIDPolicyReportDotInspect captures enum value "policy_report.inspect"
+	PermissionsOperationIDPolicyReportDotInspect PermissionsOperationID = "policy_report.inspect"
 
-	// PermissionsOperationIDRunnerDotTokensDotPrune captures enum value "runner.tokens.prune"
-	PermissionsOperationIDRunnerDotTokensDotPrune PermissionsOperationID = "runner.tokens.prune"
+	// PermissionsOperationIDQueueDotGraphDotRead captures enum value "queue.graph.read"
+	PermissionsOperationIDQueueDotGraphDotRead PermissionsOperationID = "queue.graph.read"
 
-	// PermissionsOperationIDTerraformDotRead captures enum value "terraform.read"
-	PermissionsOperationIDTerraformDotRead PermissionsOperationID = "terraform.read"
-
-	// PermissionsOperationIDTerraformDotCreate captures enum value "terraform.create"
-	PermissionsOperationIDTerraformDotCreate PermissionsOperationID = "terraform.create"
-
-	// PermissionsOperationIDTerraformDotDelete captures enum value "terraform.delete"
-	PermissionsOperationIDTerraformDotDelete PermissionsOperationID = "terraform.delete"
-
-	// PermissionsOperationIDTerraformDotLock captures enum value "terraform.lock"
-	PermissionsOperationIDTerraformDotLock PermissionsOperationID = "terraform.lock"
-
-	// PermissionsOperationIDTerraformDotStateDotWrite captures enum value "terraform.state.write"
-	PermissionsOperationIDTerraformDotStateDotWrite PermissionsOperationID = "terraform.state.write"
-
-	// PermissionsOperationIDTriggerDotRead captures enum value "trigger.read"
-	PermissionsOperationIDTriggerDotRead PermissionsOperationID = "trigger.read"
-
-	// PermissionsOperationIDTriggerDotCreate captures enum value "trigger.create"
-	PermissionsOperationIDTriggerDotCreate PermissionsOperationID = "trigger.create"
-
-	// PermissionsOperationIDTriggerDotDelete captures enum value "trigger.delete"
-	PermissionsOperationIDTriggerDotDelete PermissionsOperationID = "trigger.delete"
-
-	// PermissionsOperationIDTriggerDotCredentialsDotManage captures enum value "trigger.credentials.manage"
-	PermissionsOperationIDTriggerDotCredentialsDotManage PermissionsOperationID = "trigger.credentials.manage"
-
-	// PermissionsOperationIDTriggerDotUpdate captures enum value "trigger.update"
-	PermissionsOperationIDTriggerDotUpdate PermissionsOperationID = "trigger.update"
-
-	// PermissionsOperationIDTriggerDotReplay captures enum value "trigger.replay"
-	PermissionsOperationIDTriggerDotReplay PermissionsOperationID = "trigger.replay"
-
-	// PermissionsOperationIDTriggerDotDispatchDotRetry captures enum value "trigger.dispatch.retry"
-	PermissionsOperationIDTriggerDotDispatchDotRetry PermissionsOperationID = "trigger.dispatch.retry"
+	// PermissionsOperationIDQueueDotInspect captures enum value "queue.inspect"
+	PermissionsOperationIDQueueDotInspect PermissionsOperationID = "queue.inspect"
 
 	// PermissionsOperationIDRoleDotRead captures enum value "role.read"
 	PermissionsOperationIDRoleDotRead PermissionsOperationID = "role.read"
 
-	// PermissionsOperationIDServiceAccountDotRead captures enum value "service_account.read"
-	PermissionsOperationIDServiceAccountDotRead PermissionsOperationID = "service_account.read"
+	// PermissionsOperationIDRunbookDotConfigDotCreate captures enum value "runbook.config.create"
+	PermissionsOperationIDRunbookDotConfigDotCreate PermissionsOperationID = "runbook.config.create"
 
-	// PermissionsOperationIDServiceAccountDotCreate captures enum value "service_account.create"
-	PermissionsOperationIDServiceAccountDotCreate PermissionsOperationID = "service_account.create"
+	// PermissionsOperationIDRunbookDotCreate captures enum value "runbook.create"
+	PermissionsOperationIDRunbookDotCreate PermissionsOperationID = "runbook.create"
 
-	// PermissionsOperationIDServiceAccountDotUpdate captures enum value "service_account.update"
-	PermissionsOperationIDServiceAccountDotUpdate PermissionsOperationID = "service_account.update"
+	// PermissionsOperationIDRunbookDotDelete captures enum value "runbook.delete"
+	PermissionsOperationIDRunbookDotDelete PermissionsOperationID = "runbook.delete"
 
-	// PermissionsOperationIDServiceAccountDotRoleDotUpdate captures enum value "service_account.role.update"
-	PermissionsOperationIDServiceAccountDotRoleDotUpdate PermissionsOperationID = "service_account.role.update"
+	// PermissionsOperationIDRunbookDotInspect captures enum value "runbook.inspect"
+	PermissionsOperationIDRunbookDotInspect PermissionsOperationID = "runbook.inspect"
 
-	// PermissionsOperationIDServiceAccountDotDelete captures enum value "service_account.delete"
-	PermissionsOperationIDServiceAccountDotDelete PermissionsOperationID = "service_account.delete"
-
-	// PermissionsOperationIDTokenDotRead captures enum value "token.read"
-	PermissionsOperationIDTokenDotRead PermissionsOperationID = "token.read"
-
-	// PermissionsOperationIDTokenDotCreate captures enum value "token.create"
-	PermissionsOperationIDTokenDotCreate PermissionsOperationID = "token.create"
-
-	// PermissionsOperationIDTokenDotDelete captures enum value "token.delete"
-	PermissionsOperationIDTokenDotDelete PermissionsOperationID = "token.delete"
-
-	// PermissionsOperationIDTrustPolicyDotRead captures enum value "trust_policy.read"
-	PermissionsOperationIDTrustPolicyDotRead PermissionsOperationID = "trust_policy.read"
-
-	// PermissionsOperationIDTrustPolicyDotCreate captures enum value "trust_policy.create"
-	PermissionsOperationIDTrustPolicyDotCreate PermissionsOperationID = "trust_policy.create"
-
-	// PermissionsOperationIDTrustPolicyDotUpdate captures enum value "trust_policy.update"
-	PermissionsOperationIDTrustPolicyDotUpdate PermissionsOperationID = "trust_policy.update"
-
-	// PermissionsOperationIDTrustPolicyDotDelete captures enum value "trust_policy.delete"
-	PermissionsOperationIDTrustPolicyDotDelete PermissionsOperationID = "trust_policy.delete"
-
-	// PermissionsOperationIDCloudConnectionDotRead captures enum value "cloud_connection.read"
-	PermissionsOperationIDCloudConnectionDotRead PermissionsOperationID = "cloud_connection.read"
-
-	// PermissionsOperationIDCloudConnectionDotCreate captures enum value "cloud_connection.create"
-	PermissionsOperationIDCloudConnectionDotCreate PermissionsOperationID = "cloud_connection.create"
-
-	// PermissionsOperationIDCloudConnectionDotDelete captures enum value "cloud_connection.delete"
-	PermissionsOperationIDCloudConnectionDotDelete PermissionsOperationID = "cloud_connection.delete"
-
-	// PermissionsOperationIDCloudConnectionDotVerify captures enum value "cloud_connection.verify"
-	PermissionsOperationIDCloudConnectionDotVerify PermissionsOperationID = "cloud_connection.verify"
-
-	// PermissionsOperationIDImageRepositoryDotRead captures enum value "image_repository.read"
-	PermissionsOperationIDImageRepositoryDotRead PermissionsOperationID = "image_repository.read"
-
-	// PermissionsOperationIDImageRepositoryDotCreate captures enum value "image_repository.create"
-	PermissionsOperationIDImageRepositoryDotCreate PermissionsOperationID = "image_repository.create"
-
-	// PermissionsOperationIDImageRepositoryDotDelete captures enum value "image_repository.delete"
-	PermissionsOperationIDImageRepositoryDotDelete PermissionsOperationID = "image_repository.delete"
-
-	// PermissionsOperationIDVcsConnectionDotRead captures enum value "vcs_connection.read"
-	PermissionsOperationIDVcsConnectionDotRead PermissionsOperationID = "vcs_connection.read"
-
-	// PermissionsOperationIDVcsConnectionDotCreate captures enum value "vcs_connection.create"
-	PermissionsOperationIDVcsConnectionDotCreate PermissionsOperationID = "vcs_connection.create"
-
-	// PermissionsOperationIDVcsConnectionDotDelete captures enum value "vcs_connection.delete"
-	PermissionsOperationIDVcsConnectionDotDelete PermissionsOperationID = "vcs_connection.delete"
-
-	// PermissionsOperationIDVcsWebhookDotSubscribe captures enum value "vcs_webhook.subscribe"
-	PermissionsOperationIDVcsWebhookDotSubscribe PermissionsOperationID = "vcs_webhook.subscribe"
-
-	// PermissionsOperationIDSlackDotRead captures enum value "slack.read"
-	PermissionsOperationIDSlackDotRead PermissionsOperationID = "slack.read"
-
-	// PermissionsOperationIDSlackDotConnect captures enum value "slack.connect"
-	PermissionsOperationIDSlackDotConnect PermissionsOperationID = "slack.connect"
-
-	// PermissionsOperationIDSlackDotDisconnect captures enum value "slack.disconnect"
-	PermissionsOperationIDSlackDotDisconnect PermissionsOperationID = "slack.disconnect"
-
-	// PermissionsOperationIDSlackDotSubscriptionDotWrite captures enum value "slack.subscription.write"
-	PermissionsOperationIDSlackDotSubscriptionDotWrite PermissionsOperationID = "slack.subscription.write"
-
-	// PermissionsOperationIDRunnerDotHealthDotReport captures enum value "runner.health.report"
-	PermissionsOperationIDRunnerDotHealthDotReport PermissionsOperationID = "runner.health.report"
+	// PermissionsOperationIDRunbookDotUpdate captures enum value "runbook.update"
+	PermissionsOperationIDRunbookDotUpdate PermissionsOperationID = "runbook.update"
 
 	// PermissionsOperationIDRunnerDotComponentHealthDotRead captures enum value "runner.component_health.read"
 	PermissionsOperationIDRunnerDotComponentHealthDotRead PermissionsOperationID = "runner.component_health.read"
@@ -225,11 +321,26 @@ const (
 	// PermissionsOperationIDRunnerDotComponentHealthDotReport captures enum value "runner.component_health.report"
 	PermissionsOperationIDRunnerDotComponentHealthDotReport PermissionsOperationID = "runner.component_health.report"
 
-	// PermissionsOperationIDRunnerDotQueueDotRead captures enum value "runner.queue.read"
-	PermissionsOperationIDRunnerDotQueueDotRead PermissionsOperationID = "runner.queue.read"
+	// PermissionsOperationIDRunnerDotControl captures enum value "runner.control"
+	PermissionsOperationIDRunnerDotControl PermissionsOperationID = "runner.control"
+
+	// PermissionsOperationIDRunnerDotHealthDotReport captures enum value "runner.health.report"
+	PermissionsOperationIDRunnerDotHealthDotReport PermissionsOperationID = "runner.health.report"
+
+	// PermissionsOperationIDRunnerDotInspect captures enum value "runner.inspect"
+	PermissionsOperationIDRunnerDotInspect PermissionsOperationID = "runner.inspect"
 
 	// PermissionsOperationIDRunnerDotProcessDotReport captures enum value "runner.process.report"
 	PermissionsOperationIDRunnerDotProcessDotReport PermissionsOperationID = "runner.process.report"
+
+	// PermissionsOperationIDRunnerDotQueueDotRead captures enum value "runner.queue.read"
+	PermissionsOperationIDRunnerDotQueueDotRead PermissionsOperationID = "runner.queue.read"
+
+	// PermissionsOperationIDRunnerDotSandboxConfigDotRead captures enum value "runner.sandbox_config.read"
+	PermissionsOperationIDRunnerDotSandboxConfigDotRead PermissionsOperationID = "runner.sandbox_config.read"
+
+	// PermissionsOperationIDRunnerDotSettingsDotUpdate captures enum value "runner.settings.update"
+	PermissionsOperationIDRunnerDotSettingsDotUpdate PermissionsOperationID = "runner.settings.update"
 
 	// PermissionsOperationIDRunnerDotTelemetryDotWrite captures enum value "runner.telemetry.write"
 	PermissionsOperationIDRunnerDotTelemetryDotWrite PermissionsOperationID = "runner.telemetry.write"
@@ -237,8 +348,17 @@ const (
 	// PermissionsOperationIDRunnerDotTelemetryTokenDotCreate captures enum value "runner.telemetry_token.create"
 	PermissionsOperationIDRunnerDotTelemetryTokenDotCreate PermissionsOperationID = "runner.telemetry_token.create"
 
-	// PermissionsOperationIDRunnerDotSandboxConfigDotRead captures enum value "runner.sandbox_config.read"
-	PermissionsOperationIDRunnerDotSandboxConfigDotRead PermissionsOperationID = "runner.sandbox_config.read"
+	// PermissionsOperationIDRunnerDotTokensDotPrune captures enum value "runner.tokens.prune"
+	PermissionsOperationIDRunnerDotTokensDotPrune PermissionsOperationID = "runner.tokens.prune"
+
+	// PermissionsOperationIDRunnerJobDotCancel captures enum value "runner_job.cancel"
+	PermissionsOperationIDRunnerJobDotCancel PermissionsOperationID = "runner_job.cancel"
+
+	// PermissionsOperationIDRunnerJobDotClaim captures enum value "runner_job.claim"
+	PermissionsOperationIDRunnerJobDotClaim PermissionsOperationID = "runner_job.claim"
+
+	// PermissionsOperationIDRunnerJobDotInspect captures enum value "runner_job.inspect"
+	PermissionsOperationIDRunnerJobDotInspect PermissionsOperationID = "runner_job.inspect"
 
 	// PermissionsOperationIDRunnerJobDotPlanDotRead captures enum value "runner_job.plan.read"
 	PermissionsOperationIDRunnerJobDotPlanDotRead PermissionsOperationID = "runner_job.plan.read"
@@ -246,26 +366,38 @@ const (
 	// PermissionsOperationIDRunnerJobDotReport captures enum value "runner_job.report"
 	PermissionsOperationIDRunnerJobDotReport PermissionsOperationID = "runner_job.report"
 
-	// PermissionsOperationIDTerraformDotStateDotDelete captures enum value "terraform.state.delete"
-	PermissionsOperationIDTerraformDotStateDotDelete PermissionsOperationID = "terraform.state.delete"
+	// PermissionsOperationIDServiceAccountDotCreate captures enum value "service_account.create"
+	PermissionsOperationIDServiceAccountDotCreate PermissionsOperationID = "service_account.create"
 
-	// PermissionsOperationIDHelmDotReleaseDotRead captures enum value "helm.release.read"
-	PermissionsOperationIDHelmDotReleaseDotRead PermissionsOperationID = "helm.release.read"
+	// PermissionsOperationIDServiceAccountDotDelete captures enum value "service_account.delete"
+	PermissionsOperationIDServiceAccountDotDelete PermissionsOperationID = "service_account.delete"
 
-	// PermissionsOperationIDHelmDotReleaseDotWrite captures enum value "helm.release.write"
-	PermissionsOperationIDHelmDotReleaseDotWrite PermissionsOperationID = "helm.release.write"
+	// PermissionsOperationIDServiceAccountDotRead captures enum value "service_account.read"
+	PermissionsOperationIDServiceAccountDotRead PermissionsOperationID = "service_account.read"
 
-	// PermissionsOperationIDHelmDotReleaseDotDelete captures enum value "helm.release.delete"
-	PermissionsOperationIDHelmDotReleaseDotDelete PermissionsOperationID = "helm.release.delete"
+	// PermissionsOperationIDServiceAccountDotRoleDotUpdate captures enum value "service_account.role.update"
+	PermissionsOperationIDServiceAccountDotRoleDotUpdate PermissionsOperationID = "service_account.role.update"
 
-	// PermissionsOperationIDExecutionDotConfigDotRead captures enum value "execution.config.read"
-	PermissionsOperationIDExecutionDotConfigDotRead PermissionsOperationID = "execution.config.read"
+	// PermissionsOperationIDServiceAccountDotUpdate captures enum value "service_account.update"
+	PermissionsOperationIDServiceAccountDotUpdate PermissionsOperationID = "service_account.update"
 
-	// PermissionsOperationIDActionDotRunDotReport captures enum value "action.run.report"
-	PermissionsOperationIDActionDotRunDotReport PermissionsOperationID = "action.run.report"
+	// PermissionsOperationIDSlackDotConnect captures enum value "slack.connect"
+	PermissionsOperationIDSlackDotConnect PermissionsOperationID = "slack.connect"
+
+	// PermissionsOperationIDSlackDotDisconnect captures enum value "slack.disconnect"
+	PermissionsOperationIDSlackDotDisconnect PermissionsOperationID = "slack.disconnect"
+
+	// PermissionsOperationIDSlackDotRead captures enum value "slack.read"
+	PermissionsOperationIDSlackDotRead PermissionsOperationID = "slack.read"
+
+	// PermissionsOperationIDSlackDotSubscriptionDotWrite captures enum value "slack.subscription.write"
+	PermissionsOperationIDSlackDotSubscriptionDotWrite PermissionsOperationID = "slack.subscription.write"
 
 	// PermissionsOperationIDStackDotConfigDotRead captures enum value "stack.config.read"
 	PermissionsOperationIDStackDotConfigDotRead PermissionsOperationID = "stack.config.read"
+
+	// PermissionsOperationIDStackDotReport captures enum value "stack.report"
+	PermissionsOperationIDStackDotReport PermissionsOperationID = "stack.report"
 
 	// PermissionsOperationIDStackDotVersionDotReport captures enum value "stack.version.report"
 	PermissionsOperationIDStackDotVersionDotReport PermissionsOperationID = "stack.version.report"
@@ -276,212 +408,80 @@ const (
 	// PermissionsOperationIDTelemetryDotTokenDotCreate captures enum value "telemetry.token.create"
 	PermissionsOperationIDTelemetryDotTokenDotCreate PermissionsOperationID = "telemetry.token.create"
 
-	// PermissionsOperationIDActionDotInspect captures enum value "action.inspect"
-	PermissionsOperationIDActionDotInspect PermissionsOperationID = "action.inspect"
+	// PermissionsOperationIDTerraformDotCreate captures enum value "terraform.create"
+	PermissionsOperationIDTerraformDotCreate PermissionsOperationID = "terraform.create"
 
-	// PermissionsOperationIDActionDotCreate captures enum value "action.create"
-	PermissionsOperationIDActionDotCreate PermissionsOperationID = "action.create"
+	// PermissionsOperationIDTerraformDotDelete captures enum value "terraform.delete"
+	PermissionsOperationIDTerraformDotDelete PermissionsOperationID = "terraform.delete"
 
-	// PermissionsOperationIDActionDotUpdate captures enum value "action.update"
-	PermissionsOperationIDActionDotUpdate PermissionsOperationID = "action.update"
+	// PermissionsOperationIDTerraformDotLock captures enum value "terraform.lock"
+	PermissionsOperationIDTerraformDotLock PermissionsOperationID = "terraform.lock"
 
-	// PermissionsOperationIDActionDotDelete captures enum value "action.delete"
-	PermissionsOperationIDActionDotDelete PermissionsOperationID = "action.delete"
+	// PermissionsOperationIDTerraformDotRead captures enum value "terraform.read"
+	PermissionsOperationIDTerraformDotRead PermissionsOperationID = "terraform.read"
 
-	// PermissionsOperationIDActionDotConfigDotCreate captures enum value "action.config.create"
-	PermissionsOperationIDActionDotConfigDotCreate PermissionsOperationID = "action.config.create"
+	// PermissionsOperationIDTerraformDotStateDotDelete captures enum value "terraform.state.delete"
+	PermissionsOperationIDTerraformDotStateDotDelete PermissionsOperationID = "terraform.state.delete"
 
-	// PermissionsOperationIDInstallDotActionDotInspect captures enum value "install.action.inspect"
-	PermissionsOperationIDInstallDotActionDotInspect PermissionsOperationID = "install.action.inspect"
+	// PermissionsOperationIDTerraformDotStateDotWrite captures enum value "terraform.state.write"
+	PermissionsOperationIDTerraformDotStateDotWrite PermissionsOperationID = "terraform.state.write"
 
-	// PermissionsOperationIDActionDotAdhocDotExecute captures enum value "action.adhoc.execute"
-	PermissionsOperationIDActionDotAdhocDotExecute PermissionsOperationID = "action.adhoc.execute"
+	// PermissionsOperationIDTokenDotCreate captures enum value "token.create"
+	PermissionsOperationIDTokenDotCreate PermissionsOperationID = "token.create"
 
-	// PermissionsOperationIDActionDotRunDotLogsDotDelete captures enum value "action.run.logs.delete"
-	PermissionsOperationIDActionDotRunDotLogsDotDelete PermissionsOperationID = "action.run.logs.delete"
+	// PermissionsOperationIDTokenDotDelete captures enum value "token.delete"
+	PermissionsOperationIDTokenDotDelete PermissionsOperationID = "token.delete"
 
-	// PermissionsOperationIDRunbookDotInspect captures enum value "runbook.inspect"
-	PermissionsOperationIDRunbookDotInspect PermissionsOperationID = "runbook.inspect"
+	// PermissionsOperationIDTokenDotRead captures enum value "token.read"
+	PermissionsOperationIDTokenDotRead PermissionsOperationID = "token.read"
 
-	// PermissionsOperationIDRunbookDotCreate captures enum value "runbook.create"
-	PermissionsOperationIDRunbookDotCreate PermissionsOperationID = "runbook.create"
+	// PermissionsOperationIDTriggerDotCreate captures enum value "trigger.create"
+	PermissionsOperationIDTriggerDotCreate PermissionsOperationID = "trigger.create"
 
-	// PermissionsOperationIDRunbookDotUpdate captures enum value "runbook.update"
-	PermissionsOperationIDRunbookDotUpdate PermissionsOperationID = "runbook.update"
+	// PermissionsOperationIDTriggerDotCredentialsDotManage captures enum value "trigger.credentials.manage"
+	PermissionsOperationIDTriggerDotCredentialsDotManage PermissionsOperationID = "trigger.credentials.manage"
 
-	// PermissionsOperationIDRunbookDotDelete captures enum value "runbook.delete"
-	PermissionsOperationIDRunbookDotDelete PermissionsOperationID = "runbook.delete"
+	// PermissionsOperationIDTriggerDotDelete captures enum value "trigger.delete"
+	PermissionsOperationIDTriggerDotDelete PermissionsOperationID = "trigger.delete"
 
-	// PermissionsOperationIDRunbookDotConfigDotCreate captures enum value "runbook.config.create"
-	PermissionsOperationIDRunbookDotConfigDotCreate PermissionsOperationID = "runbook.config.create"
+	// PermissionsOperationIDTriggerDotDispatchDotRetry captures enum value "trigger.dispatch.retry"
+	PermissionsOperationIDTriggerDotDispatchDotRetry PermissionsOperationID = "trigger.dispatch.retry"
 
-	// PermissionsOperationIDInstallDotRunbookDotInspect captures enum value "install.runbook.inspect"
-	PermissionsOperationIDInstallDotRunbookDotInspect PermissionsOperationID = "install.runbook.inspect"
+	// PermissionsOperationIDTriggerDotRead captures enum value "trigger.read"
+	PermissionsOperationIDTriggerDotRead PermissionsOperationID = "trigger.read"
 
-	// PermissionsOperationIDNotebookDotInspect captures enum value "notebook.inspect"
-	PermissionsOperationIDNotebookDotInspect PermissionsOperationID = "notebook.inspect"
+	// PermissionsOperationIDTriggerDotReplay captures enum value "trigger.replay"
+	PermissionsOperationIDTriggerDotReplay PermissionsOperationID = "trigger.replay"
 
-	// PermissionsOperationIDNotebookDotCreate captures enum value "notebook.create"
-	PermissionsOperationIDNotebookDotCreate PermissionsOperationID = "notebook.create"
+	// PermissionsOperationIDTriggerDotUpdate captures enum value "trigger.update"
+	PermissionsOperationIDTriggerDotUpdate PermissionsOperationID = "trigger.update"
 
-	// PermissionsOperationIDNotebookDotUpdate captures enum value "notebook.update"
-	PermissionsOperationIDNotebookDotUpdate PermissionsOperationID = "notebook.update"
+	// PermissionsOperationIDTrustPolicyDotCreate captures enum value "trust_policy.create"
+	PermissionsOperationIDTrustPolicyDotCreate PermissionsOperationID = "trust_policy.create"
 
-	// PermissionsOperationIDNotebookDotDelete captures enum value "notebook.delete"
-	PermissionsOperationIDNotebookDotDelete PermissionsOperationID = "notebook.delete"
+	// PermissionsOperationIDTrustPolicyDotDelete captures enum value "trust_policy.delete"
+	PermissionsOperationIDTrustPolicyDotDelete PermissionsOperationID = "trust_policy.delete"
 
-	// PermissionsOperationIDNotebookDotExecute captures enum value "notebook.execute"
-	PermissionsOperationIDNotebookDotExecute PermissionsOperationID = "notebook.execute"
+	// PermissionsOperationIDTrustPolicyDotRead captures enum value "trust_policy.read"
+	PermissionsOperationIDTrustPolicyDotRead PermissionsOperationID = "trust_policy.read"
 
-	// PermissionsOperationIDAppDotCreate captures enum value "app.create"
-	PermissionsOperationIDAppDotCreate PermissionsOperationID = "app.create"
+	// PermissionsOperationIDTrustPolicyDotUpdate captures enum value "trust_policy.update"
+	PermissionsOperationIDTrustPolicyDotUpdate PermissionsOperationID = "trust_policy.update"
 
-	// PermissionsOperationIDAppDotUpdate captures enum value "app.update"
-	PermissionsOperationIDAppDotUpdate PermissionsOperationID = "app.update"
+	// PermissionsOperationIDVcsConnectionDotCreate captures enum value "vcs_connection.create"
+	PermissionsOperationIDVcsConnectionDotCreate PermissionsOperationID = "vcs_connection.create"
 
-	// PermissionsOperationIDAppDotAutomationDotManage captures enum value "app.automation.manage"
-	PermissionsOperationIDAppDotAutomationDotManage PermissionsOperationID = "app.automation.manage"
+	// PermissionsOperationIDVcsConnectionDotDelete captures enum value "vcs_connection.delete"
+	PermissionsOperationIDVcsConnectionDotDelete PermissionsOperationID = "vcs_connection.delete"
 
-	// PermissionsOperationIDAppDotConfigDotRead captures enum value "app.config.read"
-	PermissionsOperationIDAppDotConfigDotRead PermissionsOperationID = "app.config.read"
+	// PermissionsOperationIDVcsConnectionDotRead captures enum value "vcs_connection.read"
+	PermissionsOperationIDVcsConnectionDotRead PermissionsOperationID = "vcs_connection.read"
 
-	// PermissionsOperationIDAppDotConfigDotWrite captures enum value "app.config.write"
-	PermissionsOperationIDAppDotConfigDotWrite PermissionsOperationID = "app.config.write"
-
-	// PermissionsOperationIDAppDotConfigDotApply captures enum value "app.config.apply"
-	PermissionsOperationIDAppDotConfigDotApply PermissionsOperationID = "app.config.apply"
-
-	// PermissionsOperationIDAppDotSecretsDotRead captures enum value "app.secrets.read"
-	PermissionsOperationIDAppDotSecretsDotRead PermissionsOperationID = "app.secrets.read"
-
-	// PermissionsOperationIDAppDotSecretsDotWrite captures enum value "app.secrets.write"
-	PermissionsOperationIDAppDotSecretsDotWrite PermissionsOperationID = "app.secrets.write"
-
-	// PermissionsOperationIDAppDotBranchDotRead captures enum value "app.branch.read"
-	PermissionsOperationIDAppDotBranchDotRead PermissionsOperationID = "app.branch.read"
-
-	// PermissionsOperationIDAppDotBranchDotWrite captures enum value "app.branch.write"
-	PermissionsOperationIDAppDotBranchDotWrite PermissionsOperationID = "app.branch.write"
-
-	// PermissionsOperationIDAppDotBranchDotDelete captures enum value "app.branch.delete"
-	PermissionsOperationIDAppDotBranchDotDelete PermissionsOperationID = "app.branch.delete"
-
-	// PermissionsOperationIDAppDotBuildDotRead captures enum value "app.build.read"
-	PermissionsOperationIDAppDotBuildDotRead PermissionsOperationID = "app.build.read"
-
-	// PermissionsOperationIDAppDotBuildDotCreate captures enum value "app.build.create"
-	PermissionsOperationIDAppDotBuildDotCreate PermissionsOperationID = "app.build.create"
-
-	// PermissionsOperationIDComponentDotInspect captures enum value "component.inspect"
-	PermissionsOperationIDComponentDotInspect PermissionsOperationID = "component.inspect"
-
-	// PermissionsOperationIDComponentDotCreate captures enum value "component.create"
-	PermissionsOperationIDComponentDotCreate PermissionsOperationID = "component.create"
-
-	// PermissionsOperationIDComponentDotUpdate captures enum value "component.update"
-	PermissionsOperationIDComponentDotUpdate PermissionsOperationID = "component.update"
-
-	// PermissionsOperationIDComponentDotDelete captures enum value "component.delete"
-	PermissionsOperationIDComponentDotDelete PermissionsOperationID = "component.delete"
-
-	// PermissionsOperationIDComponentDotConfigDotRead captures enum value "component.config.read"
-	PermissionsOperationIDComponentDotConfigDotRead PermissionsOperationID = "component.config.read"
-
-	// PermissionsOperationIDComponentDotConfigDotWrite captures enum value "component.config.write"
-	PermissionsOperationIDComponentDotConfigDotWrite PermissionsOperationID = "component.config.write"
-
-	// PermissionsOperationIDAppDotComponentsDotBuild captures enum value "app.components.build"
-	PermissionsOperationIDAppDotComponentsDotBuild PermissionsOperationID = "app.components.build"
-
-	// PermissionsOperationIDComponentDotBuildDotCreate captures enum value "component.build.create"
-	PermissionsOperationIDComponentDotBuildDotCreate PermissionsOperationID = "component.build.create"
-
-	// PermissionsOperationIDComponentBuildDotInspect captures enum value "component_build.inspect"
-	PermissionsOperationIDComponentBuildDotInspect PermissionsOperationID = "component_build.inspect"
-
-	// PermissionsOperationIDComponentBuildDotCancel captures enum value "component_build.cancel"
-	PermissionsOperationIDComponentBuildDotCancel PermissionsOperationID = "component_build.cancel"
-
-	// PermissionsOperationIDAppDotDelete captures enum value "app.delete"
-	PermissionsOperationIDAppDotDelete PermissionsOperationID = "app.delete"
-
-	// PermissionsOperationIDInstallDotAdminister captures enum value "install.administer"
-	PermissionsOperationIDInstallDotAdminister PermissionsOperationID = "install.administer"
-
-	// PermissionsOperationIDLogStreamDotRead captures enum value "log_stream.read"
-	PermissionsOperationIDLogStreamDotRead PermissionsOperationID = "log_stream.read"
-
-	// PermissionsOperationIDRunnerJobDotClaim captures enum value "runner_job.claim"
-	PermissionsOperationIDRunnerJobDotClaim PermissionsOperationID = "runner_job.claim"
-
-	// PermissionsOperationIDStackDotReport captures enum value "stack.report"
-	PermissionsOperationIDStackDotReport PermissionsOperationID = "stack.report"
-
-	// PermissionsOperationIDOrgDotInspect captures enum value "org.inspect"
-	PermissionsOperationIDOrgDotInspect PermissionsOperationID = "org.inspect"
-
-	// PermissionsOperationIDAppDotInspect captures enum value "app.inspect"
-	PermissionsOperationIDAppDotInspect PermissionsOperationID = "app.inspect"
-
-	// PermissionsOperationIDInstallDotInspect captures enum value "install.inspect"
-	PermissionsOperationIDInstallDotInspect PermissionsOperationID = "install.inspect"
-
-	// PermissionsOperationIDInstallDotCreate captures enum value "install.create"
-	PermissionsOperationIDInstallDotCreate PermissionsOperationID = "install.create"
-
-	// PermissionsOperationIDInstallDotConfigure captures enum value "install.configure"
-	PermissionsOperationIDInstallDotConfigure PermissionsOperationID = "install.configure"
-
-	// PermissionsOperationIDInstallDotExecute captures enum value "install.execute"
-	PermissionsOperationIDInstallDotExecute PermissionsOperationID = "install.execute"
-
-	// PermissionsOperationIDRunnerJobDotInspect captures enum value "runner_job.inspect"
-	PermissionsOperationIDRunnerJobDotInspect PermissionsOperationID = "runner_job.inspect"
-
-	// PermissionsOperationIDRunnerJobDotCancel captures enum value "runner_job.cancel"
-	PermissionsOperationIDRunnerJobDotCancel PermissionsOperationID = "runner_job.cancel"
-
-	// PermissionsOperationIDLogStreamDotAppend captures enum value "log_stream.append"
-	PermissionsOperationIDLogStreamDotAppend PermissionsOperationID = "log_stream.append"
+	// PermissionsOperationIDVcsWebhookDotSubscribe captures enum value "vcs_webhook.subscribe"
+	PermissionsOperationIDVcsWebhookDotSubscribe PermissionsOperationID = "vcs_webhook.subscribe"
 
 	// PermissionsOperationIDWorkflowDotInspect captures enum value "workflow.inspect"
 	PermissionsOperationIDWorkflowDotInspect PermissionsOperationID = "workflow.inspect"
-
-	// PermissionsOperationIDInstallDotStateDotRead captures enum value "install.state.read"
-	PermissionsOperationIDInstallDotStateDotRead PermissionsOperationID = "install.state.read"
-
-	// PermissionsOperationIDInstallDotConfigDotRead captures enum value "install.config.read"
-	PermissionsOperationIDInstallDotConfigDotRead PermissionsOperationID = "install.config.read"
-
-	// PermissionsOperationIDInstallDotHistoryDotRead captures enum value "install.history.read"
-	PermissionsOperationIDInstallDotHistoryDotRead PermissionsOperationID = "install.history.read"
-
-	// PermissionsOperationIDInstallDotRunnerDotBootstrap captures enum value "install.runner.bootstrap"
-	PermissionsOperationIDInstallDotRunnerDotBootstrap PermissionsOperationID = "install.runner.bootstrap"
-
-	// PermissionsOperationIDInstallDotCollectorDotManage captures enum value "install.collector.manage"
-	PermissionsOperationIDInstallDotCollectorDotManage PermissionsOperationID = "install.collector.manage"
-
-	// PermissionsOperationIDPolicyReportDotInspect captures enum value "policy_report.inspect"
-	PermissionsOperationIDPolicyReportDotInspect PermissionsOperationID = "policy_report.inspect"
-
-	// PermissionsOperationIDPolicyAnalyticsDotRead captures enum value "policy_analytics.read"
-	PermissionsOperationIDPolicyAnalyticsDotRead PermissionsOperationID = "policy_analytics.read"
-
-	// PermissionsOperationIDAppDotBundleDotRead captures enum value "app.bundle.read"
-	PermissionsOperationIDAppDotBundleDotRead PermissionsOperationID = "app.bundle.read"
-
-	// PermissionsOperationIDAppDotBundleDotCreate captures enum value "app.bundle.create"
-	PermissionsOperationIDAppDotBundleDotCreate PermissionsOperationID = "app.bundle.create"
-
-	// PermissionsOperationIDAppDotBundleDotDownload captures enum value "app.bundle.download"
-	PermissionsOperationIDAppDotBundleDotDownload PermissionsOperationID = "app.bundle.download"
-
-	// PermissionsOperationIDQueueDotInspect captures enum value "queue.inspect"
-	PermissionsOperationIDQueueDotInspect PermissionsOperationID = "queue.inspect"
-
-	// PermissionsOperationIDQueueDotGraphDotRead captures enum value "queue.graph.read"
-	PermissionsOperationIDQueueDotGraphDotRead PermissionsOperationID = "queue.graph.read"
 )
 
 // for schema
@@ -489,7 +489,7 @@ var permissionsOperationIdEnum []any
 
 func init() {
 	var res []PermissionsOperationID
-	if err := json.Unmarshal([]byte(`["org.update","org.delete","org.telemetry.update","org.members.read","org.member.add","org.member.remove","org.member.role.update","org.invites.read","org.invite.create","org.invite.revoke","org.stats.read","org.features.read","org.features.update","org.webhooks.read","org.webhook.create","org.webhook.update","org.webhook.delete","onboarding.manage","runner.inspect","runner.control","runner.settings.update","runner.tokens.prune","terraform.read","terraform.create","terraform.delete","terraform.lock","terraform.state.write","trigger.read","trigger.create","trigger.delete","trigger.credentials.manage","trigger.update","trigger.replay","trigger.dispatch.retry","role.read","service_account.read","service_account.create","service_account.update","service_account.role.update","service_account.delete","token.read","token.create","token.delete","trust_policy.read","trust_policy.create","trust_policy.update","trust_policy.delete","cloud_connection.read","cloud_connection.create","cloud_connection.delete","cloud_connection.verify","image_repository.read","image_repository.create","image_repository.delete","vcs_connection.read","vcs_connection.create","vcs_connection.delete","vcs_webhook.subscribe","slack.read","slack.connect","slack.disconnect","slack.subscription.write","runner.health.report","runner.component_health.read","runner.component_health.report","runner.queue.read","runner.process.report","runner.telemetry.write","runner.telemetry_token.create","runner.sandbox_config.read","runner_job.plan.read","runner_job.report","terraform.state.delete","helm.release.read","helm.release.write","helm.release.delete","execution.config.read","action.run.report","stack.config.read","stack.version.report","telemetry.settings.read","telemetry.token.create","action.inspect","action.create","action.update","action.delete","action.config.create","install.action.inspect","action.adhoc.execute","action.run.logs.delete","runbook.inspect","runbook.create","runbook.update","runbook.delete","runbook.config.create","install.runbook.inspect","notebook.inspect","notebook.create","notebook.update","notebook.delete","notebook.execute","app.create","app.update","app.automation.manage","app.config.read","app.config.write","app.config.apply","app.secrets.read","app.secrets.write","app.branch.read","app.branch.write","app.branch.delete","app.build.read","app.build.create","component.inspect","component.create","component.update","component.delete","component.config.read","component.config.write","app.components.build","component.build.create","component_build.inspect","component_build.cancel","app.delete","install.administer","log_stream.read","runner_job.claim","stack.report","org.inspect","app.inspect","install.inspect","install.create","install.configure","install.execute","runner_job.inspect","runner_job.cancel","log_stream.append","workflow.inspect","install.state.read","install.config.read","install.history.read","install.runner.bootstrap","install.collector.manage","policy_report.inspect","policy_analytics.read","app.bundle.read","app.bundle.create","app.bundle.download","queue.inspect","queue.graph.read"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["action.adhoc.execute","action.config.create","action.create","action.delete","action.inspect","action.run.logs.delete","action.run.report","action.update","app.automation.manage","app.branch.delete","app.branch.read","app.branch.write","app.build.create","app.build.read","app.bundle.create","app.bundle.download","app.bundle.read","app.components.build","app.config.apply","app.config.read","app.config.write","app.create","app.delete","app.inspect","app.secrets.read","app.secrets.write","app.update","cloud_connection.create","cloud_connection.delete","cloud_connection.read","cloud_connection.verify","component.build.create","component.config.read","component.config.write","component.create","component.delete","component.inspect","component.update","component_build.cancel","component_build.inspect","execution.config.read","helm.release.delete","helm.release.read","helm.release.write","image_repository.create","image_repository.delete","image_repository.read","install.action.inspect","install.administer","install.collector.manage","install.config.read","install.configure","install.create","install.execute","install.history.read","install.inspect","install.runbook.inspect","install.runner.bootstrap","install.state.read","log_stream.append","log_stream.read","notebook.create","notebook.delete","notebook.execute","notebook.inspect","notebook.update","onboarding.manage","org.delete","org.features.read","org.features.update","org.inspect","org.invite.create","org.invite.revoke","org.invites.read","org.member.add","org.member.remove","org.member.role.update","org.members.read","org.stats.read","org.telemetry.update","org.update","org.webhook.create","org.webhook.delete","org.webhook.update","org.webhooks.read","policy_analytics.read","policy_report.inspect","queue.graph.read","queue.inspect","role.read","runbook.config.create","runbook.create","runbook.delete","runbook.inspect","runbook.update","runner.component_health.read","runner.component_health.report","runner.control","runner.health.report","runner.inspect","runner.process.report","runner.queue.read","runner.sandbox_config.read","runner.settings.update","runner.telemetry.write","runner.telemetry_token.create","runner.tokens.prune","runner_job.cancel","runner_job.claim","runner_job.inspect","runner_job.plan.read","runner_job.report","service_account.create","service_account.delete","service_account.read","service_account.role.update","service_account.update","slack.connect","slack.disconnect","slack.read","slack.subscription.write","stack.config.read","stack.report","stack.version.report","telemetry.settings.read","telemetry.token.create","terraform.create","terraform.delete","terraform.lock","terraform.read","terraform.state.delete","terraform.state.write","token.create","token.delete","token.read","trigger.create","trigger.credentials.manage","trigger.delete","trigger.dispatch.retry","trigger.read","trigger.replay","trigger.update","trust_policy.create","trust_policy.delete","trust_policy.read","trust_policy.update","vcs_connection.create","vcs_connection.delete","vcs_connection.read","vcs_webhook.subscribe","workflow.inspect"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

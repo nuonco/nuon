@@ -30,11 +30,14 @@ func (m AppRunnerJobGroup) Pointer() *AppRunnerJobGroup {
 
 const (
 
-	// AppRunnerJobGroupHealthDashChecks captures enum value "health-checks"
-	AppRunnerJobGroupHealthDashChecks AppRunnerJobGroup = "health-checks"
+	// AppRunnerJobGroupEmpty captures enum value ""
+	AppRunnerJobGroupEmpty AppRunnerJobGroup = ""
 
-	// AppRunnerJobGroupSync captures enum value "sync"
-	AppRunnerJobGroupSync AppRunnerJobGroup = "sync"
+	// AppRunnerJobGroupActions captures enum value "actions"
+	AppRunnerJobGroupActions AppRunnerJobGroup = "actions"
+
+	// AppRunnerJobGroupAny captures enum value "any"
+	AppRunnerJobGroupAny AppRunnerJobGroup = "any"
 
 	// AppRunnerJobGroupBuild captures enum value "build"
 	AppRunnerJobGroupBuild AppRunnerJobGroup = "build"
@@ -42,29 +45,26 @@ const (
 	// AppRunnerJobGroupDeploy captures enum value "deploy"
 	AppRunnerJobGroupDeploy AppRunnerJobGroup = "deploy"
 
-	// AppRunnerJobGroupSandbox captures enum value "sandbox"
-	AppRunnerJobGroupSandbox AppRunnerJobGroup = "sandbox"
-
-	// AppRunnerJobGroupRunner captures enum value "runner"
-	AppRunnerJobGroupRunner AppRunnerJobGroup = "runner"
-
-	// AppRunnerJobGroupOperations captures enum value "operations"
-	AppRunnerJobGroupOperations AppRunnerJobGroup = "operations"
-
-	// AppRunnerJobGroupManagement captures enum value "management"
-	AppRunnerJobGroupManagement AppRunnerJobGroup = "management"
-
-	// AppRunnerJobGroupActions captures enum value "actions"
-	AppRunnerJobGroupActions AppRunnerJobGroup = "actions"
+	// AppRunnerJobGroupHealthDashChecks captures enum value "health-checks"
+	AppRunnerJobGroupHealthDashChecks AppRunnerJobGroup = "health-checks"
 
 	// AppRunnerJobGroupImageDashActions captures enum value "image-actions"
 	AppRunnerJobGroupImageDashActions AppRunnerJobGroup = "image-actions"
 
-	// AppRunnerJobGroupEmpty captures enum value ""
-	AppRunnerJobGroupEmpty AppRunnerJobGroup = ""
+	// AppRunnerJobGroupManagement captures enum value "management"
+	AppRunnerJobGroupManagement AppRunnerJobGroup = "management"
 
-	// AppRunnerJobGroupAny captures enum value "any"
-	AppRunnerJobGroupAny AppRunnerJobGroup = "any"
+	// AppRunnerJobGroupOperations captures enum value "operations"
+	AppRunnerJobGroupOperations AppRunnerJobGroup = "operations"
+
+	// AppRunnerJobGroupRunner captures enum value "runner"
+	AppRunnerJobGroupRunner AppRunnerJobGroup = "runner"
+
+	// AppRunnerJobGroupSandbox captures enum value "sandbox"
+	AppRunnerJobGroupSandbox AppRunnerJobGroup = "sandbox"
+
+	// AppRunnerJobGroupSync captures enum value "sync"
+	AppRunnerJobGroupSync AppRunnerJobGroup = "sync"
 )
 
 // for schema
@@ -72,7 +72,7 @@ var appRunnerJobGroupEnum []any
 
 func init() {
 	var res []AppRunnerJobGroup
-	if err := json.Unmarshal([]byte(`["health-checks","sync","build","deploy","sandbox","runner","operations","management","actions","image-actions","","any"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["","actions","any","build","deploy","health-checks","image-actions","management","operations","runner","sandbox","sync"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

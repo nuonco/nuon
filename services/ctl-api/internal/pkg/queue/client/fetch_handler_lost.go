@@ -16,25 +16,45 @@ func IsFetchHandlerLost(err error) bool {
 	return stderrors.As(err, &appErr) && appErr.Type() == FetchHandlerLostErrType
 }
 
-func handlerLost(err error) bool {
-	var notFound *serviceerror.NotFound
-	if stderrors.As(err, &notFound) {
-		return true
+func handlerClosed(err error) bool {
+	if err == nil {
+		return false
 	}
 	var appErr *temporal.ApplicationError
 	if stderrors.As(err, &appErr) && appErr.Type() == "AcceptedUpdateCompletedWorkflow" {
 		return true
 	}
-	return strings.Contains(err.Error(), "aborted by closing workflow")
+	msg := err.Error()
+	return strings.Contains(msg, "aborted by closing workflow") ||
+		strings.Contains(msg, "workflow execution already completed")
+}
+
+func handlerLost(err error) bool {
+	if err == nil {
+		return false
+	}
+	var notFound *serviceerror.NotFound
+	if stderrors.As(err, &notFound) {
+		return true
+	}
+	return handlerClosed(err)
+}
+
+func newHandlerLostError(updateName, queueSignalID, runID string, err error) error {
+	msg := fmt.Sprintf("%s handler closed before serving signal %s: %s", updateName, queueSignalID, err)
+	if runID != "" {
+		msg = fmt.Sprintf("%s handler run %s closed before serving signal %s: %s", updateName, runID, queueSignalID, err)
+	}
+	return temporal.NewNonRetryableApplicationError(
+		msg,
+		FetchHandlerLostErrType,
+		err,
+	)
 }
 
 func handlerLostError(updateName, queueSignalID, runID string, err error) error {
 	if !handlerLost(err) {
 		return nil
 	}
-	return temporal.NewNonRetryableApplicationError(
-		fmt.Sprintf("%s handler run %s closed before serving signal %s: %s", updateName, runID, queueSignalID, err),
-		FetchHandlerLostErrType,
-		err,
-	)
+	return newHandlerLostError(updateName, queueSignalID, runID, err)
 }

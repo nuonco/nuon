@@ -89,6 +89,11 @@ func ComponentConnection(in ComponentConnectionInput) (*app.ComponentConfigConne
 	if err := ValidateOperationRoles(in.OperationRoles); err != nil {
 		return nil, err
 	}
+	for _, role := range in.OperationRoles {
+		if role.Operation == config.OperationSyncSecrets {
+			return nil, fmt.Errorf("operation sync_secrets is only valid on the sandbox")
+		}
+	}
 
 	ccc := &app.ComponentConfigConnection{
 		ComponentID:                  in.ComponentID,

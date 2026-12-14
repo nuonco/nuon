@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/nuonco/nuon/bins/runner/internal/pkg/managedregistry"
+	"github.com/nuonco/nuon/pkg/runner/managedregistry"
 
 	"github.com/pkg/errors"
 	"go.uber.org/zap"

@@ -36,10 +36,10 @@ func TestBuiltinRoleContracts(t *testing.T) {
 		"org editor": {OrgEditor, []permissions.ResourceKind{permissions.KindOrg}, false,
 			[]permissions.OperationID{permissions.OrgInspect, permissions.AppCreate, permissions.AppAutomationManage, permissions.AppConfigWrite, permissions.InstallCreate, permissions.InstallExecute, permissions.RunnerControl, permissions.ActionCreate, permissions.TriggerRead, permissions.TriggerCreate, permissions.TriggerDelete, permissions.TriggerCredentials, permissions.TriggerUpdate, permissions.TriggerReplay, permissions.TriggerRetry, permissions.SlackSubscriptionWrite},
 			[]permissions.OperationID{permissions.AppDelete, permissions.InstallAdminister, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap, permissions.InstallCollectorManage, permissions.RunnerSettingsUpdate, permissions.RunnerTokensPrune, permissions.TerraformStateWrite, permissions.HelmReleaseWrite, permissions.ActionRunLogsDelete, permissions.OrgUpdate, permissions.OrgDelete, permissions.OrgMemberAdd, permissions.OrgInviteCreate, permissions.ServiceAccountCreate, permissions.ServiceAccountsRead, permissions.TokenCreate, permissions.TrustPolicyCreate, permissions.TelemetryTokenCreate, permissions.CloudConnectionCreate, permissions.VCSConnectionCreate, permissions.VCSWebhookSubscribe}},
-		"app editor": {AppEditor, []permissions.ResourceKind{permissions.KindApp}, false,
+		"app editor": {AppEditor, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp}, false,
 			[]permissions.OperationID{permissions.AppInspect, permissions.AppConfigWrite, permissions.AppAutomationManage, permissions.AppBranchWrite, permissions.AppBundleCreate, permissions.ActionConfigCreate, permissions.RunbookConfigCreate, permissions.InstallCreate, permissions.InstallConfigure, permissions.InstallExecute, permissions.RunnerControl},
 			[]permissions.OperationID{permissions.InstallAdminister, permissions.AppDelete, permissions.AppCreate, permissions.OrgMembersRead, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap, permissions.RunnerSettingsUpdate, permissions.TerraformStateWrite, permissions.ActionRunLogsDelete, permissions.TriggerRead, permissions.TriggerCreate, permissions.TriggerDelete, permissions.TriggerCredentials, permissions.TriggerUpdate, permissions.TriggerReplay, permissions.TriggerRetry}},
-		"app admin": {AppAdmin, []permissions.ResourceKind{permissions.KindApp}, false,
+		"app admin": {AppAdmin, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp}, false,
 			[]permissions.OperationID{permissions.AppAutomationManage, permissions.InstallCreate, permissions.InstallExecute, permissions.InstallAdminister, permissions.RunnerControl},
 			[]permissions.OperationID{permissions.AppDelete, permissions.AppCreate, permissions.OrgMemberAdd, permissions.TokenCreate, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap, permissions.InstallCollectorManage, permissions.RunnerSettingsUpdate, permissions.TerraformStateWrite, permissions.HelmReleaseWrite}},
 		"install editor": {InstallEditor, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp, permissions.KindInstall}, false,
@@ -184,15 +184,15 @@ func TestRoleRejectsUnsupportedBindings(t *testing.T) {
 		key   Key
 		scope permissions.BindingScope
 	}{
-		"unknown role":         {"missing", permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
-		"admin at install":     {OrgAdmin, permissions.BindingScope{Kind: permissions.KindInstall, ID: "install_one"}},
-		"org editor at app":    {OrgEditor, permissions.BindingScope{Kind: permissions.KindApp, ID: "app_one"}},
-		"app editor at org":    {AppEditor, permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
-		"app admin at install": {AppAdmin, permissions.BindingScope{Kind: permissions.KindInstall, ID: "install_one"}},
-		"reader at stream":     {InstallReader, permissions.BindingScope{Kind: permissions.KindLogStream, ID: "stream_one"}},
-		"runner at org":        {Runner, permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
-		"job at runner":        {RunnerJob, permissions.BindingScope{Kind: permissions.KindRunner, ID: "runner_one"}},
-		"job runner at job":    {JobRunner, permissions.BindingScope{Kind: permissions.KindRunnerJob, ID: "job_one"}},
+		"unknown role":          {"missing", permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
+		"admin at install":      {OrgAdmin, permissions.BindingScope{Kind: permissions.KindInstall, ID: "install_one"}},
+		"org editor at app":     {OrgEditor, permissions.BindingScope{Kind: permissions.KindApp, ID: "app_one"}},
+		"app editor at install": {AppEditor, permissions.BindingScope{Kind: permissions.KindInstall, ID: "install_one"}},
+		"app admin at install":  {AppAdmin, permissions.BindingScope{Kind: permissions.KindInstall, ID: "install_one"}},
+		"reader at stream":      {InstallReader, permissions.BindingScope{Kind: permissions.KindLogStream, ID: "stream_one"}},
+		"runner at org":         {Runner, permissions.BindingScope{Kind: permissions.KindOrg, ID: "org_one"}},
+		"job at runner":         {RunnerJob, permissions.BindingScope{Kind: permissions.KindRunner, ID: "runner_one"}},
+		"job runner at job":     {JobRunner, permissions.BindingScope{Kind: permissions.KindRunnerJob, ID: "job_one"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Compile(catalog, tc.key, "org_one", tc.scope)
@@ -211,8 +211,9 @@ func TestOrgAdminCoversEditors(t *testing.T) {
 		key   Key
 		scope permissions.BindingScope
 	}{
-		"org editor": {OrgEditor, org},
-		"app admin":  {AppAdmin, permissions.BindingScope{Kind: permissions.KindApp, ID: "app_one"}},
+		"org editor":       {OrgEditor, org},
+		"app admin":        {AppAdmin, permissions.BindingScope{Kind: permissions.KindApp, ID: "app_one"}},
+		"app admin at org": {AppAdmin, org},
 	} {
 		t.Run(name, func(t *testing.T) {
 			editor, err := Compile(catalog, tc.key, "org_one", tc.scope)
