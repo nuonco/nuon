@@ -5,6 +5,7 @@ import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
+import { Tooltip } from '@/components/common/Tooltip'
 import { FormSelect } from '@/components/common/form/FormSelect'
 import { RadioInput } from '@/components/common/form/RadioInput'
 import { PermissionDetails } from './AssignmentDetails'
@@ -116,6 +117,80 @@ export const RoleStep = ({
           ? 'Change the role or scope first.'
           : undefined
   const risks = roleRisks(role)
+  const scopeRestricted = available.some(
+    (r) =>
+      r.assignment?.eligible &&
+      !inviteScopeOptions(r).some((o) => o.value === values.scopeKind)
+  )
+  const scopeSection = role ? (
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <Text weight="strong">Where it applies</Text>
+        <Text variant="subtext" theme="neutral">
+          The role grants access only within this scope.
+        </Text>
+      </div>
+      {scopeOptions.length > 1 ? (
+        <Select
+          id="role-scope-kind"
+          value={values.scopeKind}
+          options={scopeOptions}
+          onChange={(value) => setScopeKind(value as TInviteScopeKind)}
+          labelProps={{ labelText: 'Applies to' }}
+          helperText={
+            scopeRestricted
+              ? 'Choose a broader scope to make more roles available.'
+              : undefined
+          }
+        />
+      ) : null}
+      {resourcesError && values.scopeKind !== 'org' ? (
+        <Banner theme="error">
+          <div className="flex flex-col items-start gap-2">
+            <Text>Unable to load {values.scopeKind}s</Text>
+            <Button onClick={onRetryResources}>Retry</Button>
+          </div>
+        </Banner>
+      ) : null}
+      {values.scopeKind !== 'org' ? (
+        <form.Field name="scopeId">
+          {(field) => (
+            <FormSelect
+              field={field}
+              options={resourceOptions}
+              disabled={!!resourcesLoading || !!resourcesError}
+              searchable
+              placeholder={
+                resourcesLoading
+                  ? `Loading ${values.scopeKind}s...`
+                  : `Select an ${values.scopeKind}`
+              }
+              labelProps={{
+                labelText: values.scopeKind === 'app' ? 'App' : 'Install',
+              }}
+            />
+          )}
+        </form.Field>
+      ) : null}
+      {role && values.scopeKind === 'org' ? (
+        <Text theme="neutral">
+          {role.assignment?.presentation?.grid?.row === 'install'
+            ? 'All current and future installs in this org.'
+            : role.assignment?.presentation?.grid?.row === 'app'
+              ? 'All current and future apps and their installs in this org.'
+              : 'Applies across this org.'}
+        </Text>
+      ) : null}
+      {role &&
+      values.scopeKind === 'app' &&
+      role.assignment?.presentation?.grid?.row === 'install' ? (
+        <Text theme="neutral">
+          Applies to current and future installs of the selected apps, without
+          granting app configuration access.
+        </Text>
+      ) : null}
+    </section>
+  ) : null
 
   return (
     <Modal
@@ -159,141 +234,123 @@ export const RoleStep = ({
         <Text>
           Role for <strong>{accountEmail}</strong>
         </Text>
-        <form.Field name="roleId">
-          {(field) => {
-            const option = (r: TRoleDefinitionView, label: string) => {
-              const supported = inviteScopeOptions(r)
-              const reason = !r.assignment?.eligible
-                ? 'You don’t have permission to grant this role.'
-                : !supported.some((o) => o.value === values.scopeKind)
-                  ? `Choose ${supported.map((o) => o.label).join(' or ')} scope first.`
-                  : undefined
-              return (
-                <RadioInput
-                  key={r.id}
-                  name={field.name}
-                  aria-label={r.title}
-                  value={r.id}
-                  checked={field.state.value === r.id}
-                  disabled={!!reason}
-                  onChange={() => field.handleChange(r.id)}
-                  onBlur={field.handleBlur}
-                  labelProps={{
-                    labelText: label,
-                    title: reason,
-                    className: reason
-                      ? 'opacity-50 border'
-                      : field.state.value === r.id
-                        ? 'border bg-elevation-1 font-semibold'
-                        : 'border',
-                  }}
-                />
-              )
-            }
-            return (
-              <div
-                role="radiogroup"
-                aria-label="Role"
-                className="flex flex-col gap-2"
-              >
-                {['org', 'app', 'install'].map((row) => {
-                  const group = available.filter(
-                    (r) => r.assignment?.presentation?.grid?.row === row
-                  )
-                  return group.length ? (
-                    <div
-                      key={row}
-                      className="grid grid-cols-3 sm:grid-cols-4 gap-2 items-center"
-                    >
-                      <Text
-                        className="col-span-3 sm:col-span-1"
-                        weight="strong"
-                      >
-                        {humanize(row)}
-                      </Text>
-                      {['reader', 'editor', 'admin'].map((column) => {
-                        const r = group.find(
-                          (item) =>
-                            item.assignment.presentation.grid.column === column
-                        )
-                        return r ? (
-                          option(r, humanize(column))
-                        ) : (
-                          <span key={column} />
-                        )
-                      })}
-                    </div>
-                  ) : null
-                })}
-                {available
-                  .filter((r) => !r.assignment?.presentation?.grid)
-                  .map((r) => option(r, r.title))}
-              </div>
-            )
-          }}
-        </form.Field>
-        {role ? (
+        {editing && scopeSection ? (
+          <>
+            {scopeSection}
+            <hr />
+          </>
+        ) : null}
+        <section className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <Text weight="strong">{role.title}</Text>
-            <Text>{role.description}</Text>
-            <PermissionDetails role={role} />
+            <Text weight="strong">Role</Text>
+            <Text variant="subtext" theme="neutral">
+              Rows set what the role covers. Columns go from read-only to full
+              control.
+            </Text>
           </div>
-        ) : null}
-        {role && scopeOptions.length > 1 ? (
-          <Select
-            value={values.scopeKind}
-            options={scopeOptions}
-            onChange={(value) => setScopeKind(value as TInviteScopeKind)}
-            labelProps={{ labelText: 'Applies to' }}
-          />
-        ) : null}
-        {role && values.scopeKind === 'org' ? (
-          <Text theme="neutral">
-            {role.assignment?.presentation?.grid?.row === 'install'
-              ? 'All current and future installs in this org.'
-              : role.assignment?.presentation?.grid?.row === 'app'
-                ? 'All current and future apps and their installs in this org.'
-                : 'Applies across this org.'}
-          </Text>
-        ) : null}
-        {role &&
-        values.scopeKind === 'app' &&
-        role.assignment?.presentation?.grid?.row === 'install' ? (
-          <Text theme="neutral">
-            Applies to current and future installs of the selected apps, without
-            granting app configuration access.
-          </Text>
-        ) : null}
-        {resourcesError && values.scopeKind !== 'org' ? (
-          <Banner theme="error">
-            <div className="flex flex-col items-start gap-2">
-              <Text>Unable to load {values.scopeKind}s</Text>
-              <Button onClick={onRetryResources}>Retry</Button>
-            </div>
-          </Banner>
-        ) : null}
-        {role && values.scopeKind !== 'org' ? (
-          <form.Field name="scopeId">
-            {(field) => (
-              <FormSelect
-                field={field}
-                options={resourceOptions}
-                disabled={!!resourcesLoading || !!resourcesError}
-                searchable
-                placeholder={
-                  resourcesLoading
-                    ? `Loading ${values.scopeKind}s...`
-                    : `Select an ${values.scopeKind}`
-                }
-                labelProps={{
-                  labelText: values.scopeKind === 'app' ? 'App' : 'Install',
-                }}
-              />
-            )}
+          <form.Field name="roleId">
+            {(field) => {
+              const option = (r: TRoleDefinitionView, label: string) => {
+                const supported = inviteScopeOptions(r)
+                const reason = !r.assignment?.eligible
+                  ? 'You don’t have permission to grant this role.'
+                  : !supported.some((o) => o.value === values.scopeKind)
+                    ? `To select this role, choose ${supported.map((o) => o.label).join(' or ')} under “Applies to”.`
+                    : undefined
+                const radio = (
+                  <RadioInput
+                    key={r.id}
+                    name={field.name}
+                    aria-label={r.title}
+                    value={r.id}
+                    checked={field.state.value === r.id}
+                    disabled={!!reason}
+                    onChange={() => field.handleChange(r.id)}
+                    onBlur={field.handleBlur}
+                    labelProps={{
+                      labelText: label,
+                      className: reason
+                        ? 'opacity-50 border w-full pointer-events-none'
+                        : field.state.value === r.id
+                          ? 'border bg-elevation-1 font-semibold'
+                          : 'border',
+                    }}
+                  />
+                )
+                return reason ? (
+                  <Tooltip
+                    key={r.id}
+                    className="w-full cursor-not-allowed rounded-md"
+                    tabIndex={0}
+                    aria-label={`${r.title}: ${reason}`}
+                    tipContent={reason}
+                    tipContentClassName="max-w-64 whitespace-normal"
+                  >
+                    {radio}
+                  </Tooltip>
+                ) : (
+                  radio
+                )
+              }
+              return (
+                <div
+                  role="radiogroup"
+                  aria-label="Role"
+                  className="flex flex-col gap-2"
+                >
+                  {['org', 'app', 'install'].map((row) => {
+                    const group = available.filter(
+                      (r) => r.assignment?.presentation?.grid?.row === row
+                    )
+                    return group.length ? (
+                      <div
+                        key={row}
+                        className="grid grid-cols-3 sm:grid-cols-4 gap-2 items-center"
+                      >
+                        <Text
+                          className="col-span-3 sm:col-span-1"
+                          weight="strong"
+                        >
+                          {humanize(row)}
+                        </Text>
+                        {['reader', 'editor', 'admin'].map((column) => {
+                          const r = group.find(
+                            (item) =>
+                              item.assignment.presentation.grid.column ===
+                              column
+                          )
+                          return r ? (
+                            option(r, humanize(column))
+                          ) : (
+                            <span key={column} />
+                          )
+                        })}
+                      </div>
+                    ) : null
+                  })}
+                  {available
+                    .filter((r) => !r.assignment?.presentation?.grid)
+                    .map((r) => option(r, r.title))}
+                </div>
+              )
+            }}
           </form.Field>
-        ) : null}
-        {role && risks.length ? (
-          <Banner theme="warn">{risks.join(' ')}</Banner>
+          {role ? (
+            <div className="flex flex-col gap-1">
+              <Text weight="strong">{role.title}</Text>
+              <Text>{role.description}</Text>
+              <PermissionDetails role={role} />
+            </div>
+          ) : null}
+          {role && risks.length ? (
+            <Banner theme="warn">{risks.join(' ')}</Banner>
+          ) : null}
+        </section>
+        {!editing && scopeSection ? (
+          <>
+            <hr />
+            {scopeSection}
+          </>
         ) : null}
       </form>
     </Modal>
