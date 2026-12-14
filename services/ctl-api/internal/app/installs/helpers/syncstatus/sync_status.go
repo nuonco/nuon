@@ -168,27 +168,26 @@ func (syncStatusDeploy) TableName() string {
 }
 
 type installResourceSyncStatusState struct {
-	summary               bool
-	install               *app.Install
-	components            []app.InstallComponent
-	targets               map[string]*installhelpers.ComponentTarget
-	enablement            *appconfiggraph.ComponentEnablementResolver
-	appliedDeploys        map[string]*app.InstallDeploy
-	sync                  map[string]*resourceSync
-	lastDeploys           map[string]*app.InstallDeploy
-	lastDeployRawStatuses map[string]app.InstallDeployStatus
-	driftChecks           map[string]*app.InstallDeploy
-	sandbox               *app.InstallSandbox
-	lastSandboxRun        *app.InstallSandboxRun
-	sandboxCheck          *app.InstallSandboxRun
-	appliedSandbox        *app.InstallSandboxRun
-	expectedSandbox       *app.AppSandboxConfig
-	stack                 *app.InstallStack
-	stackSync             resourceSync
-	stackWorkflow         *app.Workflow
-	inputs                *app.InstallInputs
-	appConfigs            map[string]*app.AppConfig
-	inputDrift            map[string]*app.InputsDrift
+	summary         bool
+	install         *app.Install
+	components      []app.InstallComponent
+	targets         map[string]*installhelpers.ComponentTarget
+	enablement      *appconfiggraph.ComponentEnablementResolver
+	appliedDeploys  map[string]*app.InstallDeploy
+	sync            map[string]*resourceSync
+	lastDeploys     map[string]*syncStatusDeploy
+	driftChecks     map[string]*app.InstallDeploy
+	sandbox         *app.InstallSandbox
+	lastSandboxRun  *app.InstallSandboxRun
+	sandboxCheck    *app.InstallSandboxRun
+	appliedSandbox  *app.InstallSandboxRun
+	expectedSandbox *app.AppSandboxConfig
+	stack           *app.InstallStack
+	stackSync       resourceSync
+	stackWorkflow   *app.Workflow
+	inputs          *app.InstallInputs
+	appConfigs      map[string]*app.AppConfig
+	inputDrift      map[string]*app.InputsDrift
 
 	appliedBuilds         map[string]*app.ComponentBuild
 	consumedBuilds        map[string]*app.ComponentBuild
@@ -273,16 +272,14 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 	for i := range deploys {
 		deploysByID[deploys[i].ID] = &deploys[i]
 	}
-	st.lastDeploys = make(map[string]*app.InstallDeploy, len(rows))
-	st.lastDeployRawStatuses = make(map[string]app.InstallDeployStatus, len(rows))
+	st.lastDeploys = make(map[string]*syncStatusDeploy, len(rows))
 	st.driftChecks = make(map[string]*app.InstallDeploy, len(rows))
 	for icID, row := range st.sync {
 		if row.ResourceType != app.DriftedObjectResourceTypeInstallComponent {
 			continue
 		}
 		if d := deploysByID[row.AttemptID]; d != nil {
-			st.lastDeploys[icID] = &d.InstallDeploy
-			st.lastDeployRawStatuses[icID] = d.PersistedStatus
+			st.lastDeploys[icID] = d
 		}
 		if d := deploysByID[row.DriftCheckID]; d != nil {
 			st.driftChecks[icID] = &d.InstallDeploy
@@ -1137,8 +1134,7 @@ func (s *Helpers) lastAttempts(ctx context.Context, st *installResourceSyncStatu
 	}
 	for icID, last := range st.lastDeploys {
 		status := last.Status
-		if st.lastDeployRawStatuses[icID] == app.InstallDeployStatusHealthFailed &&
-			(status == app.InstallDeployStatusError || status == app.InstallDeployStatusHealthFailed) {
+		if last.PersistedStatus == app.InstallDeployStatusHealthFailed && status == app.InstallDeployStatusError {
 			status = app.InstallDeployStatusHealthFailed
 		}
 		failure := ""
@@ -1192,35 +1188,28 @@ func (s *Helpers) lastAttempts(ctx context.Context, st *installResourceSyncStatu
 		workflowID string
 		targetID   string
 	}
-	stepByTarget := make(map[string]string, len(steps))
-	failedByTarget := make(map[string]bool, len(steps))
-	healthStepByWorkflowTarget := make(map[workflowTargetKey]string)
-	failedHealthByWorkflowTarget := make(map[workflowTargetKey]bool)
+	type candidate struct {
+		id     string
+		failed bool
+	}
+	best := make(map[workflowTargetKey]candidate, len(steps))
 	for _, step := range steps {
-		isFailure := step.Status.Status == app.StatusError || step.Status.Status == app.WorkflowStepApprovalStatusApprovalDenied
-		if isFailure || !failedByTarget[step.StepTargetID] {
-			stepByTarget[step.StepTargetID] = step.ID
-			if isFailure {
-				failedByTarget[step.StepTargetID] = true
-			}
+		key := workflowTargetKey{targetID: step.StepTargetID}
+		if healthFailed[step.StepTargetID] {
+			key.workflowID = step.InstallWorkflowID
 		}
-		if step.InstallWorkflowID != "" {
-			key := workflowTargetKey{workflowID: step.InstallWorkflowID, targetID: step.StepTargetID}
-			if isFailure || !failedHealthByWorkflowTarget[key] {
-				healthStepByWorkflowTarget[key] = step.ID
-				if isFailure {
-					failedHealthByWorkflowTarget[key] = true
-				}
-			}
+		failed := step.Status.Status == app.StatusError || step.Status.Status == app.WorkflowStepApprovalStatusApprovalDenied
+		if failed || !best[key].failed {
+			best[key] = candidate{id: step.ID, failed: failed}
 		}
 	}
 
 	explanations := make(map[string]*InstallResourceSyncStatusExplanation, len(failures))
 	for resourceID, summary := range failures {
 		attempt := attempts[resourceID]
-		stepID := stepByTarget[attempt.ID]
+		stepID := best[workflowTargetKey{targetID: attempt.ID}].id
 		if healthFailed[resourceID] && attempt.WorkflowID != "" {
-			if healthStepID := healthStepByWorkflowTarget[workflowTargetKey{workflowID: attempt.WorkflowID, targetID: resourceID}]; healthStepID != "" {
+			if healthStepID := best[workflowTargetKey{workflowID: attempt.WorkflowID, targetID: resourceID}].id; healthStepID != "" {
 				stepID = healthStepID
 			}
 		}

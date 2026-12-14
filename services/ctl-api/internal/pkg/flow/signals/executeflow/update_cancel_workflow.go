@@ -32,7 +32,7 @@ func (s *Signal) cancelWorkflowHandler(ctx workflow.Context) (*CancelWorkflowRes
 }
 
 func (s *Signal) cancelWorkflow(ctx workflow.Context) error {
-	s.cancelRequested = true
+	s.intent = cancelIntent
 
 	if s.Resident {
 		steps, err := workflowactivities.AwaitPkgWorkflowsFlowGetFlowSteps(ctx, workflowactivities.GetFlowStepsRequest{

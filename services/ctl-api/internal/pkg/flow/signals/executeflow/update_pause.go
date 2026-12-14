@@ -13,7 +13,7 @@ const pauseRequestedAtKey = "pause_requested_at"
 func (s *Signal) pauseWorkflowHandler(ctx workflow.Context) error {
 	defer s.beginUpdate()()
 
-	s.pauseRequested = true
+	s.intent = max(s.intent, pauseIntent)
 	s.pauseCleared = false
 	return statusactivities.AwaitUpdateFlowStatusMetadata(ctx, statusactivities.UpdateFlowStatusMetadataRequest{
 		WorkflowID: s.WorkflowID,

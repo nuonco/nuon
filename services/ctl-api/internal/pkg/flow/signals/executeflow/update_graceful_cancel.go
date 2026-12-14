@@ -18,7 +18,7 @@ func (s *Signal) gracefulCancelHandler(ctx workflow.Context) (*GracefulCancelRes
 	defer s.beginUpdate()()
 
 	resp := &GracefulCancelResponse{WorkflowID: s.WorkflowID}
-	if s.cancelRequested {
+	if s.intent == cancelIntent {
 		return resp, nil
 	}
 
@@ -26,7 +26,7 @@ func (s *Signal) gracefulCancelHandler(ctx workflow.Context) (*GracefulCancelRes
 	if err != nil {
 		return nil, err
 	}
-	if decision.State == residentScheduleComplete {
+	if s.intent == cancelIntent || decision.State == residentScheduleComplete {
 		return resp, nil
 	}
 	if decision.State != residentScheduleRunnable || (!s.groupDispatching && s.activeGroupQueueSignalID == "") {
@@ -36,7 +36,7 @@ func (s *Signal) gracefulCancelHandler(ctx workflow.Context) (*GracefulCancelRes
 		return resp, nil
 	}
 
-	s.drainRequested = true
+	s.intent = drainIntent
 	resp.Draining = true
 	if err := statusactivities.AwaitUpdateFlowStatusMetadata(ctx, statusactivities.UpdateFlowStatusMetadataRequest{
 		WorkflowID: s.WorkflowID,

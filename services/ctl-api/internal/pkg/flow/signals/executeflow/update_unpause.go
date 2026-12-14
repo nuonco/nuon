@@ -11,7 +11,9 @@ import (
 func (s *Signal) unpauseWorkflowHandler(ctx workflow.Context) error {
 	defer s.beginUpdate()()
 
-	s.pauseRequested = false
+	if s.intent == pauseIntent {
+		s.intent = runIntent
+	}
 	s.pauseCleared = true
 	if !s.Resident {
 		s.resumeRequested = true

@@ -127,7 +127,7 @@ func (s *Signal) executeFlow(ctx workflow.Context) (retErr error) {
 		}
 
 		if runErr == nil {
-			if s.cancelRequested {
+			if s.intent == cancelIntent {
 				s.updateRunStatus(ctx, run.ID, app.StatusCancelled)
 				if s.Resident {
 					if err := s.awaitResidentUpdates(ctx); err != nil {
@@ -157,7 +157,7 @@ func (s *Signal) executeFlow(ctx workflow.Context) (retErr error) {
 				s.updateRunStatus(ctx, run.ID, app.AwaitingApproval)
 			}
 		} else {
-			if s.cancelRequested {
+			if s.intent == cancelIntent {
 				s.updateRunStatus(ctx, run.ID, app.StatusCancelled)
 				if s.Resident {
 					if err := s.awaitResidentUpdates(ctx); err != nil {
@@ -242,7 +242,7 @@ func (s *Signal) executeFlow(ctx workflow.Context) (retErr error) {
 			if perr != nil {
 				return perr
 			}
-			if s.cancelRequested {
+			if s.intent == cancelIntent {
 				s.updateRunStatus(ctx, run.ID, app.StatusCancelled)
 				if err := s.awaitResidentUpdates(ctx); err != nil {
 					return err
@@ -271,14 +271,14 @@ func (s *Signal) executeFlow(ctx workflow.Context) (retErr error) {
 
 		s.awaitingResume = true
 		err = workflow.Await(ctx, func() bool {
-			return s.resumeRequested || s.cancelRequested
+			return s.resumeRequested || s.intent == cancelIntent
 		})
 		s.awaitingResume = false
 		if err != nil {
 			return err
 		}
 
-		if s.cancelRequested {
+		if s.intent == cancelIntent {
 			s.updateRunStatus(ctx, run.ID, app.StatusCancelled)
 			s.writeFlowCancelled(ctx)
 			return runErr
@@ -377,25 +377,21 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 	if flw.Status.Status == app.StatusCancelled {
 		return errors.New("workflow already cancelled")
 	}
-	// Restore cancel flag from persisted metadata. The in-memory
-	// cancelRequested flag is lost across ContinueAsNew boundaries, but
-	// cancel_requested_at in the DB survives.
-	if flw.Status.Metadata != nil {
-		if _, ok := flw.Status.Metadata["cancel_requested_at"]; ok {
-			s.cancelRequested = true
-			return nil
-		}
-		if _, ok := flw.Status.Metadata[cancelAfterGroupRequestedAtKey]; ok {
-			s.drainRequested = true
-		}
-		if _, ok := flw.Status.Metadata[pauseRequestedAtKey]; ok && !s.pauseCleared {
-			s.pauseRequested = true
-		}
+	if _, ok := flw.Status.Metadata["cancel_requested_at"]; ok {
+		s.intent = cancelIntent
 	}
-	if s.drainRequested {
+	if _, ok := flw.Status.Metadata[cancelAfterGroupRequestedAtKey]; ok {
+		s.intent = max(s.intent, drainIntent)
+	}
+	if _, ok := flw.Status.Metadata[pauseRequestedAtKey]; ok && !s.pauseCleared {
+		s.intent = max(s.intent, pauseIntent)
+	}
+	switch s.intent {
+	case cancelIntent:
+		return nil
+	case drainIntent:
 		return s.cancelWorkflow(ctx)
-	}
-	if s.pauseRequested {
+	case pauseIntent:
 		return &flow.ApprovalPauseErr{StepID: "paused"}
 	}
 
@@ -497,8 +493,8 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 		eagerQueueSignalID = earlyResult.QueueSignalID
 		eagerGroupCount = len(flw.StepGroups)
 
-		if s.cancelRequested || s.drainRequested {
-			s.cancelRequested = true
+		if s.intent >= drainIntent {
+			s.intent = cancelIntent
 			s.markRemainingGroupStepsDiscarded(ctx, l, flw.StepGroups, -1)
 			s.markRemainingStepsNotAttempted(ctx, l)
 			return s.finalizeCancellation(ctx)
@@ -531,71 +527,67 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 		l.Debug("steps already exist, skipping generation", zap.Int("step_count", len(flw.Steps)))
 	}
 
-	// Load step groups for the workflow.
-	// If groups exist (new path), iterate over them. Otherwise fall back to
-	// collecting group indices from steps (backward compat for in-flight workflows).
-	stepGroups, _ := workflowactivities.AwaitPkgWorkflowsFlowGetFlowStepGroups(ctx, s.WorkflowID)
-
-	var groups []app.WorkflowStepGroup
-	if len(stepGroups) > 0 {
-		groups = stepGroups
-	} else {
-		// Backward compat: build synthetic group objects from step GroupIdx values.
-		groupIdxs := collectGroupIndices(flw.Steps)
-		for _, gIdx := range groupIdxs {
-			groups = append(groups, app.WorkflowStepGroup{
-				GroupIdx: gIdx,
-				Parallel: isGroupParallel(flw.Steps, gIdx),
-			})
-		}
+	groups, err := s.loadGroups(ctx, flw)
+	if err != nil {
+		return err
 	}
-
-	// Execute groups
 	l.Debug("executing groups for workflow", zap.Int("group_count", len(groups)))
 
 	// Resident hosts replay nothing: precompute which groups still have a
 	// non-terminal step so already-finished groups (earlier appended steps) are
 	// skipped even on a cold rewarm that starts at group 0.
-	var residentPending map[int]bool
-	if s.Resident {
-		residentPending = make(map[int]bool)
-		for _, st := range flw.Steps {
-			if !isStepTerminal(st.Status.Status) {
-				residentPending[st.GroupIdx] = true
-			}
-		}
-	}
-
+	residentPending := s.pendingGroups(flw)
 	var eagerExecuted map[int]bool
+
+	finishGeneration := func() error {
+		pausing := s.intent == pauseIntent
+		completeDone.Receive(ctx, nil)
+		completeDone = nil
+		if completeErr != nil {
+			return errors.Wrap(completeErr, "unable to complete step generation")
+		}
+		flw = completedFlw
+		loaded := map[string]any{"all_steps_loaded": true}
+		if pausing {
+			return statusactivities.AwaitUpdateFlowStatusMetadata(ctx, statusactivities.UpdateFlowStatusMetadataRequest{
+				WorkflowID: s.WorkflowID,
+				Metadata:   loaded,
+			})
+		}
+		if s.intent == cancelIntent {
+			return nil
+		}
+		_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
+			ID: s.WorkflowID,
+			Status: app.CompositeStatus{
+				Status:                 app.StatusInProgress,
+				StatusHumanDescription: "all steps generated",
+				Metadata:               loaded,
+			},
+		})
+		return nil
+	}
 
 	for gi := startFromGroupIdx; gi < len(groups); gi++ {
 		group := &groups[gi]
 
-		if !s.cancelRequested && !s.drainRequested && !s.pauseRequested {
+		if s.intent == runIntent {
 			if stopped, err := s.stopIfRunnerDisabled(ctx, l, flw, groups, gi); err != nil {
 				return err
 			} else if stopped {
 				return flow.NewFlowStoppedErr("", "the install runner is disabled")
 			}
 		}
-		if s.cancelRequested {
+		switch s.intent {
+		case cancelIntent:
 			s.markRemainingGroupStepsDiscarded(ctx, l, groups, gi-1)
 			s.markRemainingStepsNotAttempted(ctx, l)
 			return nil
-		}
-		if s.drainRequested {
+		case drainIntent:
 			return s.cancelAfterDrain(ctx, l, groups, gi-1)
-		}
-		if s.pauseRequested {
+		case pauseIntent:
 			if completeDone != nil {
-				completeDone.Receive(ctx, nil)
-				if completeErr != nil {
-					return errors.Wrap(completeErr, "unable to complete step generation")
-				}
-				if err := statusactivities.AwaitUpdateFlowStatusMetadata(ctx, statusactivities.UpdateFlowStatusMetadataRequest{
-					WorkflowID: s.WorkflowID,
-					Metadata:   map[string]any{"all_steps_loaded": true},
-				}); err != nil {
+				if err := finishGeneration(); err != nil {
 					return err
 				}
 			}
@@ -627,10 +619,10 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 
 			// If cancellation was requested, preserve the cancelled status
 			// that the cancel handler already set — don't overwrite it with error.
-			if s.drainRequested && !s.cancelRequested {
+			if s.intent == drainIntent {
 				return s.cancelAfterDrain(ctx, l, groups, gi)
 			}
-			if s.cancelRequested {
+			if s.intent == cancelIntent {
 				_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
 					ID: s.WorkflowID,
 					Status: app.CompositeStatus{
@@ -660,18 +652,9 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 
 		l.Debug("group completed", zap.Int("group_idx", group.GroupIdx), zap.String("directive", directive))
 
-		if s.drainRequested && !s.cancelRequested {
-			switch flowdirective.Group(directive) {
-			case flowdirective.GroupAwaitApproval:
-				return s.cancelAfterDrain(ctx, l, groups, gi)
-			case flowdirective.GroupAwaitRetry, flowdirective.GroupRetryGroup:
-				return s.cancelAfterFailedGroupDrain(ctx, l, groups, gi)
-			}
-		}
-
 		switch flowdirective.Group(directive) {
 		case flowdirective.GroupContinue, "":
-			if s.cancelRequested {
+			if s.intent == cancelIntent {
 				s.markRemainingGroupStepsDiscarded(ctx, l, groups, gi)
 				s.markRemainingStepsNotAttempted(ctx, l)
 				return nil
@@ -695,14 +678,21 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 			return stoppedErr
 
 		case flowdirective.GroupAwaitApproval:
+			if s.intent == drainIntent {
+				return s.cancelAfterDrain(ctx, l, groups, gi)
+			}
 			return flow.NewApprovalPauseErr("")
 
-		case flowdirective.GroupAwaitRetry:
-			if s.Resident {
-				return &flow.AwaitRetryPauseErr{}
+		case flowdirective.GroupAwaitRetry, flowdirective.GroupRetryGroup:
+			if s.intent == drainIntent {
+				return s.cancelAfterFailedGroupDrain(ctx, l, groups, gi)
 			}
-
-		case flowdirective.GroupRetryGroup:
+			if flowdirective.Group(directive) == flowdirective.GroupAwaitRetry {
+				if s.Resident {
+					return &flow.AwaitRetryPauseErr{}
+				}
+				break
+			}
 			// Clone the group and re-dispatch the same group position.
 			if err := s.cloneGroupForRetry(ctx, group.GroupIdx); err != nil {
 				// Retry limit exceeded: treat as a stop directive.
@@ -715,23 +705,9 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 				stoppedErr.RetriesExhausted = true
 				return stoppedErr
 			}
-			// Re-fetch groups
-			stepGroups, _ = workflowactivities.AwaitPkgWorkflowsFlowGetFlowStepGroups(ctx, s.WorkflowID)
-			if len(stepGroups) > 0 {
-				groups = stepGroups
-			} else {
-				flw, err = workflowactivities.AwaitPkgWorkflowsFlowGetFlowByID(ctx, s.WorkflowID)
-				if err != nil {
-					return errors.Wrap(err, "unable to re-fetch workflow after retry-group")
-				}
-				groupIdxs := collectGroupIndices(flw.Steps)
-				groups = groups[:0]
-				for _, gIdx := range groupIdxs {
-					groups = append(groups, app.WorkflowStepGroup{
-						GroupIdx: gIdx,
-						Parallel: isGroupParallel(flw.Steps, gIdx),
-					})
-				}
+			groups, err = s.loadGroups(ctx, nil)
+			if err != nil {
+				return err
 			}
 			gi-- // Retry the same group position
 			continue
@@ -743,60 +719,25 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 		// CompleteStepGeneration goroutine and reload groups.
 		if gi+1 == eagerGroupCount && completeDone != nil {
 			l.Debug("waiting for parallel step generation to complete", zap.Int("eager_group_count", eagerGroupCount))
-			completeDone.Receive(ctx, nil)
-			completeDone = nil // only complete once
-
-			if completeErr != nil {
-				return errors.Wrap(completeErr, "unable to complete step generation")
+			if err := finishGeneration(); err != nil {
+				return err
 			}
-			flw = completedFlw
-			if s.Resident {
-				residentPending = make(map[int]bool)
-				for _, st := range flw.Steps {
-					if !isStepTerminal(st.Status.Status) {
-						residentPending[st.GroupIdx] = true
-					}
-				}
-			}
+			residentPending = s.pendingGroups(flw)
 
 			eagerExecuted = make(map[int]bool, gi+1)
 			for i := 0; i <= gi && i < len(groups); i++ {
 				eagerExecuted[groups[i].GroupIdx] = true
 			}
 
-			// Check for cancellation before overwriting status. The cancel
-			// handler may have set StatusCancelled while we were waiting for
-			// step generation to complete.
-			if s.cancelRequested {
+			if s.intent == cancelIntent {
 				s.markRemainingGroupStepsDiscarded(ctx, l, groups, gi)
 				s.markRemainingStepsNotAttempted(ctx, l)
 				return nil
 			}
 
-			_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
-				ID: s.WorkflowID,
-				Status: app.CompositeStatus{
-					Status:                 app.StatusInProgress,
-					StatusHumanDescription: "all steps generated",
-					Metadata: map[string]any{
-						"all_steps_loaded": true,
-					},
-				},
-			})
-
-			// Reload groups from DB now that all are persisted.
-			stepGroups, _ = workflowactivities.AwaitPkgWorkflowsFlowGetFlowStepGroups(ctx, s.WorkflowID)
-			if len(stepGroups) > 0 {
-				groups = stepGroups
-			} else {
-				groupIdxs := collectGroupIndices(flw.Steps)
-				groups = groups[:0]
-				for _, gIdx := range groupIdxs {
-					groups = append(groups, app.WorkflowStepGroup{
-						GroupIdx: gIdx,
-						Parallel: isGroupParallel(flw.Steps, gIdx),
-					})
-				}
+			groups, err = s.loadGroups(ctx, flw)
+			if err != nil {
+				return err
 			}
 
 			// Eager groups can sit mid-list in group_idx order; rewind so groups ordered before them are not skipped.
@@ -810,11 +751,8 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 			gi = next - 1
 		}
 
-		if s.drainRequested && !s.cancelRequested && gi+1 < len(groups) {
-			return s.cancelAfterDrain(ctx, l, groups, gi)
-		}
-		if s.pauseRequested && !s.drainRequested && completeDone == nil && gi+1 < len(groups) {
-			return &flow.ApprovalPauseErr{StepID: "paused"}
+		if s.intent != runIntent {
+			continue
 		}
 
 		// ContinueAsNew every 5 groups to bound workflow history
@@ -826,7 +764,7 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 	// Resident hosts skip groups they consider non-pending; guard against a
 	// scan that left a step non-terminal before stamping the flow finished.
 	if s.Resident && !s.isWorkflowComplete(ctx) {
-		if s.drainRequested {
+		if s.intent == drainIntent {
 			return s.cancelWorkflow(ctx)
 		}
 		return errors.Errorf("workflow %s is not complete after executing all groups", s.WorkflowID)
@@ -848,6 +786,37 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 	}
 
 	return nil
+}
+
+func (s *Signal) loadGroups(ctx workflow.Context, flw *app.Workflow) ([]app.WorkflowStepGroup, error) {
+	groups, _ := workflowactivities.AwaitPkgWorkflowsFlowGetFlowStepGroups(ctx, s.WorkflowID)
+	if len(groups) > 0 {
+		return groups, nil
+	}
+	if flw == nil {
+		var err error
+		flw, err = workflowactivities.AwaitPkgWorkflowsFlowGetFlowByID(ctx, s.WorkflowID)
+		if err != nil {
+			return nil, errors.Wrap(err, "unable to re-fetch workflow after retry-group")
+		}
+	}
+	for _, idx := range collectGroupIndices(flw.Steps) {
+		groups = append(groups, app.WorkflowStepGroup{GroupIdx: idx, Parallel: isGroupParallel(flw.Steps, idx)})
+	}
+	return groups, nil
+}
+
+func (s *Signal) pendingGroups(flw *app.Workflow) map[int]bool {
+	if !s.Resident {
+		return nil
+	}
+	pending := make(map[int]bool)
+	for _, step := range flw.Steps {
+		if !isStepTerminal(step.Status.Status) {
+			pending[step.GroupIdx] = true
+		}
+	}
+	return pending
 }
 
 // isGroupParallel returns true if any step in the group has GroupParallel=true.
@@ -1002,20 +971,20 @@ func residentInitialGroupPosition(decision residentScheduleDecision) (int, bool)
 // the loop parked — are never missed.
 func (s *Signal) parkResident(ctx workflow.Context) (bool, error) {
 	for {
-		if s.cancelRequested || s.drainRequested {
+		if s.intent >= drainIntent {
 			return false, nil
 		}
-		if s.pauseRequested {
+		if s.intent == pauseIntent {
 			s.awaitingResume = true
 			woke, err := workflow.AwaitWithTimeout(ctx, s.residentIdleTimeout(), func() bool {
-				return !s.pauseRequested || s.cancelRequested || s.drainRequested
+				return s.intent != pauseIntent
 			})
 			s.awaitingResume = false
 			if err != nil {
 				return false, err
 			}
 			if !woke {
-				if s.updatesInFlight > 0 || !s.pauseRequested || s.cancelRequested || s.drainRequested {
+				if s.updatesInFlight > 0 || s.intent != pauseIntent {
 					continue
 				}
 				return false, nil
@@ -1035,7 +1004,7 @@ func (s *Signal) parkResident(ctx workflow.Context) (bool, error) {
 
 		s.awaitingResume = true
 		woke, err := workflow.AwaitWithTimeout(ctx, s.residentIdleTimeout(), func() bool {
-			return s.resumeRequested || s.appendRequested || s.cancelRequested
+			return s.resumeRequested || s.appendRequested || s.intent == cancelIntent
 		})
 		s.awaitingResume = false
 		if woke && s.resumeRequested {
@@ -1076,13 +1045,13 @@ func (s *Signal) parkResident(ctx workflow.Context) (bool, error) {
 }
 
 func (s *Signal) cancelAfterDrain(ctx workflow.Context, l *zap.Logger, groups []app.WorkflowStepGroup, currentGroupPosition int) error {
-	s.cancelRequested = true
+	s.intent = cancelIntent
 	s.markRemainingGroupStepsDiscarded(ctx, l, groups, currentGroupPosition)
 	return s.cancelWorkflow(ctx)
 }
 
 func (s *Signal) cancelAfterFailedGroupDrain(ctx workflow.Context, l *zap.Logger, groups []app.WorkflowStepGroup, currentGroupPosition int) error {
-	s.cancelRequested = true
+	s.intent = cancelIntent
 	s.markRemainingGroupStepsDiscarded(ctx, l, groups, currentGroupPosition)
 
 	group := groups[currentGroupPosition]
