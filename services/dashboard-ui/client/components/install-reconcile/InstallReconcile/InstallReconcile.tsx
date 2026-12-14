@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import { useState } from 'react'
 import { Badge } from '@/components/common/Badge'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
+import { CheckboxInput } from '@/components/common/form/CheckboxInput'
 import { ID } from '@/components/common/ID'
 import { LabeledValue } from '@/components/common/LabeledValue'
 import { Link } from '@/components/common/Link'
@@ -18,6 +20,8 @@ import type {
 } from '@/types'
 import {
   DRIFT_CAUSES,
+  isActionResource,
+  isImageResource,
   reconcileScope,
   reconcileStages,
   resourceState,
@@ -35,6 +39,7 @@ export interface IInstallReconcile {
   onReconcile?: (stage: number) => void
   onRetry?: () => void
   onViewChanges?: (resource: TInstallReconcileResource) => void
+  onViewInputs?: () => void
   repo?: string
 }
 
@@ -132,8 +137,12 @@ export const InstallReconcile = ({
   onReconcile,
   onRetry,
   onViewChanges,
+  onViewInputs,
   repo,
 }: IInstallReconcile) => {
+  const [showActions, setShowActions] = useState(false)
+  const [showImages, setShowImages] = useState(false)
+
   if (error && !data) {
     return (
       <Banner theme="error" data-testid="reconcile-error">
@@ -165,6 +174,14 @@ export const InstallReconcile = ({
   const primaryStage = stages.find(
     ({ stage }) => reconcileScope(data?.resources, stage).length
   )?.stage
+  const actionsCount = data?.resources.filter(isActionResource).length ?? 0
+  const imagesCount = data?.resources.filter(isImageResource).length ?? 0
+  const isVisible = (resource: TInstallReconcileResource) =>
+    isActionResource(resource)
+      ? showActions
+      : isImageResource(resource)
+        ? showImages
+        : true
 
   return (
     <div className="flex flex-col gap-6" data-testid="install-reconcile">
@@ -195,7 +212,14 @@ export const InstallReconcile = ({
             </LabeledValue>
             <LabeledValue label="Inputs">
               {(runActive ? run?.inputs_id : data?.inputs_id) ? (
-                <ID>{runActive ? run?.inputs_id : data?.inputs_id}</ID>
+                <span className="flex items-center gap-2">
+                  <ID>{runActive ? run?.inputs_id : data?.inputs_id}</ID>
+                  {onViewInputs ? (
+                    <Button size="sm" variant="ghost" onClick={onViewInputs}>
+                      View inputs
+                    </Button>
+                  ) : null}
+                </span>
               ) : (
                 <Text variant="subtext">None</Text>
               )}
@@ -232,10 +256,44 @@ export const InstallReconcile = ({
         ) : null}
       </Card>
 
+      {actionsCount || imagesCount ? (
+        <div
+          className="flex flex-wrap items-center gap-1"
+          data-testid="reconcile-filters"
+        >
+          <Text variant="subtext" theme="neutral" className="mr-1">
+            Show:
+          </Text>
+          {imagesCount ? (
+            <CheckboxInput
+              name="reconcile-show-images"
+              labelProps={{
+                labelText: `Images (${imagesCount})`,
+                labelTextProps: { variant: 'subtext' },
+              }}
+              checked={showImages}
+              onChange={(event) => setShowImages(event.target.checked)}
+            />
+          ) : null}
+          {actionsCount ? (
+            <CheckboxInput
+              name="reconcile-show-actions"
+              labelProps={{
+                labelText: `Actions (${actionsCount})`,
+                labelTextProps: { variant: 'subtext' },
+              }}
+              checked={showActions}
+              onChange={(event) => setShowActions(event.target.checked)}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
       {stages.length ? (
         stages.map((stage) => {
           const scope = reconcileScope(data?.resources, stage.stage)
           const drifted = stage.resources.filter((r) => r.needs_reconcile)
+          const visibleRows = stage.resources.filter(isVisible)
           const isFirst = stage.stage === firstStage
           return (
             <section
@@ -281,7 +339,7 @@ export const InstallReconcile = ({
                   ) : null}
                 </div>
                 <div className="flex flex-col divide-y">
-                  {stage.resources.map((resource) => (
+                  {visibleRows.map((resource) => (
                     <ResourceRow
                       key={resource.id}
                       resource={resource}
@@ -290,6 +348,14 @@ export const InstallReconcile = ({
                       onViewChanges={onViewChanges}
                     />
                   ))}
+                  {stage.resources.length > visibleRows.length ? (
+                    <div className="px-4 py-3">
+                      <Text variant="subtext" theme="neutral">
+                        {stage.resources.length - visibleRows.length} more
+                        hidden by the filters above. They still reconcile.
+                      </Text>
+                    </div>
+                  ) : null}
                 </div>
               </Card>
             </section>

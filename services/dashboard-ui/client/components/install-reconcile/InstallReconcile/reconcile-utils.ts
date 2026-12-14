@@ -31,6 +31,19 @@ export const stageLabel = (stage: TReconcileStage) =>
     ? `Stage ${stage.stage} · Sandbox`
     : `Stage ${stage.stage}`
 
+// Job-style action components are named `action_*` by app-template convention,
+// or typed as jobs. Container image resources are the remaining external-image
+// components. Both are hidden behind the page's show filters by default but
+// still counted and reconciled.
+export const isActionResource = (resource: TInstallReconcileResource) =>
+  resource.component_type === 'job' || !!resource.name?.startsWith('action_')
+
+export const isImageResource = (resource: TInstallReconcileResource) =>
+  resource.kind === 'image' && !isActionResource(resource)
+
+export const resourceHiddenByDefault = (resource: TInstallReconcileResource) =>
+  isActionResource(resource) || isImageResource(resource)
+
 const PHASES: Record<string, { status: string; text: string }> = {
   pending: { status: 'pending', text: 'Pending' },
   skipped: { status: 'noop', text: 'Skipped, already in sync' },

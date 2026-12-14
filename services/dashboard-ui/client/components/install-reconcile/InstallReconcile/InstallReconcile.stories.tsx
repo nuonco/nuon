@@ -48,6 +48,20 @@ const resources: TInstallReconcileResource[] = [
     hooks: [{ name: 'smoke-test', trigger: 'post-deploy-component' }],
   }),
   resource({
+    id: 'img',
+    name: 'img_api',
+    kind: 'image',
+    component_type: 'external_image',
+    stage: 3,
+  }),
+  resource({
+    id: 'act',
+    name: 'action_curl',
+    kind: 'image',
+    component_type: 'external_image',
+    stage: 2,
+  }),
+  resource({
     id: 'web',
     name: 'web',
     stage: 4,

@@ -56,6 +56,41 @@ const stage = (label: string) => screen.getByRole('region', { name: label })
 const row = (id: string) =>
   document.querySelector(`[data-resource-id="${id}"]`) as HTMLElement
 
+test('images and actions hide behind the show filters but still count', () => {
+  const hidden = [
+    ...resources,
+    resource({ id: 'img', name: 'img_api', kind: 'image', component_type: 'external_image', stage: 3 }),
+    resource({
+      id: 'act',
+      name: 'action_curl',
+      kind: 'image',
+      component_type: 'external_image',
+      stage: 2,
+      category: 'changes-not-applied',
+      needs_reconcile: true,
+    }),
+  ]
+  renderPage({ resources: hidden })
+
+  // Hidden from the tables...
+  expect(document.querySelector('[data-resource-id="img"]')).toBeNull()
+  expect(document.querySelector('[data-resource-id="act"]')).toBeNull()
+
+  // ...but stage badges still count them as part of the scope.
+  expect(within(stage('Stage 2')).getByText('2 to reconcile')).toBeTruthy()
+
+  // The filter row explains what is hidden.
+  expect(screen.getAllByText('1 more hidden by the filters above. They still reconcile.')).toHaveLength(2)
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Images (1)' }))
+  expect(within(row('img')).getByText('In sync')).toBeTruthy()
+  expect(screen.getAllByText('1 more hidden by the filters above. They still reconcile.')).toHaveLength(1)
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Actions (1)' }))
+  expect(within(row('act')).getByText('Changes not applied')).toBeTruthy()
+  expect(screen.queryByText(/more hidden by the filters/)).toBeNull()
+})
+
 test('scope from a stage includes later drifted resources only', () => {
   expect(reconcileScope(resources, 1).map((r) => r.id)).toEqual(['db', 'web'])
   expect(reconcileScope(resources, 3).map((r) => r.id)).toEqual(['web'])
@@ -104,6 +139,24 @@ test('view changes shows only on drifted rows', () => {
     within(row('web')).getByRole('button', { name: 'View changes' })
   )
   expect(viewed).toEqual(['web'])
+})
+
+test('the inputs slot opens the inputs panel and hides without a handler', () => {
+  const opened: number[] = []
+  renderPage(
+    { inputs_id: 'inp456', resources },
+    { onViewInputs: () => opened.push(1) }
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'View inputs' }))
+  expect(opened).toEqual([1])
+
+  const noHandler = renderPage({ inputs_id: 'inp456', resources })
+  expect(
+    within(noHandler.container).queryByRole('button', { name: 'View inputs' })
+  ).toBeNull()
+
+  const noInputs = renderPage({ resources })
+  expect(within(noInputs.container).getByText('None')).toBeTruthy()
 })
 
 test('an active run disables starting another and opens failed or approval steps', () => {
