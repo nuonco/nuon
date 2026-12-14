@@ -160,9 +160,9 @@ var initCmd = &cobra.Command{
 
 func init() {
 	initCmd.Flags().StringVar(&flagApp, "app", "", "demo app to sync from the curated list")
-	initCmd.Flags().StringVar(&flagCTLAPIImage, "ctl-api-image", "", "override ctl-api image ref (default: $CTL_API_IMAGE or public.ecr.aws/p7e3r5y0/ctl-api:<image-version>)")
-	initCmd.Flags().StringVar(&flagDashboardUIImage, "dashboard-ui-image", "", "override dashboard-ui image ref (default: $DASHBOARD_UI_IMAGE or public.ecr.aws/p7e3r5y0/dashboard-ui:<image-version>)")
-	initCmd.Flags().StringVar(&flagRunnerImage, "runner-image", "", "override runner image ref (default: $RUNNER_IMAGE or public.ecr.aws/p7e3r5y0/runner:<image-version>)")
+	initCmd.Flags().StringVar(&flagCTLAPIImage, "ctl-api-image", "", "override ctl-api image ref (default: $CTL_API_IMAGE, else public.ecr.aws/p7e3r5y0/ctl-api at --image-version, else :main)")
+	initCmd.Flags().StringVar(&flagDashboardUIImage, "dashboard-ui-image", "", "override dashboard-ui image ref (default: $DASHBOARD_UI_IMAGE, else public.ecr.aws/p7e3r5y0/dashboard-ui at --image-version, else :main)")
+	initCmd.Flags().StringVar(&flagRunnerImage, "runner-image", "", "override runner image ref (default: $RUNNER_IMAGE, else public.ecr.aws/p7e3r5y0/runner at --image-version, else :main)")
 	initCmd.Flags().BoolVar(&flagDisableTailscale, "disable-tailscale", false, "skip Tailscale Funnel auto-detection for phone-home URLs (also DISABLE_TAILSCALE=true)")
 	rootCmd.PersistentFlags().BoolVar(&flagNoTTY, "no-tty", false, "disable interactive prompts (intended for agents and CI)")
 	initCmd.Flags().BoolVar(&flagForce, "force", false, "overwrite existing ~/.nuon-local/.env")

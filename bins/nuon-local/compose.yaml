@@ -83,7 +83,7 @@ services:
       retries: 20
 
   ctl-api-startup:
-    image: ${CTL_API_IMAGE}
+    image: ${CTL_API_IMAGE:-public.ecr.aws/p7e3r5y0/ctl-api:main}
     command: ["startup"]
     env_file:
       - ${NUON_LOCAL_ENV_FILE}
@@ -112,7 +112,7 @@ services:
           - oidc.localtest.me
 
   ctl-api:
-    image: ${CTL_API_IMAGE}
+    image: ${CTL_API_IMAGE:-public.ecr.aws/p7e3r5y0/ctl-api:main}
     command: ["api"]
     ports:
       - "127.0.0.1:8081:8081"
@@ -135,7 +135,7 @@ services:
         condition: service_started
 
   ctl-api-worker:
-    image: ${CTL_API_IMAGE}
+    image: ${CTL_API_IMAGE:-public.ecr.aws/p7e3r5y0/ctl-api:main}
     command: ["worker"]
     env_file:
       - ${NUON_LOCAL_ENV_FILE}
@@ -151,7 +151,7 @@ services:
         condition: service_completed_successfully
 
   dashboard-ui:
-    image: ${DASHBOARD_UI_IMAGE}
+    image: ${DASHBOARD_UI_IMAGE:-public.ecr.aws/p7e3r5y0/dashboard-ui:main}
     ports:
       - "127.0.0.1:4000:4000"
     environment:
@@ -167,7 +167,7 @@ services:
       - ctl-api
 
   runner:
-    image: ${RUNNER_IMAGE}
+    image: ${RUNNER_IMAGE:-public.ecr.aws/p7e3r5y0/runner:main}
     # run-local is only registered when ENV=development (same path nuonctl uses).
     command: ["run-local", "install"]
     environment:

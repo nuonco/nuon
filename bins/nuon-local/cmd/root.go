@@ -32,7 +32,7 @@ var rootCmd = &cobra.Command{
 func init() {
 	rootCmd.PersistentFlags().StringVar(&flagStateDir, "state-dir", "", "directory for local state and generated config (default ~/.nuon-local)")
 	rootCmd.PersistentFlags().StringVar(&flagComposeFile, "compose-file", "", "path to compose.yaml (default: $NUON_LOCAL_COMPOSE_FILE or ~/.nuon-local/compose.yaml)")
-	rootCmd.PersistentFlags().StringVar(&flagVersion, "image-version", "", "control-plane release version to run (default: $NUON_LOCAL_IMAGE_VERSION, then the binary version)")
+	rootCmd.PersistentFlags().StringVar(&flagVersion, "image-version", "", "control-plane release version to run (default: $NUON_LOCAL_IMAGE_VERSION, then the binary version; dev builds run :main)")
 
 	rootCmd.AddCommand(
 		initCmd,
