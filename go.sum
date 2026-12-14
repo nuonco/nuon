@@ -4363,6 +4363,8 @@ sigs.k8s.io/aws-iam-authenticator v0.6.8 h1:ZkS9jTDnjs45wX60NMH1k7K7c9bKQhwQT6W1
 sigs.k8s.io/aws-iam-authenticator v0.6.8/go.mod h1:LZ5NbdpOTOTfu2RrX3sJfpfOABHrPRyQnfQTh+p01SA=
 sigs.k8s.io/aws-iam-authenticator v0.7.24 h1:C15/T2qwbqP4xwbLqv8FMBg5zGBpT9gN/xFkrNn1kRo=
 sigs.k8s.io/aws-iam-authenticator v0.7.24/go.mod h1:OAyb9pCr7RM7BWANgc70HGq8QH51rc8ESd+huy8g2yg=
+sigs.k8s.io/aws-iam-authenticator v0.7.25 h1:KjVVcjDpSUJ6H3mRhR2oGH+ydpezoTDqMHP34jnbseU=
+sigs.k8s.io/aws-iam-authenticator v0.7.25/go.mod h1:rGHh1e9gkGHXpatZphJ5X8WP4UMywmwEdC8hgLrv2ho=
 sigs.k8s.io/controller-runtime v0.23.1 h1:TjJSM80Nf43Mg21+RCy3J70aj/W6KyvDtOlpKf+PupE=
 sigs.k8s.io/controller-runtime v0.23.1/go.mod h1:B6COOxKptp+YaUT5q4l6LqUJTRpizbgf9KSRNdQGns0=
 sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730 h1:IpInykpT6ceI+QxKBbEflcR5EXP7sU1kvOlxwZh5txg=

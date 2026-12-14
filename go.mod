@@ -1,6 +1,6 @@
 module github.com/nuonco/nuon
 
-go 1.27.3
+go 1.27.4
 
 replace github.com/go-playground/validator/v10 v10.22.1 => github.com/go-playground/validator/v10 v10.16.0
 
@@ -231,7 +231,7 @@ require (
 	moul.io/zapgorm2 v1.3.0
 	mvdan.cc/sh/v3 v3.13.1
 	oras.land/oras-go/v2 v2.6.2
-	sigs.k8s.io/aws-iam-authenticator v0.7.24
+	sigs.k8s.io/aws-iam-authenticator v0.7.25
 	sigs.k8s.io/kustomize/api v0.21.1
 	sigs.k8s.io/kustomize/kyaml v0.21.1
 	sigs.k8s.io/yaml v1.6.0
