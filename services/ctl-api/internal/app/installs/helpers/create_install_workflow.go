@@ -84,6 +84,9 @@ func (s *Helpers) prepareInstallWorkflow(ctx context.Context,
 	if err := s.CheckInstallRunnerForWorkflow(ctx, installID, workflowType, metadata); err != nil {
 		return nil, "", err
 	}
+	if err := s.checkReconcileExclusive(ctx, installID, workflowType, metadata, planOnly); err != nil {
+		return nil, "", err
+	}
 
 	approvalOption := app.InstallApprovalOptionPrompt
 	installConfig, err := s.GetLatestInstallConfig(ctx, installID)

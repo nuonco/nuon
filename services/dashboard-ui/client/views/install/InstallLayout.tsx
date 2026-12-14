@@ -102,6 +102,12 @@ export const NEW_INSTALL_NAV_LINKS: TNavItem[] = [
   },
 ]
 
+const RECONCILE_NAV_LINK: TNavItem = {
+  path: `/reconcile`,
+  iconVariant: 'GraphIcon',
+  text: 'Reconcile',
+}
+
 const NEW_INSTALL_TAB_SECTIONS = ['resources', 'operations', 'configuration']
 
 const InstallTemplate = () => {
@@ -122,7 +128,13 @@ const InstallTemplate = () => {
   const isSettingsOpen = hasPanelKey(searchParams, INSTALL_SETTINGS_PANEL_KEY)
 
   const navLinks: TNavItem[] = hasNewInstallIA
-    ? NEW_INSTALL_NAV_LINKS
+    ? org?.features?.reconcile
+      ? NEW_INSTALL_NAV_LINKS.flatMap((link) =>
+          'path' in link && link.path === '/resources'
+            ? [link, RECONCILE_NAV_LINK]
+            : [link]
+        )
+      : NEW_INSTALL_NAV_LINKS
     : [
         { type: 'section', label: 'Overview' },
         {

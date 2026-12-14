@@ -36,6 +36,7 @@ const (
 	InstallDeploymentTypeInstallConfigUpdate InstallDeploymentType = "install_config_update"
 	InstallDeploymentTypeDeprovision         InstallDeploymentType = "deprovision"
 	InstallDeploymentTypeSandboxDeprovision  InstallDeploymentType = "sandbox_deprovision"
+	InstallDeploymentTypeReconcile           InstallDeploymentType = "reconcile"
 )
 
 func workflowTypeToDeploymentType(t app.WorkflowType) InstallDeploymentType {

@@ -1,0 +1,208 @@
+export default {
+  title: 'Features / Installs / Reconcile',
+}
+
+import type { TInstallReconcile, TInstallReconcileResource } from '@/types'
+import { InstallReconcile } from './InstallReconcile'
+import { ReconcileReview } from './ReconcileReview'
+import { reconcileScope } from './reconcile-utils'
+
+const checkedAt = new Date(Date.now() - 4 * 60_000).toISOString()
+
+const resource = (
+  overrides: TInstallReconcileResource
+): TInstallReconcileResource => ({
+  kind: 'component',
+  category: 'in-sync',
+  needs_reconcile: false,
+  drift_causes: [],
+  hooks: [],
+  state_checked_at: checkedAt,
+  ...overrides,
+})
+
+const resources: TInstallReconcileResource[] = [
+  resource({
+    id: 'sandbox',
+    name: 'sandbox',
+    kind: 'sandbox',
+    stage: 1,
+    hooks: [{ name: 'backup-state', trigger: 'pre-reprovision-sandbox' }],
+  }),
+  resource({
+    id: 'cert',
+    name: 'certificate',
+    stage: 2,
+    category: 'changes-not-applied',
+    needs_reconcile: true,
+    drift_causes: ['template-change'],
+  }),
+  resource({ id: 'db', name: 'database', stage: 2 }),
+  resource({
+    id: 'api',
+    name: 'api',
+    stage: 3,
+    category: 'state-drift-detected',
+    needs_reconcile: true,
+    drift_causes: ['state-drift', 'upstream-output-change'],
+    hooks: [{ name: 'smoke-test', trigger: 'post-deploy-component' }],
+  }),
+  resource({
+    id: 'web',
+    name: 'web',
+    stage: 4,
+    category: 'changes-not-applied',
+    needs_reconcile: true,
+    drift_causes: ['inputs-change'],
+  }),
+]
+
+const branchRun = {
+  run_id: 'abr123',
+  sha: '4f9c2a1d7e',
+  message: 'Raise api replica count',
+}
+
+const idle: TInstallReconcile = {
+  app_config_id: 'acv123',
+  inputs_id: 'inp456',
+  branch_run: branchRun,
+  resources,
+}
+
+const running: TInstallReconcile = {
+  ...idle,
+  latest_run: {
+    active: true,
+    status: 'in-progress',
+    workflow_id: 'wfl789',
+    created_at: checkedAt,
+    stage: 1,
+    branch_run: branchRun,
+    inputs_id: 'inp456',
+  },
+  resources: resources.map((r) =>
+    r.id === 'sandbox' || r.id === 'db'
+      ? { ...r, phase: 'skipped' }
+      : r.id === 'cert'
+        ? { ...r, phase: 'reconciled', category: 'in-sync', drift_causes: [] }
+        : r.id === 'api'
+          ? { ...r, phase: 'awaiting-approval', phase_step_id: 'stp1' }
+          : { ...r, phase: 'pending' }
+  ),
+}
+
+const failed: TInstallReconcile = {
+  ...running,
+  latest_run: { ...running.latest_run, active: false, status: 'error' },
+  resources: running.resources?.map((r) =>
+    r.id === 'api' ? { ...r, phase: 'failed' } : r
+  ),
+}
+
+const Frame = ({ children }: { children: React.ReactNode }) => (
+  <div className="p-6 max-w-5xl">{children}</div>
+)
+
+export const Default = () => (
+  <Frame>
+    <InstallReconcile
+      data={idle}
+      branchRunHref="#run"
+      onReconcile={() => {}}
+      onViewChanges={() => {}}
+    />
+  </Frame>
+)
+
+export const Running = () => (
+  <Frame>
+    <InstallReconcile
+      data={running}
+      branchRunHref="#run"
+      deploymentHref="#deployment"
+      onReconcile={() => {}}
+      onOpenStep={() => {}}
+      onViewChanges={() => {}}
+    />
+  </Frame>
+)
+
+export const Failed = () => (
+  <Frame>
+    <InstallReconcile
+      data={failed}
+      deploymentHref="#deployment"
+      onReconcile={() => {}}
+      onOpenStep={() => {}}
+      onViewChanges={() => {}}
+    />
+  </Frame>
+)
+
+export const InSync = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        ...idle,
+        resources: resources.map((r) => ({
+          ...r,
+          category: 'in-sync',
+          needs_reconcile: false,
+          drift_causes: [],
+        })),
+      }}
+      onReconcile={() => {}}
+    />
+  </Frame>
+)
+
+export const Loading = () => (
+  <Frame>
+    <InstallReconcile loading />
+  </Frame>
+)
+
+export const LoadError = () => (
+  <Frame>
+    <InstallReconcile
+      error={{
+        error: 'internal error',
+        description: 'Unable to read resources.',
+        user_error: false,
+      }}
+      onRetry={() => {}}
+    />
+  </Frame>
+)
+
+export const ReviewAll = () => (
+  <ReconcileReview
+    isVisible
+    stage={1}
+    firstStage
+    resources={reconcileScope(resources, 1)}
+    skipped={2}
+    isPending={false}
+    onSubmit={() => {}}
+  />
+)
+
+export const ReviewFromStage = () => (
+  <ReconcileReview
+    isVisible
+    stage={3}
+    firstStage={false}
+    resources={reconcileScope(resources, 3)}
+    skipped={0}
+    isPending={false}
+    error={{
+      status: 409,
+      error: 'app config moved to acv999',
+      description:
+        "The install's desired app branch run changed. Review the Reconcile page again and restart.",
+      user_error: true,
+    }}
+    onSubmit={() => {}}
+  />
+)

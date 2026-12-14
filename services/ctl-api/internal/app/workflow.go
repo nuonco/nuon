@@ -62,6 +62,8 @@ const (
 	WorkflowTypeComponentDisabled WorkflowType = "component_disabled"
 
 	WorkflowTypeRecoverHelmRelease WorkflowType = "recover_helm_release"
+
+	WorkflowTypeReconcile WorkflowType = "reconcile"
 )
 
 func AllWorkflowTypes() []WorkflowType {
@@ -91,6 +93,7 @@ func AllWorkflowTypes() []WorkflowType {
 		WorkflowTypeComponentEnabled,
 		WorkflowTypeComponentDisabled,
 		WorkflowTypeRecoverHelmRelease,
+		WorkflowTypeReconcile,
 	}
 }
 
@@ -125,6 +128,8 @@ func (i WorkflowType) DeploymentType() string {
 		return "deprovision"
 	case WorkflowTypeDeprovisionSandbox:
 		return "sandbox_deprovision"
+	case WorkflowTypeReconcile:
+		return "reconcile"
 	default:
 		return ""
 	}
@@ -151,11 +156,16 @@ func (i WorkflowType) RequiresLiveInstallRunner() bool {
 		WorkflowTypeRunbookRun,
 		WorkflowTypeComponentEnabled,
 		WorkflowTypeComponentDisabled,
-		WorkflowTypeRecoverHelmRelease:
+		WorkflowTypeRecoverHelmRelease,
+		WorkflowTypeReconcile:
 		return true
 	default:
 		return false
 	}
+}
+
+func (i WorkflowType) GeneratesStepsLazily() bool {
+	return i == WorkflowTypeReconcile
 }
 
 // RequiresInstallRunner reports whether this workflow type dispatches jobs to
@@ -272,6 +282,8 @@ func (i WorkflowType) PastTenseName() string {
 		return "Component repo updated"
 	case WorkflowTypeAppBranchConfigUpdate:
 		return "Branch config updated"
+	case WorkflowTypeReconcile:
+		return "Reconciled install"
 	default:
 	}
 
@@ -322,6 +334,8 @@ func (i WorkflowType) Name() string {
 		return "Component repo update"
 	case WorkflowTypeAppBranchConfigUpdate:
 		return "Branch config update"
+	case WorkflowTypeReconcile:
+		return "Reconciling install"
 	default:
 	}
 
@@ -360,6 +374,8 @@ func (i WorkflowType) Description() string {
 		return "Disables a toggleable component by tearing it down."
 	case WorkflowTypeRecoverHelmRelease:
 		return "Returns a Helm release left mid-operation to a usable state, so the component can be deployed again. Deploys nothing."
+	case WorkflowTypeReconcile:
+		return "Deploys drifted resources from a chosen stage onward in dependency order, skipping resources that are in sync."
 	}
 
 	return "unknown"
@@ -465,6 +481,14 @@ type WorkflowRequest struct {
 	RequestHash       string                 `json:"request_hash" temporaljson:"request_hash"`
 	PinnedAppConfigID string                 `json:"pinned_app_config_id" temporaljson:"pinned_app_config_id"`
 	DriftResolution   *DriftResolutionTarget `json:"drift_resolution,omitempty" temporaljson:"drift_resolution,omitempty"`
+	Reconcile         *ReconcileTarget       `json:"reconcile,omitempty" temporaljson:"reconcile,omitempty"`
+}
+
+type ReconcileTarget struct {
+	Stage          int      `json:"stage"`
+	ResourceIDs    []string `json:"resource_ids"`
+	InputsID       string   `json:"inputs_id,omitempty"`
+	AppBranchRunID string   `json:"app_branch_run_id,omitempty"`
 }
 
 type DriftResolutionTarget struct {

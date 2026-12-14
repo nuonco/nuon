@@ -291,6 +291,8 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployment-summaries", s.GetInstallDeploymentSummaries)
 		s.installRoute(installs, permissions.InstallReadOp).GET("/overview", s.GetInstallOverview)
 		s.installRoute(installs, permissions.InstallExecute).POST("/resolve-drift", s.ResolveInstallDrift)
+		s.installRoute(installs, permissions.InstallInspect).GET("/reconcile", s.GetInstallReconcile)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile", s.StartInstallReconcile)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/activity", s.GetInstallActivity)
 		s.installRoute(installs, permissions.InstallConfigRead).GET("/updates", s.GetInstallUpdates)
 		s.installRoute(installs, permissions.InstallConfigRead).GET("/config-versions", s.GetInstallConfigVersions)

@@ -156,6 +156,41 @@ func completeStepGeneration(ctx workflow.Context, cfg StepConfig, flw *app.Workf
 	return persistGenerateResult(ctx, flw, remaining)
 }
 
+func generateNextStepGroups(ctx workflow.Context, cfg StepConfig, flw *app.Workflow) (*app.Workflow, bool, error) {
+	_, result, err := enqueueAndFetchGeneratedSteps(ctx, cfg, flw, func(queueSignalID string) (*app.GenerateStepsResult, error) {
+		if _, err := queueclient.AwaitFetchEagerStepGroups(ctx, queueclient.FetchEagerStepGroupsRequest{
+			QueueSignalID: queueSignalID,
+		}); err != nil {
+			return nil, err
+		}
+		return queueclient.AwaitFetchSteps(ctx, queueclient.FetchStepsRequest{
+			QueueSignalID: queueSignalID,
+		})
+	})
+	if err != nil {
+		return nil, false, errors.Wrap(err, "unable to fetch next step groups from generate-steps signal")
+	}
+	if result == nil || len(result.Groups) == 0 {
+		return flw, false, nil
+	}
+
+	persisted := make(map[int]bool, len(flw.Steps))
+	for _, step := range flw.Steps {
+		persisted[step.GroupIdx] = true
+	}
+	for _, g := range result.Groups {
+		if persisted[g.GroupIdx] {
+			return nil, false, errors.Errorf("generated group %d already exists on workflow %s", g.GroupIdx, flw.ID)
+		}
+	}
+
+	flw, err = persistGenerateResult(ctx, flw, result)
+	if err != nil {
+		return nil, false, err
+	}
+	return flw, true, nil
+}
+
 // enqueueGenerateStepsSignal sets up and enqueues the generate-steps signal,
 // returning the queue signal ID for subsequent update calls.
 func enqueueGenerateStepsSignal(ctx workflow.Context, cfg StepConfig, flw *app.Workflow) (string, error) {

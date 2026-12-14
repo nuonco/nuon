@@ -829,9 +829,14 @@ func (s *Helpers) ReadSummary(ctx context.Context, install *app.Install) (*Insta
 }
 
 func (s *Helpers) read(ctx context.Context, install *app.Install, summary, stackDiff bool) (*InstallResourceSyncStatus, error) {
+	status, _, err := s.readWithState(ctx, install, summary, stackDiff)
+	return status, err
+}
+
+func (s *Helpers) readWithState(ctx context.Context, install *app.Install, summary, stackDiff bool) (*InstallResourceSyncStatus, *installResourceSyncStatusState, error) {
 	st, err := s.loadInstallResourceSyncStatusState(ctx, install, summary, stackDiff)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	syncStatus := &InstallResourceSyncStatus{Resources: []InstallResourceSyncStatusResource{}}
@@ -847,12 +852,12 @@ func (s *Helpers) read(ctx context.Context, install *app.Install, summary, stack
 
 	ev, err := s.loadAlignmentEvidence(ctx, st)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	open := st.openDeployments()
 	attempts, explanations, err := s.lastAttempts(ctx, st)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	for i := range syncStatus.Resources {
@@ -870,7 +875,7 @@ func (s *Helpers) read(ctx context.Context, install *app.Install, summary, stack
 		}
 	}
 	if err := s.applyOutputDrift(ctx, st, syncStatus, summary); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range syncStatus.Resources {
 		res := &syncStatus.Resources[i]
@@ -882,9 +887,9 @@ func (s *Helpers) read(ctx context.Context, install *app.Install, summary, stack
 		}
 	}
 	if err := s.loadOrigins(ctx, install.OrgID, syncStatus); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return syncStatus, nil
+	return syncStatus, st, nil
 }
 
 func (res *InstallResourceSyncStatusResource) applyDriftEvidence(ev *syncStatusEvidence) {

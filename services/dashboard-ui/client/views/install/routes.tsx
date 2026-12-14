@@ -27,6 +27,7 @@ import { NewInstallComponents } from './NewInstallComponents'
 import { NewInstallImages } from './NewInstallImages'
 import { NewInstallSandbox } from './NewInstallSandbox'
 import { NewInstallHealth } from './NewInstallHealth'
+import { NewInstallReconcile } from './NewInstallReconcile'
 import { NewInstallState } from './NewInstallState'
 import { NewInstallStack } from './NewInstallStack'
 import { NewInstallRoles } from './NewInstallRoles'
@@ -208,6 +209,10 @@ const installChildren = (): RouteObject[] => [
       {
         path: 'health',
         element: <NewInstallHealth />,
+      },
+      {
+        path: 'reconcile',
+        element: <NewInstallReconcile />,
       },
       {
         path: 'operations',

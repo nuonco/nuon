@@ -1,0 +1,130 @@
+package service
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"go.uber.org/zap"
+
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
+	validatorPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/validator"
+)
+
+type InstallReconcile = syncstatus.InstallReconcile
+type InstallReconcileResource = syncstatus.InstallReconcileResource
+type InstallReconcileRun = syncstatus.InstallReconcileRun
+type InstallReconcileHook = syncstatus.InstallReconcileHook
+
+type StartInstallReconcileRequest syncstatus.StartReconcileRequest
+
+func (r *StartInstallReconcileRequest) Validate(v *validator.Validate) error {
+	if err := v.Struct(r); err != nil {
+		return validatorPkg.FormatValidationError(err)
+	}
+	return nil
+}
+
+func (s *service) reconcileInstall(ctx *gin.Context) (*app.Install, bool) {
+	org, err := cctx.OrgFromContext(ctx)
+	if err != nil {
+		ctx.Error(err)
+		return nil, false
+	}
+	enabled, err := s.featuresClient.OrgHasFeature(ctx, org.ID, app.OrgFeatureReconcile)
+	if err != nil {
+		ctx.Error(err)
+		return nil, false
+	}
+	if !enabled {
+		ctx.Error(stderr.ErrNotFound{Err: fmt.Errorf("reconcile is not enabled for org %s", org.ID), Description: "Reconcile is not enabled for this organization."})
+		return nil, false
+	}
+	var install app.Install
+	if err := s.db.WithContext(ctx).Where(app.Install{ID: ctx.Param("install_id"), OrgID: org.ID}).First(&install).Error; err != nil {
+		ctx.Error(stderr.ErrNotFound{Err: err, Description: "install not found"})
+		return nil, false
+	}
+	return &install, true
+}
+
+// @ID GetInstallReconcile
+// @Summary get the live reconcile view for an install
+// @Description Returns each resource's live sync state, stage, scan time and lifecycle hooks, the desired app branch run and inputs revision, and the latest reconcile run with per-resource phases while it is active. Requires the reconcile org feature.
+// @Param install_id path string true "install ID"
+// @Tags installs
+// @Accept json
+// @Produce json
+// @Security APIKey
+// @Security OrgID
+// @Failure 400 {object} stderr.ErrResponse
+// @Failure 401 {object} stderr.ErrResponse
+// @Failure 403 {object} stderr.ErrResponse
+// @Failure 404 {object} stderr.ErrResponse
+// @Failure 500 {object} stderr.ErrResponse
+// @Success 200 {object} InstallReconcile
+// @Router /v1/installs/{install_id}/reconcile [get]
+func (s *service) GetInstallReconcile(ctx *gin.Context) {
+	install, ok := s.reconcileInstall(ctx)
+	if !ok {
+		return
+	}
+	view, err := s.syncStatus.ReadReconcile(ctx, install)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	ctx.JSON(http.StatusOK, view)
+}
+
+// @ID StartInstallReconcile
+// @Summary reconcile an install from a stage onward
+// @Description Starts a reconcile workflow that deploys every drifted resource from the given stage onward in dependency order, skipping resources that are in sync when their turn comes. Fails with 409 when the desired app config or inputs moved since the caller read them, or when other deployments are running. While the run is active, other deployments on the install fail with 409. Requires the reconcile org feature.
+// @Param install_id path string true "install ID"
+// @Param req body StartInstallReconcileRequest true "Input"
+// @Tags installs
+// @Accept json
+// @Produce json
+// @Security APIKey
+// @Security OrgID
+// @Failure 400 {object} stderr.ErrResponse
+// @Failure 401 {object} stderr.ErrResponse
+// @Failure 403 {object} stderr.ErrResponse
+// @Failure 404 {object} stderr.ErrResponse
+// @Failure 409 {object} stderr.ErrResponse
+// @Failure 500 {object} stderr.ErrResponse
+// @Success 200 {object} app.WorkflowResponse
+// @Success 201 {object} app.WorkflowResponse
+// @Router /v1/installs/{install_id}/reconcile [post]
+func (s *service) StartInstallReconcile(ctx *gin.Context) {
+	install, ok := s.reconcileInstall(ctx)
+	if !ok {
+		return
+	}
+	var req StartInstallReconcileRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.Error(stderr.NewInvalidRequest(err))
+		return
+	}
+	if err := req.Validate(s.v); err != nil {
+		ctx.Error(stderr.ErrUser{Err: err, Description: err.Error()})
+		return
+	}
+	result, err := s.syncStatus.StartReconcile(ctx, install.OrgID, install.ID, (*syncstatus.StartReconcileRequest)(&req))
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	status := http.StatusOK
+	if result.Created {
+		status = http.StatusCreated
+		s.logFlowAPIAction(ctx, "workflow.reconcile_requested",
+			zap.String("workflow_id", result.WorkflowID), zap.String("install_id", install.ID),
+			zap.Int("stage", req.Stage), zap.Int("resources", len(result.Resources)))
+	}
+	ctx.JSON(status, app.WorkflowResponse{WorkflowID: result.WorkflowID})
+}
