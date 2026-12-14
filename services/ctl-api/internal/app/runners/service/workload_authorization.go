@@ -119,17 +119,10 @@ func (s *service) workloadLogRoute(router gin.IRouter) *gin.RouterGroup {
 			return permissions.Target{}, err
 		}
 		id := ctx.Param("log_stream_id")
-		var stream struct {
-			ID, OrgID, AppID, InstallID, OwnerID, OwnerType string
-		}
-		if err := ownership.Records(ctx.Request.Context(), s.db, orgID, &app.LogStream{}).
-			Where("owned.id = ?", id).Take(&stream).Error; err != nil {
+		target, stream, err := s.logStreamOwnerTarget(ctx.Request.Context(), orgID, id)
+		if err != nil {
 			return permissions.Target{}, err
 		}
-		target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
-			Scope: permissions.Scope{Kind: permissions.KindLogStream, OrgID: stream.OrgID, ID: stream.ID},
-			AppID: stream.AppID, InstallID: stream.InstallID,
-		}}
 		var runnerIDs []string
 		if err := s.db.WithContext(ctx.Request.Context()).Model(&app.RunnerJob{}).
 			Where(app.RunnerJob{OrgID: orgID, LogStreamID: &id}).Where("runner_id IS NOT NULL").Pluck("runner_id", &runnerIDs).Error; err != nil {
