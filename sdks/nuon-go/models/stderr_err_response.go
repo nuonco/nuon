@@ -7,7 +7,9 @@ package models
 
 import (
 	"context"
+	stderrors "errors"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag"
 )
@@ -17,11 +19,23 @@ import (
 // swagger:model stderr.ErrResponse
 type StderrErrResponse struct {
 
+	// authorization
+	Authorization *StderrAuthorizationDetails `json:"authorization,omitempty"`
+
+	// binding index
+	BindingIndex *int64 `json:"binding_index,omitempty"`
+
+	// code
+	Code string `json:"code,omitempty"`
+
 	// description
 	Description string `json:"description,omitempty"`
 
 	// error
 	Error string `json:"error,omitempty"`
+
+	// required permission
+	RequiredPermission string `json:"required_permission,omitempty"`
 
 	// user error
 	UserError bool `json:"user_error,omitempty"`
@@ -29,11 +43,77 @@ type StderrErrResponse struct {
 
 // Validate validates this stderr err response
 func (m *StderrErrResponse) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateAuthorization(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this stderr err response based on context it is used
+func (m *StderrErrResponse) validateAuthorization(formats strfmt.Registry) error {
+	if swag.IsZero(m.Authorization) { // not required
+		return nil
+	}
+
+	if m.Authorization != nil {
+		if err := m.Authorization.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("authorization")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("authorization")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+// ContextValidate validate this stderr err response based on the context it is used
 func (m *StderrErrResponse) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateAuthorization(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *StderrErrResponse) contextValidateAuthorization(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Authorization != nil {
+
+		if swag.IsZero(m.Authorization) { // not required
+			return nil
+		}
+
+		if err := m.Authorization.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("authorization")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("authorization")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

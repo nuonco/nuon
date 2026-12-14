@@ -19,8 +19,11 @@ import (
 // swagger:model service.AccessErrorResponse
 type ServiceAccessErrorResponse struct {
 
+	// authorization
+	Authorization *StderrAuthorizationDetails `json:"authorization,omitempty"`
+
 	// binding index
-	BindingIndex int64 `json:"binding_index,omitempty"`
+	BindingIndex *int64 `json:"binding_index,omitempty"`
 
 	// code
 	Code string `json:"code,omitempty"`
@@ -42,6 +45,10 @@ type ServiceAccessErrorResponse struct {
 func (m *ServiceAccessErrorResponse) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateAuthorization(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateRequiredPermission(formats); err != nil {
 		res = append(res, err)
 	}
@@ -49,6 +56,29 @@ func (m *ServiceAccessErrorResponse) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ServiceAccessErrorResponse) validateAuthorization(formats strfmt.Registry) error {
+	if swag.IsZero(m.Authorization) { // not required
+		return nil
+	}
+
+	if m.Authorization != nil {
+		if err := m.Authorization.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("authorization")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("authorization")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -77,6 +107,10 @@ func (m *ServiceAccessErrorResponse) validateRequiredPermission(formats strfmt.R
 func (m *ServiceAccessErrorResponse) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateAuthorization(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateRequiredPermission(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -84,6 +118,31 @@ func (m *ServiceAccessErrorResponse) ContextValidate(ctx context.Context, format
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ServiceAccessErrorResponse) contextValidateAuthorization(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Authorization != nil {
+
+		if swag.IsZero(m.Authorization) { // not required
+			return nil
+		}
+
+		if err := m.Authorization.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("authorization")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("authorization")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

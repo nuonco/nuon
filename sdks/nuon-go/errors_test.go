@@ -174,7 +174,7 @@ func TestCreateOrgInviteErrorClassification(t *testing.T) {
 						}
 						payload = forbidden.Payload
 					}
-					if payload.Code != "role_exceeds_caller_authority" || payload.BindingIndex != 1 || payload.RequiredPermission != "app.update" {
+					if payload.Code != "role_exceeds_caller_authority" || payload.BindingIndex == nil || *payload.BindingIndex != 1 || payload.RequiredPermission != "app.update" {
 						t.Fatalf("permission details were lost: %+v", payload)
 					}
 				}

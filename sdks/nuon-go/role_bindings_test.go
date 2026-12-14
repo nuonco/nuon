@@ -269,7 +269,7 @@ func TestAccountAccessHTTPErrors(t *testing.T) {
 				calls++
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tc.status)
-				fmt.Fprintf(w, `{"error":"access update failed","description":"review access","code":%q,"binding_index":2,"required_permission":"app.inspect","user_error":true}`, tc.code)
+				fmt.Fprintf(w, `{"error":"access update failed","description":"review access","code":%q,"binding_index":0,"required_permission":"app.inspect","user_error":true,"authorization":{"requirement":{"kind":"check","operation":"org.member.role.update","target":{"kind":"org","id":"org-acme"}}}}`, tc.code)
 			}))
 			defer server.Close()
 			c, err := New(WithURL(server.URL), WithHTTPTransport(server.Client().Transport))
@@ -288,11 +288,26 @@ func TestAccountAccessHTTPErrors(t *testing.T) {
 			if !ok || userErr.Description != "review access" {
 				t.Fatalf("lost user error: %#v", userErr)
 			}
+			data, marshalErr := json.Marshal(userErr)
+			if marshalErr != nil {
+				t.Fatal(marshalErr)
+			}
+			var forwarded map[string]any
+			if err := json.Unmarshal(data, &forwarded); err != nil {
+				t.Fatal(err)
+			}
+			authorization, _ := forwarded["authorization"].(map[string]any)
+			requirement, _ := authorization["requirement"].(map[string]any)
+			_, hasBindings := authorization["suggested_bindings"]
+			_, hasChildren := requirement["requirements"]
+			if hasBindings || hasChildren || forwarded["binding_index"] != float64(0) || forwarded["code"] != tc.code || requirement["operation"] != "org.member.role.update" {
+				t.Fatalf("lost forwarded authorization details: %s", data)
+			}
 			if tc.status == http.StatusForbidden && !IsForbidden(err) || tc.status == http.StatusBadRequest && !IsBadRequest(err) {
 				t.Fatalf("lost error classification: %v", err)
 			}
 			payload := apiErr.GetPayload()
-			if payload.Code != tc.code || payload.BindingIndex != 2 || payload.RequiredPermission != "app.inspect" || payload.Description != "review access" || !payload.UserError {
+			if payload.Code != tc.code || payload.BindingIndex == nil || *payload.BindingIndex != 0 || payload.RequiredPermission != "app.inspect" || payload.Description != "review access" || !payload.UserError {
 				t.Fatalf("lost structured error details: %#v", payload)
 			}
 			if calls != 1 || result != nil || etag != "" {

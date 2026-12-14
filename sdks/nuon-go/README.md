@@ -4,6 +4,16 @@ The Nuon Go SDK provides typed access to the Nuon control-plane API from Go prog
 
 For detailed guidance on authentication, BYOC compatibility, pagination, error handling, and testing, see the [Go SDK guide](https://docs.nuon.co/sdks).
 
+## Upgrading access error handling
+
+`models.ServiceAccessErrorResponse.BindingIndex` changed from `int64` to `*int64`. The JSON format is unchanged. Check for `nil` before dereferencing: an absent index means the error does not identify a binding, while `0` identifies the first binding.
+
+```go
+if payload.BindingIndex != nil {
+    fmt.Printf("Binding %d: %s\n", *payload.BindingIndex, payload.Description)
+}
+```
+
 ## Installation
 
 Install the SDK from the Nuon monorepo module:

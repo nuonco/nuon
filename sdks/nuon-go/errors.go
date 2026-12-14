@@ -46,6 +46,7 @@ func (e *accessAPIError) GetPayload() *models.StderrErrResponse {
 	}
 	return &models.StderrErrResponse{
 		Error: payload.Error, Description: payload.Description, UserError: payload.UserError,
+		Code: payload.Code, BindingIndex: payload.BindingIndex, RequiredPermission: string(payload.RequiredPermission), Authorization: payload.Authorization,
 	}
 }
 
@@ -136,26 +137,19 @@ func cliConfigStatusMessage(statusCode int) string {
 	return fmt.Sprintf("Failed to retrieve cli-config. Request return %d", statusCode)
 }
 
+func ToErrorResponse(err error) (*models.StderrErrResponse, bool) {
+	var response stderrResponse
+	if !errors.As(err, &response) {
+		return nil, false
+	}
+	payload := response.GetPayload()
+	return payload, payload != nil
+}
+
 // ToUserError returns the error as a user error if possible
 func ToUserError(inputErr error) (*models.StderrErrResponse, bool) {
-	var (
-		stderr stderrResponse
-		ok     bool
-	)
-	for {
-		stderr, ok = inputErr.(stderrResponse)
-		if ok {
-			break
-		}
-
-		inputErr = errors.Unwrap(inputErr)
-		if inputErr == nil {
-			return nil, false
-		}
-	}
-
-	payload := stderr.GetPayload()
-	if !payload.UserError {
+	payload, ok := ToErrorResponse(inputErr)
+	if !ok || !payload.UserError {
 		return nil, false
 	}
 
@@ -163,8 +157,8 @@ func ToUserError(inputErr error) (*models.StderrErrResponse, bool) {
 }
 
 func IsUnauthorized(err error) bool {
-	stderr, ok := err.(stderrResponse)
-	if !ok {
+	var stderr stderrResponse
+	if !errors.As(err, &stderr) {
 		return false
 	}
 
@@ -172,8 +166,8 @@ func IsUnauthorized(err error) bool {
 }
 
 func IsForbidden(err error) bool {
-	stderr, ok := err.(stderrResponse)
-	if !ok {
+	var stderr stderrResponse
+	if !errors.As(err, &stderr) {
 		return false
 	}
 
@@ -181,8 +175,8 @@ func IsForbidden(err error) bool {
 }
 
 func IsNotFound(err error) bool {
-	stderr, ok := err.(stderrResponse)
-	if !ok {
+	var stderr stderrResponse
+	if !errors.As(err, &stderr) {
 		return false
 	}
 
@@ -200,8 +194,8 @@ func IsMissingRoute(err error) bool {
 }
 
 func IsBadRequest(err error) bool {
-	stderr, ok := err.(stderrResponse)
-	if !ok {
+	var stderr stderrResponse
+	if !errors.As(err, &stderr) {
 		return false
 	}
 
@@ -209,8 +203,8 @@ func IsBadRequest(err error) bool {
 }
 
 func IsServerError(err error) bool {
-	stderr, ok := err.(stderrResponse)
-	if !ok {
+	var stderr stderrResponse
+	if !errors.As(err, &stderr) {
 		return false
 	}
 
@@ -221,24 +215,8 @@ func IsServerError(err error) bool {
 // Unlike ToUserError, this returns a message for all API errors, not just user errors.
 // Returns the description if available, otherwise the error field, otherwise empty string and false.
 func ToAPIError(inputErr error) (string, bool) {
-	var (
-		stderr stderrResponse
-		ok     bool
-	)
-	for {
-		stderr, ok = inputErr.(stderrResponse)
-		if ok {
-			break
-		}
-
-		inputErr = errors.Unwrap(inputErr)
-		if inputErr == nil {
-			return "", false
-		}
-	}
-
-	payload := stderr.GetPayload()
-	if payload == nil {
+	payload, ok := ToErrorResponse(inputErr)
+	if !ok {
 		return "", false
 	}
 
