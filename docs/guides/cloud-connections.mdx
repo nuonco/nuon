@@ -99,3 +99,7 @@ Failures update status and emit `cloud-connection-verification-failed` for notif
 Stack operations still obtain temporary credentials through the connection when needed. That path does not repeat the full verification checks, including the foreign-subject trust check.
 
 Private image repos: [`nuon image-repositories`](/guides/private-image-registries#api-and-cli).
+
+## Private image registries
+
+For private images, Nuon uses saved **image repository** assignments that map an exact ECR, GAR, or ACR repository to a verified connection's pull identity. See [Private Image Registries](/guides/private-image-registries) for adding image repositories, per-registry prerequisites and setup, and the image repository API.
