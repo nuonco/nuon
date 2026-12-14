@@ -12,13 +12,18 @@ import (
 )
 
 const (
-	DefaultCTLAPIImage      = "ctl-api:main"
-	DefaultDashboardUIImage = "dashboard-ui:main"
-	DefaultRunnerImage      = "public.ecr.aws/p7e3r5y0/runner:main"
+	PublicRegistry  = "public.ecr.aws/p7e3r5y0"
+	EnvImageVersion = "NUON_LOCAL_IMAGE_VERSION"
 )
+
+// PublicImage returns the public image ref for a control-plane service at a release version.
+func PublicImage(service, version string) string {
+	return fmt.Sprintf("%s/%s:%s", PublicRegistry, service, version)
+}
 
 // EnvOptions configures the generated ~/.nuon-local/.env file.
 type EnvOptions struct {
+	ImageVersion         string
 	CTLAPIImage          string
 	DashboardUIImage     string
 	RunnerImage          string
@@ -77,9 +82,18 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 		}
 	}
 	ghAppID := firstNonEmpty(strings.TrimSpace(opts.GitHubAppID), strings.TrimSpace(os.Getenv("NUON_LOCAL_GITHUB_APP_ID")), "1")
-	ctlAPIImage := firstNonEmpty(opts.CTLAPIImage, os.Getenv("CTL_API_IMAGE"), DefaultCTLAPIImage)
-	dashboardImage := firstNonEmpty(opts.DashboardUIImage, os.Getenv("DASHBOARD_UI_IMAGE"), DefaultDashboardUIImage)
-	runnerImage := firstNonEmpty(opts.RunnerImage, os.Getenv("RUNNER_IMAGE"), DefaultRunnerImage)
+	ctlAPIImage := firstNonEmpty(opts.CTLAPIImage, os.Getenv("CTL_API_IMAGE"))
+	dashboardImage := firstNonEmpty(opts.DashboardUIImage, os.Getenv("DASHBOARD_UI_IMAGE"))
+	runnerImage := firstNonEmpty(opts.RunnerImage, os.Getenv("RUNNER_IMAGE"))
+	if ctlAPIImage == "" || dashboardImage == "" || runnerImage == "" {
+		version := firstNonEmpty(strings.TrimSpace(opts.ImageVersion), strings.TrimSpace(os.Getenv(EnvImageVersion)))
+		if version == "" {
+			return fmt.Errorf("no control-plane image version: pass --image-version <release> (or set %s), or pass every image ref", EnvImageVersion)
+		}
+		ctlAPIImage = firstNonEmpty(ctlAPIImage, PublicImage("ctl-api", version))
+		dashboardImage = firstNonEmpty(dashboardImage, PublicImage("dashboard-ui", version))
+		runnerImage = firstNonEmpty(runnerImage, PublicImage("runner", version))
+	}
 
 	publicAPIURL := "http://localhost:8081"
 	runnerAPIURL := "http://localhost:8083"
