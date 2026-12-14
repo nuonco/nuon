@@ -60,7 +60,7 @@ func (s *Signal) skipStepHandler(ctx workflow.Context, req SkipStepRequest) (*Sk
 		return s.skipStepResident(ctx, req, step)
 	}
 
-	if s.cancelRequested {
+	if s.intent == cancelIntent {
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 
@@ -69,7 +69,7 @@ func (s *Signal) skipStepHandler(ctx workflow.Context, req SkipStepRequest) (*Sk
 		return nil, fmt.Errorf("unable to get workflow %s: %w", s.WorkflowID, err)
 	}
 	if flw.Status.Status == app.StatusCancelled {
-		s.cancelRequested = true
+		s.intent = cancelIntent
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 
@@ -109,7 +109,7 @@ func (s *Signal) skipStepHandler(ctx workflow.Context, req SkipStepRequest) (*Sk
 			return nil, fmt.Errorf("workflow %s is no longer running and cannot be skipped", s.WorkflowID)
 		}
 		woke, err := workflow.AwaitWithTimeout(ctx, skipConductorParkWait, func() bool {
-			return s.awaitingResume || s.cancelRequested
+			return s.awaitingResume || s.intent == cancelIntent
 		})
 		if err != nil {
 			return nil, fmt.Errorf("unable to wait for workflow %s to settle: %w", s.WorkflowID, err)
@@ -117,7 +117,7 @@ func (s *Signal) skipStepHandler(ctx workflow.Context, req SkipStepRequest) (*Sk
 		if !woke && !s.awaitingResume {
 			return nil, fmt.Errorf("workflow %s is not awaiting a skip", s.WorkflowID)
 		}
-		if s.cancelRequested {
+		if s.intent == cancelIntent {
 			return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 		}
 	}
@@ -191,7 +191,7 @@ func (s *Signal) discardRemainingGroupSteps(ctx workflow.Context, skipped *app.W
 }
 
 func (s *Signal) skipStepResident(ctx workflow.Context, req SkipStepRequest, step *app.WorkflowStep) (*SkipStepResponse, error) {
-	if s.cancelRequested {
+	if s.intent == cancelIntent {
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 	canSkip := func(step *app.WorkflowStep) bool {
@@ -206,7 +206,7 @@ func (s *Signal) skipStepResident(ctx workflow.Context, req SkipStepRequest, ste
 		return nil, fmt.Errorf("unable to get workflow %s: %w", s.WorkflowID, err)
 	}
 	if flw.Status.Status == app.StatusCancelled {
-		s.cancelRequested = true
+		s.intent = cancelIntent
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 	if !canSkip(step) {
@@ -214,7 +214,7 @@ func (s *Signal) skipStepResident(ctx workflow.Context, req SkipStepRequest, ste
 	}
 
 	settled, err := workflow.AwaitWithTimeout(ctx, skipConductorParkWait, func() bool {
-		return s.activeGroupQueueSignalID == "" || s.cancelRequested
+		return s.activeGroupQueueSignalID == "" || s.intent == cancelIntent
 	})
 	if err != nil {
 		return nil, fmt.Errorf("unable to wait for workflow %s to settle: %w", s.WorkflowID, err)
@@ -226,7 +226,7 @@ func (s *Signal) skipStepResident(ctx workflow.Context, req SkipStepRequest, ste
 	if err != nil {
 		return nil, fmt.Errorf("unable to get step %s: %w", req.StepID, err)
 	}
-	if s.cancelRequested {
+	if s.intent == cancelIntent {
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 	if !canSkip(step) {
@@ -238,7 +238,7 @@ func (s *Signal) skipStepResident(ctx workflow.Context, req SkipStepRequest, ste
 		if err != nil {
 			return nil, err
 		}
-		if !s.cancelRequested && (decision.State == residentScheduleRunnable || decision.State == residentScheduleComplete) {
+		if s.intent != cancelIntent && (decision.State == residentScheduleRunnable || decision.State == residentScheduleComplete) {
 			s.resumeRunType = app.WorkflowRunTypeSkip
 			s.resumeStepID = req.StepID
 			s.resumeStartIdx = decision.Position

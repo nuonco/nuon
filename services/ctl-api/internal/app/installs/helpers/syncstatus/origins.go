@@ -14,6 +14,9 @@ func (s *Helpers) loadOrigins(ctx context.Context, orgID string, syncStatus *Ins
 		if res.appliedRunID != "" {
 			runIDs[res.appliedRunID] = struct{}{}
 		}
+		if res.LastAttempt != nil && res.LastAttempt.runID != "" {
+			runIDs[res.LastAttempt.runID] = struct{}{}
+		}
 	}
 	runs := map[string]*InstallOverviewCommit{}
 	if len(runIDs) > 0 {
@@ -33,6 +36,9 @@ func (s *Helpers) loadOrigins(ctx context.Context, orgID string, syncStatus *Ins
 		res := &syncStatus.Resources[i]
 		if res.appliedWorkflowID != "" && res.appliedWorkflow != "" {
 			res.AppliedBy = &InstallResourceSyncStatusOrigin{WorkflowID: res.appliedWorkflowID, WorkflowType: res.appliedWorkflow, Run: runs[res.appliedRunID]}
+		}
+		if res.LastAttempt != nil {
+			res.LastAttempt.BranchRun = runs[res.LastAttempt.runID]
 		}
 	}
 	return nil

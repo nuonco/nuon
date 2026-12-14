@@ -763,7 +763,7 @@ func updateHandlersForSignalType(signalType string) []string {
 		return []string{
 			"retry-step", "approve-step", "is-retryable", "skip-step",
 			"cancel-step", "cancel-group", "cancel-workflow", "poll-next-step",
-			"retry-group", "pause-workflow", "unpause-workflow",
+			"retry-group", "graceful-cancel", "pause-workflow", "unpause-workflow",
 		}
 	case "execute-workflow-step":
 		return []string{"is-retryable", "create-step-retry", "approve-plan", "step-finished", "was-retried"}
