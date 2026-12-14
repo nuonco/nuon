@@ -70,7 +70,7 @@ func (s *Signal) retryStepHandler(ctx workflow.Context, req RetryStepRequest) (*
 		return s.retryStepResident(ctx, req, step)
 	}
 
-	if s.cancelRequested {
+	if s.intent == cancelIntent {
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 
@@ -79,7 +79,7 @@ func (s *Signal) retryStepHandler(ctx workflow.Context, req RetryStepRequest) (*
 		return nil, fmt.Errorf("unable to get workflow %s: %w", s.WorkflowID, err)
 	}
 	if flw.Status.Status == app.StatusCancelled {
-		s.cancelRequested = true
+		s.intent = cancelIntent
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 
@@ -109,7 +109,7 @@ func (s *Signal) retryStepHandler(ctx workflow.Context, req RetryStepRequest) (*
 			return nil, fmt.Errorf("workflow %s is no longer running and cannot be retried", s.WorkflowID)
 		}
 		woke, err := workflow.AwaitWithTimeout(ctx, retryConductorParkWait, func() bool {
-			return s.awaitingResume || s.cancelRequested
+			return s.awaitingResume || s.intent == cancelIntent
 		})
 		if err != nil {
 			return nil, fmt.Errorf("unable to wait for workflow %s to settle: %w", s.WorkflowID, err)
@@ -117,7 +117,7 @@ func (s *Signal) retryStepHandler(ctx workflow.Context, req RetryStepRequest) (*
 		if !woke && !s.awaitingResume {
 			return nil, fmt.Errorf("workflow %s is not awaiting a retry", s.WorkflowID)
 		}
-		if s.cancelRequested {
+		if s.intent == cancelIntent {
 			return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 		}
 	}
@@ -153,7 +153,7 @@ func (s *Signal) retryStepResident(ctx workflow.Context, req RetryStepRequest, s
 		return &RetryStepResponse{WorkflowID: s.WorkflowID, Retryable: false}, nil
 	}
 
-	if s.cancelRequested {
+	if s.intent == cancelIntent {
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 	flw, err := workflowactivities.AwaitPkgWorkflowsFlowGetFlowByID(ctx, s.WorkflowID)
@@ -161,7 +161,7 @@ func (s *Signal) retryStepResident(ctx workflow.Context, req RetryStepRequest, s
 		return nil, fmt.Errorf("unable to get workflow %s: %w", s.WorkflowID, err)
 	}
 	if flw.Status.Status == app.StatusCancelled {
-		s.cancelRequested = true
+		s.intent = cancelIntent
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 

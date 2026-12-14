@@ -48,6 +48,27 @@ func (s *FailSignal) SleepAfter() time.Duration       { return 250 * time.Millis
 
 // --- SlowSignal: blocks until cancelled ---
 
+const DelaySignalType signal.SignalType = "test-flow-delay"
+
+type DelaySignal struct {
+	Duration time.Duration `json:"duration,omitempty"`
+}
+
+func init() {
+	catalog.Register(DelaySignalType, func() signal.Signal { return &DelaySignal{} })
+}
+
+func (s *DelaySignal) Type() signal.SignalType         { return DelaySignalType }
+func (s *DelaySignal) Validate(workflow.Context) error { return nil }
+func (s *DelaySignal) Execute(ctx workflow.Context) error {
+	d := s.Duration
+	if d <= 0 {
+		d = 4 * time.Second
+	}
+	return workflow.Sleep(ctx, d)
+}
+func (s *DelaySignal) SleepAfter() time.Duration { return 250 * time.Millisecond }
+
 const SlowSignalType signal.SignalType = "test-flow-slow"
 
 type SlowSignal struct{}
