@@ -27,7 +27,7 @@ type CancelGroupResponse struct {
 func (s *Signal) cancelGroupHandler(ctx workflow.Context, req CancelGroupRequest) (*CancelGroupResponse, error) {
 	defer s.beginUpdate()()
 
-	s.cancelRequested = true
+	s.intent = cancelIntent
 
 	// Cancel the active group signal.
 	if s.activeGroupQueueSignalID != "" {
