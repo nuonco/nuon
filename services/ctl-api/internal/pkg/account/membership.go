@@ -100,7 +100,7 @@ func (c *Client) SetOrgRole(ctx context.Context, orgID, accountID string, role a
 					continue
 				}
 				if binding.Source == app.BindingSourceSystem {
-					return stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Description: "manage this binding through its owning resource"}
+					return stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Code: "managed_binding", Description: "manage this binding through its owning resource"}
 				}
 				if err := tx.Delete(&binding).Error; err != nil {
 					return err
@@ -231,7 +231,7 @@ func ensureOrgBinding(tx *gorm.DB, orgID, accountID string, role app.RoleType) e
 	var existing app.RoleBinding
 	if err := tx.Where(binding).Take(&existing).Error; err == nil {
 		if existing.Source == app.BindingSourceSystem {
-			return stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Description: "manage this binding through its owning resource"}
+			return stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Code: "managed_binding", Description: "manage this binding through its owning resource"}
 		}
 		return nil
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {

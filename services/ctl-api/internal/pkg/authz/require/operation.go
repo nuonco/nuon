@@ -84,15 +84,11 @@ func AnyOrganization(operations ...permissions.OperationID) Rule {
 		if err != nil {
 			return nil, err
 		}
-		target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
-			Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID},
-		}}
-		for _, operation := range operations {
-			if authority.Check(operation, target).Matched {
-				return []authz.Requirement{{Operation: operation, Target: target}}, nil
-			}
+		matched, err := authority.MatchOrgOperation(org.ID, operations...)
+		if err != nil {
+			return nil, err
 		}
-		return nil, authz.ErrDenied
+		return []authz.Requirement{matched}, nil
 	})
 	rule.organization = true
 	rule.description = RequirementDescription{Kind: "any_organization", Operations: operationIDs(operations)}
@@ -153,9 +149,14 @@ func NativeRoute(router gin.IRouter, rules ...Rule) *gin.RouterGroup {
 			}
 			if errors.Is(err, authz.ErrDenied) || errors.Is(err, gorm.ErrRecordNotFound) {
 				if rule.organization {
-					nativeFailure(ctx, stderr.ErrAuthorization{Err: errors.New("organization access denied"), Description: "organization access denied"})
+					var denied authz.PermissionDeniedError
+					if errors.As(err, &denied) {
+						nativeFailure(ctx, denied)
+					} else {
+						nativeFailure(ctx, stderr.ErrAuthorization{Err: errors.New("organization access denied"), Code: "authorization_unavailable", Description: "unable to establish the required organization access"})
+					}
 				} else {
-					nativeFailure(ctx, stderr.ErrNotFound{Err: errors.New("resource not found"), Description: "resource not found"})
+					nativeFailure(ctx, stderr.ConcealedResource())
 				}
 				return
 			}

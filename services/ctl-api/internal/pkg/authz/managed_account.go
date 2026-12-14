@@ -40,6 +40,7 @@ func RequireUserManaged(tx *gorm.DB, accountID string) error {
 		return stderr.ErrAuthorization{
 			Err:         fmt.Errorf("service account is managed by its owning resource"),
 			Description: "manage this service account through its owning resource",
+			Code:        "resource_managed_account",
 		}
 	}
 	return nil

@@ -58,6 +58,7 @@ func (m middleware) Handler() gin.HandlerFunc {
 			ctx.Error(stderr.ErrAuthorization{
 				Err:         fmt.Errorf("org ID was empty"),
 				Description: fmt.Sprintf("please retry request with %s header or org query param", orgIDHeaderKey),
+				Code:        "org_context_required",
 			})
 			ctx.Abort()
 			return
@@ -73,7 +74,7 @@ func (m middleware) Handler() gin.HandlerFunc {
 			return
 		}
 
-		denied := stderr.ErrAuthorization{Err: fmt.Errorf("organization access denied"), Description: "organization access denied"}
+		denied := stderr.ErrAuthorization{Err: fmt.Errorf("organization access denied"), Code: "org_access_unavailable", Description: "organization not found or unavailable to this account; check the selected organization or ask an administrator to review your access"}
 		if !utf8.ValidString(orgID) || strings.ContainsRune(orgID, 0) {
 			ctx.Error(denied)
 			ctx.Abort()

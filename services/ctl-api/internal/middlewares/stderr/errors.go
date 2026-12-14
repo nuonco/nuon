@@ -14,8 +14,11 @@ func (e ErrAuthentication) Unwrap() error {
 }
 
 type ErrAuthorization struct {
-	Err         error
-	Description string
+	Err                error
+	Description        string
+	Code               string
+	Authorization      *AuthorizationDetails
+	RequiredPermission string
 }
 
 func (e ErrAuthorization) Error() string {
@@ -69,9 +72,35 @@ func (e ErrNotFound) Unwrap() error {
 }
 
 type ErrResponse struct {
-	Error       string `json:"error,omitzero"`
-	UserError   bool   `json:"user_error,omitzero"`
-	Description string `json:"description,omitzero"`
+	Error              string                `json:"error,omitzero"`
+	UserError          bool                  `json:"user_error,omitzero"`
+	Description        string                `json:"description,omitzero"`
+	Code               string                `json:"code,omitempty"`
+	BindingIndex       *int                  `json:"binding_index,omitempty" extensions:"x-nullable"`
+	RequiredPermission string                `json:"required_permission,omitempty"`
+	Authorization      *AuthorizationDetails `json:"authorization,omitempty"`
+}
+
+type AuthorizationDetails struct {
+	Requirement       *RequirementExpression `json:"requirement,omitempty"`
+	SuggestedBindings []SuggestedBinding     `json:"suggested_bindings,omitempty" extensions:"x-omitempty"`
+}
+
+type RequirementExpression struct {
+	Kind         string                  `json:"kind" enums:"check,all_of,any_of" validate:"required"`
+	Operation    string                  `json:"operation,omitempty"`
+	Target       *TargetReference        `json:"target,omitempty"`
+	Requirements []RequirementExpression `json:"requirements,omitempty" extensions:"x-omitempty"`
+}
+
+type TargetReference struct {
+	Kind string `json:"kind" validate:"required"`
+	ID   string `json:"id" validate:"required"`
+}
+
+type SuggestedBinding struct {
+	RoleKey string          `json:"role_key" validate:"required"`
+	Scope   TargetReference `json:"scope" validate:"required"`
 }
 
 type ErrSystem struct {

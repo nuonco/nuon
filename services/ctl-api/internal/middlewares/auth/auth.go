@@ -114,6 +114,7 @@ func (m *middleware) Handler() gin.HandlerFunc {
 				ctx.Error(stderr.ErrAuthorization{
 					Err:         fmt.Errorf("read-only oauth token cannot perform %s requests", ctx.Request.Method),
 					Description: "This access token is read-only (org_read_only scope) and cannot make changes. Re-authorize with the org_admin scope.",
+					Code:        "credential_read_only",
 				})
 				ctx.Abort()
 				return

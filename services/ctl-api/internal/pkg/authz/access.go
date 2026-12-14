@@ -64,9 +64,13 @@ func (a *AccessContext) Require(requirements ...Requirement) (*AccessContext, er
 		return nil, fmt.Errorf("%w: operation requires an authorization target", ErrDenied)
 	}
 	result := &AccessContext{authority: a.authority, requirements: a.Requirements(), selection: a.selection}
+	missing := false
 	for _, requirement := range requirements {
 		if match := a.authority.Check(requirement.Operation, requirement.Target); !match.Matched {
-			return nil, fmt.Errorf("%w: operation %s denied: %s", ErrDenied, requirement.Operation, match.Reason)
+			if match.Reason != permissions.ReasonNoGrant {
+				return nil, fmt.Errorf("%w: operation %s denied: %s", ErrDenied, requirement.Operation, match.Reason)
+			}
+			missing = true
 		}
 		requirement.Target.RelatedJobs = canonicalScopes(requirement.Target.RelatedJobs)
 		requirement.Target.RelatedRunners = canonicalScopes(requirement.Target.RelatedRunners)
@@ -87,6 +91,9 @@ func (a *AccessContext) Require(requirements ...Requirement) (*AccessContext, er
 		if !duplicate {
 			result.requirements = append(result.requirements, requirement)
 		}
+	}
+	if missing {
+		return nil, a.authority.permissionDenied("all_of", requirements)
 	}
 	return result, nil
 }

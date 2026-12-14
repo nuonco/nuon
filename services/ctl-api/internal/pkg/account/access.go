@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 
@@ -56,11 +55,12 @@ type SetAccountAccessRequest struct {
 }
 
 type AccessError struct {
-	Status             int                     `json:"-"`
-	Code               string                  `json:"code"`
-	Description        string                  `json:"description"`
-	BindingIndex       *int                    `json:"binding_index,omitempty"`
-	RequiredPermission permissions.OperationID `json:"required_permission,omitempty"`
+	Status             int                          `json:"-"`
+	Code               string                       `json:"code"`
+	Description        string                       `json:"description"`
+	BindingIndex       *int                         `json:"binding_index,omitempty" extensions:"x-nullable"`
+	RequiredPermission permissions.OperationID      `json:"required_permission,omitempty"`
+	Authorization      *stderr.AuthorizationDetails `json:"authorization,omitempty"`
 }
 
 type AccessErrorResponse struct {
@@ -117,7 +117,7 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 		memberOp, serviceOp = permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate
 	}
 	if !canManage(memberOp) && !canManage(serviceOp) {
-		return nil, stderr.ErrAuthorization{Err: fmt.Errorf("account access inspection is not authorized"), Description: "organization access denied"}
+		return nil, authority.RequireAnyOrgOperation(orgID, memberOp, serviceOp)
 	}
 	if accountID == "" {
 		return nil, gorm.ErrRecordNotFound
@@ -138,7 +138,7 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 		inspectOp, manageOp = serviceOp, permissions.ServiceAccountRoleUpdate
 	}
 	if !canManage(inspectOp) {
-		return nil, stderr.ErrAuthorization{Err: fmt.Errorf("%s is required", inspectOp), Description: "organization access denied"}
+		return nil, authority.RequireAnyOrgOperation(orgID, inspectOp)
 	}
 	var managed int64
 	if err := c.db.Model(&app.ManagedServiceAccount{}).Where(app.ManagedServiceAccount{AccountID: accountID}).Count(&managed).Error; err != nil {
@@ -317,19 +317,12 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 		}
 		authority, err := client.bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
 		if err != nil {
+			var denial authz.PermissionDeniedError
 			var denied stderr.ErrAuthorization
-			if !errors.As(err, &denied) {
+			if !errors.As(err, &denial) || denial.Requirement.Check == nil || !errors.As(err, &denied) || denied.Authorization == nil {
 				return err
 			}
-			var target app.Account
-			if err := tx.Select("account_type").Where(app.Account{ID: accountID}).Take(&target).Error; err != nil {
-				return err
-			}
-			required := permissions.OrgMemberRoleUpdate
-			if target.AccountType == app.AccountTypeService {
-				required = permissions.ServiceAccountRoleUpdate
-			}
-			return AccessError{Status: http.StatusForbidden, Code: "missing_management_permission", Description: fmt.Sprintf("%s is required to edit this account's access", required), RequiredPermission: required}
+			return AccessError{Status: http.StatusForbidden, Code: "missing_management_permission", Description: denied.Description, RequiredPermission: denial.Requirement.Check.Operation, Authorization: denied.Authorization}
 		}
 		roleCatalog, err := client.withDB(tx.Clauses(clause.Locking{Strength: "SHARE"})).authzClient.LoadRoleCatalog(ctx, orgID)
 		if err != nil {
@@ -343,7 +336,16 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 			return gorm.ErrRecordNotFound
 		}
 		if !before.Manage.Allowed {
-			return accessFailure(http.StatusForbidden, before.Manage.Reason, "access cannot be edited: "+before.Manage.Reason)
+			description := "access cannot be edited: " + before.Manage.Reason
+			switch before.Manage.Reason {
+			case "self_edit_forbidden":
+				description = "you cannot change your own access; ask another organization administrator to make this change"
+			case "resource_managed_account":
+				description = "manage this account through its owning resource"
+			case "service_account_org_mismatch":
+				description = "this service account cannot be managed from the selected organization"
+			}
+			return accessFailure(http.StatusForbidden, before.Manage.Reason, description)
 		}
 		if req.CatalogRevision != before.CatalogRevision {
 			return accessFailure(http.StatusConflict, "role_catalog_changed", "role definitions have changed; review the current roles before saving")
@@ -443,13 +445,14 @@ func (c *Client) requireStandardRole(orgID string, index int, roleID string) err
 }
 
 func assignmentError(err error, index int) error {
-	var missing authz.GrantAuthorityError
-	if errors.As(err, &missing) {
-		return AccessError{Status: http.StatusForbidden, Code: "role_exceeds_caller_authority", Description: missing.Error(), BindingIndex: &index, RequiredPermission: missing.Operation}
-	}
 	var denied stderr.ErrAuthorization
 	if errors.As(err, &denied) {
-		return AccessError{Status: http.StatusForbidden, Code: "role_exceeds_caller_authority", Description: denied.Error(), BindingIndex: &index}
+		code := denied.Code
+		if code == "" || code == "missing_permission" {
+			code = "role_exceeds_caller_authority"
+		}
+		return AccessError{Status: http.StatusForbidden, Code: code, Description: denied.Description, BindingIndex: &index,
+			RequiredPermission: permissions.OperationID(denied.RequiredPermission), Authorization: denied.Authorization}
 	}
 	if errors.Is(err, app.ErrInvalidRoleBinding) {
 		return AccessError{Status: http.StatusBadRequest, Code: "invalid_assignment", Description: err.Error(), BindingIndex: &index}

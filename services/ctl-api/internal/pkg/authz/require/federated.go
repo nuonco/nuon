@@ -21,6 +21,7 @@ func NotFederatedToken(ctx context.Context, action string) error {
 	return stderr.ErrAuthorization{
 		Err:         fmt.Errorf("federated tokens cannot %s", action),
 		Description: fmt.Sprintf("Tokens issued by an OIDC trust policy cannot %s. Use a user or static API token instead.", action),
+		Code:        "federated_credential_restricted",
 	}
 }
 

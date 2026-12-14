@@ -334,6 +334,7 @@ func (s *Server) authContextMiddleware(next http.Handler) http.Handler {
 			}
 		}
 		ctx = context.WithValue(ctx, keys.OrgIDCtxKey, orgID)
+		ctx = require.WithMCPRequestedOrg(ctx, r.Header.Get("X-Nuon-Org-ID") != "")
 		ctx = context.WithValue(ctx, mcpHTTPRequestKey{}, mcpHTTPRequest{
 			method: r.Method,
 			path:   r.URL.Path,

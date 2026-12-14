@@ -21,6 +21,7 @@ func HumanAccountRoute(router gin.IRouter, action string) *gin.RouterGroup {
 			err = stderr.ErrAuthorization{
 				Err:         fmt.Errorf("service accounts cannot %s", action),
 				Description: fmt.Sprintf("Service account tokens cannot %s. Use a user token instead.", action),
+				Code:        "human_account_required",
 			}
 		}
 		if err != nil {

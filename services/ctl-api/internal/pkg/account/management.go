@@ -131,7 +131,7 @@ func (c *Client) RemoveCustomerOrgAccess(ctx context.Context, orgID, accountID s
 		}
 		callerID, _ := cctx.AccountIDFromContext(ctx)
 		if callerID == accountID {
-			return stderr.ErrAuthorization{Err: fmt.Errorf("cannot remove your own access"), Description: "cannot remove your own access"}
+			return stderr.ErrAuthorization{Err: fmt.Errorf("cannot remove your own access"), Code: "self_edit_forbidden", Description: "cannot remove your own access; ask another organization administrator to make this change"}
 		}
 		acct, err := lockCustomerAccount(tx, orgID, accountID)
 		if err != nil {
