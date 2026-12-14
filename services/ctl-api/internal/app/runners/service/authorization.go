@@ -158,8 +158,20 @@ func workloadOwnerAllowed(installID, ownerType string, target permissions.Target
 	return nil
 }
 
+// logStreamOwnerTarget resolves a live stream's ancestry through its own owner
+// type only, instead of the projection across every log-stream owner family.
+func (s *service) logStreamOwnerTarget(ctx context.Context, orgID, id string) (permissions.Target, app.LogStream, error) {
+	var stream app.LogStream
+	if err := s.db.WithContext(ctx).Select("id", "org_id", "owner_id", "owner_type").
+		Where(app.LogStream{ID: id, OrgID: orgID}, "ID", "OrgID").Take(&stream).Error; err != nil {
+		return permissions.Target{}, app.LogStream{}, err
+	}
+	target, err := ownership.OwnerTarget(ctx, s.db, &app.LogStream{}, permissions.KindLogStream, orgID, stream.ID, stream.OwnerType, stream.OwnerID)
+	return target, stream, err
+}
+
 func (s *service) logStreamTarget(ctx context.Context, orgID, id string) (permissions.Target, error) {
-	target, err := ownership.Target(ownership.Records(ctx, s.db, orgID, &app.LogStream{}), permissions.KindLogStream, id)
+	target, _, err := s.logStreamOwnerTarget(ctx, orgID, id)
 	if err != nil {
 		return permissions.Target{}, err
 	}
