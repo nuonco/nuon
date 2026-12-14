@@ -38,6 +38,38 @@ const MODE_OPTIONS = [
   },
 ]
 
+const RunGroup = ({
+  heading,
+  description,
+  runs,
+}: {
+  heading: string
+  description?: string
+  runs: TInstallReconcileWorkflowRef[]
+}) => (
+  <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-0.5">
+      <Text weight="strong">{heading}</Text>
+      {description ? (
+        <Text variant="subtext" theme="neutral">
+          {description}
+        </Text>
+      ) : null}
+    </div>
+    <ul aria-label={heading} className="flex flex-col gap-2">
+      {runs.map((run) => (
+        <li
+          key={run.workflow_id}
+          className="flex items-center justify-between gap-3"
+        >
+          <Text variant="subtext">{run.name || run.type}</Text>
+          <Status status={run.status} />
+        </li>
+      ))}
+    </ul>
+  </div>
+)
+
 export const EnterReconcileModeModal = ({
   activeDeployments = [],
   exemptRunbooks = [],
@@ -58,6 +90,12 @@ export const EnterReconcileModeModal = ({
   const selectedMode = useStore(form.store, (state) => state.values.mode)
   const modeLabel = selectedMode === 'continuous' ? 'Continuous' : 'Manual'
   const hasBlocking = activeDeployments.length > 0
+  const stoppedRuns = activeDeployments.filter(
+    (run) => run.status === 'failed-pending-retry'
+  )
+  const runningRuns = activeDeployments.filter(
+    (run) => run.status !== 'failed-pending-retry'
+  )
 
   return (
     <Modal
@@ -102,48 +140,32 @@ export const EnterReconcileModeModal = ({
           workflows keep running.
         </Text>
 
+        {runningRuns.length ? (
+          <RunGroup
+            heading="Running, will stop after the current step group"
+            runs={runningRuns}
+          />
+        ) : null}
+
+        {stoppedRuns.length ? (
+          <RunGroup
+            heading="Stopped after a failure, will be cancelled"
+            description="Nothing is mid-apply. These runs are waiting for Retry or Skip."
+            runs={stoppedRuns}
+          />
+        ) : null}
+
         {hasBlocking ? (
-          <div className="flex flex-col gap-2">
-            <Text weight="strong">
-              These runs will stop after their active step group:
-            </Text>
-            <ul aria-label="Runs to cancel" className="flex flex-col gap-2">
-              {activeDeployments.map((run) => (
-                <li
-                  key={run.workflow_id}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <Text variant="subtext">{run.name || run.type}</Text>
-                  <Status status={run.status} />
-                </li>
-              ))}
-            </ul>
-            <Text variant="subtext" theme="neutral">
-              Cancelling does not undo changes already applied.
-            </Text>
-          </div>
+          <Text variant="subtext" theme="neutral">
+            Cancelling does not undo changes already applied.
+          </Text>
         ) : null}
 
         {exemptRunbooks.length ? (
-          <div className="flex flex-col gap-2">
-            <Text weight="strong">
-              These keep running because they only run actions:
-            </Text>
-            <ul
-              aria-label="Runs that keep running"
-              className="flex flex-col gap-2"
-            >
-              {exemptRunbooks.map((run) => (
-                <li
-                  key={run.workflow_id}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <Text variant="subtext">{run.name || run.type}</Text>
-                  <Status status={run.status} />
-                </li>
-              ))}
-            </ul>
-          </div>
+          <RunGroup
+            heading="These keep running because they only run actions:"
+            runs={exemptRunbooks}
+          />
         ) : null}
       </form>
     </Modal>

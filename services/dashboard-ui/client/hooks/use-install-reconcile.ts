@@ -17,7 +17,9 @@ export const useInstallReconcile = () => {
       getInstallReconcile({ orgId: org!.id, installId: installId! }),
     enabled: !!org?.id && !!installId && !!org?.features?.reconcile,
     refetchInterval: (query) =>
-      query.state.data?.latest_run?.active || query.state.data?.draining
+      query.state.data?.latest_run?.active ||
+      query.state.data?.latest_run?.restart_stage ||
+      query.state.data?.draining
         ? 5000
         : 20000,
   })

@@ -56,17 +56,18 @@ type InstallReconcileResource struct {
 } // @name service.InstallReconcileResource
 
 type InstallReconcileRun struct {
-	WorkflowID  string                 `json:"workflow_id"`
-	Status      app.Status             `json:"status" swaggertype:"string"`
-	Description string                 `json:"description,omitempty"`
-	Active      bool                   `json:"active"`
-	Stage       int                    `json:"stage"`
-	Trigger     string                 `json:"trigger,omitempty"`
-	AppConfigID string                 `json:"app_config_id"`
-	InputsID    string                 `json:"inputs_id,omitempty"`
-	BranchRun   *InstallOverviewCommit `json:"branch_run,omitempty"`
-	CreatedAt   time.Time              `json:"created_at"`
-	FinishedAt  *time.Time             `json:"finished_at,omitempty"`
+	WorkflowID   string                 `json:"workflow_id"`
+	Status       app.Status             `json:"status" swaggertype:"string"`
+	Description  string                 `json:"description,omitempty"`
+	Active       bool                   `json:"active"`
+	Stage        int                    `json:"stage"`
+	Trigger      string                 `json:"trigger,omitempty"`
+	AppConfigID  string                 `json:"app_config_id"`
+	InputsID     string                 `json:"inputs_id,omitempty"`
+	BranchRun    *InstallOverviewCommit `json:"branch_run,omitempty"`
+	CreatedAt    time.Time              `json:"created_at"`
+	FinishedAt   *time.Time             `json:"finished_at,omitempty"`
+	RestartStage int                    `json:"restart_stage,omitempty"`
 } // @name service.InstallReconcileRun
 
 type InstallReconcile struct {
@@ -88,11 +89,13 @@ type StartReconcileRequest struct {
 	ApprovalOption      app.InstallApprovalOption `json:"approval_option,omitempty" swaggertype:"string"`
 	ExpectedAppConfigID string                    `json:"expected_app_config_id" validate:"required"`
 	ExpectedInputsID    string                    `json:"expected_inputs_id,omitempty"`
+	Restart             bool                      `json:"restart,omitempty"`
 }
 
 type StartReconcileResult struct {
 	WorkflowID string
 	Created    bool
+	Restarting bool
 	Resources  []string
 }
 
@@ -335,6 +338,9 @@ func (s *Helpers) applyLatestReconcile(ctx context.Context, install *app.Install
 		finished := wf.FinishedAt
 		run.FinishedAt = &finished
 	}
+	if v := wf.Metadata[reconcileRestartStageMetadataKey]; v != nil && (run.Active || time.Since(wf.FinishedAt) < time.Minute) {
+		run.RestartStage, _ = strconv.Atoi(*v)
+	}
 	var target app.ReconcileTarget
 	if wf.Request != nil {
 		run.AppConfigID = wf.Request.PinnedAppConfigID
@@ -385,7 +391,7 @@ func (s *Helpers) applyLatestReconcile(ctx context.Context, install *app.Install
 			res.Phase, res.PhaseStepID = reconcileStepPhase(resSteps)
 		case pos < cursor:
 			res.Phase = InstallReconcilePhaseSkipped
-		default:
+		case res.NeedsReconcile:
 			res.Phase = InstallReconcilePhasePending
 		}
 	}
@@ -437,6 +443,19 @@ func (s *Helpers) StartReconcile(ctx context.Context, orgID, installID string, r
 	}{req.Stage, string(req.ApprovalOption), req.ExpectedAppConfigID, req.ExpectedInputsID})
 	if err != nil {
 		return nil, err
+	}
+
+	if req.Restart {
+		active, err := s.installs.ActiveReconcileWorkflow(ctx, install.ID)
+		if err != nil {
+			return nil, err
+		}
+		if active != nil {
+			if err := s.requestRestart(ctx, active.ID, req); err != nil {
+				return nil, err
+			}
+			return &StartReconcileResult{WorkflowID: active.ID, Restarting: true}, nil
+		}
 	}
 
 	var target *app.ReconcileTarget

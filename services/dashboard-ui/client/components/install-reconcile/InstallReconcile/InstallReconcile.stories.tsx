@@ -82,7 +82,18 @@ const idle: TInstallReconcile = {
   app_config_id: 'acv123',
   inputs_id: 'inp456',
   branch_run: branchRun,
-  resources,
+  resources: [
+    ...resources,
+    {
+      id: 'old-lb',
+      kind: 'component',
+      name: 'old_load_balancer',
+      stage: 2,
+      category: 'unknown',
+      needs_reconcile: false,
+      reason: "component is not part of the install's selected app config",
+    },
+  ],
 }
 
 const running: TInstallReconcile = {
@@ -299,6 +310,12 @@ export const EnterModeForm = () => (
         type: 'deploy_components',
         name: 'Deploy api',
         status: 'in-progress',
+      },
+      {
+        workflow_id: 'wf-3',
+        type: 'reprovision_sandbox',
+        name: 'Reprovisioning sandbox',
+        status: 'failed-pending-retry',
       },
     ]}
     exemptRunbooks={[

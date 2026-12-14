@@ -22,7 +22,7 @@
     {
       "target": "reconcile.target",
       "title": "Pinned configuration and inputs",
-      "body": "Each reconcile pins this desired configuration and input set. When a new branch run or input update arrives mid-run, the active step group finishes before the next cycle picks up the change.",
+      "body": "Each reconcile pins this desired configuration and input set. A new branch run or input update never interrupts a running reconcile. In Continuous mode, everything that arrived during the run is reconciled together in one follow-up cycle.",
       "placement": "bottom"
     },
     {

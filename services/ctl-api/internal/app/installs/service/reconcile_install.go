@@ -93,7 +93,7 @@ func (s *service) GetInstallReconcile(ctx *gin.Context) {
 
 // @ID StartInstallReconcile
 // @Summary reconcile an install from a stage onward
-// @Description Starts a reconcile workflow that deploys every drifted resource from the given stage onward in dependency order, skipping resources that are in sync when their turn comes. Fails with 409 when the desired app config or inputs moved since the caller read them, or when other deployments are running. While the run is active, other deployments on the install fail with 409. Requires the reconcile org feature.
+// @Description Starts a reconcile workflow that deploys every drifted resource from the given stage onward in dependency order, skipping resources that are in sync when their turn comes. Fails with 409 when the desired app config or inputs moved since the caller read them, or when other deployments are running. With restart set and a reconcile already running, stops that run gracefully and starts a new one from the given stage once it has stopped, returning 202 with the stopping run's ID. While the run is active, other deployments on the install fail with 409. Requires the reconcile org feature.
 // @Param install_id path string true "install ID"
 // @Param req body StartInstallReconcileRequest true "Input"
 // @Tags installs
@@ -109,6 +109,7 @@ func (s *service) GetInstallReconcile(ctx *gin.Context) {
 // @Failure 500 {object} stderr.ErrResponse
 // @Success 200 {object} app.WorkflowResponse
 // @Success 201 {object} app.WorkflowResponse
+// @Success 202 {object} app.WorkflowResponse
 // @Router /v1/installs/{install_id}/reconcile [post]
 func (s *service) StartInstallReconcile(ctx *gin.Context) {
 	install, ok := s.reconcileInstall(ctx)
@@ -130,7 +131,12 @@ func (s *service) StartInstallReconcile(ctx *gin.Context) {
 		return
 	}
 	status := http.StatusOK
-	if result.Created {
+	if result.Restarting {
+		status = http.StatusAccepted
+		s.logFlowAPIAction(ctx, "workflow.reconcile_restart_requested",
+			zap.String("workflow_id", result.WorkflowID), zap.String("install_id", install.ID),
+			zap.Int("stage", req.Stage))
+	} else if result.Created {
 		status = http.StatusCreated
 		s.logFlowAPIAction(ctx, "workflow.reconcile_requested",
 			zap.String("workflow_id", result.WorkflowID), zap.String("install_id", install.ID),

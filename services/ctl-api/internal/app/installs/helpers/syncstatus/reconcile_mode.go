@@ -20,6 +20,12 @@ import (
 )
 
 const (
+	ReconcileFollowUpMetadataKey        = "reconcile_follow_up"
+	reconcileRestartStageMetadataKey    = "reconcile_restart_stage"
+	reconcileRestartApprovalMetadataKey = "reconcile_restart_approval"
+)
+
+const (
 	continuousStateDriftLimit  = 3
 	continuousStateDriftWindow = time.Hour
 )
@@ -177,7 +183,7 @@ func (s *Helpers) SetReconcileMode(ctx context.Context, orgID, installID string,
 	install.ReconcileMode = req.Mode
 
 	if req.Mode == app.InstallReconcileModeContinuous {
-		if _, err := s.TriggerContinuousReconcile(ctx, orgID, installID, "", 1, false); err != nil {
+		if _, err := s.TriggerContinuousReconcile(ctx, orgID, installID, "", 1); err != nil {
 			s.l.Warn("unable to start continuous reconcile after mode switch",
 				zap.String("install_id", installID), zap.Error(err))
 		}
@@ -186,7 +192,7 @@ func (s *Helpers) SetReconcileMode(ctx context.Context, orgID, installID string,
 	return s.ReadReconcile(ctx, &install)
 }
 
-func (s *Helpers) TriggerContinuousReconcile(ctx context.Context, orgID, installID, driftKind string, fromStage int, allowQueued bool) (*StartReconcileResult, error) {
+func (s *Helpers) TriggerContinuousReconcile(ctx context.Context, orgID, installID, driftKind string, fromStage int) (*StartReconcileResult, error) {
 	if fromStage < 1 {
 		fromStage = 1
 	}
@@ -222,9 +228,6 @@ func (s *Helpers) TriggerContinuousReconcile(ctx context.Context, orgID, install
 	if driftKind != "" {
 		metadata["reconcile_drift_kind"] = driftKind
 	}
-	if allowQueued {
-		metadata["reconcile_allow_queued"] = "true"
-	}
 
 	var skippedReason error
 	errSkipContinuous := errors.New("skip continuous reconcile")
@@ -254,10 +257,11 @@ func (s *Helpers) TriggerContinuousReconcile(ctx context.Context, orgID, install
 				skippedReason = errSkipContinuous
 				return nil, errSkipContinuous
 			}
-			if !allowQueued && view.LatestRun != nil && view.LatestRun.Active {
+			if view.LatestRun != nil && view.LatestRun.Active {
 				skippedReason = errSkipContinuous
 				return nil, errSkipContinuous
 			}
+			fromStage = earliestDriftStage(view.Resources, driftKind, fromStage)
 			target = &app.ReconcileTarget{
 				Stage:     fromStage,
 				InputsID:  view.InputsID,
@@ -281,7 +285,7 @@ func (s *Helpers) TriggerContinuousReconcile(ctx context.Context, orgID, install
 				skippedReason = errSkipContinuous
 				return nil, errSkipContinuous
 			}
-			return nil, nil
+			return map[string]string{"reconcile_stage": strconv.Itoa(fromStage)}, nil
 		},
 		AfterCreate: func(tx *gorm.DB, wf *app.Workflow) error {
 			wf.Request.Reconcile = target
@@ -302,6 +306,13 @@ func (s *Helpers) TriggerContinuousReconcile(ctx context.Context, orgID, install
 	return result, nil
 }
 
+// Reconcile runs are never interrupted by a new desired target. A run applies
+// the config and inputs it pinned at start and finishes; changes that arrive
+// meanwhile only mark the run, and once it ends Continuous mode starts one
+// follow-up cycle against the latest target. Changes that land during a run
+// therefore deploy together (a deploy merge), not one cycle per change. Queuing
+// a cycle per change is deliberately not the default; it could later be built
+// on operational queues if a customer needs changes applied individually.
 func (s *Helpers) NotifyTargetChanged(ctx context.Context, orgID, installID, driftKind string, fromStage int) error {
 	mode, err := s.installs.InstallReconcileMode(ctx, installID)
 	if err != nil || mode == app.InstallReconcileModeOff {
@@ -312,17 +323,97 @@ func (s *Helpers) NotifyTargetChanged(ctx context.Context, orgID, installID, dri
 		return err
 	}
 	if active != nil {
-		if err := s.cancelWorkflow(ctx, active.ID, false); err != nil {
-			s.l.Warn("unable to gracefully cancel active reconcile on target change",
-				zap.String("install_id", installID), zap.String("workflow_id", active.ID), zap.Error(err))
-		}
+		return s.markFollowUp(ctx, active.ID)
 	}
 	if mode == app.InstallReconcileModeContinuous {
-		if _, err := s.TriggerContinuousReconcile(ctx, orgID, installID, driftKind, fromStage, active != nil); err != nil {
+		if _, err := s.TriggerContinuousReconcile(ctx, orgID, installID, driftKind, fromStage); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Helpers) markFollowUp(ctx context.Context, workflowID string) error {
+	if err := s.db.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{ID: workflowID}).
+		Update("metadata", gorm.Expr("coalesce(metadata, ''::hstore) || hstore(?, 'true')", ReconcileFollowUpMetadataKey)).Error; err != nil {
+		return fmt.Errorf("unable to mark reconcile follow-up: %w", err)
+	}
+	return nil
+}
+
+// requestRestart stops the active reconcile gracefully and records where the
+// next run should start. The new run starts only once the active one has
+// stopped, from ReconcileFinished, so two runs never touch resources at once.
+func (s *Helpers) requestRestart(ctx context.Context, workflowID string, req *StartReconcileRequest) error {
+	if err := s.db.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{ID: workflowID}).
+		Update("metadata", gorm.Expr("coalesce(metadata, ''::hstore) || hstore(ARRAY[?, ?, ?, ?])",
+			reconcileRestartStageMetadataKey, strconv.Itoa(req.Stage),
+			reconcileRestartApprovalMetadataKey, string(req.ApprovalOption))).Error; err != nil {
+		return fmt.Errorf("unable to record reconcile restart: %w", err)
+	}
+	if err := s.cancelWorkflow(ctx, workflowID, false); err != nil {
+		return fmt.Errorf("unable to stop active reconcile: %w", err)
+	}
+	return nil
+}
+
+// ReconcileFinished decides what runs after a reconcile ends. A requested
+// restart starts from the chosen stage against the latest target. Otherwise,
+// in Continuous mode, a run that saw target changes or started past stage 1
+// is followed by one cycle from the first stage that still needs work. Runs
+// cancelled by a person without a restart start nothing.
+func (s *Helpers) ReconcileFinished(ctx context.Context, workflowID string) error {
+	var wf app.Workflow
+	if err := s.db.WithContext(ctx).Where(app.Workflow{ID: workflowID, Type: app.WorkflowTypeReconcile}).First(&wf).Error; err != nil {
+		if isNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	switch wf.Status.Status {
+	case app.StatusSuccess, app.StatusError, app.StatusCancelled:
+	default:
+		return nil
+	}
+	if v := wf.Metadata[reconcileRestartStageMetadataKey]; v != nil {
+		return s.startRestart(ctx, &wf, *v)
+	}
+	if wf.Status.Status == app.StatusCancelled {
+		return nil
+	}
+	followUp := wf.Metadata[ReconcileFollowUpMetadataKey]
+	startedLate := wf.Request != nil && wf.Request.Reconcile != nil && wf.Request.Reconcile.Stage > 1
+	if (followUp == nil || *followUp != "true") && !startedLate {
+		return nil
+	}
+	_, err := s.TriggerContinuousReconcile(ctx, wf.OrgID, wf.OwnerID, "", 1)
+	return err
+}
+
+func (s *Helpers) startRestart(ctx context.Context, wf *app.Workflow, stageValue string) error {
+	stage, err := strconv.Atoi(stageValue)
+	if err != nil || stage < 1 {
+		return fmt.Errorf("invalid restart stage %q", stageValue)
+	}
+	var install app.Install
+	if err := s.db.WithContext(ctx).Where(app.Install{ID: wf.OwnerID, OrgID: wf.OrgID}).First(&install).Error; err != nil {
+		return err
+	}
+	view, err := s.ReadReconcile(ctx, &install)
+	if err != nil {
+		return err
+	}
+	req := &StartReconcileRequest{
+		Stage:               stage,
+		RequestID:           "restart:" + wf.ID,
+		ExpectedAppConfigID: install.AppConfigID,
+		ExpectedInputsID:    view.InputsID,
+	}
+	if v := wf.Metadata[reconcileRestartApprovalMetadataKey]; v != nil {
+		req.ApprovalOption = app.InstallApprovalOption(*v)
+	}
+	_, err = s.StartReconcile(ctx, wf.OrgID, wf.OwnerID, req)
+	return err
 }
 
 func (s *Helpers) NotifyDriftDetected(ctx context.Context, orgID, installID, ownerID, ownerType string) error {
@@ -358,11 +449,24 @@ func (s *Helpers) NotifyDriftDetected(ctx context.Context, orgID, installID, own
 		return err
 	}
 	if active != nil {
-		if err := s.cancelWorkflow(ctx, active.ID, false); err != nil {
-			s.l.Warn("unable to gracefully cancel active reconcile on state drift",
-				zap.String("install_id", installID), zap.String("workflow_id", active.ID), zap.Error(err))
+		return s.markFollowUp(ctx, active.ID)
+	}
+	_, err = s.TriggerContinuousReconcile(ctx, orgID, installID, "state-drift", fromStage)
+	return err
+}
+
+func earliestDriftStage(resources []InstallReconcileResource, driftKind string, fromStage int) int {
+	earliest := 0
+	for _, res := range resources {
+		if !res.NeedsReconcile || res.Stage < fromStage || (driftKind != "" && !slices.Contains(res.DriftCauses, driftKind)) {
+			continue
+		}
+		if earliest == 0 || res.Stage < earliest {
+			earliest = res.Stage
 		}
 	}
-	_, err = s.TriggerContinuousReconcile(ctx, orgID, installID, "state-drift", fromStage, active != nil)
-	return err
+	if earliest == 0 {
+		return fromStage
+	}
+	return earliest
 }

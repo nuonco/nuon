@@ -5,6 +5,7 @@ import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { ContextTooltip } from '@/components/common/ContextTooltip'
 import { EmptyState } from '@/components/common/EmptyState'
+import { Expand } from '@/components/common/Expand'
 import { CheckboxInput } from '@/components/common/form/CheckboxInput'
 import { Icon } from '@/components/common/Icon'
 import { LabeledValue } from '@/components/common/LabeledValue'
@@ -24,16 +25,14 @@ import type {
   TInstallReconcileMode,
   TInstallReconcileResource,
 } from '@/types'
-import {
-  ReconcileReview,
-  type TReconcileReviewValues,
-} from './ReconcileReview'
+import { ReconcileReview, type TReconcileReviewValues } from './ReconcileReview'
 import {
   DRIFT_TYPES,
   driftTypesOf,
   isActionResource,
   isDriftedResource,
   isImageResource,
+  isOutOfConfigResource,
   latestStateCheckedAt,
   reconcileScope,
   reconcileStages,
@@ -347,12 +346,14 @@ export const InstallReconcile = ({
   const modeEnabled = mode === 'manual' || mode === 'continuous'
   const continuous = mode === 'continuous'
   const draining = !!data?.draining
+  const outOfConfig = (data?.resources ?? []).filter(isOutOfConfigResource)
   const resources = (data?.resources ?? []).filter(
-    (resource) => resource.category !== 'disabled'
+    (resource) =>
+      resource.category !== 'disabled' && !isOutOfConfigResource(resource)
   )
   const run = data?.latest_run
   const runActive = !!run?.active
-  const activeReviewStage = runActive || draining ? undefined : reviewStage
+  const activeReviewStage = draining ? undefined : reviewStage
   const highlightStage = activeReviewStage ?? hoverStage
   const stages = reconcileStages(resources)
   const firstStage = stages[0]?.stage ?? 1
@@ -416,7 +417,7 @@ export const InstallReconcile = ({
   ]
 
   const selectStage = (stage: number) => {
-    if (runActive || draining) return
+    if (draining) return
     onResetStartError?.()
     setReviewStage(stage)
   }
@@ -448,14 +449,19 @@ export const InstallReconcile = ({
 
   const modeActions =
     onEnterMode || onSwitchMode || onExitMode ? (
-      <div className="flex flex-wrap items-center gap-2" data-tour="reconcile.mode">
+      <div
+        className="flex flex-wrap items-center gap-2"
+        data-tour="reconcile.mode"
+      >
         {modeEnabled ? (
           <>
             {onSwitchMode ? (
               <Button
                 variant="secondary"
                 disabled={draining || isUpdatingMode}
-                onClick={() => onSwitchMode(continuous ? 'manual' : 'continuous')}
+                onClick={() =>
+                  onSwitchMode(continuous ? 'manual' : 'continuous')
+                }
               >
                 Switch to {continuous ? 'Manual' : 'Continuous'}
               </Button>
@@ -532,14 +538,14 @@ export const InstallReconcile = ({
         </Banner>
       ) : null}
 
-      {runActive ? (
+      {runActive || run?.restart_stage ? (
         <Banner theme="info">
           <div role="status" className="flex flex-wrap items-center gap-3">
             <Loading />
             <Text variant="subtext">
-              Reconciliation in progress. This run stays pinned to the
-              configuration and inputs below. Changes saved after it started are
-              picked up by the next reconcile.
+              {run?.restart_stage
+                ? `Restart requested. The current run stops after its active step group, then a new run starts from stage ${run.restart_stage}.`
+                : 'Reconciliation in progress. This run stays pinned to the configuration and inputs below. Changes saved after it started are picked up by the next reconcile.'}
             </Text>
           </div>
         </Banner>
@@ -632,9 +638,7 @@ export const InstallReconcile = ({
             selected={driftFilter ?? 'all'}
             onChange={(value) =>
               setDriftFilter(
-                !value || value === 'all'
-                  ? undefined
-                  : (value as TDriftTypeKey)
+                !value || value === 'all' ? undefined : (value as TDriftTypeKey)
               )
             }
             options={[
@@ -757,7 +761,9 @@ export const InstallReconcile = ({
                     >
                       <div
                         className="flex flex-wrap items-center gap-3 px-4 pt-3 pb-1"
-                        data-tour={isFirst ? 'reconcile.first-stage' : undefined}
+                        data-tour={
+                          isFirst ? 'reconcile.first-stage' : undefined
+                        }
                       >
                         <span className="flex size-6 items-center justify-center rounded-full border text-xs font-strong shrink-0">
                           {stage.stage}
@@ -770,13 +776,13 @@ export const InstallReconcile = ({
                         {onReconcile ? (
                           <span
                             onMouseEnter={() => {
-                              if (!runActive && scope.length) {
+                              if (scope.length) {
                                 setHoverStage(stage.stage)
                               }
                             }}
                             onMouseLeave={() => setHoverStage(undefined)}
                             onFocus={() => {
-                              if (!runActive && scope.length) {
+                              if (scope.length) {
                                 setHoverStage(stage.stage)
                               }
                             }}
@@ -789,28 +795,37 @@ export const InstallReconcile = ({
                               }
                               isActive={activeReviewStage === stage.stage}
                               aria-label={
-                                isFirst
-                                  ? 'Reconcile all'
-                                  : `Reconcile stage ${stage.stage}`
+                                runActive
+                                  ? `Restart from stage ${stage.stage}`
+                                  : isFirst
+                                    ? 'Reconcile all'
+                                    : `Reconcile stage ${stage.stage}`
                               }
-                              disabled={runActive || draining || !scope.length}
+                              disabled={draining || !scope.length}
                               onClick={() => selectStage(stage.stage)}
                               tooltipProps={{
                                 className: 'inline-flex',
                                 position: 'bottom',
                                 tipContent: draining
                                   ? 'Waiting for active deployments to stop.'
-                                  : runActive
-                                    ? 'Reconciliation has exclusive deployment access.'
-                                    : !scope.length
-                                      ? 'Nothing to reconcile from this stage onward.'
-                                      : stage.stage === lastStage
-                                        ? `Reconciles stage ${stage.stage} · ${scope.length} ${scope.length === 1 ? 'resource' : 'resources'}`
-                                        : `Reconciles stages ${stage.stage}–${lastStage} · ${scope.length} ${scope.length === 1 ? 'resource' : 'resources'}`,
+                                  : !scope.length
+                                    ? 'Nothing to reconcile from this stage onward.'
+                                    : stage.stage === lastStage
+                                      ? `Reconciles stage ${stage.stage} · ${scope.length} ${scope.length === 1 ? 'resource' : 'resources'}`
+                                      : `Reconciles stages ${stage.stage}–${lastStage} · ${scope.length} ${scope.length === 1 ? 'resource' : 'resources'}`,
+                                ...(runActive && scope.length && !draining
+                                  ? {
+                                      tipContent: `Stops the running reconcile after its current step group, then reconciles from stage ${stage.stage}.`,
+                                    }
+                                  : {}),
                               }}
                             >
                               <Icon variant="ArrowsClockwiseIcon" />
-                              {isFirst ? 'Reconcile all' : 'Reconcile'}
+                              {runActive
+                                ? 'Restart from here'
+                                : isFirst
+                                  ? 'Reconcile all'
+                                  : 'Reconcile'}
                             </Button>
                           </span>
                         ) : null}
@@ -855,6 +870,36 @@ export const InstallReconcile = ({
                   )
                 })}
 
+                {outOfConfig.length ? (
+                  <div
+                    className="border-t px-4 py-3"
+                    data-testid="reconcile-out-of-config"
+                  >
+                    <Expand
+                      id="reconcile-out-of-config"
+                      isIconBeforeHeading
+                      headerClassName="!px-0 !py-0 !justify-start"
+                      heading={
+                        <Text variant="subtext" theme="neutral">
+                          {outOfConfig.length === 1
+                            ? "1 deployed resource isn't in this configuration. Reconcile leaves it as it is."
+                            : `${outOfConfig.length} deployed resources aren't in this configuration. Reconcile leaves them as they are.`}
+                        </Text>
+                      }
+                    >
+                      <ul className="flex flex-col gap-1 pt-2 pl-6">
+                        {outOfConfig.map((resource) => (
+                          <li key={resource.id}>
+                            <Text variant="subtext" family="mono">
+                              {resource.name}
+                            </Text>
+                          </li>
+                        ))}
+                      </ul>
+                    </Expand>
+                  </div>
+                ) : null}
+
                 <div className="flex flex-wrap justify-between gap-2 border-t px-4 py-3">
                   <Text variant="subtext" theme="neutral">
                     Reconciling a stage includes every later stage.
@@ -890,6 +935,7 @@ export const InstallReconcile = ({
                 resources={reviewScope}
                 skipped={reviewInStage.length - reviewScope.length}
                 isPending={isStarting}
+                restart={runActive}
                 error={startError}
                 onClose={closeReview}
                 onSubmit={(values) =>

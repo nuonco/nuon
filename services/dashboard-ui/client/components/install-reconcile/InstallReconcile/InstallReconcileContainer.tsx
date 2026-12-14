@@ -266,17 +266,27 @@ export const InstallReconcileContainer = () => {
       }}
       onReconcile={(stage, { approveAll }, onSuccess) => {
         if (!data) return
+        const restart = !!data.latest_run?.active
         start.mutate(
-          { stage, approveAll, target: data },
+          { stage, approveAll, restart, target: data },
           {
             onSuccess: () => {
               addToast(
-                <Toast heading="Reconcile started" theme="success">
-                  <Text>
-                    Drifted resources deploy one at a time, starting with stage{' '}
-                    {stage}.
-                  </Text>
-                </Toast>
+                restart ? (
+                  <Toast heading="Restart requested" theme="info">
+                    <Text>
+                      The running reconcile stops after its current step group,
+                      then a new run starts from stage {stage}.
+                    </Text>
+                  </Toast>
+                ) : (
+                  <Toast heading="Reconcile started" theme="success">
+                    <Text>
+                      Drifted resources deploy one at a time, starting with
+                      stage {stage}.
+                    </Text>
+                  </Toast>
+                )
               )
               onSuccess()
             },

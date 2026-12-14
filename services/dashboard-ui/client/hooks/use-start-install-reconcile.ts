@@ -8,6 +8,7 @@ import type { TAPIError, TInstallReconcile } from '@/types'
 export type TStartInstallReconcileInput = {
   stage: number
   approveAll: boolean
+  restart?: boolean
   target: TInstallReconcile
 }
 
@@ -20,6 +21,7 @@ const requestKey = (installId: string, input: TStartInstallReconcileInput) =>
     installId,
     input.stage,
     input.approveAll,
+    !!input.restart,
     input.target.app_config_id,
     input.target.inputs_id ?? '',
   ].join(':')
@@ -46,6 +48,7 @@ export const useStartInstallReconcile = () => {
           expected_app_config_id: input.target.app_config_id!,
           expected_inputs_id: input.target.inputs_id,
           ...(input.approveAll ? { approval_option: 'approve-all' } : {}),
+          ...(input.restart ? { restart: true } : {}),
         },
       })
     },

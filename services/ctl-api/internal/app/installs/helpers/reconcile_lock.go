@@ -155,9 +155,6 @@ func (h *Helpers) checkReconcileExclusive(ctx context.Context, installID string,
 	if err != nil || !enabled {
 		return err
 	}
-	if workflowType == app.WorkflowTypeReconcile && metadata["reconcile_allow_queued"] == "true" {
-		return nil
-	}
 	return stderr.ErrConflict{
 		Err:         fmt.Errorf("install %s is being reconciled by workflow %s", installID, active.ID),
 		Description: "This install is being reconciled. Deployments can start again when the reconciliation finishes or is cancelled.",

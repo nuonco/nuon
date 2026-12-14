@@ -25,6 +25,7 @@ export interface IReconcileReview {
   onClose: () => void
   onSubmit: (values: TReconcileReviewValues) => void
   resources: TInstallReconcileResource[]
+  restart?: boolean
   skipped: number
   stage: number
 }
@@ -37,6 +38,7 @@ export const ReconcileReview = ({
   onClose,
   onSubmit,
   resources,
+  restart = false,
   skipped,
   stage,
 }: IReconcileReview) => {
@@ -81,11 +83,13 @@ export const ReconcileReview = ({
       >
         <div className="flex flex-col gap-1 min-w-0">
           <Text variant="h3" weight="strong">
-            {!confirmedScope
-              ? `Reconcile from stage ${stage}?`
-              : firstStage
-                ? 'Reconcile · all stages'
-                : `Reconcile · ${stageRange}`}
+            {restart
+              ? `Restart from stage ${stage}?`
+              : !confirmedScope
+                ? `Reconcile from stage ${stage}?`
+                : firstStage
+                  ? 'Reconcile · all stages'
+                  : `Reconcile · ${stageRange}`}
           </Text>
           <Text variant="subtext" theme="neutral">
             {resources.length}{' '}
@@ -107,6 +111,13 @@ export const ReconcileReview = ({
         ref={bodyRef}
         className="flex flex-col gap-4 overflow-y-auto min-h-0 flex-1"
       >
+        {restart ? (
+          <Text variant="subtext" theme="neutral">
+            The running reconcile stops after its current step group, then a new
+            run starts from stage {stage} with the latest configuration and
+            inputs. Changes already applied stay in place.
+          </Text>
+        ) : null}
         {confirmedScope ? (
           <form
             id="reconcile-review-form"
@@ -217,15 +228,10 @@ export const ReconcileReview = ({
                           variant={entry.icon}
                           className="shrink-0 mt-0.5"
                         />
-                        <Text
-                          variant="subtext"
-                          className="break-words min-w-0"
-                        >
+                        <Text variant="subtext" className="break-words min-w-0">
                           {entry.label}
                         </Text>
-                        {entry.action ? (
-                          <Badge size="xs">Action</Badge>
-                        ) : null}
+                        {entry.action ? <Badge size="xs">Action</Badge> : null}
                       </li>
                     ))}
                   </ol>
@@ -281,8 +287,11 @@ export const ReconcileReview = ({
             >
               {isPending ? (
                 <span className="flex items-center gap-2">
-                  <Icon variant="Loading" /> Starting reconcile
+                  <Icon variant="Loading" />{' '}
+                  {restart ? 'Requesting restart' : 'Starting reconcile'}
                 </span>
+              ) : restart ? (
+                'Stop and restart'
               ) : (
                 'Start reconcile'
               )}

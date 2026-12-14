@@ -41,6 +41,11 @@ export const isActionResource = (resource: TInstallReconcileResource) =>
 export const isImageResource = (resource: TInstallReconcileResource) =>
   resource.kind === 'image' && !isActionResource(resource)
 
+export const isOutOfConfigResource = (resource: TInstallReconcileResource) =>
+  resource.kind !== 'sandbox' &&
+  resource.category === 'unknown' &&
+  !resource.expected_config_id
+
 export const resourceHiddenByDefault = (resource: TInstallReconcileResource) =>
   isActionResource(resource) || isImageResource(resource)
 
@@ -108,7 +113,7 @@ export const resourceHooksByTiming = (
 
 const PHASES: Record<string, { status: string; text: string }> = {
   pending: { status: 'pending', text: 'Pending' },
-  skipped: { status: 'noop', text: 'Skipped, already in sync' },
+  skipped: { status: 'success', text: 'In sync' },
   reconciling: { status: 'in-progress', text: 'Reconciling' },
   'awaiting-approval': {
     status: 'awaiting-approval',

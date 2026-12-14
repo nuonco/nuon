@@ -89,7 +89,9 @@ test('selecting a stage highlights its scope inline and requires confirmation fo
   expect(stage('Stage 4')).toHaveAttribute('data-in-scope', '')
   const reviewRegion = () =>
     screen.getByRole('region', { name: 'Reconciliation review' })
-  expect(within(reviewRegion()).getByText('Reconcile · all stages')).toBeTruthy()
+  expect(
+    within(reviewRegion()).getByText('Reconcile · all stages')
+  ).toBeTruthy()
   expect(
     within(reviewRegion()).getAllByTestId('reconcile-review-resource')
   ).toHaveLength(2)
@@ -104,12 +106,16 @@ test('selecting a stage highlights its scope inline and requires confirmation fo
   expect(stage('Stage 2')).not.toHaveAttribute('data-in-scope')
   expect(stage('Stage 3')).toHaveAttribute('data-in-scope', '')
   expect(stage('Stage 4')).toHaveAttribute('data-in-scope', '')
-  expect(within(reviewRegion()).getByText('Reconcile from stage 3?')).toBeTruthy()
+  expect(
+    within(reviewRegion()).getByText('Reconcile from stage 3?')
+  ).toBeTruthy()
 
   fireEvent.click(
     within(reviewRegion()).getByRole('button', { name: 'Review scope' })
   )
-  expect(within(reviewRegion()).getByText('Reconcile · stages 3–4')).toBeTruthy()
+  expect(
+    within(reviewRegion()).getByText('Reconcile · stages 3–4')
+  ).toBeTruthy()
 
   fireEvent.click(
     within(reviewRegion()).getByRole('checkbox', {
@@ -119,9 +125,7 @@ test('selecting a stage highlights its scope inline and requires confirmation fo
   fireEvent.click(
     within(reviewRegion()).getByRole('button', { name: 'Start reconcile' })
   )
-  await waitFor(() =>
-    expect(started).toEqual([{ stage: 3, approveAll: true }])
-  )
+  await waitFor(() => expect(started).toEqual([{ stage: 3, approveAll: true }]))
   expect(
     screen.queryByRole('region', { name: 'Reconciliation review' })
   ).toBeNull()
@@ -214,14 +218,27 @@ test('disabled components are hidden from the reconcile view and omit empty stag
         category: 'disabled',
         needs_reconcile: false,
       }),
+      resource({
+        id: 'orphan',
+        name: 'old_load_balancer',
+        stage: 2,
+        category: 'unknown',
+        drift_causes: ['upstream-output-change'],
+      }),
     ],
   })
 
   expect(document.querySelector('[data-resource-id="audit"]')).toBeNull()
   expect(document.querySelector('[data-resource-id="legacy"]')).toBeNull()
+  expect(document.querySelector('[data-resource-id="orphan"]')).toBeNull()
   expect(screen.queryByRole('region', { name: 'Stage 5' })).toBeNull()
   expect(
     screen.getByText('4 of 4 resources · Filters only change visibility')
+  ).toBeTruthy()
+  expect(
+    screen.getByText(
+      "1 deployed resource isn't in this configuration. Reconcile leaves it as it is."
+    )
   ).toBeTruthy()
 })
 
@@ -281,7 +298,7 @@ test('the inputs slot opens the inputs panel and hides without a handler', () =>
   expect(within(noInputs.container).getByText('None')).toBeTruthy()
 })
 
-test('an active run disables starting another and opens failed or approval steps', () => {
+test('an active run offers restart from a stage and opens failed or approval steps', () => {
   const opened: string[] = []
   renderPage(
     {
@@ -301,12 +318,16 @@ test('an active run disables starting another and opens failed or approval steps
     }
   )
 
-  for (const button of screen.getAllByRole('button', {
-    name: /Reconcile (all|stage \d+)/,
-  })) {
-    expect(button).toHaveAttribute('aria-disabled', 'true')
-  }
-  expect(within(row('sbx')).getByText('Skipped, already in sync')).toBeTruthy()
+  expect(
+    screen.queryAllByRole('button', { name: /Reconcile (all|stage \d+)/ })
+  ).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Restart from stage 2' }))
+  const review = screen.getByRole('region', { name: 'Reconciliation review' })
+  expect(within(review).getByText('Restart from stage 2?')).toBeTruthy()
+  fireEvent.click(
+    within(review).getByRole('button', { name: 'Close reconciliation review' })
+  )
+  expect(within(row('sbx')).getAllByText('In sync')).toHaveLength(2)
   fireEvent.click(
     within(row('db')).getByRole('button', { name: 'Review plan' })
   )
@@ -316,6 +337,25 @@ test('an active run disables starting another and opens failed or approval steps
   expect(opened).toEqual(['step-db', 'step-web'])
   expect(screen.getByRole('button', { name: 'Cancel reconcile' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'View deployment' })).toBeTruthy()
+})
+
+test('a requested restart stays visible after the old run stops', () => {
+  renderPage({
+    resources,
+    latest_run: {
+      workflow_id: 'wf-old',
+      status: 'cancelled',
+      active: false,
+      stage: 1,
+      restart_stage: 3,
+    },
+  })
+
+  expect(
+    screen.getByText(
+      'Restart requested. The current run stops after its active step group, then a new run starts from stage 3.'
+    )
+  ).toBeTruthy()
 })
 
 test('reconcile mode header switches between off, manual, continuous, and draining', () => {
@@ -388,6 +428,12 @@ test('EnterReconcileModeModal submits chosen mode and cancel flag', async () => 
               name: 'Deploy api',
               status: 'in-progress',
             },
+            {
+              workflow_id: 'wf-2',
+              type: 'reprovision_sandbox',
+              name: 'Reprovisioning sandbox',
+              status: 'failed-pending-retry',
+            },
           ]}
           onConfirm={(mode, cancelActive) =>
             submitted.push([mode, cancelActive])
@@ -397,9 +443,16 @@ test('EnterReconcileModeModal submits chosen mode and cancel flag', async () => 
     </MemoryRouter>
   )
 
+  const running = screen.getByRole('list', { name: /^Running/ })
+  const stopped = screen.getByRole('list', { name: /^Stopped after a failure/ })
+  expect(within(running).getByText('Deploy api')).toBeTruthy()
+  expect(within(running).queryByText('Reprovisioning sandbox')).toBeNull()
+  expect(within(stopped).getByText('Reprovisioning sandbox')).toBeTruthy()
+  expect(within(stopped).queryByText('Deploy api')).toBeNull()
+
   fireEvent.click(screen.getByRole('radio', { name: /Continuous/i }))
   fireEvent.click(
-    screen.getByRole('button', { name: 'Cancel 1 run and start Continuous' })
+    screen.getByRole('button', { name: 'Cancel 2 runs and start Continuous' })
   )
   await waitFor(() => expect(submitted).toEqual([['continuous', true]]))
 })
