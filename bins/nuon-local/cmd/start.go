@@ -145,13 +145,6 @@ var initCmd = &cobra.Command{
 			return err
 		}
 
-		composeBase := fmt.Sprintf(
-			"docker compose -p %s -f %s --env-file %s",
-			compose.ProjectName,
-			paths.ComposeFile,
-			paths.EnvFile,
-		)
-
 		fmt.Printf("Config ready: %s\n\n", paths.EnvFile)
 		fmt.Printf("Next: run `nuon-local start`. It checks your AWS SSO session, starts the stack (OrbStack group: %s), and keeps SSO refreshed until you press Ctrl-C.\n\n", compose.ProjectName)
 		fmt.Printf("Once running:\n")
@@ -159,12 +152,7 @@ var initCmd = &cobra.Command{
 		fmt.Printf("  Auth / OIDC: http://localhost:8084 (issuer: http://oidc.localtest.me:5556/default)\n")
 		fmt.Printf("  API:         http://localhost:8081\n")
 		fmt.Printf("  Temporal UI: http://localhost:8233\n")
-		fmt.Printf("  Logs:        /tmp/nuon_local/<service>.log\n\n")
-		fmt.Printf("Useful commands:\n")
-		fmt.Printf("  %s ps\n", composeBase)
-		fmt.Printf("  %s logs -f ctl-api\n", composeBase)
-		fmt.Printf("  %s stop\n", composeBase)
-		fmt.Printf("  %s down -v\n", composeBase)
+		fmt.Printf("  Logs:        /tmp/nuon_local/<service>.log\n")
 		return nil
 	},
 }
