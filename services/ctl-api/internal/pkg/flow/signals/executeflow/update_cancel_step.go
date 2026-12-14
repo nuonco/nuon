@@ -23,13 +23,13 @@ type CancelStepResponse struct {
 	WorkflowID string `json:"workflow_id"`
 }
 
-// cancelStepHandler sets cancelRequested immediately and propagates the
+// cancelStepHandler requests cancellation immediately and propagates the
 // cancellation to a live group. Resident flows also persist the equivalent
 // cancellation directly so the same update works after descendants unwind.
 func (s *Signal) cancelStepHandler(ctx workflow.Context, req CancelStepRequest) (*CancelStepResponse, error) {
 	defer s.beginUpdate()()
 
-	s.cancelRequested = true
+	s.intent = cancelIntent
 
 	l, _ := log.WorkflowLogger(ctx)
 
