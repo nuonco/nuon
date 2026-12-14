@@ -24,7 +24,7 @@ type ApproveStepResponse struct {
 func (s *Signal) approveStepHandler(ctx workflow.Context, req ApproveStepRequest) (*ApproveStepResponse, error) {
 	defer s.beginUpdate()()
 
-	if s.cancelRequested {
+	if s.intent == cancelIntent {
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 	step, err := workflowactivities.AwaitPkgWorkflowsFlowGetFlowsStepByFlowStepID(ctx, req.StepID)
@@ -40,7 +40,7 @@ func (s *Signal) approveStepHandler(ctx workflow.Context, req ApproveStepRequest
 		return nil, fmt.Errorf("unable to get workflow %s: %w", s.WorkflowID, err)
 	}
 	if flw.Status.Status == app.StatusCancelled {
-		s.cancelRequested = true
+		s.intent = cancelIntent
 		return nil, fmt.Errorf("workflow %s is cancelled", s.WorkflowID)
 	}
 
