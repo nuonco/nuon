@@ -22,6 +22,15 @@ import (
 
 const SignalType qsignal.SignalType = "execute-workflow"
 
+type controlIntent uint8
+
+const (
+	runIntent controlIntent = iota
+	pauseIntent
+	drainIntent
+	cancelIntent
+)
+
 type Signal struct {
 	// WorkflowID is the ID of the workflow to execute.
 	WorkflowID string `json:"workflow_id"`
@@ -88,13 +97,14 @@ type Signal struct {
 	mutatingUpdatesStarted int
 	retryInFlight          map[string]bool
 
-	// Cancel state — set by cancel update handlers.
-	cancelRequested bool
+	intent       controlIntent
+	pauseCleared bool
 
 	// activeGroupQueueSignalID is the queue signal ID of the currently
 	// executing group. Set by executeGroup, used by cancelWorkflowHandler
 	// to actively cancel the running group.
 	activeGroupQueueSignalID string
+	groupDispatching         bool
 
 	// groupDispatchSeq scopes each group dispatch's completion signal per attempt.
 	groupDispatchSeq int
@@ -107,10 +117,6 @@ type Signal struct {
 	// reaches its parked state) must still clone+queue the retry, so the retry
 	// handler treats "not started yet" like the parked case.
 	executeStarted bool
-
-	// Pause state — set by "pause-workflow" update handler. When true, the
-	// flow will pause after the current group completes.
-	pauseRequested bool
 
 	// Metrics dependencies injected via SignalWithParams.
 	mw  metrics.Writer
@@ -147,7 +153,7 @@ func (s *Signal) Cancel(ctx workflow.Context) error {
 	cancelCtx, cancel := workflow.NewDisconnectedContext(ctx)
 	defer cancel()
 
-	s.cancelRequested = true
+	s.intent = cancelIntent
 
 	// Best-effort cancel the active group signal.
 	if s.activeGroupQueueSignalID != "" {
@@ -391,6 +397,10 @@ func (s *Signal) RegisterUpdateHandlers(ctx workflow.Context) error {
 	}
 	if err := workflow.SetUpdateHandlerWithOptions(ctx, "retry-group",
 		s.retryGroupHandler, workflow.UpdateHandlerOptions{Validator: liveHostValidator[RetryGroupRequest](s)}); err != nil {
+		return err
+	}
+	if err := workflow.SetUpdateHandlerWithOptions(ctx, "graceful-cancel",
+		s.gracefulCancelHandler, workflow.UpdateHandlerOptions{}); err != nil {
 		return err
 	}
 	if err := workflow.SetUpdateHandlerWithOptions(ctx, "pause-workflow",

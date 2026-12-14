@@ -25,14 +25,21 @@ type CancelWorkflowResponse struct {
 func (s *Signal) cancelWorkflowHandler(ctx workflow.Context) (*CancelWorkflowResponse, error) {
 	defer s.beginUpdate()()
 
-	s.cancelRequested = true
+	if err := s.cancelWorkflow(ctx); err != nil {
+		return nil, err
+	}
+	return &CancelWorkflowResponse{WorkflowID: s.WorkflowID}, nil
+}
+
+func (s *Signal) cancelWorkflow(ctx workflow.Context) error {
+	s.intent = cancelIntent
 
 	if s.Resident {
 		steps, err := workflowactivities.AwaitPkgWorkflowsFlowGetFlowSteps(ctx, workflowactivities.GetFlowStepsRequest{
 			FlowID: s.WorkflowID,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("unable to load steps for resident workflow cancellation: %w", err)
+			return fmt.Errorf("unable to load steps for resident workflow cancellation: %w", err)
 		}
 		var residentStep *app.WorkflowStep
 		for i := range steps {
@@ -61,11 +68,11 @@ func (s *Signal) cancelWorkflowHandler(ctx workflow.Context) (*CancelWorkflowRes
 				}
 			}
 			if err := s.cancelResidentStep(ctx, residentStep); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		if err := s.finalizeCancellation(ctx); err != nil {
-			return nil, err
+			return err
 		}
 	} else {
 		// Persist cancel_requested_at in metadata so downstream signals (groups,
@@ -94,5 +101,5 @@ func (s *Signal) cancelWorkflowHandler(ctx workflow.Context) (*CancelWorkflowRes
 		_ = workflowactivities.AwaitPkgWorkflowsFlowUpdateFlowFinishedAtByID(ctx, s.WorkflowID)
 	}
 
-	return &CancelWorkflowResponse{WorkflowID: s.WorkflowID}, nil
+	return nil
 }
