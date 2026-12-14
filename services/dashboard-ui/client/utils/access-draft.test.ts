@@ -10,6 +10,7 @@ import {
   draftRequest,
   initialDraft,
   rebaseDraft,
+  reconcileDraft,
   remainsEffective,
   type TAccessDraftRow,
 } from './access-draft'
@@ -58,7 +59,48 @@ describe('draftRequest', () => {
   })
 })
 
+describe('reconcileDraft', () => {
+  test('re-adding a removed grant retains its binding and leaves nothing to save', () => {
+    const original = initialDraft(accountAccess)
+    const rows = reconcileDraft([
+      { ...original[0], next: null },
+      ...original.slice(1),
+      { key: 'new', next: original[0].next },
+    ])
+    expect(rows).toEqual(original)
+    expect(draftProblem(rows, accountAccess, accessRoles)).toBeDefined()
+  })
+})
+
 describe('rebaseDraft', () => {
+  test('keeps both scopes when the original grant is added back after an edit', () => {
+    const [org, app, install] = initialDraft(accountAccess)
+    const latest = { ...accountAccess, bindings: [reader, editor] }
+    const rows = rebaseDraft(
+      [org, { ...app, next: allApps }, install, { key: 'new', next: app.next }],
+      latest
+    )
+    expect(draftRequest(rows, 'catalog-1').body.bindings).toEqual([
+      { binding_id: reader.id },
+      { binding_id: editor.id },
+      { role_id: 'role-app-editor', scope: { kind: 'app', id: '*' } },
+    ])
+  })
+
+  test('retains a replacement already granted by another admin', () => {
+    const latest = {
+      ...accountAccess,
+      bindings: [
+        reader,
+        editor,
+        { ...editor, id: 'concurrent', scope_id: '*' },
+      ],
+    }
+    expect(
+      draftRequest(rebaseDraft(edited(), latest), 'catalog-1').body.bindings
+    ).toEqual([{ binding_id: reader.id }, { binding_id: 'concurrent' }])
+  })
+
   test('keeps the draft on top of another admin’s changes', () => {
     const added = {
       ...reader,

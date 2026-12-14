@@ -86,6 +86,7 @@ export const InviteUserModal = ({
   const loading = rolesLoading || (scopeKind !== 'org' && resourcesLoading)
 
   const setScopeKind = (kind: TInviteScopeKind) => {
+    if (kind === scopeKind) return
     form.setFieldValue('scopeKind', kind)
     form.setFieldValue('scopeId', defaultInviteScopeId(kind, orgId))
     onScopeKindChange?.(kind)
@@ -201,12 +202,14 @@ export const InviteUserModal = ({
             <form.Field
               name="roleId"
               listeners={{
-                onChange: ({ value }) =>
+                onChange: ({ value }) => {
+                  if (value === roleId) return
                   setScopeKind(
                     defaultInviteScopeKind(
                       roles.find((role) => role.id === value)
                     )
-                  ),
+                  )
+                },
               }}
             >
               {(field) => (

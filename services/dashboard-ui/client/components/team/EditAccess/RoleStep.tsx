@@ -85,6 +85,7 @@ export const RoleStep = ({
   const available = roles.filter(isInvitableRole)
   const resourceOptions = scopeResourceOptions(values.scopeKind, apps, installs)
   const setScopeKind = (kind: TInviteScopeKind) => {
+    if (kind === values.scopeKind) return
     form.setFieldValue('scopeKind', kind)
     form.setFieldValue('scopeId', defaultInviteScopeId(kind, orgId))
   }

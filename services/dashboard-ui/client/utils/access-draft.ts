@@ -58,6 +58,27 @@ export function changeKind(row: TAccessDraftRow): TAccessChangeKind | null {
 export const draftChanges = (rows: TAccessDraftRow[]) =>
   rows.filter((row) => changeKind(row) !== null)
 
+// The API retains an existing grant by role and scope, regardless of which
+// draft row proposed it. Keep its ID and move any replacement to the other row.
+export function reconcileDraft(rows: TAccessDraftRow[]) {
+  const result = [...rows]
+  for (const [index, row] of result.entries()) {
+    if (!row.current) continue
+    const original = fromBinding(row.current)
+    const match = result.findIndex(
+      (other) =>
+        other !== row && other.next && sameAssignment(other.next, original)
+    )
+    if (match === -1) continue
+    result[match] = {
+      ...result[match],
+      next: changeKind(row) ? row.next : null,
+    }
+    result[index] = { ...row, next: original }
+  }
+  return result.filter((row) => row.current || row.next)
+}
+
 export function draftRequest(rows: TAccessDraftRow[], catalogRevision: string) {
   const keys: string[] = []
   const bindings: TAccessAssignment[] = []
@@ -108,17 +129,11 @@ export function rebaseDraft(
               : row.next,
       })
     } else if (row.next && kind !== null) {
-      if (
-        !latest?.bindings?.some((binding) =>
-          sameAssignment(fromBinding(binding), row.next!)
-        )
-      ) {
-        rebased.push({
-          key: row.key,
-          next: row.next,
-          removedByOther: row.current ?? row.removedByOther,
-        })
-      }
+      rebased.push({
+        key: row.key,
+        next: row.next,
+        removedByOther: row.current ?? row.removedByOther,
+      })
     }
   }
   for (const binding of latest?.bindings ?? []) {
@@ -130,7 +145,7 @@ export function rebaseDraft(
       })
     }
   }
-  return rebased
+  return reconcileDraft(rebased)
 }
 
 export function scopeSummary(scope: TAccessScope) {

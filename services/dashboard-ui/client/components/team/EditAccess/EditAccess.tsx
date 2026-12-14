@@ -28,6 +28,7 @@ import {
   isAccessValid,
   MANAGE_REASONS,
   rebaseDraft,
+  reconcileDraft,
   remainsEffective,
   scopeSummary,
   type TAccessDraftRow,
@@ -116,10 +117,12 @@ export const EditAccessModal = ({
     (binding?.role_id === id ? binding?.role : undefined)
   const roleTitle = (id?: string, binding?: TAccessBinding) =>
     roleOf(id, binding)?.title || 'Unknown role'
-  const setRow = (key: string, next: TDraftAssignment | null) =>
-    setRows((current) =>
-      current.map((row) => (row.key === key ? { ...row, next } : row))
-    )
+  const setRow = (key: string | undefined, next: TDraftAssignment | null) => {
+    const updated = key
+      ? rows.map((row) => (row.key === key ? { ...row, next } : row))
+      : [...rows, { key: `new-${Date.now()}`, next }]
+    setRows(reconcileDraft(updated))
+  }
   const undo = (key: string) =>
     setRows((current) =>
       current.flatMap((row) =>
@@ -185,12 +188,7 @@ export const EditAccessModal = ({
         onScopeKindChange={onScopeKindChange}
         onCancel={() => setStep({ name: 'list' })}
         onDone={(next) => {
-          if (editingRow) setRow(editingRow.key, next)
-          else
-            setRows((current) => [
-              ...current,
-              { key: `new-${Date.now()}`, next },
-            ])
+          setRow(editingRow?.key, next)
           setStep({ name: 'list' })
         }}
       />
