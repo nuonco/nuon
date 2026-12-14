@@ -22,6 +22,7 @@ import type { TInstallReconcileResource } from '@/types'
 import { InstallReconcile } from './InstallReconcile'
 import { ReconcileReview } from './ReconcileReview'
 import { reconcileScope, reconcileStages } from './reconcile-utils'
+import { ReconcileInputsPanel } from '@/components/install-reconcile/ReconcileInputsPanel'
 
 const ReconcileReviewContainer = ({
   modalId,
@@ -143,6 +144,16 @@ export const InstallReconcileContainer = () => {
           <DriftChangesPanel
             resourceId={resource.id}
             resourceName={resource.name}
+          />
+        )
+      }
+      onViewInputs={() =>
+        addPanel(
+          <ReconcileInputsPanel
+            panelKey="reconcile-inputs"
+            inputsId={run?.active ? run.inputs_id : data?.inputs_id}
+            currentInputsId={data?.inputs_id}
+            runActive={!!run?.active}
           />
         )
       }
