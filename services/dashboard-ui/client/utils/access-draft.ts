@@ -159,10 +159,24 @@ const RISKS: [TRoleAssignmentMetadata['operations'][number], string][] = [
   ['trigger.credentials.manage', 'Can manage trigger credentials.'],
 ]
 
-export const roleRisks = (role?: TRoleDefinitionView) =>
-  RISKS.filter(([op]) => role?.assignment?.operations?.includes(op)).map(
-    ([, text]) => text
-  )
+export function roleRisks(role?: TRoleDefinitionView) {
+  const metadata = role?.assignment
+  const warnings = new Set<string>()
+  for (const op of metadata?.permission_details?.operations ?? []) {
+    for (const caution of op.cautions ?? []) {
+      if (caution.description) warnings.add(caution.description)
+    }
+  }
+  for (const [op, text] of RISKS) {
+    if (
+      metadata?.operations?.includes(op) &&
+      !metadata.permission_details?.operations?.find((item) => item.id === op)
+        ?.cautions?.length
+    )
+      warnings.add(text)
+  }
+  return [...warnings]
+}
 
 export const isAccessValid = (binding?: TAccessBinding) =>
   binding?.status === 'valid'

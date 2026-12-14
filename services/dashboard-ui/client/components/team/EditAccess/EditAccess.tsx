@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react'
-import { useForm, useStore } from '@tanstack/react-form'
-import { z } from 'zod'
 import { Badge } from '@/components/common/Badge'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
-import { Card } from '@/components/common/Card'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
-import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
-import { FormSelect } from '@/components/common/form/FormSelect'
-import { Select } from '@/components/common/form/Select'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
+import { useSurfaces } from '@/hooks/use-surfaces'
+import { RoleStep } from './RoleStep'
+import { AccessReview } from './AccessReview'
+import { ScopeText, PermissionDetails } from './AssignmentDetails'
 import type {
   TAPIError,
   TAccessBinding,
@@ -28,32 +26,15 @@ import {
   fromBinding,
   initialDraft,
   isAccessValid,
-  isBroadScope,
   MANAGE_REASONS,
   rebaseDraft,
   remainsEffective,
-  roleRisks,
   scopeSummary,
-  widensScope,
   type TAccessDraftRow,
   type TAccessError,
-  type TAccessScope,
   type TDraftAssignment,
 } from '@/utils/access-draft'
-import {
-  defaultInviteScopeId,
-  inviteRoleOptions,
-  inviteScopeOptions,
-  type TInviteScopeKind,
-} from '@/utils/invite-bindings'
-import { scopeResourceOptions } from '../scope-resource-options'
-
-const roleSchema = z.object({
-  roleId: z.string().min(1, 'Select a role'),
-  scopeKind: z.enum(['org', 'app', 'install']),
-  scopeId: z.string().min(1, 'Select where this role applies'),
-})
-
+import { type TInviteScopeKind } from '@/utils/invite-bindings'
 type TStep =
   | { name: 'list' }
   | { name: 'review' }
@@ -75,22 +56,9 @@ export interface IEditAccessModal extends Omit<IModal, 'onSubmit'> {
   onScopeKindChange?: (kind: TInviteScopeKind) => void
   isPending: boolean
   error: TAccessError | null
+  submittedRows?: TAccessDraftRow[]
   conflict?: boolean
   onSave: (rows: TAccessDraftRow[]) => void
-}
-
-const ScopeText = ({ scope }: { scope: TAccessScope }) => {
-  const { label, id } = scopeSummary(scope)
-  return (
-    <Text variant="subtext" theme="neutral" className="break-words">
-      {label}
-      {id ? (
-        <Text family="mono" variant="subtext" theme="neutral" className="ml-2">
-          {id}
-        </Text>
-      ) : null}
-    </Text>
-  )
 }
 
 export const EditAccessModal = ({
@@ -108,7 +76,8 @@ export const EditAccessModal = ({
   onRetryResources,
   onScopeKindChange,
   isPending,
-  error,
+  error: saveError,
+  submittedRows,
   conflict,
   onSave,
   ...props
@@ -161,6 +130,7 @@ export const EditAccessModal = ({
             : []
       )
     )
+  const error = submittedRows === rows ? saveError : null
   const errorRowKey =
     error?.binding_index != null
       ? draftRequest(rows, access?.catalog_revision ?? '').keys[
@@ -174,10 +144,35 @@ export const EditAccessModal = ({
       : undefined
 
   const reviewDisabledReason = draftProblem(rows, access, roles)
+  const { addModal, removeModal } = useSurfaces()
+  const requestClose = () => {
+    if (isPending) return
+    const id = addModal(
+      <Modal
+        heading="Discard changes?"
+        secondaryActionTrigger={{
+          children: 'Keep editing',
+          onClick: () => removeModal(id),
+        }}
+        primaryActionTrigger={{
+          children: 'Discard changes',
+          variant: 'danger',
+          onClick: () => {
+            removeModal(id)
+            removeModal(props.modalId)
+          },
+        }}
+      >
+        Unsaved changes to {accountEmail}’s access will be lost.
+      </Modal>
+    )
+  }
   if (step.name === 'role' && canManage) {
     return (
       <RoleStep
         {...props}
+        accountEmail={accountEmail}
+        onRequestClose={requestClose}
         orgId={orgId}
         roles={roles}
         rows={rows}
@@ -210,156 +205,29 @@ export const EditAccessModal = ({
   )
 
   if (step.name === 'review' && canManage && !reviewDisabledReason) {
-    const kept = rows.filter((row) => row.next && changeKind(row) === null)
-    const broadRemaining = rows.filter(
-      (row) => row.next && isBroadScope(row.next.scope)
-    )
     return (
-      <Modal
+      <AccessReview
         {...props}
-        size="lg"
-        heading={heading('Review access changes')}
-        footerActions={
-          <Text variant="subtext" theme="neutral">
-            Only these changes will be saved.
-          </Text>
-        }
-        secondaryActionTrigger={{
-          children: 'Back to editing',
-          disabled: isPending,
-          onClick: () => setStep({ name: 'list' }),
+        accountEmail={accountEmail}
+        rows={rows}
+        roles={roles}
+        isPending={isPending}
+        error={error}
+        onRequestClose={requestClose}
+        onBack={() => setStep({ name: 'list' })}
+        onUndo={(key) => {
+          undo(key)
+          setStep({ name: 'list' })
         }}
-        primaryActionTrigger={{
-          children: isPending ? (
-            <span className="flex items-center gap-2">
-              <Icon variant="Loading" /> Saving...
-            </span>
-          ) : (
-            'Save changes'
-          ),
-          disabled: isPending || !changes.length,
-          onClick: () => onSave(rows),
-          variant: 'primary',
-        }}
-      >
-        <FormErrorBanner
-          error={accessError(error)}
-          fallback="Unable to update access"
-        />
-        {changes.map((row) => {
-          const kind = changeKind(row)!
-          const before = row.current ? fromBinding(row.current) : undefined
-          const after = row.next ?? undefined
-          const roleChanged = before && after && before.roleId !== after.roleId
-          const scopeChanged =
-            before &&
-            after &&
-            (before.scope.kind !== after.scope.kind ||
-              before.scope.id !== after.scope.id)
-          const title =
-            kind === 'added'
-              ? 'Add role'
-              : kind === 'removed'
-                ? 'Remove role'
-                : roleChanged && scopeChanged
-                  ? 'Role and scope change'
-                  : roleChanged
-                    ? 'Role change'
-                    : 'Scope change'
-          const risks = after ? roleRisks(roleOf(after.roleId)) : []
-          const widened =
-            before && after && widensScope(before.scope, after.scope)
-          return (
-            <Card
-              key={row.key}
-              className="flex flex-col gap-4"
-              data-testid="access-change"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <Text weight="strong">{title}</Text>
-                <Button
-                  disabled={isPending}
-                  onClick={() => {
-                    undo(row.key)
-                    setStep({ name: 'list' })
-                  }}
-                >
-                  Undo
-                </Button>
-              </div>
-              {kind === 'changed' && before && after ? (
-                <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-4">
-                  <div className="flex flex-col gap-1">
-                    <Text variant="subtext" theme="neutral">
-                      Current
-                    </Text>
-                    <Text variant="h3" weight="strong">
-                      {roleTitle(before.roleId, row.current)}
-                    </Text>
-                    <ScopeText scope={before.scope} />
-                  </div>
-                  <Icon variant="ArrowRightIcon" size="20" />
-                  <div className="flex flex-col gap-1">
-                    <Text variant="subtext" theme="neutral">
-                      After saving
-                    </Text>
-                    <Text variant="h3" weight="strong" theme="info">
-                      {roleTitle(after.roleId)}
-                    </Text>
-                    <ScopeText scope={after.scope} />
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  <Text variant="h3" weight="strong">
-                    {roleTitle((after ?? before)?.roleId, row.current)}
-                  </Text>
-                  <ScopeText scope={(after ?? before)!.scope} />
-                </div>
-              )}
-              {after && (widened || risks.length) ? (
-                <Banner theme="warn">
-                  {widened
-                    ? 'Wider scope: applies to current and future resources. '
-                    : ''}
-                  {risks.join(' ')}
-                </Banner>
-              ) : null}
-              {kind === 'removed' ? (
-                <Text variant="subtext" theme="neutral">
-                  {row.current && !isAccessValid(row.current)
-                    ? 'This assignment grants no access. Removing it won’t change access.'
-                    : broadRemaining.length
-                      ? `Roles add together. Access through ${broadRemaining
-                          .map(
-                            (r) =>
-                              `${roleTitle(r.next?.roleId, r.current)} (${scopeSummary(r.next!.scope).label})`
-                          )
-                          .join(', ')} remains.`
-                      : 'Roles add together. Other roles may still grant access to the same resources.'}
-                </Text>
-              ) : null}
-            </Card>
-          )
-        })}
-        {kept.length ? (
-          <div className="flex flex-col gap-2">
-            <Text weight="strong">Unchanged roles ({kept.length})</Text>
-            {kept.map((row) => (
-              <div key={row.key} className="flex flex-col">
-                <Text>{roleTitle(row.next?.roleId, row.current)}</Text>
-                <ScopeText scope={row.next!.scope} />
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </Modal>
+        onSave={() => onSave(rows)}
+      />
     )
   }
 
   return (
     <Modal
       {...props}
+      onRequestClose={changes.length ? requestClose : undefined}
       size="lg"
       heading={heading(canManage || !access ? 'Edit access' : 'View access')}
       footerActions={
@@ -420,7 +288,11 @@ export const EditAccessModal = ({
       {access && !access.manage?.allowed ? (
         <Banner theme="info">{readOnlyReason}</Banner>
       ) : null}
-      {canManage && changes.length && effective && reviewDisabledReason ? (
+      {canManage &&
+      changes.length &&
+      effective &&
+      reviewDisabledReason &&
+      !rows.some((row) => row.removedByOther) ? (
         <Banner theme="warn">{reviewDisabledReason}</Banner>
       ) : null}
       {!effective ? (
@@ -443,7 +315,7 @@ export const EditAccessModal = ({
                 key={row.key}
                 className="flex flex-wrap items-center justify-between gap-4 py-4"
               >
-                <div className="flex flex-col gap-1 min-w-0">
+                <div className="flex flex-col gap-1 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Text
                       weight="strong"
@@ -465,6 +337,9 @@ export const EditAccessModal = ({
                     ) : null}
                   </div>
                   <ScopeText scope={shown.scope} />
+                  {row.next && !inert ? (
+                    <PermissionDetails role={roleOf(shown.roleId)} />
+                  ) : null}
                   {row.removedByOther ? (
                     <Banner theme="warn">
                       Another admin removed{' '}
@@ -492,39 +367,49 @@ export const EditAccessModal = ({
                     </Text>
                   ) : null}
                 </div>
-                {canManage ? (
-                  <div className="flex items-center gap-2">
-                    {row.removedByOther ? (
-                      <Button
-                        onClick={() =>
-                          setRows(
-                            rows.map((r) =>
-                              r === row
-                                ? { ...r, removedByOther: undefined }
-                                : r
-                            )
+                <div className="flex items-center gap-2">
+                  {row.removedByOther ? (
+                    <Button
+                      disabled={!canManage}
+                      tooltipProps={
+                        !canManage ? { tipContent: readOnlyReason } : undefined
+                      }
+                      onClick={() =>
+                        setRows(
+                          rows.map((r) =>
+                            r === row ? { ...r, removedByOther: undefined } : r
                           )
-                        }
-                      >
-                        Add again
-                      </Button>
-                    ) : row.next && !inert ? (
-                      <Button
-                        onClick={() => setStep({ name: 'role', key: row.key })}
-                      >
-                        Edit
-                      </Button>
-                    ) : null}
-                    {row.next && row.current ? (
-                      <Button onClick={() => setRow(row.key, null)}>
-                        Remove
-                      </Button>
-                    ) : null}
-                    {kind ? (
-                      <Button onClick={() => undo(row.key)}>Undo</Button>
-                    ) : null}
-                  </div>
-                ) : null}
+                        )
+                      }
+                    >
+                      Add again
+                    </Button>
+                  ) : row.next && !inert ? (
+                    <Button
+                      disabled={!canManage}
+                      tooltipProps={
+                        !canManage ? { tipContent: readOnlyReason } : undefined
+                      }
+                      onClick={() => setStep({ name: 'role', key: row.key })}
+                    >
+                      Edit
+                    </Button>
+                  ) : null}
+                  {row.next && row.current ? (
+                    <Button
+                      disabled={!canManage}
+                      tooltipProps={
+                        !canManage ? { tipContent: readOnlyReason } : undefined
+                      }
+                      onClick={() => setRow(row.key, null)}
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
+                  {kind ? (
+                    <Button onClick={() => undo(row.key)}>Undo</Button>
+                  ) : null}
+                </div>
               </li>
             )
           })}
@@ -554,194 +439,6 @@ export const EditAccessModal = ({
           ) : null}
         </ul>
       )}
-    </Modal>
-  )
-}
-
-const RoleStep = ({
-  orgId,
-  roles,
-  rows,
-  editing,
-  apps,
-  installs,
-  resourcesLoading,
-  resourcesError,
-  onRetryResources,
-  onScopeKindChange,
-  onCancel,
-  onDone,
-  ...props
-}: Omit<IModal, 'onSubmit'> & {
-  orgId: string
-  roles: TRoleDefinitionView[]
-  rows: TAccessDraftRow[]
-  editing?: TAccessDraftRow
-  apps?: TApp[]
-  installs?: TInstall[]
-  resourcesLoading?: boolean
-  resourcesError?: TAPIError | null
-  onRetryResources?: () => void
-  onScopeKindChange?: (kind: TInviteScopeKind) => void
-  onCancel: () => void
-  onDone: (next: TDraftAssignment) => void
-}) => {
-  const start = editing?.next
-  const form = useForm({
-    defaultValues: {
-      roleId: start?.roleId ?? '',
-      scopeKind: (start?.scope.kind ?? 'org') as TInviteScopeKind,
-      scopeId: start?.scope.id ?? orgId,
-    },
-    validators: { onMount: roleSchema, onChange: roleSchema },
-  })
-  const values = useStore(form.store, (s) => s.values)
-  const canSubmit = useStore(form.store, (s) => s.canSubmit)
-
-  useEffect(() => {
-    onScopeKindChange?.(values.scopeKind)
-  }, [values.scopeKind, onScopeKindChange])
-
-  const role = roles.find((r) => r.id === values.roleId)
-  const scopeOptions = inviteScopeOptions(role)
-  const scopeOptionsFor = (id: string) =>
-    inviteScopeOptions(roles.find((r) => r.id === id)).some(
-      (o) => o.value === values.scopeKind
-    )
-  const resourceOptions = scopeResourceOptions(values.scopeKind, apps, installs)
-  const setScopeKind = (kind: TInviteScopeKind) => {
-    form.setFieldValue('scopeKind', kind)
-    form.setFieldValue('scopeId', defaultInviteScopeId(kind, orgId))
-  }
-  const next: TDraftAssignment = {
-    roleId: values.roleId,
-    scope: {
-      kind: values.scopeKind,
-      id: values.scopeId,
-      label: resourceOptions.find((o) => o.value === values.scopeId)?.label,
-    },
-  }
-  const unchanged =
-    !!start &&
-    start.roleId === next.roleId &&
-    start.scope.kind === next.scope.kind &&
-    start.scope.id === next.scope.id
-  const duplicate = rows.some(
-    (row) =>
-      row !== editing &&
-      row.next?.roleId === next.roleId &&
-      row.next.scope.kind === next.scope.kind &&
-      row.next.scope.id === next.scope.id
-  )
-  const scopedResourcesBlocked =
-    values.scopeKind !== 'org' && (!!resourcesError || !!resourcesLoading)
-  const disabledReason = !role?.assignment?.eligible
-    ? 'Select a role you can grant.'
-    : !scopeOptions.some((o) => o.value === values.scopeKind)
-      ? 'Choose a compatible scope.'
-      : duplicate
-        ? 'This role is already assigned at this scope.'
-        : unchanged
-          ? 'Change the role or scope first.'
-          : undefined
-  const risks = roleRisks(role)
-
-  return (
-    <Modal
-      {...props}
-      size="lg"
-      heading={
-        <Text flex className="gap-4" variant="h3" weight="strong">
-          <Icon variant="UserCheckIcon" size="24" />
-          {editing ? 'Edit role' : 'Add role'}
-        </Text>
-      }
-      footerActions={
-        <Text variant="subtext" theme="neutral">
-          Changes stay in the draft until you save.
-        </Text>
-      }
-      secondaryActionTrigger={{ children: 'Back', onClick: onCancel }}
-      primaryActionTrigger={{
-        children: editing ? 'Update draft' : 'Add to draft',
-        disabled: !canSubmit || !!disabledReason || scopedResourcesBlocked,
-        tooltipProps: disabledReason
-          ? { tipContent: disabledReason }
-          : undefined,
-        onClick: () => onDone(next),
-        variant: 'primary',
-      }}
-    >
-      <form
-        className="flex flex-col gap-6"
-        noValidate
-        onSubmit={(event) => event.preventDefault()}
-      >
-        {editing?.current ? (
-          <Text variant="subtext" theme="neutral">
-            Editing {role?.title ?? 'role'}. Saving replaces this assignment
-            with the new one.
-          </Text>
-        ) : null}
-        <form.Field name="roleId">
-          {(field) => (
-            <FormSelect
-              field={field}
-              options={inviteRoleOptions(roles).map((option) =>
-                scopeOptionsFor(option.value)
-                  ? option
-                  : {
-                      ...option,
-                      disabled: true,
-                      detail: 'Choose a compatible scope first.',
-                    }
-              )}
-              placeholder="Select a role"
-              labelProps={{ labelText: 'Role' }}
-              helperText={role?.description}
-            />
-          )}
-        </form.Field>
-        {role && scopeOptions.length > 1 ? (
-          <Select
-            value={values.scopeKind}
-            options={scopeOptions}
-            onChange={(value) => setScopeKind(value as TInviteScopeKind)}
-            labelProps={{ labelText: 'Applies to' }}
-          />
-        ) : null}
-        {resourcesError && values.scopeKind !== 'org' ? (
-          <Banner theme="error">
-            <div className="flex flex-col items-start gap-2">
-              <Text>Unable to load {values.scopeKind}s</Text>
-              <Button onClick={onRetryResources}>Retry</Button>
-            </div>
-          </Banner>
-        ) : null}
-        {role && values.scopeKind !== 'org' ? (
-          <form.Field name="scopeId">
-            {(field) => (
-              <FormSelect
-                field={field}
-                options={resourceOptions}
-                disabled={!!resourcesLoading || !!resourcesError}
-                searchable
-                placeholder={
-                  resourcesLoading
-                    ? `Loading ${values.scopeKind}s...`
-                    : `Select an ${values.scopeKind}`
-                }
-                labelProps={{
-                  labelText: values.scopeKind === 'app' ? 'App' : 'Install',
-                }}
-              />
-            )}
-          </form.Field>
-        ) : null}
-        {role && risks.length ? (
-          <Banner theme="warn">{risks.join(' ')}</Banner>
-        ) : null}
-      </form>
     </Modal>
   )
 }

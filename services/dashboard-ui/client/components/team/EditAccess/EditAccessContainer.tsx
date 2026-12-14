@@ -68,7 +68,7 @@ const EditAccessModalContainer = ({
   })
   const snapshot = accessQuery.data
 
-  const { mutate, isPending, error } = useMutation<
+  const { mutate, isPending, error, variables } = useMutation<
     unknown,
     TAccessError,
     TAccessDraftRow[]
@@ -118,6 +118,7 @@ const EditAccessModalContainer = ({
       {...resources}
       onScopeKindChange={setScopeKind}
       isPending={isPending}
+      submittedRows={variables}
       error={isAccessConflict(error) ? null : error}
       conflict={conflict}
       onSave={(rows) => mutate(rows)}
