@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/cockroachdb/errors/withstack"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 
 	"github.com/nuonco/nuon/bins/cli/internal/agentmode"
 	"github.com/nuonco/nuon/bins/cli/internal/ui/bubbles"
@@ -55,6 +57,20 @@ func printHumanError(err error) error {
 	}
 
 	resolved := resolveError(err)
+	if payload, ok := nuon.ToErrorResponse(err); ok && !nuon.IsServerError(err) && payload.Authorization != nil {
+		var options []string
+		title := cases.Title(language.English)
+		for _, suggestion := range payload.Authorization.SuggestedBindings {
+			if suggestion == nil || suggestion.RoleKey == nil || suggestion.Scope == nil || suggestion.Scope.Kind == nil || suggestion.Scope.ID == nil {
+				continue
+			}
+			role := title.String(strings.ReplaceAll(*suggestion.RoleKey, "_", " "))
+			options = append(options, fmt.Sprintf("%s (%s: %s)", role, *suggestion.Scope.Kind, *suggestion.Scope.ID))
+		}
+		if len(options) != 0 {
+			resolved.msg += "\nSuggested access: " + strings.Join(options, " or ")
+		}
+	}
 	if resolved.warning {
 		fmt.Println(bubbles.WarningStyle.Render(resolved.msg))
 	} else {

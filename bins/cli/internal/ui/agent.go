@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/bins/cli/internal/agentmode"
 	"github.com/nuonco/nuon/sdks/nuon-go"
+	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
 type agentEnvelope struct {
@@ -17,8 +18,9 @@ type agentEnvelope struct {
 }
 
 type agentError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code    string                    `json:"code"`
+	Message string                    `json:"message"`
+	Details *models.StderrErrResponse `json:"details,omitempty"`
 }
 
 func agentEnabled() bool { return agentmode.Enabled() }
@@ -40,7 +42,12 @@ func emitAgentSuccess(data interface{}) {
 
 func emitAgentError(err error) error {
 	code, msg := classifyError(err)
-	emitAgent(agentEnvelope{Error: &agentError{Code: code, Message: msg}})
+	response := &agentError{Code: code, Message: msg}
+	if payload, ok := nuon.ToErrorResponse(err); ok && !nuon.IsServerError(err) &&
+		(payload.Code != "" || payload.Authorization != nil || payload.RequiredPermission != "" || payload.BindingIndex != nil) {
+		response.Details = payload
+	}
+	emitAgent(agentEnvelope{Error: response})
 	return err
 }
 
