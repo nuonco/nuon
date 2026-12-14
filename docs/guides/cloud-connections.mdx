@@ -90,6 +90,12 @@ Deleting a connection in Nuon does not remove cloud trust or permissions. On AWS
 nuon cloud-connections list|get|create|verify|delete
 ```
 
-Verify on demand after role or policy changes. `verified` is point-in-time — not a guarantee trust is still current.
+Responses report the preset, status, status message, and last verification time.
 
-Failures emit `cloud-connection-verification-failed`. Private image repos: [`nuon image-repositories`](/guides/private-image-registries#api-and-cli).
+Nuon verifies on demand, not on a recurring schedule. Use `verify` after changing the role or its policies. A verified status does not guarantee that cloud trust or permissions have not changed since then.
+
+Failures update status and emit `cloud-connection-verification-failed` for notification subscriptions.
+
+Stack operations still obtain temporary credentials through the connection when needed. That path does not repeat the full verification checks, including the foreign-subject trust check.
+
+Private image repos: [`nuon image-repositories`](/guides/private-image-registries#api-and-cli).
