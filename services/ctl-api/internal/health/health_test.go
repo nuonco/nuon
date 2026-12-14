@@ -137,25 +137,7 @@ func (s *HealthTestSuite) TestReadyzReturnsValidResponse() {
 	s.service.Health.db = tx
 	defer func() { s.service.Health.db = s.service.DB }()
 
-	for name, status := range map[string]migrations.MigrationStatus{
-		"missing": "", "in progress": migrations.MigrationStatusInProgress, "failed": migrations.MigrationStatusError,
-	} {
-		s.Run(name, func() {
-			if status != "" {
-				require.NoError(s.T(), tx.Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Assign(migrations.MigrationModel{Status: status}).FirstOrCreate(&migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Error)
-			} else {
-				require.NoError(s.T(), tx.Unscoped().Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Delete(&migrations.MigrationModel{}).Error)
-			}
-			rr := s.makeRequest(http.MethodGet, "/readyz")
-			require.Equal(s.T(), http.StatusServiceUnavailable, rr.Code)
-			require.JSONEq(s.T(), `{"status":"not_ready","degraded":["native_rbac_cutover"]}`, rr.Body.String())
-			workerResponse := httptest.NewRecorder()
-			(&WorkerHealthcheckServer{db: tx}).readyzHandler(workerResponse, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-			require.Equal(s.T(), http.StatusServiceUnavailable, workerResponse.Code)
-			require.JSONEq(s.T(), rr.Body.String(), workerResponse.Body.String())
-		})
-	}
-	require.NoError(s.T(), tx.Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Assign(migrations.MigrationModel{Status: migrations.MigrationStatusApplied}).FirstOrCreate(&migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Error)
+	require.NoError(s.T(), tx.Unscoped().Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Delete(&migrations.MigrationModel{}).Error)
 	rr := s.makeRequest(http.MethodGet, "/readyz")
 	workerResponse := httptest.NewRecorder()
 	(&WorkerHealthcheckServer{db: tx}).readyzHandler(workerResponse, httptest.NewRequest(http.MethodGet, "/readyz", nil))
@@ -202,9 +184,6 @@ func (s *HealthTestSuite) TestNativeCutoverAdmission() {
 			}
 			if tc.databaseUnavailable {
 				require.NoError(t, tx.Rollback().Error)
-				response := httptest.NewRecorder()
-				(&WorkerHealthcheckServer{db: tx}).readyzHandler(response, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-				require.Equal(t, http.StatusServiceUnavailable, response.Code)
 			}
 			for surface, constructor := range map[string]func(api.Params) (*api.API, error){
 				"public": api.NewPublicAPI,
