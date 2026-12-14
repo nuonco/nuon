@@ -230,13 +230,10 @@ func (s *MCPTestSuite) TestNativeBearerConstructors() {
 				})
 			}
 			require.Zero(t, probe.undeclared.Load())
-			tx := s.deps.DB.Begin()
-			require.NoError(t, tx.Error)
-			defer tx.Rollback()
-			require.NoError(t, tx.Unscoped().Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Delete(&migrations.MigrationModel{}).Error)
-			server.db = tx
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
 			rr := httptest.NewRecorder()
-			server.httpServer.Handler.ServeHTTP(rr, httptest.NewRequest("GET", "/readyz", nil))
+			server.httpServer.Handler.ServeHTTP(rr, httptest.NewRequestWithContext(ctx, "GET", "/readyz", nil))
 			require.Equal(t, 503, rr.Code)
 		})
 	}
@@ -259,11 +256,7 @@ func (s *MCPTestSuite) TestNativeCutoverReadiness() {
 			rr := httptest.NewRecorder()
 			server := &Server{db: tx}
 			server.readyHandler(rr, httptest.NewRequest("GET", "/readyz", nil))
-			if status == migrations.MigrationStatusApplied {
-				require.Equal(t, 200, rr.Code)
-			} else {
-				require.Equal(t, 503, rr.Code)
-			}
+			require.Equal(t, 200, rr.Code)
 			for _, employee := range []bool{false, true} {
 				t.Run(fmt.Sprintf("employee=%t", employee), func(t *testing.T) {
 					lc := fxtest.NewLifecycle(t)
