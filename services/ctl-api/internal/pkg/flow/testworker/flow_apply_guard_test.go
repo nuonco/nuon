@@ -64,6 +64,7 @@ func (e *FlowTestSuite) TestApplyRequiresAuthorizedPlan() {
 	w.RegisterActivity(acts.GetInstallForInstallComponent)
 	w.RegisterActivity(acts.GetInstallDeployForApplyStep)
 	w.RegisterActivity(acts.GetApprovedInstallDeployForApplyStep)
+	w.RegisterActivity(acts.UpdateInstallWorkflowStepTarget)
 	w.RegisterActivityWithOptions(func(_ context.Context, req installactivities.GetLogStreamRequest) (*app.LogStream, error) {
 		return nil, temporal.NewNonRetryableApplicationError("runner preparation reached: "+req.LogStreamID, "RunnerPreparationReached", nil)
 	}, activity.RegisterOptions{Name: "GetLogStream"})
@@ -170,9 +171,13 @@ func (e *FlowTestSuite) TestApplyRequiresAuthorizedPlan() {
 			require.Error(t, err)
 			if tc.allowed {
 				require.Contains(t, err.Error(), "runner preparation reached: "+logStream.ID)
+				applyStep := e.getStep(ctx, steps[1].ID)
+				require.Equal(t, deploy.ID, applyStep.StepTargetID)
+				require.Equal(t, "install_deploys", applyStep.StepTargetType)
 			} else {
 				require.NotContains(t, err.Error(), "RunnerPreparationReached")
 				require.Contains(t, err.Error(), "unable to get install deploy")
+				require.Empty(t, e.getStep(ctx, steps[1].ID).StepTargetID)
 			}
 			var jobs int64
 			require.NoError(t, e.service.DB.WithContext(ctx).Model(&app.RunnerJob{}).

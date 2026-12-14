@@ -21,6 +21,8 @@ import (
 
 const SignalType signal.SignalType = "execute-workflow-step-group"
 
+const CancelAfterGroupRequestedAtKey = "cancel_after_group_requested_at"
+
 // Directive aliases for backward compatibility.
 const (
 	DirectiveContinue      = directive.StepContinue
@@ -311,6 +313,15 @@ func (s *Signal) isWorkflowCancelled(ctx workflow.Context) bool {
 		}
 	}
 	return false
+}
+
+func (s *Signal) isWorkflowDraining(ctx workflow.Context) (bool, error) {
+	flw, err := activities.AwaitPkgWorkflowsFlowGetFlowByID(ctx, s.WorkflowID)
+	if err != nil {
+		return false, errors.Wrap(err, "unable to check workflow drain before retry")
+	}
+	_, ok := flw.Status.Metadata[CancelAfterGroupRequestedAtKey]
+	return ok, nil
 }
 
 func isTerminalStatus(status app.Status) bool {

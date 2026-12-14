@@ -158,6 +158,7 @@ func startFlowApp(t *testing.T) TestService {
 	app := fxtest.New(
 		t,
 		fx.Provide(internal.NewConfig),
+		fx.Provide(fx.Annotate(newBoundaryInterceptor, fx.ResultTags(`group:"interceptors"`))),
 
 		// infrastructure
 		fx.Provide(telemetry.NewConfig),
