@@ -29,7 +29,7 @@ func (s *Signal) gracefulCancelHandler(ctx workflow.Context) (*GracefulCancelRes
 	if decision.State == residentScheduleComplete {
 		return resp, nil
 	}
-	if decision.State != residentScheduleRunnable || s.activeGroupQueueSignalID == "" {
+	if decision.State != residentScheduleRunnable || (!s.groupDispatching && s.activeGroupQueueSignalID == "") {
 		if err := s.cancelWorkflow(ctx); err != nil {
 			return nil, err
 		}

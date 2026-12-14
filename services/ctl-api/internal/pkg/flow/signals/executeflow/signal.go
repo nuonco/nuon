@@ -95,6 +95,7 @@ type Signal struct {
 	// executing group. Set by executeGroup, used by cancelWorkflowHandler
 	// to actively cancel the running group.
 	activeGroupQueueSignalID string
+	groupDispatching         bool
 
 	// groupDispatchSeq scopes each group dispatch's completion signal per attempt.
 	groupDispatchSeq int

@@ -315,13 +315,13 @@ func (s *Signal) isWorkflowCancelled(ctx workflow.Context) bool {
 	return false
 }
 
-func (s *Signal) isWorkflowDraining(ctx workflow.Context) bool {
+func (s *Signal) isWorkflowDraining(ctx workflow.Context) (bool, error) {
 	flw, err := activities.AwaitPkgWorkflowsFlowGetFlowByID(ctx, s.WorkflowID)
-	if err != nil || flw.Status.Metadata == nil {
-		return false
+	if err != nil {
+		return false, errors.Wrap(err, "unable to check workflow drain before retry")
 	}
 	_, ok := flw.Status.Metadata[CancelAfterGroupRequestedAtKey]
-	return ok
+	return ok, nil
 }
 
 func isTerminalStatus(status app.Status) bool {

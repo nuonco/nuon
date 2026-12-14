@@ -569,6 +569,15 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 	var eagerExecuted map[int]bool
 
 	for gi := startFromGroupIdx; gi < len(groups); gi++ {
+		group := &groups[gi]
+
+		if !s.cancelRequested && !s.drainRequested && !s.pauseRequested {
+			if stopped, err := s.stopIfRunnerDisabled(ctx, l, flw, groups, gi); err != nil {
+				return err
+			} else if stopped {
+				return flow.NewFlowStoppedErr("", "the install runner is disabled")
+			}
+		}
 		if s.cancelRequested {
 			s.markRemainingGroupStepsDiscarded(ctx, l, groups, gi-1)
 			s.markRemainingStepsNotAttempted(ctx, l)
@@ -577,13 +586,20 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 		if s.drainRequested {
 			return s.cancelAfterDrain(ctx, l, groups, gi-1)
 		}
-
-		group := &groups[gi]
-
-		if stopped, err := s.stopIfRunnerDisabled(ctx, l, flw, groups, gi); err != nil {
-			return err
-		} else if stopped {
-			return flow.NewFlowStoppedErr("", "the install runner is disabled")
+		if s.pauseRequested {
+			if completeDone != nil {
+				completeDone.Receive(ctx, nil)
+				if completeErr != nil {
+					return errors.Wrap(completeErr, "unable to complete step generation")
+				}
+				if err := statusactivities.AwaitUpdateFlowStatusMetadata(ctx, statusactivities.UpdateFlowStatusMetadataRequest{
+					WorkflowID: s.WorkflowID,
+					Metadata:   map[string]any{"all_steps_loaded": true},
+				}); err != nil {
+					return err
+				}
+			}
+			return &flow.ApprovalPauseErr{StepID: "paused"}
 		}
 
 		if s.Resident && group.Status.Status == app.StatusFailedPendingRetry && !residentPending[group.GroupIdx] {
@@ -797,7 +813,7 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 		if s.drainRequested && !s.cancelRequested && gi+1 < len(groups) {
 			return s.cancelAfterDrain(ctx, l, groups, gi)
 		}
-		if s.pauseRequested && !s.drainRequested && gi+1 < len(groups) {
+		if s.pauseRequested && !s.drainRequested && completeDone == nil && gi+1 < len(groups) {
 			return &flow.ApprovalPauseErr{StepID: "paused"}
 		}
 
