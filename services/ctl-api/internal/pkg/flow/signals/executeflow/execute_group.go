@@ -51,6 +51,7 @@ func (s *Signal) executeGroup(ctx workflow.Context, group *app.WorkflowStepGroup
 
 	s.groupDispatchSeq++
 	cb := callback.NewAttempt(ctx, signalOwnerID, s.groupDispatchSeq)
+	s.groupDispatching = true
 	enqueueResp, err := sharedactivities.AwaitEnqueueSignalToOwner(ctx, &sharedactivities.EnqueueSignalToOwnerRequest{
 		OwnerID:         cfg.OwnerID,
 		OwnerType:       cfg.OwnerType,
@@ -60,6 +61,7 @@ func (s *Signal) executeGroup(ctx workflow.Context, group *app.WorkflowStepGroup
 		SignalOwnerType: signalOwnerType,
 		Callback:        cb,
 	})
+	s.groupDispatching = false
 	if err != nil {
 		return "", errors.Wrapf(err, "unable to enqueue group signal for group %d", group.GroupIdx)
 	}
