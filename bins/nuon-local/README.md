@@ -8,25 +8,26 @@ This is currently a **dev-only** build. Public ECR publishing and Homebrew packa
 
 - **OrbStack** (or Docker Desktop with `docker compose`)
 - **Go** (matches the repo's Go toolchain)
-- **Control-plane images** in your local Docker cache (see below)
 - **Tailscale Funnel** (optional): if active, `nuon-local init` auto-detects your Funnel URLs for `PUBLIC_API_URL`, `RUNNER_API_URL`, and `STACK_API_URL` on first run
 
-## 1. Get the control-plane images
+## 1. Pick a release
 
-`nuon-local` does not pull from `nuonctl` automatically. Until public images are published, pull the `main` images from ECR once (e.g. by running `nuonctl dev` and stopping it, or pulling directly after ECR login):
+`nuon-local` runs the public control-plane images, all at one release version:
 
-- `431927561584.dkr.ecr.us-west-2.amazonaws.com/mono/ctl-api:main`
-- `431927561584.dkr.ecr.us-west-2.amazonaws.com/mono/dashboard-ui:main`
-- `public.ecr.aws/p7e3r5y0/runner:main` (public, pulled automatically by compose)
+- `public.ecr.aws/p7e3r5y0/ctl-api:<version>`
+- `public.ecr.aws/p7e3r5y0/dashboard-ui:<version>`
+- `public.ecr.aws/p7e3r5y0/runner:<version>`
+
+A released `nuon-local` binary defaults to its own version. A dev build (`go run`) needs `--image-version` or
+`NUON_LOCAL_IMAGE_VERSION`. Override any single image with `--ctl-api-image`, `--dashboard-ui-image`, `--runner-image`
+or the matching `*_IMAGE` env var.
 
 ## 2. Initialize local config
 
-From the repository root, run `nuon-local init` with the ECR image refs on your first run so they are written into `~/.nuon-local/.env`:
+From the repository root:
 
 ```bash
-go run ./bins/nuon-local init \
-  --ctl-api-image 431927561584.dkr.ecr.us-west-2.amazonaws.com/mono/ctl-api:main \
-  --dashboard-ui-image 431927561584.dkr.ecr.us-west-2.amazonaws.com/mono/dashboard-ui:main
+go run ./bins/nuon-local init --image-version <version>
 ```
 
 On first run, `nuon-local init` creates `~/.nuon-local/.env` (mode `0600`) with generated local secrets, a throwaway RSA PEM for `GITHUB_APP_KEY`, required `ctl-api` middleware stacks, and Tailscale Funnel URLs if detected. Existing `.env` files are preserved on subsequent runs.

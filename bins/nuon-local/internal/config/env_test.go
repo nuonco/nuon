@@ -107,7 +107,7 @@ func TestEnsureEnvOverridesFromNuonLocalEnv(t *testing.T) {
 	t.Setenv("NUON_LOCAL_CFN_TEMPLATE_BUCKET", "nuon-local-cfn-templates-123456789012-us-east-1")
 	t.Setenv("NUON_LOCAL_MANAGEMENT_IAM_ROLE_ARN", "arn:aws:iam::123456789012:role/nuon-local-management-us-east-1")
 
-	if err := EnsureEnv(paths, EnvOptions{DisableTailscale: true}); err != nil {
+	if err := EnsureEnv(paths, EnvOptions{DisableTailscale: true, ImageVersion: "0.19.1"}); err != nil {
 		t.Fatalf("EnsureEnv: %v", err)
 	}
 
@@ -136,5 +136,47 @@ func TestEnsureEnvOverridesFromNuonLocalEnv(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("env missing %q", want)
 		}
+	}
+}
+
+func TestEnsureEnvDefaultsToPublicImagesAtVersion(t *testing.T) {
+	tmp := t.TempDir()
+	paths := Paths{
+		StateDir: filepath.Join(tmp, "state"),
+		EnvFile:  filepath.Join(tmp, "state", ".env"),
+	}
+	if err := EnsureEnv(paths, withAWS(EnvOptions{ImageVersion: "0.19.1318", RunnerImage: "custom/runner:dev"})); err != nil {
+		t.Fatalf("EnsureEnv: %v", err)
+	}
+	raw, err := os.ReadFile(paths.EnvFile)
+	if err != nil {
+		t.Fatalf("read env: %v", err)
+	}
+	for _, want := range []string{
+		"CTL_API_IMAGE=public.ecr.aws/p7e3r5y0/ctl-api:0.19.1318",
+		"DASHBOARD_UI_IMAGE=public.ecr.aws/p7e3r5y0/dashboard-ui:0.19.1318",
+		"RUNNER_IMAGE=custom/runner:dev",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("env missing %q", want)
+		}
+	}
+}
+
+func TestEnsureEnvRequiresImageVersion(t *testing.T) {
+	t.Setenv(EnvImageVersion, "")
+	tmp := t.TempDir()
+	paths := Paths{
+		StateDir: filepath.Join(tmp, "state"),
+		EnvFile:  filepath.Join(tmp, "state", ".env"),
+	}
+	opts := withAWS(EnvOptions{})
+	opts.ImageVersion = ""
+	err := EnsureEnv(paths, opts)
+	if err == nil || !strings.Contains(err.Error(), "--image-version") {
+		t.Fatalf("expected missing image version error, got %v", err)
+	}
+	if _, statErr := os.Stat(paths.EnvFile); !os.IsNotExist(statErr) {
+		t.Errorf(".env was written without an image version")
 	}
 }

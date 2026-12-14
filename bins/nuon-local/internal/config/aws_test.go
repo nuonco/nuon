@@ -11,6 +11,9 @@ const testAccountID = "123456789012"
 
 // withAWS fills every AWS setting so tests can focus on other behavior.
 func withAWS(o EnvOptions) EnvOptions {
+	if o.ImageVersion == "" {
+		o.ImageVersion = "0.19.1"
+	}
 	if o.AWSAccountID == "" {
 		o.AWSAccountID = testAccountID
 	}
