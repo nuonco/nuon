@@ -62,8 +62,12 @@ export const TourContext = createContext<ITourContext | undefined>(undefined)
 const matchesRoute = (tour: TTour, pathname: string) =>
   !!matchPath({ path: tour.trigger.route, end: true }, pathname)
 
-const missingResource = (tour: TTour) =>
-  tourRouteParams(tour).includes('branchId') ? 'an app branch' : 'an app'
+const missingResource = (tour: TTour) => {
+  const params = tourRouteParams(tour)
+  if (params.includes('branchId')) return 'an app branch'
+  if (params.includes('installId')) return 'an install'
+  return 'an app'
+}
 
 export const TourProvider = ({ children }: { children: ReactNode }) => {
   const { org } = useOrg()

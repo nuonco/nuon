@@ -149,5 +149,14 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return fmt.Errorf("unable to enqueue appconfig-updated signal: %w", err)
 	}
 
+	if err := activities.AwaitNotifyReconcileTargetChanged(ctx, activities.NotifyReconcileTargetChangedRequest{
+		InstallID: s.InstallID,
+		DriftKind: "template-change",
+		FromStage: 1,
+	}); err != nil {
+		workflow.GetLogger(ctx).Warn("unable to notify reconcile of app config update",
+			"install_id", s.InstallID, "error", err)
+	}
+
 	return nil
 }

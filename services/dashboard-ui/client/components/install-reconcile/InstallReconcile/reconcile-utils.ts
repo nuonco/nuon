@@ -44,6 +44,68 @@ export const isImageResource = (resource: TInstallReconcileResource) =>
 export const resourceHiddenByDefault = (resource: TInstallReconcileResource) =>
   isActionResource(resource) || isImageResource(resource)
 
+export const isDriftedResource = (resource: TInstallReconcileResource) =>
+  resource.category === 'changes-not-applied' ||
+  resource.category === 'state-drift-detected'
+
+export const DRIFT_TYPES = [
+  {
+    key: 'template-change',
+    label: 'Template',
+    theme: 'info',
+    description:
+      'Desired app configuration or build differs from the last applied deploy.',
+  },
+  {
+    key: 'inputs-change',
+    label: 'Inputs',
+    theme: 'brand',
+    description:
+      'An install input used by this resource changed since the last applied deploy.',
+  },
+  {
+    key: 'upstream-output-change',
+    label: 'Outputs',
+    theme: 'default',
+    description:
+      'An upstream dependency applied a newer output value that this resource consumes.',
+  },
+  {
+    key: 'state-drift',
+    label: 'State drift',
+    theme: 'warn',
+    description:
+      'The latest drift scan found live cloud or cluster state differing from what was last applied.',
+  },
+] as const
+
+export type TDriftTypeKey = (typeof DRIFT_TYPES)[number]['key']
+
+export const driftTypesOf = (resource: TInstallReconcileResource) =>
+  DRIFT_TYPES.filter(({ key }) => resource.drift_causes?.includes(key))
+
+export const latestStateCheckedAt = (
+  resources: TInstallReconcileResource[] = []
+) => {
+  let latest: string | undefined
+  for (const resource of resources) {
+    if (
+      resource.state_checked_at &&
+      (!latest || resource.state_checked_at > latest)
+    ) {
+      latest = resource.state_checked_at
+    }
+  }
+  return latest
+}
+
+export const resourceHooksByTiming = (
+  hooks: NonNullable<TInstallReconcileResource['hooks']> = []
+) => ({
+  pre: hooks.filter((hook) => hook.trigger?.startsWith('pre-')),
+  post: hooks.filter((hook) => hook.trigger?.startsWith('post-')),
+})
+
 const PHASES: Record<string, { status: string; text: string }> = {
   pending: { status: 'pending', text: 'Pending' },
   skipped: { status: 'noop', text: 'Skipped, already in sync' },
@@ -64,22 +126,21 @@ const CATEGORIES: Record<string, { status: string; text: string }> = {
   'torn-down': { status: 'noop', text: 'Torn down' },
 }
 
-export const resourceState = (
+export const resourcePhase = (
   resource: TInstallReconcileResource,
   runActive?: boolean
 ) =>
   (runActive && resource.phase && PHASES[resource.phase]) ||
   (resource.phase === 'failed' || resource.phase === 'awaiting-approval'
     ? PHASES[resource.phase]
-    : undefined) ||
+    : undefined)
+
+export const resourceState = (
+  resource: TInstallReconcileResource,
+  runActive?: boolean
+) =>
+  resourcePhase(resource, runActive) ||
   CATEGORIES[resource.category ?? ''] || {
     status: 'unknown',
     text: 'Not compared',
   }
-
-export const DRIFT_CAUSES = [
-  ['template-change', 'Template changed'],
-  ['state-drift', 'State drift'],
-  ['upstream-output-change', 'Upstream outputs changed'],
-  ['inputs-change', 'Inputs changed'],
-] as const

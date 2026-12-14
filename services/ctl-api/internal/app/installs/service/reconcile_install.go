@@ -19,10 +19,20 @@ type InstallReconcile = syncstatus.InstallReconcile
 type InstallReconcileResource = syncstatus.InstallReconcileResource
 type InstallReconcileRun = syncstatus.InstallReconcileRun
 type InstallReconcileHook = syncstatus.InstallReconcileHook
+type InstallReconcileWorkflowRef = syncstatus.InstallReconcileWorkflowRef
 
 type StartInstallReconcileRequest syncstatus.StartReconcileRequest
 
 func (r *StartInstallReconcileRequest) Validate(v *validator.Validate) error {
+	if err := v.Struct(r); err != nil {
+		return validatorPkg.FormatValidationError(err)
+	}
+	return nil
+}
+
+type SetInstallReconcileModeRequest syncstatus.SetReconcileModeRequest
+
+func (r *SetInstallReconcileModeRequest) Validate(v *validator.Validate) error {
 	if err := v.Struct(r); err != nil {
 		return validatorPkg.FormatValidationError(err)
 	}
@@ -127,4 +137,47 @@ func (s *service) StartInstallReconcile(ctx *gin.Context) {
 			zap.Int("stage", req.Stage), zap.Int("resources", len(result.Resources)))
 	}
 	ctx.JSON(status, app.WorkflowResponse{WorkflowID: result.WorkflowID})
+}
+
+// @ID SetInstallReconcileMode
+// @Summary set the reconcile mode for an install
+// @Description Switches an install between off, manual, and continuous reconcile mode. Entering manual or continuous mode pauses ad-hoc deployments and deploy runbooks, gracefully cancelling any active ones when cancel_active_deployments is true. Requires the reconcile org feature.
+// @Param install_id path string true "install ID"
+// @Param req body SetInstallReconcileModeRequest true "Input"
+// @Tags installs
+// @Accept json
+// @Produce json
+// @Security APIKey
+// @Security OrgID
+// @Failure 400 {object} stderr.ErrResponse
+// @Failure 401 {object} stderr.ErrResponse
+// @Failure 403 {object} stderr.ErrResponse
+// @Failure 404 {object} stderr.ErrResponse
+// @Failure 409 {object} stderr.ErrResponse
+// @Failure 500 {object} stderr.ErrResponse
+// @Success 200 {object} InstallReconcile
+// @Router /v1/installs/{install_id}/reconcile/mode [patch]
+func (s *service) SetInstallReconcileMode(ctx *gin.Context) {
+	install, ok := s.reconcileInstall(ctx)
+	if !ok {
+		return
+	}
+	var req SetInstallReconcileModeRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.Error(stderr.NewInvalidRequest(err))
+		return
+	}
+	if err := req.Validate(s.v); err != nil {
+		ctx.Error(stderr.ErrUser{Err: err, Description: err.Error()})
+		return
+	}
+	view, err := s.syncStatus.SetReconcileMode(ctx, install.OrgID, install.ID, (*syncstatus.SetReconcileModeRequest)(&req))
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	s.logFlowAPIAction(ctx, "install.reconcile_mode_updated",
+		zap.String("install_id", install.ID),
+		zap.String("mode", string(req.Mode)))
+	ctx.JSON(http.StatusOK, view)
 }

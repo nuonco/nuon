@@ -91,6 +91,23 @@ export const TOUR_ANCHORS: Record<string, TTourAnchor> = {
     description: 'Approve all button on the active deployment group',
     resolve: byText('button', 'Approve all'),
   },
+  'reconcile.mode': {
+    description:
+      'Reconcile mode status badge and Manual/Continuous controls on the reconcile page',
+    resolve: () => null,
+  },
+  'reconcile.target': {
+    description: 'Desired configuration and install inputs on the reconcile page',
+    resolve: () => null,
+  },
+  'reconcile.filters': {
+    description: 'Search, type, drift, and visibility filters on the reconcile page',
+    resolve: () => null,
+  },
+  'reconcile.first-stage': {
+    description: 'First stage header and reconcile action on the reconcile page',
+    resolve: () => null,
+  },
 }
 
 export const resolveAnchor = (name?: string) =>

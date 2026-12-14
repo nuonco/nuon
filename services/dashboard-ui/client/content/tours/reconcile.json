@@ -1,0 +1,41 @@
+{
+  "id": "reconcile",
+  "version": 1,
+  "kind": "feature",
+  "name": "New: reconcile",
+  "description": "See live drift across resources and reconcile an install manually or continuously.",
+  "publishedAt": "2026-12-14",
+  "expiresAt": "2027-03-14",
+  "audience": {
+    "flags": ["reconcile", "new-app-ia"]
+  },
+  "trigger": {
+    "route": "/:orgId/apps/:appId/installs/:installId/reconcile"
+  },
+  "steps": [
+    {
+      "target": "reconcile.mode",
+      "title": "Manual and continuous modes",
+      "body": "Enter Reconcile mode to pause competing deployments. Use Manual to review and start stages yourself, or Continuous to reconcile automatically when configuration, inputs, outputs, or cloud state drift.",
+      "placement": "bottom"
+    },
+    {
+      "target": "reconcile.target",
+      "title": "Pinned configuration and inputs",
+      "body": "Each reconcile pins this desired configuration and input set. When a new branch run or input update arrives mid-run, the active step group finishes before the next cycle picks up the change.",
+      "placement": "bottom"
+    },
+    {
+      "target": "reconcile.filters",
+      "title": "Drift kinds and filters",
+      "body": "Hover any drift badge to see whether a template, input, upstream output, or live state scan caused it. Hidden images, actions, and filtered rows still reconcile when their stage runs.",
+      "placement": "bottom"
+    },
+    {
+      "target": "reconcile.first-stage",
+      "title": "Reconcile by stage",
+      "body": "Reconciling a stage includes every stage after it, one resource at a time. Clean resources are skipped before they run.",
+      "placement": "bottom"
+    }
+  ]
+}

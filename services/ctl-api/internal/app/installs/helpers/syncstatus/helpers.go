@@ -1,6 +1,7 @@
 package syncstatus
 
 import (
+	"context"
 	"errors"
 
 	"go.uber.org/zap"
@@ -10,15 +11,27 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 )
 
+type WorkflowCanceller interface {
+	GracefulCancelWorkflow(ctx context.Context, workflowID string) error
+	CancelWorkflow(ctx context.Context, workflowID string) error
+}
+
 type Helpers struct {
-	db       *gorm.DB
-	installs *installhelpers.Helpers
-	blobSvc  blobstore.Service
-	l        *zap.Logger
+	db        *gorm.DB
+	installs  *installhelpers.Helpers
+	blobSvc   blobstore.Service
+	canceller WorkflowCanceller
+	l         *zap.Logger
 }
 
 func New(db *gorm.DB, installs *installhelpers.Helpers, blobSvc blobstore.Service, l *zap.Logger) *Helpers {
 	return &Helpers{db: db, installs: installs, blobSvc: blobSvc, l: l}
+}
+
+func (s *Helpers) WithCanceller(c WorkflowCanceller) *Helpers {
+	scoped := *s
+	scoped.canceller = c
+	return &scoped
 }
 
 func (s *Helpers) WithDB(db *gorm.DB) *Helpers {

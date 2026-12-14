@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Text } from '@/components/common/Text'
 import { DriftChangesPanel } from '@/components/install-alignment/DriftChangesPanel'
 import { useOriginHref } from '@/components/install-alignment/LiveBuild'
-import type { IModal } from '@/components/surfaces/Modal'
+import { ReconcileInputsPanel } from '@/components/install-reconcile/ReconcileInputsPanel'
 import { Toast } from '@/components/surfaces/Toast'
 import { CancelWorkflowButton } from '@/components/workflows/CancelWorkflow'
 import {
@@ -14,58 +14,114 @@ import { useInstall } from '@/hooks/use-install'
 import { useInstallPage } from '@/hooks/use-install-path'
 import { useInstallReconcile } from '@/hooks/use-install-reconcile'
 import { useOrg } from '@/hooks/use-org'
+import { useSetInstallReconcileMode } from '@/hooks/use-set-install-reconcile-mode'
 import { useStartInstallReconcile } from '@/hooks/use-start-install-reconcile'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { useToast } from '@/hooks/use-toast'
 import { getWorkflow, getWorkflowStep } from '@/lib'
 import type { TInstallReconcileResource } from '@/types'
+import { EnterReconcileModeModal } from './EnterReconcileModeModal'
+import { ExitReconcileModeModal } from './ExitReconcileModeModal'
 import { InstallReconcile } from './InstallReconcile'
-import { ReconcileReview } from './ReconcileReview'
-import { reconcileScope, reconcileStages } from './reconcile-utils'
-import { ReconcileInputsPanel } from '@/components/install-reconcile/ReconcileInputsPanel'
 
-const ReconcileReviewContainer = ({
+type TModalHostProps = {
+  modalId?: string
+  modalKey?: string
+  isVisible?: boolean
+}
+
+const EnterModeModalHost = ({
   modalId,
-  stage,
-  ...props
-}: Omit<IModal, 'onSubmit'> & { stage: number }) => {
+  modalKey,
+  isVisible,
+}: TModalHostProps) => {
   const { data } = useInstallReconcile()
-  const start = useStartInstallReconcile()
-  const { removeModal } = useSurfaces()
+  const setMode = useSetInstallReconcileMode()
   const { addToast } = useToast()
-  const resources = data?.resources ?? []
-  const inStage = resources.filter((r) => (r.stage ?? 1) >= stage)
-  const scope = reconcileScope(resources, stage)
+  const { removeModal } = useSurfaces()
+
+  const close = () => {
+    if (modalId) removeModal(modalId, modalKey)
+  }
 
   return (
-    <ReconcileReview
-      {...props}
+    <EnterReconcileModeModal
       modalId={modalId}
-      stage={stage}
-      firstStage={stage <= (reconcileStages(resources)[0]?.stage ?? 1)}
-      resources={scope}
-      skipped={inStage.length - scope.length}
-      isPending={start.isPending}
-      error={start.error}
-      onSubmit={({ approveAll }) =>
-        data &&
-        start.mutate(
-          { stage, approveAll, target: data },
+      modalKey={modalKey}
+      isVisible={isVisible}
+      activeDeployments={data?.active_deployments}
+      exemptRunbooks={data?.exempt_runbooks}
+      error={setMode.error}
+      isSubmitting={setMode.isPending}
+      onConfirm={(mode, cancelActive) => {
+        setMode.mutate(
+          { mode, cancel_active_deployments: cancelActive },
           {
-            onSuccess: () => {
+            onSuccess: (updated) => {
               addToast(
-                <Toast heading="Reconcile started" theme="success">
+                <Toast
+                  heading={
+                    mode === 'continuous'
+                      ? 'Continuous reconcile enabled'
+                      : 'Manual reconcile enabled'
+                  }
+                  theme="success"
+                >
                   <Text>
-                    Drifted resources deploy one at a time, starting with stage{' '}
-                    {stage}.
+                    {updated.draining
+                      ? 'Waiting for active deployments to stop after their current step group.'
+                      : mode === 'continuous'
+                        ? 'Changes to configuration, inputs, outputs, and state drift now reconcile automatically.'
+                        : 'Competing deployments are paused until you exit Reconcile mode.'}
                   </Text>
                 </Toast>
               )
-              if (modalId) removeModal(modalId)
+              close()
             },
           }
         )
-      }
+      }}
+    />
+  )
+}
+
+const ExitModeModalHost = ({
+  modalId,
+  modalKey,
+  isVisible,
+}: TModalHostProps) => {
+  const setMode = useSetInstallReconcileMode()
+  const { addToast } = useToast()
+  const { removeModal } = useSurfaces()
+
+  const close = () => {
+    if (modalId) removeModal(modalId, modalKey)
+  }
+
+  return (
+    <ExitReconcileModeModal
+      modalId={modalId}
+      modalKey={modalKey}
+      isVisible={isVisible}
+      error={setMode.error}
+      isSubmitting={setMode.isPending}
+      onConfirm={() => {
+        setMode.mutate(
+          { mode: 'off' },
+          {
+            onSuccess: () => {
+              addToast(
+                <Toast heading="Exited Reconcile mode" theme="info">
+                  <Text>
+                    Deployments and app branch rollouts will run normally again.
+                  </Text>
+                </Toast>
+              )
+              close()
+            },
+          }
+        )
+      }}
     />
   )
 }
@@ -75,9 +131,12 @@ export const InstallReconcileContainer = () => {
   const { install } = useInstall()
   const { href } = useInstallPage()
   const { addModal, addPanel } = useSurfaces()
+  const { addToast } = useToast()
   const queryClient = useQueryClient()
   const originHref = useOriginHref()
   const { data, error, isLoading, refetch } = useInstallReconcile()
+  const start = useStartInstallReconcile()
+  const setMode = useSetInstallReconcileMode()
   const run = data?.latest_run
   const pinnedRun = run?.active ? run.branch_run : data?.branch_run
 
@@ -123,6 +182,10 @@ export const InstallReconcileContainer = () => {
       data={data}
       error={error}
       loading={isLoading}
+      isStarting={start.isPending}
+      isUpdatingMode={setMode.isPending}
+      startError={start.error}
+      onResetStartError={() => start.reset()}
       onRetry={() => void refetch()}
       branchRunHref={pinnedRun ? originHref({ run: pinnedRun }) : undefined}
       deploymentHref={
@@ -135,9 +198,91 @@ export const InstallReconcileContainer = () => {
           </CancelWorkflowButton>
         ) : null
       }
-      onReconcile={(stage) =>
-        addModal(<ReconcileReviewContainer stage={stage} />)
-      }
+      onEnterMode={() => {
+        addModal(<EnterModeModalHost />, 'enter-reconcile-mode')
+      }}
+      onSwitchMode={(nextMode) => {
+        setMode.mutate(
+          { mode: nextMode },
+          {
+            onSuccess: () => {
+              addToast(
+                <Toast
+                  heading={
+                    nextMode === 'continuous'
+                      ? 'Switched to Continuous reconcile'
+                      : 'Switched to Manual reconcile'
+                  }
+                  theme="success"
+                >
+                  <Text>
+                    {nextMode === 'continuous'
+                      ? 'Drift from branch runs, inputs, outputs, and scans now reconciles automatically.'
+                      : 'New drift waits for your review before reconciling.'}
+                  </Text>
+                </Toast>
+              )
+            },
+            onError: (err) => {
+              addToast(
+                <Toast heading="Unable to switch reconcile mode" theme="error">
+                  <Text>{err.description || err.error}</Text>
+                </Toast>
+              )
+            },
+          }
+        )
+      }}
+      onExitMode={() => {
+        addModal(<ExitModeModalHost />, 'exit-reconcile-mode')
+      }}
+      onForceCancelDrain={() => {
+        if (!data?.mode || data.mode === 'off') return
+        setMode.mutate(
+          {
+            mode: data.mode,
+            cancel_active_deployments: true,
+            force_cancel: true,
+          },
+          {
+            onSuccess: () => {
+              addToast(
+                <Toast heading="Force cancel requested" theme="info">
+                  <Text>
+                    Active deployments were signalled to cancel immediately.
+                  </Text>
+                </Toast>
+              )
+            },
+            onError: (err) => {
+              addToast(
+                <Toast heading="Unable to force cancel runs" theme="error">
+                  <Text>{err.description || err.error}</Text>
+                </Toast>
+              )
+            },
+          }
+        )
+      }}
+      onReconcile={(stage, { approveAll }, onSuccess) => {
+        if (!data) return
+        start.mutate(
+          { stage, approveAll, target: data },
+          {
+            onSuccess: () => {
+              addToast(
+                <Toast heading="Reconcile started" theme="success">
+                  <Text>
+                    Drifted resources deploy one at a time, starting with stage{' '}
+                    {stage}.
+                  </Text>
+                </Toast>
+              )
+              onSuccess()
+            },
+          }
+        )
+      }}
       onViewChanges={(resource) =>
         resource.id &&
         addPanel(

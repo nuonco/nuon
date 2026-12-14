@@ -3,6 +3,7 @@ export default {
 }
 
 import type { TInstallReconcile, TInstallReconcileResource } from '@/types'
+import { EnterReconcileModeModal } from './EnterReconcileModeModal'
 import { InstallReconcile } from './InstallReconcile'
 import { ReconcileReview } from './ReconcileReview'
 import { reconcileScope } from './reconcile-utils'
@@ -44,7 +45,7 @@ const resources: TInstallReconcileResource[] = [
     stage: 3,
     category: 'state-drift-detected',
     needs_reconcile: true,
-    drift_causes: ['state-drift', 'upstream-output-change'],
+    drift_causes: ['template-change', 'inputs-change', 'state-drift'],
     hooks: [{ name: 'smoke-test', trigger: 'post-deploy-component' }],
   }),
   resource({
@@ -67,7 +68,7 @@ const resources: TInstallReconcileResource[] = [
     stage: 4,
     category: 'changes-not-applied',
     needs_reconcile: true,
-    drift_causes: ['inputs-change'],
+    drift_causes: ['inputs-change', 'upstream-output-change'],
   }),
 ]
 
@@ -115,7 +116,7 @@ const failed: TInstallReconcile = {
 }
 
 const Frame = ({ children }: { children: React.ReactNode }) => (
-  <div className="p-6 max-w-5xl">{children}</div>
+  <div className="p-6 max-w-7xl">{children}</div>
 )
 
 export const Default = () => (
@@ -125,6 +126,20 @@ export const Default = () => (
       branchRunHref="#run"
       onReconcile={() => {}}
       onViewChanges={() => {}}
+      onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+export const ReviewOpen = () => (
+  <Frame>
+    <InstallReconcile
+      data={idle}
+      branchRunHref="#run"
+      initialReviewStage={1}
+      onReconcile={() => {}}
+      onViewChanges={() => {}}
+      onViewInputs={() => {}}
     />
   </Frame>
 )
@@ -138,6 +153,7 @@ export const Running = () => (
       onReconcile={() => {}}
       onOpenStep={() => {}}
       onViewChanges={() => {}}
+      onViewInputs={() => {}}
     />
   </Frame>
 )
@@ -150,6 +166,7 @@ export const Failed = () => (
       onReconcile={() => {}}
       onOpenStep={() => {}}
       onViewChanges={() => {}}
+      onViewInputs={() => {}}
     />
   </Frame>
 )
@@ -191,32 +208,107 @@ export const LoadError = () => (
 )
 
 export const ReviewAll = () => (
-  <ReconcileReview
-    isVisible
-    stage={1}
-    firstStage
-    resources={reconcileScope(resources, 1)}
-    skipped={2}
-    isPending={false}
-    onSubmit={() => {}}
-  />
+  <div className="p-6 max-w-lg">
+    <ReconcileReview
+      stage={1}
+      firstStage
+      lastStage={4}
+      resources={reconcileScope(resources, 1)}
+      skipped={2}
+      isPending={false}
+      onClose={() => {}}
+      onSubmit={() => {}}
+    />
+  </div>
 )
 
 export const ReviewFromStage = () => (
-  <ReconcileReview
+  <div className="p-6 max-w-lg">
+    <ReconcileReview
+      stage={3}
+      firstStage={false}
+      lastStage={4}
+      resources={reconcileScope(resources, 3)}
+      skipped={0}
+      isPending={false}
+      error={{
+        status: 409,
+        error: 'app config moved to acv999',
+        description:
+          "The install's desired app branch run changed. Review the Reconcile page again and restart.",
+        user_error: true,
+      }}
+      onClose={() => {}}
+      onSubmit={() => {}}
+    />
+  </div>
+)
+
+export const ManualMode = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        mode: 'manual',
+        app_config_id: 'acv1',
+        inputs_id: 'inp01j9exampleinputs00001',
+        resources,
+      }}
+      onSwitchMode={() => {}}
+      onExitMode={() => {}}
+      onReconcile={() => {}}
+      onViewChanges={() => {}}
+      onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+export const ContinuousMode = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        mode: 'continuous',
+        app_config_id: 'acv1',
+        inputs_id: 'inp01j9exampleinputs00001',
+        resources: resources.map((r, i) =>
+          i === 1
+            ? {
+                ...r,
+                keeps_drifting: true,
+                keeps_drifting_reason:
+                  'Reconciled for state drift 3 times in the last hour.',
+              }
+            : r
+        ),
+      }}
+      onSwitchMode={() => {}}
+      onExitMode={() => {}}
+      onReconcile={() => {}}
+      onViewChanges={() => {}}
+      onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+export const EnterModeForm = () => (
+  <EnterReconcileModeModal
     isVisible
-    stage={3}
-    firstStage={false}
-    resources={reconcileScope(resources, 3)}
-    skipped={0}
-    isPending={false}
-    error={{
-      status: 409,
-      error: 'app config moved to acv999',
-      description:
-        "The install's desired app branch run changed. Review the Reconcile page again and restart.",
-      user_error: true,
-    }}
-    onSubmit={() => {}}
+    onClose={() => {}}
+    activeDeployments={[
+      {
+        workflow_id: 'wf-1',
+        type: 'deploy_components',
+        name: 'Deploy api',
+        status: 'in-progress',
+      },
+    ]}
+    exemptRunbooks={[
+      {
+        workflow_id: 'wf-2',
+        type: 'runbook_run',
+        name: 'Nightly backup',
+        status: 'in-progress',
+      },
+    ]}
+    onConfirm={() => {}}
   />
 )

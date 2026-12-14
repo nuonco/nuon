@@ -23,6 +23,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
+	flowclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/client"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/secretsmanager"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/cloudformation"
@@ -58,6 +59,7 @@ type Params struct {
 	SecretsService          secretsmanager.Service
 	StatusActivities        *statusactivities.Activities
 	QueueClient             *queueclient.Client
+	FlowsClient             *flowclient.Client   `optional:"true"`
 	MeterProvider           metric.MeterProvider `optional:"true"`
 }
 
@@ -87,6 +89,7 @@ type Activities struct {
 	secretsSvc              secretsmanager.Service
 	statusActivities        *statusactivities.Activities
 	queueClient             *queueclient.Client
+	flowsClient             *flowclient.Client
 	stateMetrics            *state.Metrics
 	healthMetrics           *componentHealthEvaluationMetrics
 }
@@ -118,6 +121,7 @@ func New(params Params) *Activities {
 		secretsSvc:              params.SecretsService,
 		statusActivities:        params.StatusActivities,
 		queueClient:             params.QueueClient,
+		flowsClient:             params.FlowsClient,
 		stateMetrics:            state.NewMetrics(params.MeterProvider),
 		healthMetrics:           newComponentHealthEvaluationMetrics(params.MeterProvider),
 	}

@@ -1,7 +1,9 @@
 package syncstatus_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
@@ -110,4 +112,111 @@ func (s *ReadSuite) TestReconcilePhaseFollowsTheLatestAttempt() {
 	attempt(app.StatusSuccess, false)
 	got, _ = phase()
 	require.Equal(s.T(), syncstatus.InstallReconcilePhaseReconciled, got)
+}
+
+type stubCanceller struct {
+	graceful []string
+	forced   []string
+}
+
+func (c *stubCanceller) GracefulCancelWorkflow(_ context.Context, workflowID string) error {
+	c.graceful = append(c.graceful, workflowID)
+	return nil
+}
+
+func (c *stubCanceller) CancelWorkflow(_ context.Context, workflowID string) error {
+	c.forced = append(c.forced, workflowID)
+	return nil
+}
+
+func (s *ReadSuite) TestReconcileModeAdmissionAndCircuitBreaker() {
+	f := s.seed("B")
+	setReconcileFlag := func(on bool) {
+		value := `{"reconcile":false}`
+		if on {
+			value = `{"reconcile":true}`
+		}
+		require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Org{}).
+			Where(app.Org{ID: f.install.OrgID}).
+			Update("features", gorm.Expr("features || ?::jsonb", value)).Error)
+	}
+	setReconcileFlag(true)
+
+	canceller := &stubCanceller{}
+	h := syncstatus.New(s.deps.DB, s.deps.Installs, s.deps.Blob, s.deps.L).WithCanceller(canceller)
+
+	running := s.deps.Seed.CreateWorkflow(s.ctx, s.T(), f.install.ID, app.WorkflowTypeReprovision,
+		testseed.WithWorkflowStatus(app.CompositeStatus{Status: app.StatusInProgress}))
+
+	_, err := h.SetReconcileMode(s.ctx, f.install.OrgID, f.install.ID, &syncstatus.SetReconcileModeRequest{
+		Mode: app.InstallReconcileModeManual,
+	})
+	var conflict stderr.ErrConflict
+	require.True(s.T(), errors.As(err, &conflict), "expected 409 while deploy is active, got %v", err)
+
+	view, err := h.SetReconcileMode(s.ctx, f.install.OrgID, f.install.ID, &syncstatus.SetReconcileModeRequest{
+		Mode:                    app.InstallReconcileModeManual,
+		CancelActiveDeployments: true,
+	})
+	require.NoError(s.T(), err)
+	require.Equal(s.T(), app.InstallReconcileModeManual, view.Mode)
+	require.True(s.T(), view.Draining)
+	require.Equal(s.T(), []string{running.ID}, canceller.graceful)
+
+	_, err = s.deps.Installs.CreateWorkflow(s.ctx, f.install.ID, app.WorkflowTypeReprovision, map[string]string{}, false, nil)
+	require.True(s.T(), errors.As(err, &conflict), "manual mode must block ad-hoc deploys")
+
+	require.NoError(s.T(), s.deps.Installs.CheckReconcileExclusive(s.ctx, f.install.ID, app.WorkflowTypeActionWorkflowRun, map[string]string{}, false),
+		"action workflows stay allowed in reconcile mode")
+	_, err = s.deps.Installs.CreateWorkflow(s.ctx, f.install.ID, app.WorkflowTypeReprovision, map[string]string{}, true, nil)
+	require.NoError(s.T(), err, "plan-only runs stay allowed in reconcile mode")
+
+	setReconcileFlag(false)
+	_, err = s.deps.Installs.CreateWorkflow(s.ctx, f.install.ID, app.WorkflowTypeReprovision, map[string]string{}, false, nil)
+	require.NoError(s.T(), err, "disabling the org flag must ignore stored mode")
+	setReconcileFlag(true)
+
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Workflow{}).
+		Where(app.Workflow{OwnerID: f.install.ID, OwnerType: "installs"}).
+		Update("status", app.CompositeStatus{Status: app.StatusCancelled}).Error)
+
+	for i := range 3 {
+		wf := s.deps.Seed.CreateWorkflow(s.ctx, s.T(), f.install.ID, app.WorkflowTypeReconcile,
+			testseed.WithWorkflowStatus(app.CompositeStatus{Status: app.StatusSuccess}))
+		wf.Request = &app.WorkflowRequest{
+			RequestID: fmt.Sprintf("continuous-drift-%d", i),
+			Reconcile: &app.ReconcileTarget{
+				Stage:       1,
+				ResourceIDs: []string{f.ic.ID},
+				Trigger:     "continuous",
+				DriftKind:   "state-drift",
+			},
+		}
+		require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(wf).Select("request").Updates(wf).Error)
+		step := s.deps.Seed.CreateWorkflowStep(s.ctx, s.T(), wf.ID,
+			testseed.WithStepStatus(app.CompositeStatus{Status: app.StatusSuccess}))
+		resID := f.ic.ID
+		require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(step).Update("metadata",
+			pgtype.Hstore{syncstatus.ReconcileResourceStepMetadataKey: &resID}).Error)
+	}
+
+	view, err = h.SetReconcileMode(s.ctx, f.install.OrgID, f.install.ID, &syncstatus.SetReconcileModeRequest{
+		Mode: app.InstallReconcileModeContinuous,
+	})
+	require.NoError(s.T(), err)
+	require.Equal(s.T(), app.InstallReconcileModeContinuous, view.Mode)
+	var flagged bool
+	for _, res := range view.Resources {
+		if res.ID == f.ic.ID {
+			flagged = res.KeepsDrifting
+		}
+	}
+	require.True(s.T(), flagged, "3 continuous state-drift reconciles in 1h must trip keeps_drifting")
+
+	view, err = h.SetReconcileMode(s.ctx, f.install.OrgID, f.install.ID, &syncstatus.SetReconcileModeRequest{
+		Mode:                    app.InstallReconcileModeOff,
+		CancelActiveDeployments: true,
+	})
+	require.NoError(s.T(), err)
+	require.Equal(s.T(), app.InstallReconcileModeOff, view.Mode)
 }

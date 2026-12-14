@@ -3,6 +3,7 @@ import appBranches from './app-branches.json'
 import dashboardIntro from './dashboard-intro.json'
 import fleetView from './fleet-view.json'
 import groupApprovals from './group-approvals.json'
+import reconcile from './reconcile.json'
 
 const load = (json: unknown) => {
   const { tour, errors } = validateTour(json)
@@ -15,6 +16,7 @@ export const TOURS: TTour[] = [
   load(appBranches),
   load(groupApprovals),
   load(fleetView),
+  load(reconcile),
 ]
 
 export const tourById = (id: string | null) =>

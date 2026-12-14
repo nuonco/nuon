@@ -1,6 +1,8 @@
 package driftdetected
 
 import (
+	"time"
+
 	"github.com/pkg/errors"
 	"go.temporal.io/sdk/workflow"
 
@@ -76,10 +78,17 @@ func (s *Signal) Validate(ctx workflow.Context) error {
 	return nil
 }
 
-// Execute is intentionally a no-op. The signal exists purely so the queue
-// dispatcher emits lifecycle events that the interests classifier can map onto
-// the drift_detected slug. Subscribers receive the notification through the
-// usual webhook / Slack hook plumbing — there's no business logic to run here.
-func (s *Signal) Execute(_ workflow.Context) error {
+func (s *Signal) Execute(ctx workflow.Context) error {
+	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 30 * time.Second,
+	})
+	if err := workflow.ExecuteActivity(actCtx, "NotifyReconcileDriftDetected", map[string]string{
+		"install_id": s.InstallID,
+		"owner_id":   s.OwnerID,
+		"owner_type": s.OwnerType,
+	}).Get(ctx, nil); err != nil {
+		workflow.GetLogger(ctx).Warn("unable to notify reconcile of drift",
+			"install_id", s.InstallID, "error", err)
+	}
 	return nil
 }

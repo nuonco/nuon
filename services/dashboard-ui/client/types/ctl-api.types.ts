@@ -1249,6 +1249,9 @@ export type TInstallResourceSyncStatusOrigin =
 export type TResolveInstallDriftBody =
   components['schemas']['service.ResolveInstallDriftRequest']
 export type TInstallReconcile = components['schemas']['service.InstallReconcile']
+export type TInstallReconcileMode = 'off' | 'manual' | 'continuous'
+export type TInstallReconcileWorkflowRef =
+  components['schemas']['service.InstallReconcileWorkflowRef']
 export type TInstallReconcileResource =
   components['schemas']['service.InstallReconcileResource']
 export type TInstallReconcileRun =
@@ -1257,6 +1260,8 @@ export type TInstallReconcilePhase =
   components['schemas']['service.InstallReconcilePhase']
 export type TStartInstallReconcileBody =
   components['schemas']['service.StartInstallReconcileRequest']
+export type TSetInstallReconcileModeBody =
+  components['schemas']['service.SetInstallReconcileModeRequest']
 
 export type TInstallStack = components['schemas']['app.InstallStack']
 export type TInstallStackVersion =

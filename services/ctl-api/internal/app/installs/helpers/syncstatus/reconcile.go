@@ -36,14 +36,23 @@ type InstallReconcileHook struct {
 	Trigger app.ActionWorkflowTriggerType `json:"trigger" swaggertype:"string"`
 } // @name service.InstallReconcileHook
 
+type InstallReconcileWorkflowRef struct {
+	WorkflowID string           `json:"workflow_id"`
+	Type       app.WorkflowType `json:"type" swaggertype:"string"`
+	Name       string           `json:"name"`
+	Status     app.Status       `json:"status" swaggertype:"string"`
+} // @name service.InstallReconcileWorkflowRef
+
 type InstallReconcileResource struct {
 	InstallResourceSyncStatusResource
-	Stage          int                    `json:"stage"`
-	NeedsReconcile bool                   `json:"needs_reconcile"`
-	StateCheckedAt *time.Time             `json:"state_checked_at,omitempty"`
-	Hooks          []InstallReconcileHook `json:"hooks"`
-	Phase          InstallReconcilePhase  `json:"phase,omitempty"`
-	PhaseStepID    string                 `json:"phase_step_id,omitempty"`
+	Stage               int                    `json:"stage"`
+	NeedsReconcile      bool                   `json:"needs_reconcile"`
+	StateCheckedAt      *time.Time             `json:"state_checked_at,omitempty"`
+	Hooks               []InstallReconcileHook `json:"hooks"`
+	Phase               InstallReconcilePhase  `json:"phase,omitempty"`
+	PhaseStepID         string                 `json:"phase_step_id,omitempty"`
+	KeepsDrifting       bool                   `json:"keeps_drifting,omitempty"`
+	KeepsDriftingReason string                 `json:"keeps_drifting_reason,omitempty"`
 } // @name service.InstallReconcileResource
 
 type InstallReconcileRun struct {
@@ -52,6 +61,7 @@ type InstallReconcileRun struct {
 	Description string                 `json:"description,omitempty"`
 	Active      bool                   `json:"active"`
 	Stage       int                    `json:"stage"`
+	Trigger     string                 `json:"trigger,omitempty"`
 	AppConfigID string                 `json:"app_config_id"`
 	InputsID    string                 `json:"inputs_id,omitempty"`
 	BranchRun   *InstallOverviewCommit `json:"branch_run,omitempty"`
@@ -60,12 +70,16 @@ type InstallReconcileRun struct {
 } // @name service.InstallReconcileRun
 
 type InstallReconcile struct {
-	AppConfigID     string                     `json:"app_config_id"`
-	InputsID        string                     `json:"inputs_id,omitempty"`
-	InputsUpdatedAt *time.Time                 `json:"inputs_updated_at,omitempty"`
-	BranchRun       *InstallOverviewCommit     `json:"branch_run,omitempty"`
-	Resources       []InstallReconcileResource `json:"resources"`
-	LatestRun       *InstallReconcileRun       `json:"latest_run,omitempty"`
+	Mode              app.InstallReconcileMode      `json:"mode" swaggertype:"string"`
+	Draining          bool                          `json:"draining,omitempty"`
+	ActiveDeployments []InstallReconcileWorkflowRef `json:"active_deployments,omitempty"`
+	ExemptRunbooks    []InstallReconcileWorkflowRef `json:"exempt_runbooks,omitempty"`
+	AppConfigID       string                        `json:"app_config_id"`
+	InputsID          string                        `json:"inputs_id,omitempty"`
+	InputsUpdatedAt   *time.Time                    `json:"inputs_updated_at,omitempty"`
+	BranchRun         *InstallOverviewCommit        `json:"branch_run,omitempty"`
+	Resources         []InstallReconcileResource    `json:"resources"`
+	LatestRun         *InstallReconcileRun          `json:"latest_run,omitempty"`
 } // @name service.InstallReconcile
 
 type StartReconcileRequest struct {
@@ -104,7 +118,26 @@ func (s *Helpers) ReadReconcile(ctx context.Context, install *app.Install) (*Ins
 	if err != nil {
 		return nil, err
 	}
-	out := &InstallReconcile{AppConfigID: install.AppConfigID, Resources: []InstallReconcileResource{}}
+	out := &InstallReconcile{
+		Mode:        install.EffectiveReconcileMode(),
+		AppConfigID: install.AppConfigID,
+		Resources:   []InstallReconcileResource{},
+	}
+	blocking, exempt, err := s.installs.ActiveReconcileBlockingWorkflows(ctx, install.ID)
+	if err != nil {
+		return nil, err
+	}
+	out.ActiveDeployments = workflowRefs(blocking)
+	out.ExemptRunbooks = workflowRefs(exempt)
+	out.Draining = out.Mode != app.InstallReconcileModeOff && len(out.ActiveDeployments) > 0
+
+	var keepsDrifting map[string]int
+	if out.Mode == app.InstallReconcileModeContinuous {
+		keepsDrifting, err = s.keepsDriftingCounts(ctx, install.OrgID, install.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if st.inputs != nil {
 		out.InputsID = st.inputs.ID
 		created := st.inputs.CreatedAt
@@ -137,6 +170,10 @@ func (s *Helpers) ReadReconcile(ctx context.Context, install *app.Install) (*Ins
 				row.StateCheckedAt = &check.CreatedAt
 			}
 			row.Hooks = hooks.component(res.ComponentID)
+		}
+		if count := keepsDrifting[res.ID]; count >= continuousStateDriftLimit {
+			row.KeepsDrifting = true
+			row.KeepsDriftingReason = fmt.Sprintf("Reconciled for state drift %d times in the last hour.", count)
 		}
 		out.Resources = append(out.Resources, row)
 	}
@@ -306,6 +343,7 @@ func (s *Helpers) applyLatestReconcile(ctx context.Context, install *app.Install
 		}
 	}
 	run.Stage = target.Stage
+	run.Trigger = target.Trigger
 	run.InputsID = target.InputsID
 	if run.BranchRun, err = s.branchRunForConfig(ctx, install.OrgID, run.AppConfigID); err != nil {
 		return err
@@ -446,7 +484,7 @@ func (s *Helpers) StartReconcile(ctx context.Context, orgID, installID string, r
 					Description: "Other deployments are running on this install: " + strings.Join(names, ", ") + ". Wait for them to finish or cancel them first.",
 				}
 			}
-			target = &app.ReconcileTarget{Stage: req.Stage, InputsID: view.InputsID}
+			target = &app.ReconcileTarget{Stage: req.Stage, InputsID: view.InputsID, Trigger: "manual"}
 			if view.BranchRun != nil {
 				target.AppBranchRunID = view.BranchRun.RunID
 			}

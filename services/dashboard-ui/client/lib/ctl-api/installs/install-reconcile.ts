@@ -1,6 +1,7 @@
 import { api } from '@/lib/api'
 import type {
   TInstallReconcile,
+  TSetInstallReconcileModeBody,
   TStartInstallReconcileBody,
   TWorkflowResponse,
 } from '@/types'
@@ -31,4 +32,20 @@ export const startInstallReconcile = ({
     method: 'POST',
     orgId,
     path: `installs/${installId}/reconcile`,
+  })
+
+export const setInstallReconcileMode = ({
+  body,
+  installId,
+  orgId,
+}: {
+  body: TSetInstallReconcileModeBody
+  installId: string
+  orgId: string
+}) =>
+  api<TInstallReconcile>({
+    body,
+    method: 'PATCH',
+    orgId,
+    path: `installs/${installId}/reconcile/mode`,
   })

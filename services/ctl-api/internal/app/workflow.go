@@ -489,6 +489,8 @@ type ReconcileTarget struct {
 	ResourceIDs    []string `json:"resource_ids"`
 	InputsID       string   `json:"inputs_id,omitempty"`
 	AppBranchRunID string   `json:"app_branch_run_id,omitempty"`
+	Trigger        string   `json:"trigger,omitempty"`
+	DriftKind      string   `json:"drift_kind,omitempty"`
 }
 
 type DriftResolutionTarget struct {

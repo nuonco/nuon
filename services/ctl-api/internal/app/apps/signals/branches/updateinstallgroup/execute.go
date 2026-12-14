@@ -227,6 +227,39 @@ func (s *Signal) enqueueInstallUpdates(
 	for _, installID := range installIDs {
 		cb := callback.New(ctx, installID)
 
+		if !run.PreviewInstallPlanOnly() {
+			modeRes, modeErr := activities.AwaitIsInstallInReconcileMode(ctx, &activities.IsInstallInReconcileModeInput{
+				InstallID: installID,
+			})
+			if modeErr != nil {
+				return nil, fmt.Errorf("install %s: unable to check reconcile mode: %w", installID, modeErr)
+			}
+			if modeRes != nil && modeRes.InReconcileMode {
+				result, err := activities.AwaitRecordInstallDesiredConfig(ctx, &activities.RecordInstallDesiredConfigInput{
+					InstallID:      installID,
+					NewAppConfigID: run.AppConfigID,
+					AppBranchRunID: s.RunID,
+					InstallGroupID: s.InstallGroupID,
+					Callback:       cb,
+				})
+				if err != nil {
+					return nil, fmt.Errorf("install %s: unable to record desired config update: %w", installID, err)
+				}
+				logger.Info(
+					"routed install config update to reconcile mode",
+					"install_id", installID,
+					"reconcile_mode", modeRes.Mode,
+					"install_config_update_id", result.InstallAppConfigVersionID,
+				)
+				enqueued = append(enqueued, enqueuedInstall{
+					installID: installID,
+					cb:        cb,
+				})
+				s.updateInstallAppConfigVersionStatus(ctx, installID, app.StatusInProgress, s.statusDesc(false))
+				continue
+			}
+		}
+
 		result, err := activities.AwaitCreateInstallAppConfigVersionWorkflow(ctx, &activities.CreateInstallAppConfigVersionWorkflowInput{
 			InstallID:      installID,
 			NewAppConfigID: run.AppConfigID,

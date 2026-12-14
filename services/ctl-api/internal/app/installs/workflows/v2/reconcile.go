@@ -25,8 +25,22 @@ func Reconcile(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResul
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get install")
 	}
-	if err := failIfPinnedAppConfigMoved(install, flw); err != nil {
-		return nil, errors.Wrap(err, "the install's desired app branch run changed during reconciliation; start a new reconciliation")
+
+	pinnedAppConfigID := install.AppConfigID
+	if flw.Request.PinnedAppConfigID != "" {
+		pinnedAppConfigID = flw.Request.PinnedAppConfigID
+	}
+
+	pinnedInputs := install.CurrentInstallInputs
+	if target.InputsID != "" && (pinnedInputs == nil || pinnedInputs.ID != target.InputsID) {
+		loaded, loadErr := activities.AwaitGetInstallInputsState(ctx, activities.GetInstallInputsStateRequest{
+			InstallID: installID,
+			InputsID:  target.InputsID,
+		})
+		if loadErr != nil {
+			return nil, errors.Wrap(loadErr, "unable to get pinned install inputs")
+		}
+		pinnedInputs = loaded
 	}
 
 	baseGroup, cursor := 0, -1
@@ -54,7 +68,7 @@ func Reconcile(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResul
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get resource sync status")
 	}
-	appCfg, err := activities.AwaitGetAppConfigByID(ctx, install.AppConfigID)
+	appCfg, err := activities.AwaitGetAppConfigByID(ctx, pinnedAppConfigID)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get app config")
 	}
@@ -62,7 +76,7 @@ func Reconcile(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResul
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get action workflows")
 	}
-	dg := newGenCtx(newStepGroup(flw), flw, installID, appCfg, awData, WithInstallInputs(install.CurrentInstallInputs))
+	dg := newGenCtx(newStepGroup(flw), flw, installID, appCfg, awData, WithInstallInputs(pinnedInputs))
 
 	for _, id := range target.ResourceIDs[cursor+1:] {
 		state := states[id]
