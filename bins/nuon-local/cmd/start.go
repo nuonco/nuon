@@ -32,7 +32,7 @@ var (
 
 var initCmd = &cobra.Command{
 	Use:     "init",
-	Aliases: []string{"setup", "start"},
+	Aliases: []string{"setup"},
 	Short:   "Generate local config and print the docker compose command to start the stack",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		paths, err := resolvePaths()
@@ -153,8 +153,7 @@ var initCmd = &cobra.Command{
 		)
 
 		fmt.Printf("Config ready: %s\n\n", paths.EnvFile)
-		fmt.Printf("Start the stack (OrbStack group: %s):\n", compose.ProjectName)
-		fmt.Printf("  %s up -d\n\n", composeBase)
+		fmt.Printf("Next: run `nuon-local start`. It checks your AWS SSO session, starts the stack (OrbStack group: %s), and keeps SSO refreshed until you press Ctrl-C.\n\n", compose.ProjectName)
 		fmt.Printf("Once running:\n")
 		fmt.Printf("  Dashboard:   http://localhost:4000\n")
 		fmt.Printf("  Auth / OIDC: http://localhost:8084 (issuer: http://oidc.localtest.me:5556/default)\n")

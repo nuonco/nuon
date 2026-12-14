@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/nuonco/nuon/bins/nuon-local/internal/config"
 )
@@ -29,6 +30,7 @@ func (r Runner) Run(ctx context.Context, args ...string) error {
 	}
 	fullArgs := append(baseArgs, args...)
 
+	fmt.Fprintf(os.Stderr, "$ docker %s\n", shellJoin(fullArgs))
 	cmd := exec.CommandContext(ctx, "docker", fullArgs...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -37,6 +39,20 @@ func (r Runner) Run(ctx context.Context, args ...string) error {
 		return fmt.Errorf("docker %v: %w", fullArgs, err)
 	}
 	return nil
+}
+
+// shellJoin renders args as a copy-pasteable shell command, quoting any arg
+// that contains whitespace or shell metacharacters.
+func shellJoin(args []string) string {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		if a == "" || strings.ContainsAny(a, " \t\n'\"\\$`!&|;<>()*?[]{}#~") {
+			quoted[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+		} else {
+			quoted[i] = a
+		}
+	}
+	return strings.Join(quoted, " ")
 }
 
 func (r Runner) Up(ctx context.Context) error {
