@@ -42,7 +42,7 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 
 	if !opts.Force {
 		if _, err := os.Stat(paths.EnvFile); err == nil {
-			return nil
+			return backfillCFNBaseURL(paths.EnvFile)
 		} else if !os.IsNotExist(err) {
 			return fmt.Errorf("stat env file %s: %w", paths.EnvFile, err)
 		}
@@ -172,6 +172,7 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 		"BLOB_STORAGE_REGION=" + aws.Region,
 		"AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET=" + aws.CFNBucket,
 		"AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET_REGION=" + aws.Region,
+		"AWS_CLOUDFORMATION_STACK_TEMPLATE_BASE_URL=" + CFNTemplateBaseURL(aws.CFNBucket, aws.Region),
 		"CLOUD_PROVIDER=aws",
 		"PUBLIC_API_URL=" + publicAPIURL,
 		"RUNNER_API_URL=" + runnerAPIURL,

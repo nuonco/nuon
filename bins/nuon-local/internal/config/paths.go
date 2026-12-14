@@ -21,10 +21,11 @@ type PathOptions struct {
 
 // Paths holds the resolved filesystem locations shared by nuon-local packages.
 type Paths struct {
-	StateDir    string
-	EnvFile     string
-	CLIConfig   string
-	ComposeFile string
+	StateDir       string
+	EnvFile        string
+	InitInputsFile string
+	CLIConfig      string
+	ComposeFile    string
 }
 
 // ResolvePaths computes the state directory and compose file paths using the
@@ -41,10 +42,11 @@ func ResolvePaths(opts PathOptions) (Paths, error) {
 	}
 
 	return Paths{
-		StateDir:    stateDir,
-		EnvFile:     filepath.Join(stateDir, ".env"),
-		CLIConfig:   filepath.Join(stateDir, "cli.yaml"),
-		ComposeFile: composeFile,
+		StateDir:       stateDir,
+		EnvFile:        filepath.Join(stateDir, ".env"),
+		InitInputsFile: filepath.Join(stateDir, "init.json"),
+		CLIConfig:      filepath.Join(stateDir, "cli.yaml"),
+		ComposeFile:    composeFile,
 	}, nil
 }
 
