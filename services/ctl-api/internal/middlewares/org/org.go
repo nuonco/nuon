@@ -108,7 +108,8 @@ func (m middleware) Handler() gin.HandlerFunc {
 		}
 
 		cctx.SetOrgGinContext(ctx, org)
-		ctx.Request = ctx.Request.WithContext(authz.WithAuthority(ctx.Request.Context(), authority))
+		requestCtx := authz.WithAuthority(ctx.Request.Context(), authority)
+		ctx.Request = ctx.Request.WithContext(stderr.WithBindingSuggestions(requestCtx, m.authzClient.SuggestBindings))
 		metricCtx, err := cctx.MetricsContextFromGinContext(ctx)
 		if err == nil {
 			metricCtx.OrgID = orgID

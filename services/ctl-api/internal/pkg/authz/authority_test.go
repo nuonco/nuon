@@ -7,7 +7,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
 )
@@ -53,6 +55,42 @@ func TestNativeAuthority(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, authority.identity, access.Identity())
 			require.Equal(t, tc.requirements, access.Requirements())
+		})
+	}
+}
+
+func TestOrgDenialSuggestions(t *testing.T) {
+	const org = "org_one"
+	catalog, err := permissions.DefaultCatalog()
+	require.NoError(t, err)
+	authority := &Authority{identity: Identity{OrgID: org}, catalog: catalog}
+	target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org, ID: org}}}
+	definition := func(key roles.Key, refs ...permissions.PermissionRef) *app.RoleDefinition {
+		return &app.RoleDefinition{OrgID: org, Managed: true, SystemKey: &key, Scopes: []permissions.ResourceKind{permissions.KindOrg}, Permissions: refs}
+	}
+	stored := RoleCatalog{Definitions: map[string]*app.RoleDefinition{
+		"reader": definition(roles.OrgReader, permissions.OrgMembersRead.Ref()),
+		"editor": definition(roles.OrgEditor, permissions.OrgUpdate.Ref(), permissions.OrgStatsRead.Ref()),
+		"admin":  definition(roles.OrgAdmin, permissions.OrgMembersRead.Ref(), permissions.OrgUpdate.Ref(), permissions.OrgDelete.Ref()),
+	}}
+	_, all := authority.Require(Requirement{permissions.OrgMembersRead, target}, Requirement{permissions.OrgUpdate, target})
+	anyOf := authority.RequireAnyOrgOperation(org, permissions.OrgMembersRead, permissions.OrgUpdate)
+	for name, tc := range map[string]struct {
+		denial error
+		want   []string
+	}{
+		"retain incomparable alternatives and omit strict supersets": {anyOf, []string{"org_editor", "org_reader"}},
+		"one role must cover the entire conjunction":                 {all, []string{"org_admin"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			response, ok := stderr.AuthorizationResponse(t.Context(), stored.ExplainDenial(org, tc.denial))
+			require.True(t, ok)
+			require.NotNil(t, response.Authorization)
+			var keys []string
+			for _, suggestion := range response.Authorization.SuggestedBindings {
+				keys = append(keys, suggestion.RoleKey)
+			}
+			require.Equal(t, tc.want, keys)
 		})
 	}
 }

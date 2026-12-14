@@ -117,7 +117,7 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 		memberOp, serviceOp = permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate
 	}
 	if !canManage(memberOp) && !canManage(serviceOp) {
-		return nil, authority.RequireAnyOrgOperation(orgID, memberOp, serviceOp)
+		return nil, roleCatalog.ExplainDenial(orgID, authority.RequireAnyOrgOperation(orgID, memberOp, serviceOp))
 	}
 	if accountID == "" {
 		return nil, gorm.ErrRecordNotFound
@@ -138,7 +138,7 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 		inspectOp, manageOp = serviceOp, permissions.ServiceAccountRoleUpdate
 	}
 	if !canManage(inspectOp) {
-		return nil, authority.RequireAnyOrgOperation(orgID, inspectOp)
+		return nil, roleCatalog.ExplainDenial(orgID, authority.RequireAnyOrgOperation(orgID, inspectOp))
 	}
 	var managed int64
 	if err := c.db.Model(&app.ManagedServiceAccount{}).Where(app.ManagedServiceAccount{AccountID: accountID}).Count(&managed).Error; err != nil {
@@ -322,7 +322,9 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 			if !errors.As(err, &denial) || denial.Requirement.Check == nil || !errors.As(err, &denied) || denied.Authorization == nil {
 				return err
 			}
-			return AccessError{Status: http.StatusForbidden, Code: "missing_management_permission", Description: denied.Description, RequiredPermission: denial.Requirement.Check.Operation, Authorization: denied.Authorization}
+			details := *denied.Authorization
+			details.SuggestedBindings = client.authzClient.SuggestBindings(ctx, err)
+			return AccessError{Status: http.StatusForbidden, Code: "missing_management_permission", Description: denied.Description, RequiredPermission: denial.Requirement.Check.Operation, Authorization: &details}
 		}
 		roleCatalog, err := client.withDB(tx.Clauses(clause.Locking{Strength: "SHARE"})).authzClient.LoadRoleCatalog(ctx, orgID)
 		if err != nil {
