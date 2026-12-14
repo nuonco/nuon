@@ -230,8 +230,9 @@ func (s *Server) healthHandler(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) readyHandler(w http.ResponseWriter, r *http.Request) {
-	if err := authz.RequireNativeCutover(r.Context(), s.db); err != nil {
-		http.Error(w, "native RBAC cutover is not complete", http.StatusServiceUnavailable)
+	db, err := s.db.DB()
+	if err != nil || db.PingContext(r.Context()) != nil {
+		http.Error(w, "postgres unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	s.healthHandler(w, r)
