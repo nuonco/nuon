@@ -163,7 +163,7 @@ func TestEnsureEnvDefaultsToPublicImagesAtVersion(t *testing.T) {
 	}
 }
 
-func TestEnsureEnvRequiresImageVersion(t *testing.T) {
+func TestEnsureEnvLeavesImagesUnsetWithoutVersion(t *testing.T) {
 	t.Setenv(EnvImageVersion, "")
 	tmp := t.TempDir()
 	paths := Paths{
@@ -172,11 +172,16 @@ func TestEnsureEnvRequiresImageVersion(t *testing.T) {
 	}
 	opts := withAWS(EnvOptions{})
 	opts.ImageVersion = ""
-	err := EnsureEnv(paths, opts)
-	if err == nil || !strings.Contains(err.Error(), "--image-version") {
-		t.Fatalf("expected missing image version error, got %v", err)
+	if err := EnsureEnv(paths, opts); err != nil {
+		t.Fatalf("EnsureEnv: %v", err)
 	}
-	if _, statErr := os.Stat(paths.EnvFile); !os.IsNotExist(statErr) {
-		t.Errorf(".env was written without an image version")
+	raw, err := os.ReadFile(paths.EnvFile)
+	if err != nil {
+		t.Fatalf("read env: %v", err)
+	}
+	for _, key := range []string{"CTL_API_IMAGE", "DASHBOARD_UI_IMAGE", "RUNNER_IMAGE"} {
+		if !strings.Contains(string(raw), "# "+key+"=\n") {
+			t.Errorf("%s should be left unset so compose uses its :main default", key)
+		}
 	}
 }
