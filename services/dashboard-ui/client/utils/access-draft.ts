@@ -158,11 +158,15 @@ export function scopeSummary(scope: TAccessScope) {
   }
 }
 
-export const isBroadScope = (scope: TAccessScope) =>
+const isBroadScope = (scope: TAccessScope) =>
   scope.kind === 'org' || scope.id === '*'
 
-export const widensScope = (from: TAccessScope, to: TAccessScope) =>
-  !isBroadScope(from) && isBroadScope(to)
+export function scopeChangeWarning(from: TAccessScope, to: TAccessScope) {
+  if (isBroadScope(from)) return
+  if (isBroadScope(to)) return 'Wider scope.'
+  if (from.kind === 'install' && to.kind === 'app')
+    return 'This role will apply to all current and future installs of the selected app.'
+}
 
 const RISKS: [TRoleAssignmentMetadata['operations'][number], string][] = [
   ['org.delete', 'Can delete the org.'],

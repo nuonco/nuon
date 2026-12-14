@@ -14,8 +14,7 @@ import {
   fromBinding,
   isAccessValid,
   roleRisks,
-  scopeSummary,
-  widensScope,
+  scopeChangeWarning,
   type TAccessDraftRow,
   type TAccessError,
   type TDraftAssignment,
@@ -57,30 +56,6 @@ export function AccessReview({
     (row.current?.role_id === item.roleId && row.current.role?.title) ||
     item.roleId ||
     'Unknown role'
-  function remaining(row: TAccessDraftRow, before: TDraftAssignment) {
-    if (!isAccessValid(row.current))
-      return 'This assignment grants no access. Removing it won’t revoke credentials.'
-    const sources = rows.filter((r) => {
-      if (!r.next || (!changeKind(r) && !isAccessValid(r.current))) return false
-      const s = r.next.scope
-      return (
-        s.kind === 'org' ||
-        (s.kind === before.scope.kind &&
-          (s.id === '*' || s.id === before.scope.id)) ||
-        (s.kind === 'app' && s.id === '*' && before.scope.kind === 'install')
-      )
-    })
-    const deploy = sources.find((r) =>
-      lookup(r.next!.roleId)?.assignment?.operations?.includes(
-        'install.execute'
-      )
-    )
-    if (before.scope.kind === 'install' && deploy)
-      return `Deployment access remains through ${title(deploy.next!, deploy)} (${scopeSummary(deploy.next!.scope).label}).`
-    return sources.length
-      ? `Other assignments still apply: ${sources.map((r) => `${title(r.next!, r)} (${scopeSummary(r.next!.scope).label})`).join(', ')}.`
-      : 'Other roles may still grant access to the same resources.'
-  }
   return (
     <Modal
       {...props}
@@ -129,8 +104,8 @@ export function AccessReview({
                 ? 'Role and scope change'
                 : 'Role change'
         const risks = after ? roleRisks(lookup(after.roleId)) : []
-        const widened =
-          before && after && widensScope(before.scope, after.scope)
+        const scopeWarning =
+          before && after && scopeChangeWarning(before.scope, after.scope)
         const side = (item: TDraftAssignment, label?: string) => (
           <div className="flex min-w-0 flex-col gap-1">
             {label ? (
@@ -172,17 +147,20 @@ export function AccessReview({
             ) : (
               side(after ?? before!)
             )}
-            {widened || risks.length ? (
+            {scopeWarning || risks.length ? (
               <Banner theme="warn">
                 <Text variant="body">
-                  {widened ? 'Wider scope. ' : ''}
-                  {risks.join(' ')}
+                  {[scopeWarning, ...risks].filter(Boolean).join(' ')}
                 </Text>
               </Banner>
             ) : null}
             {!after ? (
               <Text variant="subtext" theme="neutral">
-                {remaining(row, before!)}
+                {!isAccessValid(row.current)
+                  ? 'This assignment grants no access. Removing it won’t revoke credentials.'
+                  : before?.scope.kind === 'install'
+                    ? 'Other roles on the org, app, or install may still grant deployment access.'
+                    : 'Other roles may still grant access to the same resources.'}
               </Text>
             ) : null}
           </Card>

@@ -134,10 +134,13 @@ export const RoleStep = ({
       }
       footerActions={
         <Text variant="subtext" theme="neutral">
-          Changes stay in the draft until you save.
+          You’ll review the draft before saving.
         </Text>
       }
-      secondaryActionTrigger={{ children: 'Back', onClick: onCancel }}
+      secondaryActionTrigger={{
+        children: editing ? 'Cancel edit' : 'Cancel adding role',
+        onClick: onCancel,
+      }}
       primaryActionTrigger={{
         children: editing ? 'Update draft' : 'Add to draft',
         disabled: !canSubmit || !!disabledReason || scopedResourcesBlocked,
