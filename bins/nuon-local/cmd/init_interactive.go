@@ -41,14 +41,26 @@ func requiredText(msg string) func(string) error {
 	}
 }
 
-// runInteractiveInit prompts for every AWS setting. Nothing is skipped or
-// defaulted: the user either runs Terraform here or enters the bucket names and
-// role ARN by hand.
+// runInteractiveInit prompts for GitHub App setup first, then AWS settings.
+// Previously saved answers from init.json (or an existing .env) are prefilled
+// so re-running init keeps them unless changed.
 func runInteractiveInit(ctx context.Context, paths config.Paths, opts *config.EnvOptions) error {
-	accountID := strings.TrimSpace(firstNonEmpty(opts.AWSAccountID, os.Getenv("NUON_LOCAL_AWS_ACCOUNT_ID")))
-	region := strings.TrimSpace(firstNonEmpty(opts.AWSRegion, os.Getenv("NUON_LOCAL_AWS_REGION")))
+	saved, err := config.LoadInitInputs(paths)
+	if err != nil {
+		return err
+	}
+
+	if err := promptGitHubApp(opts, &saved); err != nil {
+		return err
+	}
+
+	accountID := strings.TrimSpace(firstNonEmpty(opts.AWSAccountID, os.Getenv("NUON_LOCAL_AWS_ACCOUNT_ID"), saved.AWSAccountID))
+	region := strings.TrimSpace(firstNonEmpty(opts.AWSRegion, os.Getenv("NUON_LOCAL_AWS_REGION"), saved.AWSRegion))
 
 	if err := huh.NewForm(huh.NewGroup(
+		huh.NewNote().
+			Title("AWS").
+			Description("nuon-local creates two S3 buckets (blob storage and CloudFormation templates) and a management IAM role in your account.\nctl-api uses that role to create and manage ECR repositories for app images."),
 		huh.NewInput().
 			Title("AWS account ID").
 			Description("12-digit account that will hold the S3 buckets and ECR repos.").
@@ -71,6 +83,8 @@ func runInteractiveInit(ctx context.Context, paths config.Paths, opts *config.En
 	}
 	opts.AWSAccountID = strings.TrimSpace(accountID)
 	opts.AWSRegion = strings.TrimSpace(region)
+	saved.AWSAccountID = opts.AWSAccountID
+	saved.AWSRegion = opts.AWSRegion
 
 	tfDir := terraformDir(paths)
 	if _, err := os.Stat(tfDir); err == nil {
@@ -93,13 +107,16 @@ func runInteractiveInit(ctx context.Context, paths config.Paths, opts *config.En
 			opts.BlobStorageBucket = out.BlobStorageBucket
 			opts.CFNTemplateBucket = out.CFNTemplateBucket
 			opts.ManagementIAMRoleARN = out.ManagementIAMRoleARN
-			return promptGitHubApp(opts)
+			saved.BlobStorageBucket = out.BlobStorageBucket
+			saved.CFNTemplateBucket = out.CFNTemplateBucket
+			saved.ManagementIAMRoleARN = out.ManagementIAMRoleARN
+			return config.SaveInitInputs(paths, saved)
 		}
 	}
 
-	blobBucket := firstNonEmpty(opts.BlobStorageBucket, os.Getenv("NUON_LOCAL_BLOB_STORAGE_BUCKET"))
-	cfnBucket := firstNonEmpty(opts.CFNTemplateBucket, os.Getenv("NUON_LOCAL_CFN_TEMPLATE_BUCKET"))
-	roleARN := firstNonEmpty(opts.ManagementIAMRoleARN, os.Getenv("NUON_LOCAL_MANAGEMENT_IAM_ROLE_ARN"))
+	blobBucket := firstNonEmpty(opts.BlobStorageBucket, os.Getenv("NUON_LOCAL_BLOB_STORAGE_BUCKET"), saved.BlobStorageBucket)
+	cfnBucket := firstNonEmpty(opts.CFNTemplateBucket, os.Getenv("NUON_LOCAL_CFN_TEMPLATE_BUCKET"), saved.CFNTemplateBucket)
+	roleARN := firstNonEmpty(opts.ManagementIAMRoleARN, os.Getenv("NUON_LOCAL_MANAGEMENT_IAM_ROLE_ARN"), saved.ManagementIAMRoleARN)
 	if err := huh.NewForm(huh.NewGroup(
 		huh.NewInput().
 			Title("Blob storage bucket").
@@ -123,31 +140,20 @@ func runInteractiveInit(ctx context.Context, paths config.Paths, opts *config.En
 	opts.BlobStorageBucket = strings.TrimSpace(blobBucket)
 	opts.CFNTemplateBucket = strings.TrimSpace(cfnBucket)
 	opts.ManagementIAMRoleARN = strings.TrimSpace(roleARN)
-	return promptGitHubApp(opts)
+	saved.BlobStorageBucket = opts.BlobStorageBucket
+	saved.CFNTemplateBucket = opts.CFNTemplateBucket
+	saved.ManagementIAMRoleARN = opts.ManagementIAMRoleARN
+	return config.SaveInitInputs(paths, saved)
 }
 
-func promptGitHubApp(opts *config.EnvOptions) error {
-	configureGitHub := false
-	if err := huh.NewForm(huh.NewGroup(
-		huh.NewConfirm().
-			Title("Configure a GitHub App for private repositories?").
-			Description("Required if your app config lives in a private GitHub repo. Choose No to use a throwaway key (public repos only).").
-			Affirmative("Yes, configure GitHub App").
-			Negative("No, use throwaway key").
-			Value(&configureGitHub),
-	)).Run(); err != nil {
-		return err
-	}
-
-	if !configureGitHub {
-		fmt.Println("Note: Using a throwaway GitHub App key. To use private repositories later, set NUON_LOCAL_GITHUB_APP_KEY and NUON_LOCAL_GITHUB_APP_ID (or edit ~/.nuon-local/.env).")
-		return nil
-	}
-
-	appID := strings.TrimSpace(firstNonEmpty(opts.GitHubAppID, os.Getenv("NUON_LOCAL_GITHUB_APP_ID")))
-	pemPath := ""
+func promptGitHubApp(opts *config.EnvOptions, saved *config.InitInputs) error {
+	appID := strings.TrimSpace(firstNonEmpty(opts.GitHubAppID, os.Getenv("NUON_LOCAL_GITHUB_APP_ID"), saved.GitHubAppID))
+	pemPath := strings.TrimSpace(firstNonEmpty(flagGitHubAppKeyFile, saved.GitHubAppKeyFile))
 
 	if err := huh.NewForm(huh.NewGroup(
+		huh.NewNote().
+			Title("GitHub App").
+			Description("nuon-local uses a GitHub App so ctl-api can read app config from GitHub repos, including private ones."),
 		huh.NewInput().
 			Title("GitHub App ID").
 			Description("Numeric App ID from your GitHub App settings page.").
@@ -177,12 +183,15 @@ func promptGitHubApp(opts *config.EnvOptions) error {
 		return err
 	}
 
-	pemBytes, err := os.ReadFile(expandHome(strings.TrimSpace(pemPath)))
+	pemPath = strings.TrimSpace(pemPath)
+	pemBytes, err := os.ReadFile(expandHome(pemPath))
 	if err != nil {
 		return fmt.Errorf("read GitHub App PEM: %w", err)
 	}
 	opts.GitHubAppID = strings.TrimSpace(appID)
 	opts.GitHubAppKey = string(pemBytes)
+	saved.GitHubAppID = opts.GitHubAppID
+	saved.GitHubAppKeyFile = pemPath
 	return nil
 }
 
@@ -195,9 +204,13 @@ func expandHome(p string) string {
 	return p
 }
 
-// applyTerraform runs init and apply in tfDir. Terraform's own confirmation
-// prompt is attached to the terminal.
+// applyTerraform writes terraform.tfvars and runs init and apply in tfDir.
+// Terraform's own confirmation prompt is attached to the terminal.
 func applyTerraform(ctx context.Context, tfDir, accountID, region string) (terraformOutputs, error) {
+	tfvars := fmt.Sprintf("aws_account_id = %q\naws_region     = %q\n", accountID, region)
+	if err := os.WriteFile(filepath.Join(tfDir, "terraform.tfvars"), []byte(tfvars), 0o600); err != nil {
+		return terraformOutputs{}, fmt.Errorf("write terraform.tfvars: %w", err)
+	}
 	steps := [][]string{
 		{"init"},
 		{"apply", "-var", "aws_account_id=" + accountID, "-var", "aws_region=" + region},

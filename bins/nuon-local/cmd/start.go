@@ -99,6 +99,22 @@ var initCmd = &cobra.Command{
 				}
 				opts.Force = true
 				flagForce = true
+			} else if isInteractive(flagNoTTY) {
+				keepExisting := true
+				if err := huh.NewForm(huh.NewGroup(
+					huh.NewConfirm().
+						Title("Existing configuration found").
+						Description(fmt.Sprintf("Keep existing settings in %s, or re-run setup to change them? Previous inputs will be prefilled.", paths.EnvFile)).
+						Affirmative("Keep existing").
+						Negative("Change settings").
+						Value(&keepExisting),
+				)).Run(); err != nil {
+					return err
+				}
+				if !keepExisting {
+					opts.Force = true
+					flagForce = true
+				}
 			}
 		}
 
