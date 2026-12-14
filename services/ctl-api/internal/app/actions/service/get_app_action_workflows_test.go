@@ -303,5 +303,5 @@ func (s *GetAppActionsTestSuite) TestGetAppActionsDifferentOrg() {
 	rr := s.makeRequest(http.MethodGet, "/v1/apps/"+otherApp.ID+"/actions", nil)
 
 	require.Equal(s.T(), http.StatusNotFound, rr.Code)
-	assert.Contains(s.T(), rr.Body.String(), "app not found")
+	assert.Contains(s.T(), rr.Body.String(), "resource not found")
 }

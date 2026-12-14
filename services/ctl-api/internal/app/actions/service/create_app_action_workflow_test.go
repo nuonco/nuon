@@ -265,7 +265,7 @@ func (s *CreateAppActionDeprecatedTestSuite) TestCreateAppActionDifferentOrg() {
 	rr := s.makeRequest(http.MethodPost, "/v1/apps/"+otherApp.ID+"/actions", req)
 
 	require.Equal(s.T(), http.StatusNotFound, rr.Code)
-	assert.Contains(s.T(), rr.Body.String(), "app not found")
+	assert.Contains(s.T(), rr.Body.String(), "resource not found")
 
 	var count int64
 	require.NoError(s.T(), s.service.DB.Model(&app.ActionWorkflow{}).Where("app_id = ?", otherApp.ID).Count(&count).Error)

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/apisurface"
 	authmw "github.com/nuonco/nuon/services/ctl-api/internal/middlewares/auth"
@@ -33,6 +34,8 @@ func (s *AppConfigsTestSuite) TestNativeAppAdmissionAndFanout() {
 	second := s.service.Seeder.CreateInstall(ctx, t, s.testApp)
 	next := s.service.Seeder.CreateBareAppConfig(ctx, t, s.testApp.ID)
 	sibling := s.service.Seeder.CreateApp(ctx, t)
+	foreignCtx, _ := s.service.Seeder.EnsureOrg(ctx, t)
+	foreign := s.service.Seeder.CreateApp(foreignCtx, t)
 	_, principal := s.service.Seeder.EnsureAccount(ctx, t)
 	token := s.service.Seeder.CreateToken(ctx, t, principal, time.Now().Add(time.Hour))
 	bind := func(kind permissions.ResourceKind, id string, refs ...permissions.PermissionRef) {
@@ -69,6 +72,9 @@ func (s *AppConfigsTestSuite) TestNativeAppAdmissionAndFanout() {
 		router.ServeHTTP(rr, r)
 		return rr
 	}
+	missing := request(http.MethodGet, "/v1/apps/"+domains.NewAppID(), nil)
+	require.Equal(t, http.StatusNotFound, missing.Code, missing.Body.String())
+	require.NotContains(t, missing.Body.String(), "authorization")
 	for name, tc := range map[string]struct {
 		path   string
 		status int
@@ -76,10 +82,14 @@ func (s *AppConfigsTestSuite) TestNativeAppAdmissionAndFanout() {
 		"canonical": {"/v1/apps/" + s.testApp.ID, 200},
 		"alias":     {"/v1/apps/" + s.testApp.Name, 200},
 		"sibling":   {"/v1/apps/" + sibling.ID, 404},
+		"foreign":   {"/v1/apps/" + foreign.ID, 404},
 	} {
 		s.Run(name, func() {
 			rr := request(http.MethodGet, tc.path, nil)
 			require.Equal(s.T(), tc.status, rr.Code, rr.Body.String())
+			if tc.status == http.StatusNotFound {
+				require.JSONEq(s.T(), missing.Body.String(), rr.Body.String())
+			}
 		})
 	}
 	rr := request(http.MethodGet, "/v1/apps?limit=1", nil)

@@ -47,10 +47,7 @@ func AppInOrg(db *gorm.DB) gin.HandlerFunc {
 				zap.String("route", ctx.FullPath()),
 				zap.Error(fmt.Errorf("app %s is not in org %s", appID, orgID)),
 			)
-			ctx.Error(stderr.ErrNotFound{
-				Err:         errors.New("app not found"),
-				Description: "app not found",
-			})
+			ctx.Error(stderr.ConcealedResource())
 			ctx.Abort()
 			return
 		}
