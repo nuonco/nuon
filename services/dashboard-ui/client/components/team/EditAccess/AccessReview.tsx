@@ -1,4 +1,3 @@
-import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { Expand } from '@/components/common/Expand'
@@ -13,13 +12,13 @@ import {
   draftChanges,
   fromBinding,
   isAccessValid,
-  roleRisks,
+  reviewPermissions,
   scopeChangeWarning,
   type TAccessDraftRow,
   type TAccessError,
   type TDraftAssignment,
 } from '@/utils/access-draft'
-import { ScopeText } from './AssignmentDetails'
+import { AccessNotes, PermissionChanges, ScopeText } from './AssignmentDetails'
 
 export function AccessReview({
   rows,
@@ -103,9 +102,15 @@ export function AccessReview({
               : scopeChanged
                 ? 'Role and scope change'
                 : 'Role change'
-        const risks = after ? roleRisks(lookup(after.roleId)) : []
+        const { risks, changes: permissions } = reviewPermissions(
+          before && !scopeChanged && isAccessValid(row.current)
+            ? lookup(before.roleId)
+            : undefined,
+          after ? lookup(after.roleId) : undefined
+        )
         const scopeWarning =
           before && after && scopeChangeWarning(before.scope, after.scope)
+        const roleChanged = !before || !after || before.roleId !== after.roleId
         const side = (item: TDraftAssignment, label?: string) => (
           <div className="flex min-w-0 flex-col gap-1">
             {label ? (
@@ -113,17 +118,15 @@ export function AccessReview({
                 {label}
               </Text>
             ) : null}
-            {scopeOnly ? <ScopeText scope={item.scope} prominent /> : null}
             <Text
-              variant={scopeOnly ? 'body' : 'h3'}
-              weight={scopeOnly ? 'normal' : 'strong'}
+              variant="base"
+              weight={roleChanged ? 'strong' : 'normal'}
+              theme={roleChanged ? 'default' : 'neutral'}
               className="break-words"
             >
               {title(item, row)}
             </Text>
-            {!scopeOnly ? (
-              <ScopeText scope={item.scope} prominent={!!scopeChanged} />
-            ) : null}
+            <ScopeText scope={item.scope} prominent={!!scopeChanged} />
           </div>
         )
         return (
@@ -147,12 +150,19 @@ export function AccessReview({
             ) : (
               side(after ?? before!)
             )}
-            {scopeWarning || risks.length ? (
-              <Banner theme="warn">
-                <Text variant="body">
-                  {[scopeWarning, ...risks].filter(Boolean).join(' ')}
-                </Text>
-              </Banner>
+            {permissions && before && after ? (
+              <PermissionChanges
+                from={title(before, row)}
+                to={title(after, row)}
+                added={permissions.added}
+                removed={permissions.removed}
+              />
+            ) : null}
+            {risks.length || scopeWarning ? (
+              <>
+                <hr />
+                <AccessNotes risks={risks} scopeWarning={scopeWarning} />
+              </>
             ) : null}
             {!after ? (
               <Text variant="subtext" theme="neutral">
