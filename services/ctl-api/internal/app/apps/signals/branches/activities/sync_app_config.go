@@ -8,10 +8,12 @@ import (
 	"strings"
 
 	"go.temporal.io/sdk/temporal"
+	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/pkg/config"
 	configsync "github.com/nuonco/nuon/pkg/config/sync"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/marketplacelisting"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/config/syncer"
 )
 
@@ -54,6 +56,12 @@ func (a *Activities) syncAppConfig(ctx context.Context, req *SyncAppConfigInput)
 	}
 
 	a.syncInstallsConfigRecord(ctx, req.AppID, req.AppConfigID)
+
+	if err := marketplacelisting.EnqueueIfManaged(ctx, a.db, a.queueClient, req.AppID); err != nil {
+		a.l.Warn("unable to enqueue aws marketplace listing reconcile",
+			zap.String("app_id", req.AppID),
+			zap.Error(err))
+	}
 
 	return &SyncAppConfigOutput{
 		AppConfigID:  result.AppConfigID,

@@ -352,6 +352,18 @@ export interface paths {
      * @description Returns the app's AWS Marketplace listing as AWS Marketplace serves it, the delivery URLs this control plane expects, any drift between them, the latest staged package, and the latest change set.
      */
     get: operations["GetAppAWSMarketplaceListing"];
+    /**
+     * create the AWS Marketplace listing from app config
+     * @description Creates the SaaS product described by the app's aws_marketplace.listing config, with a Quick Launch delivery option and a free contract offer, in one AWS Marketplace change set. The listing is Limited to the allowlist. After it exists, each app sync brings it back in line with config.
+     */
+    post: operations["CreateAppAWSMarketplaceListing"];
+  };
+  "/v1/apps/{app_id}/aws-marketplace/listing/publish": {
+    /**
+     * request a public AWS Marketplace listing
+     * @description Asks AWS Marketplace to make the app's listing public. The listing config must set visibility to public. AWS reviews the request, which can take several days; the listing stays Limited to the allowlist until AWS approves it.
+     */
+    post: operations["PublishAppAWSMarketplaceListing"];
   };
   "/v1/apps/{app_id}/branches": {
     /**
@@ -4212,12 +4224,41 @@ export interface components {
       direct_ecr_pull?: boolean;
       grace_period?: string;
       id?: string;
+      listing?: components["schemas"]["config.AWSMarketplaceListingConfig"];
       org_id?: string;
       package_bucket_name?: string;
       package_bucket_region?: string;
       repository_prefix?: string;
       saas_product_id?: string;
       seller_cloud_connection_id?: string;
+      updated_at?: string;
+    };
+    "app.AppAWSMarketplaceListing": {
+      app_id?: string;
+      /**
+       * @description AppliedAllowlist is the product allowlist last submitted. AWS adds its own
+       * accounts to the product targeting, so only these accounts are compared.
+       */
+      applied_allowlist?: string[];
+      applied_eula?: string;
+      /**
+       * @description AppliedLogoURL and AppliedEULA are the values last submitted. AWS copies
+       * logos and custom EULAs into its own storage, so drift is checked against
+       * these instead of the live URLs.
+       */
+      applied_logo_url?: string;
+      create_change_set_id?: string;
+      created_at?: string;
+      created_by_id?: string;
+      id?: string;
+      offer_id?: string;
+      org_id?: string;
+      public_delivery_option_id?: string;
+      publish_requested?: boolean;
+      quick_launch_delivery_option_id?: string;
+      saas_product_id?: string;
+      status?: string;
+      status_description?: string;
       updated_at?: string;
     };
     "app.AppBranch": {
@@ -7872,6 +7913,7 @@ export interface components {
       grid?: components["schemas"]["authz.RoleGridPlacement"];
     };
     "awsmarketplace.ChangeSet": {
+      changes?: components["schemas"]["awsmarketplace.ChangeSummary"][];
       error_details?: components["schemas"]["awsmarketplace.ErrorDetail"][];
       errors?: string[];
       failure_code?: string;
@@ -7879,6 +7921,12 @@ export interface components {
       id?: string;
       name?: string;
       status?: string;
+    };
+    "awsmarketplace.ChangeSummary": {
+      change_name?: string;
+      change_type?: string;
+      entity_id?: string;
+      entity_type?: string;
     };
     "awsmarketplace.ErrorDetail": {
       code?: string;
@@ -7959,6 +8007,29 @@ export interface components {
     "compositeerrors.SectionKind": "markdown" | "text" | "code";
     /** @enum {string} */
     "compositeerrors.Severity": "fatal" | "error" | "warning" | "info";
+    "config.AWSMarketplaceListingConfig": {
+      allowlist?: string[];
+      categories?: string[];
+      eula?: string;
+      highlights?: string[];
+      logo_url?: string;
+      long_description?: string;
+      pricing?: components["schemas"]["config.AWSMarketplaceListingPricing"];
+      short_description?: string;
+      support?: string;
+      title?: string;
+      visibility?: string;
+    };
+    "config.AWSMarketplaceListingPricing": {
+      dimension?: components["schemas"]["config.AWSMarketplaceListingPricingDimension"][];
+      model?: string;
+    };
+    "config.AWSMarketplaceListingPricingDimension": {
+      key?: string;
+      name?: string;
+      price_12_months?: number;
+      unit?: string;
+    };
     /** @enum {string} */
     "config.AppPolicyEngine": "kyverno" | "opa";
     /** @enum {string} */
@@ -8929,7 +9000,14 @@ export interface components {
       expected_launch_url?: string;
       latest_change_set?: components["schemas"]["app.AppAWSMarketplaceChangeSet"];
       latest_package?: components["schemas"]["service.AWSMarketplaceListingPackage"];
+      listing_configured?: boolean;
       live_error?: string;
+      /**
+       * @description ManagedListing is set when Nuon created the product from the app's
+       * aws_marketplace.listing config. ListingConfigured reports whether the
+       * latest config has a listing block.
+       */
+      managed_listing?: components["schemas"]["app.AppAWSMarketplaceListing"];
       product_title?: string;
       saas_product_id?: string;
       seller_cloud_connection_id?: string;
@@ -14189,6 +14267,82 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["service.AWSMarketplaceListing"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * create the AWS Marketplace listing from app config
+   * @description Creates the SaaS product described by the app's aws_marketplace.listing config, with a Quick Launch delivery option and a free contract offer, in one AWS Marketplace change set. The listing is Limited to the allowlist. After it exists, each app sync brings it back in line with config.
+   */
+  CreateAppAWSMarketplaceListing: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        content: {
+          "application/json": components["schemas"]["app.AppAWSMarketplaceListing"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * request a public AWS Marketplace listing
+   * @description Asks AWS Marketplace to make the app's listing public. The listing config must set visibility to public. AWS reviews the request, which can take several days; the listing stays Limited to the allowlist until AWS approves it.
+   */
+  PublishAppAWSMarketplaceListing: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description Accepted */
+      202: {
+        content: {
+          "application/json": components["schemas"]["app.AppAWSMarketplaceListing"];
         };
       };
       /** @description Bad Request */
