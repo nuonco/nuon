@@ -16,7 +16,7 @@ import (
 	dbmigrations "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
 )
 
-func (s *EnsureStackInstallRoleTestSuite) standardRoleIDs(ctx context.Context, orgID string) map[roles.Key]string {
+func (s *AuthzIntegrationTestSuite) standardRoleIDs(ctx context.Context, orgID string) map[roles.Key]string {
 	require.NoError(s.T(), s.deps.Client.EnsureStandardRoles(ctx, orgID))
 	var definitions []app.RoleDefinition
 	require.NoError(s.T(), s.deps.DB.Where(app.RoleDefinition{OrgID: orgID}).Find(&definitions).Error)
@@ -29,7 +29,7 @@ func (s *EnsureStackInstallRoleTestSuite) standardRoleIDs(ctx context.Context, o
 	return ids
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeBindingLifecycle() {
+func (s *AuthzIntegrationTestSuite) TestNativeBindingLifecycle() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -114,7 +114,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeBindingLifecycle() {
 	require.True(t, check(load(), b))
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestStandardRoleDefinitions() {
+func (s *AuthzIntegrationTestSuite) TestStandardRoleDefinitions() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -197,7 +197,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestStandardRoleDefinitions() {
 	require.Error(t, db.Create(&duplicate).Error)
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestCustomRoleDefinitions() {
+func (s *AuthzIntegrationTestSuite) TestCustomRoleDefinitions() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -283,7 +283,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestCustomRoleDefinitions() {
 	require.Error(t, db.Model(&spoof).Select("managed").Updates(&spoof).Error)
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeBindingFailures() {
+func (s *AuthzIntegrationTestSuite) TestNativeBindingFailures() {
 	for name, tc := range map[string]struct {
 		field   string
 		value   any
