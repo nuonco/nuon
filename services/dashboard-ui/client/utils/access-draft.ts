@@ -163,7 +163,11 @@ const isBroadScope = (scope: TAccessScope) =>
 
 export function scopeChangeWarning(from: TAccessScope, to: TAccessScope) {
   if (isBroadScope(from)) return
-  if (isBroadScope(to)) return 'Wider scope.'
+  if (to.kind === 'org') return 'This role will apply across the whole org.'
+  if (to.id === '*')
+    return to.kind === 'app' || to.kind === 'install'
+      ? `This role will apply to every ${to.kind} in the org, including ones added later.`
+      : `This role will apply to every ${humanize(to.kind ?? '').toLowerCase()} in the org.`
   if (from.kind === 'install' && to.kind === 'app')
     return 'This role will apply to all current and future installs of the selected app.'
 }

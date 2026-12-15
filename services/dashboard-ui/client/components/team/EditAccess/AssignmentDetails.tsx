@@ -96,7 +96,14 @@ export function RoleCautions({
   return (
     <Banner theme="warn">
       <div className="flex flex-col gap-2">
-        {scopeWarning ? <Text weight="strong">{scopeWarning}</Text> : null}
+        {scopeWarning ? (
+          <Text
+            weight={risks.length ? 'normal' : 'strong'}
+            className={cn(risks.length && 'text-foreground')}
+          >
+            {scopeWarning}
+          </Text>
+        ) : null}
         {risks.length > 3 ? (
           <Expand
             id={id}
