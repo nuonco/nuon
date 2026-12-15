@@ -100,6 +100,8 @@ func AllModels() []any {
 		&app.AppNamedIAMPolicyConfig{},
 		&app.AppBreakGlassConfig{},
 		&app.AppRegistryRetentionConfig{},
+		&app.AppAWSMarketplaceConfig{},
+		&app.AppAWSMarketplaceChangeSet{},
 		&app.AppStackConfig{},
 		&app.AppOperationRoleConfig{},
 		&app.AppOperationRoleRule{},

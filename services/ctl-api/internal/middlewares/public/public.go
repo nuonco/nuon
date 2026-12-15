@@ -34,6 +34,15 @@ var publicEndpointList map[[2]string]struct{} = map[[2]string]struct{}{
 	{"POST", "/v1/installs/:install_id/phone-home/:phone_home_id"}:             {},
 	{"POST", "/v1/installs/:install_id/phone-home/:phone_home_id/deprovision"}: {},
 
+	// aws marketplace: buyers arrive from AWS Marketplace without a Nuon token. Each
+	// handler verifies the registration token, phone home token, or events token.
+	{"POST", "/v1/aws-marketplace/agreement-check"}:       {},
+	{"POST", "/v1/aws-marketplace/events/:connection_id"}: {},
+	{"GET", "/v1/aws-marketplace/fulfillment"}:            {},
+	{"POST", "/v1/aws-marketplace/fulfillment"}:           {},
+	{"GET", "/v1/aws-marketplace/launch"}:                 {},
+	{"POST", "/v1/aws-marketplace/launch"}:                {},
+
 	// oidc workload identity federation: trust is established by verifying
 	// the presented OIDC token against org trust policies
 	{"POST", "/v1/oidc/token"}: {},
