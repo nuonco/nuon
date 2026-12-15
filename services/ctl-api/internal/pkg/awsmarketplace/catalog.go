@@ -2,6 +2,8 @@ package awsmarketplace
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -21,7 +23,20 @@ const (
 	containerProductEntityType = "ContainerProduct@1.0"
 	saasProductEntityType      = "SaaSProduct@1.0"
 	cloudFormationTemplateType = "CloudFormation@1.0"
+
+	FulfillmentPath = "/v1/aws-marketplace/fulfillment"
+	LaunchPath      = "/v1/aws-marketplace/launch"
 )
+
+type DeliveryURLs struct {
+	FulfillmentURL string
+	LaunchURL      string
+}
+
+func PlaneDeliveryURLs(publicAPIURL string) DeliveryURLs {
+	base := strings.TrimRight(publicAPIURL, "/")
+	return DeliveryURLs{FulfillmentURL: base + FulfillmentPath, LaunchURL: base + LaunchPath}
+}
 
 var DefaultContainerCompatibleServices = []string{"ECS", "EKS"}
 
@@ -33,12 +48,18 @@ type Change struct {
 }
 
 type ChangeSet struct {
-	ID                 string   `json:"id"`
-	Name               string   `json:"name,omitempty"`
-	Status             string   `json:"status"`
-	FailureCode        string   `json:"failure_code,omitempty"`
-	FailureDescription string   `json:"failure_description,omitempty"`
-	Errors             []string `json:"errors,omitempty"`
+	ID                 string        `json:"id"`
+	Name               string        `json:"name,omitempty"`
+	Status             string        `json:"status"`
+	FailureCode        string        `json:"failure_code,omitempty"`
+	FailureDescription string        `json:"failure_description,omitempty"`
+	Errors             []string      `json:"errors,omitempty"`
+	ErrorDetails       []ErrorDetail `json:"error_details,omitempty"`
+}
+
+type ErrorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 func (c *ChangeSet) Done() bool {
@@ -53,6 +74,7 @@ type CatalogClient interface {
 	StartChangeSet(ctx context.Context, name, requestToken string, changes []Change) (string, error)
 	DescribeChangeSet(ctx context.Context, id string) (*ChangeSet, error)
 	DescribeEntity(ctx context.Context, entityID string) (map[string]any, error)
+	DescribeEntityRevision(ctx context.Context, entityID string) (map[string]any, string, error)
 }
 
 func NewCatalog(cfg aws.Config) CatalogClient {
@@ -111,25 +133,44 @@ func (c *catalog) DescribeChangeSet(ctx context.Context, id string) (*ChangeSet,
 	}
 	for _, ch := range out.ChangeSet {
 		for _, e := range ch.ErrorDetailList {
-			cs.Errors = append(cs.Errors, strings.TrimSpace(aws.ToString(e.ErrorCode)+": "+aws.ToString(e.ErrorMessage)))
+			code, msg := aws.ToString(e.ErrorCode), aws.ToString(e.ErrorMessage)
+			cs.Errors = append(cs.Errors, strings.TrimSpace(code+": "+msg))
+			cs.ErrorDetails = append(cs.ErrorDetails, ErrorDetail{Code: code, Message: msg})
 		}
 	}
 	return cs, nil
 }
 
 func (c *catalog) DescribeEntity(ctx context.Context, entityID string) (map[string]any, error) {
+	details, _, err := c.DescribeEntityRevision(ctx, entityID)
+	return details, err
+}
+
+// DescribeEntityRevision also returns the entity's last modified time, which
+// changes every time a change set is applied to it.
+func (c *catalog) DescribeEntityRevision(ctx context.Context, entityID string) (map[string]any, string, error) {
 	out, err := c.client.DescribeEntity(ctx, &marketplacecatalog.DescribeEntityInput{
 		Catalog:  aws.String(Catalog),
 		EntityId: aws.String(entityID),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("unable to describe entity %s: %w", entityID, err)
+		return nil, "", fmt.Errorf("unable to describe entity %s: %w", entityID, err)
 	}
 	var details map[string]any
 	if err := json.Unmarshal([]byte(aws.ToString(out.Details)), &details); err != nil {
-		return nil, fmt.Errorf("unable to decode entity %s details: %w", entityID, err)
+		return nil, "", fmt.Errorf("unable to decode entity %s details: %w", entityID, err)
 	}
-	return details, nil
+	return details, aws.ToString(out.LastModifiedDate), nil
+}
+
+// ChangeRequestToken keys a change set on the change and the entity revision it
+// was computed from. Resubmitting before AWS applies it returns the same change
+// set; once the entity changes, the same change gets a new token, so drift back
+// to an earlier state is corrected instead of matching an old change set.
+func ChangeRequestToken(prefix, revision string, change Change) string {
+	data, _ := json.Marshal(change)
+	sum := sha256.Sum256(append([]byte(revision+"\x00"), data...))
+	return prefix + hex.EncodeToString(sum[:])[:36-len(prefix)]
 }
 
 type ContainerVersion struct {
@@ -204,9 +245,10 @@ func ContainerVersionChange(productID string, v ContainerVersion) (Change, error
 }
 
 // QuickLaunchTemplateChange points the SaaS product's Quick Launch delivery
-// option at a new template. UpdateDeliveryOptions replaces the option's details,
-// so everything except the template URL is carried over from the live entity.
-func QuickLaunchTemplateChange(productID, deliveryOptionID, templateURL string, entity map[string]any) (Change, string, error) {
+// option at a new template and at the given delivery URLs. UpdateDeliveryOptions
+// replaces the option's details, so everything else is carried over from the
+// live entity, as is any delivery URL left empty.
+func QuickLaunchTemplateChange(productID, deliveryOptionID, templateURL string, urls DeliveryURLs, entity map[string]any) (Change, string, error) {
 	opt, err := quickLaunchDeliveryOption(entity, deliveryOptionID)
 	if err != nil {
 		return Change{}, "", err
@@ -246,19 +288,57 @@ func QuickLaunchTemplateChange(productID, deliveryOptionID, templateURL string, 
 			details[k] = v
 		}
 	}
+	if urls.FulfillmentURL != "" {
+		details["FulfillmentUrl"] = urls.FulfillmentURL
+	}
+	if urls.LaunchURL != "" {
+		details["LaunchUrl"] = urls.LaunchURL
+	}
 	return Change{
 		ChangeType: "UpdateDeliveryOptions",
 		EntityType: saasProductEntityType,
 		EntityID:   productID,
-		Details: map[string]any{
-			"DeliveryOptions": []any{
-				map[string]any{
-					"Id":      id,
-					"Details": map[string]any{"SaaSUrlDeliveryOptionDetails": details},
-				},
-			},
-		},
+		Details: map[string]any{"DeliveryOptions": []any{
+			map[string]any{"Id": id, "Details": map[string]any{"SaaSUrlDeliveryOptionDetails": details}},
+		}},
 	}, id, nil
+}
+
+// FulfillmentURLChange points the first plain SaaS URL delivery option that
+// still has a stale fulfillment URL at the plane. AWS Marketplace rejects an
+// UpdateDeliveryOptions document that carries more than one option, so each
+// option is updated in its own change set.
+func FulfillmentURLChange(productID string, entity map[string]any, urls DeliveryURLs) (Change, bool) {
+	if urls.FulfillmentURL == "" {
+		return Change{}, false
+	}
+	for _, other := range saasURLDeliveryOptions(entity) {
+		id, _ := other["Id"].(string)
+		if current, _ := other["FulfillmentUrl"].(string); id == "" || current == urls.FulfillmentURL {
+			continue
+		}
+		return Change{
+			ChangeType: "UpdateDeliveryOptions",
+			EntityType: saasProductEntityType,
+			EntityID:   productID,
+			Details: map[string]any{"DeliveryOptions": []any{
+				map[string]any{"Id": id, "Details": map[string]any{"SaaSUrlDeliveryOptionDetails": map[string]any{"FulfillmentUrl": urls.FulfillmentURL}}},
+			}},
+		}, true
+	}
+	return Change{}, false
+}
+
+// QuickLaunchURLsMatch reports whether the Quick Launch option already serves
+// the plane's delivery URLs.
+func QuickLaunchURLsMatch(entity map[string]any, deliveryOptionID string, urls DeliveryURLs) (bool, error) {
+	opt, err := quickLaunchDeliveryOption(entity, deliveryOptionID)
+	if err != nil {
+		return false, err
+	}
+	fulfillment, _ := opt["FulfillmentUrl"].(string)
+	launch, _ := opt["LaunchUrl"].(string)
+	return fulfillment == urls.FulfillmentURL && launch == urls.LaunchURL, nil
 }
 
 // CurrentQuickLaunchTemplateURL returns the template URL AWS Marketplace
@@ -276,6 +356,90 @@ func CurrentQuickLaunchTemplateURL(entity map[string]any, deliveryOptionID strin
 		}
 	}
 	return "", nil
+}
+
+func DeliveryURLsMatch(entity map[string]any, deliveryOptionID string, urls DeliveryURLs) (bool, error) {
+	opt, err := quickLaunchDeliveryOption(entity, deliveryOptionID)
+	if err != nil {
+		return false, err
+	}
+	fulfillment, _ := opt["FulfillmentUrl"].(string)
+	launch, _ := opt["LaunchUrl"].(string)
+	if fulfillment != urls.FulfillmentURL || launch != urls.LaunchURL {
+		return false, nil
+	}
+	for _, other := range saasURLDeliveryOptions(entity) {
+		if current, _ := other["FulfillmentUrl"].(string); current != urls.FulfillmentURL {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+type DeliveryOption struct {
+	ID             string
+	Title          string
+	Visibility     string
+	FulfillmentURL string
+	LaunchURL      string
+	TemplateURL    string
+}
+
+func SaaSDeliveryOptions(entity map[string]any) []DeliveryOption {
+	var out []DeliveryOption
+	for _, rawVersion := range asSlice(entity["Versions"]) {
+		version, ok := rawVersion.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, rawOpt := range asSlice(version["DeliveryOptions"]) {
+			opt, ok := rawOpt.(map[string]any)
+			if !ok {
+				continue
+			}
+			if _, ok := opt["FulfillmentUrl"]; !ok && len(asSlice(opt["DeploymentTemplates"])) == 0 {
+				continue
+			}
+			o := DeliveryOption{}
+			o.ID, _ = opt["Id"].(string)
+			o.Title, _ = opt["Title"].(string)
+			o.Visibility, _ = opt["Visibility"].(string)
+			o.FulfillmentURL, _ = opt["FulfillmentUrl"].(string)
+			o.LaunchURL, _ = opt["LaunchUrl"].(string)
+			for _, rawTpl := range asSlice(opt["DeploymentTemplates"]) {
+				if tpl, ok := rawTpl.(map[string]any); ok {
+					if o.TemplateURL == "" {
+						o.TemplateURL, _ = tpl["TemplateUrl"].(string)
+					}
+					if o.Title == "" {
+						o.Title, _ = tpl["Title"].(string)
+					}
+				}
+			}
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func saasURLDeliveryOptions(entity map[string]any) []map[string]any {
+	var out []map[string]any
+	for _, rawVersion := range asSlice(entity["Versions"]) {
+		version, ok := rawVersion.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, rawOpt := range asSlice(version["DeliveryOptions"]) {
+			opt, ok := rawOpt.(map[string]any)
+			if !ok || len(asSlice(opt["DeploymentTemplates"])) > 0 {
+				continue
+			}
+			if _, ok := opt["FulfillmentUrl"]; ok {
+				out = append(out, opt)
+			}
+		}
+	}
+	return out
 }
 
 func quickLaunchDeliveryOption(entity map[string]any, deliveryOptionID string) (map[string]any, error) {
