@@ -91,8 +91,7 @@ func (s *AccountsServiceTestSuite) TestGetCurrentAccountDoesNotLeakIdentities() 
 func (s *AccountsServiceTestSuite) TestNativeAccountSelfAdmission() {
 	t := s.T()
 	client := s.service.AccountsService
-	require.NoError(t, client.authzClient.CreateOrgRoles(s.ctx, s.testOrg.ID))
-	require.NoError(t, client.authzClient.AddAccountOrgRole(s.ctx, app.RoleTypeOrgAdmin, s.testOrg.ID, s.testAcc.ID))
+	s.service.Seeder.CreateLegacyOrgAdmin(s.ctx, t, s.testOrg.ID, s.testAcc.ID)
 	other := s.service.Seeder.CreateAccount(s.ctx, t)
 	token := s.service.Seeder.CreateToken(s.ctx, t, s.testAcc, time.Now().Add(time.Hour))
 	readOnly := s.service.Seeder.CreateToken(s.ctx, t, s.testAcc, time.Now().Add(time.Hour))
