@@ -22,6 +22,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/cloudformation"
 )
@@ -110,10 +111,17 @@ func (s *service) StageAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 		ctx.Error(stderr.ErrUser{Err: err, Description: "the app config has no aws_marketplace config"})
 		return
 	}
-	if mp.SellerCloudConnectionID == "" || mp.PackageBucketName == "" || mp.SaaSProductID == "" {
+	if mp.SellerCloudConnectionID == "" || mp.PackageBucketName == "" {
 		ctx.Error(stderr.ErrUser{
 			Err:         fmt.Errorf("aws_marketplace config %s is incomplete", mp.ID),
-			Description: "aws_marketplace needs saas_product_id, seller_cloud_connection_id and package_bucket_name to stage a package",
+			Description: "aws_marketplace needs seller_cloud_connection_id and package_bucket_name to stage a package",
+		})
+		return
+	}
+	if req.Submit && mp.SaaSProductID == "" {
+		ctx.Error(stderr.ErrUser{
+			Err:         fmt.Errorf("aws_marketplace config %s has no saas_product_id", mp.ID),
+			Description: "submitting a package needs a SaaS product: set saas_product_id, or create the listing with nuon marketplace listing create",
 		})
 		return
 	}
@@ -434,6 +442,9 @@ func (s *service) GetAppAWSMarketplaceChangeSet(ctx *gin.Context) {
 
 func (s *service) marketplaceCatalog(ctx *gin.Context) (*app.AppAWSMarketplaceConfig, awsmarketplace.CatalogClient, error) {
 	mp, err := s.installsHelpers.LatestMarketplaceConfig(ctx, ctx.Param("app_id"))
+	if err != nil {
+		mp, err = listings.LatestSellerConfig(ctx, s.db, ctx.Param("app_id"))
+	}
 	if err != nil {
 		return nil, nil, stderr.ErrUser{Err: err, Description: "the app has no aws_marketplace config with a seller connection"}
 	}
