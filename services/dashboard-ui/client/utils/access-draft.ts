@@ -163,38 +163,148 @@ const isBroadScope = (scope: TAccessScope) =>
 
 export function scopeChangeWarning(from: TAccessScope, to: TAccessScope) {
   if (isBroadScope(from)) return
-  if (isBroadScope(to)) return 'Wider scope.'
+  if (to.kind === 'org') return 'This role will apply across the whole org.'
+  if (to.id === '*')
+    return to.kind === 'app' || to.kind === 'install'
+      ? `This role will apply to every ${to.kind} in the org, including ones added later.`
+      : `This role will apply to every ${humanize(to.kind ?? '').toLowerCase()} in the org.`
   if (from.kind === 'install' && to.kind === 'app')
     return 'This role will apply to all current and future installs of the selected app.'
 }
 
-const RISKS: [TRoleAssignmentMetadata['operations'][number], string][] = [
-  ['org.delete', 'Can delete the org.'],
-  ['org.member.role.update', 'Can change who has access.'],
-  ['token.create', 'Can issue API credentials.'],
-  ['app.config.write', 'Can change app configuration.'],
-  ['install.execute', 'Can deploy and tear down infrastructure.'],
-  ['install.administer', 'Can delete or forget install records.'],
-  ['trigger.credentials.manage', 'Can manage trigger credentials.'],
-]
+export type TOperationDefinition = NonNullable<
+  NonNullable<TRoleAssignmentMetadata['permission_details']>['operations']
+>[number]
+
+export type TRoleRisk = {
+  code: string
+  description: string
+  sources: string[]
+  domain?: string
+}
+
+const domainOrder = (domain?: string) => {
+  const index = Object.keys(domains).indexOf(domain ?? '')
+  return index < 0 ? Infinity : index
+}
 
 export function roleRisks(role?: TRoleDefinitionView) {
-  const metadata = role?.assignment
-  const warnings = new Set<string>()
-  for (const op of metadata?.permission_details?.operations ?? []) {
-    for (const caution of op.cautions ?? []) {
-      if (caution.description) warnings.add(caution.description)
+  const warnings = new Map<string, TRoleRisk>()
+  const operations = role?.assignment?.permission_details?.operations ?? []
+  for (const op of operations) {
+    for (const { code, description } of op.cautions ?? []) {
+      if (!description) continue
+      const key = code || description
+      const risk = warnings.get(key) ?? { code: key, description, sources: [] }
+      if (op.id) risk.sources.push(op.id)
+      // A caution shared across domains is listed once, under the first one.
+      if (op.domain && domainOrder(op.domain) < domainOrder(risk.domain))
+        risk.domain = op.domain
+      warnings.set(key, risk)
     }
   }
-  for (const [op, text] of RISKS) {
-    if (
-      metadata?.operations?.includes(op) &&
-      !metadata.permission_details?.operations?.find((item) => item.id === op)
-        ?.cautions?.length
-    )
-      warnings.add(text)
+  // Pre-domain catalogs omitted these two Org Admin cautions.
+  if (!operations.some((op) => op.domain)) {
+    for (const [id, description] of [
+      ['org.delete', 'Can delete the org.'],
+      ['org.member.role.update', 'Can change who has access.'],
+    ] as const) {
+      if (
+        role?.assignment?.operations?.includes(id) &&
+        !operations.find((op) => op.id === id)?.cautions?.length
+      )
+        warnings.set(id, { code: id, description, sources: [id] })
+    }
   }
-  return [...warnings]
+  return [...warnings.values()]
+}
+
+function completeOperations(role?: TRoleDefinitionView) {
+  const ids = role?.assignment?.operations
+  const details = role?.assignment?.permission_details?.operations
+  if (!ids?.length || details?.length !== ids.length) return
+  const remaining = new Set(ids)
+  if (details.every((op) => op.id && remaining.delete(op.id))) return details
+}
+
+export function reviewPermissions(
+  before?: TRoleDefinitionView,
+  after?: TRoleDefinitionView
+) {
+  const risks = roleRisks(after)
+  const current = completeOperations(before)
+  const next = completeOperations(after)
+  if (!current || !next) return { risks, changes: undefined }
+
+  const currentIds = new Set(current.map((op) => op.id))
+  const nextIds = new Set(next.map((op) => op.id))
+  const existing = new Set(roleRisks(before).map((risk) => risk.code))
+  return {
+    risks: risks.filter((risk) => !existing.has(risk.code)),
+    changes: {
+      added: next.filter((op) => !currentIds.has(op.id)),
+      removed: current.filter((op) => !nextIds.has(op.id)),
+    },
+  }
+}
+
+const domains: Record<NonNullable<TOperationDefinition['domain']>, string> = {
+  apps: 'Apps, components, and builds',
+  installs: 'Installs and workflows',
+  runners: 'Runners and jobs',
+  actions: 'Actions, runbooks, and notebooks',
+  infrastructure: 'Infrastructure and state',
+  triggers: 'Triggers and webhooks',
+  integrations: 'Connections and integrations',
+  access: 'Members, roles, and credentials',
+  observability: 'Logs, telemetry, and reports',
+  organization: 'Org settings and onboarding',
+}
+
+export function operationsByDomain(
+  operations: TOperationDefinition[],
+  query = ''
+) {
+  const search = query.trim().toLowerCase()
+  const groups = new Map<string, TOperationDefinition[]>(
+    Object.keys(domains).map((key) => [key, []])
+  )
+  const grouped = operations.some((op) => op.domain)
+  for (const op of operations) {
+    if (
+      search &&
+      ![op.title, op.id, op.description].some((value) =>
+        value?.toLowerCase().includes(search)
+      )
+    )
+      continue
+    const domain = op.domain || 'other'
+    const group = groups.get(domain)
+    if (group) group.push(op)
+    else groups.set(domain, [op])
+  }
+  return [...groups.entries()]
+    .filter(([, ops]) => ops.length)
+    .map(([domain, ops]) => ({
+      domain,
+      label: grouped ? (domains[domain] ?? humanize(domain)) : undefined,
+      operations: ops,
+    }))
+}
+
+export function risksByDomain(risks: TRoleRisk[]) {
+  const groups = new Map<string, TRoleRisk[]>()
+  for (const risk of [...risks].sort(
+    (a, b) => domainOrder(a.domain) - domainOrder(b.domain)
+  )) {
+    const key = risk.domain ?? ''
+    groups.set(key, [...(groups.get(key) ?? []), risk])
+  }
+  return [...groups.entries()].map(([domain, items]) => ({
+    domain,
+    label: domain ? (domains[domain] ?? humanize(domain)) : undefined,
+    risks: items,
+  }))
 }
 
 export const isAccessValid = (binding?: TAccessBinding) =>
