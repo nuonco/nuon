@@ -12,37 +12,14 @@ import { Toast } from '@/components/surfaces/Toast'
 import { useAuth } from '@/hooks/use-auth'
 import { useOrg } from '@/hooks/use-org'
 import { useRoleDefinitions } from '@/hooks/use-roles'
+import { useScopeResources } from '@/hooks/use-scope-resources'
 import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import {
-  getApps,
-  getInstalls,
-  getOrgInvites,
-  inviteUserScoped,
-  resendOrgInvite,
-} from '@/lib'
+import { getOrgInvites, inviteUserScoped, resendOrgInvite } from '@/lib'
 import { trackEvent } from '@/lib/posthog-analytics'
 import type { TInviteScopeKind } from '@/utils/invite-bindings'
 import { InviteUserModal } from './InviteUser'
 import type { InviteUserValues } from './schema'
-
-const fetchAll = async <T,>(
-  fetchPage: (page: { limit: number; offset: number }) => Promise<{
-    data: T[]
-    pagination: { hasNext: boolean; limit: number }
-  }>
-) => {
-  const items: T[] = []
-  let offset = 0
-  let hasNext = true
-  while (hasNext) {
-    const page = await fetchPage({ limit: 100, offset })
-    items.push(...(page.data ?? []))
-    hasNext = page.pagination.hasNext
-    offset += page.pagination.limit
-  }
-  return items
-}
 
 const InviteUserModalContainer = (props: Record<string, any>) => {
   const { user } = useAuth()
@@ -54,21 +31,7 @@ const InviteUserModalContainer = (props: Record<string, any>) => {
 
   const rolesQuery = useRoleDefinitions()
 
-  const appsQuery = useQuery({
-    queryKey: ['invite-scope-apps', org?.id],
-    queryFn: () => fetchAll((page) => getApps({ orgId: org.id, ...page })),
-    enabled: !!org?.id && scopeKind === 'app',
-    staleTime: 5 * 60 * 1000,
-  })
-
-  const installsQuery = useQuery({
-    queryKey: ['invite-scope-installs', org?.id],
-    queryFn: () => fetchAll((page) => getInstalls({ orgId: org.id, ...page })),
-    enabled: !!org?.id && scopeKind === 'install',
-    staleTime: 5 * 60 * 1000,
-  })
-
-  const resourcesQuery = scopeKind === 'app' ? appsQuery : installsQuery
+  const resources = useScopeResources(scopeKind)
 
   const { data: invites } = useQuery({
     placeholderData: keepPreviousData,
@@ -152,11 +115,7 @@ const InviteUserModalContainer = (props: Record<string, any>) => {
       rolesLoading={!rolesQuery.data && rolesQuery.isFetching}
       rolesError={rolesQuery.data ? null : rolesQuery.error}
       onRetryRoles={() => void rolesQuery.refetch()}
-      apps={appsQuery.data}
-      installs={installsQuery.data}
-      resourcesError={resourcesQuery.data ? null : resourcesQuery.error}
-      onRetryResources={() => void resourcesQuery.refetch()}
-      resourcesLoading={!resourcesQuery.data && resourcesQuery.isFetching}
+      {...resources}
       onScopeKindChange={setScopeKind}
       onSubmit={(values) => mutate(values)}
       onResend={(inviteId) => resend({ inviteId })}
