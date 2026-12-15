@@ -22,7 +22,18 @@ const (
 	AWSMarketplaceChangeSetKindQuickLaunchTemplate AWSMarketplaceChangeSetKind = "quick_launch_template"
 	AWSMarketplaceChangeSetKindContainerVersion    AWSMarketplaceChangeSetKind = "container_version"
 	AWSMarketplaceChangeSetKindFulfillmentURL      AWSMarketplaceChangeSetKind = "fulfillment_url"
+	AWSMarketplaceChangeSetKindListingCreate       AWSMarketplaceChangeSetKind = "listing_create"
+	AWSMarketplaceChangeSetKindListingUpdate       AWSMarketplaceChangeSetKind = "listing_update"
+	AWSMarketplaceChangeSetKindListingPublish      AWSMarketplaceChangeSetKind = "listing_publish"
 )
+
+func (k AWSMarketplaceChangeSetKind) IsListing() bool {
+	switch k {
+	case AWSMarketplaceChangeSetKindListingCreate, AWSMarketplaceChangeSetKindListingUpdate, AWSMarketplaceChangeSetKindListingPublish:
+		return true
+	}
+	return false
+}
 
 type AWSMarketplaceChangeSetStatus string
 

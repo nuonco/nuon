@@ -8,6 +8,7 @@ import (
 
 	appconfigsync "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/appconfigsync"
 	branchactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/branches/activities"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/marketplacelisting"
 	syncappconfiginstalls "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/syncappconfiginstalls"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/worker/activities"
 )
@@ -21,6 +22,7 @@ func TestActivityNamesAreUniqueAcrossWorker(t *testing.T) {
 		(*branchactivities.Activities)(nil),
 		(*syncappconfiginstalls.Activities)(nil),
 		(*appconfigsync.Activities)(nil),
+		(*marketplacelisting.Activities)(nil),
 	}
 
 	owner := map[string]string{}

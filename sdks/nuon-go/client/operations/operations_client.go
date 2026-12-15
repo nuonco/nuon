@@ -177,6 +177,8 @@ type ClientService interface {
 
 	CreateAppAWSMarketplaceContainerVersion(params *CreateAppAWSMarketplaceContainerVersionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppAWSMarketplaceContainerVersionCreated, error)
 
+	CreateAppAWSMarketplaceListing(params *CreateAppAWSMarketplaceListingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppAWSMarketplaceListingCreated, error)
+
 	CreateAppAction(params *CreateAppActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppActionCreated, error)
 
 	CreateAppActionWorkflow(params *CreateAppActionWorkflowParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppActionWorkflowCreated, error)
@@ -422,6 +424,10 @@ type ClientService interface {
 	GetApp(params *GetAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppOK, error)
 
 	GetAppAWSMarketplaceChangeSet(params *GetAppAWSMarketplaceChangeSetParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceChangeSetOK, error)
+
+	GetAppAWSMarketplaceChangeSets(params *GetAppAWSMarketplaceChangeSetsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceChangeSetsOK, error)
+
+	GetAppAWSMarketplaceListing(params *GetAppAWSMarketplaceListingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceListingOK, error)
 
 	GetAppAction(params *GetAppActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppActionOK, error)
 
@@ -1010,6 +1016,8 @@ type ClientService interface {
 	PhoneHomeDeprovision(params *PhoneHomeDeprovisionParams, opts ...ClientOption) (*PhoneHomeDeprovisionOK, error)
 
 	PruneTokens(params *PruneTokensParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PruneTokensOK, error)
+
+	PublishAppAWSMarketplaceListing(params *PublishAppAWSMarketplaceListingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PublishAppAWSMarketplaceListingAccepted, error)
 
 	PutInstallComponentHealthCheck(params *PutInstallComponentHealthCheckParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutInstallComponentHealthCheckOK, error)
 
@@ -2528,6 +2536,52 @@ func (a *Client) CreateAppAWSMarketplaceContainerVersion(params *CreateAppAWSMar
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for CreateAppAWSMarketplaceContainerVersion: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+CreateAppAWSMarketplaceListing creates the a w s marketplace listing from app config
+
+Creates the SaaS product described by the app's aws_marketplace.listing config, with a Quick Launch delivery option and a free contract offer, in one AWS Marketplace change set. The listing is Limited to the allowlist. After it exists, each app sync brings it back in line with config.
+*/
+func (a *Client) CreateAppAWSMarketplaceListing(params *CreateAppAWSMarketplaceListingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppAWSMarketplaceListingCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewCreateAppAWSMarketplaceListingParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "CreateAppAWSMarketplaceListing",
+		Method:             "POST",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/listing",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &CreateAppAWSMarketplaceListingReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*CreateAppAWSMarketplaceListingCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for CreateAppAWSMarketplaceListing: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -8259,6 +8313,98 @@ func (a *Client) GetAppAWSMarketplaceChangeSet(params *GetAppAWSMarketplaceChang
 }
 
 /*
+GetAppAWSMarketplaceChangeSets lists a w s marketplace change sets
+
+Returns the change sets Nuon started on the app's AWS Marketplace products, newest first. Change sets still in progress are refreshed from AWS Marketplace.
+*/
+func (a *Client) GetAppAWSMarketplaceChangeSets(params *GetAppAWSMarketplaceChangeSetsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceChangeSetsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppAWSMarketplaceChangeSetsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppAWSMarketplaceChangeSets",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/change-sets",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppAWSMarketplaceChangeSetsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppAWSMarketplaceChangeSetsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppAWSMarketplaceChangeSets: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppAWSMarketplaceListing gets the a w s marketplace listing state
+
+Returns the app's AWS Marketplace listing as AWS Marketplace serves it, the delivery URLs this control plane expects, any drift between them, the latest staged package, and the latest change set.
+*/
+func (a *Client) GetAppAWSMarketplaceListing(params *GetAppAWSMarketplaceListingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceListingOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppAWSMarketplaceListingParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppAWSMarketplaceListing",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/listing",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppAWSMarketplaceListingReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppAWSMarketplaceListingOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppAWSMarketplaceListing: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetAppAction gets an app action workflow by action workflow id
 
 Return an app action workflow by id.
@@ -10153,7 +10299,7 @@ func (a *Client) GetAppConflgV2(params *GetAppConflgV2Params, authInfo runtime.C
 /*
 GetAppFleet apps fleet summary branches and install groups
 
-Returns the app's installs grouped by app branch and install group, with counts per lane and the first installs of each group. Filters apply to counts and to the returned installs. Rollout compares each install's applied app config against the target run of its branch.
+Returns the app's installs grouped by app branch and install group, with counts per lane and the first installs of each group. Without filters, every app branch and configured install group is listed, including ones with no installs. Filters apply to counts and to the returned installs. Rollout compares each install's applied app config against the target run of its branch.
 */
 func (a *Client) GetAppFleet(params *GetAppFleetParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppFleetOK, error) {
 	// NOTE: parameters are not validated before sending
@@ -21876,6 +22022,52 @@ func (a *Client) PruneTokens(params *PruneTokensParams, authInfo runtime.ClientA
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for PruneTokens: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+PublishAppAWSMarketplaceListing requests a public a w s marketplace listing
+
+Asks AWS Marketplace to make the app's listing public. The listing config must set visibility to public. AWS reviews the request, which can take several days; the listing stays Limited to the allowlist until AWS approves it.
+*/
+func (a *Client) PublishAppAWSMarketplaceListing(params *PublishAppAWSMarketplaceListingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PublishAppAWSMarketplaceListingAccepted, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPublishAppAWSMarketplaceListingParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "PublishAppAWSMarketplaceListing",
+		Method:             "POST",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/listing/publish",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &PublishAppAWSMarketplaceListingReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PublishAppAWSMarketplaceListingAccepted)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for PublishAppAWSMarketplaceListing: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

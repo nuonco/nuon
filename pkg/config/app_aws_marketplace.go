@@ -11,17 +11,18 @@ import (
 var awsMarketplaceRepoPrefixPattern = regexp.MustCompile(`^[a-z0-9]+(?:[._/-][a-z0-9]+)*$`)
 
 type AWSMarketplaceConfig struct {
-	SaaSProductID           string   `mapstructure:"saas_product_id,omitempty" toml:"saas_product_id,omitempty" json:"saas_product_id,omitempty"`
-	ContainerProductID      string   `mapstructure:"container_product_id,omitempty" toml:"container_product_id,omitempty" json:"container_product_id,omitempty"`
-	DeliveryOptionID        string   `mapstructure:"delivery_option_id,omitempty" toml:"delivery_option_id,omitempty" json:"delivery_option_id,omitempty"`
-	SellerCloudConnectionID string   `mapstructure:"seller_cloud_connection_id,omitempty" toml:"seller_cloud_connection_id,omitempty" json:"seller_cloud_connection_id,omitempty"`
-	RepositoryPrefix        string   `mapstructure:"repository_prefix,omitempty" toml:"repository_prefix,omitempty" json:"repository_prefix,omitempty"`
-	PackageBucketName       string   `mapstructure:"package_bucket_name,omitempty" toml:"package_bucket_name,omitempty" json:"package_bucket_name,omitempty"`
-	PackageBucketRegion     string   `mapstructure:"package_bucket_region,omitempty" toml:"package_bucket_region,omitempty" json:"package_bucket_region,omitempty"`
-	DirectECRPull           bool     `mapstructure:"direct_ecr_pull,omitempty" toml:"direct_ecr_pull,omitempty" json:"direct_ecr_pull,omitempty"`
-	AutoPublishTemplates    bool     `mapstructure:"auto_publish_templates,omitempty" toml:"auto_publish_templates,omitempty" json:"auto_publish_templates,omitempty"`
-	BuyerInputs             []string `mapstructure:"buyer_inputs,omitempty" toml:"buyer_inputs,omitempty" json:"buyer_inputs,omitempty"`
-	GracePeriod             string   `mapstructure:"grace_period,omitempty" toml:"grace_period,omitempty" json:"grace_period,omitempty"`
+	SaaSProductID           string                       `mapstructure:"saas_product_id,omitempty" toml:"saas_product_id,omitempty" json:"saas_product_id,omitempty"`
+	ContainerProductID      string                       `mapstructure:"container_product_id,omitempty" toml:"container_product_id,omitempty" json:"container_product_id,omitempty"`
+	DeliveryOptionID        string                       `mapstructure:"delivery_option_id,omitempty" toml:"delivery_option_id,omitempty" json:"delivery_option_id,omitempty"`
+	SellerCloudConnectionID string                       `mapstructure:"seller_cloud_connection_id,omitempty" toml:"seller_cloud_connection_id,omitempty" json:"seller_cloud_connection_id,omitempty"`
+	RepositoryPrefix        string                       `mapstructure:"repository_prefix,omitempty" toml:"repository_prefix,omitempty" json:"repository_prefix,omitempty"`
+	PackageBucketName       string                       `mapstructure:"package_bucket_name,omitempty" toml:"package_bucket_name,omitempty" json:"package_bucket_name,omitempty"`
+	PackageBucketRegion     string                       `mapstructure:"package_bucket_region,omitempty" toml:"package_bucket_region,omitempty" json:"package_bucket_region,omitempty"`
+	DirectECRPull           bool                         `mapstructure:"direct_ecr_pull,omitempty" toml:"direct_ecr_pull,omitempty" json:"direct_ecr_pull,omitempty"`
+	AutoPublishTemplates    bool                         `mapstructure:"auto_publish_templates,omitempty" toml:"auto_publish_templates,omitempty" json:"auto_publish_templates,omitempty"`
+	BuyerInputs             []string                     `mapstructure:"buyer_inputs,omitempty" toml:"buyer_inputs,omitempty" json:"buyer_inputs,omitempty"`
+	GracePeriod             string                       `mapstructure:"grace_period,omitempty" toml:"grace_period,omitempty" json:"grace_period,omitempty"`
+	Listing                 *AWSMarketplaceListingConfig `mapstructure:"listing,omitempty" toml:"listing,omitempty" json:"listing,omitempty"`
 }
 
 func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
@@ -53,6 +54,8 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Example(false).
 		Field("buyer_inputs").Short("install inputs collected during Marketplace fulfillment").
 		Long("Names of app inputs collected during Step 2 Marketplace fulfillment.").
+		Field("listing").Short("AWS Marketplace listing").
+		Long("Listing content and pricing that nuon marketplace listing reconciles on the seller's product.").
 		Field("grace_period").Short("time before an ended subscription is deprovisioned").
 		Long("How long an install keeps running after its AWS Marketplace agreement ends, as a duration such as 168h. The install is suspended right away and deprovisioned when the grace period is over; a buyer who subscribes again gets a new install. Defaults to 168h (7 days); the minimum is 1m.").
 		Example("168h")
@@ -75,5 +78,5 @@ func (a *AWSMarketplaceConfig) Validate() error {
 			}
 		}
 	}
-	return nil
+	return a.Listing.Validate()
 }
