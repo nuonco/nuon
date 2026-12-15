@@ -74,6 +74,9 @@ func (a *AppConfig) Diff(old *AppConfig, changedInputs ...diff.NodeID) *diff.Dif
 	if d := diffRegistryRetention(old.RegistryRetention, a.RegistryRetention); d != nil {
 		children = append(children, d)
 	}
+	if d := diffAWSMarketplace(old.AWSMarketplace, a.AWSMarketplace); d != nil {
+		children = append(children, d)
+	}
 	if d := diffOperationRoles(old.OperationRoles, a.OperationRoles); d != nil {
 		children = append(children, d)
 	}
@@ -905,6 +908,95 @@ func diffRegistryRetention(old, new *RegistryRetention) *diff.Diff {
 		diff.NewDiff(diff.WithKey("grace_period_days"), diff.WithOptionalIntDiff(old.GracePeriodDays, new.GracePeriodDays)),
 	}
 	return sectionDiff("registry_retention", old, new, children)
+}
+
+func diffAWSMarketplace(old, new *AWSMarketplaceConfig) *diff.Diff {
+	if old == nil && new == nil {
+		return nil
+	}
+	if old == nil {
+		old = &AWSMarketplaceConfig{}
+	}
+	if new == nil {
+		new = &AWSMarketplaceConfig{}
+	}
+	children := []*diff.Diff{
+		diff.NewDiff(diff.WithKey("saas_product_id"), diff.WithStringDiff(old.SaaSProductID, new.SaaSProductID)),
+		diff.NewDiff(diff.WithKey("container_product_id"), diff.WithStringDiff(old.ContainerProductID, new.ContainerProductID)),
+		diff.NewDiff(diff.WithKey("delivery_option_id"), diff.WithStringDiff(old.DeliveryOptionID, new.DeliveryOptionID)),
+		diff.NewDiff(diff.WithKey("seller_cloud_connection_id"), diff.WithStringDiff(old.SellerCloudConnectionID, new.SellerCloudConnectionID)),
+		diff.NewDiff(diff.WithKey("repository_prefix"), diff.WithStringDiff(old.RepositoryPrefix, new.RepositoryPrefix)),
+		diff.NewDiff(diff.WithKey("package_bucket_name"), diff.WithStringDiff(old.PackageBucketName, new.PackageBucketName)),
+		diff.NewDiff(diff.WithKey("package_bucket_region"), diff.WithStringDiff(old.PackageBucketRegion, new.PackageBucketRegion)),
+		diff.NewDiff(diff.WithKey("direct_ecr_pull"), diff.WithBoolDiff(old.DirectECRPull, new.DirectECRPull)),
+		diff.NewDiff(diff.WithKey("auto_publish_templates"), diff.WithBoolDiff(old.AutoPublishTemplates, new.AutoPublishTemplates)),
+		diff.NewDiff(diff.WithKey("buyer_inputs"), diff.WithStringSliceDiff(old.BuyerInputs, new.BuyerInputs)),
+		diff.NewDiff(diff.WithKey("grace_period"), diff.WithStringDiff(old.GracePeriod, new.GracePeriod)),
+	}
+	if d := diffAWSMarketplaceListing(old.Listing, new.Listing); d != nil {
+		children = append(children, d)
+	}
+	return sectionDiff("aws_marketplace", old, new, children)
+}
+
+func diffAWSMarketplaceListing(old, new *AWSMarketplaceListingConfig) *diff.Diff {
+	if old == nil && new == nil {
+		return nil
+	}
+	if old == nil {
+		old = &AWSMarketplaceListingConfig{}
+	}
+	if new == nil {
+		new = &AWSMarketplaceListingConfig{}
+	}
+	children := []*diff.Diff{
+		diff.NewDiff(diff.WithKey("title"), diff.WithStringDiff(old.Title, new.Title)),
+		diff.NewDiff(diff.WithKey("short_description"), diff.WithStringDiff(old.ShortDescription, new.ShortDescription)),
+		diff.NewDiff(diff.WithKey("long_description"), diff.WithStringDiff(old.LongDescription, new.LongDescription)),
+		diff.NewDiff(diff.WithKey("logo_url"), diff.WithStringDiff(old.LogoURL, new.LogoURL)),
+		diff.NewDiff(diff.WithKey("highlights"), diff.WithStringSliceDiff(old.Highlights, new.Highlights)),
+		diff.NewDiff(diff.WithKey("categories"), diff.WithStringSliceDiff(old.Categories, new.Categories)),
+		diff.NewDiff(diff.WithKey("support"), diff.WithStringDiff(old.Support, new.Support)),
+		diff.NewDiff(diff.WithKey("eula"), diff.WithStringDiff(old.EULA, new.EULA)),
+		diff.NewDiff(diff.WithKey("visibility"), diff.WithStringDiff(old.Visibility, new.Visibility)),
+		diff.NewDiff(diff.WithKey("allowlist"), diff.WithStringSliceDiff(old.Allowlist, new.Allowlist)),
+		diffAWSMarketplaceListingPricing(old.Pricing, new.Pricing),
+	}
+	return sectionDiff("listing", old, new, children)
+}
+
+func diffAWSMarketplaceListingPricing(old, new AWSMarketplaceListingPricing) *diff.Diff {
+	oldByKey := make(map[string]AWSMarketplaceListingPricingDimension, len(old.Dimensions))
+	for _, d := range old.Dimensions {
+		oldByKey[d.Key] = d
+	}
+	seen := make(map[string]bool, len(new.Dimensions))
+
+	children := []*diff.Diff{
+		diff.NewDiff(diff.WithKey("model"), diff.WithStringDiff(old.Model, new.Model)),
+	}
+	for _, d := range new.Dimensions {
+		seen[d.Key] = true
+		children = append(children, diffAWSMarketplaceListingDimension(oldByKey[d.Key], d))
+	}
+	for _, d := range old.Dimensions {
+		if !seen[d.Key] {
+			children = append(children, diffAWSMarketplaceListingDimension(d, AWSMarketplaceListingPricingDimension{Key: d.Key}))
+		}
+	}
+	return sectionDiff("pricing", old, new, children)
+}
+
+func diffAWSMarketplaceListingDimension(old, new AWSMarketplaceListingPricingDimension) *diff.Diff {
+	key := new.Key
+	if key == "" {
+		key = old.Key
+	}
+	return sectionDiff("dimension."+key, old, new, []*diff.Diff{
+		diff.NewDiff(diff.WithKey("name"), diff.WithStringDiff(old.Name, new.Name)),
+		diff.NewDiff(diff.WithKey("unit"), diff.WithStringDiff(old.Unit, new.Unit)),
+		diff.NewDiff(diff.WithKey("price_12_months"), diff.WithOptionalIntDiff(&old.Price12Month, &new.Price12Month)),
+	})
 }
 
 // --- OperationRoles ---

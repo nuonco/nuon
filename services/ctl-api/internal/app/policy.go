@@ -130,8 +130,8 @@ func (a *Policy) PermissionProjection() (pgtype.Hstore, error) {
 	if document.API() != "" {
 		projection[permissions.APIPermissionKey] = generics.ToPtr(string(document.API()))
 	}
-	for object, source := range sources {
-		projection[object] = source.Permission.ToStrPtr()
+	for object, verb := range sources {
+		projection[object] = verb.ToStrPtr()
 	}
 	return projection, nil
 }

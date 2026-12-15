@@ -90,9 +90,6 @@ type Role struct {
 	RoleType RoleType `json:"role_type,omitzero" gorm:"defaultnull;notnull" temporaljson:"role_type,omitzero,omitempty"`
 	Version  int      `json:"version,omitzero" gorm:"not null;default:1" temporaljson:"version,omitzero,omitempty"`
 
-	// display + assignability metadata; the single source of truth read by
-	// GET /v1/roles and every role picker. Managed roles are kept in sync
-	// with standardOrgRoles by the authz reconciler.
 	Title       string   `json:"title,omitzero" temporaljson:"title,omitzero,omitempty"`
 	Description string   `json:"description,omitzero" temporaljson:"description,omitzero,omitempty"`
 	Contexts    []string `json:"applies_to,omitzero" gorm:"type:jsonb;serializer:json" temporaljson:"contexts,omitzero,omitempty"`
