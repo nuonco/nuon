@@ -8,8 +8,9 @@ An **API token** authenticates requests to the [Nuon Control Plane API](/concept
 
 ## Token types
 
-- **Service account token** — the supported kind of API token. The token belongs to a [service account](/concepts/service-accounts) and acts as that account, with the account's roles, in the current org only. Create a service account with the roles you want, then create one or more tokens for it.
-- **Personal token** (legacy, deprecated) — a token issued against a person's own account. Personal tokens are deprecated because they carry all of their creator's access, in every org that person belongs to. Existing personal tokens keep working until they are revoked; org admins can find and revoke them in the dashboard under **Settings → API tokens**, in the legacy personal tokens section.
+Use a [service account](/concepts/service-accounts) for automation. Its [role assignments](/concepts/access-control) determine which resources its tokens can access in the organization. Changing those assignments affects existing tokens. Use separate service accounts for workflows that need different permissions.
+
+For short-lived credentials, consider [OIDC federation](/concepts/oidc-federation#choose-a-role). [Personal tokens](#legacy-personal-tokens) are deprecated.
 
 ## Token properties
 
@@ -18,29 +19,23 @@ An **API token** authenticates requests to the [Nuon Control Plane API](/concept
 | **Name** | A human-readable label to identify the token. Defaults to the service account's identity. |
 | **Duration** | How long the token is valid. Defaults to `8760h` (one year). |
 
-A token's permissions come from its service account's roles. See [Access control](/concepts/access-control) for the available roles.
-
-Creating and managing API tokens requires **org admin** access.
-
 ## Managing tokens
 
-In the dashboard, go to **Settings → API tokens** to see and revoke the tokens in the org.
-
-In the CLI, tokens are managed through [service accounts](/concepts/service-accounts). A token's access comes from the account it belongs to, so you create a service account with the roles you want, then create tokens for it.
+As an Org Admin, open **Settings → API tokens** to review and revoke tokens, or use the CLI commands below.
 
 ### Creating a token
 
-Create a service account with a role, then create a token for it. To limit the token to one app or install, create the service account with [app or install roles](/concepts/service-accounts#create) instead.
+First [create a scoped service account](/concepts/service-accounts#create) or choose one from `nuon service-accounts list`. Replace `ACCOUNT_ID` with its ID.
 
 ```sh
-nuon service-accounts create --name ci --role org_read_only
-nuon service-accounts tokens create --id <account-id> --name ci-token
+nuon service-accounts tokens create --id ACCOUNT_ID --name ci-token
 ```
 
 Tokens expire after one year by default. Use `--duration` to change that:
 
 ```sh
-nuon service-accounts tokens create --id <account-id> --name ci-token --duration 720h
+nuon service-accounts tokens create --id ACCOUNT_ID \
+  --name ci-token --duration 720h
 ```
 
 <Note>
@@ -69,6 +64,10 @@ nuon service-accounts tokens list --search ci
 
 Token secrets are never returned.
 
+### Rotating a token
+
+Create a replacement on the same service account, update the workflow's secret, and verify the workflow with the new token. Then revoke the old token by ID. If you use `--invalidate` when creating a token, Nuon invalidates **all existing tokens for that service account** before issuing the replacement.
+
 ### Revoking tokens
 
 Delete a token to revoke its access immediately:
@@ -77,9 +76,9 @@ Delete a token to revoke its access immediately:
 nuon service-accounts tokens delete --token-id <token-id>
 ```
 
-<Note>
-The `nuon orgs api-tokens` commands are deprecated. They still work, but print a warning pointing to the commands above.
-</Note>
+## Legacy personal tokens
+
+Personal tokens carry the creator's access across their orgs. To migrate, switch the workflow to a scoped service account token, then revoke the old token under **Settings → API tokens** in the legacy personal tokens section. Use `nuon service-accounts tokens` instead of the deprecated `nuon orgs api-tokens` commands.
 
 ## Using a token
 

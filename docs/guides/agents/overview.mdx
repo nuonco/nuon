@@ -55,6 +55,6 @@ Your app config is TOML in git, so any coding agent can write it.
 - Run [runbooks](/guides/runbooks) and [actions](/guides/actions) on a customer's install.
 - Find which installs are unhealthy or have failing workflows, and why.
 
-Anything that changes an install needs writes enabled and a [role](/concepts/access-control) that allows the change, such as Install Editor on that install. See
+To deploy through an agent, enable [writes](/guides/agents/tools#writes) and use an account with [Install Editor](/concepts/access-control#install-roles) or another role that allows deployments on the target install. See
 [Sample queries](/guides/agents/sample-queries) for prompts, and the [tools catalog](/guides/agents/tools) for everything
 your agent can call.

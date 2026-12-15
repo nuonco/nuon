@@ -1,113 +1,108 @@
 ---
 title: "Access Control"
-description: "How roles and scopes decide what team members, service accounts, and API tokens can do in your Nuon org."
-keywords: ["roles", "RBAC", "access control", "permissions", "org admin", "org editor", "org reader", "read-only", "app editor", "app admin", "app reader", "install editor", "install admin", "install reader", "scoped roles", "role assignments", "role bindings", "team", "service account", "API token", "OIDC", "permission denied", "403", "404"]
+description: "Choose which apps and installs your team can view, configure, and deploy."
+keywords: ["RBAC", "role-based access control", "permissions", "role assignments", "role bindings", "scopes", "403", "404"]
 ---
 
-Nuon uses role-based access control. You give each identity in your org one or more **roles**, and each role applies to a **scope**: the whole org, one app, or one install. An identity can do whatever any of its roles allow, and nothing more.
+Nuon uses role-based access control (RBAC). An Org Admin assigns roles to [team members](/guides/team-management) and [service accounts](/concepts/service-accounts) in your organization.
 
-The identities are:
+The **role** determines what someone can do. The **scope** determines where they can do it. For example, give a developer App Editor on one app and a support engineer Install Reader on one customer's install. Neither assignment grants access in another org.
 
-- **Team members**, the people you [invite to your org](/guides/team-management).
-- **[Service accounts](/concepts/service-accounts)**, the machine identities that own [API tokens](/concepts/api-tokens) and back [OIDC trust policies](/concepts/oidc-federation).
-
-Roles belong to one org. A role in one org gives no access in any other org.
-
-## How access works
-
-Each role assignment pairs a role with a scope, such as **App Editor on the `checkout` app** or **Install Reader on all installs**. Three rules decide what an assignment covers:
-
-- **A scope covers everything under it.** The org contains its apps, and each app contains its installs. App Editor on an app also lets you operate every install of that app.
-- **Wildcard scopes include future resources.** Choose **All apps · current and future** or **All installs · current and future** in the dashboard, or pass `--scope-id='*'` in the CLI, to cover every app or install in the org, including ones created later. A role on the org scope also covers everything created later.
-- **Roles add together, and each keeps its own scope.** Install Editor on install A plus Install Reader on install B lets you deploy to A and read B. It never lets you deploy to B.
-
-Install roles work on their installs without any app role. An Install Editor can deploy an install, change its inputs, and switch its app branch without access to the app's config, actions, or runbooks.
-
-## Standard roles
-
-Every org has the same standard roles. Nuon manages them: you assign them, but you can't edit them or create your own.
-
-| Role | Key | Scopes | Grants |
-| --- | --- | --- | --- |
-| **Org Admin** | `org_admin` | Org | Full access to the org and everything in it, including members, service accounts, API tokens, OIDC, cloud, VCS and image repository connections, and org settings. |
-| **Org Editor** | `org_editor` | Org | Create and operate apps and installs across the org, including runner control, webhooks, Slack, and triggers. Cannot delete apps, delete or forget installs, use break-glass operations, manage cloud, VCS, image repository or Nuon credentials, change org settings, or manage access. |
-| **Org Reader** | `org_reader` | Org | Read everything in the org, and connect Slack. Cannot make other changes. |
-| **App Admin** | `app_admin` | Org, app | Everything App Editor can do, plus deleting and forgetting install and component records. Cannot create or delete apps, or manage access. |
-| **App Editor** | `app_editor` | Org, app | Change app config, branches, builds, actions and runbooks, run branch automation, and create and operate the app's installs with Install Editor access. Cannot create or delete apps, delete installs, or manage access. |
-| **App Reader** | `app_reader` | Org, app | Read apps and everything they own, including their installs, workflows, jobs, and logs. |
-| **Install Admin** | `install_admin` | Org, app, install | Everything Install Editor can do, plus deleting installs and forgetting their resources. |
-| **Install Editor** | `install_editor` | Org, app, install | Configure installs, run their deploys, actions and runbooks, control their workflows, and restart, update, or shut down their runners, including tearing down infrastructure. |
-| **Install Reader** | `install_reader` | Org, app, install | Read installs and what they own, including stack inputs, Helm releases, runner health, workflows, jobs, and logs. Does not include the app's config. |
-
-An app or install role on the **org** scope applies to every app or install in the org. For example, App Editor on the org can edit every app but, unlike Org Editor, can't create new apps.
-
-Run `nuon roles catalog` to list each role's ID, scopes, and permissions in your org. Role IDs differ between orgs.
+<Note>
+Nuon roles determine who can start a deployment or run an action. [Operation roles](/concepts/operation-roles) determine what the runner can do in your customer's cloud account during that operation.
+</Note>
 
 ## Choose a role
 
-| You want someone to | Assign |
-| --- | --- |
-| Run the whole org, including who has access | Org Admin on the org |
-| Build and ship any app, without managing credentials or access | Org Editor on the org |
-| Own one app and its customer installs | App Editor or App Admin on that app |
-| Operate a customer's install: deploy, run actions, update inputs | Install Editor on that install |
-| Support every customer install without changing app config | Install Editor on all installs |
-| See everything without changing it | Org Reader on the org |
-| Run CI that triggers branch runs for one app | A service account with App Editor on that app |
+Start with the narrowest role and scope that cover the task.
 
-## Who can change access
+| Task | Role | Scope |
+| --- | --- | --- |
+| Investigate a customer's deployment | Install Reader | One install |
+| Deploy updates to one customer environment | Install Editor | One install |
+| Operate an app's installs without editing the app | Install Editor | One app |
+| Delete install records for one customer environment | Install Admin | One install |
+| Review an app's configuration and builds | App Reader | One app |
+| Configure an app or [trigger branch runs from CI](/guides/github-actions#using-static-api-tokens) | App Editor | One app |
+| Manage an app and delete its install records | App Admin | One app |
+| Monitor apps and installs across the org | Org Reader | Organization |
+| Create apps and manage releases across the org | Org Editor | Organization |
+| Manage team access and credentials | Org Admin | Organization |
 
-Only **Org Admins** can invite members, change roles, remove members, and manage service accounts, API tokens, and OIDC trust policies. Nobody can edit their own access, so another Org Admin has to change it.
+<Warning>
+**Editors can tear down infrastructure.** Install Editor, App Editor, and Org Editor can run teardown operations within their scope. Deleting or forgetting the records in Nuon is a separate permission that requires an Admin role.
+</Warning>
 
-## Manage access
+## How scopes work
 
-For team members, open the **Team** page in the dashboard:
+An organization contains apps, and each app can have multiple installs. Consider these two apps:
 
-- **Invite** a member with a role and where it applies. See [Team management](/guides/team-management).
-- **Edit access** to add, change, or remove a member's roles. You review a before-and-after summary before saving, and the review flags any change to a wider scope.
-- **Remove user** to take away all of a member's access. A member must keep at least one role, so removing someone is the only way to revoke all of their access.
-
-For service accounts, use the CLI. See [Service accounts](/concepts/service-accounts).
-
-`nuon roles bindings` lists and changes one role assignment at a time for any account. The account's other roles stay as they are.
-
-```bash
-nuon roles bindings list --account-id=<account id>
-nuon roles bindings grant --account-id=<account id> --role-id=<role id> --scope-kind=app --scope-id=<app id>
-nuon roles bindings replace --account-id=<account id> --binding-id=<binding id> --role-id=<role id> --scope-kind=install --scope-id=<install id>
-nuon roles bindings revoke --account-id=<account id> --binding-id=<binding id>
+```text
+Organization
+├── Checkout
+│   ├── Acme staging
+│   └── Acme production
+└── Analytics
+    └── Example production
 ```
 
-Take `--role-id` from the ID column of `nuon roles catalog`. `--scope-kind` must be one of the role's scopes, and `--scope-id` is an app ID, an install ID, `'*'` for every app or install, or your org ID for the org scope.
+- **Install Editor on Acme staging** can deploy to staging, change its inputs, and switch its branch. The role doesn't grant access to production or to Checkout's app configuration.
+- **Install Editor on Checkout** can operate both installs and any future installs of Checkout. The role still doesn't grant permission to edit Checkout.
+- **App Editor on Checkout** can also change Checkout's configuration, manage branches, and create installs. The assignment doesn't cover Analytics.
 
-### Org-wide presets
+**All apps** and **All installs** cover current and future resources of that kind across the org. To cover just one app's installs, select that app as the scope of an install role.
 
-Some commands take a `--role` preset instead of a role and scope:
+Organization scope also includes resources the org owns directly. For example, App Editor on the org can control org-owned runners. App Editor on **All apps** can control runners belonging to those apps' installs, but not org-owned runners. Neither assignment lets you create apps.
 
-| Preset | Same as |
-| --- | --- |
-| `org_admin` | Org Admin on the org |
-| `org_read_only` | Org Reader on the org |
+## Combining roles
 
-`nuon roles list` lists these presets. They work in `nuon orgs invite`, `nuon orgs update-user-role`, `nuon service-accounts create` and `update-role`, and OIDC trust policies. Changing a preset replaces only the identity's org-wide Admin or Reader role and keeps its app and install roles. To give an identity any other role, assign it a role and a scope.
+Each assignment grants access independently. A developer with **App Reader on Checkout** and **Install Editor on Acme staging** can view both installs but deploy only to staging. The permission to deploy stays with the staging assignment.
 
-## API tokens and OIDC
+Adding a narrower role never reduces existing access. To [limit a member to one app](/guides/team-management#limit-a-member-to-one-app), replace or remove any broader assignments that still grant access elsewhere.
 
-An [API token](/concepts/api-tokens) belongs to a service account and acts with exactly that account's roles. Each [OIDC trust policy](/concepts/oidc-federation) is backed by its own service account, so exchanged tokens act with that account's roles.
+## Standard roles
 
-Legacy personal API tokens are deprecated. They act as the member who created them, with all of that member's access, and keep working until someone revokes them.
+Nuon manages these nine roles. You can assign them, but you can't change their permissions or create custom roles.
 
-## When access is denied
+| | Reader | Editor | Admin |
+| --- | --- | --- | --- |
+| **Org** | View org resources | Create and operate apps | Manage the org, credentials, and access |
+| **App** | View configuration and installs | Configure apps and deploy builds | Also manage install records |
+| **Install** | View state and logs | Configure and operate installs | Also manage install records |
 
-Nuon checks every API, CLI, dashboard, and MCP request against the caller's roles:
+### Organization roles
 
-- An action on the org that your roles don't allow, such as inviting a member or adding a cloud connection, fails with `403` and `organization access denied`.
-- A request on an app, install, or other resource that your roles don't allow returns `404` and `resource not found`, so Nuon doesn't reveal whether the resource exists. This includes actions on a resource you can read, such as deploying an install when you hold only Install Reader.
+Assign these roles at org scope.
 
-If you need more access, ask an Org Admin for a role that covers it.
+- **Org Reader** (`org_reader`) can view org details, members, apps, installs, workflows, and logs. Org Readers can also connect Slack. They can't deploy changes or inspect service accounts, API tokens, or OIDC trust policies.
+- **Org Editor** (`org_editor`) can create apps, operate installs, control runners, and manage Slack, webhooks, and external triggers, including trigger credentials. Org Editors can't delete apps or install records, change org settings, manage access or API tokens, or administer cloud connections, source control connections, or image repositories.
+- **Org Admin** (`org_admin`) can manage org settings, team access, credentials, and integrations, delete apps, and run ad hoc actions.
 
-## System roles
+### App roles
 
-Nuon assigns system roles to the machine identities it creates for runners, runner jobs, install stacks, telemetry collectors, and log streams. Each one covers a single runner, job, or install, and you can't assign them yourself. `nuon roles catalog` marks them as workload only.
+Assign these roles to one app, all apps, or the org. App roles don't grant permission to create or delete apps or manage team access.
 
-The **Stack** role belongs to the service account Nuon creates for an install stack managed with the Terraform module. It can read only that install's stack configuration. See [Stack service accounts](/concepts/service-accounts#stack-service-accounts).
+- **App Reader** (`app_reader`) can view app configuration, branches, builds, and the app's installs, including workflows, jobs, and logs.
+- **App Editor** (`app_editor`) can also change configuration, sync branches, start builds and branch runs, define actions and runbooks, create installs, and operate them as an Install Editor.
+- **App Admin** (`app_admin`) adds permission to delete or forget install and component records.
+
+### Install roles
+
+Assign these roles to one install, all installs, one app, all apps, or the org. Install roles don't grant permission to create installs or edit the parent app.
+
+| Capability | Reader | Editor | Admin |
+| --- | --- | --- | --- |
+| View inputs, state, releases, logs, and runner health | Yes | Yes | Yes |
+| Change inputs or switch branches | No | Yes | Yes |
+| Deploy builds and run configured actions and runbooks | No | Yes | Yes |
+| Control workflows and restart, update, or shut down runners | No | Yes | Yes |
+| Tear down infrastructure | No | Yes | Yes |
+| Delete or forget install and component records | No | No | Yes |
+
+The CLI keys are `install_reader`, `install_editor`, and `install_admin`. Neither app nor install roles grant permission to run ad hoc actions or notebook cells. To inspect the permissions in your org, open **View permissions** in the [Team editor](/guides/team-management) or run [`nuon roles catalog`](/cli-commands#manage-role-assignments-with-the-cli).
+
+## Troubleshoot access issues
+
+- **An app or install is missing, or the API returns `404`.** Check the selected org and the resource ID. Nuon can omit resources outside your scope or return `404` for an operation you can't perform, even if you can view the resource.
+- **You can see an install but can't open its app.** An install role lets you work with that install without reading the app's configuration. If you need to inspect the app, ask for App Reader on that app.
+- **The API returns `403`.** Ask an Org Admin to check the operation and scope against your assignments. For automation, check the service account behind the token and any [OIDC restrictions](/concepts/oidc-federation#token-restrictions). For an agent, also check whether [MCP writes](/guides/agents/tools#writes) are enabled.

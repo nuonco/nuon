@@ -1,55 +1,65 @@
 ---
-title: 'Team Management'
-description: "Invite team members to your Nuon org, change what they can access, and remove them."
-keywords: ["invite team members", "org access", "add users", "remove users", "team roles", "edit access", "organization management", "revoke invite"]
+title: "Team Management"
+description: "Invite team members, narrow their access, and remove them from your organization."
+keywords: ["team roles", "edit access", "invite users", "revoke invite", "remove users"]
 ---
 
-Manage your team on the **Team** page of the dashboard. Only Org Admins can invite, change, or remove members. See [Access control](/concepts/access-control) for what each role allows.
+As an Org Admin, open **Team** in the dashboard to manage access to your organization. Ask another Org Admin to change your own access.
 
 ## Invite a team member
 
-In the dashboard, open **Team** and invite the member by email:
+1. Open the invite form and enter the member's email address.
+2. [Choose a role](/concepts/access-control#choose-a-role). Disabled roles show why you can't grant them.
+3. If **Applies to** appears, check the scope. The form starts with the broadest supported scope. For a single app or install, choose **App** or **Install**, then select the resource by name.
+4. Check the role and scope, then send the invite. The member joins when they sign in to the dashboard with the invited email address. Accepting an invite adds to any existing access.
 
-1. Choose a role. Roles you can't grant are disabled, with the reason.
-2. Under **Applies to**, choose the org, an app, or an install.
-3. Choose one app or install, or **All apps · current and future** or **All installs · current and future** to include ones created later.
-
-The invited user gets a welcome email. They join your org the next time they sign in to the dashboard. Accepting the invite adds this access to anything they already have in the org.
-
-Pending invites are listed on the **Team** page, where you can resend or revoke them. To change a pending invite's access, revoke it and send a new one. If its app or install is deleted before the user accepts, the invite stays pending; revoke it and send a new one.
+<Warning>
+**All apps · current and future** and **All installs · current and future** include resources created later across the org. For one customer's environment, select the specific install.
+</Warning>
 
 ### Invite with the CLI
 
-Pass a role key from `nuon roles catalog` and where it applies:
+<Warning>
+`nuon orgs invite` with just an email address grants **Org Admin**. Specify the role and scope explicitly.
+</Warning>
+
+For example, to invite a developer as App Editor on one app, replace `APP_ID` with the ID from `nuon apps list`:
 
 ```sh
-nuon orgs invite --email=user@yourdomain.com --role=app_editor --scope-kind=app --scope-id=<app id>
+nuon orgs invite --email=alex@example.com \
+  --role=app_editor --scope-kind=app --scope-id=APP_ID
 ```
 
-`--scope-kind` must be one of the role's scopes in the catalog. For the org scope you can leave out `--scope-id`. Pass `--scope-id='*'` to cover every app or install in the org, including ones created later. `--role-id` takes a role's ID from the catalog instead of its key.
-
-Without a scope, `--role` takes the `org_admin` or `org_read_only` [org-wide preset](/concepts/access-control#org-wide-presets), and leaving out `--role` invites the user as an Org Admin.
-
-List pending invites:
-
-```sh
-nuon orgs list-invites
-```
+Use the **SYSTEM KEY** from `nuon roles catalog` for `--role`, or pass the **ID** as `--role-id` instead. For `--scope-kind=org`, the CLI uses the current org if you omit `--scope-id`. Without scope flags, `--role` accepts `org_admin` (Org Admin) or `org_read_only` (Org Reader).
 
 ## Change a member's access
 
-On the **Team** page, open a member's menu and choose **Edit access**. Add, change, or remove roles, then review the changes before saving. The review shows each change and flags any change to a wider scope.
+On **Team**, open the member's menu and select **Edit access**. Add, edit, or remove role assignments. Select **Review changes** to compare current and proposed access and check for wider scopes. Select **Save changes** to apply the draft. If someone else changed access while you were editing, review the latest assignments before saving again.
 
-A member must keep at least one role. To take away all of a member's access, remove them from the org instead. You can't edit your own access.
+### Limit a member to one app
 
-From the CLI, `nuon orgs update-user-role` sets a member's [org-wide preset](/concepts/access-control#org-wide-presets) and keeps their app and install roles:
+Suppose Alex has Org Reader and now needs to view just `acme-api`. Adding App Reader would leave the org-wide assignment in place. Instead, replace it:
 
-```sh
-nuon orgs update-user-role --user-id=<user-id> --role=org_read_only
-```
+1. In **Edit access**, select the pencil beside **Org Reader**.
+2. Select **Reader** in the **App** row. Set **Applies to** to **App** and choose `acme-api`.
 
-To grant, change, or revoke one app or install role, use [`nuon roles bindings`](/concepts/access-control#manage-access).
+![App Reader selected for the acme-api app in the role picker](/images/team-role-picker.png)
+
+3. Select **Update draft**. Check for other assignments that grant access outside `acme-api` and remove them if needed.
+4. Select **Review changes**. Confirm that **Current** shows Org Reader and **After saving** shows App Reader for `acme-api`, then select **Save changes**.
+
+![Review showing Org Reader replaced by App Reader on acme-api](/images/team-access-review.png)
+
+If someone deletes an app or install, an assignment for that resource no longer grants access. You can remove it in **Edit access**. Keep at least one active assignment when saving.
+
+To change an assignment from the CLI, use [role bindings](/cli-commands#manage-role-assignments-with-the-cli). Changing the org-wide preset alone leaves app and install assignments in place.
+
+## Manage pending invitations
+
+On **Team**, resend or revoke a pending invite. To change its role or scope, revoke it and send a new one. Do the same if the app or install was deleted before acceptance: the invite stays pending.
+
+Run `nuon orgs list-invites` and check the **STATUS** column to find pending invites.
 
 ## Remove a member
 
-On the **Team** page, open the member's menu and choose **Remove user**. Type their email to confirm. They lose all access to the org right away.
+To revoke a member's access to the org, open their menu on **Team**, select **Remove user**, and enter their email address to confirm. Removing a member doesn't change their access to other orgs.

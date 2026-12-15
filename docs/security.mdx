@@ -21,7 +21,7 @@ Runners use separate IAM roles for different operations (provisioning, maintenan
 
 ## Control-Plane Access Control
 
-Access within your Nuon org is governed by roles. Every identity, whether a team member or a service account behind an API token or OIDC trust policy, holds one or more roles, and each role applies to the whole org, one app, or one install. An identity can read and change only what its roles allow, and roles never grant access outside their org. See [Access control](/concepts/access-control) for the full model.
+Use [role-based access control](/concepts/access-control) to decide what team members and service accounts can do in Nuon. For example, a support engineer can inspect a single install while a deployment pipeline operates every install of one app. Each assignment applies within one organization.
 
 ## Customer Kill Switch
 
