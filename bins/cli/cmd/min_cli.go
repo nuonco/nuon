@@ -12,7 +12,7 @@ import (
 // and stops the command when it is below the error floor. version, help, and
 // docs print the message and continue. A failed config fetch does neither.
 func (c *cli) enforceMinCLI(cmd *cobra.Command) error {
-	if skipMinCLICheck(cmd) || c.apiClient == nil {
+	if version.CheckDisabled() || skipMinCLICheck(cmd) || c.apiClient == nil {
 		return nil
 	}
 
