@@ -66,7 +66,6 @@ func (h *Helpers) HydrateAccountBindings(ctx context.Context, orgID string, acco
 		accounts[i].OrgIDs = []string{}
 		accounts[i].Orgs = nil
 		accounts[i].AllPermissions = permissions.NewSet()
-		accounts[i].Authority = nil
 		if len(accounts[i].RoleBindings) > 0 {
 			accounts[i].OrgIDs = []string{orgID}
 		}
