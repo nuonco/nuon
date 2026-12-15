@@ -2,7 +2,9 @@ package oidcissuer
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rsa"
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"strings"
@@ -108,6 +110,21 @@ func (i *Issuer) mint(subject, audience string, ttl time.Duration, tokenType str
 		return "", fmt.Errorf("sign OIDC token: %w", err)
 	}
 	return signed, nil
+}
+
+// DeriveToken returns a stable bearer token for subject, scoped to purpose and keyed by
+// the signing key. Rotating the signing key invalidates every derived token.
+func (i *Issuer) DeriveToken(purpose, subject string) string {
+	key := sha256.Sum256(append([]byte("nuon-oidcissuer-derived-token:"), i.privateKey.D.Bytes()...))
+	mac := hmac.New(sha256.New, key[:])
+	mac.Write([]byte(purpose))
+	mac.Write([]byte{0})
+	mac.Write([]byte(subject))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (i *Issuer) VerifyDerivedToken(purpose, subject, token string) bool {
+	return hmac.Equal([]byte(i.DeriveToken(purpose, subject)), []byte(token))
 }
 
 func (i *Issuer) Issuer() string {
