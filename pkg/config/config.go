@@ -45,6 +45,8 @@ type AppConfig struct {
 	BreakGlass *BreakGlass `mapstructure:"break_glass,omitempty" toml:"break_glass,omitempty"`
 	// Registry retention config
 	RegistryRetention *RegistryRetention `mapstructure:"registry_retention,omitempty" toml:"registry_retention,omitempty" json:",omitempty"`
+	// AWS Marketplace seller and image delivery config
+	AWSMarketplace *AWSMarketplaceConfig `mapstructure:"aws_marketplace,omitempty" toml:"aws_marketplace,omitempty" json:",omitempty"`
 	// Stack config
 	Stack *StackConfig `mapstructure:"stack,omitempty" toml:"stack,omitempty"`
 	// Operation rules
@@ -125,6 +127,8 @@ func (a AppConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Long("Configure break-glass roles for emergency access to installs").
 		Field("registry_retention").Short("registry retention configuration").
 		Long("Configure pruning of old images from each install's registry").
+		Field("aws_marketplace").Short("AWS Marketplace configuration").
+		Long("Configure AWS Marketplace SaaS Quick Launch and container add-on publishing").
 		Field("stack").Short("stack configuration").
 		Long("Stack configuration for infrastructure orchestration").
 		Field("kubernetes_contexts").Short("kubernetes context bindings").

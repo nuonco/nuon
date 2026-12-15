@@ -92,6 +92,11 @@ const (
 	OrgFeatureFleetView            OrgFeature = "fleet-view"
 	OrgFeatureDeploymentLiveView   OrgFeature = "deployment-live-view"
 	OrgFeatureProductTours         OrgFeature = "product-tours"
+	// OrgFeatureAWSMarketplace gates selling an app through AWS Marketplace: the
+	// aws_marketplace config block, aws-marketplace-seller cloud connections, the
+	// package and release APIs, and the buyer pages, agreement check, and agreement
+	// events that act on the org's installs.
+	OrgFeatureAWSMarketplace OrgFeature = "aws-marketplace"
 )
 
 type OrgTelemetrySettings struct {
@@ -259,6 +264,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureFleetView:               false,
 		OrgFeatureDeploymentLiveView:      false,
 		OrgFeatureProductTours:            false,
+		OrgFeatureAWSMarketplace:          false,
 	}
 }
 
@@ -285,6 +291,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureFleetView,
 		OrgFeatureDeploymentLiveView,
 		OrgFeatureProductTours,
+		OrgFeatureAWSMarketplace,
 	}
 }
 
@@ -320,6 +327,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeatureFleetView:               "Enable the app fleet view in the dashboard: installs grouped by app branch and install group, with rollout state, health, and runner status, served by the paginated /v1/apps/:app_id/fleet endpoints.",
 		OrgFeatureDeploymentLiveView:      "Enable the deployment live view in the dashboard: follow an in-progress deployment step by step, including its logs, approvals, and attempts.",
 		OrgFeatureProductTours:            "Enable guided product tours in the dashboard: step-by-step overlays that introduce pages to new accounts and announce new features, with a tours list in user preferences.",
+		OrgFeatureAWSMarketplace:          "Sell apps through AWS Marketplace: sync the aws_marketplace config block, create aws-marketplace-seller cloud connections, stage and release Marketplace packages, and let Marketplace subscriptions create, suspend, and deprovision installs.",
 	}
 }
 
