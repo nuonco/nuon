@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/nuonco/nuon/pkg/appbundle"
 )
 
 // MarketplaceSecretParam is the only per-buyer parameter of a marketplace template. AWS
@@ -142,6 +144,14 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 				return nil, fmt.Errorf("template already defines parameter %s", name)
 			}
 			params[name] = param
+		}
+	}
+
+	// Quick Launch publishes one template for every region, and the setup guard
+	// pins the stack region to the one the install was registered for.
+	for _, section := range []string{"Resources", "Outputs"} {
+		if v, ok := doc[section]; ok {
+			doc[section] = substituteStackRegion(v)
 		}
 	}
 
@@ -492,6 +502,46 @@ func (m marketplaceRewriter) subWithExisting(body string, existing map[string]an
 		vars[name] = target
 	}
 	return body, vars
+}
+
+func substituteStackRegion(v any) any {
+	const region = "${AWS::Region}"
+	switch node := v.(type) {
+	case string:
+		if !strings.Contains(node, appbundle.StackRegionPlaceholder) {
+			return node
+		}
+		return map[string]any{"Fn::Sub": strings.ReplaceAll(escapeSub(node), appbundle.StackRegionPlaceholder, region)}
+	case map[string]any:
+		if sub, ok := node["Fn::Sub"]; ok && len(node) == 1 {
+			switch s := sub.(type) {
+			case string:
+				node["Fn::Sub"] = strings.ReplaceAll(s, appbundle.StackRegionPlaceholder, region)
+			case []any:
+				if len(s) == 2 {
+					if body, ok := s[0].(string); ok {
+						s[0] = strings.ReplaceAll(body, appbundle.StackRegionPlaceholder, region)
+					}
+					if vars, ok := s[1].(map[string]any); ok {
+						for k, child := range vars {
+							vars[k] = substituteStackRegion(child)
+						}
+					}
+				}
+			}
+			return node
+		}
+		for k, child := range node {
+			node[k] = substituteStackRegion(child)
+		}
+		return node
+	case []any:
+		for i, child := range node {
+			node[i] = substituteStackRegion(child)
+		}
+		return node
+	}
+	return v
 }
 
 func escapeSub(s string) string {

@@ -10,6 +10,7 @@ import { useApp } from '@/hooks/use-app'
 import { useBranch } from '@/hooks/use-branch'
 import { useBranchNavCounts } from '@/hooks/use-branch-nav-counts'
 import { useNewAppIA } from '@/hooks/use-new-app-ia'
+import { useOrgFeatureFlag } from '@/hooks/use-org-feature-flag'
 import { usePRPreviewUI } from '@/hooks/use-pr-preview-ui'
 import { useOrg } from '@/hooks/use-org'
 import { BranchProvider } from '@/providers/branch-provider'
@@ -113,6 +114,7 @@ const BranchTemplate = () => {
     hasDeploymentPlan && !isLoadingLatestRun && !latestRun
   const hasInstallSyncing = !!org?.features?.['app-install-syncing']
   const hasPRPreview = usePRPreviewUI()
+  const hasAWSMarketplace = useOrgFeatureFlag('aws-marketplace')
   const navCounts = useBranchNavCounts({ orgId, appId, branchId })
   const groupName =
     currentConfig?.install_groups?.find((group) => group.id === params.groupId)
@@ -195,6 +197,15 @@ const BranchTemplate = () => {
       count: navCounts.labels,
     },
     { path: `/readme`, iconVariant: 'BookOpenIcon', text: 'README' },
+    ...(hasAWSMarketplace
+      ? [
+          {
+            path: `/aws-marketplace`,
+            iconVariant: 'StorefrontIcon' as const,
+            text: 'AWS Marketplace',
+          },
+        ]
+      : []),
   ]
 
   return (

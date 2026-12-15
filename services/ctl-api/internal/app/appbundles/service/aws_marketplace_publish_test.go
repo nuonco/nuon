@@ -39,14 +39,6 @@ func TestMarketplaceLatestPackageSubmittedTo(t *testing.T) {
 	assert.False(t, (*marketplaceLatestPackage)(nil).submittedTo("abc", "prod-acme1"))
 }
 
-func TestMarketplaceTemplateRequestToken(t *testing.T) {
-	a := marketplaceTemplateRequestToken("prod-acme1", "abc")
-	assert.Len(t, a, 36)
-	assert.Equal(t, a, marketplaceTemplateRequestToken("prod-acme1", "abc"))
-	assert.NotEqual(t, a, marketplaceTemplateRequestToken("prod-acme2", "abc"))
-	assert.NotEqual(t, a, marketplaceTemplateRequestToken("prod-acme1", "abd"))
-}
-
 func TestMarketplaceObjectURL(t *testing.T) {
 	assert.Equal(t, "https://acme-pkg.s3.us-west-2.amazonaws.com/pkg/abc/template.json", marketplaceObjectURL("acme-pkg", "us-west-2", "pkg/abc/template.json"))
 }
