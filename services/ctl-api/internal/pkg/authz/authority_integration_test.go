@@ -35,7 +35,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
+func (s *AuthzIntegrationTestSuite) TestNativeRequestAuthority() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -44,13 +44,9 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 	sibling := s.deps.Seeder.CreateApp(ctx, t)
 	foreignOrg := s.deps.Seeder.CreateOrg(ctx, t)
 	foreignApp := s.deps.Seeder.CreateApp(cctx.SetOrgIDContext(ctx, foreignOrg.ID), t)
-	require.NoError(t, s.deps.Client.CreateOrgRoles(ctx, org.ID))
-	require.NoError(t, s.deps.Client.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, principal.ID))
+	s.deps.Seeder.CreateLegacyOrgAdmin(ctx, t, org.ID, principal.ID)
 	require.NoError(t, s.deps.DB.WithContext(ctx).Preload("Roles.Org").Preload("Roles.Policies").First(principal).Error)
-	legacy, err := s.deps.Client.LoadAccountPermissions(ctx, principal)
-	require.NoError(t, err)
-	require.NoError(t, legacy.CanPerform(org.ID, permissions.PermissionAll, false))
-	principal.Authority = legacy
+	require.Equal(t, permissions.PermissionAll, principal.AllPermissions[org.ID])
 	identity := authz.Identity{AccountID: principal.ID, CredentialID: "authenticated_token", OrgID: org.ID}
 	empty, err := s.deps.Client.LoadAuthority(ctx, identity)
 	require.NoError(t, err)
@@ -146,7 +142,6 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 	revoked, err := s.deps.Client.LoadAuthority(ctx, identity)
 	require.NoError(t, err)
 	require.False(t, revoked.Check(permissions.AppInspect, point).Matched)
-	require.NoError(t, legacy.CanPerform(org.ID, permissions.PermissionAll, false))
 	var retained int64
 	require.NoError(t, s.deps.DB.Model(&app.AccountRole{}).Where(app.AccountRole{AccountID: principal.ID}).Count(&retained).Error)
 	require.EqualValues(t, 1, retained)
@@ -180,7 +175,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 	require.JSONEq(t, `{"id":"`+a.ID+`"}`, rr.Body.String())
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeCollectionConsumption() {
+func (s *AuthzIntegrationTestSuite) TestNativeCollectionConsumption() {
 	t := s.T()
 	ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -285,7 +280,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeCollectionConsumption() {
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeWorkflowCollection() {
+func (s *AuthzIntegrationTestSuite) TestNativeWorkflowCollection() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -334,7 +329,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeWorkflowCollection() {
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
+func (s *AuthzIntegrationTestSuite) TestNativeBearerAdmission() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -342,8 +337,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
 	sibling := s.deps.Seeder.CreateApp(ctx, t)
 	foreign := s.deps.Seeder.CreateOrg(ctx, t)
 	definitions := s.standardRoleIDs(ctx, org.ID)
-	require.NoError(t, s.deps.Client.CreateOrgRoles(ctx, org.ID))
-	require.NoError(t, s.deps.Client.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, principal.ID))
+	s.deps.Seeder.CreateLegacyOrgAdmin(ctx, t, org.ID, principal.ID)
 	binding := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
 		RoleID: definitions[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: a.ID, Source: app.BindingSourceCustomer}
 	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&binding).Error)
@@ -509,5 +503,4 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
 	loaded, err := client.FetchNativeAccount(ctx, principal.ID)
 	require.NoError(t, err)
 	require.Empty(t, loaded.OrgIDs, "legacy admin must not restore native membership")
-	require.Nil(t, loaded.Authority)
 }

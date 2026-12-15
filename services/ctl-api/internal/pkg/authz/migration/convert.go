@@ -383,7 +383,7 @@ func (c *converter) candidates(row assignment) ([]candidate, string) {
 	if len(role.Policies) != 1 {
 		return nil, "expected_one_live_policy"
 	}
-	api, enforced, err := authz.APIFromRole(role)
+	api, enforced, err := APIFromRole(role)
 	if err != nil {
 		return nil, "invalid_policy: " + err.Error()
 	}

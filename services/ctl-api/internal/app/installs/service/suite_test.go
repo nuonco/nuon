@@ -191,11 +191,6 @@ func (s *InstallsServiceTestSuite) createTestInstall() *app.Install {
 
 func (s *InstallsServiceTestSuite) workflowMCPContext() context.Context {
 	account := *s.testAcc
-	account.Authority = &permissions.AccountPermissions{
-		Sources: map[string]permissions.PermissionSource{
-			s.testOrg.ID: {Permission: permissions.PermissionAll},
-		},
-	}
 	return cctx.SetAccountContext(s.ctx, &account)
 }
 
