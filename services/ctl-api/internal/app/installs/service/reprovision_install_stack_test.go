@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
 )
@@ -33,6 +34,24 @@ func (s *InstallsServiceTestSuite) TestReprovisionStackSuccess() {
 		}
 	}
 	assert.True(s.T(), found, "expected execute-workflow signal")
+}
+
+func (s *InstallsServiceTestSuite) TestReprovisionStackRejectsMarketplaceInstall() {
+	install := s.createTestInstall()
+	require.NoError(s.T(), s.deps.DB.Model(&app.Install{ID: install.ID}).
+		Update("labels", labels.Labels{app.InstallLabelAWSMarketplace: "true"}).Error)
+
+	path := fmt.Sprintf("/v1/installs/%s/reprovision-stack", install.ID)
+	rr := s.makeRequest(http.MethodPost, path, nil)
+	require.Equal(s.T(), http.StatusBadRequest, rr.Code, rr.Body.String())
+	assert.Contains(s.T(), rr.Body.String(), "nuon marketplace stage --submit")
+
+	var count int64
+	require.NoError(s.T(), s.deps.DB.Model(&app.Workflow{}).Where(app.Workflow{
+		OwnerID: install.ID,
+		Type:    app.WorkflowTypeReprovisionStack,
+	}).Count(&count).Error)
+	assert.Zero(s.T(), count)
 }
 
 func (s *InstallsServiceTestSuite) TestReprovisionStackNotFound() {
