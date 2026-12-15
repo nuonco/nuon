@@ -318,6 +318,41 @@ export interface paths {
      */
     get: operations["GetAppAllowedHosts"];
   };
+  "/v1/apps/{app_id}/aws-marketplace/change-sets": {
+    /**
+     * list AWS Marketplace change sets
+     * @description Returns the change sets Nuon started on the app's AWS Marketplace products, newest first. Change sets still in progress are refreshed from AWS Marketplace.
+     */
+    get: operations["GetAppAWSMarketplaceChangeSets"];
+  };
+  "/v1/apps/{app_id}/aws-marketplace/change-sets/{change_set_id}": {
+    /**
+     * get an AWS Marketplace change set
+     * @description Returns the status of a change set started for the app's AWS Marketplace products.
+     */
+    get: operations["GetAppAWSMarketplaceChangeSet"];
+  };
+  "/v1/apps/{app_id}/aws-marketplace/container-versions": {
+    /**
+     * publish a container add-on version to AWS Marketplace
+     * @description Starts the AWS Marketplace change set that adds a version to the app's container add-on product. Push the images to the add-on's AWS Marketplace repositories first. AWS Marketplace scans the images before the version is available.
+     */
+    post: operations["CreateAppAWSMarketplaceContainerVersion"];
+  };
+  "/v1/apps/{app_id}/aws-marketplace/enroll": {
+    /**
+     * enroll an AWS Marketplace subscription
+     * @description Verifies an AWS Marketplace registration token and agreement with the app's seller connection, creates the install for the agreement on first call, and shares its launch values with AWS Marketplace. Call it again with the same agreement until status is ready.
+     */
+    post: operations["EnrollAWSMarketplaceSubscription"];
+  };
+  "/v1/apps/{app_id}/aws-marketplace/listing": {
+    /**
+     * get the AWS Marketplace listing state
+     * @description Returns the app's AWS Marketplace listing as AWS Marketplace serves it, the delivery URLs this control plane expects, any drift between them, the latest staged package, and the latest change set.
+     */
+    get: operations["GetAppAWSMarketplaceListing"];
+  };
   "/v1/apps/{app_id}/branches": {
     /**
      * get app branches
@@ -719,6 +754,13 @@ export interface paths {
      * @description Returns a zip with the root CloudFormation template and every nested template it loads. Upload the zip contents to the bucket and key prefix given here, then submit the root template to AWS Marketplace. Nested stacks load through the MPS3BucketName, MPS3BucketRegion and MPS3KeyPrefix parameters, which default to these values.
      */
     get: operations["GetAppConfigAWSMarketplacePackage"];
+  };
+  "/v1/apps/{app_id}/configs/{config_id}/aws-marketplace-stage": {
+    /**
+     * stage the AWS Marketplace package for an app config
+     * @description Uploads the Quick Launch package to the seller connection's package bucket when the compiled stack differs from the last staged one. With submit, it also starts the AWS Marketplace change set that points Quick Launch at the new template. AWS Marketplace reviews that change set before buyers see it.
+     */
+    post: operations["StageAppConfigAWSMarketplacePackage"];
   };
   "/v1/apps/{app_id}/configs/{config_id}/aws-marketplace-template": {
     /**
@@ -3869,6 +3911,11 @@ export interface components {
     };
     /** @enum {string} */
     "app.AWSIAMRoleType": "runner_provision" | "runner_deprovision" | "runner_maintenance" | "breakglass" | "custom" | "runner_breakglass";
+    "app.AWSMarketplaceFinding": {
+      code?: string;
+      logical_ids?: string[];
+      message?: string;
+    };
     "app.AWSStackOutputs": {
       account_id?: string;
       break_glass_role_arns?: {
@@ -4128,6 +4175,51 @@ export interface components {
       namespaces?: string[];
       policy_arn?: string;
     };
+    "app.AppAWSMarketplaceChangeSet": {
+      app_config_id?: string;
+      app_id?: string;
+      change_set_id?: string;
+      created_at?: string;
+      created_by_id?: string;
+      entity_id?: string;
+      failure_code?: string;
+      failure_description?: string;
+      findings?: components["schemas"]["app.AWSMarketplaceFinding"][];
+      finished_at?: string;
+      fulfillment_url?: string;
+      id?: string;
+      kind?: string;
+      launch_url?: string;
+      name?: string;
+      org_id?: string;
+      package_hash?: string;
+      refreshed_at?: string;
+      report_url?: string;
+      status?: string;
+      template_url?: string;
+      updated_at?: string;
+      version?: string;
+    };
+    "app.AppAWSMarketplaceConfig": {
+      app_config_id?: string;
+      app_id?: string;
+      auto_publish_templates?: boolean;
+      buyer_inputs?: string[];
+      container_product_id?: string;
+      created_at?: string;
+      created_by_id?: string;
+      delivery_option_id?: string;
+      direct_ecr_pull?: boolean;
+      grace_period?: string;
+      id?: string;
+      org_id?: string;
+      package_bucket_name?: string;
+      package_bucket_region?: string;
+      repository_prefix?: string;
+      saas_product_id?: string;
+      seller_cloud_connection_id?: string;
+      updated_at?: string;
+    };
     "app.AppBranch": {
       app_id?: string;
       configs?: components["schemas"]["app.AppBranchConfig"][];
@@ -4340,6 +4432,7 @@ export interface components {
       app_branch?: components["schemas"]["app.AppBranch"];
       app_branch_id?: string;
       app_id?: string;
+      aws_marketplace?: components["schemas"]["app.AppAWSMarketplaceConfig"];
       break_glass?: components["schemas"]["app.AppBreakGlassConfig"];
       checksum?: string;
       cli_version?: string;
@@ -4875,7 +4968,7 @@ export interface components {
       verification_requested_at?: string;
     };
     /** @enum {string} */
-    "app.CloudConnectionPreset": "stacks" | "ecr" | "gar" | "acr" | "custom";
+    "app.CloudConnectionPreset": "stacks" | "ecr" | "gar" | "acr" | "custom" | "aws-marketplace-seller";
     /** @enum {string} */
     "app.CloudConnectionStatus": "pending" | "verified" | "error";
     /** @enum {string} */
@@ -4930,6 +5023,8 @@ export interface components {
       /** @description IsPreview is true when this build came from a preview branch run. */
       is_preview?: boolean;
       log_stream?: components["schemas"]["app.LogStream"];
+      marketplace_digest?: string;
+      marketplace_repository?: string;
       /**
        * @description NoOp is true when the runner detected SourceDigest matches the previous
        * build's SourceDigest and skipped the artifact push.
@@ -7774,9 +7869,20 @@ export interface components {
       operations?: components["schemas"]["permissions.OperationDefinition"][];
     };
     "authz.RolePresentation": {
-      exclusions?: string[];
       grid?: components["schemas"]["authz.RoleGridPlacement"];
-      summary?: string;
+    };
+    "awsmarketplace.ChangeSet": {
+      error_details?: components["schemas"]["awsmarketplace.ErrorDetail"][];
+      errors?: string[];
+      failure_code?: string;
+      failure_description?: string;
+      id?: string;
+      name?: string;
+      status?: string;
+    };
+    "awsmarketplace.ErrorDetail": {
+      code?: string;
+      message?: string;
     };
     "blobstore.Blob": Record<string, never>;
     "blobstore.BlobMetadata": {
@@ -8255,7 +8361,6 @@ export interface components {
     "permissions.OperationDefinition": {
       cautions?: components["schemas"]["permissions.OperationCaution"][];
       description?: string;
-      domain?: components["schemas"]["permissions.OperationDomain"];
       id?: components["schemas"]["permissions.OperationID"];
       /** @description Scopes lists the resource kinds at which this permission can be bound. */
       scopes?: components["schemas"]["permissions.ResourceKind"][];
@@ -8264,13 +8369,11 @@ export interface components {
       title?: string;
     };
     /** @enum {string} */
-    "permissions.OperationDomain": "apps" | "installs" | "runners" | "actions" | "infrastructure" | "triggers" | "integrations" | "access" | "observability" | "organization";
-    /** @enum {string} */
-    "permissions.OperationID": "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secrets.read" | "app.secrets.write" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.build.read" | "app.build.create" | "component.inspect" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.components.build" | "component.build.create" | "component_build.inspect" | "component_build.cancel" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.inspect" | "app.inspect" | "install.inspect" | "install.create" | "install.configure" | "install.execute" | "runner_job.inspect" | "runner_job.cancel" | "log_stream.append" | "workflow.inspect" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.inspect" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.inspect" | "queue.graph.read" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack.read" | "slack.connect" | "slack.disconnect" | "slack.subscription.write" | "action.inspect" | "action.create" | "action.update" | "action.delete" | "action.config.create" | "install.action.inspect" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.inspect" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.create" | "install.runbook.inspect" | "notebook.inspect" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "runner.inspect" | "runner.control" | "runner.settings.update" | "runner.tokens.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "org.update" | "org.delete" | "org.telemetry.update" | "org.members.read" | "org.member.add" | "org.member.remove" | "org.member.role.update" | "org.invites.read" | "org.invite.create" | "org.invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "org.webhooks.read" | "org.webhook.create" | "org.webhook.update" | "org.webhook.delete" | "onboarding.manage" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credentials.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry";
+    "permissions.OperationID": "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.inspect" | "app.inspect" | "install.inspect" | "install.create" | "install.configure" | "install.execute" | "runner_job.inspect" | "runner_job.cancel" | "log_stream.append" | "workflow.inspect" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.inspect" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.inspect" | "queue.graph.read" | "action.inspect" | "action.create" | "action.update" | "action.delete" | "action.config.create" | "install.action.inspect" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.inspect" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.create" | "install.runbook.inspect" | "notebook.inspect" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credentials.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "runner.inspect" | "runner.control" | "runner.settings.update" | "runner.tokens.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack.read" | "slack.connect" | "slack.disconnect" | "slack.subscription.write" | "org.update" | "org.delete" | "org.telemetry.update" | "org.members.read" | "org.member.add" | "org.member.remove" | "org.member.role.update" | "org.invites.read" | "org.invite.create" | "org.invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "org.webhooks.read" | "org.webhook.create" | "org.webhook.update" | "org.webhook.delete" | "onboarding.manage" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secrets.read" | "app.secrets.write" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.build.read" | "app.build.create" | "component.inspect" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.components.build" | "component.build.create" | "component_build.inspect" | "component_build.cancel" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete";
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
     /** @enum {string} */
-    "permissions.ResourceKind": "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job" | "workflow" | "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation";
+    "permissions.ResourceKind": "workflow" | "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job";
     "permissions.Set": {
       [key: string]: components["schemas"]["permissions.Permission"];
     };
@@ -8776,12 +8879,84 @@ export interface components {
     "refs.RefType": "sandbox" | "install_stack" | "component" | "inputs" | "install_inputs" | "secrets" | "actions";
     /** @enum {string} */
     "roles.Key": "org_admin" | "org_editor" | "org_reader" | "app_reader" | "app_editor" | "app_admin" | "install_reader" | "install_editor" | "install_admin" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
+    "service.AWSMarketplaceDeliveryOption": {
+      fulfillment_url?: string;
+      id?: string;
+      launch_url?: string;
+      quick_launch?: boolean;
+      template_url?: string;
+      title?: string;
+      visibility?: string;
+    };
     "service.AWSMarketplaceDeploymentParameters": {
+      agreement_id?: string;
       install_id?: string;
       phone_home_id?: string;
       phone_home_token?: string;
       region?: string;
       runner_id?: string;
+      stack_inputs?: {
+        [key: string]: string;
+      };
+    };
+    "service.AWSMarketplaceDrift": {
+      delivery_option_id?: string;
+      expected?: string;
+      field?: string;
+      live?: string;
+    };
+    "service.AWSMarketplaceEnrollment": {
+      account_id?: string;
+      agreement_id?: string;
+      install_id?: string;
+      launch_url?: string;
+      product_id?: string;
+      region?: string;
+      stack_name?: string;
+      status?: components["schemas"]["service.AWSMarketplaceEnrollmentStatus"];
+    };
+    /** @enum {string} */
+    "service.AWSMarketplaceEnrollmentStatus": "ready" | "pending" | "setup_incomplete" | "addon_required" | "region_required";
+    "service.AWSMarketplaceListing": {
+      app_config_id?: string;
+      auto_publish_templates?: boolean;
+      checked_at?: string;
+      container_product_id?: string;
+      delivery_option_id?: string;
+      delivery_options?: components["schemas"]["service.AWSMarketplaceDeliveryOption"][];
+      drift?: components["schemas"]["service.AWSMarketplaceDrift"][];
+      expected_fulfillment_url?: string;
+      expected_launch_url?: string;
+      latest_change_set?: components["schemas"]["app.AppAWSMarketplaceChangeSet"];
+      latest_package?: components["schemas"]["service.AWSMarketplaceListingPackage"];
+      live_error?: string;
+      product_title?: string;
+      saas_product_id?: string;
+      seller_cloud_connection_id?: string;
+      seller_connection_message?: string;
+      seller_connection_status?: string;
+      status?: string;
+      status_description?: string;
+      visibility?: string;
+    };
+    "service.AWSMarketplaceListingPackage": {
+      app_config_id?: string;
+      change_set_id?: string;
+      hash?: string;
+      submitted_hash?: string;
+      submitted_product_id?: string;
+      template_url?: string;
+    };
+    "service.AWSMarketplaceStagedPackage": {
+      bucket?: string;
+      bucket_region?: string;
+      change_set_id?: string;
+      changed?: boolean;
+      delivery_option_id?: string;
+      hash?: string;
+      key_prefix?: string;
+      previous_hash?: string;
+      template_url?: string;
     };
     "service.AccessErrorResponse": {
       binding_index?: number;
@@ -9218,6 +9393,11 @@ export interface components {
     "service.ConnectionUsage": {
       image_repositories?: number;
       installs?: number;
+    };
+    "service.CreateAWSMarketplaceContainerVersionRequest": {
+      images?: string[];
+      release_notes?: string;
+      version?: string;
     };
     "service.CreateActionWorkflowConfigRequest": {
       app_config_id: string;
@@ -10023,6 +10203,15 @@ export interface components {
       plan_only?: boolean;
       request_id?: string;
       role?: string;
+    };
+    "service.EnrollAWSMarketplaceSubscriptionRequest": {
+      agreement_id: string;
+      inputs?: {
+        [key: string]: string;
+      };
+      product_id?: string;
+      region?: string;
+      registration_token: string;
     };
     "service.ExampleApp": {
       category?: string;
@@ -10888,6 +11077,11 @@ export interface components {
       has_live_token?: boolean;
       /** @description Without it a dashboard points the module's provider at production. */
       runner_api_url?: string;
+    };
+    "service.StageAWSMarketplacePackageRequest": {
+      agreement_check_url?: string;
+      force?: boolean;
+      submit?: boolean;
     };
     "service.SyncSecretsRequest": {
       plan_only?: boolean;
@@ -13777,6 +13971,228 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * list AWS Marketplace change sets
+   * @description Returns the change sets Nuon started on the app's AWS Marketplace products, newest first. Change sets still in progress are refreshed from AWS Marketplace.
+   */
+  GetAppAWSMarketplaceChangeSets: {
+    parameters: {
+      query?: {
+        /** @description pagination offset */
+        offset?: number;
+        /** @description page size */
+        limit?: number;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppAWSMarketplaceChangeSet"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get an AWS Marketplace change set
+   * @description Returns the status of a change set started for the app's AWS Marketplace products.
+   */
+  GetAppAWSMarketplaceChangeSet: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description change set ID */
+        change_set_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["awsmarketplace.ChangeSet"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * publish a container add-on version to AWS Marketplace
+   * @description Starts the AWS Marketplace change set that adds a version to the app's container add-on product. Push the images to the add-on's AWS Marketplace repositories first. AWS Marketplace scans the images before the version is available.
+   */
+  CreateAppAWSMarketplaceContainerVersion: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.CreateAWSMarketplaceContainerVersionRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        content: {
+          "application/json": components["schemas"]["awsmarketplace.ChangeSet"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * enroll an AWS Marketplace subscription
+   * @description Verifies an AWS Marketplace registration token and agreement with the app's seller connection, creates the install for the agreement on first call, and shares its launch values with AWS Marketplace. Call it again with the same agreement until status is ready.
+   */
+  EnrollAWSMarketplaceSubscription: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.EnrollAWSMarketplaceSubscriptionRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceEnrollment"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get the AWS Marketplace listing state
+   * @description Returns the app's AWS Marketplace listing as AWS Marketplace serves it, the delivery URLs this control plane expects, any drift between them, the latest staged package, and the latest change set.
+   */
+  GetAppAWSMarketplaceListing: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceListing"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
         };
@@ -17289,6 +17705,52 @@ export interface operations {
       500: {
         content: {
           "application/zip": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * stage the AWS Marketplace package for an app config
+   * @description Uploads the Quick Launch package to the seller connection's package bucket when the compiled stack differs from the last staged one. With submit, it also starts the AWS Marketplace change set that points Quick Launch at the new template. AWS Marketplace reviews that change set before buyers see it.
+   */
+  StageAppConfigAWSMarketplacePackage: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description app config ID */
+        config_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.StageAWSMarketplacePackageRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceStagedPackage"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
         };
       };
     };

@@ -82,7 +82,9 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 
 	marketplace := api.Group("/v1/apps/:app_id/aws-marketplace")
 	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/container-versions", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceContainerVersion)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/change-sets", s.requireAWSMarketplace, s.GetAppAWSMarketplaceChangeSets)
 	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/change-sets/:change_set_id", s.requireAWSMarketplace, s.GetAppAWSMarketplaceChangeSet)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/listing", s.requireAWSMarketplace, s.GetAppAWSMarketplaceListing)
 	return nil
 }
 
