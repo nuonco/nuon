@@ -1,10 +1,13 @@
 import { useId, useState } from 'react'
 import { Banner } from '@/components/common/Banner'
+import { Button } from '@/components/common/Button'
 import { Expand } from '@/components/common/Expand'
 import { Icon } from '@/components/common/Icon'
 import { SearchInput } from '@/components/common/SearchInput'
 import { Text } from '@/components/common/Text'
 import { Tooltip } from '@/components/common/Tooltip'
+import { Modal } from '@/components/surfaces/Modal'
+import { useSurfaces } from '@/hooks/use-surfaces'
 import type { TRoleDefinitionView } from '@/types'
 import {
   operationsByDomain,
@@ -95,23 +98,31 @@ export function RoleCautions({
 }
 
 export function PermissionDetails({ role }: { role?: TRoleDefinitionView }) {
-  const id = useId()
+  const { addModal } = useSurfaces()
   const operations = role?.assignment?.permission_details?.operations
-  if (!operations?.length) return null
+  if (!role || !operations?.length) return null
   return (
-    <Expand
-      id={id}
-      isIconBeforeHeading
-      hasNoHoverStyle
-      headerClassName="w-fit rounded hover:bg-black/5 dark:hover:bg-white/5 focus-visible:bg-black/5 dark:focus-visible:bg-white/5"
-      heading={
-        <Text variant="subtext" theme="brand">
-          View permissions ({operations.length})
-        </Text>
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="w-fit"
+      onClick={() =>
+        addModal(
+          <Modal
+            size="lg"
+            showFooter={false}
+            heading={`${role.title} permissions (${operations.length})`}
+          >
+            <PermissionList operations={operations} />
+          </Modal>
+        )
       }
     >
-      <PermissionList key={role?.id} operations={operations} />
-    </Expand>
+      <Text variant="subtext" theme="brand">
+        View permissions ({operations.length})
+      </Text>
+    </Button>
   )
 }
 
@@ -123,7 +134,7 @@ function PermissionList({
   const [query, setQuery] = useState('')
   const groups = operationsByDomain(operations, query)
   return (
-    <div className="mt-2 flex flex-col overflow-hidden rounded-md border">
+    <div className="flex flex-col overflow-hidden rounded-md border">
       <div className="border-b p-2">
         <SearchInput
           aria-label="Search permissions"
@@ -141,7 +152,7 @@ function PermissionList({
       ) : null}
       <div
         key={query}
-        className="flex max-h-80 flex-col gap-4 overflow-auto px-3 pb-2"
+        className="flex max-h-[55vh] flex-col gap-4 overflow-auto px-3 pb-2"
       >
         {groups.map((group) => (
           <section key={group.domain} className="flex flex-col gap-1">
