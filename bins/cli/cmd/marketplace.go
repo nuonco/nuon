@@ -81,6 +81,42 @@ func (c *cli) marketplaceCmd() *cobra.Command {
 	changeSet.Flags().DurationVar(&csTimeout, "timeout", 2*time.Hour, "Maximum wait with --wait")
 	command.AddCommand(changeSet)
 
+	listing := &cobra.Command{
+		Use: "listing", Short: "Create and track the AWS Marketplace listing described by aws_marketplace.listing",
+		Long: "Nuon creates the SaaS product, its Quick Launch delivery option, and a free contract offer from the app's aws_marketplace.listing config. After that, each app sync brings the listing back in line with config.",
+	}
+	var listingWait bool
+	var listingTimeout time.Duration
+	listingCreate := &cobra.Command{
+		Use: "create", Short: "Create the listing from the app config", Args: cobra.NoArgs, Annotations: outputs,
+		Long: "Stages the Quick Launch template and starts one AWS Marketplace change set that creates the product, limited to the allowlist, with a free contract offer. AWS scans the template first, which takes about 15 minutes.",
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			return c.apps.MarketplaceListingCreate(cmd.Context(), appID, listingWait, listingTimeout, PrintJSON)
+		}),
+	}
+	listingCreate.Flags().BoolVar(&listingWait, "wait", false, "Wait until AWS Marketplace creates the product")
+	listingCreate.Flags().DurationVar(&listingTimeout, "timeout", 2*time.Hour, "Maximum wait with --wait")
+	listing.AddCommand(listingCreate)
+
+	listing.AddCommand(&cobra.Command{
+		Use: "status", Short: "Show the listing, drift from config, and the latest change set", Args: cobra.NoArgs, Annotations: outputs,
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			return c.apps.MarketplaceListingStatus(cmd.Context(), appID, PrintJSON)
+		}),
+	})
+
+	var publishYes bool
+	listingPublish := &cobra.Command{
+		Use: "publish", Short: "Ask AWS Marketplace to make the listing public", Args: cobra.NoArgs, Annotations: outputs,
+		Long: "Requires visibility = \"public\" in aws_marketplace.listing. AWS reviews the request, which can take several days; the listing stays limited to the allowlist until AWS approves it.",
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			return c.apps.MarketplaceListingPublish(cmd.Context(), appID, publishYes, PrintJSON)
+		}),
+	}
+	listingPublish.Flags().BoolVarP(&publishYes, "yes", "y", false, "Skip the confirmation prompt")
+	listing.AddCommand(listingPublish)
+	command.AddCommand(listing)
+
 	var token, agreementID, productID, installRegion string
 	var inputs []string
 	enroll := &cobra.Command{

@@ -9,6 +9,7 @@ import (
 	appbundlepublishactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/signals/publish/activities"
 	appconfigsyncactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/appconfigsync"
 	appbranchesactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/branches/activities"
+	marketplacelistingactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/marketplacelisting"
 	syncappconfiginstallsactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/syncappconfiginstalls"
 	appsworker "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/worker"
 	appsactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/worker/activities"
@@ -56,6 +57,7 @@ var AppsWorkerModule = fx.Module("worker-apps",
 	fx.Provide(appsworker.NewWorkflows),
 	fx.Provide(appbranchesactivities.New),
 	fx.Provide(appconfigsyncactivities.NewActivities),
+	fx.Provide(marketplacelistingactivities.NewActivities),
 	fx.Provide(syncappconfiginstallsactivities.NewActivities),
 	fx.Provide(worker.AsWorker(appsworker.New)),
 )

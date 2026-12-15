@@ -17,6 +17,7 @@ import (
 	accountshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/accounts/helpers"
 	actionshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/actions/helpers"
 	appshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/marketplacelisting"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/syncappconfiginstalls"
 	componenthelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/components/helpers"
 	configcreated "github.com/nuonco/nuon/services/ctl-api/internal/app/components/signals/configcreated"
@@ -168,6 +169,12 @@ func (a *Activities) finalizeAppConfigSync(ctx context.Context, req *FinalizeApp
 				zap.String("app_id", req.AppID),
 				zap.Error(err))
 		}
+	}
+
+	if err := marketplacelisting.EnqueueIfManaged(ctx, a.deps.DB, a.queueClient, req.AppID); err != nil {
+		a.l.Warn("unable to enqueue aws marketplace listing reconcile",
+			zap.String("app_id", req.AppID),
+			zap.Error(err))
 	}
 
 	if appConfig.AppBranchID.Valid && appConfig.AppBranchID.String != "" {
