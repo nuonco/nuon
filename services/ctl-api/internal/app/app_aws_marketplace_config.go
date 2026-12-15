@@ -100,6 +100,8 @@ func (a *AppAWSMarketplaceConfig) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
+const AWSMarketplaceStackUpdateHint = "its stack runs the listing's Quick Launch template, so publish stack changes with `nuon marketplace stage --submit` and update the stack in CloudFormation"
+
 func IsAWSMarketplaceInstall(install *Install) bool {
 	if install == nil || install.Labels == nil {
 		return false

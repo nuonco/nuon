@@ -29,11 +29,13 @@ func Reprovision(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsRes
 
 	sg := newStepGroup(flw)
 
-	stackSteps, err := getStackReprovisionSteps(ctx, sg, install, flw.PlanOnly)
-	if err != nil {
-		return nil, err
+	if !app.IsAWSMarketplaceInstall(install) {
+		stackSteps, err := getStackReprovisionSteps(ctx, sg, install, flw.PlanOnly)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, stackSteps...)
 	}
-	steps = append(steps, stackSteps...)
 
 	appCfg, err := activities.AwaitGetAppConfigByID(ctx, install.AppConfigID)
 	if err != nil {
