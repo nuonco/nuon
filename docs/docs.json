@@ -272,13 +272,13 @@
                 "expanded": false
               },
               {
-                "group": "Access and Permission",
+                "group": "Access and permissions",
                 "boost": 2,
                 "pages": [
-                  "guides/team-management",
                   "concepts/access-control",
-                  "concepts/api-tokens",
+                  "guides/team-management",
                   "concepts/service-accounts",
+                  "concepts/api-tokens",
                   "concepts/oidc-federation"
                 ],
                 "expanded": false

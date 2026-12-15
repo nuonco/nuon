@@ -49,6 +49,36 @@ func (c *client) GetAppAWSMarketplaceChangeSet(ctx context.Context, appID, chang
 	return resp.Payload, nil
 }
 
+func (c *client) GetAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceListing, error) {
+	resp, err := c.genClient.Operations.GetAppAWSMarketplaceListing(&operations.GetAppAWSMarketplaceListingParams{
+		Context: ctx, AppID: appID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
+func (c *client) CreateAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.AppAppAWSMarketplaceListing, error) {
+	resp, err := c.genClient.Operations.CreateAppAWSMarketplaceListing(&operations.CreateAppAWSMarketplaceListingParams{
+		Context: ctx, AppID: appID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
+func (c *client) PublishAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.AppAppAWSMarketplaceListing, error) {
+	resp, err := c.genClient.Operations.PublishAppAWSMarketplaceListing(&operations.PublishAppAWSMarketplaceListingParams{
+		Context: ctx, AppID: appID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
 func (c *client) EnrollAWSMarketplaceSubscription(ctx context.Context, appID string, req *models.ServiceEnrollAWSMarketplaceSubscriptionRequest) (*models.ServiceAWSMarketplaceEnrollment, error) {
 	resp, err := c.genClient.Operations.EnrollAWSMarketplaceSubscription(&operations.EnrollAWSMarketplaceSubscriptionParams{
 		Context: ctx, AppID: appID, Req: req,

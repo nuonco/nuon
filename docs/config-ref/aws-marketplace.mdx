@@ -22,4 +22,21 @@ title: 'Aws Marketplace'
 | **`auto_publish_templates`**<br/>boolean | submit template change sets automatically<br/>When true, stack changes submit Marketplace Quick Launch template change sets without waiting for manual approval. | **Optional** | `false` |
 | **`buyer_inputs`**<br/>array | install inputs collected during Marketplace fulfillment<br/>Names of app inputs collected during Step 2 Marketplace fulfillment. | **Optional** | - |
 | **`grace_period`**<br/>string | time before an ended subscription is deprovisioned<br/>How long an install keeps running after its AWS Marketplace agreement ends, as a duration such as 168h. The install is suspended right away and deprovisioned when the grace period is over; a buyer who subscribes again gets a new install. Defaults to 168h (7 days); the minimum is 1m. | **Optional** | `"168h"` |
+| **`listing`**<br/>[AWSMarketplaceListingConfig](#listing) | AWS Marketplace listing<br/>Listing content and pricing that nuon marketplace listing reconciles on the seller's product. | **Optional** | - |
+
+### `listing`
+
+| Property | Description | Values | Example |
+|----------|----------|----------|----------|
+| **`title`**<br/>string | listing title<br/>Product name buyers see on AWS Marketplace. | **Optional** | `"Acme Enterprise"` |
+| **`short_description`**<br/>string | listing summary<br/>One-line summary shown in search results. | **Optional** | - |
+| **`long_description`**<br/>string | listing description<br/>Full description shown on the product page. | **Optional** | - |
+| **`logo_url`**<br/>string | listing logo URL<br/>HTTPS URL of the product logo. | **Optional** | - |
+| **`highlights`**<br/>array | listing highlights<br/>Up to three short bullets shown on the product page. | **Optional** | - |
+| **`categories`**<br/>array | listing categories<br/>One to three AWS Marketplace categories, such as Infrastructure Software. | **Optional** | `["Infrastructure Software"]` |
+| **`support`**<br/>string | support description<br/>How buyers reach support. | **Optional** | - |
+| **`eula`**<br/>string | end user license agreement<br/>standard for the AWS standard contract, or an HTTPS URL to a custom EULA. | **Optional** | `"standard"` |
+| **`visibility`**<br/>string | listing visibility<br/>limited shows the listing only to accounts in allowlist. public is a separate change that AWS reviews, and is applied with nuon marketplace listing publish. | **Optional** | `"limited"` |
+| **`allowlist`**<br/>array | buyer accounts allowed while limited<br/>12-digit AWS account IDs that can see and subscribe to a limited listing. | **Optional** | - |
+| **`pricing`**<br/>AWSMarketplaceListingPricing | listing pricing<br/>Pricing model for the listing. Only contract is supported, with a price of zero. | **Optional** | - |
 

@@ -32,6 +32,9 @@ func ReprovisionStack(ctx workflow.Context, flw *app.Workflow) (*app.GenerateSte
 	if err := failIfPinnedAppConfigMoved(install, flw); err != nil {
 		return nil, err
 	}
+	if app.IsAWSMarketplaceInstall(install) {
+		return nil, errors.Errorf("install %s is an AWS Marketplace install: %s", install.ID, app.AWSMarketplaceStackUpdateHint)
+	}
 
 	stackSteps, err := getStackReprovisionSteps(ctx, sg, install, flw.PlanOnly)
 	if err != nil {

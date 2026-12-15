@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/plugin/soft_delete"
 
+	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/pkg/types/state"
@@ -53,6 +54,8 @@ type AppAWSMarketplaceConfig struct {
 	AutoPublishTemplates    bool           `json:"auto_publish_templates" gorm:"default false" temporaljson:"auto_publish_templates,omitempty"`
 	BuyerInputs             pq.StringArray `json:"buyer_inputs,omitempty" gorm:"type:text[]" swaggertype:"array,string" temporaljson:"buyer_inputs,omitempty"`
 	GracePeriod             string         `json:"grace_period,omitempty" gorm:"default null" temporaljson:"grace_period,omitempty"`
+
+	Listing *config.AWSMarketplaceListingConfig `json:"listing,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"listing,omitempty"`
 }
 
 // DefaultAWSMarketplaceGracePeriod is how long an install keeps running after its
@@ -96,6 +99,8 @@ func (a *AppAWSMarketplaceConfig) BeforeCreate(tx *gorm.DB) error {
 	}
 	return nil
 }
+
+const AWSMarketplaceStackUpdateHint = "its stack runs the listing's Quick Launch template, so publish stack changes with `nuon marketplace stage --submit` and update the stack in CloudFormation"
 
 func IsAWSMarketplaceInstall(install *Install) bool {
 	if install == nil || install.Labels == nil {
