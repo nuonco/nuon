@@ -33,6 +33,10 @@ func NewAppBundleID() string {
 	return shortid.NewNanoID("abb")
 }
 
+func NewAWSMarketplaceChangeSetID() string {
+	return shortid.NewNanoID("mcs")
+}
+
 func NewAppBranchConfigID() string {
 	return shortid.NewNanoID("abc")
 }

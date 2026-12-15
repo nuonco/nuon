@@ -63,6 +63,7 @@ const AppTemplate = () => {
   const isChildRoute = !!useMatch('/:orgId/apps/:appId/:section/:rest/*')
   const hasInstallSyncing = !!org?.features?.['app-install-syncing']
   const hasFleetView = useOrgFeatureFlag('fleet-view')
+  const hasAWSMarketplace = useOrgFeatureFlag('aws-marketplace')
   const hasNewAppIA = useNewAppIA()
 
   if (!app) return null
@@ -117,6 +118,11 @@ const AppTemplate = () => {
     },
     { path: `/labels`, iconVariant: 'TagIcon' as const, text: 'Labels' },
     { path: `/readme`, iconVariant: 'BookOpenIcon' as const, text: 'README' },
+    hasAWSMarketplace && {
+      path: `/aws-marketplace`,
+      iconVariant: 'StorefrontIcon' as const,
+      text: 'AWS Marketplace',
+    },
   ].filter(Boolean) as TNavItem[]
 
   return (

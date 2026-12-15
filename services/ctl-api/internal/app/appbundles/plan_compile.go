@@ -434,9 +434,9 @@ func compileCloudAccount(stackType app.StackType) *statepkg.CloudAccount {
 	case app.StackTypeAzure:
 		return &statepkg.CloudAccount{Azure: &statepkg.AzureCloudAccount{Location: "__NUON_CUSTOMER_MANAGED_STACK_resource_group_location__"}}
 	case app.StackTypeGCP:
-		return &statepkg.CloudAccount{GCP: &statepkg.GCPCloudAccount{ProjectID: "__NUON_CUSTOMER_MANAGED_STACK_project_id__", Region: "__NUON_CUSTOMER_MANAGED_STACK_region__"}}
+		return &statepkg.CloudAccount{GCP: &statepkg.GCPCloudAccount{ProjectID: "__NUON_CUSTOMER_MANAGED_STACK_project_id__", Region: appbundle.StackRegionPlaceholder}}
 	default:
-		return &statepkg.CloudAccount{AWS: &statepkg.AWSCloudAccount{Region: "__NUON_CUSTOMER_MANAGED_STACK_region__"}}
+		return &statepkg.CloudAccount{AWS: &statepkg.AWSCloudAccount{Region: appbundle.StackRegionPlaceholder}}
 	}
 }
 
