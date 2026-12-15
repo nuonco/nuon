@@ -208,7 +208,7 @@ export const RoleStep = ({
         </Text>
       }
       footerActions={
-        <Text variant="subtext" theme="neutral">
+        <Text variant="subtext" theme="neutral" className="max-sm:hidden">
           You’ll review the draft before saving.
         </Text>
       }

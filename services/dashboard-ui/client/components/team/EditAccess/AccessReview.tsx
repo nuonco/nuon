@@ -62,7 +62,7 @@ export function AccessReview({
       size="lg"
       heading="Review access changes"
       footerActions={
-        <Text variant="subtext" theme="neutral" className="hidden sm:block">
+        <Text variant="subtext" theme="neutral" className="max-sm:hidden">
           {counts}
         </Text>
       }
@@ -135,11 +135,11 @@ export function AccessReview({
               </Button>
             </div>
             {before && after ? (
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] sm:items-center gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] sm:items-start gap-4">
                 {side(before, 'Current')}
                 <Icon
                   variant="ArrowRightIcon"
-                  className="rotate-90 sm:rotate-0"
+                  className="rotate-90 sm:rotate-0 sm:self-center"
                   size={20}
                 />
                 {side(after, 'After saving')}

@@ -229,7 +229,7 @@ export const EditAccessModal = ({
       size="lg"
       heading={heading(canManage || !access ? 'Edit access' : 'View access')}
       footerActions={
-        <Text variant="subtext" theme="neutral">
+        <Text variant="subtext" theme="neutral" className="max-sm:hidden">
           {changes.length
             ? `${changes.length} change${changes.length === 1 ? '' : 's'} pending`
             : 'Roles add together.'}
@@ -250,7 +250,7 @@ export const EditAccessModal = ({
       }
     >
       <div className="flex items-center justify-between gap-4">
-        <Text>
+        <Text className="min-w-0 break-words">
           Roles for <strong>{accountEmail}</strong>
         </Text>
         {access ? (
@@ -308,106 +308,108 @@ export const EditAccessModal = ({
             const shown = row.next ?? fromBinding(row.current!)
             const inert =
               row.current && kind === null && !isAccessValid(row.current)
+            const title = roleTitle(shown.roleId, row.current)
+            const iconTip = (label: string) => ({
+              tipContent: canManage ? label : readOnlyReason,
+            })
             return (
-              <li
-                key={row.key}
-                className="flex flex-wrap items-center justify-between gap-4 py-4"
-              >
-                <div className="flex flex-col gap-1 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Text
-                      weight="strong"
-                      className={row.next ? undefined : 'line-through'}
-                    >
-                      {roleTitle(shown.roleId, row.current)}
-                    </Text>
-                    {kind ? (
-                      <Badge
-                        size="sm"
-                        theme={kind === 'removed' ? 'error' : 'info'}
+              <li key={row.key} className="flex flex-col gap-1 py-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col gap-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Text
+                        weight="strong"
+                        className={
+                          row.next ? 'break-words' : 'break-words line-through'
+                        }
                       >
-                        {kind === 'added'
-                          ? 'Add'
-                          : kind === 'removed'
-                            ? 'Remove'
-                            : 'Change'}
-                      </Badge>
+                        {title}
+                      </Text>
+                      {kind ? (
+                        <Badge
+                          size="sm"
+                          theme={kind === 'removed' ? 'error' : 'info'}
+                        >
+                          {kind === 'added'
+                            ? 'Add'
+                            : kind === 'removed'
+                              ? 'Remove'
+                              : 'Change'}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <ScopeText scope={shown.scope} />
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {row.removedByOther ? (
+                      <Button
+                        disabled={!canManage}
+                        tooltipProps={
+                          !canManage
+                            ? { tipContent: readOnlyReason }
+                            : undefined
+                        }
+                        onClick={() =>
+                          setRows(
+                            rows.map((r) =>
+                              r === row
+                                ? { ...r, removedByOther: undefined }
+                                : r
+                            )
+                          )
+                        }
+                      >
+                        Add again
+                      </Button>
+                    ) : row.next && !inert ? (
+                      <Button
+                        variant="icon"
+                        aria-label={`Edit ${title}`}
+                        disabled={!canManage}
+                        tooltipProps={iconTip('Edit role')}
+                        onClick={() => setStep({ name: 'role', key: row.key })}
+                      >
+                        <Icon variant="PencilSimpleIcon" />
+                      </Button>
+                    ) : null}
+                    {row.next && row.current ? (
+                      <Button
+                        variant="icon"
+                        aria-label={`Remove ${title}`}
+                        disabled={!canManage}
+                        tooltipProps={iconTip('Remove role')}
+                        onClick={() => setRow(row.key, null)}
+                      >
+                        <Icon variant="TrashIcon" />
+                      </Button>
+                    ) : null}
+                    {kind ? (
+                      <Button onClick={() => undo(row.key)}>Undo</Button>
                     ) : null}
                   </div>
-                  <ScopeText scope={shown.scope} />
-                  {row.next && !inert ? (
-                    <PermissionDetails role={roleOf(shown.roleId)} />
-                  ) : null}
-                  {row.removedByOther ? (
-                    <Banner theme="warn">
-                      Another admin removed{' '}
-                      {roleTitle(
-                        row.removedByOther.role_id,
-                        row.removedByOther
-                      )}{' '}
-                      (
-                      {
-                        scopeSummary(fromBinding(row.removedByOther).scope)
-                          .label
-                      }
-                      ). Add the proposed role again or undo this change.
-                    </Banner>
-                  ) : null}
-                  {inert ? (
-                    <Text variant="subtext" theme="warn">
-                      This assignment grants no access. Its role or scope no
-                      longer exists.
-                    </Text>
-                  ) : null}
-                  {errorRowKey === row.key ? (
-                    <Text variant="subtext" theme="error">
-                      {accessError(error)?.error}
-                    </Text>
-                  ) : null}
                 </div>
-                <div className="flex items-center gap-2">
-                  {row.removedByOther ? (
-                    <Button
-                      disabled={!canManage}
-                      tooltipProps={
-                        !canManage ? { tipContent: readOnlyReason } : undefined
-                      }
-                      onClick={() =>
-                        setRows(
-                          rows.map((r) =>
-                            r === row ? { ...r, removedByOther: undefined } : r
-                          )
-                        )
-                      }
-                    >
-                      Add again
-                    </Button>
-                  ) : row.next && !inert ? (
-                    <Button
-                      disabled={!canManage}
-                      tooltipProps={
-                        !canManage ? { tipContent: readOnlyReason } : undefined
-                      }
-                      onClick={() => setStep({ name: 'role', key: row.key })}
-                    >
-                      Edit
-                    </Button>
-                  ) : null}
-                  {row.next && row.current ? (
-                    <Button
-                      disabled={!canManage}
-                      tooltipProps={
-                        !canManage ? { tipContent: readOnlyReason } : undefined
-                      }
-                      onClick={() => setRow(row.key, null)}
-                    >
-                      Remove
-                    </Button>
-                  ) : null}
-                  {kind ? (
-                    <Button onClick={() => undo(row.key)}>Undo</Button>
-                  ) : null}
-                </div>
+                {row.next && !inert ? (
+                  <PermissionDetails role={roleOf(shown.roleId)} />
+                ) : null}
+                {row.removedByOther ? (
+                  <Banner theme="warn">
+                    Another admin removed{' '}
+                    {roleTitle(row.removedByOther.role_id, row.removedByOther)}{' '}
+                    ({scopeSummary(fromBinding(row.removedByOther).scope).label}
+                    ). Add the proposed role again or undo this change.
+                  </Banner>
+                ) : null}
+                {inert ? (
+                  <Text variant="subtext" theme="warn">
+                    This assignment grants no access. Its role or scope no
+                    longer exists.
+                  </Text>
+                ) : null}
+                {errorRowKey === row.key ? (
+                  <Text variant="subtext" theme="error">
+                    {accessError(error)?.error}
+                  </Text>
+                ) : null}
               </li>
             )
           })}

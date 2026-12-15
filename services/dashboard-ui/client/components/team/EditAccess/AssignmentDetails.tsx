@@ -50,13 +50,22 @@ export function PermissionDetails({ role }: { role?: TRoleDefinitionView }) {
       <ul className="max-h-64 overflow-auto divide-y">
         {operations.map((op) => (
           <li key={op.id} className="flex flex-col gap-1 py-2">
-            <Text weight="strong">{op.title}</Text>
-            <Text family="mono" variant="subtext" className="break-all">
-              {op.id}
-            </Text>
-            <Text variant="subtext" theme="neutral">
-              {op.description}
-            </Text>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <Text weight="strong">{op.title}</Text>
+              <Text
+                family="mono"
+                variant="subtext"
+                theme="neutral"
+                className="break-all"
+              >
+                {op.id}
+              </Text>
+            </div>
+            {op.description ? (
+              <Text variant="subtext" theme="neutral">
+                {op.description}
+              </Text>
+            ) : null}
           </li>
         ))}
       </ul>
