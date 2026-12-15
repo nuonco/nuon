@@ -26,6 +26,9 @@ type PermissionsOperationDefinition struct {
 	// description
 	Description string `json:"description,omitempty"`
 
+	// domain
+	Domain PermissionsOperationDomain `json:"domain,omitempty"`
+
 	// id
 	ID PermissionsOperationID `json:"id,omitempty"`
 
@@ -44,6 +47,10 @@ func (m *PermissionsOperationDefinition) Validate(formats strfmt.Registry) error
 	var res []error
 
 	if err := m.validateCautions(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateDomain(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -90,6 +97,27 @@ func (m *PermissionsOperationDefinition) validateCautions(formats strfmt.Registr
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *PermissionsOperationDefinition) validateDomain(formats strfmt.Registry) error {
+	if swag.IsZero(m.Domain) { // not required
+		return nil
+	}
+
+	if err := m.Domain.Validate(formats); err != nil {
+		ve := new(errors.Validation)
+		if stderrors.As(err, &ve) {
+			return ve.ValidateName("domain")
+		}
+		ce := new(errors.CompositeError)
+		if stderrors.As(err, &ce) {
+			return ce.ValidateName("domain")
+		}
+
+		return err
 	}
 
 	return nil
@@ -174,6 +202,10 @@ func (m *PermissionsOperationDefinition) ContextValidate(ctx context.Context, fo
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateDomain(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateID(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -216,6 +248,28 @@ func (m *PermissionsOperationDefinition) contextValidateCautions(ctx context.Con
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *PermissionsOperationDefinition) contextValidateDomain(ctx context.Context, formats strfmt.Registry) error {
+
+	if swag.IsZero(m.Domain) { // not required
+		return nil
+	}
+
+	if err := m.Domain.ContextValidate(ctx, formats); err != nil {
+		ve := new(errors.Validation)
+		if stderrors.As(err, &ve) {
+			return ve.ValidateName("domain")
+		}
+		ce := new(errors.CompositeError)
+		if stderrors.As(err, &ce) {
+			return ce.ValidateName("domain")
+		}
+
+		return err
 	}
 
 	return nil
