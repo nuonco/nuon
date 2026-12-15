@@ -9,7 +9,7 @@ import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
 import type { TAccount } from '@/types'
 import { RemoveUserButton } from '@/components/team/RemoveUser'
-import { ChangeRoleButton } from '@/components/team/ChangeRole'
+import { EditAccessButton } from '@/components/team/EditAccess'
 import { RoleAssignments } from '@/components/team/RoleAssignments'
 import { roleAssignments, type TRoleAssignment } from '@/utils/role-bindings'
 
@@ -40,13 +40,7 @@ export function parseAccountToTableData(
   })
 }
 
-const ActionCell = ({
-  account,
-  isSelf,
-}: {
-  account: TAccount
-  isSelf: boolean
-}) => (
+const ActionCell = ({ account }: { account: TAccount }) => (
   <Dropdown
     id={`action-${account.id}`}
     buttonText={<Icon variant="DotsThreeIcon" size={20} weight="bold" />}
@@ -56,11 +50,9 @@ const ActionCell = ({
     alignment="right"
   >
     <Menu>
-      {!isSelf ? (
-        <span>
-          <ChangeRoleButton account={account} isMenuButton />
-        </span>
-      ) : null}
+      <span>
+        <EditAccessButton account={account} isMenuButton />
+      </span>
       <span>
         <RemoveUserButton account={account} isMenuButton />
       </span>
@@ -75,13 +67,11 @@ export const TeamTable = ({
   roleTitles,
   isLoading,
   pagination,
-  currentAccountId,
 }: {
   data: TAccount[]
   roleTitles: (roleType: string | undefined) => string
   isLoading: boolean
   pagination: { hasNext: boolean; offset: number; limit: number }
-  currentAccountId?: string
 }) => {
   const columns: ColumnDef<TTeamMemberRow>[] = useMemo(
     () => [
@@ -138,14 +128,11 @@ export const TeamTable = ({
         id: 'action',
         header: 'Action',
         cell: (props) => (
-          <ActionCell
-            account={props.row.original.account}
-            isSelf={props.row.original.account.id === currentAccountId}
-          />
+          <ActionCell account={props.row.original.account} />
         ),
       },
     ],
-    [currentAccountId]
+    []
   )
 
   return (
