@@ -15,7 +15,7 @@ import (
 // never sends action or runbook ids, so new ones never reach installs and the sync still
 // reports success. Never fatal — an unreachable or older control plane means no warning.
 func (s *Service) warnIfCLIOutdated(ctx context.Context) {
-	if version.IsDev() {
+	if version.CheckDisabled() || version.IsDev() {
 		return
 	}
 
