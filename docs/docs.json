@@ -215,7 +215,8 @@
                   "guides/install-configs",
                   "guides/install-config-syncing",
                   "guides/component-overrides",
-                  "guides/custom-domains"
+                  "guides/custom-domains",
+                  "guides/aws-marketplace"
                 ],
                 "expanded": false
               },
@@ -396,6 +397,7 @@
                 "group": "Configuration Types",
                 "pages": [
                   "config-ref/action",
+                  "config-ref/aws-marketplace",
                   "config-ref/branch",
                   "config-ref/break-glass",
                   "config-ref/inputs",

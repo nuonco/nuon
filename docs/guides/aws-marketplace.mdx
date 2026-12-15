@@ -1,0 +1,155 @@
+---
+title: "AWS Marketplace"
+description: "Sell your app through AWS Marketplace Quick Launch. A subscription creates the install, and ending it suspends and later deprovisions the install."
+keywords: ["aws marketplace", "quick launch", "saas", "container", "subscriptions", "agreements"]
+---
+
+<Note>
+  AWS Marketplace selling is in early access and is enabled per org. Ask Nuon to turn on the `aws-marketplace` feature
+  for your org. Until it is on, Nuon rejects the `aws_marketplace` config block, the `aws-marketplace-seller` cloud
+  connection preset, and the `nuon marketplace` commands.
+</Note>
+
+You can list an app on AWS Marketplace and let buyers deploy it into their own AWS account. The buyer starts in
+AWS Marketplace and finishes on a Nuon-hosted setup page. Nuon handles everything after that:
+
+1. The buyer subscribes to your SaaS product and is sent to the Nuon setup page.
+2. Nuon verifies the subscription, creates an install for the agreement, and shares the launch values with AWS
+   Marketplace.
+3. The buyer launches the Quick Launch CloudFormation stack in their account. Before the stack creates anything, it
+   checks with Nuon that the agreement is still active.
+4. The runner starts in the buyer's account and pulls your images from the AWS Marketplace registry. Nuon deploys the
+   app.
+5. When the agreement ends, Nuon suspends the install and deprovisions it once the grace period is over. If the buyer
+   subscribes again before then, they get a fresh install.
+
+## What you need
+
+- An AWS Marketplace seller account.
+- A **SaaS product** with a Quick Launch delivery option. Buyers subscribe to this product.
+- A **container product** to host the runner and component images. Buyers also subscribe to it as an add-on, which
+  gives their account pull access to the images.
+- An app whose sandbox and components can run from images published to the AWS Marketplace registry
+  (`709825985650.dkr.ecr.us-east-1.amazonaws.com`).
+
+## 1. Connect the seller account
+
+Create a cloud connection with the `aws-marketplace-seller` preset for the AWS account that owns your listings. See
+[Cloud Connections](/guides/cloud-connections) for how connections work in general.
+
+```bash
+nuon cloud-connections create \
+  --name acme-marketplace \
+  --platform aws \
+  --target-id 123456789012 \
+  --principal arn:aws:iam::123456789012:role/nuon-marketplace-seller \
+  --default-region us-east-1 \
+  --preset aws-marketplace-seller
+```
+
+Apply the generated setup in **us-east-1**. AWS Marketplace only sends agreement events in that region. Besides the
+IAM role and its permissions, the setup creates:
+
+- An S3 bucket named `nuon-marketplace-<account-id>-<connection-id>` for Quick Launch templates. Only objects under
+  `pkg/` are public, because buyers' CloudFormation fetches nested templates anonymously.
+- An EventBridge rule, API destination, and connection that forward agreement created and ended events to Nuon.
+
+Then verify the connection:
+
+```bash
+nuon cloud-connections verify <connection-id>
+```
+
+Verification also checks that the role can read your AWS Marketplace catalog.
+
+## 2. Add the `aws_marketplace` block
+
+Add an `aws_marketplace.toml` file to your app config:
+
+```toml
+saas_product_id            = "prod-0123456789abcdef0"
+container_product_id       = "prod-abcdef0123456789a"
+delivery_option_id         = "do-0123456789abcdef0"
+seller_cloud_connection_id = "<connection-id>"
+repository_prefix          = "acme/platform"
+package_bucket_name        = "nuon-marketplace-123456789012-<connection-id>"
+package_bucket_region      = "us-east-1"
+buyer_inputs               = ["admin_email"]
+grace_period               = "168h"
+```
+
+`buyer_inputs` lists the app inputs the setup page asks the buyer for. `grace_period` is how long an install keeps
+running after its agreement ends. It defaults to 7 days, and the minimum is 1 minute. See the
+[aws_marketplace reference](/config-ref/aws-marketplace) for every field.
+
+Sync the app as usual. In your SaaS product, set the fulfillment URL to
+`https://<your Nuon API>/v1/aws-marketplace/fulfillment`. Set the Quick Launch launch URL to
+`https://<your Nuon API>/v1/aws-marketplace/launch`.
+
+## 3. Publish images and the Quick Launch template
+
+Push the runner image and your component images to the container product's repositories, then publish them as a
+container version:
+
+```bash
+nuon marketplace release \
+  --version 1.4.0 \
+  --image 709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/platform/runner:1.4.0 \
+  --image 709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/platform/api:1.4.0 \
+  --notes "First release" \
+  --wait
+```
+
+AWS Marketplace scans each version before buyers can use it. `--wait` blocks until the scan finishes.
+
+Compile the Quick Launch package and point the delivery option at it:
+
+```bash
+nuon marketplace stage --submit
+```
+
+`stage` uploads the package to the seller bucket only when the stack changed since the last staged package. With
+`--submit`, it also starts the AWS Marketplace change set that updates the delivery option. You can follow the change
+set with:
+
+```bash
+nuon marketplace change-set <change-set-id> --wait
+```
+
+Set `auto_publish_templates = true` to submit template change sets on every stack change instead.
+
+## The buyer flow
+
+1. The buyer subscribes to the SaaS product and chooses **Set up your account**. AWS Marketplace posts them to the
+   fulfillment page.
+2. The page asks for a region and any `buyer_inputs`. It waits until the buyer has subscribed to the container add-on
+   and finished the AWS Marketplace permissions step.
+3. Nuon creates the install and shares its launch values with AWS Marketplace as deployment parameters.
+4. The buyer launches the Quick Launch stack. The launch page shows setup progress and links to the app when it is up.
+
+If you run your own registration page, call `nuon marketplace enroll` (or the enroll API) with the registration token
+and agreement ID that AWS Marketplace posted to your page. Repeat the call until the status is `ready`.
+
+## When an agreement ends
+
+When a buyer cancels, or the agreement expires, Nuon:
+
+1. Labels the install with the agreement's status and switches it to manual approval, so nothing deploys
+   automatically.
+2. Deprovisions the install when `grace_period` is over.
+
+If the buyer subscribes again, the new agreement gets a new install. The Quick Launch stack's agreement check stops a
+stack from being created or updated for an agreement that is no longer active.
+
+Nuon also checks each Marketplace install's agreement with AWS every hour. An agreement whose EventBridge event never
+arrived still suspends the install and starts the grace period.
+
+## Self-hosted control planes
+
+AWS Marketplace selling works on a self-hosted Nuon control plane, with these requirements:
+
+- The control plane's public API must be reachable from the internet. AWS Marketplace posts buyers to the setup
+  pages, EventBridge delivers agreement events to it, buyers' stacks call the agreement check, and AWS STS fetches the
+  OIDC keys from it.
+- OIDC signing keys must be configured, because the seller connection and the agreement event token depend on them.
+- The runner image you publish to the container product must match the runner version of your control plane.
