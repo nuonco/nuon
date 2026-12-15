@@ -200,8 +200,9 @@ outlive the one command it runs. See [claim matching](/concepts/oidc-federation#
 patterns.
 
 <Note>
-  Triggering an App Branch run currently requires `org_admin` permissions.
-  We are in the process of adding more roles so such broad permissions are not required.
+  Triggering an app branch run needs App Editor on the app, or a broader role. OIDC trust policies only take an
+  [org-wide preset](/concepts/access-control#org-wide-presets), so a trust policy for this workflow needs `org_admin`.
+  To limit the workflow to one app, use a [static API token](#using-static-api-tokens) instead.
 </Note>
 
 ### Using static API tokens
@@ -209,10 +210,20 @@ patterns.
 If you can't use OIDC — for example, your organization disallows the `id-token: write` permission — you can
 authenticate using a long-lived [API token](/concepts/api-tokens).
 
-Create a service account and a token for it, then save the token in a GitHub Actions secret named `NUON_API_TOKEN`.
+Create a service account with App Editor on the app, and a token for it. Then save the token in a GitHub Actions
+secret named `NUON_API_TOKEN`. Take the App Editor `role_id` from the ID column of `nuon roles catalog`.
+
+```json bindings.json
+[
+  {
+    "role_id": "<app editor role id>",
+    "scope": { "kind": "app", "id": "<app id>" }
+  }
+]
+```
 
 ```sh
-nuon service-accounts create --name github-actions --role org_admin
+nuon service-accounts create --name github-actions --bindings-file bindings.json
 nuon service-accounts tokens create --id <account-id> --name github-actions
 ```
 

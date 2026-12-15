@@ -1,51 +1,55 @@
 ---
 title: 'Team Management'
-description: "Add team members to your Nuon Org"
-keywords: ["invite team members", "org access", "add users", "team roles", "organization management"]
+description: "Invite team members to your Nuon org, change what they can access, and remove them."
+keywords: ["invite team members", "org access", "add users", "remove users", "team roles", "edit access", "organization management", "revoke invite"]
 ---
 
-You can add users to your Nuon Org using our CLI.
+Manage your team on the **Team** page of the dashboard. Only Org Admins can invite, change, or remove members. See [Access control](/concepts/access-control) for what each role allows.
 
-## Invite a user to your Org
+## Invite a team member
 
-You can invite a user by email to your Nuon Org using our cli:
+In the dashboard, open **Team** and invite the member by email:
+
+1. Choose a role. Roles you can't grant are disabled, with the reason.
+2. Under **Applies to**, choose the org, an app, or an install.
+3. Choose one app or install, or **All apps · current and future** or **All installs · current and future** to include ones created later.
+
+The invited user gets a welcome email. They join your org the next time they sign in to the dashboard. Accepting the invite adds this access to anything they already have in the org.
+
+Pending invites are listed on the **Team** page, where you can resend or revoke them. To change a pending invite's access, revoke it and send a new one. If its app or install is deleted before the user accepts, the invite stays pending; revoke it and send a new one.
+
+### Invite with the CLI
+
+Pass a role key from `nuon roles catalog` and where it applies:
 
 ```sh
 nuon orgs invite --email=user@yourdomain.com --role=app_editor --scope-kind=app --scope-id=<app id>
 ```
 
-Pass `--role` with a role key from `nuon roles catalog`, and the scope it applies to. See
-[Access control](/concepts/access-control) for what each role grants. `--scope-kind` must be one of the role's scopes
-in the catalog. For org scope you can leave out `--scope-id`. Pass `--scope-id='*'` to cover every app or install in
-the Org, including ones created later. `--role-id` takes a role's ID from the catalog instead of its key.
+`--scope-kind` must be one of the role's scopes in the catalog. For the org scope you can leave out `--scope-id`. Pass `--scope-id='*'` to cover every app or install in the org, including ones created later. `--role-id` takes a role's ID from the catalog instead of its key.
 
-Without a scope, `--role` takes the legacy `org_admin` or `org_read_only` preset for the whole Org, and omitting
-`--role` invites the user as an admin. These legacy presets are kept so existing scripts keep working.
+Without a scope, `--role` takes the `org_admin` or `org_read_only` [org-wide preset](/concepts/access-control#org-wide-presets), and leaving out `--role` invites the user as an Org Admin.
 
-Accepting the invite adds this access to anything the user already has in the Org. If the app or install is deleted
-before the user signs in, the invite stays pending; revoke it and send a new one.
-
-The invited user will get a welcome email, and when they sign into the dashboard next will automatically be added to
-your Org.
-
-## Change a member's role
-
-To change the role of an existing member, use their user ID. This requires org admin access.
-
-```sh
-nuon orgs update-user-role --user-id=<user-id> --role=org_read_only
-```
-
-This replaces the member's org-wide `org_admin` or `org_read_only` role and keeps any app or install roles. To grant or revoke a role on one app or install, use `nuon roles bindings`. See [Access control](/concepts/access-control#granting-roles).
-
-## View invites
-
-You can view invites for your Org using our cli:
+List pending invites:
 
 ```sh
 nuon orgs list-invites
 ```
 
-## Delete an invite / remove users
+## Change a member's access
 
-If you need to delete an invite, or remove a user from your Org, [please contact us](https://nuon.co/contact-us).
+On the **Team** page, open a member's menu and choose **Edit access**. Add, change, or remove roles, then review the changes before saving. The review shows each change and flags any change to a wider scope.
+
+A member must keep at least one role. To take away all of a member's access, remove them from the org instead. You can't edit your own access.
+
+From the CLI, `nuon orgs update-user-role` sets a member's [org-wide preset](/concepts/access-control#org-wide-presets) and keeps their app and install roles:
+
+```sh
+nuon orgs update-user-role --user-id=<user-id> --role=org_read_only
+```
+
+To grant, change, or revoke one app or install role, use [`nuon roles bindings`](/concepts/access-control#manage-access).
+
+## Remove a member
+
+On the **Team** page, open the member's menu and choose **Remove user**. Type their email to confirm. They lose all access to the org right away.

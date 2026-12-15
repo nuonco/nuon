@@ -8,7 +8,7 @@ An **API token** authenticates requests to the [Nuon Control Plane API](/concept
 
 ## Token types
 
-- **Service account token** — the supported kind of API token. The token belongs to a [service account](/concepts/service-accounts) and acts as that account, with the account's role, in the current org only. Create a service account with the role you want, then create one or more tokens for it.
+- **Service account token** — the supported kind of API token. The token belongs to a [service account](/concepts/service-accounts) and acts as that account, with the account's roles, in the current org only. Create a service account with the roles you want, then create one or more tokens for it.
 - **Personal token** (legacy, deprecated) — a token issued against a person's own account. Personal tokens are deprecated because they carry all of their creator's access, in every org that person belongs to. Existing personal tokens keep working until they are revoked; org admins can find and revoke them in the dashboard under **Settings → API tokens**, in the legacy personal tokens section.
 
 ## Token properties
@@ -18,7 +18,7 @@ An **API token** authenticates requests to the [Nuon Control Plane API](/concept
 | **Name** | A human-readable label to identify the token. Defaults to the service account's identity. |
 | **Duration** | How long the token is valid. Defaults to `8760h` (one year). |
 
-A token's permissions come from its service account's role. See [Access control](/concepts/access-control) for the available roles.
+A token's permissions come from its service account's roles. See [Access control](/concepts/access-control) for the available roles.
 
 Creating and managing API tokens requires **org admin** access.
 
@@ -26,11 +26,11 @@ Creating and managing API tokens requires **org admin** access.
 
 In the dashboard, go to **Settings → API tokens** to see and revoke the tokens in the org.
 
-In the CLI, tokens are managed through [service accounts](/concepts/service-accounts). A token's access comes from the account it belongs to, so you create a service account with the role you want, then create tokens for it.
+In the CLI, tokens are managed through [service accounts](/concepts/service-accounts). A token's access comes from the account it belongs to, so you create a service account with the roles you want, then create tokens for it.
 
 ### Creating a token
 
-Create a service account with a role, then create a token for it:
+Create a service account with a role, then create a token for it. To limit the token to one app or install, create the service account with [app or install roles](/concepts/service-accounts#create) instead.
 
 ```sh
 nuon service-accounts create --name ci --role org_read_only

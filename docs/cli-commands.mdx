@@ -30,11 +30,14 @@ nuon actions create-run -i customer1 -w pg_status
 |---------|--------------|
 | `nuon orgs select` | Switch your active org. A new trial account has a single org that's selected automatically when you log in, so you only need this once you belong to more than one. |
 | `nuon orgs current` | Show the active org. |
-| `nuon service-accounts create --name <name> --role <role>` | Create a [service account](/concepts/service-accounts) in the current org with a role (run `nuon roles list` or see [Access control](/concepts/access-control)). Requires org admin. |
+| `nuon orgs invite --email <email> --role <role key> --scope-kind <kind> --scope-id <id>` | Invite a team member with a role on the org, an app, or an install. See [Team management](/guides/team-management). Requires org admin. |
+| `nuon roles catalog` | List the roles in the current org with their IDs, scopes, and permissions. See [Access control](/concepts/access-control). |
+| `nuon roles bindings list --account-id <id>` | List an account's role assignments. `grant`, `replace`, and `revoke` change one assignment and keep the rest, and require org admin. |
+| `nuon service-accounts create --name <name> --role <preset>` | Create a [service account](/concepts/service-accounts) in the current org with the `org_admin` or `org_read_only` preset. Use `--bindings-file <file>` instead to give it app or install roles. Requires org admin. |
 | `nuon service-accounts tokens create --id <account-id>` | Create a durable API token for a service account (shown once). Add `--name` to label it and `--duration` to change the one-year default. |
 | `nuon service-accounts tokens list` | List the org's service account API tokens. Add `--id <account-id>` to only list one service account's tokens, or `--search <text>` to search by name or ID. |
 | `nuon service-accounts tokens delete --token-id <token-id>` | Revoke a service account's API token. |
-| `nuon orgs update-user-role --user-id <id> --role <role>` | Change an org member's role (run `nuon roles list` or see [Access control](/concepts/access-control)). Requires org admin. |
+| `nuon orgs update-user-role --user-id <id> --role <preset>` | Set an org member's `org_admin` or `org_read_only` [org-wide preset](/concepts/access-control#org-wide-presets), keeping their app and install roles. Requires org admin. |
 
 ## Apps & config
 

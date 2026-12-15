@@ -4,7 +4,7 @@ description: "Control-plane tools available to LLM clients via MCP."
 keywords: ["MCP", "tools", "agents", "whoami", "list_installs"]
 ---
 
-Writes are hidden from the stdio proxy unless `--allow-writes` is set. Setup examples always include that flag. HTTP MCP lists writes when the identity has [Admin](/concepts/access-control) (`org_admin`).
+Writes are hidden from the stdio proxy unless `--allow-writes` is set. Setup examples always include that flag. HTTP MCP lists every tool, and checks each call against the identity's [roles](/concepts/access-control).
 
 Timestamps in tool JSON are UTC (Zulu) RFC3339 and end in `Z` (for example `2026-09-04T04:23:00Z`). If you name a calendar day, clock time, or age, convert that UTC instant to the local machine’s timezone first. Do not say “today” or “yesterday” from the UTC date digits. That calendar day can be a day ahead of local time.
 
@@ -49,7 +49,7 @@ When you need the HTTP API calls you can make, fetch the OpenAPI schema at `{api
 
 ## Writes
 
-Mutating tools are prefixed with `WRITE OPERATION:` in their descriptions. The stdio proxy hides them unless you pass `--allow-writes`. The identity still needs [Admin](/concepts/access-control) (`org_admin`), not Read-only.
+Mutating tools are prefixed with `WRITE OPERATION:` in their descriptions. The stdio proxy hides them unless you pass `--allow-writes`. The identity also needs a [role](/concepts/access-control) that allows the change on its target, such as Install Editor on an install to deploy it. A call the identity's roles don't allow fails.
 
 ### Destructive tools
 
