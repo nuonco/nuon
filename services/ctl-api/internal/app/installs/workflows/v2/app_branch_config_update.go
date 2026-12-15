@@ -68,7 +68,7 @@ func AppBranchConfigUpdate(ctx workflow.Context, flw *app.Workflow) (*app.Genera
 		return sg.Result(steps), nil
 	}
 
-	stackChanged := diff != nil && diff.StackChanged
+	stackChanged := diff != nil && diff.StackChanged && !app.IsAWSMarketplaceInstall(install)
 
 	newAppCfg, err := activities.AwaitGetAppConfigByID(ctx, newAppConfigID)
 	if err != nil {
