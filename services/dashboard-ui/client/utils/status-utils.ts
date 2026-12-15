@@ -26,6 +26,8 @@ const STATUS_THEME_MAP: Record<string, TStatusTheme> = {
   verified: 'success',
   approved: 'success',
   success: 'success',
+  succeeded: 'success',
+  public: 'success',
 
   failed: 'error',
   error: 'error',
@@ -54,7 +56,10 @@ const STATUS_THEME_MAP: Record<string, TStatusTheme> = {
   'shutting-down': 'warn',
   offline: 'warn',
   degraded: 'warn',
+  restricted: 'warn',
 
+  limited: 'info',
+  preparing: 'info',
   executing: 'info',
   running: 'info',
   waiting: 'info',
@@ -105,6 +110,9 @@ const STATUS_ICON_MAP: Record<string, TStatusIconVariant> = {
   verified: 'CheckCircleIcon',
   approved: 'CheckCircleIcon',
   success: 'CheckCircleIcon',
+  succeeded: 'CheckCircleIcon',
+  public: 'CheckCircleIcon',
+  limited: 'CheckCircleIcon',
 
   failed: 'XCircleIcon',
   error: 'XCircleIcon',
@@ -127,7 +135,10 @@ const STATUS_ICON_MAP: Record<string, TStatusIconVariant> = {
   warn: 'WarningIcon',
   warning: 'WarningIcon',
   degraded: 'WarningIcon',
+  restricted: 'WarningIcon',
 
+  preparing: 'Loading',
+  applying: 'Loading',
   executing: 'Loading',
   running: 'Loading',
   waiting: 'Loading',

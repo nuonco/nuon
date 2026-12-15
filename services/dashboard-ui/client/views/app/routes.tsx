@@ -27,6 +27,7 @@ const PolicyAnalytics = lazy(() =>
 )
 import { Installs } from './Installs'
 import { InstallSyncs } from './InstallSyncs'
+import { AWSMarketplace } from './AWSMarketplace'
 import { InstallSyncDetail } from './InstallSyncDetail'
 import { Labels } from './Labels'
 import { Readme } from './Readme'
@@ -235,6 +236,7 @@ export const appRoutes: RouteObject[] = [
           { path: 'installs', element: <BranchInstalls /> },
           { path: 'install-configs', element: <InstallSyncs /> },
           { path: 'install-configs/:syncId', element: <InstallSyncDetail /> },
+          { path: 'aws-marketplace', element: <AWSMarketplace /> },
           { path: 'labels', element: <Labels /> },
           { path: 'readme', element: <Readme /> },
           { path: 'sandbox', element: <Sandbox /> },
@@ -279,6 +281,10 @@ export const appRoutes: RouteObject[] = [
           <InstallSyncDetail />,
           (p) => `install-configs/${p.syncId}`
         ),
+      },
+      {
+        path: ':orgId/apps/:appId/aws-marketplace',
+        element: legacy(<AWSMarketplace />, () => 'aws-marketplace'),
       },
       {
         path: ':orgId/apps/:appId/readme-studio',
