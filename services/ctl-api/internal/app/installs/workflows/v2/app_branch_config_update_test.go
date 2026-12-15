@@ -18,6 +18,7 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/nuonco/nuon/pkg/generics"
+	"github.com/nuonco/nuon/pkg/labels"
 	dataconverter "github.com/nuonco/nuon/pkg/temporal/dataconverter"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
@@ -149,6 +150,7 @@ type appBranchConfigUpdateSuite struct {
 	ensureRequests        []activities.EnsureInstallActionsInput
 	ensureErr             error
 	planOnly              bool
+	installLabels         labels.Labels
 }
 
 func TestAppBranchConfigUpdateSuite(t *testing.T) {
@@ -176,6 +178,7 @@ func (s *appBranchConfigUpdateSuite) SetupTest() {
 	s.ensureRequests = nil
 	s.ensureErr = nil
 	s.planOnly = true
+	s.installLabels = nil
 
 	// Registering by name is what lets the test env deserialize each call's
 	// arguments before handing them to the mock; without it the mock sees zero
@@ -228,7 +231,7 @@ func (s *appBranchConfigUpdateSuite) newAppConfig() *app.AppConfig {
 
 func (s *appBranchConfigUpdateSuite) mockActivities(diff *app.InstallConfigDiff, graphOrder []string) {
 	s.env.OnActivity("Get", mock.Anything, mock.Anything).Return(
-		&app.Install{ID: "install-1", AppConfigID: oldAppConfigID}, nil)
+		&app.Install{ID: "install-1", AppConfigID: oldAppConfigID, Labels: s.installLabels}, nil)
 	s.env.OnActivity("HasFeature", mock.Anything, mock.Anything).Return(true, nil)
 	s.env.OnActivity("GetAppConfig", mock.Anything, mock.Anything).Return(s.newAppConfig(), nil)
 	s.env.OnActivity("GetComponentBuildForConfigConnection", mock.Anything, mock.Anything).Return(
@@ -350,6 +353,24 @@ func (s *appBranchConfigUpdateSuite) TestStackChangeWaitsOnlyAfterTheStackApply(
 	names := stepNames(result.Steps)
 	s.Require().Equal([]int{indexOf(names, runnerHealthyStepName)}, gateIndexes(names))
 	s.Greater(indexOf(names, runnerHealthyStepName), indexOf(names, "await install stack"))
+}
+
+func (s *appBranchConfigUpdateSuite) TestMarketplaceStackChangeSkipsStackVersion() {
+	s.installLabels = labels.Labels{app.InstallLabelAWSMarketplace: "true"}
+
+	result := s.run(
+		&app.InstallConfigDiff{
+			StackChanged: true,
+			Changed:      []app.ComponentDiffEntry{{ComponentID: existingCompID}},
+		},
+		[]string{existingCompID},
+	)
+
+	names := stepNames(result.Steps)
+	s.Equal(-1, indexOf(names, "generate install stack"))
+	s.Equal(-1, indexOf(names, "await install stack"))
+	s.Require().Len(gateIndexes(names), 1)
+	s.Less(indexOf(names, runnerHealthyStepName), indexOf(names, "sync and plan existing"))
 }
 
 func (s *appBranchConfigUpdateSuite) TestWithoutStackChangeGatesUpFront() {
