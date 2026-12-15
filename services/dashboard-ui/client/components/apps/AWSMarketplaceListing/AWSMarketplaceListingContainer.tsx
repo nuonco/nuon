@@ -56,6 +56,7 @@ export const AWSMarketplaceListingContainer = () => {
 
   return (
     <AWSMarketplaceListing
+      appId={app?.id}
       listing={listing}
       isLoading={isLoading && !listing}
       orgId={org?.id}
