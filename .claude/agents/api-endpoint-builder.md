@@ -245,8 +245,8 @@ if !account.HasPermission("install:create") {
 ```
 
 **Role Management:**
-- Use `authzClient.CreateOrgRoles(ctx, orgID)` when creating organizations
-- Assign roles with `authzClient.AddAccountOrgRole(ctx, roleType, orgID, accountID)`
+- Use `authzClient.EnsureStandardRoles(ctx, orgID)` when creating organizations
+- Grant access with native role bindings (`acctClient.AddOrgRole` or the binding helpers in `internal/pkg/account`)
 - Always set account context before authz operations
 
 ### 5. Error Handling
