@@ -33,6 +33,9 @@ const (
 	// AppCloudConnectionPresetAcr captures enum value "acr"
 	AppCloudConnectionPresetAcr AppCloudConnectionPreset = "acr"
 
+	// AppCloudConnectionPresetAwsDashMarketplaceDashSeller captures enum value "aws-marketplace-seller"
+	AppCloudConnectionPresetAwsDashMarketplaceDashSeller AppCloudConnectionPreset = "aws-marketplace-seller"
+
 	// AppCloudConnectionPresetCustom captures enum value "custom"
 	AppCloudConnectionPresetCustom AppCloudConnectionPreset = "custom"
 
@@ -51,7 +54,7 @@ var appCloudConnectionPresetEnum []any
 
 func init() {
 	var res []AppCloudConnectionPreset
-	if err := json.Unmarshal([]byte(`["acr","custom","ecr","gar","stacks"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["acr","aws-marketplace-seller","custom","ecr","gar","stacks"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

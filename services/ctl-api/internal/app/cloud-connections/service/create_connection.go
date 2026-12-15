@@ -12,6 +12,7 @@ import (
 	cloudconnections "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 )
 
 type CreateRequest struct {
@@ -97,6 +98,17 @@ func (s *service) Create(ctx *gin.Context) {
 	if err := validateConnection(&connection); err != nil {
 		ctx.Error(userError(err))
 		return
+	}
+	if connection.Preset == app.CloudConnectionPresetAWSMarketplaceSeller {
+		enabled, err := s.featuresClient.OrgHasFeature(ctx, org.ID, app.OrgFeatureAWSMarketplace)
+		if err != nil {
+			ctx.Error(fmt.Errorf("unable to check feature: %w", err))
+			return
+		}
+		if !enabled {
+			ctx.Error(features.ErrFeatureNotEnabled(app.OrgFeatureAWSMarketplace))
+			return
+		}
 	}
 	for _, repository := range repositories {
 		if err := cloudconnections.ValidateImageRepository(&connection, repository); err != nil {

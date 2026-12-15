@@ -15,21 +15,24 @@ import (
 	apiPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/oidcissuer"
 )
 
 type Params struct {
 	fx.In
 
-	DB            *gorm.DB `name:"psql"`
-	Cfg           *internal.Config
-	EndpointAudit *apiPkg.EndpointAudit
-	Helpers       *cloudconnectionshelpers.Helpers
+	DB             *gorm.DB `name:"psql"`
+	Cfg            *internal.Config
+	EndpointAudit  *apiPkg.EndpointAudit
+	Helpers        *cloudconnectionshelpers.Helpers
+	FeaturesClient *features.Features
 }
 
 type service struct {
 	apiPkg.RouteRegister
 	db                  *gorm.DB
+	featuresClient      *features.Features
 	issuer              *oidcissuer.Issuer
 	jwks                oidcissuer.JWKS
 	helpers             *cloudconnectionshelpers.Helpers
@@ -47,6 +50,7 @@ func New(params Params) (*service, error) {
 	return &service{
 		RouteRegister:       apiPkg.RouteRegister{EndpointAudit: params.EndpointAudit},
 		db:                  params.DB,
+		featuresClient:      params.FeaturesClient,
 		issuer:              issuer,
 		jwks:                jwks,
 		helpers:             params.Helpers,
