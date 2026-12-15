@@ -39,7 +39,7 @@ func (m *middleware) Handler() gin.HandlerFunc {
 	if m.l != nil && allowLoopback {
 		m.l.Warn("plain-http loopback origins are allowed with credentials")
 	}
-	return cors.New(cors.Config{
+	handler := cors.New(cors.Config{
 		AllowOriginFunc: func(requestOrigin string) bool {
 			return isAllowedOrigin(appURL, requestOrigin, allowAll, allowLoopback)
 		},
@@ -74,6 +74,22 @@ func (m *middleware) Handler() gin.HandlerFunc {
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	})
+	return func(c *gin.Context) {
+		if marketplacePagePaths[c.Request.URL.Path] {
+			c.Next()
+			return
+		}
+		handler(c)
+	}
+}
+
+// marketplacePagePaths are pages AWS Marketplace opens by posting the buyer's
+// browser from aws.amazon.com. gin-contrib/cors rejects any request with a
+// foreign Origin, including top-level form posts, so these skip CORS. They
+// are unauthenticated and send no CORS headers, so other sites cannot read them.
+var marketplacePagePaths = map[string]bool{
+	"/v1/aws-marketplace/fulfillment": true,
+	"/v1/aws-marketplace/launch":      true,
 }
 
 func New(writer metrics.Writer, l *zap.Logger, cfg *internal.Config) *middleware {

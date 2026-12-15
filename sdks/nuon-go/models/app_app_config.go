@@ -35,6 +35,9 @@ type AppAppConfig struct {
 	// app id
 	AppID string `json:"app_id,omitempty"`
 
+	// aws marketplace
+	AwsMarketplace *AppAppAWSMarketplaceConfig `json:"aws_marketplace,omitempty"`
+
 	// break glass
 	BreakGlass *AppAppBreakGlassConfig `json:"break_glass,omitempty"`
 
@@ -141,6 +144,10 @@ func (m *AppAppConfig) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateAppBranch(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateAwsMarketplace(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -262,6 +269,29 @@ func (m *AppAppConfig) validateAppBranch(formats strfmt.Registry) error {
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("app_branch")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *AppAppConfig) validateAwsMarketplace(formats strfmt.Registry) error {
+	if swag.IsZero(m.AwsMarketplace) { // not required
+		return nil
+	}
+
+	if m.AwsMarketplace != nil {
+		if err := m.AwsMarketplace.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("aws_marketplace")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("aws_marketplace")
 			}
 
 			return err
@@ -686,6 +716,10 @@ func (m *AppAppConfig) ContextValidate(ctx context.Context, formats strfmt.Regis
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateAwsMarketplace(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateBreakGlass(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -805,6 +839,31 @@ func (m *AppAppConfig) contextValidateAppBranch(ctx context.Context, formats str
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("app_branch")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *AppAppConfig) contextValidateAwsMarketplace(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.AwsMarketplace != nil {
+
+		if swag.IsZero(m.AwsMarketplace) { // not required
+			return nil
+		}
+
+		if err := m.AwsMarketplace.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("aws_marketplace")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("aws_marketplace")
 			}
 
 			return err

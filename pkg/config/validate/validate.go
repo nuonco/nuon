@@ -89,6 +89,9 @@ func Validate(ctx context.Context, v *validator.Validate, a *config.AppConfig, o
 		func() error {
 			return a.RegistryRetention.Validate()
 		},
+		func() error {
+			return a.AWSMarketplace.Validate()
+		},
 
 		func() error {
 			return ValidateTemplateRefs(a)
