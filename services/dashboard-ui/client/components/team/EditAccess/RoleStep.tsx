@@ -8,11 +8,7 @@ import { Text } from '@/components/common/Text'
 import { Tooltip } from '@/components/common/Tooltip'
 import { FormSelect } from '@/components/common/form/FormSelect'
 import { RadioInput } from '@/components/common/form/RadioInput'
-import {
-  PermissionDetails,
-  RoleCautions,
-  RoleSummary,
-} from './AssignmentDetails'
+import { RoleDetails } from './AssignmentDetails'
 import { humanize } from '@/utils/string-utils'
 import { Select } from '@/components/common/form/Select'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
@@ -347,13 +343,7 @@ export const RoleStep = ({
             <hr />
           </>
         ) : null}
-        {role ? (
-          <section key={role.id} className="flex flex-col gap-3">
-            <RoleSummary role={role} />
-            <RoleCautions risks={risks} />
-            <PermissionDetails role={role} />
-          </section>
-        ) : null}
+        {role ? <RoleDetails key={role.id} role={role} risks={risks} /> : null}
       </form>
     </Modal>
   )
