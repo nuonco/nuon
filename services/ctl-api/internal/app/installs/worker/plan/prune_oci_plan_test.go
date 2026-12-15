@@ -29,6 +29,7 @@ func TestRepositoryNamedAfterInstall(t *testing.T) {
 
 func TestRegistryNamedAfterInstall(t *testing.T) {
 	gar := configs.OCIRegistryTypeGAR
+	acr := configs.OCIRegistryTypeACR
 	tests := map[string]struct {
 		registryType configs.OCIRegistryType
 		repository   string
@@ -39,6 +40,9 @@ func TestRegistryNamedAfterInstall(t *testing.T) {
 		"gar repo prefixed":           {gar, "us-central1-docker.pkg.dev/proj/n-inl123/api", "inl123", true},
 		"gar shared repo":             {gar, "us-central1-docker.pkg.dev/proj/shared/api", "inl123", false},
 		"gar install id only in path": {gar, "us-central1-docker.pkg.dev/inl123/shared/api", "inl123", false},
+		"acr registry is install id":  {acr, "inl123/api", "inl123", true},
+		"acr registry suffixed":       {acr, "inl123acr/api", "inl123", true},
+		"acr shared registry":         {acr, "shared/inl123", "inl123", false},
 		"ecr is not handled here":     {configs.OCIRegistryTypeECR, "123.dkr.ecr.us-east-1.amazonaws.com/inl123", "inl123", false},
 		"empty install id":            {gar, "us-central1-docker.pkg.dev/proj/inl123/api", "", false},
 	}

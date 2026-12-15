@@ -103,8 +103,8 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		return errors.Wrap(err, "unable to get install stack")
 	}
 	outputs := stack.InstallStackOutputs
-	if outputs.AWSStackOutputs == nil && outputs.GCPStackOutputs == nil {
-		l.Info("registry pruning supports aws and gcp installs only, skipping registry prune")
+	if outputs.AWSStackOutputs == nil && outputs.GCPStackOutputs == nil && outputs.AzureStackOutputs == nil {
+		l.Info("install stack has no cloud outputs yet, skipping registry prune")
 		return nil
 	}
 

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/opencontainers/go-digest"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"golang.org/x/sync/errgroup"
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
@@ -107,6 +109,17 @@ func fetchManifestRefs(ctx context.Context, repo *remote.Repository, d string) (
 		return nil, fmt.Errorf("unable to parse manifest: %w", err)
 	}
 	return &refs, nil
+}
+
+// deleteManifestOCI deletes a manifest by digest over the distribution API.
+// The descriptor carries no media type so oras deletes it directly instead of
+// rewriting a referrers tag index.
+func deleteManifestOCI(ctx context.Context, repo *remote.Repository, d string) error {
+	dg, err := digest.Parse(d)
+	if err != nil {
+		return err
+	}
+	return mapOCIErr(repo.Manifests().Delete(ctx, ocispec.Descriptor{Digest: dg}))
 }
 
 func mapOCIErr(err error) error {
