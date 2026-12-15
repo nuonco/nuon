@@ -11,6 +11,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/metrics"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
+	cloudconnections "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections"
 	componenthelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/components/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
@@ -21,6 +22,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	flowclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/client"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/oidcissuer"
 	queueclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/telemetrytoken"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/workloadjwt"
@@ -82,6 +84,8 @@ type service struct {
 	audit                *audit.Emitter
 	workloadJWT          *workloadjwt.Verifier
 	telemetryTokenIssuer *telemetrytoken.Issuer
+
+	cloudConnectionIssuer *oidcissuer.Issuer
 }
 
 var _ api.Service = (*service)(nil)
@@ -89,6 +93,13 @@ var _ api.Service = (*service)(nil)
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	s.POST(ge, "/v1/installs/:install_id/phone-home/:phone_home_id", s.InstallPhoneHome, api.APIContextTypePublic, true)
 	s.POST(ge, "/v1/installs/:install_id/phone-home/:phone_home_id/deprovision", s.InstallPhoneHomeDeprovision, api.APIContextTypePublic, false)
+
+	ge.POST("/v1/aws-marketplace/agreement-check", s.CheckAWSMarketplaceAgreement)
+	ge.POST("/v1/aws-marketplace/events/:connection_id", s.HandleAWSMarketplaceEvent)
+	ge.GET("/v1/aws-marketplace/fulfillment", s.AWSMarketplaceFulfillment)
+	ge.POST("/v1/aws-marketplace/fulfillment", s.AWSMarketplaceFulfillment)
+	ge.GET("/v1/aws-marketplace/launch", s.AWSMarketplaceLaunch)
+	ge.POST("/v1/aws-marketplace/launch", s.AWSMarketplaceLaunch)
 
 	org := require.NativeRoute(ge, require.Collection(permissions.InstallInspect, s.installCollection))
 
@@ -103,6 +114,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	{
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/installs", s.GetAppInstalls)
 		s.POST(require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)), "/installs", s.CreateInstall, api.APIContextTypePublic, true) // Deprecated
+		require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/aws-marketplace/enroll", s.EnrollAWSMarketplaceSubscription)
 
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/fleet", s.GetAppFleet)
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/fleet/installs", s.GetAppFleetInstalls)
@@ -420,6 +432,10 @@ func New(params Params) (*service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initialize telemetry token issuer: %w", err)
 	}
+	cloudConnectionIssuer, _, err := cloudconnections.IssuerFromConfig(params.Cfg)
+	if err != nil {
+		return nil, err
+	}
 
 	return &service{
 		RouteRegister: api.RouteRegister{
@@ -447,6 +463,8 @@ func New(params Params) (*service, error) {
 		audit:                params.Audit,
 		workloadJWT:          workloadjwt.NewVerifier(),
 		telemetryTokenIssuer: issuer,
+
+		cloudConnectionIssuer: cloudConnectionIssuer,
 	}, nil
 }
 

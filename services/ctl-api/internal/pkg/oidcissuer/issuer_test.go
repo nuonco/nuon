@@ -155,6 +155,21 @@ func TestIssuerMint(t *testing.T) {
 	}
 }
 
+func TestIssuerDeriveToken(t *testing.T) {
+	key := testRSAPrivateKey(t)
+	issuer := newTestIssuer(t, key, "test-key-1", time.Now())
+	reloaded, _, err := NewFromJWKS("https://ctl.example.com", testPrivateJWKS(t, key, "test-key-1"))
+	require.NoError(t, err)
+
+	token := issuer.DeriveToken("events", "cc_example")
+	require.Equal(t, token, reloaded.DeriveToken("events", "cc_example"))
+	require.True(t, reloaded.VerifyDerivedToken("events", "cc_example", token))
+	require.False(t, issuer.VerifyDerivedToken("events", "cc_other", token))
+	require.False(t, issuer.VerifyDerivedToken("other", "cc_example", token))
+	require.False(t, issuer.VerifyDerivedToken("events", "cc_example", ""))
+	require.NotEqual(t, token, newTestIssuer(t, testRSAPrivateKey(t), "test-key-2", time.Now()).DeriveToken("events", "cc_example"))
+}
+
 func TestIssuerDiscoveryDocumentMatchesIssuer(t *testing.T) {
 	key := testRSAPrivateKey(t)
 	issuer, err := New("https://ctl.example.com/", key, "test-key-1")
