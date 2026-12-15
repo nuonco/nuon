@@ -21,6 +21,7 @@ export interface IModal
   isVisible?: boolean
   modalId?: string
   modalKey?: string
+  onRequestClose?: () => void
   onClose?: () => void
   primaryActionTrigger?: IButtonAsButton
   primaryActionTooltip?: React.ReactNode
@@ -41,6 +42,7 @@ export const ModalBase = ({
   isVisible = false,
   modalId,
   modalKey,
+  onRequestClose,
   onClose,
   primaryActionTrigger,
   primaryActionTooltip,
@@ -52,6 +54,7 @@ export const ModalBase = ({
 }: Omit<IModal, 'triggerButton'>) => {
   const { removeModal, modals } = useSurfaces()
   const handleClose = () => {
+    if (onRequestClose) return onRequestClose()
     if (onClose) onClose?.()
     removeModal(modalId, modalKey)
   }
