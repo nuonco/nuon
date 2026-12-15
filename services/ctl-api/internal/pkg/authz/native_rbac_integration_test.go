@@ -2,6 +2,7 @@ package authz_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/migration"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
@@ -21,18 +21,15 @@ import (
 )
 
 // historicalAccount keeps the legacy comparison independent of native runtime loading.
-func (s *EnsureStackInstallRoleTestSuite) historicalAccount(ctx context.Context, accountID string) *app.Account {
+func (s *AuthzIntegrationTestSuite) historicalAccount(ctx context.Context, accountID string) *app.Account {
 	var acct app.Account
 	require.NoError(s.T(), s.deps.DB.WithContext(ctx).
 		Preload("Roles.Org").Preload("Roles.Policies").
 		Where(app.Account{ID: accountID}).First(&acct).Error)
-	authority, err := s.deps.Client.LoadAccountPermissions(ctx, &acct)
-	require.NoError(s.T(), err)
-	acct.Authority = authority
 	return &acct
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestConversionCustomerRoles() {
+func (s *AuthzIntegrationTestSuite) TestConversionCustomerRoles() {
 	t := s.T()
 	ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -156,7 +153,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestConversionCustomerRoles() {
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestConversionWorkloads() {
+func (s *AuthzIntegrationTestSuite) TestConversionWorkloads() {
 	t := s.T()
 	ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -183,12 +180,18 @@ func (s *EnsureStackInstallRoleTestSuite) TestConversionWorkloads() {
 	version := s.deps.Seeder.CreateInstallStackVersion(ctx, t, install.ID, install.InstallStack.ID, install.AppConfigID)
 	phoneHome, err := client.EnsurePhoneHomeServiceAccount(ctx, org.ID, install.InstallStack.ID, version.ID)
 	require.NoError(t, err)
-	require.NoError(t, s.deps.Client.EnsureRunnerRole(ctx, org.ID, install.ID, runnerAccount.ID))
-	require.NoError(t, s.deps.Client.EnsureRunnerJobRole(ctx, org.ID, job.ID, install.ID, jobAccount.AccountID))
-	require.NoError(t, s.deps.Client.EnsureStackInstallRole(ctx, org.ID, install.ID, stackAccount.AccountID))
-	require.NoError(t, s.deps.Client.EnsureLogStreamRole(ctx, org.ID, *job.LogStreamID, logAccount.AccountID))
-	require.NoError(t, s.deps.Client.EnsureTelemetryCollectorRole(ctx, org.ID, install.ID, collector.AccountID))
-	require.NoError(t, s.deps.Client.EnsurePhoneHomeRole(ctx, org.ID, version.ID, phoneHome.AccountID))
+	s.deps.Seeder.CreateLegacyRole(ctx, t, org.ID, runnerAccount.ID, app.RoleTypeRunnerIdentity,
+		`{"api":"runner","kind":"bundle","permissions":["org.read","org.write"],"binding_kind":"org"}`)
+	s.deps.Seeder.CreateLegacyRole(ctx, t, org.ID, jobAccount.AccountID, app.RoleTypeRunnerJob,
+		fmt.Sprintf(`{"api":"runner","kind":"resource_rules","binding_kind":"org","rules":[{"scope":{"kind":"runner-job","id":%q},"permissions":["runner_job.all"]},{"scope":{"kind":"install","id":%q},"permissions":["install.all"]}]}`, job.ID, install.ID))
+	s.deps.Seeder.CreateLegacyRole(ctx, t, org.ID, stackAccount.AccountID, app.RoleTypeStack,
+		fmt.Sprintf(`{"api":"stack","kind":"resource_rules","binding_kind":"org","rules":[{"scope":{"kind":"install","id":%q},"permissions":["stack.all"]}]}`, install.ID))
+	s.deps.Seeder.CreateLegacyRole(ctx, t, org.ID, logAccount.AccountID, app.RoleTypeLogStream,
+		fmt.Sprintf(`{"api":"runner","kind":"resource_rules","binding_kind":"org","rules":[{"scope":{"kind":"log_stream","id":%q},"permissions":["log_stream.create"]}]}`, *job.LogStreamID))
+	s.deps.Seeder.CreateLegacyRole(ctx, t, org.ID, collector.AccountID, app.RoleTypeTelemetryCollector,
+		fmt.Sprintf(`{"api":"runner","kind":"resource_rules","binding_kind":"org","rules":[{"scope":{"kind":"install","id":%q},"permissions":["telemetry.all"]}]}`, install.ID))
+	s.deps.Seeder.CreateLegacyRole(ctx, t, org.ID, phoneHome.AccountID, app.RoleTypePhoneHome,
+		fmt.Sprintf(`{"kind":"resource_rules","binding_kind":"org","rules":[{"scope":{"kind":"phone_home","id":%q},"permissions":["phone_home.create"]}]}`, version.ID))
 	require.NoError(t, db.Unscoped().Where("principal_id IN ?", []string{runnerAccount.ID, jobAccount.AccountID, stackAccount.AccountID, logAccount.AccountID, collector.AccountID, phoneHome.AccountID}).Delete(&app.RoleBinding{}).Error)
 	type want struct {
 		key  roles.Key
@@ -250,13 +253,15 @@ func (s *EnsureStackInstallRoleTestSuite) TestConversionWorkloads() {
 		"phone home":         {phoneHome.AccountID, permissions.StackVersionReport, permissions.KindPhoneHome, version.ID, permissions.KindPhoneHome, permissions.PermissionCreate, permissions.APIStack},
 	} {
 		legacy := s.historicalAccount(ctx, tc.accountID)
-		api, enforced, err := authz.APIForRoles(legacy.Roles)
+		require.Len(t, legacy.Roles, 1)
+		api, enforced, err := migration.APIFromRole(&legacy.Roles[0])
 		require.NoError(t, err, name)
 		object := permissions.Object(org.ID, tc.legacyKind, tc.id)
 		if tc.legacyKind == permissions.KindOrg {
 			object = org.ID
 		}
-		old := (!enforced || api == tc.api) && legacy.Authority.CanPerform(object, tc.verb, false) == nil
+		verb := legacy.AllPermissions[object]
+		old := (!enforced || api == tc.api) && (verb == permissions.PermissionAll || verb == tc.verb)
 		require.True(t, old, "%s: historical fixture must allow its own workload operation", name)
 		grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, tc.accountID)
 		require.NoError(t, err, name)

@@ -81,19 +81,3 @@ func (t ResolvedTarget) validateAncestry() error {
 	}
 	return nil
 }
-
-func (s Scope) covers(target ResolvedTarget) bool {
-	if s.OrgID != target.OrgID {
-		return false
-	}
-	switch s.Kind {
-	case KindOrg:
-		return true
-	case KindApp:
-		return s.ID == target.AppID
-	case KindInstall:
-		return s.ID == target.InstallID
-	default:
-		return s.Kind == target.Kind && s.ID == target.ID
-	}
-}
