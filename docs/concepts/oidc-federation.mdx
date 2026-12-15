@@ -8,7 +8,7 @@ keywords: ["OIDC", "workload identity federation", "token exchange", "GitHub Act
 
 This works with **any OIDC-compatible identity**, and from any client, since the exchange is a plain API call. Unlike an [API token](/concepts/api-tokens) or a token minted for a [service account](/concepts/service-accounts), there is no credential to store, distribute, or rotate.
 
-Managing OIDC federation requires **org admin** access.
+Managing OIDC federation requires **Org Admin** access.
 
 ## How it works
 
@@ -27,11 +27,17 @@ The exchange endpoint requires no Nuon credentials — trust is established enti
 | **Issuer URL** | The exact `iss` of the OIDC provider to trust, e.g. `https://token.actions.githubusercontent.com`. Nuon fetches this issuer's JWKS to verify signatures. Required. |
 | **Audience** | The expected `aud` claim on the presented token. Required. |
 | **Claim conditions** | Claims the token must satisfy. A `sub` condition is required. |
-| **Role** | The permissions granted to exchanged tokens. Defaults to `org_read_only`. See [Access control](/concepts/access-control) for the available roles. |
+| **Role** | An org-wide preset: `org_read_only` (Org Reader, the default) or `org_admin` (Org Admin). |
 | **Token duration** | Lifetime of the exchanged token, in seconds. Defaults to `3600`; maximum `86400`. |
 | **Enabled** | Whether the policy accepts exchanges. |
 
-Each trust policy is backed by a dedicated [service account](/concepts/service-accounts) that carries its role. Creating and managing trust policies requires **org admin** access.
+## Choose a role
+
+Each trust policy has a dedicated [service account](/concepts/service-accounts). Use [Org Reader](/concepts/access-control#organization-roles) for workflows that inspect apps and installs. Org Admin grants broad access across the org. If a workflow needs to deploy to just one app, the trust policy's role selector can't express that scope. Use a [scoped service account](/concepts/service-accounts#create) with an API token instead.
+
+## Token restrictions
+
+Even with Org Admin, a token obtained through OIDC exchange can't create organizations or API tokens. For those operations, sign in as a user with the required permissions.
 
 ## Claim matching
 
