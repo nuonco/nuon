@@ -3,6 +3,7 @@ package service
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"net/http"
@@ -25,6 +26,7 @@ const marketplaceRootTemplateKey = "template.json"
 var marketplaceNestedNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 type marketplaceNestedTemplate struct {
+	logicalID    string
 	key          string
 	source       string
 	contentsHash string
@@ -68,9 +70,10 @@ func (s *service) GetAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 	}
 
 	pkg := &cloudformation.MarketplacePackage{
-		S3BucketName:   ctx.Query("s3_bucket_name"),
-		S3BucketRegion: ctx.Query("s3_bucket_region"),
-		S3KeyPrefix:    ctx.Query("s3_key_prefix"),
+		S3BucketName:      ctx.Query("s3_bucket_name"),
+		S3BucketRegion:    ctx.Query("s3_bucket_region"),
+		S3KeyPrefix:       ctx.Query("s3_key_prefix"),
+		AgreementCheckURL: ctx.Query("agreement_check_url"),
 	}
 	root, nested, err := s.compileMarketplaceTemplate(ctx, cfg, pkg)
 	if err != nil {
@@ -90,8 +93,8 @@ func (s *service) GetAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 
 func (s *service) marketplaceNestedTemplates(cfg *app.AppConfig) ([]marketplaceNestedTemplate, error) {
 	nested := []marketplaceNestedTemplate{
-		{key: nestedTemplateKey("vpc", cfg.StackConfig.VPCNestedTemplateURL), source: cfg.StackConfig.VPCNestedTemplateURL},
-		{key: nestedTemplateKey("runner", cfg.StackConfig.RunnerNestedTemplateURL), source: cfg.StackConfig.RunnerNestedTemplateURL},
+		{logicalID: "VPC", key: nestedTemplateKey("vpc", cfg.StackConfig.VPCNestedTemplateURL), source: cfg.StackConfig.VPCNestedTemplateURL},
+		{logicalID: "RunnerAutoScalingGroup", key: nestedTemplateKey("runner", cfg.StackConfig.RunnerNestedTemplateURL), source: cfg.StackConfig.RunnerNestedTemplateURL},
 	}
 	for _, stack := range cfg.StackConfig.CustomNestedStacks {
 		if !marketplaceNestedNamePattern.MatchString(stack.Name) {
@@ -99,6 +102,7 @@ func (s *service) marketplaceNestedTemplates(cfg *app.AppConfig) ([]marketplaceN
 		}
 		source := cloudformation.ResolveCustomNestedStackTemplateURL(s.cfg.AWSCloudFormationStackTemplateBaseURL, cfg.OrgID, cfg.AppID, stack)
 		nested = append(nested, marketplaceNestedTemplate{
+			logicalID:    cloudformation.SanitizeNestedStackLogicalID(stack.Name),
 			key:          nestedTemplateKey("custom-"+stack.Name, source),
 			source:       source,
 			contentsHash: stack.ContentsHash,
@@ -118,21 +122,13 @@ func (s *service) marketplaceNestedTemplates(cfg *app.AppConfig) ([]marketplaceN
 	return nested, nil
 }
 
-func (s *service) marketplacePackageArchive(ctx *gin.Context, root []byte, nested []marketplaceNestedTemplate) ([]byte, error) {
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	write := func(name string, data []byte) error {
-		w, err := zw.Create(name)
-		if err != nil {
-			return err
-		}
-		_, err = w.Write(data)
-		return err
-	}
+type marketplacePackageFile struct {
+	key  string
+	data []byte
+}
 
-	if err := write(marketplaceRootTemplateKey, root); err != nil {
-		return nil, fmt.Errorf("write root template: %w", err)
-	}
+func (s *service) marketplacePackageFiles(ctx context.Context, root []byte, nested []marketplaceNestedTemplate) ([]marketplacePackageFile, error) {
+	files := []marketplacePackageFile{{key: marketplaceRootTemplateKey, data: root}}
 	for _, n := range nested {
 		data, err := publishactivities.FetchStackAsset(ctx, n.source, s.cfg.AWSCloudFormationStackTemplateBaseURL, publishactivities.MaxStackAssetBytes)
 		if err != nil {
@@ -143,11 +139,28 @@ func (s *service) marketplacePackageArchive(ctx *gin.Context, root []byte, neste
 				return nil, fmt.Errorf("nested template %s content hash mismatch: expected %s, got %s", n.key, n.contentsHash, actual)
 			}
 		}
-		if err := write(n.key, data); err != nil {
-			return nil, fmt.Errorf("write nested template %s: %w", n.key, err)
-		}
+		files = append(files, marketplacePackageFile{key: n.key, data: data})
+	}
+	return files, nil
+}
+
+func (s *service) marketplacePackageArchive(ctx *gin.Context, root []byte, nested []marketplaceNestedTemplate) ([]byte, error) {
+	files, err := s.marketplacePackageFiles(ctx, root, nested)
+	if err != nil {
+		return nil, err
 	}
 
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, f := range files {
+		w, err := zw.Create(f.key)
+		if err != nil {
+			return nil, fmt.Errorf("write %s: %w", f.key, err)
+		}
+		if _, err := w.Write(f.data); err != nil {
+			return nil, fmt.Errorf("write %s: %w", f.key, err)
+		}
+	}
 	if err := zw.Close(); err != nil {
 		return nil, fmt.Errorf("close package: %w", err)
 	}
