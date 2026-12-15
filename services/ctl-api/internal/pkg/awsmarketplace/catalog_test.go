@@ -2,6 +2,7 @@ package awsmarketplace
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -44,7 +45,7 @@ func TestQuickLaunchTemplateChange(t *testing.T) {
 	entity := entityFixture(t)
 	newURL := "https://acme-pkg.s3.us-east-1.amazonaws.com/pkg/abc/template.json"
 
-	change, id, err := QuickLaunchTemplateChange("prod-acme", "", newURL, entity)
+	change, id, err := QuickLaunchTemplateChange("prod-acme", "", newURL, DeliveryURLs{}, entity)
 	require.NoError(t, err)
 	assert.Equal(t, "do-quicklaunch", id)
 	assert.Equal(t, "UpdateDeliveryOptions", change.ChangeType)
@@ -93,12 +94,84 @@ func TestQuickLaunchTemplateChange(t *testing.T) {
 	assert.Contains(t, current, "/old/template.json")
 }
 
+func TestQuickLaunchTemplateChangeDeliveryURLs(t *testing.T) {
+	entity := entityFixture(t)
+	urls := PlaneDeliveryURLs("https://api.acme.example.com/")
+	assert.Equal(t, DeliveryURLs{
+		FulfillmentURL: "https://api.acme.example.com/v1/aws-marketplace/fulfillment",
+		LaunchURL:      "https://api.acme.example.com/v1/aws-marketplace/launch",
+	}, urls)
+
+	match, err := DeliveryURLsMatch(entity, "", urls)
+	require.NoError(t, err)
+	assert.False(t, match)
+
+	change, _, err := QuickLaunchTemplateChange("prod-acme", "", "https://acme-pkg.s3.amazonaws.com/t.json", urls, entity)
+	require.NoError(t, err)
+	raw, err := json.Marshal(change.Details)
+	require.NoError(t, err)
+	var got struct {
+		DeliveryOptions []struct {
+			ID      string `json:"Id"`
+			Details struct {
+				SaaS map[string]any `json:"SaaSUrlDeliveryOptionDetails"`
+			}
+		}
+	}
+	require.NoError(t, json.Unmarshal(raw, &got))
+	require.Len(t, got.DeliveryOptions, 1)
+	quick := got.DeliveryOptions[0]
+	assert.Equal(t, "do-quicklaunch", quick.ID)
+	assert.Equal(t, urls.FulfillmentURL, quick.Details.SaaS["FulfillmentUrl"])
+	assert.Equal(t, urls.LaunchURL, quick.Details.SaaS["LaunchUrl"])
+	assert.Equal(t, "Subscribe, then launch.", quick.Details.SaaS["UsageInstructions"])
+
+	plain, ok := FulfillmentURLChange("prod-acme", entity, urls)
+	require.True(t, ok)
+	options := plain.Details.(map[string]any)["DeliveryOptions"].([]any)
+	require.Len(t, options, 1)
+	assert.Equal(t, map[string]any{
+		"Id":      "do-plain",
+		"Details": map[string]any{"SaaSUrlDeliveryOptionDetails": map[string]any{"FulfillmentUrl": urls.FulfillmentURL}},
+	}, options[0])
+}
+
+func TestDeliveryURLsMatch(t *testing.T) {
+	urls := PlaneDeliveryURLs("https://api.acme.example.com")
+	set := func(entity map[string]any, id, key, value string) {
+		for _, o := range entity["Versions"].([]any)[0].(map[string]any)["DeliveryOptions"].([]any) {
+			if opt := o.(map[string]any); opt["Id"] == id {
+				opt[key] = value
+			}
+		}
+	}
+
+	entity := entityFixture(t)
+	set(entity, "do-quicklaunch", "FulfillmentUrl", urls.FulfillmentURL)
+	set(entity, "do-quicklaunch", "LaunchUrl", urls.LaunchURL)
+	set(entity, "do-plain", "FulfillmentUrl", urls.FulfillmentURL)
+	match, err := DeliveryURLsMatch(entity, "", urls)
+	require.NoError(t, err)
+	assert.True(t, match)
+
+	_, ok := FulfillmentURLChange("prod-acme", entity, urls)
+	assert.False(t, ok)
+
+	set(entity, "do-plain", "FulfillmentUrl", "https://api.other.example.com/v1/aws-marketplace/fulfillment")
+	match, err = DeliveryURLsMatch(entity, "", urls)
+	require.NoError(t, err)
+	assert.False(t, match)
+}
+
 func TestQuickLaunchTemplateChangeErrors(t *testing.T) {
 	entity := entityFixture(t)
-	_, _, err := QuickLaunchTemplateChange("prod-acme", "do-missing", "https://x", entity)
+	_, _, err := QuickLaunchTemplateChange("prod-acme", "do-missing", "https://x", DeliveryURLs{}, entity)
 	assert.ErrorContains(t, err, "do-missing")
 
-	_, _, err = QuickLaunchTemplateChange("prod-acme", "", "https://x", map[string]any{})
+	_, _, err = QuickLaunchTemplateChange("prod-acme", "", "https://x", DeliveryURLs{}, map[string]any{})
+	assert.ErrorContains(t, err, "enable Quick Launch")
+
+	_, err = DeliveryURLsMatch(map[string]any{}, "", DeliveryURLs{})
 	assert.ErrorContains(t, err, "enable Quick Launch")
 }
 
@@ -120,4 +193,16 @@ func TestContainerVersionChange(t *testing.T) {
 	assert.Error(t, err)
 	_, err = ContainerVersionChange("", ContainerVersion{Version: "1", Images: []string{img}})
 	assert.Error(t, err)
+}
+
+func TestChangeRequestToken(t *testing.T) {
+	change := func(url string) Change {
+		return Change{ChangeType: "UpdateDeliveryOptions", EntityType: saasProductEntityType, EntityID: "prod-acme", Details: map[string]any{"FulfillmentUrl": url}}
+	}
+	a := ChangeRequestToken("nuon-tpl-", "2026-01-01T00:00:00Z", change("https://a.example.com"))
+	assert.Len(t, a, 36)
+	assert.True(t, strings.HasPrefix(a, "nuon-tpl-"))
+	assert.Equal(t, a, ChangeRequestToken("nuon-tpl-", "2026-01-01T00:00:00Z", change("https://a.example.com")))
+	assert.NotEqual(t, a, ChangeRequestToken("nuon-tpl-", "2026-01-02T00:00:00Z", change("https://a.example.com")))
+	assert.NotEqual(t, a, ChangeRequestToken("nuon-tpl-", "2026-01-01T00:00:00Z", change("https://b.example.com")))
 }
