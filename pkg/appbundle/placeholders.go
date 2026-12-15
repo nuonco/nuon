@@ -12,6 +12,10 @@ func InputPlaceholder(name string) string {
 	return InputPlaceholderPrefix + name + "__"
 }
 
+// StackRegionPlaceholder renders wherever a config references the install's
+// cloud region before the stack is deployed.
+const StackRegionPlaceholder = "__NUON_CUSTOMER_MANAGED_STACK_region__"
+
 const componentOutputPlaceholderPrefix = "__NUON_CUSTOMER_MANAGED_COMPONENT_"
 
 func ComponentOutputPlaceholder(componentName, outputPath string) string {
