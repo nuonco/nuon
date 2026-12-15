@@ -47,8 +47,6 @@ type Account struct {
 	Orgs           []*Org          `json:"-" gorm:"-" temporaljson:"orgs,omitzero,omitempty"`
 	AllPermissions permissions.Set `json:"permissions,omitzero" gorm:"-" temporaljson:"all_permissions,omitzero,omitempty"`
 
-	Authority *permissions.AccountPermissions `json:"-" gorm:"-" temporaljson:"-"`
-
 	RoleBindings []RoleBinding `json:"role_bindings" gorm:"-" temporaljson:"-"`
 
 	IsEmployee bool `json:"-"`

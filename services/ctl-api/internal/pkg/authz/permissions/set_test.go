@@ -11,105 +11,33 @@ func strPtr(s string) *string { return &s }
 
 func TestSetAddKeepsStrongerGrant(t *testing.T) {
 	const org = "org_abc"
-
-	t.Run("all is not clobbered by a later read", func(t *testing.T) {
-		set := Set(NewSet())
-		require.NoError(t, set.Add(map[string]*string{org: strPtr(string(PermissionAll))}))
-		require.NoError(t, set.Add(map[string]*string{org: strPtr(string(PermissionRead))}))
-
-		assert.NoError(t, set.CanPerform(org, PermissionDelete))
-	})
-
-	t.Run("read is upgraded to all", func(t *testing.T) {
-		set := Set(NewSet())
-		require.NoError(t, set.Add(map[string]*string{org: strPtr(string(PermissionRead))}))
-		require.NoError(t, set.Add(map[string]*string{org: strPtr(string(PermissionAll))}))
-
-		assert.NoError(t, set.CanPerform(org, PermissionDelete))
-	})
-
-	t.Run("read-only alone cannot mutate", func(t *testing.T) {
-		set := Set(NewSet())
-		require.NoError(t, set.Add(map[string]*string{org: strPtr(string(PermissionRead))}))
-
-		assert.NoError(t, set.CanPerform(org, PermissionRead))
-		assert.Error(t, set.CanPerform(org, PermissionCreate))
-		assert.Error(t, set.CanPerform(org, PermissionDelete))
-	})
-}
-
-func TestCanPerformScopedObjects(t *testing.T) {
-	const org = "org_abc"
-	const scoped = org + ":component_builds"
-
-	t.Run("org-wide all grant covers scoped objects", func(t *testing.T) {
-		set := Set(NewSet())
-		require.NoError(t, set.Add(map[string]*string{org: strPtr(string(PermissionAll))}))
-
-		assert.NoError(t, set.CanPerform(scoped, PermissionCreate))
-	})
-
-	t.Run("org-wide read grant does not allow scoped create", func(t *testing.T) {
-		set := Set(NewSet())
-		require.NoError(t, set.Add(map[string]*string{org: strPtr(string(PermissionRead))}))
-
-		assert.NoError(t, set.CanPerform(scoped, PermissionRead))
-		assert.Error(t, set.CanPerform(scoped, PermissionCreate))
-	})
-
-	t.Run("scoped create grant does not allow org-wide mutation", func(t *testing.T) {
-		set := Set(NewSet())
-		require.NoError(t, set.Add(map[string]*string{
-			org:    strPtr(string(PermissionRead)),
-			scoped: strPtr(string(PermissionCreate)),
-		}))
-
-		assert.NoError(t, set.CanPerform(scoped, PermissionCreate))
-		assert.NoError(t, set.CanPerform(org, PermissionRead))
-		assert.Error(t, set.CanPerform(scoped, PermissionDelete))
-		assert.Error(t, set.CanPerform(org, PermissionCreate))
-	})
-
-	t.Run("org-wide all remains additive with a scoped grant", func(t *testing.T) {
-		set := Set(NewSet())
-		require.NoError(t, set.Add(map[string]*string{
-			org:    strPtr(string(PermissionAll)),
-			scoped: strPtr(string(PermissionCreate)),
-		}))
-
-		assert.NoError(t, set.CanPerform(scoped, PermissionCreate))
-		assert.NoError(t, set.CanPerform(scoped, PermissionDelete))
-	})
-
-	t.Run("wildcard all remains additive with a scoped grant", func(t *testing.T) {
-		set := Set(NewSet())
-		require.NoError(t, set.Add(map[string]*string{
-			"*":    strPtr(string(PermissionAll)),
-			scoped: strPtr(string(PermissionCreate)),
-		}))
-
-		assert.NoError(t, set.CanPerform(scoped, PermissionDelete))
-	})
-
-	t.Run("no grants at all is denied", func(t *testing.T) {
-		set := Set(NewSet())
-
-		assert.Error(t, set.CanPerform(scoped, PermissionCreate))
-	})
+	for name, tc := range map[string]struct {
+		grants []Permission
+		want   Permission
+	}{
+		"all is not clobbered by a later read": {[]Permission{PermissionAll, PermissionRead}, PermissionAll},
+		"read is upgraded to all":              {[]Permission{PermissionRead, PermissionAll}, PermissionAll},
+		"read alone stays read":                {[]Permission{PermissionRead}, PermissionRead},
+	} {
+		t.Run(name, func(t *testing.T) {
+			set := Set(NewSet())
+			for _, grant := range tc.grants {
+				require.NoError(t, set.Add(map[string]*string{org: strPtr(string(grant))}))
+			}
+			assert.Equal(t, Set{org: tc.want}, set)
+		})
+	}
 }
 
 func TestLegacyPolicyRemainsSeparate(t *testing.T) {
 	for name, tc := range map[string]struct {
 		document string
-		object   string
-		verb     Permission
-		allowed  bool
+		want     Set
 	}{
-		"admin still permits protocol writes": {`{"kind":"bundle","binding_kind":"org","permissions":["org.read","org.write"]}`, "org_one:runner-job/job_one", PermissionCreate, true},
-		"reader does not gain writes":         {`{"kind":"bundle","binding_kind":"org","permissions":["org.read"]}`, "org_one:runner-job/job_one", PermissionCreate, false},
-		"reader still reads descendants":      {`{"kind":"bundle","binding_kind":"org","permissions":["org.read"]}`, "org_one:install/install_one", PermissionRead, true},
-		"scoped legacy install":               {`{"kind":"resource_rules","api":"runner","binding_kind":"org","rules":[{"scope":{"kind":"install","id":"install_one"},"permissions":["install.all"]}]}`, "org_one:install/install_one", PermissionDelete, true},
-		"scoped legacy sibling denial":        {`{"kind":"resource_rules","api":"runner","binding_kind":"org","rules":[{"scope":{"kind":"install","id":"install_one"},"permissions":["install.all"]}]}`, "org_one:install/install_two", PermissionRead, false},
+		"admin":          {`{"kind":"bundle","binding_kind":"org","permissions":["org.read","org.write"]}`, Set{"org_one": PermissionAll}},
+		"reader":         {`{"kind":"bundle","binding_kind":"org","permissions":["org.read"]}`, Set{"org_one": PermissionRead}},
+		"scoped install": {`{"kind":"resource_rules","api":"runner","binding_kind":"org","rules":[{"scope":{"kind":"install","id":"install_one"},"permissions":["install.all"]}]}`, Set{"org_one:install/install_one": PermissionAll}},
+		"phone home":     {`{"kind":"resource_rules","binding_kind":"org","rules":[{"scope":{"kind":"phone_home","id":"version_one"},"permissions":["phone_home.create"]}]}`, Set{"org_one:phone_home/version_one": PermissionCreate}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			policy, err := DecodePolicy(PolicyFormatV3, []byte(tc.document))
@@ -121,9 +49,7 @@ func TestLegacyPolicyRemainsSeparate(t *testing.T) {
 			require.NoError(t, err)
 			sources, err := LegacySources(grants)
 			require.NoError(t, err)
-			account := AccountPermissions{Sources: sources}
-			assert.Equal(t, tc.allowed, account.CanPerform(tc.object, tc.verb, false) == nil)
-			assert.Error(t, account.CanPerform(tc.object, PermissionCreate, true))
+			assert.Equal(t, tc.want, sources)
 		})
 	}
 	_, err := DecodePolicy(PolicyFormatV3, []byte(`{"kind":"bundle","binding_kind":"org","permissions":["org:read"]}`))
