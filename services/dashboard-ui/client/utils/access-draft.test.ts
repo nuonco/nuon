@@ -9,9 +9,13 @@ import {
   draftProblem,
   draftRequest,
   initialDraft,
+  operationsByDomain,
   rebaseDraft,
   reconcileDraft,
   remainsEffective,
+  reviewPermissions,
+  risksByDomain,
+  roleRisks,
   type TAccessDraftRow,
 } from './access-draft'
 
@@ -174,5 +178,102 @@ describe('remainsEffective', () => {
     const inertOnly = { ...accountAccess, bindings: [inertBinding] }
     const rows = initialDraft(inertOnly).map((row) => ({ ...row, next: null }))
     expect(remainsEffective(rows, inertOnly)).toBe(true)
+  })
+})
+
+describe('role catalog presentation', () => {
+  const admin = accessRoles.find((role) => role.system_key === 'org_admin')!
+  const operations = admin.assignment.permission_details.operations
+  const appEditor = accessRoles.find(
+    (role) => role.system_key === 'app_editor'
+  )!
+  const appAdmin = accessRoles.find((role) => role.system_key === 'app_admin')!
+
+  test('compares roles in both directions without repeating existing cautions', () => {
+    const upgrade = reviewPermissions(appEditor, appAdmin)
+    expect(upgrade.changes.added.map((op) => op.id)).toEqual([
+      'install.administer',
+    ])
+    expect(upgrade.changes.removed).toEqual([])
+    expect(upgrade.risks.map((r) => r.code)).toEqual([
+      'install_record_deletion',
+    ])
+    const downgrade = reviewPermissions(appAdmin, appEditor)
+    expect(downgrade.changes.removed).toEqual(upgrade.changes.added)
+    expect(downgrade.risks).toEqual([])
+  })
+
+  test('keeps destination cautions without a comparable role or complete catalog', () => {
+    const partial = {
+      ...appEditor,
+      assignment: {
+        ...appEditor.assignment,
+        permission_details: {
+          operations:
+            appEditor.assignment.permission_details.operations.slice(1),
+        },
+      },
+    }
+    for (const before of [undefined, partial]) {
+      expect(reviewPermissions(before, appAdmin)).toEqual({
+        changes: undefined,
+        risks: roleRisks(appAdmin),
+      })
+    }
+    expect(reviewPermissions(appAdmin, partial).changes).toBeUndefined()
+  })
+
+  test('shared cautions retain all source permissions', () => {
+    const risks = roleRisks(admin).filter(
+      (r) => r.code === 'configuration_authoring'
+    )
+    expect(risks.map((r) => r.sources.sort())).toEqual([
+      ['action.config.create', 'app.config.write', 'runbook.config.create'],
+    ])
+    // Listed once, under the earliest domain any source belongs to.
+    expect(risks[0].domain).toBe('apps')
+  })
+
+  test('groups cautions by domain in catalog order', () => {
+    const groups = risksByDomain([
+      { code: 'a', description: 'A', sources: [], domain: 'organization' },
+      { code: 'b', description: 'B', sources: [], domain: 'apps' },
+      { code: 'c', description: 'C', sources: [] },
+      { code: 'd', description: 'D', sources: [], domain: 'organization' },
+    ])
+    expect(groups.map((g) => [g.label, g.risks.map((r) => r.code)])).toEqual([
+      ['Apps, components, and builds', ['b']],
+      ['Org settings and onboarding', ['a', 'd']],
+      [undefined, ['c']],
+    ])
+  })
+
+  test('searches titles, IDs and descriptions without empty domains', () => {
+    for (const query of [
+      'READ Terraform state',
+      'terraform.read',
+      'history of Terraform',
+    ]) {
+      const groups = operationsByDomain(operations, query)
+      expect(
+        groups.map((g) => [g.domain, g.operations.map((op) => op.id)])
+      ).toEqual([['infrastructure', ['terraform.read']]])
+    }
+    expect(operationsByDomain(operations, 'no such permission')).toEqual([])
+  })
+
+  test('older catalogs stay flat and retain org administration warnings', () => {
+    const legacy = operations.map(({ id, title }) => ({ id, title }))
+    expect(
+      operationsByDomain(legacy, 'Read Terraform')[0].label
+    ).toBeUndefined()
+    expect(
+      roleRisks({
+        assignment: {
+          operations: admin.assignment.operations,
+          permission_details: { operations: legacy },
+        },
+      }).map((r) => r.code)
+    ).toEqual(['org.delete', 'org.member.role.update'])
   })
 })

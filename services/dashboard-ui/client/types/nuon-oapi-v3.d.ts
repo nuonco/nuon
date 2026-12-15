@@ -7910,7 +7910,9 @@ export interface components {
       operations?: components["schemas"]["permissions.OperationDefinition"][];
     };
     "authz.RolePresentation": {
+      exclusions?: string[];
       grid?: components["schemas"]["authz.RoleGridPlacement"];
+      summary?: string;
     };
     "awsmarketplace.ChangeSet": {
       changes?: components["schemas"]["awsmarketplace.ChangeSummary"][];
@@ -8432,6 +8434,7 @@ export interface components {
     "permissions.OperationDefinition": {
       cautions?: components["schemas"]["permissions.OperationCaution"][];
       description?: string;
+      domain?: components["schemas"]["permissions.OperationDomain"];
       id?: components["schemas"]["permissions.OperationID"];
       /** @description Scopes lists the resource kinds at which this permission can be bound. */
       scopes?: components["schemas"]["permissions.ResourceKind"][];
@@ -8439,6 +8442,8 @@ export interface components {
       targets?: components["schemas"]["permissions.ResourceKind"][];
       title?: string;
     };
+    /** @enum {string} */
+    "permissions.OperationDomain": "apps" | "installs" | "runners" | "actions" | "infrastructure" | "triggers" | "integrations" | "access" | "observability" | "organization";
     /** @enum {string} */
     "permissions.OperationID": "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.inspect" | "app.inspect" | "install.inspect" | "install.create" | "install.configure" | "install.execute" | "runner_job.inspect" | "runner_job.cancel" | "log_stream.append" | "workflow.inspect" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.inspect" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.inspect" | "queue.graph.read" | "action.inspect" | "action.create" | "action.update" | "action.delete" | "action.config.create" | "install.action.inspect" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.inspect" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.create" | "install.runbook.inspect" | "notebook.inspect" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credentials.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "runner.inspect" | "runner.control" | "runner.settings.update" | "runner.tokens.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack.read" | "slack.connect" | "slack.disconnect" | "slack.subscription.write" | "org.update" | "org.delete" | "org.telemetry.update" | "org.members.read" | "org.member.add" | "org.member.remove" | "org.member.role.update" | "org.invites.read" | "org.invite.create" | "org.invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "org.webhooks.read" | "org.webhook.create" | "org.webhook.update" | "org.webhook.delete" | "onboarding.manage" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secrets.read" | "app.secrets.write" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.build.read" | "app.build.create" | "component.inspect" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.components.build" | "component.build.create" | "component_build.inspect" | "component_build.cancel" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete";
     /** @enum {string} */
