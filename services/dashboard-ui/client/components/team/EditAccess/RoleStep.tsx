@@ -10,6 +10,7 @@ import { FormSelect } from '@/components/common/form/FormSelect'
 import { RadioInput } from '@/components/common/form/RadioInput'
 import { RoleDetails } from './AssignmentDetails'
 import { cn } from '@/utils/classnames'
+import { humanize } from '@/utils/string-utils'
 import { Select } from '@/components/common/form/Select'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import type { TAPIError, TApp, TInstall, TRoleDefinitionView } from '@/types'
@@ -103,14 +104,11 @@ export const RoleStep = ({
     form.setFieldValue('scopeKind', kind)
     form.setFieldValue('scopeId', defaultInviteScopeId(kind, orgId))
   }
-  // Picking a role keeps the scope when the role supports it, and
-  // otherwise moves to the broadest scope it does.
-  const selectRole = (id: string) => {
-    const supported = inviteScopeOptions(roles.find((r) => r.id === id))
-    form.setFieldValue('roleId', id)
-    if (!supported.some((o) => o.value === values.scopeKind))
-      setScopeKind(supported[0]?.value ?? 'org')
-  }
+  // Changing the role never changes the scope: a different scope grants
+  // different access, so an unsupported one blocks the draft until the
+  // user picks one themselves.
+  const scopeUnsupported =
+    !!role && !scopeOptions.some((o) => o.value === values.scopeKind)
   const next: TDraftAssignment = {
     roleId: values.roleId,
     scope: {
@@ -130,14 +128,16 @@ export const RoleStep = ({
       !resourceOptions.some((o) => o.value === values.scopeId))
   const disabledReason = !role?.assignment?.eligible
     ? 'Select a role you can grant.'
-    : duplicate
-      ? 'This role is already assigned at this scope.'
-      : unchanged
-        ? 'Change the role or scope first.'
-        : undefined
+    : scopeUnsupported
+      ? 'Choose where this role applies.'
+      : duplicate
+        ? 'This role is already assigned at this scope.'
+        : unchanged
+          ? 'Change the role or scope first.'
+          : undefined
   const risks = roleRisks(role)
   const scopeSection =
-    role && scopeOptions.length > 1 ? (
+    role && (scopeOptions.length > 1 || scopeUnsupported) ? (
       <section className="flex flex-col gap-4">
         <Text role="heading" aria-level={3} weight="strong">
           Where it applies
@@ -146,7 +146,24 @@ export const RoleStep = ({
           <Select
             id="role-scope-kind"
             value={values.scopeKind}
-            options={scopeOptions}
+            options={
+              scopeUnsupported
+                ? [
+                    ...scopeOptions,
+                    {
+                      value: values.scopeKind,
+                      label: humanize(values.scopeKind),
+                      disabled: true,
+                    },
+                  ]
+                : scopeOptions
+            }
+            error={scopeUnsupported}
+            errorMessage={
+              scopeUnsupported
+                ? `${role.title} applies to ${scopeOptions.map((o) => o.label.toLowerCase()).join(' or ')} only.`
+                : undefined
+            }
             onChange={(value) => setScopeKind(value as TInviteScopeKind)}
             labelProps={{ labelText: 'Level' }}
           />
@@ -261,7 +278,7 @@ export const RoleStep = ({
                     value={r.id}
                     checked={selected}
                     disabled={!!reason}
-                    onChange={() => selectRole(r.id)}
+                    onChange={() => field.handleChange(r.id)}
                     onBlur={field.handleBlur}
                     labelProps={{
                       labelText: label ?? r.title,
@@ -359,7 +376,9 @@ export const RoleStep = ({
             key={role.id}
             role={role}
             risks={risks}
-            scope={scopeSummary(next.scope).label}
+            scope={
+              scopeUnsupported ? undefined : scopeSummary(next.scope).label
+            }
           />
         ) : null}
       </form>
