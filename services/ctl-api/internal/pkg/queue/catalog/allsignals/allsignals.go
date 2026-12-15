@@ -31,6 +31,7 @@ import (
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/installsync/dispatchsyncs"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/installsync/fetchcommit"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/installsync/parseconfigs"
+	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/marketplacelisting"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/polldependencies"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/provision"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/reprovision"

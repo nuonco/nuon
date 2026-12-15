@@ -102,6 +102,7 @@ func AllModels() []any {
 		&app.AppRegistryRetentionConfig{},
 		&app.AppAWSMarketplaceConfig{},
 		&app.AppAWSMarketplaceChangeSet{},
+		&app.AppAWSMarketplaceListing{},
 		&app.AppStackConfig{},
 		&app.AppOperationRoleConfig{},
 		&app.AppOperationRoleRule{},

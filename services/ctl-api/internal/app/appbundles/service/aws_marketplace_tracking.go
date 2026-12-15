@@ -12,11 +12,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
+	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
@@ -33,6 +34,7 @@ const (
 	AWSMarketplaceListingStatusPublic     AWSMarketplaceListingStatus = "public"
 	AWSMarketplaceListingStatusRestricted AWSMarketplaceListingStatus = "restricted"
 	AWSMarketplaceListingStatusUnknown    AWSMarketplaceListingStatus = "unknown"
+	AWSMarketplaceListingStatusNotCreated AWSMarketplaceListingStatus = "not_created"
 )
 
 type AWSMarketplaceDeliveryOption struct {
@@ -85,78 +87,21 @@ type AWSMarketplaceListing struct {
 	LatestPackage   *AWSMarketplaceListingPackage   `json:"latest_package,omitempty"`
 	LatestChangeSet *app.AppAWSMarketplaceChangeSet `json:"latest_change_set,omitempty"`
 	CheckedAt       time.Time                       `json:"checked_at"`
+
+	// ManagedListing is set when Nuon created the product from the app's
+	// aws_marketplace.listing config. ListingConfigured reports whether the
+	// latest config has a listing block.
+	ManagedListing    *app.AppAWSMarketplaceListing `json:"managed_listing,omitempty"`
+	ListingConfigured bool                          `json:"listing_configured"`
 }
 
 func (s *service) recordMarketplaceChangeSet(ctx context.Context, cs *app.AppAWSMarketplaceChangeSet) {
-	if cs.Status == "" {
-		cs.Status = app.AWSMarketplaceChangeSetStatusPreparing
-	}
-	if err := s.db.WithContext(ctx).
-		Clauses(clause.OnConflict{DoNothing: true}).
-		Create(cs).Error; err != nil {
-		s.l.Warn("unable to record aws marketplace change set",
-			zap.String("change_set_id", cs.ChangeSetID),
-			zap.String("app_id", cs.AppID),
-			zap.Error(err))
-	}
+	listings.RecordChangeSet(ctx, s.db, s.l, cs)
 }
 
 func (s *service) refreshMarketplaceChangeSet(ctx context.Context, catalog awsmarketplace.CatalogClient, cs *app.AppAWSMarketplaceChangeSet) error {
-	if cs.Status.Terminal() || (cs.RefreshedAt != nil && time.Since(*cs.RefreshedAt) < marketplaceChangeSetRefreshInterval) {
-		return nil
-	}
-	live, err := catalog.DescribeChangeSet(ctx, cs.ChangeSetID)
-	if err != nil {
-		return err
-	}
-	now := time.Now()
-	updates := app.AppAWSMarketplaceChangeSet{
-		Status:             app.AWSMarketplaceChangeSetStatusFromAWS(live.Status),
-		FailureCode:        live.FailureCode,
-		FailureDescription: live.FailureDescription,
-		RefreshedAt:        &now,
-	}
-	if updates.Status.Terminal() {
-		updates.FinishedAt = &now
-	}
-	if updates.Status == app.AWSMarketplaceChangeSetStatusFailed {
-		updates.Findings, updates.ReportURL = s.marketplaceFindings(ctx, live.ErrorDetails)
-	}
-	if err := s.db.WithContext(ctx).Model(cs).Updates(updates).Error; err != nil {
-		return fmt.Errorf("unable to update change set %s: %w", cs.ChangeSetID, err)
-	}
-	cs.Status, cs.FailureCode, cs.FailureDescription, cs.RefreshedAt, cs.FinishedAt = updates.Status, updates.FailureCode, updates.FailureDescription, updates.RefreshedAt, updates.FinishedAt
-	if updates.Findings != nil {
-		cs.Findings, cs.ReportURL = updates.Findings, updates.ReportURL
-	}
-	return nil
-}
-
-func (s *service) marketplaceFindings(ctx context.Context, details []awsmarketplace.ErrorDetail) (app.AWSMarketplaceFindings, string) {
-	findings := app.AWSMarketplaceFindings{}
-	reportURL := ""
-	for _, d := range details {
-		u := awsmarketplace.ScanReportURL(d.Code, d.Message)
-		if u == "" {
-			findings = append(findings, app.AWSMarketplaceFinding{Code: d.Code, Message: d.Message})
-			continue
-		}
-		reportURL = u
-		report, err := awsmarketplace.FetchScanReport(ctx, nil, u)
-		if err != nil {
-			s.l.Warn("unable to fetch aws marketplace scan report", zap.String("url", u), zap.Error(err))
-			findings = append(findings, app.AWSMarketplaceFinding{Code: d.Code, Message: "AWS Marketplace failed the template scan. The scan report could not be read; open it from the report link."})
-			continue
-		}
-		parsed := awsmarketplace.ParseScanReport(report)
-		if len(parsed) == 0 {
-			findings = append(findings, app.AWSMarketplaceFinding{Code: d.Code, Message: "AWS Marketplace failed the template scan. Open the report link for details."})
-		}
-		for _, f := range parsed {
-			findings = append(findings, app.AWSMarketplaceFinding{Code: d.Code, Message: f.Message, LogicalIDs: f.LogicalIDs})
-		}
-	}
-	return findings, reportURL
+	_, err := listings.RefreshChangeSet(ctx, s.db, s.l, catalog, cs, marketplaceChangeSetRefreshInterval)
+	return err
 }
 
 // @ID			GetAppAWSMarketplaceChangeSets
@@ -232,10 +177,23 @@ func (s *service) refreshPendingChangeSets(ctx *gin.Context, sets []app.AppAWSMa
 // @Failure		500	{object}	stderr.ErrResponse
 // @Router			/v1/apps/{app_id}/aws-marketplace/listing [get]
 func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
-	mp, err := s.installsHelpers.LatestMarketplaceConfig(ctx, ctx.Param("app_id"))
+	appID := ctx.Param("app_id")
+	mp, err := s.installsHelpers.LatestMarketplaceConfig(ctx, appID)
+	if err != nil {
+		mp, err = listings.LatestSellerConfig(ctx, s.db, appID)
+	}
 	if err != nil {
 		ctx.Error(stderr.ErrUser{Err: err, Description: "the app has no aws_marketplace config with a seller connection"})
 		return
+	}
+	managed, err := listings.Get(ctx, s.db, appID)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	latestCfg, err := listings.LatestSellerConfig(ctx, s.db, appID)
+	if err != nil {
+		latestCfg = mp
 	}
 	urls := awsmarketplace.PlaneDeliveryURLs(s.cfg.PublicAPIURL)
 	out := &AWSMarketplaceListing{
@@ -250,6 +208,11 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 		DeliveryOptions:         []AWSMarketplaceDeliveryOption{},
 		Drift:                   []AWSMarketplaceDrift{},
 		CheckedAt:               time.Now(),
+		ManagedListing:          managed,
+		ListingConfigured:       latestCfg.Listing != nil,
+	}
+	if out.SaaSProductID == "" && managed != nil {
+		out.SaaSProductID = managed.SaaSProductID
 	}
 
 	var conn app.CloudConnection
@@ -287,6 +250,22 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 			s.l.Warn("unable to refresh aws marketplace change set", zap.String("change_set_id", latest.ChangeSetID), zap.Error(rerr))
 		}
 	}
+	if managed != nil {
+		if serr := listings.SettleCreate(ctx, s.db, s.l, catalog, managed); serr != nil {
+			s.l.Warn("unable to settle aws marketplace listing create", zap.String("app_id", appID), zap.Error(serr))
+		}
+		if out.LatestChangeSet != nil {
+			if serr := listings.SettlePublish(ctx, s.db, managed, out.LatestChangeSet); serr != nil {
+				s.l.Warn("unable to settle aws marketplace listing publish", zap.String("app_id", appID), zap.Error(serr))
+			}
+		}
+		if out.SaaSProductID == "" {
+			out.SaaSProductID = managed.SaaSProductID
+		}
+		if out.DeliveryOptionID == "" {
+			out.DeliveryOptionID = managed.QuickLaunchDeliveryOptionID
+		}
+	}
 
 	if pkg, perr := latestMarketplacePackage(ctx, sellerCfg, mp); perr != nil {
 		s.l.Warn("unable to read latest aws marketplace package", zap.Error(perr))
@@ -294,14 +273,40 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 		out.LatestPackage = pkg
 	}
 
-	entity, err := catalog.DescribeEntity(ctx, mp.SaaSProductID)
+	if out.SaaSProductID == "" {
+		out.Status, out.StatusDescription = marketplaceListingStatus(out)
+		ctx.JSON(http.StatusOK, out)
+		return
+	}
+	entity, err := catalog.DescribeEntity(ctx, out.SaaSProductID)
 	if err != nil {
 		out.LiveError = err.Error()
 	} else {
 		applyMarketplaceEntity(out, entity, urls)
+		if managed != nil && managed.SaaSProductID != "" && latestCfg.Listing != nil {
+			out.Drift = append(out.Drift, s.managedListingDrift(ctx, catalog, managed, latestCfg.Listing, entity, urls)...)
+		}
 	}
 	out.Status, out.StatusDescription = marketplaceListingStatus(out)
 	ctx.JSON(http.StatusOK, out)
+}
+
+func (s *service) managedListingDrift(ctx context.Context, catalog awsmarketplace.CatalogClient, managed *app.AppAWSMarketplaceListing, desired *config.AWSMarketplaceListingConfig, product map[string]any, urls awsmarketplace.DeliveryURLs) []AWSMarketplaceDrift {
+	var offer map[string]any
+	if managed.OfferID != "" {
+		var err error
+		if offer, err = catalog.DescribeEntity(ctx, managed.OfferID); err != nil {
+			s.l.Warn("unable to read aws marketplace offer", zap.String("offer_id", managed.OfferID), zap.Error(err))
+		}
+	}
+	delivery, _ := awsmarketplace.ListingDeliveryChanges(managed.SaaSProductID, desired, product, urls)
+	content, _ := awsmarketplace.ListingContentChanges(managed.SaaSProductID, managed.OfferID, desired, product, offer,
+		awsmarketplace.AppliedListing{LogoURL: managed.AppliedLogoURL, EULA: managed.AppliedEULA, Allowlist: managed.AppliedAllowlist})
+	var out []AWSMarketplaceDrift
+	for _, d := range append(delivery, content...) {
+		out = append(out, AWSMarketplaceDrift{DeliveryOptionID: d.DeliveryOptionID, Field: "listing." + d.Field, Expected: d.Expected, Live: d.Live})
+	}
+	return out
 }
 
 func latestMarketplacePackage(ctx context.Context, sellerCfg aws.Config, mp *app.AppAWSMarketplaceConfig) (*AWSMarketplaceListingPackage, error) {
@@ -361,6 +366,9 @@ func marketplaceListingStatus(l *AWSMarketplaceListing) (AWSMarketplaceListingSt
 		case cs.Status == app.AWSMarketplaceChangeSetStatusFailed:
 			return AWSMarketplaceListingStatusFailed, fmt.Sprintf("AWS Marketplace rejected change set %s. The listing is unchanged.", cs.ChangeSetID)
 		}
+	}
+	if l.SaaSProductID == "" {
+		return AWSMarketplaceListingStatusNotCreated, "No AWS Marketplace product exists for this app yet. Create it with nuon marketplace listing create."
 	}
 	if l.LiveError != "" {
 		return AWSMarketplaceListingStatusUnknown, "The listing could not be read from AWS Marketplace."
