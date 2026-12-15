@@ -248,6 +248,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureAppBundleExport: true,
 		OrgFeatureNewAppIA:        true,
 		OrgFeaturePRPreviewUI:     true,
+		OrgFeatureProductTours:    true,
 		// Disabled by default
 		OrgFeatureNotebooks:               false,
 		OrgFeaturePhoneHomeAuth:           false,
@@ -263,7 +264,6 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureDesiredConfigRollout:    false,
 		OrgFeatureFleetView:               false,
 		OrgFeatureDeploymentLiveView:      false,
-		OrgFeatureProductTours:            false,
 		OrgFeatureAWSMarketplace:          false,
 	}
 }
