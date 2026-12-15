@@ -34,7 +34,7 @@ export const SandboxRunStepDetails = ({
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-4">
         <Text variant="base" weight="strong">
-          Sandox run
+          Sandbox run
         </Text>
 
         {step?.owner_id ? (
