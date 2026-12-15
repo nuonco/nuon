@@ -2,6 +2,7 @@ package version
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 
@@ -10,7 +11,15 @@ import (
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
+const DisableVersionCheckEnvVar = "NUON_DISABLE_VERSION_CHECK"
+
 var commitSHARegex = regexp.MustCompile(`^[0-9a-f]{7}$`)
+
+// CheckDisabled reports whether CLI version checks are disabled via NUON_DISABLE_VERSION_CHECK.
+func CheckDisabled() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(DisableVersionCheckEnvVar)))
+	return v == "true" || v == "1" || v == "yes"
+}
 
 // Assess compares this build to the control plane floors on cli-config.
 // A policy object is authoritative. When it is absent, min_cli_version is the
@@ -18,7 +27,7 @@ var commitSHARegex = regexp.MustCompile(`^[0-9a-f]{7}$`)
 // floor, the version string "development", and a 7-character commit SHA match nothing.
 // A warn floor below the error floor is ignored.
 func Assess(cfg *models.ServiceCLIConfig) (warn string, block error) {
-	if IsDev() || commitSHARegex.MatchString(Version) || cfg == nil {
+	if CheckDisabled() || IsDev() || commitSHARegex.MatchString(Version) || cfg == nil {
 		return "", nil
 	}
 
