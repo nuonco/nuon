@@ -25,7 +25,7 @@ This guide walks through a common use case: triggering an [app branch](/concepts
 ## Prerequisites
 
 - An app template with a branch configured and synced. See the [app branches guide](/guides/app-branches) for details.
-- Org admin access, to create the trust policy or API token the workflow authenticates with. See [Authentication](#authentication).
+- Org Admin access to create the trust policy or API token the workflow uses. See [Authentication](#authentication).
 
 ## Trigger a branch run from your workflow
 
@@ -200,8 +200,8 @@ outlive the one command it runs. See [claim matching](/concepts/oidc-federation#
 patterns.
 
 <Note>
-  Triggering an App Branch run currently requires `org_admin` permissions.
-  We are in the process of adding more roles so such broad permissions are not required.
+  App Editor on the target app is enough to trigger a branch run. Of the two [OIDC presets](/concepts/oidc-federation#choose-a-role), only `org_admin` allows this operation.
+  To limit the workflow to one app, use a [static API token](#using-static-api-tokens) instead.
 </Note>
 
 ### Using static API tokens
@@ -209,11 +209,27 @@ patterns.
 If you can't use OIDC — for example, your organization disallows the `id-token: write` permission — you can
 authenticate using a long-lived [API token](/concepts/api-tokens).
 
-Create a service account and a token for it, then save the token in a GitHub Actions secret named `NUON_API_TOKEN`.
+Save the following as `bindings.json`. Replace the placeholders with the App Editor ID from `nuon roles catalog` and the target app ID from `nuon apps list`.
+
+```json bindings.json
+[
+  {
+    "role_id": "<app editor role id>",
+    "scope": { "kind": "app", "id": "<app id>" }
+  }
+]
+```
 
 ```sh
-nuon service-accounts create --name github-actions --role org_admin
-nuon service-accounts tokens create --id <account-id> --name github-actions
+nuon service-accounts create --name github-actions \
+  --bindings-file bindings.json
+```
+
+Replace `ACCOUNT_ID` with the returned service account ID. Save the token in a GitHub Actions secret named `NUON_API_TOKEN`.
+
+```sh
+nuon service-accounts tokens create --id ACCOUNT_ID \
+  --name github-actions
 ```
 
 Then configure it on the workflow job step.
