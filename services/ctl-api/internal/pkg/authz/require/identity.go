@@ -23,7 +23,7 @@ func CredentialIdentityRoute(router gin.IRouter) *gin.RouterGroup {
 }
 
 func identityRoute(router gin.IRouter, global bool) *gin.RouterGroup {
-	route := group(router, func(ctx *gin.Context) {
+	route := router.Group("", func(ctx *gin.Context) {
 		acct, err := cctx.AccountFromContext(ctx.Request.Context())
 		if (global && !cctx.IsGlobal(ctx)) || err != nil || acct == nil || acct.ID == "" || cctx.TokenIDFromContext(ctx.Request.Context()) == "" {
 			nativeFailure(ctx, stderr.ErrAuthorization{Err: errors.New("authenticated global identity required"), Description: "authenticated global identity required"})

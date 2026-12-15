@@ -318,8 +318,7 @@ func (s *DeleteServiceAccountTestSuite) TestNativeBindingDenials() {
 			assignment := account.BindingAssignment{RoleID: ids[roles.AppReader], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: a.ID}}
 			switch tc.failure {
 			case "legacy":
-				require.NoError(t, authz.New(authz.Params{DB: s.deps.DB}).CreateOrgRoles(ctx, org.ID))
-				require.NoError(t, authz.New(authz.Params{DB: s.deps.DB}).AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, caller.ID))
+				s.deps.Seeder.CreateLegacyOrgAdmin(ctx, t, org.ID, caller.ID)
 			case "self":
 				target = caller
 			case "foreign":
@@ -429,9 +428,7 @@ func (s *DeleteServiceAccountTestSuite) TestNativeMembershipLifecycle() {
 			require.NoError(t, err)
 			require.NoError(t, db.Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: member.ID,
 				RoleID: ids[roles.OrgAdmin], ScopeKind: permissions.KindOrg, ScopeID: "*", Source: app.BindingSourceBackfill}).Error)
-			historical := authz.New(authz.Params{DB: s.deps.DB})
-			require.NoError(t, historical.CreateOrgRoles(ctx, org.ID))
-			require.NoError(t, historical.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, member.ID))
+			s.deps.Seeder.CreateLegacyOrgAdmin(ctx, t, org.ID, member.ID)
 			var legacyBefore, legacyAfter []app.AccountRole
 			require.NoError(t, db.Unscoped().Where(app.AccountRole{AccountID: member.ID}).Find(&legacyBefore).Error)
 			if tc.service {
