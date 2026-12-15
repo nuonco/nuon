@@ -17,6 +17,9 @@ import (
 // swagger:model service.AWSMarketplaceDeploymentParameters
 type ServiceAWSMarketplaceDeploymentParameters struct {
 
+	// agreement id
+	AgreementID string `json:"agreement_id,omitempty"`
+
 	// install id
 	InstallID string `json:"install_id,omitempty"`
 
@@ -31,6 +34,9 @@ type ServiceAWSMarketplaceDeploymentParameters struct {
 
 	// runner id
 	RunnerID string `json:"runner_id,omitempty"`
+
+	// stack inputs
+	StackInputs map[string]string `json:"stack_inputs,omitempty"`
 }
 
 // Validate validates this service a w s marketplace deployment parameters
