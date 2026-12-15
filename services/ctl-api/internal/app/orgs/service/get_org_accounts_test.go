@@ -146,8 +146,7 @@ func (s *GetOrgAccountsTestSuite) TestGetOrgAccounts() {
 func (s *GetOrgAccountsTestSuite) TestGetOrgAccountsRequiresNativeAuthority() {
 	ctx, caller := s.service.Seeder.EnsureAccount(context.Background(), s.T())
 	ctx, org := s.service.Seeder.EnsureOrg(ctx, s.T())
-	require.NoError(s.T(), s.orgsService.authzClient.CreateOrgRoles(ctx, org.ID))
-	require.NoError(s.T(), s.orgsService.authzClient.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, caller.ID))
+	s.service.Seeder.CreateLegacyOrgAdmin(ctx, s.T(), org.ID, caller.ID)
 	router := tests.NewTestRouter(tests.RouterOptions{L: s.service.L, DB: s.service.DB, TestOrg: org, TestAcc: caller, NativeAuth: true})
 	require.NoError(s.T(), s.orgsService.RegisterPublicRoutes(router))
 	for _, route := range []string{"accounts", "members"} {

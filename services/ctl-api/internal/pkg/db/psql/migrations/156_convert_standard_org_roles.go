@@ -15,7 +15,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/migration"
 )
 
 func (m *Migrations) Migration156ConvertStandardOrgRoles(ctx context.Context, db *gorm.DB) error {
@@ -42,7 +42,7 @@ func (m *Migrations) Migration156ConvertStandardOrgRoles(ctx context.Context, db
 		}
 		for _, role := range roles {
 			counts["scanned"]++
-			var classification authz.OrgRoleClassification
+			var classification migration.OrgRoleClassification
 			var err error
 			for attempt := 0; attempt < 4; attempt++ {
 				err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -50,7 +50,7 @@ func (m *Migrations) Migration156ConvertStandardOrgRoles(ctx context.Context, db
 					if err != nil {
 						return err
 					}
-					classification, err = authz.ClassifyOrgRole(source)
+					classification, err = migration.ClassifyOrgRole(source)
 					if err != nil || classification.Status != "eligible" {
 						return err
 					}
@@ -117,8 +117,8 @@ func (m *Migrations) Migration156ConvertStandardOrgRoles(ctx context.Context, db
 	}
 }
 
-func loadStandardOrgRoleSnapshot(db *gorm.DB, roleID string) (authz.OrgRoleSnapshot, error) {
-	var source authz.OrgRoleSnapshot
+func loadStandardOrgRoleSnapshot(db *gorm.DB, roleID string) (migration.OrgRoleSnapshot, error) {
+	var source migration.OrgRoleSnapshot
 	if err := db.Model(&app.Role{}).Where(app.Role{ID: roleID}).
 		Clauses(clause.Locking{Strength: "UPDATE"}).Scan(&source.Role).Error; err != nil {
 		return source, err

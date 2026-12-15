@@ -148,10 +148,7 @@ func TestRequestAuthorityIdentity(t *testing.T) {
 		"missing native":    {"account_one", "token_one", "org_one", false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			legacy := &permissions.AccountPermissions{Sources: map[string]permissions.PermissionSource{
-				"org_one": {Permission: permissions.PermissionAll},
-			}}
-			ctx := cctx.SetAccountContext(context.Background(), &app.Account{ID: tc.accountID, Authority: legacy})
+			ctx := cctx.SetAccountContext(context.Background(), &app.Account{ID: tc.accountID, AllPermissions: permissions.Set{"org_one": permissions.PermissionAll}})
 			ctx = cctx.SetOrgIDContext(ctx, tc.orgID)
 			ctx = context.WithValue(ctx, keys.TokenIDCtxKey, tc.credentialID)
 			if tc.attach {
