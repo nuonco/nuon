@@ -23,6 +23,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	applookup "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/lookup"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/apisurface"
@@ -183,6 +184,7 @@ func (s *MCPTestSuite) TestNativeBearerConstructors() {
 				"name resolves canonical target": {"inspect", a.Name, org.ID, token.Token, 200, false},
 				"sibling denied":                 {"inspect", sibling.ID, org.ID, token.Token, 200, true},
 				"missing org denied":             {"inspect", a.ID, "", token.Token, 200, true},
+				"unavailable org denied":         {"inspect", a.ID, domains.NewOrgID(), token.Token, 200, true},
 				"identity without org":           {"identity", "", "", token.Token, 200, false},
 				"missing declaration":            {"undeclared", "", org.ID, token.Token, 200, true},
 				"unconsumed collection":          {"unconsumed", "", org.ID, token.Token, 200, true},
@@ -217,6 +219,20 @@ func (s *MCPTestSuite) TestNativeBearerConstructors() {
 					denied := response.StatusCode != 200 || strings.Contains(string(data), `"isError":true`) || strings.Contains(string(data), `"error":`)
 					require.Equal(t, tc.denied, denied, string(data))
 					require.NotContains(t, string(data), "unfiltered")
+					if tc.tool == "inspect" && tc.denied {
+						require.Contains(t, string(data), `"isError":true`)
+						require.NotContains(t, string(data), tc.id)
+						require.NotContains(t, string(data), "suggested_bindings")
+						switch tc.org {
+						case "":
+							require.Contains(t, string(data), "org_context_required")
+						case org.ID:
+							require.Contains(t, string(data), "resource not found")
+						default:
+							require.Contains(t, string(data), "org_access_unavailable")
+							require.NotContains(t, string(data), tc.org)
+						}
+					}
 					if tc.tool == "unconsumed" {
 						require.Contains(t, string(data), "collection authorization was not applied")
 					}

@@ -1,4 +1,5 @@
 import type { TIconVariant } from '@/components/common/Icon'
+import type { TAPIErrorDetails } from './ctl-api.types'
 
 export type TAPIError = {
   description: string
@@ -6,7 +7,10 @@ export type TAPIError = {
   user_error: boolean
   meta?: any
   status?: number
-}
+} & Pick<
+  TAPIErrorDetails,
+  'code' | 'binding_index' | 'required_permission' | 'authorization'
+>
 
 export type TAPIResponse<T> = {
   data: T | null

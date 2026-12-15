@@ -13,6 +13,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
@@ -567,10 +568,14 @@ func (s *AccountsServiceTestSuite) TestAccountAccessHTTP() {
 	s.useBearerAccount(serviceManager)
 	wrongType := put(`"stale"`, request)
 	require.Equal(t, http.StatusForbidden, wrongType.Code, wrongType.Body.String())
-	var wrongTypeFailure map[string]any
+	var wrongTypeFailure account.AccessErrorResponse
 	require.NoError(t, json.Unmarshal(wrongType.Body.Bytes(), &wrongTypeFailure))
-	require.Equal(t, "missing_management_permission", wrongTypeFailure["code"])
-	require.Equal(t, string(permissions.OrgMemberRoleUpdate), wrongTypeFailure["required_permission"])
+	require.Equal(t, "missing_management_permission", wrongTypeFailure.Code)
+	require.Equal(t, permissions.OrgMemberRoleUpdate, wrongTypeFailure.RequiredPermission)
+	scope := stderr.TargetReference{Kind: "org", ID: s.testOrg.ID}
+	memberCheck := stderr.RequirementExpression{Kind: "check", Operation: string(permissions.OrgMemberRoleUpdate), Target: &scope}
+	adminHint := []stderr.SuggestedBinding{{RoleKey: string(roles.OrgAdmin), Scope: scope}}
+	require.Equal(t, &stderr.AuthorizationDetails{Requirement: &memberCheck, SuggestedBindings: adminHint}, wrongTypeFailure.Authorization)
 	s.useBearerAccount(serviceReader)
 	detail = s.makeRequest(http.MethodGet, "/v1/service-accounts/"+service.ID, nil)
 	require.Equal(t, http.StatusOK, detail.Code, detail.Body.String())
@@ -584,6 +589,12 @@ func (s *AccountsServiceTestSuite) TestAccountAccessHTTP() {
 	require.Equal(t, "missing_management_permission", snapshot.Manage.Reason)
 	denied := put(`"stale"`, request)
 	require.Equal(t, http.StatusForbidden, denied.Code, denied.Body.String())
+	var failure stderr.ErrResponse
+	require.NoError(t, json.Unmarshal(denied.Body.Bytes(), &failure))
+	require.Equal(t, "missing_permission", failure.Code)
+	require.Equal(t, &stderr.AuthorizationDetails{Requirement: &stderr.RequirementExpression{Kind: "any_of", Requirements: []stderr.RequirementExpression{
+		memberCheck, {Kind: "check", Operation: string(permissions.ServiceAccountRoleUpdate), Target: &scope},
+	}}, SuggestedBindings: adminHint}, failure.Authorization)
 	discovery = s.makeRequest(http.MethodGet, "/v1/role-definitions", nil)
 	require.Equal(t, http.StatusOK, discovery.Code, discovery.Body.String())
 	require.NoError(t, json.Unmarshal(discovery.Body.Bytes(), &definitions))
@@ -593,4 +604,15 @@ func (s *AccountsServiceTestSuite) TestAccountAccessHTTP() {
 			require.Equal(t, "insufficient_grant_authority", definition.Assignment.Reason)
 		}
 	}
+	admin, err := s.service.AccountsService.authzClient.StandardRole(s.ctx, s.testOrg.ID, roles.OrgAdmin)
+	require.NoError(t, err)
+	update := s.service.DB.Model(admin).UpdateColumn("permissions", gorm.Expr(`'["org.members.read"]'::jsonb`))
+	require.NoError(t, update.Error)
+	require.EqualValues(t, 1, update.RowsAffected)
+	denied = put(`"stale"`, request)
+	require.Equal(t, http.StatusForbidden, denied.Code, denied.Body.String())
+	var changed stderr.ErrResponse
+	require.NoError(t, json.Unmarshal(denied.Body.Bytes(), &changed))
+	failure.Authorization.SuggestedBindings = nil
+	require.Equal(t, failure, changed)
 }

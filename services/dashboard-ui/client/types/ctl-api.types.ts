@@ -1,6 +1,8 @@
 import { components } from '@/types/nuon-oapi-v3'
 import type { Interests as TInterests } from '@/components/interests/types'
 
+export type TAPIErrorDetails = components['schemas']['stderr.ErrResponse']
+
 export type TAppBranch = Omit<
   components['schemas']['app.AppBranch'],
   'configs' | 'latest_run'

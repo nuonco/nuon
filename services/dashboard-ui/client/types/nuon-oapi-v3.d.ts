@@ -8784,7 +8784,8 @@ export interface components {
       runner_id?: string;
     };
     "service.AccessErrorResponse": {
-      binding_index?: number;
+      authorization?: components["schemas"]["stderr.AuthorizationDetails"];
+      binding_index?: number | null;
       code?: string;
       description?: string;
       error?: string;
@@ -11422,10 +11423,33 @@ export interface components {
     "state.SecretsState": {
       [key: string]: components["schemas"]["outputs.SecretSyncOutput"];
     };
+    "stderr.AuthorizationDetails": {
+      requirement?: components["schemas"]["stderr.RequirementExpression"];
+      suggested_bindings?: components["schemas"]["stderr.SuggestedBinding"][];
+    };
     "stderr.ErrResponse": {
+      authorization?: components["schemas"]["stderr.AuthorizationDetails"];
+      binding_index?: number | null;
+      code?: string;
       description?: string;
       error?: string;
+      required_permission?: string;
       user_error?: boolean;
+    };
+    "stderr.RequirementExpression": {
+      /** @enum {string} */
+      kind: "check" | "all_of" | "any_of";
+      operation?: string;
+      requirements?: components["schemas"]["stderr.RequirementExpression"][];
+      target?: components["schemas"]["stderr.TargetReference"];
+    };
+    "stderr.SuggestedBinding": {
+      role_key: string;
+      scope: components["schemas"]["stderr.TargetReference"];
+    };
+    "stderr.TargetReference": {
+      id: string;
+      kind: string;
     };
     "syncstatus.InstallResourceSyncStatusChangedOutput": {
       masked?: boolean;

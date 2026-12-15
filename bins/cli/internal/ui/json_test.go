@@ -6,10 +6,48 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/nuonco/nuon/pkg/config"
+	"github.com/nuonco/nuon/sdks/nuon-go/client/operations"
+	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
+
+func TestAuthorizationErrorOutput(t *testing.T) {
+	const body = `{"error":"organization access denied","user_error":true,"code":"missing_permission","description":"Ask an administrator to review your access.","authorization":{"requirement":{"kind":"check","operation":"org.members.read","target":{"kind":"org","id":"org-acme"}},"suggested_bindings":[{"role_key":"org_editor","scope":{"kind":"org","id":"org-acme"}},{"role_key":"org_reader","scope":{"kind":"org","id":"org-acme"}}]}}`
+	var payload models.StderrErrResponse
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		t.Fatal(err)
+	}
+	err := fmt.Errorf("wrapped: %w", &operations.AddAppActionLabelsForbidden{Payload: &payload})
+	human := captureStdout(t, func() { _ = printHumanError(err) })
+	if strings.Count(human, "administrator") != 1 || !strings.Contains(human, "Org Editor (org: org-acme) or Org Reader (org: org-acme)") {
+		t.Fatalf("unexpected human message: %s", human)
+	}
+	raw := captureStdout(t, func() { _ = emitJSONError(err) })
+	agent := captureStdout(t, func() { _ = emitAgentError(err) })
+	var envelope struct {
+		Error struct {
+			Code    string
+			Details json.RawMessage
+		}
+	}
+	if json.Unmarshal([]byte(agent), &envelope) != nil || envelope.Error.Code != "forbidden" {
+		t.Fatalf("unexpected agent envelope: %s", agent)
+	}
+	for _, output := range []string{raw, string(envelope.Error.Details)} {
+		var want, got any
+		if json.Unmarshal([]byte(body), &want) != nil || json.Unmarshal([]byte(output), &got) != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("authorization payload changed: %s", output)
+		}
+	}
+	proxy := &operations.AddAppActionLabelsForbidden{Payload: &models.StderrErrResponse{Error: "<html>proxy denied</html>", Description: "HTTP 403"}}
+	if unstructured := captureStdout(t, func() { _ = emitAgentError(proxy) }); strings.Contains(unstructured, "details") {
+		t.Fatalf("unstructured error forwarded details: %s", unstructured)
+	}
+}
 
 func TestEmitJSONErrorRendersConfigError(t *testing.T) {
 	cfgErr := config.ErrConfig{

@@ -157,7 +157,7 @@ func (c *Client) manageBindings(ctx context.Context, orgID, accountID, source st
 		return err
 	}
 	if callerID == accountID {
-		return stderr.ErrAuthorization{Err: fmt.Errorf("cannot change your own bindings"), Description: "cannot change your own bindings"}
+		return stderr.ErrAuthorization{Err: fmt.Errorf("cannot change your own bindings"), Code: "self_edit_forbidden", Description: "cannot change your own bindings; ask another organization administrator to make this change"}
 	}
 	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		authority, err := c.withDB(tx).bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
@@ -232,7 +232,7 @@ func (c *Client) grantBinding(ctx context.Context, orgID, accountID string, assi
 		RoleID: binding.RoleID, ScopeKind: binding.ScopeKind, ScopeID: binding.ScopeID}).Take(&existing).Error
 	if err == nil {
 		if existing.Source == app.BindingSourceSystem {
-			return nil, stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Description: "manage this binding through its owning resource"}
+			return nil, stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Code: "managed_binding", Description: "manage this binding through its owning resource"}
 		}
 		return &existing, nil
 	}
@@ -289,7 +289,7 @@ func customerBinding(tx *gorm.DB, orgID, accountID, bindingID string, revoked bo
 		return nil, err
 	}
 	if role.WorkloadOnly || binding.Source == app.BindingSourceSystem {
-		return nil, stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Description: "manage this binding through its owning resource"}
+		return nil, stderr.ErrAuthorization{Err: fmt.Errorf("system bindings cannot be managed here"), Code: "managed_binding", Description: "manage this binding through its owning resource"}
 	}
 	return &binding, nil
 }
@@ -318,6 +318,7 @@ func preserveBindingAdmin(tx *gorm.DB, removed *app.RoleBinding) error {
 		return stderr.ErrUser{
 			Err:         fmt.Errorf("cannot remove the last org admin"),
 			Description: "the org must have at least one admin; promote another member before changing this role",
+			Code:        "final_org_admin_required",
 		}
 	}
 	return nil

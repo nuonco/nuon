@@ -131,6 +131,7 @@ func (m *middleware) Handler() gin.HandlerFunc {
 				Error:       err.Error(),
 				UserError:   true,
 				Description: uErr.Description,
+				Code:        uErr.Code,
 			})
 			return
 		}
@@ -184,20 +185,15 @@ func (m *middleware) Handler() gin.HandlerFunc {
 		var nfErr ErrNotFound
 		if errors.As(err, &nfErr) {
 			c.JSON(http.StatusNotFound, ErrResponse{
-				Error:       err.Error(),
+				Error:       nfErr.Error(),
 				UserError:   true,
 				Description: nfErr.Description,
 			})
 			return
 		}
 
-		var authzErr ErrAuthorization
-		if errors.As(err, &authzErr) {
-			c.JSON(http.StatusForbidden, ErrResponse{
-				Error:       err.Error(),
-				UserError:   true,
-				Description: authzErr.Description,
-			})
+		if response, ok := AuthorizationResponse(c.Request.Context(), err); ok {
+			c.JSON(http.StatusForbidden, response)
 			return
 		}
 

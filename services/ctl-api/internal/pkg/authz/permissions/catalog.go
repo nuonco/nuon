@@ -280,6 +280,10 @@ func (c *Catalog) Revision() string {
 	return c.revision
 }
 
+func (c *Catalog) OperationTitle(id OperationID) string {
+	return c.operations[id].Title
+}
+
 func (c *Catalog) Operations() []OperationDefinition {
 	definitions := make([]OperationDefinition, 0, len(c.operations))
 	for _, definition := range c.operations {

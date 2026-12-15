@@ -52,17 +52,32 @@ func (c *Client) LoadManagementAuthority(ctx context.Context, orgID string) (*Au
 }
 
 func (a *Authority) RequireAnyOrgOperation(orgID string, operations ...permissions.OperationID) error {
+	_, err := a.MatchOrgOperation(orgID, operations...)
+	return err
+}
+
+func (a *Authority) MatchOrgOperation(orgID string, operations ...permissions.OperationID) (Requirement, error) {
 	if a == nil || a.identity.OrgID != orgID {
-		return stderr.ErrAuthorization{Err: fmt.Errorf("organization context does not match"), Description: "organization access denied"}
+		return Requirement{}, stderr.ErrAuthorization{Err: fmt.Errorf("organization context does not match"), Description: "organization access denied"}
 	}
+	requirements := make([]Requirement, 0, len(operations))
+	valid := len(operations) > 0
+	target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
+		Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID},
+	}}
 	for _, operation := range operations {
-		if a.Check(operation, permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
-			Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID},
-		}}).Matched {
-			return nil
+		requirement := Requirement{Operation: operation, Target: target}
+		match := a.Check(operation, target)
+		if match.Matched {
+			return requirement, nil
 		}
+		valid = valid && match.Reason == permissions.ReasonNoGrant
+		requirements = append(requirements, requirement)
 	}
-	return stderr.ErrAuthorization{Err: fmt.Errorf("operations %v are not authorized", operations), Description: "organization access denied"}
+	if !valid {
+		return Requirement{}, stderr.ErrAuthorization{Err: fmt.Errorf("%w: invalid organization requirements", ErrDenied), Code: "authorization_unavailable", Description: "unable to establish the required organization access"}
+	}
+	return Requirement{}, a.permissionDenied("any_of", requirements)
 }
 
 func (c *Client) RequireRequestOrgRoleGrant(ctx context.Context, orgID, roleID string) error {
@@ -108,7 +123,7 @@ func (e GrantAuthorityError) Error() string {
 }
 
 func (e GrantAuthorityError) Unwrap() error {
-	return stderr.ErrAuthorization{Err: fmt.Errorf("%s", e.Error()), Description: "role exceeds caller authority"}
+	return stderr.ErrAuthorization{Err: fmt.Errorf("%s", e.Error()), Code: "role_exceeds_caller_authority", RequiredPermission: string(e.Operation), Description: e.Error() + "; ask an organization administrator to review this assignment"}
 }
 
 func RequireGrantAuthority(catalog *permissions.Catalog, orgID string, candidate *permissions.CompiledGrant, grants []*permissions.CompiledGrant) error {

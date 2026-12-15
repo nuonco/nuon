@@ -23,6 +23,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/mcp/skills"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
@@ -331,9 +332,11 @@ func (s *Server) authContextMiddleware(next http.Handler) http.Handler {
 				orgID = ""
 			default:
 				ctx = authz.WithAuthority(ctx, authority)
+				ctx = stderr.WithBindingSuggestions(ctx, s.authzClient.SuggestBindings)
 			}
 		}
 		ctx = context.WithValue(ctx, keys.OrgIDCtxKey, orgID)
+		ctx = require.WithMCPRequestedOrg(ctx, r.Header.Get("X-Nuon-Org-ID") != "")
 		ctx = context.WithValue(ctx, mcpHTTPRequestKey{}, mcpHTTPRequest{
 			method: r.Method,
 			path:   r.URL.Path,
