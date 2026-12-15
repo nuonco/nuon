@@ -54,6 +54,13 @@ func (s *service) ReprovisionInstallStack(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
+	if app.IsAWSMarketplaceInstall(install) {
+		ctx.Error(stderr.ErrUser{
+			Err:         fmt.Errorf("install %s is an AWS Marketplace install", install.ID),
+			Description: "This is an AWS Marketplace install: " + app.AWSMarketplaceStackUpdateHint + ".",
+		})
+		return
+	}
 
 	if req.RequestID != "" {
 		hashReq := req
