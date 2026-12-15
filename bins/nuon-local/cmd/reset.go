@@ -14,40 +14,47 @@ import (
 )
 
 var (
-	flagResetYes bool
+	flagResetYes   bool
+	flagResetForce bool
 )
 
 var resetCmd = &cobra.Command{
 	Use:   "reset",
-	Short: "Delete local volumes and generated state under ~/.nuon-local",
+	Short: "Remove local Docker containers and volumes (use --force to also delete ~/.nuon-local)",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		paths, err := resolvePaths()
 		if err != nil {
 			return err
 		}
 
-		managed, account, err := terraformManagedResources(terraformDir(paths))
-		if err != nil {
-			return err
-		}
-		if len(managed) > 0 {
-			fmt.Fprintf(os.Stderr, "WARNING: Terraform still tracks %d resource(s) in AWS account %s:\n", len(managed), account)
-			for _, r := range managed {
-				fmt.Fprintf(os.Stderr, "  - %s\n", r)
+		if flagResetForce {
+			managed, account, err := terraformManagedResources(terraformDir(paths))
+			if err != nil {
+				return err
 			}
-			fmt.Fprintf(os.Stderr, "Resetting deletes %s, so these resources would be left in AWS.\n", filepath.Join(paths.StateDir, "terraform", "terraform.tfstate"))
-			fmt.Fprintf(os.Stderr, "Run `terraform destroy` in %s first.\n\n", terraformDir(paths))
+			if len(managed) > 0 {
+				fmt.Fprintf(os.Stderr, "WARNING: Terraform still tracks %d resource(s) in AWS account %s:\n", len(managed), account)
+				for _, r := range managed {
+					fmt.Fprintf(os.Stderr, "  - %s\n", r)
+				}
+				fmt.Fprintf(os.Stderr, "Resetting with --force deletes %s, so these resources would be left in AWS.\n", filepath.Join(paths.StateDir, "terraform", "terraform.tfstate"))
+				fmt.Fprintf(os.Stderr, "Run `terraform destroy` in %s first.\n\n", terraformDir(paths))
+			}
 		}
 
 		if !flagResetYes {
 			if !isInteractive(flagNoTTY) {
 				return fmt.Errorf("refusing to reset without confirmation; re-run with --yes")
 			}
+			desc := fmt.Sprintf("Removes the nuon-local Docker containers and volumes. Keeps %s (.env, saved inputs, and Terraform state).", paths.StateDir)
+			if flagResetForce {
+				desc = fmt.Sprintf("Deletes the nuon-local Docker containers, volumes, and %s (including .env and Terraform state).", paths.StateDir)
+			}
 			confirmed := false
 			if err := huh.NewForm(huh.NewGroup(
 				huh.NewConfirm().
 					Title("Reset nuon-local?").
-					Description(fmt.Sprintf("Deletes the nuon-local Docker volumes and %s (including .env and Terraform state).", paths.StateDir)).
+					Description(desc).
 					Affirmative("Reset").
 					Negative("Cancel").
 					Value(&confirmed),
@@ -64,16 +71,21 @@ var resetCmd = &cobra.Command{
 		if err := runner.Reset(cmd.Context()); err != nil {
 			return err
 		}
-		if err := os.RemoveAll(paths.StateDir); err != nil {
-			return fmt.Errorf("remove state dir %s: %w", paths.StateDir, err)
+		if flagResetForce {
+			if err := os.RemoveAll(paths.StateDir); err != nil {
+				return fmt.Errorf("remove state dir %s: %w", paths.StateDir, err)
+			}
+			fmt.Printf("Removed containers, volumes, and %s\n", paths.StateDir)
+			return nil
 		}
-		fmt.Printf("Removed volumes and %s\n", paths.StateDir)
+		fmt.Printf("Removed containers and volumes (kept %s)\n", paths.StateDir)
 		return nil
 	},
 }
 
 func init() {
 	resetCmd.Flags().BoolVar(&flagResetYes, "yes", false, "skip the confirmation prompt (required with --no-tty)")
+	resetCmd.Flags().BoolVar(&flagResetForce, "force", false, "also delete generated state under ~/.nuon-local (including .env and Terraform state)")
 }
 
 // terraformManagedResources lists the managed resources recorded in the
