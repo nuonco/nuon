@@ -25,6 +25,9 @@ const (
 	CloudConnectionPresetGAR    CloudConnectionPreset = "gar"
 	CloudConnectionPresetACR    CloudConnectionPreset = "acr"
 	CloudConnectionPresetCustom CloudConnectionPreset = "custom"
+	// CloudConnectionPresetAWSMarketplaceSeller connects the AWS account that owns a
+	// vendor's AWS Marketplace listings.
+	CloudConnectionPresetAWSMarketplaceSeller CloudConnectionPreset = "aws-marketplace-seller"
 )
 
 type CloudConnection struct {

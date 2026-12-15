@@ -125,6 +125,9 @@ resource "aws_iam_role" "nuon_cloud_connection" {
 		if len(repositories) > 0 {
 			response.PermissionsPolicy = awsECRPermissionsPolicy(repositories)
 		}
+	case app.CloudConnectionPresetAWSMarketplaceSeller:
+		response.PermissionsPolicy = awsMarketplaceSellerPermissionsPolicy(connection)
+		s.addMarketplaceSellerSetup(connection, cloudFormation, resources, &response)
 	}
 	if response.PermissionsPolicy != nil {
 		permissionsJSON, _ := json.MarshalIndent(response.PermissionsPolicy, "", "  ")
