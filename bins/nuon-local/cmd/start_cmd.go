@@ -37,13 +37,17 @@ var startCmd = &cobra.Command{
 			}
 		}
 
+		runner := compose.Runner{Paths: paths}
+		if err := runner.Preflight(cmd.Context()); err != nil {
+			return err
+		}
+
 		if !flagSkipSSO {
 			if err := sso.Ensure(cmd.Context(), ""); err != nil {
 				return err
 			}
 		}
 
-		runner := compose.Runner{Paths: paths}
 		if err := runner.Up(cmd.Context()); err != nil {
 			return err
 		}

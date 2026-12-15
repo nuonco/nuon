@@ -84,6 +84,7 @@ services:
 
   ctl-api-startup:
     image: ${CTL_API_IMAGE:-public.ecr.aws/p7e3r5y0/ctl-api:main}
+    platform: linux/amd64
     command: ["startup"]
     env_file:
       - ${NUON_LOCAL_ENV_FILE}
@@ -113,6 +114,7 @@ services:
 
   ctl-api:
     image: ${CTL_API_IMAGE:-public.ecr.aws/p7e3r5y0/ctl-api:main}
+    platform: linux/amd64
     command: ["api"]
     ports:
       - "127.0.0.1:8081:8081"
@@ -136,6 +138,7 @@ services:
 
   ctl-api-worker:
     image: ${CTL_API_IMAGE:-public.ecr.aws/p7e3r5y0/ctl-api:main}
+    platform: linux/amd64
     command: ["worker"]
     env_file:
       - ${NUON_LOCAL_ENV_FILE}
@@ -152,6 +155,7 @@ services:
 
   dashboard-ui:
     image: ${DASHBOARD_UI_IMAGE:-public.ecr.aws/p7e3r5y0/dashboard-ui:main}
+    platform: linux/amd64
     ports:
       - "127.0.0.1:4000:4000"
     environment:
@@ -168,6 +172,7 @@ services:
 
   runner:
     image: ${RUNNER_IMAGE:-public.ecr.aws/p7e3r5y0/runner:main}
+    platform: linux/amd64
     # run-local is only registered when ENV=development (same path nuonctl uses).
     command: ["run-local", "install"]
     environment:
