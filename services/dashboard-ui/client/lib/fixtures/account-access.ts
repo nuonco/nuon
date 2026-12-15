@@ -3,68 +3,40 @@ import type {
   TAccountAccess,
   TRoleDefinitionView,
 } from '@/types'
-import { inviteRoles } from './invite-roles'
+import catalog from './role-catalog.json'
 
-const OPERATIONS: Record<string, string[]> = {
-  org_reader: ['org.inspect', 'app.inspect', 'install.inspect'],
-  app_reader: ['app.inspect', 'install.inspect'],
-  install_reader: ['install.inspect'],
-  app_admin: ['app.config.write', 'install.execute', 'install.administer'],
-  install_admin: ['install.execute', 'install.administer'],
-  org_admin: [
-    'org.delete',
-    'org.member.role.update',
-    'token.create',
-    'install.execute',
-  ],
-  org_editor: [
-    'app.config.write',
-    'install.execute',
-    'trigger.credentials.manage',
-  ],
-  app_editor: ['app.config.write', 'install.execute'],
-  install_editor: ['install.execute'],
+type TOperation = {
+  title: string
+  description?: string
+  cautions?: { code: string; description: string }[]
 }
+const operations = catalog.operations as Record<string, TOperation>
 
-export const accessRoles = [
-  ...inviteRoles,
-  ...['app_reader', 'app_admin', 'install_reader', 'install_admin'].map(
-    (key) => {
-      const [family, level] = key.split('_')
-      return {
-        ...inviteRoles.find((r) => r.system_key === `${family}_editor`),
-        id: `role-${family}-${level}`,
-        system_key: key,
-        title: `${family === 'app' ? 'App' : 'Install'} ${level === 'admin' ? 'Admin' : 'Reader'}`,
-        description:
-          level === 'admin'
-            ? 'Manage install records, including deletion.'
-            : 'Inspect resources and their configuration.',
-      }
-    }
-  ),
-].map((role) => ({
-  ...role,
-  assignment: {
-    ...role.assignment,
-    eligible: !role.workload_only,
-    reason: 'eligible',
-    catalog_revision: 'catalog-1',
-    presentation: {
-      grid: {
-        row: role.system_key.split('_')[0],
-        column: role.system_key.split('_')[1],
+// Standard roles from a local ctl-api catalog, so stories show real permission counts and copy.
+export const accessRoles = catalog.roles.map((role) => {
+  const [family, level] = role.system_key.split('_')
+  return {
+    id: `role-${family}-${level}`,
+    org_id: 'org-acme',
+    system_key: role.system_key,
+    title: role.title,
+    description: role.description,
+    managed: true,
+    workload_only: false,
+    scopes: role.scopes,
+    assignment: {
+      eligible: true,
+      reason: 'eligible',
+      catalog_revision: 'catalog-1',
+      supported_scopes: role.scopes,
+      presentation: { grid: role.grid },
+      operations: role.operations,
+      permission_details: {
+        operations: role.operations.map((id) => ({ id, ...operations[id] })),
       },
     },
-    permission_details: {
-      operations: OPERATIONS[role.system_key]?.map((id) => ({
-        id,
-        title: id.replaceAll('.', ' '),
-      })),
-    },
-    operations: OPERATIONS[role.system_key ?? ''] ?? [],
-  },
-})) as TRoleDefinitionView[]
+  }
+}) as TRoleDefinitionView[]
 
 const binding = (
   id: string,
