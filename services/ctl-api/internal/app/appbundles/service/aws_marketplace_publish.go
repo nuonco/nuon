@@ -65,11 +65,6 @@ func (m *marketplaceLatestPackage) submittedTo(hash, productID string) bool {
 	return m != nil && m.Hash == hash && m.SubmittedHash == hash && m.SubmittedProductID == productID
 }
 
-func marketplaceTemplateRequestToken(productID, hash string) string {
-	token := sha256.Sum256([]byte(productID + "\x00" + hash))
-	return "nuon-tpl-" + hex.EncodeToString(token[:])[:27]
-}
-
 // @ID			StageAppConfigAWSMarketplacePackage
 // @Summary		stage the AWS Marketplace package for an app config
 // @Description	Uploads the Quick Launch package to the seller connection's package bucket when the compiled stack differs from the last staged one. With submit, it also starts the AWS Marketplace change set that points Quick Launch at the new template. AWS Marketplace reviews that change set before buyers see it.
@@ -205,26 +200,70 @@ func (s *service) stageMarketplacePackage(ctx context.Context, cfg *app.AppConfi
 		}
 	}
 
-	if req.Submit && (marker.SubmittedHash != hash || req.Force) {
-		catalog := awsmarketplace.NewCatalog(sellerCfg)
-		entity, err := catalog.DescribeEntity(ctx, mp.SaaSProductID)
+	urls := awsmarketplace.PlaneDeliveryURLs(s.cfg.PublicAPIURL)
+	submit := req.Submit && (marker.SubmittedHash != hash || req.Force)
+	var catalog awsmarketplace.CatalogClient
+	var entity map[string]any
+	var revision string
+	if req.Submit {
+		catalog = awsmarketplace.NewCatalog(sellerCfg)
+		entity, revision, err = catalog.DescribeEntityRevision(ctx, mp.SaaSProductID)
 		if err != nil {
 			return nil, err
 		}
-		change, deliveryOptionID, err := awsmarketplace.QuickLaunchTemplateChange(mp.SaaSProductID, mp.DeliveryOptionID, out.TemplateURL, entity)
+		match, err := awsmarketplace.QuickLaunchURLsMatch(entity, mp.DeliveryOptionID, urls)
 		if err != nil {
 			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
 		}
-		id, err := catalog.StartChangeSet(ctx, "nuon-quick-launch-"+hash[:marketplaceHashPrefixLen], marketplaceTemplateRequestToken(mp.SaaSProductID, hash), []awsmarketplace.Change{change})
+		submit = submit || !match
+	}
+
+	if submit {
+		change, deliveryOptionID, err := awsmarketplace.QuickLaunchTemplateChange(mp.SaaSProductID, mp.DeliveryOptionID, out.TemplateURL, urls, entity)
+		if err != nil {
+			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
+		}
+		id, err := catalog.StartChangeSet(ctx, "nuon-quick-launch-"+hash[:marketplaceHashPrefixLen], awsmarketplace.ChangeRequestToken("nuon-tpl-", revision, change), []awsmarketplace.Change{change})
 		if err != nil {
 			return nil, err
 		}
 		out.ChangeSetID = id
 		out.DeliveryOptionID = deliveryOptionID
+		s.recordMarketplaceChangeSet(ctx, &app.AppAWSMarketplaceChangeSet{
+			OrgID:          cfg.OrgID,
+			AppID:          cfg.AppID,
+			AppConfigID:    cfg.ID,
+			ChangeSetID:    id,
+			Name:           "nuon-quick-launch-" + hash[:marketplaceHashPrefixLen],
+			EntityID:       mp.SaaSProductID,
+			Kind:           app.AWSMarketplaceChangeSetKindQuickLaunchTemplate,
+			PackageHash:    hash,
+			TemplateURL:    out.TemplateURL,
+			FulfillmentURL: urls.FulfillmentURL,
+			LaunchURL:      urls.LaunchURL,
+		})
 		marker.SubmittedHash, marker.SubmittedProductID, marker.ChangeSetID = hash, mp.SaaSProductID, id
 		if err := writeMarketplaceLatestPackage(ctx, s3c, mp.PackageBucketName, marker); err != nil {
 			return nil, err
 		}
+	} else if change, ok := awsmarketplace.FulfillmentURLChange(mp.SaaSProductID, entity, urls); req.Submit && ok {
+		name := "nuon-fulfillment-" + hash[:marketplaceHashPrefixLen]
+		id, err := catalog.StartChangeSet(ctx, name, awsmarketplace.ChangeRequestToken("nuon-ful-", revision, change), []awsmarketplace.Change{change})
+		if err != nil {
+			return nil, err
+		}
+		out.ChangeSetID = id
+		s.recordMarketplaceChangeSet(ctx, &app.AppAWSMarketplaceChangeSet{
+			OrgID:          cfg.OrgID,
+			AppID:          cfg.AppID,
+			AppConfigID:    cfg.ID,
+			ChangeSetID:    id,
+			Name:           name,
+			EntityID:       mp.SaaSProductID,
+			Kind:           app.AWSMarketplaceChangeSetKindFulfillmentURL,
+			PackageHash:    hash,
+			FulfillmentURL: urls.FulfillmentURL,
+		})
 	} else if marker.SubmittedHash == hash {
 		out.ChangeSetID = marker.ChangeSetID
 	}
@@ -352,6 +391,16 @@ func (s *service) CreateAppAWSMarketplaceContainerVersion(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
+	s.recordMarketplaceChangeSet(ctx, &app.AppAWSMarketplaceChangeSet{
+		OrgID:       mp.OrgID,
+		AppID:       mp.AppID,
+		AppConfigID: mp.AppConfigID,
+		ChangeSetID: id,
+		Name:        "nuon-container-" + req.Version,
+		EntityID:    mp.ContainerProductID,
+		Kind:        app.AWSMarketplaceChangeSetKindContainerVersion,
+		Version:     req.Version,
+	})
 	ctx.JSON(http.StatusCreated, awsmarketplace.ChangeSet{ID: id, Name: "nuon-container-" + req.Version, Status: "PREPARING"})
 }
 
