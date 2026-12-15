@@ -37,6 +37,7 @@ func init() {
 	rootCmd.AddCommand(
 		initCmd,
 		startCmd,
+		updateCmd,
 		inputSettingsCmd,
 		stopCmd,
 		statusCmd,

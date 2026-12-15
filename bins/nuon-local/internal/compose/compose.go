@@ -84,3 +84,17 @@ func (r Runner) Logs(ctx context.Context, service string) error {
 func (r Runner) Reset(ctx context.Context) error {
 	return r.Run(ctx, "down", "-v", "--remove-orphans")
 }
+
+// PullImage pulls a single image for linux/amd64, matching compose.yaml.
+func PullImage(ctx context.Context, image string) error {
+	args := []string{"pull", "--platform", "linux/amd64", image}
+	fmt.Fprintf(os.Stderr, "$ docker %s\n", shellJoin(args))
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("docker %v: %w", args, err)
+	}
+	return nil
+}
