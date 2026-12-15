@@ -353,9 +353,11 @@ function CautionItems({ risks }: { risks: TRoleRisk[] }) {
 export function RoleDetails({
   role,
   risks,
+  scope,
 }: {
   role: TRoleDefinitionView
   risks: TRoleRisk[]
+  scope?: string
 }) {
   const [showAllRisks, setShowAllRisks] = useState(false)
   const presentation = role.assignment?.presentation
@@ -371,7 +373,15 @@ export function RoleDetails({
     <Card className="!gap-4 !p-4">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <Text weight="strong">{role.title}</Text>
+          <Text weight="strong">
+            {role.title}
+            {scope ? (
+              <Text theme="neutral" weight="normal">
+                {' '}
+                · {scope}
+              </Text>
+            ) : null}
+          </Text>
           <PermissionDetails role={role} compact />
         </div>
         <Text>{presentation?.summary || role.description}</Text>
