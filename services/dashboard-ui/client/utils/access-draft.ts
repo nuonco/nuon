@@ -202,6 +202,35 @@ export function roleRisks(role?: TRoleDefinitionView) {
   return [...warnings.values()]
 }
 
+function completeOperations(role?: TRoleDefinitionView) {
+  const ids = role?.assignment?.operations
+  const details = role?.assignment?.permission_details?.operations
+  if (!ids?.length || details?.length !== ids.length) return
+  const remaining = new Set(ids)
+  if (details.every((op) => op.id && remaining.delete(op.id))) return details
+}
+
+export function reviewPermissions(
+  before?: TRoleDefinitionView,
+  after?: TRoleDefinitionView
+) {
+  const risks = roleRisks(after)
+  const current = completeOperations(before)
+  const next = completeOperations(after)
+  if (!current || !next) return { risks, changes: undefined }
+
+  const currentIds = new Set(current.map((op) => op.id))
+  const nextIds = new Set(next.map((op) => op.id))
+  const existing = new Set(roleRisks(before).map((risk) => risk.code))
+  return {
+    risks: risks.filter((risk) => !existing.has(risk.code)),
+    changes: {
+      added: next.filter((op) => !currentIds.has(op.id)),
+      removed: current.filter((op) => !nextIds.has(op.id)),
+    },
+  }
+}
+
 const domains: Record<NonNullable<TOperationDefinition['domain']>, string> = {
   apps: 'Apps, components, and builds',
   installs: 'Installs and workflows',

@@ -46,15 +46,21 @@ export const ScopeText = ({
 
 export function RoleCautions({
   risks,
+  scopeWarning,
   expanded = false,
 }: {
   risks: TRoleRisk[]
+  scopeWarning?: string
   expanded?: boolean
 }) {
   const id = useId()
-  if (!risks.length) return null
-  const list = (
-    <ul className="flex flex-col gap-1 list-disc pl-4">
+  if (!risks.length && !scopeWarning) return null
+  const list = risks.length ? (
+    <ul
+      className={
+        risks.length > 1 ? 'flex flex-col gap-1 list-disc pl-4' : 'list-none'
+      }
+    >
       {risks.map((risk) => (
         <li key={risk.code}>
           <Tooltip tabIndex={0} tipContent={risk.sources.join(', ')}>
@@ -63,24 +69,27 @@ export function RoleCautions({
         </li>
       ))}
     </ul>
-  )
+  ) : null
   return (
     <Banner theme="warn">
-      {risks.length > 3 ? (
-        <Expand
-          id={id}
-          isOpen={expanded}
-          isIconBeforeHeading
-          headerClassName="px-0 py-0"
-          heading={
-            <Text weight="strong">Sensitive actions ({risks.length})</Text>
-          }
-        >
-          <div className="pt-2">{list}</div>
-        </Expand>
-      ) : (
-        list
-      )}
+      <div className="flex flex-col gap-2">
+        {scopeWarning ? <Text weight="strong">{scopeWarning}</Text> : null}
+        {risks.length > 3 ? (
+          <Expand
+            id={id}
+            isOpen={expanded}
+            isIconBeforeHeading
+            headerClassName="px-0 py-0"
+            heading={
+              <Text weight="strong">Sensitive actions ({risks.length})</Text>
+            }
+          >
+            <div className="pt-2">{list}</div>
+          </Expand>
+        ) : (
+          list
+        )}
+      </div>
     </Banner>
   )
 }

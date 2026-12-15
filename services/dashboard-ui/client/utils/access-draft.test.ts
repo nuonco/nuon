@@ -13,6 +13,7 @@ import {
   rebaseDraft,
   reconcileDraft,
   remainsEffective,
+  reviewPermissions,
   roleRisks,
   type TAccessDraftRow,
 } from './access-draft'
@@ -182,6 +183,44 @@ describe('remainsEffective', () => {
 describe('role catalog presentation', () => {
   const admin = accessRoles.find((role) => role.system_key === 'org_admin')!
   const operations = admin.assignment.permission_details.operations
+  const appEditor = accessRoles.find(
+    (role) => role.system_key === 'app_editor'
+  )!
+  const appAdmin = accessRoles.find((role) => role.system_key === 'app_admin')!
+
+  test('compares roles in both directions without repeating existing cautions', () => {
+    const upgrade = reviewPermissions(appEditor, appAdmin)
+    expect(upgrade.changes.added.map((op) => op.id)).toEqual([
+      'install.administer',
+    ])
+    expect(upgrade.changes.removed).toEqual([])
+    expect(upgrade.risks.map((r) => r.code)).toEqual([
+      'install_record_deletion',
+    ])
+    const downgrade = reviewPermissions(appAdmin, appEditor)
+    expect(downgrade.changes.removed).toEqual(upgrade.changes.added)
+    expect(downgrade.risks).toEqual([])
+  })
+
+  test('keeps destination cautions without a comparable role or complete catalog', () => {
+    const partial = {
+      ...appEditor,
+      assignment: {
+        ...appEditor.assignment,
+        permission_details: {
+          operations:
+            appEditor.assignment.permission_details.operations.slice(1),
+        },
+      },
+    }
+    for (const before of [undefined, partial]) {
+      expect(reviewPermissions(before, appAdmin)).toEqual({
+        changes: undefined,
+        risks: roleRisks(appAdmin),
+      })
+    }
+    expect(reviewPermissions(appAdmin, partial).changes).toBeUndefined()
+  })
 
   test('shared cautions retain all source permissions', () => {
     const risks = roleRisks(admin).filter(

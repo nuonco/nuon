@@ -1,4 +1,3 @@
-import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { Expand } from '@/components/common/Expand'
@@ -13,7 +12,7 @@ import {
   draftChanges,
   fromBinding,
   isAccessValid,
-  roleRisks,
+  reviewPermissions,
   scopeChangeWarning,
   type TAccessDraftRow,
   type TAccessError,
@@ -103,7 +102,12 @@ export function AccessReview({
               : scopeChanged
                 ? 'Role and scope change'
                 : 'Role change'
-        const risks = after ? roleRisks(lookup(after.roleId)) : []
+        const { risks, changes: permissions } = reviewPermissions(
+          before && !scopeChanged && isAccessValid(row.current)
+            ? lookup(before.roleId)
+            : undefined,
+          after ? lookup(after.roleId) : undefined
+        )
         const scopeWarning =
           before && after && scopeChangeWarning(before.scope, after.scope)
         const side = (item: TDraftAssignment, label?: string) => (
@@ -147,8 +151,48 @@ export function AccessReview({
             ) : (
               side(after ?? before!)
             )}
-            {scopeWarning ? <Banner theme="warn">{scopeWarning}</Banner> : null}
-            <RoleCautions risks={risks} expanded />
+            {permissions ? (
+              <Expand
+                id={`permissions-${row.key}`}
+                isIconBeforeHeading
+                heading={`View permission changes (${permissions.added.length} added, ${permissions.removed.length} removed)`}
+              >
+                <div className="flex flex-col gap-3 max-h-80 overflow-auto">
+                  <Text variant="subtext" theme="neutral">
+                    This compares the two roles. Other assignments may grant the
+                    same permissions.
+                  </Text>
+                  {(['added', 'removed'] as const).map((kind) =>
+                    permissions[kind].length ? (
+                      <section key={kind}>
+                        <Text weight="strong">
+                          {kind === 'added' ? 'Added' : 'Removed'}
+                        </Text>
+                        <ul className="divide-y">
+                          {permissions[kind].map((op) => (
+                            <li
+                              key={op.id}
+                              className="flex flex-wrap items-baseline justify-between gap-x-4 py-1"
+                            >
+                              <Text>{op.title}</Text>
+                              <Text
+                                family="mono"
+                                variant="subtext"
+                                theme="neutral"
+                                className="break-all"
+                              >
+                                {op.id}
+                              </Text>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ) : null
+                  )}
+                </div>
+              </Expand>
+            ) : null}
+            <RoleCautions risks={risks} scopeWarning={scopeWarning} expanded />
             {!after ? (
               <Text variant="subtext" theme="neutral">
                 {!isAccessValid(row.current)

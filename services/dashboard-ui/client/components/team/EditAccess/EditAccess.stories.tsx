@@ -116,6 +116,31 @@ export const LargestCatalog = () => (
   </ModalStory>
 )
 
+export const ReviewRoleAndScope = () => (
+  <ModalStory>
+    <AccessReview
+      {...base}
+      onUndo={noop}
+      onBack={noop}
+      rows={[
+        {
+          key: appEditor.id!,
+          current: appEditor,
+          next: { ...fromBinding(appEditor), roleId: 'role-app-admin' },
+        },
+        {
+          key: installEditor.id!,
+          current: installEditor,
+          next: {
+            ...fromBinding(installEditor),
+            scope: { kind: 'install', id: '*' },
+          },
+        },
+      ]}
+    />
+  </ModalStory>
+)
+
 export const ReviewWithCautions = () => (
   <ModalStory>
     <AccessReview
