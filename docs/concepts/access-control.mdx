@@ -16,7 +16,7 @@ Nuon roles determine who can start a deployment or run an action. [Operation rol
 
 Start with the narrowest role and scope that cover the task.
 
-| Task | Role | Scope |
+| Task | Role | Recommended scope |
 | --- | --- | --- |
 | Investigate a customer's deployment | Install Reader | One install |
 | Deploy updates to one customer environment | Install Editor | One install |
@@ -28,6 +28,8 @@ Start with the narrowest role and scope that cover the task.
 | Monitor apps and installs across the org | Org Reader | Organization |
 | Create apps and manage releases across the org | Org Editor | Organization |
 | Manage team access and credentials | Org Admin | Organization |
+
+To include every current and future app or install in your organization, choose **All apps** or **All installs**. In the CLI, use `--scope-kind app` or `--scope-kind install` with `--scope-id='*'`.
 
 <Warning>
 **Editors can tear down infrastructure.** Install Editor, App Editor, and Org Editor can run teardown operations within their scope. Deleting or forgetting the records in Nuon is a separate permission that requires an Admin role.
@@ -49,8 +51,8 @@ Organization
 - **Install Editor on Acme staging** can deploy to staging, change its inputs, and switch its branch. The role doesn't grant access to production or to Checkout's app configuration.
 - **Install Editor on Checkout** can operate both installs and any future installs of Checkout. The role still doesn't grant permission to edit Checkout.
 - **App Editor on Checkout** can also change Checkout's configuration, manage branches, and create installs. The assignment doesn't cover Analytics.
-
-**All apps** and **All installs** cover current and future resources of that kind across the org. To cover just one app's installs, select that app as the scope of an install role.
+- **Install Editor on All installs** can deploy to all three installs and any new installs across the org.
+- **App Editor on All apps** can configure both apps and any new apps in the org.
 
 Organization scope also includes resources the org owns directly. For example, App Editor on the org can control org-owned runners. App Editor on **All apps** can control runners belonging to those apps' installs, but not org-owned runners. Neither assignment lets you create apps.
 
@@ -75,7 +77,7 @@ Nuon manages these nine roles. You can assign them, but you can't change their p
 Assign these roles at org scope.
 
 - **Org Reader** (`org_reader`) can view org details, members, apps, installs, workflows, and logs. Org Readers can also connect Slack. They can't deploy changes or inspect service accounts, API tokens, or OIDC trust policies.
-- **Org Editor** (`org_editor`) can create apps, operate installs, control runners, and manage Slack, webhooks, and external triggers, including trigger credentials. Org Editors can't delete apps or install records, change org settings, manage access or API tokens, or administer cloud connections, source control connections, or image repositories.
+- **Org Editor** (`org_editor`) can create apps, operate installs, control runners, and manage Slack, webhooks, and external triggers, including trigger credentials. Org Editors can't delete apps or install records, change org settings, manage access or API tokens, run ad hoc actions or notebook cells, or administer cloud connections, source control connections, or image repositories.
 - **Org Admin** (`org_admin`) can manage org settings, team access, credentials, and integrations, delete apps, and run ad hoc actions.
 
 ### App roles
@@ -99,7 +101,7 @@ Assign these roles to one install, all installs, one app, all apps, or the org. 
 | Tear down infrastructure | No | Yes | Yes |
 | Delete or forget install and component records | No | No | Yes |
 
-The CLI keys are `install_reader`, `install_editor`, and `install_admin`. Neither app nor install roles grant permission to run ad hoc actions or notebook cells. To inspect the permissions in your org, open **View permissions** in the [Team editor](/guides/team-management) or run [`nuon roles catalog`](/cli-commands#manage-role-assignments-with-the-cli).
+The CLI keys are `install_reader`, `install_editor`, and `install_admin`. Only Org Admin can run ad hoc actions or notebook cells. To inspect the permissions in your org, open **View permissions** in the [Team editor](/guides/team-management) or run [`nuon roles catalog`](/cli-commands#manage-role-assignments-with-the-cli).
 
 ## Troubleshoot access issues
 

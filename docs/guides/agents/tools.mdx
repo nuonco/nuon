@@ -49,7 +49,7 @@ When you need the HTTP API calls you can make, fetch the OpenAPI schema at `{api
 
 ## Writes
 
-Descriptions of tools that make changes start with `WRITE OPERATION:`. The stdio proxy hides these tools unless you pass `--allow-writes`. This flag doesn't grant permissions. For example, to deploy to an install, your account needs a role such as Install Editor on that install. A read-only MCP token can't make changes.
+Descriptions of tools that make changes start with `WRITE OPERATION:`. The stdio proxy hides these tools unless you pass `--allow-writes`. This flag doesn't grant permissions. For example, to deploy to an install, your account needs a role such as Install Editor on that install. If your client connects to HTTP MCP directly, choose **Admin** on the Nuon consent screen when you authorize it. The default, **Read only**, blocks every write tool, whatever roles you have. Choosing Admin doesn't add permissions: your role assignments still decide which tools succeed.
 
 ### Destructive tools
 
