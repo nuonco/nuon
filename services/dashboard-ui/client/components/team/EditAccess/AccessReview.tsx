@@ -18,7 +18,7 @@ import {
   type TAccessError,
   type TDraftAssignment,
 } from '@/utils/access-draft'
-import { PermissionChanges, RoleCautions, ScopeText } from './AssignmentDetails'
+import { AccessNotes, PermissionChanges, ScopeText } from './AssignmentDetails'
 
 export function AccessReview({
   rows,
@@ -158,7 +158,12 @@ export function AccessReview({
                 removed={permissions.removed}
               />
             ) : null}
-            <RoleCautions risks={risks} scopeWarning={scopeWarning} />
+            {risks.length || scopeWarning ? (
+              <>
+                <hr />
+                <AccessNotes risks={risks} scopeWarning={scopeWarning} />
+              </>
+            ) : null}
             {!after ? (
               <Text variant="subtext" theme="neutral">
                 {!isAccessValid(row.current)
