@@ -24,6 +24,7 @@ func (h *Helpers) GetFullAppConfig(ctx context.Context, appConfigID string, skip
 			PreloadAppSecretsConfig,
 			PreloadAppBreakGlassConfig,
 			PreloadAppRegistryRetentionConfig,
+			PreloadAppAWSMarketplaceConfig,
 			PreloadAppConfigPermissionsConfig,
 			PreloadAppConfigPolicyConfig,
 			PreloadAppOperationRoleConfig,
