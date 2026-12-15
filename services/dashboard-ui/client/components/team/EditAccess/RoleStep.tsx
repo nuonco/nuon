@@ -339,19 +339,20 @@ export const RoleStep = ({
               )
             }}
           </form.Field>
-          {role ? (
-            <div key={role.id} className="flex flex-col gap-3">
-              <RoleSummary role={role} />
-              <RoleCautions risks={risks} />
-              <PermissionDetails role={role} />
-            </div>
-          ) : null}
         </section>
         {!editing && scopeSection ? (
           <>
             <hr />
             {scopeSection}
+            <hr />
           </>
+        ) : null}
+        {role ? (
+          <section key={role.id} className="flex flex-col gap-3">
+            <RoleSummary role={role} />
+            <RoleCautions risks={risks} />
+            <PermissionDetails role={role} />
+          </section>
         ) : null}
       </form>
     </Modal>
