@@ -6,6 +6,48 @@ import { Text } from '@/components/common/Text'
 import { Card } from '@/components/common/Card'
 import { Icon } from '@/components/common/Icon'
 
+export const ConfirmClose = () => (
+  <SurfacesProvider>
+    <ConfirmCloseDemo />
+  </SurfacesProvider>
+)
+
+function ConfirmCloseDemo() {
+  const { addModal, removeModal } = useSurfaces()
+  return (
+    <Button
+      onClick={() => {
+        const id = addModal(
+          <Modal
+            heading="Unsaved changes"
+            onRequestClose={() => {
+              const confirmId = addModal(
+                <Modal
+                  heading="Discard changes?"
+                  primaryActionTrigger={{
+                    children: 'Discard changes',
+                    variant: 'danger',
+                    onClick: () => {
+                      removeModal(confirmId)
+                      removeModal(id)
+                    },
+                  }}
+                >
+                  Changes will be lost.
+                </Modal>
+              )
+            }}
+          >
+            Close this modal to confirm.
+          </Modal>
+        )
+      }}
+    >
+      Open modal
+    </Button>
+  )
+}
+
 const SimpleModalDemo = () => {
   const { addModal } = useSurfaces()
 

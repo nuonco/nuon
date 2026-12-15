@@ -23,6 +23,7 @@ import {
   inviteScopeOptions,
   type TInviteScopeKind,
 } from '@/utils/invite-bindings'
+import { scopeResourceOptions } from '../scope-resource-options'
 import { inviteUserSchema, type InviteUserValues } from './schema'
 
 export const InviteUserModal = ({
@@ -85,6 +86,7 @@ export const InviteUserModal = ({
   const loading = rolesLoading || (scopeKind !== 'org' && resourcesLoading)
 
   const setScopeKind = (kind: TInviteScopeKind) => {
+    if (kind === scopeKind) return
     form.setFieldValue('scopeKind', kind)
     form.setFieldValue('scopeId', defaultInviteScopeId(kind, orgId))
     onScopeKindChange?.(kind)
@@ -99,34 +101,7 @@ export const InviteUserModal = ({
       )
     : undefined
 
-  const resourceOptions =
-    scopeKind === 'app'
-      ? [
-          { value: '*', label: 'All apps · current and future' },
-          ...(apps ?? []).map((app) => ({
-            value: app.id ?? '',
-            label: app.name ?? app.id ?? '',
-          })),
-        ]
-      : [
-          { value: '*', label: 'All installs · current and future' },
-          ...(installs ?? []).map((install) => ({
-            value: install.id ?? '',
-            label: `${install.app?.name || install.app_id} / ${install.name || install.id}`,
-            content: (
-              <Text family="mono">
-                {install.app?.name || install.app_id} /{' '}
-                {install.name || install.id}
-              </Text>
-            ),
-            detail: (
-              <Text family="mono" variant="subtext">
-                {install.id}
-              </Text>
-            ),
-            searchText: `${install.id} ${install.app_id}`,
-          })),
-        ]
+  const resourceOptions = scopeResourceOptions(scopeKind, apps, installs)
 
   const primaryActionTrigger = matchedInvite
     ? {
@@ -227,12 +202,14 @@ export const InviteUserModal = ({
             <form.Field
               name="roleId"
               listeners={{
-                onChange: ({ value }) =>
+                onChange: ({ value }) => {
+                  if (value === roleId) return
                   setScopeKind(
                     defaultInviteScopeKind(
                       roles.find((role) => role.id === value)
                     )
-                  ),
+                  )
+                },
               }}
             >
               {(field) => (
