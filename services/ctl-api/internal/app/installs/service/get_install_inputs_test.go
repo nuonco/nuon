@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
 )
@@ -63,9 +62,6 @@ func (s *InstallsServiceTestSuite) TestMCPGetInstallInputsRedactsSensitiveValues
 
 	ctx := cctx.SetAccountContext(context.Background(), &app.Account{
 		ID: s.testAcc.ID,
-		Authority: &permissions.AccountPermissions{
-			Sources: map[string]permissions.PermissionSource{s.testOrg.ID: {Permission: permissions.PermissionRead}},
-		},
 	})
 	ctx = context.WithValue(ctx, keys.OrgIDCtxKey, s.testOrg.ID)
 	ctx = keys.WithTokenRole(ctx, string(app.RoleTypeOrgReadOnly))
