@@ -18,7 +18,7 @@ import {
   type TAccessError,
   type TDraftAssignment,
 } from '@/utils/access-draft'
-import { RoleCautions, ScopeText } from './AssignmentDetails'
+import { PermissionChanges, RoleCautions, ScopeText } from './AssignmentDetails'
 
 export function AccessReview({
   rows,
@@ -110,6 +110,7 @@ export function AccessReview({
         )
         const scopeWarning =
           before && after && scopeChangeWarning(before.scope, after.scope)
+        const roleChanged = !before || !after || before.roleId !== after.roleId
         const side = (item: TDraftAssignment, label?: string) => (
           <div className="flex min-w-0 flex-col gap-1">
             {label ? (
@@ -117,17 +118,15 @@ export function AccessReview({
                 {label}
               </Text>
             ) : null}
-            {scopeOnly ? <ScopeText scope={item.scope} prominent /> : null}
             <Text
-              variant={scopeOnly ? 'body' : 'h3'}
-              weight={scopeOnly ? 'normal' : 'strong'}
+              variant="base"
+              weight={roleChanged ? 'strong' : 'normal'}
+              theme={roleChanged ? 'default' : 'neutral'}
               className="break-words"
             >
               {title(item, row)}
             </Text>
-            {!scopeOnly ? (
-              <ScopeText scope={item.scope} prominent={!!scopeChanged} />
-            ) : null}
+            <ScopeText scope={item.scope} prominent={!!scopeChanged} />
           </div>
         )
         return (
@@ -151,48 +150,15 @@ export function AccessReview({
             ) : (
               side(after ?? before!)
             )}
-            {permissions ? (
-              <Expand
-                id={`permissions-${row.key}`}
-                isIconBeforeHeading
-                heading={`View permission changes (${permissions.added.length} added, ${permissions.removed.length} removed)`}
-              >
-                <div className="flex flex-col gap-3 max-h-80 overflow-auto">
-                  <Text variant="subtext" theme="neutral">
-                    This compares the two roles. Other assignments may grant the
-                    same permissions.
-                  </Text>
-                  {(['added', 'removed'] as const).map((kind) =>
-                    permissions[kind].length ? (
-                      <section key={kind}>
-                        <Text weight="strong">
-                          {kind === 'added' ? 'Added' : 'Removed'}
-                        </Text>
-                        <ul className="divide-y">
-                          {permissions[kind].map((op) => (
-                            <li
-                              key={op.id}
-                              className="flex flex-wrap items-baseline justify-between gap-x-4 py-1"
-                            >
-                              <Text>{op.title}</Text>
-                              <Text
-                                family="mono"
-                                variant="subtext"
-                                theme="neutral"
-                                className="break-all"
-                              >
-                                {op.id}
-                              </Text>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ) : null
-                  )}
-                </div>
-              </Expand>
+            {permissions && before && after ? (
+              <PermissionChanges
+                from={title(before, row)}
+                to={title(after, row)}
+                added={permissions.added}
+                removed={permissions.removed}
+              />
             ) : null}
-            <RoleCautions risks={risks} scopeWarning={scopeWarning} expanded />
+            <RoleCautions risks={risks} scopeWarning={scopeWarning} />
             {!after ? (
               <Text variant="subtext" theme="neutral">
                 {!isAccessValid(row.current)

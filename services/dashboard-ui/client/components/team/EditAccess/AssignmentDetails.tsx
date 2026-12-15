@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
+import { Badge } from '@/components/common/Badge'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Expand } from '@/components/common/Expand'
@@ -9,8 +10,10 @@ import { Tooltip } from '@/components/common/Tooltip'
 import { Modal } from '@/components/surfaces/Modal'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import type { TRoleDefinitionView } from '@/types'
+import { cn } from '@/utils/classnames'
 import {
   operationsByDomain,
+  risksByDomain,
   scopeSummary,
   type TAccessScope,
   type TRoleRisk,
@@ -27,7 +30,7 @@ export const ScopeText = ({
   const { label, id } = scopeSummary(scope)
   return (
     <Text
-      variant={prominent ? 'h3' : 'subtext'}
+      variant={prominent ? 'body' : 'subtext'}
       weight={prominent ? 'strong' : 'normal'}
       theme={prominent ? 'default' : 'neutral'}
       className="break-words"
@@ -50,29 +53,46 @@ export const ScopeText = ({
 export function RoleCautions({
   risks,
   scopeWarning,
-  expanded = false,
 }: {
   risks: TRoleRisk[]
   scopeWarning?: string
-  expanded?: boolean
 }) {
   const id = useId()
   if (!risks.length && !scopeWarning) return null
+  const groups = risksByDomain(risks)
   const list = risks.length ? (
-    <ul
-      className={
-        risks.length > 1 ? 'flex flex-col gap-1 list-disc pl-4' : 'list-none'
-      }
-    >
-      {risks.map((risk) => (
-        <li key={risk.code}>
-          <Tooltip tabIndex={0} tipContent={risk.sources.join(', ')}>
-            <Text>{risk.description}</Text>
-          </Tooltip>
-        </li>
+    <dl className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-[minmax(0,11rem)_1fr] sm:gap-y-3">
+      {groups.map((group) => (
+        <Fragment key={group.domain}>
+          {group.label ? (
+            <dt className="pt-0.5 leading-[17px] not-first:mt-2 sm:not-first:mt-0">
+              <Text variant="subtext" className="text-foreground/70">
+                {group.label}
+              </Text>
+            </dt>
+          ) : null}
+          <dd
+            className={cn('text-foreground', !group.label && 'sm:col-span-2')}
+          >
+            <ul className="flex flex-col gap-1.5 leading-5">
+              {group.risks.map((risk) => (
+                <li key={risk.code}>
+                  <Tooltip tabIndex={0} tipContent={risk.sources.join(', ')}>
+                    <Text className="!leading-5">{risk.description}</Text>
+                  </Tooltip>
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </Fragment>
       ))}
-    </ul>
+    </dl>
   ) : null
+  const labels = groups.flatMap((group) => group.label ?? [])
+  const summary =
+    labels.length > 3
+      ? `${labels.slice(0, 3).join(' · ')} and ${labels.length - 3} more`
+      : labels.join(' · ')
   return (
     <Banner theme="warn">
       <div className="flex flex-col gap-2">
@@ -80,27 +100,88 @@ export function RoleCautions({
         {risks.length > 3 ? (
           <Expand
             id={id}
-            isOpen={expanded}
             isIconBeforeHeading
-            headerClassName="px-0 py-0"
+            className="group/cautions"
+            headerClassName="-mx-2 -my-1 w-[calc(100%+1rem)] items-start rounded px-2 py-1 text-left"
             heading={
-              <Text weight="strong">Sensitive actions ({risks.length})</Text>
+              <span className="flex flex-col items-start">
+                <Text weight="strong">Sensitive actions ({risks.length})</Text>
+                {summary ? (
+                  <Text
+                    variant="subtext"
+                    className="text-foreground/70 group-[.is-expanded]/cautions:hidden"
+                  >
+                    {summary}
+                  </Text>
+                ) : null}
+              </span>
             }
           >
-            <div className="pt-2">{list}</div>
+            <div className="pt-3">{list}</div>
           </Expand>
-        ) : (
-          list
-        )}
+        ) : risks.length ? (
+          <>
+            <Text weight="strong">Sensitive actions ({risks.length})</Text>
+            {list}
+          </>
+        ) : null}
       </div>
     </Banner>
   )
 }
 
 export function PermissionDetails({ role }: { role?: TRoleDefinitionView }) {
-  const { addModal } = useSurfaces()
   const operations = role?.assignment?.permission_details?.operations
   if (!role || !operations?.length) return null
+  return (
+    <PermissionsButton
+      label={`View permissions (${operations.length})`}
+      heading={`${role.title} permissions (${operations.length})`}
+      operations={operations}
+    />
+  )
+}
+
+export function PermissionChanges({
+  from,
+  to,
+  added,
+  removed,
+}: {
+  from: string
+  to: string
+  added: TOperationDefinition[]
+  removed: TOperationDefinition[]
+}) {
+  const changes = Object.fromEntries([
+    ...added.map((op) => [op.id, 'added'] as const),
+    ...removed.map((op) => [op.id, 'removed'] as const),
+  ])
+  return (
+    <PermissionsButton
+      label={`View permission changes (${added.length} added, ${removed.length} removed)`}
+      heading={`Permission changes: ${from} → ${to}`}
+      note="This compares the two roles. Other assignments may grant the same permissions."
+      operations={[...added, ...removed]}
+      changes={changes}
+    />
+  )
+}
+
+function PermissionsButton({
+  label,
+  heading,
+  note,
+  operations,
+  changes,
+}: {
+  label: string
+  heading: string
+  note?: string
+  operations: TOperationDefinition[]
+  changes?: Record<string, 'added' | 'removed'>
+}) {
+  const { addModal } = useSurfaces()
   return (
     <Button
       type="button"
@@ -109,18 +190,19 @@ export function PermissionDetails({ role }: { role?: TRoleDefinitionView }) {
       className="w-fit"
       onClick={() =>
         addModal(
-          <Modal
-            size="lg"
-            showFooter={false}
-            heading={`${role.title} permissions (${operations.length})`}
-          >
-            <PermissionList operations={operations} />
+          <Modal size="lg" showFooter={false} heading={heading}>
+            {note ? (
+              <Text variant="subtext" theme="neutral">
+                {note}
+              </Text>
+            ) : null}
+            <PermissionList operations={operations} changes={changes} />
           </Modal>
         )
       }
     >
       <Text variant="subtext" theme="brand">
-        View permissions ({operations.length})
+        {label}
       </Text>
     </Button>
   )
@@ -128,8 +210,10 @@ export function PermissionDetails({ role }: { role?: TRoleDefinitionView }) {
 
 function PermissionList({
   operations,
+  changes,
 }: {
   operations: TOperationDefinition[]
+  changes?: Record<string, 'added' | 'removed'>
 }) {
   const [query, setQuery] = useState('')
   const groups = operationsByDomain(operations, query)
@@ -171,6 +255,14 @@ function PermissionList({
                 <li key={op.id} className="flex flex-col gap-0.5 py-2">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <Text>{op.title || op.id}</Text>
+                    {op.id && changes?.[op.id] ? (
+                      <Badge
+                        size="xs"
+                        theme={changes[op.id] === 'added' ? 'success' : 'error'}
+                      >
+                        {changes[op.id] === 'added' ? 'Added' : 'Removed'}
+                      </Badge>
+                    ) : null}
                     {op.cautions?.length ? (
                       <Tooltip
                         tabIndex={0}

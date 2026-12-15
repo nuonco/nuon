@@ -14,6 +14,7 @@ import {
   reconcileDraft,
   remainsEffective,
   reviewPermissions,
+  risksByDomain,
   roleRisks,
   type TAccessDraftRow,
 } from './access-draft'
@@ -228,6 +229,22 @@ describe('role catalog presentation', () => {
     )
     expect(risks.map((r) => r.sources.sort())).toEqual([
       ['action.config.create', 'app.config.write', 'runbook.config.create'],
+    ])
+    // Listed once, under the earliest domain any source belongs to.
+    expect(risks[0].domain).toBe('apps')
+  })
+
+  test('groups cautions by domain in catalog order', () => {
+    const groups = risksByDomain([
+      { code: 'a', description: 'A', sources: [], domain: 'organization' },
+      { code: 'b', description: 'B', sources: [], domain: 'apps' },
+      { code: 'c', description: 'C', sources: [] },
+      { code: 'd', description: 'D', sources: [], domain: 'organization' },
+    ])
+    expect(groups.map((g) => [g.label, g.risks.map((r) => r.code)])).toEqual([
+      ['Apps, components, and builds', ['b']],
+      ['Org settings and onboarding', ['a', 'd']],
+      [undefined, ['c']],
     ])
   })
 

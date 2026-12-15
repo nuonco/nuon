@@ -172,7 +172,17 @@ export type TOperationDefinition = NonNullable<
   NonNullable<TRoleAssignmentMetadata['permission_details']>['operations']
 >[number]
 
-export type TRoleRisk = { code: string; description: string; sources: string[] }
+export type TRoleRisk = {
+  code: string
+  description: string
+  sources: string[]
+  domain?: string
+}
+
+const domainOrder = (domain?: string) => {
+  const index = Object.keys(domains).indexOf(domain ?? '')
+  return index < 0 ? Infinity : index
+}
 
 export function roleRisks(role?: TRoleDefinitionView) {
   const warnings = new Map<string, TRoleRisk>()
@@ -183,6 +193,9 @@ export function roleRisks(role?: TRoleDefinitionView) {
       const key = code || description
       const risk = warnings.get(key) ?? { code: key, description, sources: [] }
       if (op.id) risk.sources.push(op.id)
+      // A caution shared across domains is listed once, under the first one.
+      if (op.domain && domainOrder(op.domain) < domainOrder(risk.domain))
+        risk.domain = op.domain
       warnings.set(key, risk)
     }
   }
@@ -273,6 +286,21 @@ export function operationsByDomain(
       label: grouped ? (domains[domain] ?? humanize(domain)) : undefined,
       operations: ops,
     }))
+}
+
+export function risksByDomain(risks: TRoleRisk[]) {
+  const groups = new Map<string, TRoleRisk[]>()
+  for (const risk of [...risks].sort(
+    (a, b) => domainOrder(a.domain) - domainOrder(b.domain)
+  )) {
+    const key = risk.domain ?? ''
+    groups.set(key, [...(groups.get(key) ?? []), risk])
+  }
+  return [...groups.entries()].map(([domain, items]) => ({
+    domain,
+    label: domain ? (domains[domain] ?? humanize(domain)) : undefined,
+    risks: items,
+  }))
 }
 
 export const isAccessValid = (binding?: TAccessBinding) =>
