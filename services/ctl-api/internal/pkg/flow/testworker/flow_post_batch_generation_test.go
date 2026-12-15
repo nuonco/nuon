@@ -14,27 +14,27 @@ import (
 	signaldb "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal/db"
 )
 
-var lazyGenerators = struct {
+var postBatchGenerators = struct {
 	sync.Mutex
 	once    sync.Once
-	byOwner map[string]*lazyGeneration
-}{byOwner: map[string]*lazyGeneration{}}
+	byOwner map[string]*postBatchGeneration
+}{byOwner: map[string]*postBatchGeneration{}}
 
-type lazyGeneration struct {
+type postBatchGeneration struct {
 	sync.Mutex
 	seen [][]app.Status
 	next func(*app.Workflow) (*app.GenerateStepsResult, error)
 }
 
-func (l *lazyGeneration) generator(signals ...signal.Signal) func(*app.Workflow) (*app.GenerateStepsResult, error) {
+func (g *postBatchGeneration) generator(signals ...signal.Signal) func(*app.Workflow) (*app.GenerateStepsResult, error) {
 	return func(flw *app.Workflow) (*app.GenerateStepsResult, error) {
-		l.Lock()
+		g.Lock()
 		statuses := make([]app.Status, 0, len(flw.Steps))
 		for _, step := range flw.Steps {
 			statuses = append(statuses, step.Status.Status)
 		}
-		l.seen = append(l.seen, statuses)
-		l.Unlock()
+		g.seen = append(g.seen, statuses)
+		g.Unlock()
 
 		next := len(flw.Steps)
 		if next >= len(signals) {
@@ -54,27 +54,27 @@ func (l *lazyGeneration) generator(signals ...signal.Signal) func(*app.Workflow)
 	}
 }
 
-func (l *lazyGeneration) calls() [][]app.Status {
-	l.Lock()
-	defer l.Unlock()
-	return append([][]app.Status(nil), l.seen...)
+func (g *postBatchGeneration) calls() [][]app.Status {
+	g.Lock()
+	defer g.Unlock()
+	return append([][]app.Status(nil), g.seen...)
 }
 
-func (e *FlowTestSuite) startLazyFlow(gen *lazyGeneration, signals ...signal.Signal) *app.Workflow {
+func (e *FlowTestSuite) startPostBatchFlow(gen *postBatchGeneration, signals ...signal.Signal) *app.Workflow {
 	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
 	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
 	ownerID, ownerType := newTestOwner()
 	gen.next = gen.generator(signals...)
-	lazyGenerators.Lock()
-	lazyGenerators.byOwner[ownerID] = gen
-	lazyGenerators.Unlock()
-	lazyGenerators.once.Do(func() {
+	postBatchGenerators.Lock()
+	postBatchGenerators.byOwner[ownerID] = gen
+	postBatchGenerators.Unlock()
+	postBatchGenerators.once.Do(func() {
 		registerTestGenerator(ownerType, app.WorkflowTypeReconcile, func(_ workflow.Context, flw *app.Workflow) (*app.GenerateStepsResult, error) {
-			lazyGenerators.Lock()
-			owner := lazyGenerators.byOwner[flw.OwnerID]
-			lazyGenerators.Unlock()
+			postBatchGenerators.Lock()
+			owner := postBatchGenerators.byOwner[flw.OwnerID]
+			postBatchGenerators.Unlock()
 			if owner == nil {
-				return nil, fmt.Errorf("no lazy generator for owner %s", flw.OwnerID)
+				return nil, fmt.Errorf("no post-batch generator for owner %s", flw.OwnerID)
 			}
 			return owner.next(flw)
 		})
@@ -91,9 +91,9 @@ func (e *FlowTestSuite) startLazyFlow(gen *lazyGeneration, signals ...signal.Sig
 	return flw
 }
 
-func (e *FlowTestSuite) TestLazyGenerationGeneratesEachGroupAfterThePreviousFinishes() {
-	gen := &lazyGeneration{}
-	flw := e.startLazyFlow(gen, &SuccessSignal{}, &SuccessSignal{}, &SuccessSignal{})
+func (e *FlowTestSuite) TestPostBatchGenerationWaitsForPreviousGroup() {
+	gen := &postBatchGeneration{}
+	flw := e.startPostBatchFlow(gen, &SuccessSignal{}, &SuccessSignal{}, &SuccessSignal{})
 	ctx := e.T().Context()
 
 	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusSuccess)
@@ -104,23 +104,23 @@ func (e *FlowTestSuite) TestLazyGenerationGeneratesEachGroupAfterThePreviousFini
 		require.Equal(e.T(), app.StatusSuccess, step.Status.Status, step.Name)
 	}
 
-	var lazyCalls [][]app.Status
+	var postBatchCalls [][]app.Status
 	for _, call := range gen.calls() {
 		if len(call) > 0 {
-			lazyCalls = append(lazyCalls, call)
+			postBatchCalls = append(postBatchCalls, call)
 		}
 	}
 	require.Equal(e.T(), [][]app.Status{
 		{app.StatusSuccess},
 		{app.StatusSuccess, app.StatusSuccess},
 		{app.StatusSuccess, app.StatusSuccess, app.StatusSuccess},
-	}, lazyCalls)
+	}, postBatchCalls)
 	e.assertTemporalDrained(ctx, flw.ID)
 }
 
-func (e *FlowTestSuite) TestLazyGenerationStopsGeneratingAfterAFailedGroup() {
-	gen := &lazyGeneration{}
-	flw := e.startLazyFlow(gen, &SuccessSignal{}, &FailSignal{Reason: "apply failed"}, &SuccessSignal{})
+func (e *FlowTestSuite) TestPostBatchGenerationStopsAfterFailedGroup() {
+	gen := &postBatchGeneration{}
+	flw := e.startPostBatchFlow(gen, &SuccessSignal{}, &FailSignal{Reason: "apply failed"}, &SuccessSignal{})
 	ctx := e.T().Context()
 
 	e.waitForWorkflowStatus(ctx, flw.ID, app.StatusError)

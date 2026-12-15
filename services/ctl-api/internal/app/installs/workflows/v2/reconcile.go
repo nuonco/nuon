@@ -32,7 +32,9 @@ func Reconcile(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResul
 	}
 
 	pinnedInputs := install.CurrentInstallInputs
-	if target.InputsID != "" && (pinnedInputs == nil || pinnedInputs.ID != target.InputsID) {
+	if target.InputsID == "" {
+		pinnedInputs = nil
+	} else if pinnedInputs == nil || pinnedInputs.ID != target.InputsID {
 		loaded, loadErr := activities.AwaitGetInstallInputsState(ctx, activities.GetInstallInputsStateRequest{
 			InstallID: installID,
 			InputsID:  target.InputsID,
@@ -64,7 +66,7 @@ func Reconcile(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsResul
 		return sg.Result([]*app.WorkflowStep{step}), nil
 	}
 
-	states, err := activities.AwaitGetReconcileResources(ctx, activities.GetReconcileResourcesRequest{InstallID: installID})
+	states, err := activities.AwaitGetReconcileResources(ctx, activities.GetReconcileResourcesRequest{InstallID: installID, AppConfigID: pinnedAppConfigID, InputsID: target.InputsID})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get resource sync status")
 	}

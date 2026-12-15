@@ -1,5 +1,6 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { z } from 'zod'
+import { Banner } from '@/components/common/Banner'
 import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
 import { FormRadioGroup } from '@/components/common/form/FormRadioGroup'
 import { Status } from '@/components/common/Status'
@@ -83,12 +84,12 @@ export const EnterReconcileModeModal = ({
     defaultValues: { mode: initialMode as TEnterReconcileModeKind },
     validators: { onChange: enterModeSchema },
     onSubmit: ({ value }) => {
-      onConfirm(value.mode, activeDeployments.length > 0)
+      if (!isSubmitting) onConfirm(value.mode, activeDeployments.length > 0)
     },
   })
 
   const selectedMode = useStore(form.store, (state) => state.values.mode)
-  const modeLabel = selectedMode === 'continuous' ? 'Continuous' : 'Manual'
+  const modeLabel = selectedMode === 'continuous' ? 'continuous' : 'manual'
   const hasBlocking = activeDeployments.length > 0
   const stoppedRuns = activeDeployments.filter(
     (run) => run.status === 'failed-pending-retry'
@@ -100,7 +101,7 @@ export const EnterReconcileModeModal = ({
   return (
     <Modal
       {...props}
-      heading="Enter Reconcile mode?"
+      heading="Enter reconcile mode?"
       primaryActionTrigger={{
         children: hasBlocking
           ? `Cancel ${activeDeployments.length} ${activeDeployments.length === 1 ? 'run' : 'runs'} and start ${modeLabel}`
@@ -117,10 +118,13 @@ export const EnterReconcileModeModal = ({
           void form.handleSubmit()
         }}
       >
-        <FormErrorBanner
-          error={error}
-          fallback="Unable to enter Reconcile mode."
-        />
+        <Text>
+          Deployments and runbooks with deploy steps pause while reconcile mode
+          is on. Action-only runbooks, stack workflows, and action workflows
+          keep running.
+        </Text>
+
+        <FormErrorBanner error={error} fallback="Enter reconcile mode failed" />
 
         <form.Field name="mode">
           {(field) => (
@@ -134,12 +138,6 @@ export const EnterReconcileModeModal = ({
           )}
         </form.Field>
 
-        <Text variant="subtext">
-          Deployments and runbooks with deploy steps are paused while Reconcile
-          mode is on. Action-only runbooks, stack workflows, and action
-          workflows keep running.
-        </Text>
-
         {runningRuns.length ? (
           <RunGroup
             heading="Running, will stop after the current step group"
@@ -149,16 +147,19 @@ export const EnterReconcileModeModal = ({
 
         {stoppedRuns.length ? (
           <RunGroup
-            heading="Stopped after a failure, will be cancelled"
+            heading="Stopped after a failure, will be canceled"
             description="Nothing is mid-apply. These runs are waiting for Retry or Skip."
             runs={stoppedRuns}
           />
         ) : null}
 
         {hasBlocking ? (
-          <Text variant="subtext" theme="neutral">
-            Cancelling does not undo changes already applied.
-          </Text>
+          <Banner theme="warn">
+            <Text variant="subtext">
+              <strong>Warning:</strong> Canceling does not undo changes already
+              applied.
+            </Text>
+          </Banner>
         ) : null}
 
         {exemptRunbooks.length ? (

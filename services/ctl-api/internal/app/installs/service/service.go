@@ -292,6 +292,8 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.installRoute(installs, permissions.InstallReadOp).GET("/overview", s.GetInstallOverview)
 		s.installRoute(installs, permissions.InstallExecute).POST("/resolve-drift", s.ResolveInstallDrift)
 		s.installRoute(installs, permissions.InstallInspect).GET("/reconcile", s.GetInstallReconcile)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/history", s.GetInstallReconcileHistory)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/cycles/:cycle_id", s.GetInstallReconcileCycle)
 		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile", s.StartInstallReconcile)
 		s.installRoute(installs, permissions.InstallExecute).PATCH("/reconcile/mode", s.SetInstallReconcileMode)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/activity", s.GetInstallActivity)
@@ -454,7 +456,7 @@ func New(params Params) (*service, error) {
 		mw:                   params.MW,
 		componentHelpers:     params.ComponentHelpers,
 		helpers:              params.Helpers,
-		syncStatus:           syncstatus.New(params.DB, params.Helpers, params.BlobService, params.L).WithCanceller(syncstatus.NewFlowCanceller(params.FlowsClient)),
+		syncStatus:           syncstatus.New(params.DB, params.Helpers, params.BlobService, params.L).WithCanceller(params.FlowsClient),
 		accountsHelpers:      params.AccountsHelpers,
 		acctClient:           params.AcctClient,
 		queueClient:          params.QueueClient,

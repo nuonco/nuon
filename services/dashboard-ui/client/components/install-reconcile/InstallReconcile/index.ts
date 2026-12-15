@@ -1,4 +1,8 @@
-export { InstallReconcileContainer as InstallReconcile } from './InstallReconcileContainer'
+export {
+  DeploymentModeAction,
+  InstallReconcileContainer as InstallReconcile,
+} from './InstallReconcileContainer'
+export { ReconcileHistory } from './ReconcileHistory'
 export {
   InstallReconcile as InstallReconcilePresentation,
   type IInstallReconcile,

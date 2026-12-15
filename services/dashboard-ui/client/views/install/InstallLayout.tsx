@@ -28,6 +28,7 @@ import { PageContent } from '@/components/layout/PageContent'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { SubNav } from '@/components/navigation/SubNav'
 import { useInstallPage, useInstallRouteMatch } from '@/hooks/use-install-path'
+import { usesReconcileHistory } from '@/lib/install-path'
 import type { TNavItem } from '@/types'
 
 import { PageSidebarProvider } from '@/providers/page-sidebar-provider'
@@ -108,7 +109,12 @@ const RECONCILE_NAV_LINK: TNavItem = {
   text: 'Reconcile',
 }
 
-const NEW_INSTALL_TAB_SECTIONS = ['resources', 'operations', 'configuration']
+const NEW_INSTALL_TAB_SECTIONS = [
+  'resources',
+  'reconcile',
+  'operations',
+  'configuration',
+]
 
 const InstallTemplate = () => {
   const {
@@ -128,11 +134,11 @@ const InstallTemplate = () => {
   const isSettingsOpen = hasPanelKey(searchParams, INSTALL_SETTINGS_PANEL_KEY)
 
   const navLinks: TNavItem[] = hasNewInstallIA
-    ? org?.features?.reconcile
-      ? NEW_INSTALL_NAV_LINKS.flatMap((link) =>
-          'path' in link && link.path === '/resources'
-            ? [link, RECONCILE_NAV_LINK]
-            : [link]
+    ? usesReconcileHistory(org?.features, install.reconcile_mode)
+      ? NEW_INSTALL_NAV_LINKS.map((link) =>
+          'path' in link && link.path === '/deployments'
+            ? RECONCILE_NAV_LINK
+            : link
         )
       : NEW_INSTALL_NAV_LINKS
     : [

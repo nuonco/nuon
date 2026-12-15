@@ -475,17 +475,7 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 		// begin executing them while the remaining groups may still be generating.
 		earlyResult, err := flow.GenerateEagerStepGroups(ctx, cfg, flw)
 		if err != nil {
-			_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
-				ID: s.WorkflowID,
-				Status: app.CompositeStatus{
-					Status:                 app.StatusError,
-					StatusHumanDescription: "error while generating steps",
-					Metadata: map[string]any{
-						"error_message": err.Error(),
-					},
-				},
-			})
-
+			s.markGenerationFailed(ctx, err)
 			return errors.Wrap(err, "unable to generate workflow steps")
 		}
 
@@ -570,7 +560,7 @@ func (s *Signal) handle(ctx workflow.Context, startFromGroupIdx int) error {
 
 	for gi := startFromGroupIdx; ; gi++ {
 		if gi == len(groups) {
-			if !flw.Type.GeneratesStepsLazily() {
+			if !flw.Type.GeneratesStepsAfterBatchCompletion() {
 				break
 			}
 			if s.intent == runIntent {
@@ -824,6 +814,11 @@ func (s *Signal) generateNextGroups(ctx workflow.Context, cfg flow.StepConfig) (
 		return next, more, nil
 	}
 	_ = workflowactivities.AwaitPkgWorkflowsFlowUpdateFlowFinishedAtByID(ctx, s.WorkflowID)
+	s.markGenerationFailed(ctx, err)
+	return nil, false, flow.NewFlowStoppedErr("", err.Error())
+}
+
+func (s *Signal) markGenerationFailed(ctx workflow.Context, err error) {
 	_ = statusactivities.AwaitPkgStatusUpdateFlowStatus(ctx, statusactivities.UpdateStatusRequest{
 		ID: s.WorkflowID,
 		Status: app.CompositeStatus{
@@ -834,7 +829,6 @@ func (s *Signal) generateNextGroups(ctx workflow.Context, cfg flow.StepConfig) (
 			},
 		},
 	})
-	return nil, false, flow.NewFlowStoppedErr("", err.Error())
 }
 
 func (s *Signal) loadGroups(ctx workflow.Context, flw *app.Workflow) ([]app.WorkflowStepGroup, error) {

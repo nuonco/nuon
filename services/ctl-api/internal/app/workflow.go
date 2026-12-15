@@ -164,7 +164,7 @@ func (i WorkflowType) RequiresLiveInstallRunner() bool {
 	}
 }
 
-func (i WorkflowType) GeneratesStepsLazily() bool {
+func (i WorkflowType) GeneratesStepsAfterBatchCompletion() bool {
 	return i == WorkflowTypeReconcile
 }
 
@@ -473,7 +473,9 @@ type Workflow struct {
 
 	Links map[string]any `json:"links,omitzero,omitempty" temporaljson:"-" gorm:"-"`
 
-	Request *WorkflowRequest `json:"-" gorm:"column:request;type:jsonb;serializer:json" swaggerignore:"true" temporaljson:"request,omitzero,omitempty"`
+	Request          *WorkflowRequest `json:"-" gorm:"column:request;type:jsonb;serializer:json" swaggerignore:"true" temporaljson:"request,omitzero,omitempty"`
+	ReconcileCycleID string           `json:"-" gorm:"default:null;<-:create" temporaljson:"-"`
+	CycleSequence    int              `json:"-" gorm:"default:null;<-:create" temporaljson:"-"`
 }
 
 type WorkflowRequest struct {
@@ -484,13 +486,53 @@ type WorkflowRequest struct {
 	Reconcile         *ReconcileTarget       `json:"reconcile,omitempty" temporaljson:"reconcile,omitempty"`
 }
 
+type InstallReconcileCycle struct {
+	ID                string `gorm:"primaryKey"`
+	OrgID             string `gorm:"not null;<-:create"`
+	InstallID         string `gorm:"not null;<-:create"`
+	AppConfigID       string `gorm:"default:null;<-:create"`
+	ReconcileTarget   `gorm:"embedded"`
+	CreatedAt         time.Time         `gorm:"not null;<-:create"`
+	Incoming          []ReconcileSource `gorm:"type:jsonb;serializer:json"`
+	IncomingTruncated bool
+	FollowUpRequested bool
+}
+
 type ReconcileTarget struct {
-	Stage          int      `json:"stage"`
-	ResourceIDs    []string `json:"resource_ids"`
-	InputsID       string   `json:"inputs_id,omitempty"`
-	AppBranchRunID string   `json:"app_branch_run_id,omitempty"`
-	Trigger        string   `json:"trigger,omitempty"`
-	DriftKind      string   `json:"drift_kind,omitempty"`
+	Stage              int                `json:"stage" gorm:"column:start_stage;<-:create"`
+	ResourceIDs        []string           `json:"resource_ids" gorm:"type:jsonb;serializer:json;<-:create"`
+	InputsID           string             `json:"inputs_id,omitempty" gorm:"column:install_inputs_id;default:null;<-:create"`
+	AppBranchRunID     string             `json:"app_branch_run_id,omitempty" gorm:"default:null;<-:create"`
+	Trigger            string             `json:"trigger,omitempty" gorm:"column:mode;<-:create"`
+	DriftKind          string             `json:"drift_kind,omitempty" gorm:"<-:create"`
+	StartReason        string             `json:"start_reason,omitempty" gorm:"<-:create"`
+	RequestedByID      string             `json:"requested_by_id,omitempty" gorm:"default:null;<-:create"`
+	PredecessorCycleID string             `json:"predecessor_cycle_id,omitempty" gorm:"default:null;<-:create"`
+	Evidence           *ReconcileEvidence `json:"evidence,omitempty" gorm:"type:jsonb;serializer:json;<-:create"`
+}
+
+type ReconcileEvidence struct {
+	Sources          []ReconcileSource        `json:"sources,omitempty"`
+	SourcesTruncated bool                     `json:"sources_truncated,omitempty"`
+	Resources        []ReconcileResourceDrift `json:"resources"`
+}
+
+type ReconcileSource struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+type ReconcileResourceDrift struct {
+	ResourceID      string            `json:"resource_id"`
+	ResourceName    string            `json:"resource_name,omitempty"`
+	Stage           int               `json:"stage"`
+	Causes          []string          `json:"causes,omitempty"`
+	AppliedDeployID string            `json:"applied_deploy_id,omitempty"`
+	ExpectedBuildID string            `json:"expected_build_id,omitempty"`
+	DriftCheckID    string            `json:"drift_check_id,omitempty"`
+	InputNames      []string          `json:"input_names,omitempty"`
+	OutputNames     []string          `json:"output_names,omitempty"`
+	OutputDeployIDs map[string]string `json:"output_deploy_ids,omitempty"`
 }
 
 type DriftResolutionTarget struct {
@@ -535,6 +577,20 @@ func (i *Workflow) BeforeSave(tx *gorm.DB) error {
 
 func (i *Workflow) Indexes(db *gorm.DB) []migrations.Index {
 	return []migrations.Index{
+		{
+			Name:         "idx_reconcile_active_install",
+			Columns:      []string{"owner_id"},
+			UniqueValue:  sql.NullBool{Bool: true, Valid: true},
+			Option:       "WHERE type = 'reconcile' AND owner_type = 'installs' AND deleted_at = 0 AND finished_at IS NULL AND (status->>'status') NOT IN ('success','cancelled')",
+			Concurrently: true,
+		},
+		{
+			Name:         "idx_reconcile_sequence",
+			Columns:      []string{"reconcile_cycle_id", "cycle_sequence"},
+			UniqueValue:  sql.NullBool{Bool: true, Valid: true},
+			Option:       "WHERE reconcile_cycle_id IS NOT NULL",
+			Concurrently: true,
+		},
 		{
 			Name: "idx_install_workflows_owner",
 			Columns: []string{

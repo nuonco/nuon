@@ -9,11 +9,13 @@ import (
 
 	installhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
+	flowclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/client"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/signals/executeflow"
 )
 
 type WorkflowCanceller interface {
-	GracefulCancelWorkflow(ctx context.Context, workflowID string) error
-	CancelWorkflow(ctx context.Context, workflowID string) error
+	GracefulCancelWorkflow(context.Context, *flowclient.GracefulCancelWorkflowRequest) (*executeflow.GracefulCancelResponse, error)
+	CancelWorkflow(context.Context, *flowclient.CancelWorkflowRequest) (*flowclient.CancelWorkflowResponse, error)
 }
 
 type Helpers struct {

@@ -139,13 +139,16 @@ func (s *service) applyInstallInputsUpdate(ctx context.Context, install *app.Ins
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var err error
 		inputs, metadata, err = s.persistInstallInputsUpdateTx(ctx, tx, install, patch, deployDependents, inputsOnly)
-		return err
+		if err != nil || !inputsOnly || planOnly {
+			return err
+		}
+		return s.syncStatus.WithDB(tx).RecordSavedInputs(ctx, install.ID, inputs.ID)
 	}); err != nil {
 		return nil, err
 	}
 
 	if reconcileMode != app.InstallReconcileModeOff {
-		if err := s.syncStatus.NotifyTargetChanged(ctx, install.OrgID, install.ID, "inputs-change", 1); err != nil {
+		if err := s.syncStatus.NotifyTargetChanged(ctx, install.OrgID, install.ID, "inputs-change", 1, app.ReconcileSource{Kind: "inputs", ID: inputs.ID}); err != nil {
 			s.l.Warn("unable to notify reconcile of input update",
 				zap.String("install_id", install.ID), zap.Error(err))
 		}

@@ -9,9 +9,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	flowclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/client"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/signals/executeflow"
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
 
@@ -71,12 +74,20 @@ func (s *ReadSuite) TestReconcileHoldsDeployAccess() {
 	requireConflict(err, running.ID)
 }
 
+func (s *ReadSuite) linkCycle(wf *app.Workflow) {
+	db := s.deps.DB.WithContext(s.ctx)
+	cycle := app.InstallReconcileCycle{ID: domains.NewInstallReconcileCycleID(), OrgID: wf.OrgID, InstallID: wf.OwnerID, ReconcileTarget: *wf.Request.Reconcile}
+	require.NoError(s.T(), db.Create(&cycle).Error)
+	require.NoError(s.T(), db.Model(wf).Select("request").Updates(wf).Error)
+	require.NoError(s.T(), db.Table(wf.TableName()).Where("id = ?", wf.ID).Updates(map[string]any{"reconcile_cycle_id": cycle.ID, "cycle_sequence": 1}).Error)
+}
+
 func (s *ReadSuite) TestReconcilePhaseFollowsTheLatestAttempt() {
 	f := s.seed("A")
 	wf := s.deps.Seed.CreateWorkflow(s.ctx, s.T(), f.install.ID, app.WorkflowTypeReconcile,
 		testseed.WithWorkflowStatus(app.CompositeStatus{Status: app.StatusInProgress}))
 	wf.Request = &app.WorkflowRequest{Reconcile: &app.ReconcileTarget{Stage: 1, ResourceIDs: []string{f.ic.ID}}}
-	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(wf).Select("request").Updates(wf).Error)
+	s.linkCycle(wf)
 
 	attempt := func(status app.Status, retried bool) *app.WorkflowStep {
 		step := s.deps.Seed.CreateWorkflowStep(s.ctx, s.T(), wf.ID,
@@ -119,14 +130,14 @@ type stubCanceller struct {
 	forced   []string
 }
 
-func (c *stubCanceller) GracefulCancelWorkflow(_ context.Context, workflowID string) error {
-	c.graceful = append(c.graceful, workflowID)
-	return nil
+func (c *stubCanceller) GracefulCancelWorkflow(_ context.Context, req *flowclient.GracefulCancelWorkflowRequest) (*executeflow.GracefulCancelResponse, error) {
+	c.graceful = append(c.graceful, req.InstallWorkflowID)
+	return nil, nil
 }
 
-func (c *stubCanceller) CancelWorkflow(_ context.Context, workflowID string) error {
-	c.forced = append(c.forced, workflowID)
-	return nil
+func (c *stubCanceller) CancelWorkflow(_ context.Context, req *flowclient.CancelWorkflowRequest) (*flowclient.CancelWorkflowResponse, error) {
+	c.forced = append(c.forced, req.InstallWorkflowID)
+	return nil, nil
 }
 
 func (s *ReadSuite) TestReconcileModeAdmissionAndCircuitBreaker() {
@@ -192,7 +203,7 @@ func (s *ReadSuite) TestReconcileModeAdmissionAndCircuitBreaker() {
 				DriftKind:   "state-drift",
 			},
 		}
-		require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(wf).Select("request").Updates(wf).Error)
+		s.linkCycle(wf)
 		step := s.deps.Seed.CreateWorkflowStep(s.ctx, s.T(), wf.ID,
 			testseed.WithStepStatus(app.CompositeStatus{Status: app.StatusSuccess}))
 		resID := f.ic.ID

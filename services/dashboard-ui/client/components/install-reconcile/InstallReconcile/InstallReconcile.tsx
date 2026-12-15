@@ -25,6 +25,8 @@ import type {
   TInstallReconcileMode,
   TInstallReconcileResource,
 } from '@/types'
+import { ReconcileLive } from './ReconcileLive'
+import { cycleStatus } from './history-changes'
 import { ReconcileReview, type TReconcileReviewValues } from './ReconcileReview'
 import {
   DRIFT_TYPES,
@@ -42,6 +44,13 @@ import {
 } from './reconcile-utils'
 
 export interface IInstallReconcile {
+  live?: boolean
+  renderWorkflow?: (workflowId: string, active: boolean) => ReactNode
+  onCycleChanges?: () => void
+  liveHref?: string
+  historyHref?: string
+  desiredHref?: string
+  onHistory?: (resource: TInstallReconcileResource) => void
   branchRunHref?: string
   cancelAction?: ReactNode
   data?: TInstallReconcile
@@ -51,7 +60,6 @@ export interface IInstallReconcile {
   isStarting?: boolean
   isUpdatingMode?: boolean
   loading?: boolean
-  onEnterMode?: () => void
   onExitMode?: () => void
   onForceCancelDrain?: () => void
   onOpenStep?: (resource: TInstallReconcileResource) => void
@@ -170,6 +178,7 @@ const DriftCell = ({ resource }: { resource: TInstallReconcileResource }) => {
 
 const ResourceRow = ({
   index,
+  onHistory,
   onOpenStep,
   onViewChanges,
   resource,
@@ -178,6 +187,7 @@ const ResourceRow = ({
   showRunColumn,
 }: {
   index: number
+  onHistory?: IInstallReconcile['onHistory']
   onOpenStep?: IInstallReconcile['onOpenStep']
   onViewChanges?: IInstallReconcile['onViewChanges']
   resource: TInstallReconcileResource
@@ -279,34 +289,49 @@ const ResourceRow = ({
             View changes
           </Button>
         ) : null}
+        {onHistory ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Attempts for ${resource.name}`}
+            onClick={() => onHistory(resource)}
+          >
+            {resource.failure_count
+              ? `${resource.failure_count} ${resource.failure_count === 1 ? 'failure' : 'failures'}`
+              : 'Attempts'}
+          </Button>
+        ) : null}
       </div>
     </div>
   )
 }
 
-export const InstallReconcile = ({
-  branchRunHref,
-  cancelAction,
-  data,
-  deploymentHref,
-  error,
-  initialReviewStage,
-  isStarting = false,
-  isUpdatingMode = false,
-  loading,
-  onEnterMode,
-  onExitMode,
-  onForceCancelDrain,
-  onOpenStep,
-  onReconcile,
-  onResetStartError,
-  onRetry,
-  onSwitchMode,
-  onViewChanges,
-  onViewInputs,
-  repo,
-  startError,
-}: IInstallReconcile) => {
+export const InstallReconcile = (props: IInstallReconcile) => {
+  const {
+    branchRunHref,
+    cancelAction,
+    data,
+    deploymentHref,
+    error,
+    initialReviewStage,
+    isStarting = false,
+    isUpdatingMode = false,
+    loading,
+    onExitMode,
+    onForceCancelDrain,
+    onOpenStep,
+    onReconcile,
+    onResetStartError,
+    onRetry,
+    onSwitchMode,
+    onViewChanges,
+    onViewInputs,
+    repo,
+    startError,
+    onHistory,
+    liveHref,
+    live,
+  } = props
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<TResourceTypeFilter>()
   const [driftFilter, setDriftFilter] = useState<TDriftTypeKey>()
@@ -317,7 +342,18 @@ export const InstallReconcile = ({
   )
   const [hoverStage, setHoverStage] = useState<number>()
 
-  if (error && !data) {
+  if (loading && !data) {
+    return (
+      <div className="flex items-center gap-2" role="status" aria-busy>
+        <Loading />
+        <Text variant="subtext" theme="neutral">
+          Loading reconcile state
+        </Text>
+      </div>
+    )
+  }
+
+  if (!live && error && !data) {
     return (
       <Banner theme="error" data-testid="reconcile-error">
         <div className="flex flex-wrap items-center justify-between gap-3 w-full">
@@ -327,17 +363,6 @@ export const InstallReconcile = ({
           {onRetry ? <Button onClick={onRetry}>Try again</Button> : null}
         </div>
       </Banner>
-    )
-  }
-
-  if (loading && !data) {
-    return (
-      <div className="flex items-center gap-2" role="status" aria-busy>
-        <Loading />
-        <Text variant="subtext" theme="neutral">
-          Loading reconcile state
-        </Text>
-      </div>
     )
   }
 
@@ -436,6 +461,34 @@ export const InstallReconcile = ({
       ? reconcileScope(resources, activeReviewStage)
       : []
 
+  const review =
+    activeReviewStage !== undefined && onReconcile ? (
+      <ReconcileReview
+        key={activeReviewStage}
+        stage={activeReviewStage}
+        firstStage={activeReviewStage <= firstStage}
+        lastStage={lastStage}
+        resources={reviewScope}
+        skipped={reviewInStage.length - reviewScope.length}
+        isPending={isStarting}
+        restart={runActive}
+        error={startError}
+        onClose={closeReview}
+        onSubmit={(values) =>
+          onReconcile(activeReviewStage, values, closeReview)
+        }
+      />
+    ) : null
+  if (live)
+    return (
+      <ReconcileLive
+        {...props}
+        stages={onReconcile ? stages.map((s) => s.stage) : []}
+        selectStage={selectStage}
+        review={review}
+      />
+    )
+
   const renderedStages = stages.filter((stage) => {
     if (!hasActiveSearchOrDropdown) return true
     return stage.resources.some(isVisible)
@@ -448,50 +501,33 @@ export const InstallReconcile = ({
       : 'Reconcile mode · Manual'
 
   const modeActions =
-    onEnterMode || onSwitchMode || onExitMode ? (
-      <div
-        className="flex flex-wrap items-center gap-2"
-        data-tour="reconcile.mode"
-      >
-        {modeEnabled ? (
-          <>
-            {onSwitchMode ? (
-              <Button
-                variant="secondary"
-                disabled={draining || isUpdatingMode}
-                onClick={() =>
-                  onSwitchMode(continuous ? 'manual' : 'continuous')
-                }
-              >
-                Switch to {continuous ? 'Manual' : 'Continuous'}
-              </Button>
-            ) : null}
-            {onExitMode ? (
-              <Button
-                variant="secondary"
-                disabled={runActive || isUpdatingMode}
-                tooltipProps={
-                  runActive
-                    ? {
-                        className: 'inline-flex',
-                        tipContent:
-                          'Cancel the active reconciliation before exiting Reconcile mode.',
-                      }
-                    : undefined
-                }
-                onClick={onExitMode}
-              >
-                Exit Reconcile mode
-              </Button>
-            ) : null}
-          </>
-        ) : onEnterMode ? (
+    modeEnabled && (onSwitchMode || onExitMode) ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {onSwitchMode ? (
           <Button
-            variant="primary"
-            disabled={isUpdatingMode}
-            onClick={onEnterMode}
+            variant="secondary"
+            disabled={draining || isUpdatingMode}
+            onClick={() => onSwitchMode(continuous ? 'manual' : 'continuous')}
           >
-            Enter Reconcile mode
+            Switch to {continuous ? 'Manual' : 'Continuous'}
+          </Button>
+        ) : null}
+        {onExitMode ? (
+          <Button
+            variant="secondary"
+            disabled={runActive || isUpdatingMode}
+            tooltipProps={
+              runActive
+                ? {
+                    className: 'inline-flex',
+                    tipContent:
+                      'Cancel the active reconciliation before exiting Reconcile mode.',
+                  }
+                : undefined
+            }
+            onClick={onExitMode}
+          >
+            Exit Reconcile mode
           </Button>
         ) : null}
       </div>
@@ -500,16 +536,24 @@ export const InstallReconcile = ({
   return (
     <div className="flex flex-col gap-5" data-testid="install-reconcile">
       <SectionHeader
-        title="Reconcile"
+        title="Reconcile mode"
         description="Review deployment scope and reconcile the install in dependency order."
         status={
-          <Badge theme={modeEnabled ? 'info' : 'neutral'}>{modeLabel}</Badge>
+          <Tooltip
+            tipContent={
+              continuous
+                ? 'Changes reconcile automatically. Plans approve automatically when policies pass.'
+                : 'Start each cycle manually. Deployments and runbooks with deploy steps pause in Reconcile mode.'
+            }
+          >
+            <Badge theme={modeEnabled ? 'info' : 'neutral'}>{modeLabel}</Badge>
+          </Tooltip>
         }
         actions={modeActions}
       />
 
-      {modeEnabled ? (
-        <Banner theme={draining ? 'warn' : 'info'}>
+      {modeEnabled && draining ? (
+        <Banner theme="warn">
           <div
             role="status"
             className="flex flex-wrap items-center justify-between gap-3 w-full"
@@ -517,11 +561,8 @@ export const InstallReconcile = ({
             <div className="flex items-center gap-3">
               {draining ? <Loading /> : null}
               <Text variant="subtext">
-                {draining
-                  ? 'Waiting for active deployments and deploy runbooks to finish their current step group before stopping.'
-                  : continuous
-                    ? 'Continuous reconcile is on. App branch runs, install input updates, upstream outputs, and state drift start reconciliation automatically. Plans approve automatically when policies pass.'
-                    : 'Manual reconcile is on. Deployments and runbooks with deploy steps are paused until you exit Reconcile mode. Action-only runbooks still run.'}
+                Waiting for active deployments and deploy runbooks to finish
+                their current step group before stopping.
               </Text>
             </div>
             {draining && onForceCancelDrain ? (
@@ -538,23 +579,19 @@ export const InstallReconcile = ({
         </Banner>
       ) : null}
 
-      {runActive || run?.restart_stage ? (
+      {run?.restart_stage ? (
         <Banner theme="info">
           <div role="status" className="flex flex-wrap items-center gap-3">
             <Loading />
             <Text variant="subtext">
-              {run?.restart_stage
-                ? `Restart requested. The current run stops after its active step group, then a new run starts from stage ${run.restart_stage}.`
-                : 'Reconciliation in progress. This run stays pinned to the configuration and inputs below. Changes saved after it started are picked up by the next reconcile.'}
+              Restart requested. The current run stops after its active step
+              group, then a new run starts from stage {run.restart_stage}.
             </Text>
           </div>
         </Banner>
       ) : null}
 
-      <div
-        className="flex flex-wrap items-start justify-between gap-4"
-        data-tour="reconcile.target"
-      >
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-wrap gap-x-8 gap-y-3">
           <LabeledValue
             label={runActive ? 'Reconciling to' : 'Desired configuration'}
@@ -587,9 +624,11 @@ export const InstallReconcile = ({
             )}
           </LabeledValue>
           {run ? (
-            <LabeledValue label="Last reconcile">
+            <LabeledValue
+              label={runActive ? 'Current cycle' : 'Last reconcile'}
+            >
               <span className="flex items-center gap-2">
-                <Status status={runActive ? 'in-progress' : run.status} />
+                <Status status={run.status}>{cycleStatus(run.status)}</Status>
                 {run.created_at ? (
                   <Time
                     variant="subtext"
@@ -603,7 +642,9 @@ export const InstallReconcile = ({
         </div>
         {run ? (
           <div className="flex items-center gap-2">
-            {deploymentHref ? (
+            {runActive && liveHref ? (
+              <Link href={liveHref}>View live reconcile</Link>
+            ) : deploymentHref ? (
               <Link href={deploymentHref}>View deployment</Link>
             ) : null}
             {runActive ? cancelAction : null}
@@ -615,7 +656,6 @@ export const InstallReconcile = ({
         <div
           className="flex flex-wrap items-center gap-3"
           data-testid="reconcile-filters"
-          data-tour="reconcile.filters"
         >
           <SearchInput
             aria-label="Search resources"
@@ -759,12 +799,7 @@ export const InstallReconcile = ({
                           : ''
                       }`}
                     >
-                      <div
-                        className="flex flex-wrap items-center gap-3 px-4 pt-3 pb-1"
-                        data-tour={
-                          isFirst ? 'reconcile.first-stage' : undefined
-                        }
-                      >
+                      <div className="flex flex-wrap items-center gap-3 px-4 pt-3 pb-1">
                         <span className="flex size-6 items-center justify-center rounded-full border text-xs font-strong shrink-0">
                           {stage.stage}
                         </span>
@@ -844,6 +879,7 @@ export const InstallReconcile = ({
                             rowColumns={rowColumns}
                             runActive={runActive}
                             showRunColumn={showRunColumn}
+                            onHistory={onHistory}
                             onOpenStep={onOpenStep}
                             onViewChanges={onViewChanges}
                           />
@@ -925,23 +961,9 @@ export const InstallReconcile = ({
             </div>
           </div>
 
-          {activeReviewStage !== undefined && onReconcile ? (
+          {review ? (
             <div className="min-w-0 order-first xl:order-last scroll-mt-20">
-              <ReconcileReview
-                key={activeReviewStage}
-                stage={activeReviewStage}
-                firstStage={activeReviewStage <= firstStage}
-                lastStage={lastStage}
-                resources={reviewScope}
-                skipped={reviewInStage.length - reviewScope.length}
-                isPending={isStarting}
-                restart={runActive}
-                error={startError}
-                onClose={closeReview}
-                onSubmit={(values) =>
-                  onReconcile(activeReviewStage, values, closeReview)
-                }
-              />
+              {review}
             </div>
           ) : null}
         </div>

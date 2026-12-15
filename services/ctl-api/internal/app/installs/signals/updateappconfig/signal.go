@@ -21,8 +21,9 @@ type Signal struct {
 	Metadata       map[string]string `json:"metadata,omitempty"`
 	TriggeredBy    string            `json:"triggered_by,omitempty"`
 
-	AppBranchRunID string `json:"app_branch_run_id,omitempty"`
-	InstallGroupID string `json:"install_group_id,omitempty"`
+	AppBranchRunID            string `json:"app_branch_run_id,omitempty"`
+	InstallAppConfigVersionID string `json:"install_app_config_version_id,omitempty"`
+	InstallGroupID            string `json:"install_group_id,omitempty"`
 }
 
 var (
@@ -124,17 +125,20 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		metadata["triggered_by"] = s.TriggeredBy
 	}
 
+	versionID := s.InstallAppConfigVersionID
 	if s.AppBranchRunID == "" {
-		if _, err := activities.AwaitCreateInstallAppConfigVersion(ctx, &activities.CreateInstallAppConfigVersionInput{
+		version, err := activities.AwaitCreateInstallAppConfigVersion(ctx, &activities.CreateInstallAppConfigVersionInput{
 			InstallID:      s.InstallID,
 			OldAppConfigID: install.AppConfigID,
 			NewAppConfigID: s.NewAppConfigID,
 			Diff:           diffResult.Diff,
 			Metadata:       metadata,
 			InstallGroupID: s.InstallGroupID,
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("unable to create install app config version: %w", err)
 		}
+		versionID = version.ID
 	}
 
 	if _, err := sharedactivities.AwaitEnqueueSignalToOwner(ctx, &sharedactivities.EnqueueSignalToOwnerRequest{
@@ -150,6 +154,7 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 
 	if err := activities.AwaitNotifyReconcileTargetChanged(ctx, activities.NotifyReconcileTargetChangedRequest{
+		VersionID: versionID,
 		InstallID: s.InstallID,
 		DriftKind: "template-change",
 		FromStage: 1,

@@ -88,23 +88,6 @@ func (h *Helpers) ActiveReconcileWorkflow(ctx context.Context, installID string)
 	return &wf, nil
 }
 
-func (h *Helpers) ActiveDeployWorkflows(ctx context.Context, installID string) ([]app.Workflow, error) {
-	var wfs []app.Workflow
-	if err := activeInstallWorkflows(h.db.WithContext(ctx), installID).
-		Where("status->>'status' NOT IN ?", []string{string(app.StatusSuccess), string(app.StatusCancelled), string(app.StatusError)}).
-		Order("created_at ASC").
-		Find(&wfs).Error; err != nil {
-		return nil, fmt.Errorf("unable to get active deployments: %w", err)
-	}
-	active := wfs[:0]
-	for _, wf := range wfs {
-		if DeploysToInstall(wf.Type, workflowMetadataMap(&wf), wf.PlanOnly) {
-			active = append(active, wf)
-		}
-	}
-	return active, nil
-}
-
 func (h *Helpers) ActiveReconcileBlockingWorkflows(ctx context.Context, installID string) (blocking []app.Workflow, exemptRunbooks []app.Workflow, err error) {
 	var wfs []app.Workflow
 	if err := activeInstallWorkflows(h.db.WithContext(ctx), installID).
@@ -128,10 +111,6 @@ func (h *Helpers) ActiveReconcileBlockingWorkflows(ctx context.Context, installI
 }
 
 func (h *Helpers) CheckReconcileExclusive(ctx context.Context, installID string, workflowType app.WorkflowType, metadata map[string]string, planOnly bool) error {
-	return h.checkReconcileExclusive(ctx, installID, workflowType, metadata, planOnly)
-}
-
-func (h *Helpers) checkReconcileExclusive(ctx context.Context, installID string, workflowType app.WorkflowType, metadata map[string]string, planOnly bool) error {
 	if !DeploysToInstall(workflowType, metadata, planOnly) {
 		return nil
 	}

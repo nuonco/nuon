@@ -2,13 +2,76 @@ export default {
   title: 'Features / Installs / Reconcile',
 }
 
+import { ModalStory } from '@/components/__stories__/helpers'
+import { LiveView } from '@/components/installs/DeploymentLiveView/LiveView'
+import { SurfacesProvider } from '@/providers/surfaces-provider'
+import { CycleChanges } from './CycleEvent'
 import type { TInstallReconcile, TInstallReconcileResource } from '@/types'
 import { EnterReconcileModeModal } from './EnterReconcileModeModal'
 import { InstallReconcile } from './InstallReconcile'
 import { ReconcileReview } from './ReconcileReview'
 import { reconcileScope } from './reconcile-utils'
+import { ExitReconcileModeModal } from './ExitReconcileModeModal'
 
 const checkedAt = new Date(Date.now() - 4 * 60_000).toISOString()
+
+export const CycleChangeSummary = () => (
+  <SurfacesProvider>
+    <div className="flex flex-col gap-6">
+      <CycleChanges
+        inputs={{
+          previous: { values: { replicas: '2' } },
+          revision: { values: { replicas: '5' } },
+        }}
+        deployHref={() => '#source-deploy'}
+        run={{
+          input_changes: { api: { replicas: { old: '1', new: '5' } } },
+          output_changes: {
+            api: {
+              'components.db.outputs.host': {
+                old: 'primary.example.com',
+                new: 'replica.example.com',
+                old_present: true,
+                new_present: true,
+                masked: false,
+              },
+              'components.db.outputs.port': {
+                old: 5432,
+                old_present: true,
+                new_present: false,
+                masked: false,
+              },
+            },
+          },
+          evidence: {
+            resources: [
+              {
+                resource_name: 'api',
+                resource_id: 'api',
+                stage: 2,
+                causes: [
+                  'template-change',
+                  'inputs-change',
+                  'upstream-output-change',
+                ],
+                expected_build_id: 'build-api',
+                input_names: ['replicas'],
+                output_names: [
+                  'components.db.outputs.host',
+                  'components.db.outputs.port',
+                ],
+                output_deploy_ids: {
+                  'components.db.outputs.host': 'deploy-db',
+                  'components.db.outputs.port': 'deploy-db',
+                },
+              },
+            ],
+          },
+        }}
+      />
+    </div>
+  </SurfacesProvider>
+)
 
 const resource = (
   overrides: TInstallReconcileResource
@@ -130,6 +193,41 @@ const Frame = ({ children }: { children: React.ReactNode }) => (
   <div className="p-6 max-w-7xl">{children}</div>
 )
 
+export const Live = () => (
+  <Frame>
+    <InstallReconcile
+      live
+      renderWorkflow={() => (
+        <LiveView
+          generating
+          steps={[
+            {
+              id: 'plan',
+              name: 'Plan sandbox',
+              status: { status: 'in-progress' },
+            },
+          ]}
+          logs={{ plan: [] }}
+        />
+      )}
+      onReconcile={() => {}}
+      data={{
+        ...running,
+        mode: 'continuous',
+        inputs_id: 'inp789',
+        latest_run: {
+          ...running.latest_run,
+          trigger: 'manual',
+          app_config_id: running.app_config_id,
+        },
+      }}
+      onHistory={() => {}}
+      onViewInputs={() => {}}
+      onOpenStep={() => {}}
+    />
+  </Frame>
+)
+
 export const Default = () => (
   <Frame>
     <InstallReconcile
@@ -165,6 +263,28 @@ export const Running = () => (
       onOpenStep={() => {}}
       onViewChanges={() => {}}
       onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+export const WaitingForRetry = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        ...running,
+        mode: 'continuous',
+        inputs_id: 'inp-new',
+        latest_run: { ...running.latest_run, follow_up: true },
+        previous_run: { workflow_id: 'wfl788', status: 'success' },
+        resources: running.resources?.map((r) =>
+          r.id === 'api'
+            ? { ...r, phase: 'failed', failure_count: 2, step_name: 'Plan API' }
+            : r
+        ),
+      }}
+      onHistory={() => {}}
+      onOpenStep={() => {}}
+      onReconcile={() => {}}
     />
   </Frame>
 )
@@ -301,31 +421,37 @@ export const ContinuousMode = () => (
 )
 
 export const EnterModeForm = () => (
-  <EnterReconcileModeModal
-    isVisible
-    onClose={() => {}}
-    activeDeployments={[
-      {
-        workflow_id: 'wf-1',
-        type: 'deploy_components',
-        name: 'Deploy api',
-        status: 'in-progress',
-      },
-      {
-        workflow_id: 'wf-3',
-        type: 'reprovision_sandbox',
-        name: 'Reprovisioning sandbox',
-        status: 'failed-pending-retry',
-      },
-    ]}
-    exemptRunbooks={[
-      {
-        workflow_id: 'wf-2',
-        type: 'runbook_run',
-        name: 'Nightly backup',
-        status: 'in-progress',
-      },
-    ]}
-    onConfirm={() => {}}
-  />
+  <ModalStory label="Enter reconcile mode">
+    <EnterReconcileModeModal
+      activeDeployments={[
+        {
+          workflow_id: 'wf-1',
+          type: 'deploy_components',
+          name: 'Deploy api',
+          status: 'in-progress',
+        },
+        {
+          workflow_id: 'wf-3',
+          type: 'reprovision_sandbox',
+          name: 'Reprovisioning sandbox',
+          status: 'failed-pending-retry',
+        },
+      ]}
+      exemptRunbooks={[
+        {
+          workflow_id: 'wf-2',
+          type: 'runbook_run',
+          name: 'Nightly backup',
+          status: 'in-progress',
+        },
+      ]}
+      onConfirm={() => {}}
+    />
+  </ModalStory>
+)
+
+export const ExitModeForm = () => (
+  <ModalStory label="Exit reconcile mode">
+    <ExitReconcileModeModal onConfirm={() => {}} />
+  </ModalStory>
 )

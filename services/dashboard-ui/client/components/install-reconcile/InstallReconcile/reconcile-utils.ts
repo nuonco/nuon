@@ -1,3 +1,4 @@
+import { humanize } from '@/utils/string-utils'
 import type { TInstallReconcileResource } from '@/types'
 
 export type TReconcileStage = {
@@ -56,10 +57,10 @@ export const isDriftedResource = (resource: TInstallReconcileResource) =>
 export const DRIFT_TYPES = [
   {
     key: 'template-change',
-    label: 'Template',
+    label: 'Configuration',
     theme: 'info',
     description:
-      'Desired app configuration or build differs from the last applied deploy.',
+      'The desired app configuration or build differs from the last applied deploy.',
   },
   {
     key: 'inputs-change',
@@ -111,33 +112,40 @@ export const resourceHooksByTiming = (
   post: hooks.filter((hook) => hook.trigger?.startsWith('post-')),
 })
 
-const PHASES: Record<string, { status: string; text: string }> = {
-  pending: { status: 'pending', text: 'Pending' },
+const PHASE_LABELS: Record<string, { status: string; text: string }> = {
   skipped: { status: 'success', text: 'In sync' },
   reconciling: { status: 'in-progress', text: 'Reconciling' },
-  'awaiting-approval': {
-    status: 'awaiting-approval',
-    text: 'Awaiting approval',
-  },
-  failed: { status: 'failed', text: 'Failed' },
-  reconciled: { status: 'success', text: 'Reconciled' },
+  reconciled: { status: 'success', text: 'Completed' },
+  'not-applied': { status: 'noop', text: 'Skipped or discarded' },
 }
 
-const CATEGORIES: Record<string, { status: string; text: string }> = {
-  'in-sync': { status: 'success', text: 'In sync' },
-  'changes-not-applied': { status: 'drifted', text: 'Changes not applied' },
-  'state-drift-detected': { status: 'drifted', text: 'State drift detected' },
-  disabled: { status: 'noop', text: 'Disabled' },
-  'torn-down': { status: 'noop', text: 'Torn down' },
+const CATEGORY_STATUS: Record<string, string> = {
+  'in-sync': 'success',
+  'changes-not-applied': 'drifted',
+  'state-drift-detected': 'drifted',
+  disabled: 'noop',
+  'torn-down': 'noop',
 }
+
+const phaseState = (phase: string) =>
+  PHASE_LABELS[phase] ?? { status: phase, text: humanize(phase) }
 
 export const resourcePhase = (
   resource: TInstallReconcileResource,
   runActive?: boolean
 ) =>
-  (runActive && resource.phase && PHASES[resource.phase]) ||
+  (runActive &&
+    resource.phase === 'skipped' &&
+    resource.category !== 'in-sync' && { status: 'noop', text: 'Skipped' }) ||
+  (runActive &&
+    resource.phase === 'reconciled' &&
+    resource.category !== 'in-sync' && {
+      status: 'noop',
+      text: 'Cycle step complete',
+    }) ||
+  (runActive && resource.phase && phaseState(resource.phase)) ||
   (resource.phase === 'failed' || resource.phase === 'awaiting-approval'
-    ? PHASES[resource.phase]
+    ? phaseState(resource.phase)
     : undefined)
 
 export const resourceState = (
@@ -145,7 +153,9 @@ export const resourceState = (
   runActive?: boolean
 ) =>
   resourcePhase(resource, runActive) ||
-  CATEGORIES[resource.category ?? ''] || {
-    status: 'unknown',
-    text: 'Not compared',
-  }
+  (resource.category && CATEGORY_STATUS[resource.category]
+    ? {
+        status: CATEGORY_STATUS[resource.category],
+        text: humanize(resource.category),
+      }
+    : { status: 'unknown', text: 'Not compared' })

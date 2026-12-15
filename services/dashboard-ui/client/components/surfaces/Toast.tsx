@@ -86,8 +86,7 @@ export const Toast = forwardRef<HTMLDivElement, IToast>(
 
     const startTimer = () => {
       clearTimer()
-      start.current = Date.now()
-      timerId.current = window.setTimeout(handleRemove, remaining.current)
+      timerId.current = window.setTimeout(handleRemove, remaining?.current)
     }
 
     const clearTimer = () => {
@@ -99,10 +98,7 @@ export const Toast = forwardRef<HTMLDivElement, IToast>(
 
     useEffect(() => {
       if (pauseTimeout) {
-        remaining.current = Math.max(
-          0,
-          remaining.current - (Date.now() - start.current)
-        )
+        remaining.current = Date.now() - start?.current
         clearTimer()
       } else {
         startTimer()

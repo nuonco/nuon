@@ -83,9 +83,10 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		StartToCloseTimeout: 30 * time.Second,
 	})
 	if err := workflow.ExecuteActivity(actCtx, "NotifyReconcileDriftDetected", map[string]string{
-		"install_id": s.InstallID,
-		"owner_id":   s.OwnerID,
-		"owner_type": s.OwnerType,
+		"workflow_step_id": s.WorkflowStepID,
+		"install_id":       s.InstallID,
+		"owner_id":         s.OwnerID,
+		"owner_type":       s.OwnerType,
 	}).Get(ctx, nil); err != nil {
 		workflow.GetLogger(ctx).Warn("unable to notify reconcile of drift",
 			"install_id", s.InstallID, "error", err)

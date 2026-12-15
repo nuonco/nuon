@@ -53,6 +53,7 @@ func (h *FollowUpHook) AfterPhase(ctx context.Context, event signal.SignalPhaseE
 	if err := h.helpers.ReconcileFinished(ctx, event.WorkflowID); err != nil {
 		h.l.Warn("unable to start reconcile follow-up",
 			zap.String("workflow_id", event.WorkflowID), zap.Error(err))
+		return h.helpers.db.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{ID: event.WorkflowID, Type: app.WorkflowTypeReconcile}).Update("metadata", gorm.Expr("coalesce(metadata, ''::hstore) || hstore(?, 'true')", handoffFailedKey)).Error
 	}
 	return nil
 }

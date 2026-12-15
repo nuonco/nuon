@@ -1,6 +1,8 @@
 import { api } from '@/lib/api'
 import type {
   TInstallReconcile,
+  TInstallReconcileRun,
+  TReconcileHistory,
   TSetInstallReconcileModeBody,
   TStartInstallReconcileBody,
   TWorkflowResponse,
@@ -17,6 +19,37 @@ export const getInstallReconcile = ({
     orgId,
     path: `installs/${installId}/reconcile`,
   })
+
+export const getReconcileCycle = (
+  orgId: string,
+  installId: string,
+  cycleId: string
+) =>
+  api<TInstallReconcileRun>({
+    orgId,
+    path: `installs/${installId}/reconcile/cycles/${cycleId}`,
+  })
+
+export const getReconcileHistory = (
+  orgId: string,
+  installId: string,
+  {
+    resourceId,
+    failures,
+    summary,
+  }: { resourceId?: string; failures?: boolean; summary?: boolean },
+  before: string
+) => {
+  const params = new URLSearchParams()
+  if (resourceId) params.set('resource_id', resourceId)
+  if (summary) params.set('summary', 'true')
+  if (failures) params.set('failures', 'true')
+  if (before) params.set('before', before)
+  return api<TReconcileHistory>({
+    orgId,
+    path: `installs/${installId}/reconcile/history?${params}`,
+  })
+}
 
 export const startInstallReconcile = ({
   body,

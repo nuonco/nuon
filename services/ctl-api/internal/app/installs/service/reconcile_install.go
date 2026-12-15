@@ -1,12 +1,14 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
@@ -83,12 +85,69 @@ func (s *service) GetInstallReconcile(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	view, err := s.syncStatus.ReadReconcile(ctx, install)
+	view, err := s.syncStatus.ReadReconcileSummary(ctx, install)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
 	ctx.JSON(http.StatusOK, view)
+}
+
+// @ID GetInstallReconcileHistory
+// @Summary List reconcile cycles and attempts, newest first
+// @Param install_id path string true "install ID"
+// @Param resource_id query string false "Resource ID"
+// @Param before query string false "Cycle ID from the previous page"
+// @Param failures query boolean false "Only failed attempts, excluding internal retries"
+// @Param summary query boolean false "Only the latest failure and failure count per workflow"
+// @Tags installs
+// @Produce json
+// @Security APIKey
+// @Security OrgID
+// @Success 200 {object} syncstatus.ReconcileHistory
+// @Failure 404 {object} stderr.ErrResponse
+// @Failure 500 {object} stderr.ErrResponse
+// @Router /v1/installs/{install_id}/reconcile/history [get]
+func (s *service) GetInstallReconcileHistory(ctx *gin.Context) {
+	install, ok := s.reconcileInstall(ctx)
+	if !ok {
+		return
+	}
+	history, err := s.syncStatus.ReadReconcileHistory(ctx, install, ctx.Query("resource_id"), ctx.Query("before"), ctx.Query("failures") == "true", ctx.Query("summary") == "true")
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	ctx.JSON(http.StatusOK, history)
+}
+
+// @ID GetInstallReconcileCycle
+// @Summary Get a reconcile cycle with its pinned evidence and attempts
+// @Param install_id path string true "Install ID"
+// @Param cycle_id path string true "Cycle ID"
+// @Tags installs
+// @Produce json
+// @Security APIKey
+// @Security OrgID
+// @Success 200 {object} InstallReconcileRun
+// @Failure 404 {object} stderr.ErrResponse
+// @Failure 500 {object} stderr.ErrResponse
+// @Router /v1/installs/{install_id}/reconcile/cycles/{cycle_id} [get]
+func (s *service) GetInstallReconcileCycle(ctx *gin.Context) {
+	install, ok := s.reconcileInstall(ctx)
+	if !ok {
+		return
+	}
+	cycle, err := s.syncStatus.ReadReconcileCycle(ctx, install, ctx.Param("cycle_id"))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		ctx.Error(stderr.ErrNotFound{Err: err, Description: "Reconcile cycle not found."})
+		return
+	}
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	ctx.JSON(http.StatusOK, cycle)
 }
 
 // @ID StartInstallReconcile

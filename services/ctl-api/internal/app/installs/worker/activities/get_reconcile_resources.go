@@ -9,7 +9,9 @@ import (
 )
 
 type GetReconcileResourcesRequest struct {
-	InstallID string `validate:"required"`
+	InstallID   string `validate:"required"`
+	AppConfigID string
+	InputsID    string
 }
 
 type ReconcileResourceState struct {
@@ -25,7 +27,14 @@ func (a *Activities) GetReconcileResources(ctx context.Context, req GetReconcile
 	if err := a.db.WithContext(ctx).Where(app.Install{ID: req.InstallID}).First(&install).Error; err != nil {
 		return nil, fmt.Errorf("unable to get install: %w", err)
 	}
-	status, err := syncstatus.New(a.db, a.helpers, a.blobSvc, a.l).Read(ctx, &install)
+	helper := syncstatus.New(a.db, a.helpers, a.blobSvc, a.l)
+	var status *syncstatus.InstallResourceSyncStatus
+	var err error
+	if req.AppConfigID == "" {
+		status, err = helper.Read(ctx, &install)
+	} else {
+		status, err = helper.EvaluateReconcile(ctx, &install, req.AppConfigID, req.InputsID)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/compositeerrors"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/views"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/viewsql"
 )
 
 type InstallResourceSyncStatusResourceKind string // @name service.InstallResourceSyncStatusResourceKind
@@ -202,8 +203,13 @@ type installResourceSyncStatusState struct {
 	stackErr              error
 }
 
-func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, install *app.Install, summary, stackDiff bool) (*installResourceSyncStatusState, error) {
-	st := &installResourceSyncStatusState{install: install, summary: summary, stackDiff: stackDiff}
+type stateRead struct {
+	summary, stackDiff bool
+	pinned             *app.ReconcileTarget
+}
+
+func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, install *app.Install, opts stateRead) (*installResourceSyncStatusState, error) {
+	st := &installResourceSyncStatusState{install: install, summary: opts.summary, stackDiff: opts.stackDiff}
 
 	if err := s.db.WithContext(ctx).
 		Preload("Component").
@@ -220,9 +226,17 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 	st.targets = targets
 
 	var enabledInputs map[string]*string
-	inputs, err := s.installs.LatestInstallInputs(ctx, install.ID)
-	if err != nil && !isNotFound(err) {
-		return nil, err
+	var inputs *app.InstallInputs
+	if opts.pinned == nil {
+		inputs, err = s.installs.LatestInstallInputs(ctx, install.ID)
+		if err != nil && !isNotFound(err) {
+			return nil, err
+		}
+	} else if id := opts.pinned.InputsID; id != "" {
+		inputs = &app.InstallInputs{}
+		if err := s.db.WithContext(ctx).Where(app.InstallInputs{InstallID: install.ID, ID: id}).First(inputs).Error; err != nil {
+			return nil, err
+		}
 	}
 	if inputs != nil {
 		enabledInputs = inputs.Values
@@ -233,15 +247,21 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 		"resource_id", "resource_type", "expected_artifact_id", "attempt_id", "drift_check_id",
 		"attempt_workflow_id", "live_id", "live_config_id", "live_source", "live_state", "live_matches_expected",
 	}
-	if summary {
+	view := app.InstallResourceStateView
+	if opts.summary {
+		view = views.CurrentViewName(s.db, &app.DriftedObject{})
 		columns = append(columns, "inputs_drift", "outputs_drift")
 	}
 	var rows []resourceSync
-	if err := s.db.WithContext(ctx).
-		Table(views.DefaultViewName(s.db, &app.DriftedObject{}, 7)).
+	resourceQuery := s.db.WithContext(ctx).
+		Table(view).
 		Select(columns).
-		Where(app.DriftedObject{InstallID: install.ID, OrgID: install.OrgID}).
-		Scan(&rows).Error; err != nil {
+		Where(app.DriftedObject{InstallID: install.ID, OrgID: install.OrgID})
+	const pinnedInstall = `WITH installs AS (SELECT id, org_id, deleted_at, ?::text AS app_config_id FROM installs WHERE id = ? AND org_id = ?)`
+	if opts.pinned != nil {
+		resourceQuery = s.db.WithContext(ctx).Raw(pinnedInstall+` SELECT `+strings.Join(columns, ",")+` FROM (`+viewsql.InstallResourceStateViewV1+`) r WHERE resource_type <> 'install_stack'`, install.AppConfigID, install.ID, install.OrgID)
+	}
+	if err := resourceQuery.Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("unable to get resource sync state: %w", err)
 	}
 	st.sync = make(map[string]*resourceSync, len(rows))
@@ -375,39 +395,43 @@ func (s *Helpers) loadInstallResourceSyncStatusState(ctx context.Context, instal
 		}
 	}
 
-	var stack app.InstallStack
-	err = s.db.WithContext(ctx).
-		Where(app.InstallStack{InstallID: install.ID, OrgID: install.OrgID}).
-		First(&stack).Error
-	if err != nil && !isNotFound(err) {
-		return nil, fmt.Errorf("unable to get install stack: %w", err)
-	}
-	if err == nil {
-		st.stack = &stack
-		row := st.stackSync
-		if row.ExpectedArtifactID != "" {
-			var version app.InstallStackVersion
-			if err := s.db.WithContext(ctx).
-				Select("id", "status").
-				Where(app.InstallStackVersion{ID: row.ExpectedArtifactID}).
-				First(&version).Error; err != nil {
-				return nil, fmt.Errorf("unable to get desired install stack version: %w", err)
-			}
-			row.ExpectedArtifactStatus = string(version.Status.Status)
+	if opts.pinned == nil {
+		var stack app.InstallStack
+		err = s.db.WithContext(ctx).
+			Where(app.InstallStack{InstallID: install.ID, OrgID: install.OrgID}).
+			First(&stack).Error
+		if err != nil && !isNotFound(err) {
+			return nil, fmt.Errorf("unable to get install stack: %w", err)
 		}
-		st.stackSync = row
-		if row.AttemptWorkflowID != "" {
-			if st.stackWorkflow, err = s.stackVersionWorkflow(ctx, row.AttemptWorkflowID); err != nil {
-				return nil, err
+		if err == nil {
+			st.stack = &stack
+			row := st.stackSync
+			if row.ExpectedArtifactID != "" {
+				var version app.InstallStackVersion
+				if err := s.db.WithContext(ctx).
+					Select("id", "status").
+					Where(app.InstallStackVersion{ID: row.ExpectedArtifactID}).
+					First(&version).Error; err != nil {
+					return nil, fmt.Errorf("unable to get desired install stack version: %w", err)
+				}
+				row.ExpectedArtifactStatus = string(version.Status.Status)
+			}
+			st.stackSync = row
+			if row.AttemptWorkflowID != "" {
+				if st.stackWorkflow, err = s.stackVersionWorkflow(ctx, row.AttemptWorkflowID); err != nil {
+					return nil, err
+				}
 			}
 		}
-	}
 
-	if !summary {
+	}
+	if !opts.summary {
 		var inputRows []app.InputsDrift
-		if err := s.db.WithContext(ctx).Table(app.InputsDriftView).
-			Where(app.InputsDrift{InstallID: install.ID, OrgID: install.OrgID}).
-			Find(&inputRows).Error; err != nil {
+		inputQuery := s.db.WithContext(ctx).Table(app.InputsDriftView).Where(app.InputsDrift{InstallID: install.ID, OrgID: install.OrgID})
+		if opts.pinned != nil {
+			inputQuery = s.db.WithContext(ctx).Raw(pinnedInstall+`, install_inputs AS (SELECT * FROM install_inputs WHERE install_id = ? AND id = ?) SELECT * FROM (`+viewsql.InputsDriftViewV1+`) d`, install.AppConfigID, install.ID, install.OrgID, install.ID, opts.pinned.InputsID)
+		}
+		if err := inputQuery.Scan(&inputRows).Error; err != nil {
 			return nil, fmt.Errorf("unable to get install input comparison: %w", err)
 		}
 		st.inputDrift = make(map[string]*app.InputsDrift, len(inputRows))
@@ -829,12 +853,19 @@ func (s *Helpers) ReadSummary(ctx context.Context, install *app.Install) (*Insta
 }
 
 func (s *Helpers) read(ctx context.Context, install *app.Install, summary, stackDiff bool) (*InstallResourceSyncStatus, error) {
-	status, _, err := s.readWithState(ctx, install, summary, stackDiff)
+	status, _, err := s.evaluate(ctx, install, stateRead{summary: summary, stackDiff: stackDiff})
 	return status, err
 }
 
-func (s *Helpers) readWithState(ctx context.Context, install *app.Install, summary, stackDiff bool) (*InstallResourceSyncStatus, *installResourceSyncStatusState, error) {
-	st, err := s.loadInstallResourceSyncStatusState(ctx, install, summary, stackDiff)
+func (s *Helpers) EvaluateReconcile(ctx context.Context, install *app.Install, configID, inputsID string) (*InstallResourceSyncStatus, error) {
+	pinned := *install
+	pinned.AppConfigID = configID
+	status, _, err := s.evaluate(ctx, &pinned, stateRead{pinned: &app.ReconcileTarget{InputsID: inputsID}})
+	return status, err
+}
+
+func (s *Helpers) evaluate(ctx context.Context, install *app.Install, opts stateRead) (*InstallResourceSyncStatus, *installResourceSyncStatusState, error) {
+	st, err := s.loadInstallResourceSyncStatusState(ctx, install, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -850,6 +881,13 @@ func (s *Helpers) readWithState(ctx context.Context, install *app.Install, summa
 		syncStatus.Resources = append(syncStatus.Resources, st.componentResource(&st.components[i]))
 	}
 
+	if opts.pinned != nil {
+		ev := driftEvidence(st)
+		for i := range syncStatus.Resources {
+			syncStatus.Resources[i].applyDriftEvidence(ev)
+		}
+		return syncStatus, st, s.applyOutputDrift(ctx, st, syncStatus, false)
+	}
 	ev, err := s.loadAlignmentEvidence(ctx, st)
 	if err != nil {
 		return nil, nil, err
@@ -874,7 +912,7 @@ func (s *Helpers) readWithState(ctx context.Context, install *app.Install, summa
 			res.Plan = nil
 		}
 	}
-	if err := s.applyOutputDrift(ctx, st, syncStatus, summary); err != nil {
+	if err := s.applyOutputDrift(ctx, st, syncStatus, opts.summary); err != nil {
 		return nil, nil, err
 	}
 	for i := range syncStatus.Resources {
@@ -918,7 +956,7 @@ type syncStatusEvidence struct {
 	inputsAligned map[string]bool
 }
 
-func (s *Helpers) loadAlignmentEvidence(ctx context.Context, st *installResourceSyncStatusState) (*syncStatusEvidence, error) {
+func driftEvidence(st *installResourceSyncStatusState) *syncStatusEvidence {
 	ev := &syncStatusEvidence{
 		plans:         map[string]*InstallResourceSyncStatusPlan{},
 		scanPlans:     map[string]*InstallResourceSyncStatusPlan{},
@@ -948,15 +986,6 @@ func (s *Helpers) loadAlignmentEvidence(ctx context.Context, st *installResource
 		}
 	}
 
-	deployIDs := map[string]string{}
-	driftCheckIDs := map[string]string{}
-	for icID, row := range st.sync {
-		if row.ResourceType != app.DriftedObjectResourceTypeInstallComponent {
-			continue
-		}
-		deployIDs[icID], driftCheckIDs[icID] = row.AttemptID, row.DriftCheckID
-	}
-
 	if st.sandbox != nil {
 		last, check := st.lastSandboxRun, st.sandboxCheck
 		if last != nil && st.expectedSandbox != nil && last.AppSandboxConfigID == st.expectedSandbox.ID &&
@@ -976,10 +1005,24 @@ func (s *Helpers) loadAlignmentEvidence(ctx context.Context, st *installResource
 			(last == nil || !check.CreatedAt.Before(last.CreatedAt)) {
 			ev.drifted[st.sandbox.ID] = check.Status == app.SandboxRunStatus(app.WorkflowStepDrifted)
 		}
-		if last != nil {
+	}
+	return ev
+}
+
+func (s *Helpers) loadAlignmentEvidence(ctx context.Context, st *installResourceSyncStatusState) (*syncStatusEvidence, error) {
+	ev := driftEvidence(st)
+	deployIDs := map[string]string{}
+	driftCheckIDs := map[string]string{}
+	for icID, row := range st.sync {
+		if row.ResourceType == app.DriftedObjectResourceTypeInstallComponent {
+			deployIDs[icID], driftCheckIDs[icID] = row.AttemptID, row.DriftCheckID
+		}
+	}
+	if st.sandbox != nil {
+		if last := st.lastSandboxRun; last != nil {
 			deployIDs[st.sandbox.ID] = last.ID
 		}
-		if check != nil {
+		if check := st.sandboxCheck; check != nil {
 			driftCheckIDs[st.sandbox.ID] = check.ID
 		}
 	}

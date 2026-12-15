@@ -11,10 +11,187 @@ import { MemoryRouter } from 'react-router'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
 import type { TInstallReconcile, TInstallReconcileResource } from '@/types'
 import { EnterReconcileModeModal } from './EnterReconcileModeModal'
+import { CycleChanges } from './CycleEvent'
+import {
+  changeKinds,
+  changeTitle,
+  cycleOutputDiff,
+  cycleTrigger,
+} from './history-changes'
 import { InstallReconcile } from './InstallReconcile'
+import { mergeHistory } from './merge-history'
 import { reconcileScope } from './reconcile-utils'
 
 afterEach(cleanup)
+
+test('cycle output diffs distinguish null from missing and omit protected values', () => {
+  const paths = [
+    'components.db.outputs.host',
+    'components.api.outputs.host',
+    'token',
+    'unknown',
+  ]
+  expect(
+    cycleOutputDiff(paths, {
+      [paths[0]]: {
+        old_present: true,
+        old: null,
+        new_present: false,
+        masked: false,
+      },
+      [paths[1]]: {
+        old_present: false,
+        new_present: true,
+        new: 'new.example.com',
+        masked: false,
+      },
+      token: {
+        old_present: true,
+        old: 'hidden',
+        new_present: false,
+        masked: true,
+      },
+    })
+  ).toEqual({
+    before: 'db.host = null',
+    after: 'api.host = "new.example.com"',
+    namesOnly: ['token', 'unknown'],
+  })
+})
+
+test('history advances the newer cursor before showing older events from either source', () => {
+  const event = (day: number) => ({
+    id: String(day),
+    created_at: `2026-12-0${day}T00:00:00Z`,
+  })
+  const workflow = (day: number) => ({
+    ...event(day),
+    title: 'Provision',
+    type: 'provision' as const,
+    status: 'success' as const,
+    steps: [],
+  })
+  const cycles = [{ runs: [event(8), event(6)], next: '6' }]
+  const workflows = [
+    {
+      deployments: [workflow(7), workflow(3)],
+      next_cursor: '3',
+      limit: 2,
+      page: 1,
+      offset: 0,
+      has_more: true,
+    },
+  ]
+  const first = mergeHistory(cycles, workflows)
+  expect(first.events.map((item) => item.id)).toEqual(['8', '7', '6'])
+  expect(first.next).toBe('cycles')
+  const more = [...cycles, { runs: [event(5), event(1)] }]
+  const second = mergeHistory(more, workflows)
+  expect(second.events.map((item) => item.id)).toEqual([
+    '8',
+    '7',
+    '6',
+    '5',
+    '3',
+  ])
+  expect(second.next).toBe('workflows')
+  const last = mergeHistory(more, [
+    ...workflows,
+    {
+      ...workflows[0],
+      deployments: [workflow(2)],
+      next_cursor: undefined,
+      has_more: false,
+    },
+  ])
+  expect(last.events.map((item) => item.id)).toEqual([
+    '8',
+    '7',
+    '6',
+    '5',
+    '3',
+    '2',
+    '1',
+  ])
+  expect(mergeHistory(cycles, workflows, 'workflow').events).toEqual(
+    workflows[0].deployments
+  )
+})
+
+test('a manual cycle separates the reason it started from the changes it found', () => {
+  const run = {
+    start_reason: 'operator-request',
+    incoming: [{ kind: 'inputs', id: 'later' }],
+    evidence: {
+      resources: [
+        {
+          resource_id: 'api',
+          input_names: ['replicas'],
+          output_names: ['db.host'],
+          output_deploy_ids: { 'db.host': 'deploy-db' },
+        },
+        {
+          resource_id: 'worker',
+          causes: ['template-change'],
+          expected_build_id: 'build-worker',
+        },
+      ],
+    },
+  }
+  expect(cycleTrigger(run)).toBe('Manual request')
+  render(
+    <MemoryRouter>
+      <SurfacesProvider>
+        <CycleChanges run={run} />
+      </SurfacesProvider>
+    </MemoryRouter>
+  )
+  const inputs = within(screen.getByRole('region', { name: 'Input changes' }))
+  expect(inputs.getByText('replicas')).toBeTruthy()
+  expect(inputs.queryByText('later')).toBeNull()
+  const outputs = within(screen.getByRole('region', { name: 'Output changes' }))
+  expect(outputs.getByText('db.host')).toBeTruthy()
+  expect(outputs.getByText('deploy-db')).toBeTruthy()
+  expect(outputs.queryByText('worker')).toBeNull()
+  expect(
+    within(screen.getByRole('region', { name: 'Template changes' })).getByText(
+      'build-worker'
+    )
+  ).toBeTruthy()
+})
+
+test('history identifies merged changes without treating later edits as causes', () => {
+  const run = {
+    start_reason: 'merged-follow-up',
+    branch_run: { message: 'Update workers\n\nMore details' },
+    change_summary: {
+      source_counts: { 'app-config-version': 1, inputs: 2 },
+      causes: ['upstream-output-change'],
+      output_names: ['db.host'],
+    },
+    incoming: [{ kind: 'drift-step', id: 'later' }],
+  }
+  expect(changeTitle(run)).toBe('Update workers')
+  expect([...changeKinds(run)].sort()).toEqual([
+    'inputs-change',
+    'template-change',
+    'upstream-output-change',
+  ])
+  expect(changeKinds(run).has('state-drift')).toBe(false)
+})
+
+test('a pinned commit alone is not a trigger, including on legacy cycles', () => {
+  const branch_run = { message: 'Unrelated commit' }
+  expect(changeTitle({ branch_run, stage: 2, trigger: 'manual' })).toBe(
+    'Stages 2 onward'
+  )
+  expect(changeTitle({ branch_run, drift_kind: 'state-drift' })).toBe(
+    'State drift detected'
+  )
+  expect(
+    changeTitle({ branch_run, change_summary: { input_names: ['replicas'] } })
+  ).toBe('Inputs changed')
+})
 
 const resource = (
   overrides: TInstallReconcileResource
@@ -53,7 +230,9 @@ const renderPage = (
 ) =>
   render(
     <MemoryRouter>
-      <InstallReconcile data={data} onReconcile={() => {}} {...handlers} />
+      <SurfacesProvider>
+        <InstallReconcile data={data} onReconcile={() => {}} {...handlers} />
+      </SurfacesProvider>
     </MemoryRouter>
   )
 
@@ -61,6 +240,80 @@ const stage = (label: string) => screen.getByRole('region', { name: label })
 
 const row = (id: string) =>
   document.querySelector(`[data-resource-id="${id}"]`) as HTMLElement
+
+test('Live follows the blocker and keeps incoming changes separate', () => {
+  const failed = resource({
+    ...resources[1],
+    phase: 'failed',
+    phase_step_id: 'step-1',
+  })
+  let opened: TInstallReconcileResource | undefined
+  renderPage(
+    {
+      mode: 'continuous',
+      inputs_id: 'new',
+      latest_run: { active: true, inputs_id: 'pinned' },
+      resources: [resources[0], { ...resources[3], phase: 'pending' }, failed],
+    },
+    {
+      live: true,
+      onOpenStep: (r) => {
+        opened = r
+      },
+    }
+  )
+  expect(screen.queryByText('sandbox')).toBeNull()
+  expect(
+    screen.getByText('Changes saved since this reconcile started')
+  ).toBeTruthy()
+  expect(screen.getByText(/reconciles them together/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'View failure' }))
+  expect(opened).toBe(failed)
+})
+
+test('Live opens the current workflow and keeps earlier workflows read-only', () => {
+  renderPage(
+    {
+      latest_run: {
+        active: true,
+        status: 'failed-pending-retry',
+        workflow_id: 'new',
+        workflows: [
+          { workflow_id: 'old', sequence: 1, status: 'cancelled' },
+          { workflow_id: 'new', sequence: 2, status: 'failed-pending-retry' },
+        ],
+      },
+      resources,
+    },
+    {
+      live: true,
+      renderWorkflow: (id, active) => (
+        <span>
+          {id}:{active ? 'active' : 'read-only'}
+        </span>
+      ),
+    }
+  )
+  expect(screen.getByText('new:active')).toBeTruthy()
+  expect(screen.getAllByText('Awaiting retry').length).toBeGreaterThan(0)
+  const old = screen.getByRole('button', { name: /Attempt 1/ })
+  expect(old.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(old)
+  expect(screen.getByText('old:read-only')).toBeTruthy()
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+test('Live does not offer recovery on a finished reconcile', () => {
+  renderPage(
+    {
+      latest_run: { active: false, status: 'error' },
+      resources: [{ ...resources[1], phase: 'failed' }],
+    },
+    { live: true }
+  )
+  expect(screen.getByText('No active reconcile')).toBeTruthy()
+  expect(screen.queryByText('View failure')).toBeNull()
+})
 
 test('scope from a stage includes later drifted resources only', () => {
   expect(reconcileScope(resources, 1).map((r) => r.id)).toEqual(['db', 'web'])
@@ -361,17 +614,13 @@ test('a requested restart stays visible after the old run stops', () => {
 test('reconcile mode header switches between off, manual, continuous, and draining', () => {
   const actions: string[] = []
 
-  const offView = renderPage(
-    { mode: 'off', resources },
-    { onEnterMode: () => actions.push('enter') }
-  )
+  const offView = renderPage({ mode: 'off', resources })
   expect(within(offView.container).getByText('Reconcile mode off')).toBeTruthy()
-  fireEvent.click(
-    within(offView.container).getByRole('button', {
-      name: 'Enter Reconcile mode',
+  expect(
+    within(offView.container).queryByRole('button', {
+      name: /(?:Enter|Enable) Reconcile mode/,
     })
-  )
-  expect(actions).toEqual(['enter'])
+  ).toBeNull()
 
   const continuousView = renderPage(
     {
@@ -452,7 +701,7 @@ test('EnterReconcileModeModal submits chosen mode and cancel flag', async () => 
 
   fireEvent.click(screen.getByRole('radio', { name: /Continuous/i }))
   fireEvent.click(
-    screen.getByRole('button', { name: 'Cancel 2 runs and start Continuous' })
+    screen.getByRole('button', { name: 'Cancel 2 runs and start continuous' })
   )
   await waitFor(() => expect(submitted).toEqual([['continuous', true]]))
 })

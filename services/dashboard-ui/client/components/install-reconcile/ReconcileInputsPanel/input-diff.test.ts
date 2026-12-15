@@ -1,12 +1,35 @@
 import { expect, test } from 'bun:test'
 import type { TInstallInputs } from '@/types'
-import { diffInputValues, displayInputValue } from './input-diff'
+import {
+  cycleInputDiff,
+  diffInputValues,
+  displayInputValue,
+} from './input-diff'
 
 const inputs = (
   id: string,
   values: Record<string, string> = {},
   redacted: Record<string, string> = {}
 ): TInstallInputs => ({ id, values, redacted_values: redacted })
+
+test('cycle diffs stay scoped to affected keys and hide both sides of a sensitive change', () => {
+  const previous = inputs('old', { replicas: '2', other: 'a', token: 'old' })
+  const revision = inputs(
+    'pin',
+    { replicas: '5', other: 'b' },
+    { token: '********' }
+  )
+  expect(cycleInputDiff(['replicas', 'token'], previous, revision)).toEqual({
+    before: 'replicas = "2"',
+    after: 'replicas = "5"',
+    namesOnly: ['token'],
+  })
+  expect(cycleInputDiff(['replicas'], undefined, revision)).toEqual({
+    before: '',
+    after: '',
+    namesOnly: ['replicas'],
+  })
+})
 
 test('diffInputValues finds changed, added, and removed keys', () => {
   const pinned = inputs('p', {

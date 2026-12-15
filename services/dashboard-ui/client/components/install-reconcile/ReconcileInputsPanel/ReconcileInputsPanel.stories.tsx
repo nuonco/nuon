@@ -1,6 +1,9 @@
 import type { TInstallInputs } from '@/types'
 import { diffInputValues } from './input-diff'
-import { ReconcileInputsDetails, ReconcileInputsDiff } from './ReconcileInputsDetails'
+import {
+  ReconcileInputsDetails,
+  ReconcileInputsDiff,
+} from './ReconcileInputsDetails'
 
 export default { title: 'Features / Installs / Reconcile / Inputs panel' }
 
@@ -19,9 +22,7 @@ const current = inputs({
   db_password: '********',
 })
 
-export const Values = () => (
-  <ReconcileInputsDetails pinned={current} />
-)
+export const Values = () => <ReconcileInputsDetails pinned={current} />
 
 export const NoInputs = () => <ReconcileInputsDetails />
 
@@ -35,6 +36,13 @@ const savedAfterStart = inputs({
 
 export const PinnedDiff = () => (
   <ReconcileInputsDiff rows={diffInputValues(savedAfterStart, current)} />
+)
+
+export const HistoricalDiff = () => (
+  <ReconcileInputsDiff
+    historical
+    rows={diffInputValues(current, savedAfterStart)}
+  />
 )
 
 export const NoDiff = () => (

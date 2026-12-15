@@ -61,6 +61,34 @@ func (c *client) GetAllInstalls(ctx context.Context, query *models.GetPaginatedQ
 	return resp.Payload, hasNextPage(hr), nil
 }
 
+func (c *client) GetInstallReconcile(ctx context.Context, installID string) (*models.ServiceInstallReconcile, error) {
+	resp, err := c.genClient.Operations.GetInstallReconcile(&operations.GetInstallReconcileParams{InstallID: installID, Context: ctx}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
+func (c *client) GetInstallReconcileCycle(ctx context.Context, installID, cycleID string) (*models.ServiceInstallReconcileRun, error) {
+	resp, err := c.genClient.Operations.GetInstallReconcileCycle(&operations.GetInstallReconcileCycleParams{
+		InstallID: installID, CycleID: cycleID, Context: ctx,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
+func (c *client) GetInstallReconcileHistory(ctx context.Context, installID, resourceID, before string, failures bool) (*models.ServiceReconcileHistory, error) {
+	resp, err := c.genClient.Operations.GetInstallReconcileHistory(&operations.GetInstallReconcileHistoryParams{
+		InstallID: installID, Context: ctx, ResourceID: &resourceID, Before: &before, Failures: &failures,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
 func (c *client) GetInstall(ctx context.Context, installID string) (*models.AppInstall, error) {
 	resp, err := c.genClient.Operations.GetInstall(&operations.GetInstallParams{
 		InstallID: installID,

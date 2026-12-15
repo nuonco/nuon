@@ -1196,6 +1196,31 @@ By default, launches an interactive TUI to view workflows.`,
 	workflowsCmd.Flags().BoolVarP(&autoRetry, "auto-retry", "r", false, "Automatically retry failed steps")
 	installsCmds.AddCommand(workflowsCmd)
 
+	reconcileCmd := &cobra.Command{Use: "reconcile", Short: "Inspect reconcile status and cycle history"}
+	reconcileCmd.PersistentFlags().StringVarP(&id, "install-id", "i", "", "The ID or name of the install")
+	reconcileCmd.MarkPersistentFlagRequired("install-id")
+	reconcileCmd.AddCommand(&cobra.Command{
+		Use: "get", Short: "Show desired state, pinned cycle and resource failures",
+		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			return c.installs.ReconcileGet(cmd.Context(), id, PrintJSON)
+		}),
+	})
+	var historyResource, historyBefore string
+	var failuresOnly bool
+	historyCmd := &cobra.Command{
+		Use: "list", Short: "List reconcile cycles and attempts, newest first",
+		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			return c.installs.ReconcileHistory(cmd.Context(), id, historyResource, historyBefore, failuresOnly, PrintJSON)
+		}),
+	}
+	historyCmd.Flags().StringVar(&historyResource, "resource-id", "", "Only show attempts for this resource")
+	historyCmd.Flags().StringVar(&historyBefore, "before", "", "Cursor from the previous page")
+	historyCmd.Flags().BoolVar(&failuresOnly, "failures", false, "Show only failed attempts, excluding internal retries")
+	reconcileCmd.AddCommand(historyCmd)
+	installsCmds.AddCommand(reconcileCmd)
+
 	workflowsListCmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},

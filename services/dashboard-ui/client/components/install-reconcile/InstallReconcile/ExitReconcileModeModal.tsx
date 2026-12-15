@@ -18,22 +18,19 @@ export const ExitReconcileModeModal = ({
 }: IExitReconcileModeModal) => (
   <Modal
     {...props}
-    heading="Exit Reconcile mode?"
+    heading="Exit reconcile mode?"
     primaryActionTrigger={{
-      children: 'Exit Reconcile mode',
+      children: 'Exit reconcile mode',
       variant: 'primary',
       disabled: isSubmitting,
       onClick: onConfirm,
     }}
   >
     <div className="flex flex-col gap-3">
-      <FormErrorBanner
-        error={error}
-        fallback="Unable to exit Reconcile mode."
-      />
+      <FormErrorBanner error={error} fallback="Exit reconcile mode failed" />
       <Text>
-        Deployments, app branch rollouts, and runbooks with deploy steps will
-        run normally again. You can enter Reconcile mode again at any time.
+        Deployments, app branch rollouts, and runbooks with deploy steps run
+        normally again.
       </Text>
     </div>
   </Modal>

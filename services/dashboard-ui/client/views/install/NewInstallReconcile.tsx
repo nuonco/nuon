@@ -1,31 +1,57 @@
-import { InstallReconcile } from '@/components/install-reconcile/InstallReconcile'
-import { PageSection } from '@/components/layout/PageSection'
-import { Breadcrumbs } from '@/components/navigation/Breadcrumb'
 import { PageTitle } from '@/components/navigation/PageTitle'
-import { useInstall } from '@/hooks/use-install'
-import { useOrg } from '@/hooks/use-org'
+import {
+  InstallReconcile,
+  ReconcileHistory,
+} from '@/components/install-reconcile/InstallReconcile'
+import { useInstallPage } from '@/hooks/use-install-path'
 import { NotFound } from '@/views/NotFound'
+import { NewInstallSectionLayout } from './NewInstallSectionLayout'
 
 export const NewInstallReconcile = () => {
-  const { org } = useOrg()
-  const { install } = useInstall()
-  const path = `/${org?.id}/installs/${install?.id}/reconcile`
+  const { org } = useInstallPage()
 
   if (!org) return null
   if (!org.features?.reconcile) return <NotFound />
 
   return (
-    <PageSection>
+    <NewInstallSectionLayout
+      title="Reconcile"
+      path="/reconcile"
+      tabs={[
+        { path: '/', text: 'Overview' },
+        { path: '/live', text: 'Live' },
+        { path: '/history', text: 'History' },
+      ]}
+    />
+  )
+}
+
+export const NewInstallReconcileOverview = () => {
+  const { install } = useInstallPage()
+  return (
+    <>
       <PageTitle segments={['Reconcile', install?.name]} />
-      <Breadcrumbs
-        breadcrumbs={[
-          { path: `/${org.id}`, text: org.name },
-          { path: `/${org.id}/installs`, text: 'Installs' },
-          { path: `/${org.id}/installs/${install?.id}`, text: install?.name },
-          { path, text: 'Reconcile' },
-        ]}
-      />
       <InstallReconcile />
-    </PageSection>
+    </>
+  )
+}
+
+export const NewInstallReconcileLive = () => {
+  const { install } = useInstallPage()
+  return (
+    <>
+      <PageTitle segments={['Live reconcile', install?.name]} />
+      <InstallReconcile live />
+    </>
+  )
+}
+
+export const NewInstallReconcileHistory = () => {
+  const { install } = useInstallPage()
+  return (
+    <>
+      <PageTitle segments={['Reconcile history', install?.name]} />
+      <ReconcileHistory />
+    </>
   )
 }

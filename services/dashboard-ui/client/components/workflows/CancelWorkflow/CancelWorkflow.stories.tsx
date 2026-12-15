@@ -39,3 +39,14 @@ export const WithError = () => (
     />
   </ModalStory>
 )
+
+export const Reconcile = () => (
+  <ModalStory>
+    <CancelWorkflowModal
+      workflowType="reconcile"
+      isPending={false}
+      error={null}
+      onSubmit={noop}
+    />
+  </ModalStory>
+)

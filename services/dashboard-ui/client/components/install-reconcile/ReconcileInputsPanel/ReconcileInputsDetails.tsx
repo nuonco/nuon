@@ -1,8 +1,15 @@
+import { ClickToCopy } from '@/components/common/ClickToCopy'
 import { EmptyState } from '@/components/common/EmptyState'
+import { KeyValueList } from '@/components/common/KeyValueList'
+import { LabeledValue } from '@/components/common/LabeledValue'
 import { PropertyGrid } from '@/components/common/PropertyGrid'
 import { Text } from '@/components/common/Text'
 import { InputValue } from '@/components/installs/management/InputValue'
 import type { TInstallInputs } from '@/types'
+import {
+  getComponentOverrideKind,
+  getInputDisplayName,
+} from '@/utils/install-utils'
 import { diffInputValues, displayInputValue } from './input-diff'
 
 export interface IReconcileInputsDetails {
@@ -10,53 +17,56 @@ export interface IReconcileInputsDetails {
   runActive?: boolean
 }
 
-// Values view: the inputs the reconcile will run with, or is pinned to while a
-// run is active. Loading and error states live in the panel shell so they also
-// cover the diff view.
+const StructuredValue = ({ name, value }: { name: string; value?: string }) =>
+  value === undefined ? (
+    <Text variant="subtext" theme="neutral">
+      Not set
+    </Text>
+  ) : (
+    <InputValue name={name} value={value} />
+  )
+
 export const ReconcileInputsDetails = ({
   pinned,
   runActive,
 }: IReconcileInputsDetails) => {
-  const valueRows = pinned
-    ? Object.keys({ ...pinned.redacted_values, ...pinned.values })
-        .sort()
-        .map((key) => ({ key, value: displayInputValue(pinned, key) }))
+  const keys = pinned
+    ? Object.keys({ ...pinned.redacted_values, ...pinned.values }).sort()
     : []
+  const scalars = keys.filter((key) => !getComponentOverrideKind(key))
+  const structured = keys.filter((key) => getComponentOverrideKind(key))
 
   return (
     <>
       <Text variant="subtext" theme="neutral">
         {runActive
-          ? 'This run is pinned to these inputs. Values saved after it started are picked up by the next reconcile.'
-          : 'Reconcile runs with these inputs. Saved changes apply to the next reconcile.'}
+          ? 'This reconcile uses these inputs. Inputs saved after it started apply to the next reconcile.'
+          : 'The next reconcile uses these inputs.'}
       </Text>
-      {valueRows.length ? (
-        <PropertyGrid
-          gridTemplate="minmax(0, 1fr) minmax(0, 2fr)"
-          columns={[
-            { key: 'key', header: 'Input' },
-            { key: 'value', header: 'Value' },
-          ]}
-          values={valueRows.map((row) => ({
-            key: (
-              <Text
-                variant="subtext"
-                family="mono"
-                weight="strong"
-                nowrap
-                className="truncate"
-                title={row.key}
-              >
-                {row.key}
-              </Text>
-            ),
-            value: <InputValue value={row.value} />,
-          }))}
-        />
+      {keys.length ? (
+        <div className="flex flex-col gap-6">
+          {scalars.length ? (
+            <KeyValueList
+              values={scalars.map((key) => ({
+                key: getInputDisplayName(key),
+                value: displayInputValue(pinned, key) ?? '',
+                type: 'string',
+              }))}
+            />
+          ) : null}
+          {structured.map((key) => (
+            <LabeledValue key={key} label={getInputDisplayName(key)}>
+              <StructuredValue
+                name={key}
+                value={displayInputValue(pinned, key)}
+              />
+            </LabeledValue>
+          ))}
+        </div>
       ) : (
         <EmptyState
           emptyTitle="No inputs configured"
-          emptyMessage="This install doesn't have any inputs yet."
+          emptyMessage="Inputs saved on this install will appear here and apply to the next reconcile."
           variant="diagram"
           size="sm"
         />
@@ -67,40 +77,81 @@ export const ReconcileInputsDetails = ({
 
 export interface IReconcileInputsDiff {
   rows: ReturnType<typeof diffInputValues>
+  historical?: boolean
 }
 
-export const ReconcileInputsDiff = ({ rows }: IReconcileInputsDiff) => {
+const OldValue = ({ value }: { value?: string }) => (
+  <ClickToCopy>
+    <Text
+      className="line-through"
+      variant="subtext"
+      theme="error"
+      family="mono"
+    >
+      {value ?? '(empty)'}
+    </Text>
+  </ClickToCopy>
+)
+
+const NewValue = ({ value }: { value?: string }) => (
+  <ClickToCopy className="self-start">
+    <Text variant="subtext" theme="success" family="mono">
+      {value ?? '(empty)'}
+    </Text>
+  </ClickToCopy>
+)
+
+export const ReconcileInputsDiff = ({
+  rows,
+  historical,
+}: IReconcileInputsDiff) => {
   if (!rows.length) {
     return (
       <Text variant="subtext" theme="neutral">
-        No differences between the pinned and saved inputs.
+        {historical
+          ? 'No visible differences between these revisions.'
+          : 'No visible differences between the pinned and saved inputs.'}
       </Text>
     )
   }
+  const before = historical ? 'Previous value' : 'Pinned value'
+  const after = historical ? 'New value' : 'Saved value'
+  const scalars = rows.filter((row) => !getComponentOverrideKind(row.key))
+  const structured = rows.filter((row) => getComponentOverrideKind(row.key))
   return (
-    <PropertyGrid
-      gridTemplate="minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.5fr)"
-      columns={[
-        { key: 'key', header: 'Input' },
-        { key: 'pinned', header: 'Pinned' },
-        { key: 'current', header: 'Current' },
-      ]}
-      values={rows.map((row) => ({
-        key: (
-          <Text
-            variant="subtext"
-            family="mono"
-            weight="strong"
-            nowrap
-            className="truncate"
-            title={row.key}
-          >
-            {row.key}
+    <div className="flex flex-col gap-4">
+      {scalars.length ? (
+        <PropertyGrid
+          gridTemplate="auto 1fr 1fr"
+          columns={[
+            { key: 'name', header: 'Input' },
+            { key: 'pinned', header: before },
+            { key: 'current', header: after },
+          ]}
+          values={scalars.map((row) => ({
+            name: (
+              <Text variant="subtext" family="mono" className="break-all">
+                {getInputDisplayName(row.key)}
+              </Text>
+            ),
+            pinned: <OldValue value={row.pinned} />,
+            current: <NewValue value={row.current} />,
+          }))}
+        />
+      ) : null}
+      {structured.map((row) => (
+        <div key={row.key} className="flex flex-col gap-3">
+          <Text variant="subtext" weight="strong" family="mono">
+            {getInputDisplayName(row.key)}
           </Text>
-        ),
-        pinned: <InputValue value={row.pinned} />,
-        current: <InputValue value={row.current} />,
-      }))}
-    />
+          <LabeledValue label={before} className="min-w-0">
+            <StructuredValue name={row.key} value={row.pinned} />
+          </LabeledValue>
+          <LabeledValue label={after} className="min-w-0">
+            <StructuredValue name={row.key} value={row.current} />
+          </LabeledValue>
+        </div>
+      ))}
+    </div>
   )
 }

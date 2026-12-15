@@ -1,4 +1,5 @@
 import type { TInstallInputs } from '@/types'
+import { getInputDisplayName } from '@/utils/install-utils'
 
 export type TInputDiffRow = {
   key: string
@@ -44,4 +45,34 @@ export const diffInputValues = (
     }
   }
   return rows
+}
+
+export function cycleInputDiff(
+  names: string[],
+  previous?: TInstallInputs,
+  revision?: TInstallInputs
+) {
+  const before: string[] = []
+  const after: string[] = []
+  const namesOnly: string[] = []
+  for (const name of names) {
+    const label = getInputDisplayName(name)
+    const oldValue = displayInputValue(previous, name)
+    const newValue = displayInputValue(revision, name)
+    if (
+      !previous ||
+      !revision ||
+      oldValue === newValue ||
+      oldValue === MASK ||
+      newValue === MASK
+    ) {
+      namesOnly.push(label)
+      continue
+    }
+    if (oldValue !== undefined)
+      before.push(`${label} = ${JSON.stringify(oldValue)}`)
+    if (newValue !== undefined)
+      after.push(`${label} = ${JSON.stringify(newValue)}`)
+  }
+  return { before: before.join('\n'), after: after.join('\n'), namesOnly }
 }

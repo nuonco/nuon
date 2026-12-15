@@ -40,6 +40,8 @@ import type { TOTELLog, TWorkflowStep } from '@/types'
 import { cn } from '@/utils/classnames'
 import type { ILiveAttempt } from './live-attempt'
 import { StepBanner } from '@/components/workflows/step-details/StepBanner'
+import { Disclosure } from '@/components/diffs/Disclosure'
+import { StepButtons } from '@/components/workflows/step-details/StepButtons'
 import { PolicyViolationsTooltip } from '@/components/workflows/step-details/PolicyCountsBadge'
 import { StepDetailsBody } from './StepDetailsBody'
 import { isExpandable, liveStepKind, type TLiveStepKind } from './step-kind'
@@ -91,6 +93,7 @@ const SUMMARY_COPY: Record<string, string> = {
 }
 
 export interface ILiveView {
+  readOnly?: boolean
   steps: TWorkflowStep[]
   generating?: boolean
   logs?: Record<string, TOTELLog[]>
@@ -105,6 +108,7 @@ export interface ILiveView {
   renderDetails?: (step: TWorkflowStep) => ReactNode
 }
 
+const ReadOnly = createContext(false)
 const DetailsRenderer = createContext<
   ((step: TWorkflowStep) => ReactNode) | undefined
 >(undefined)
@@ -439,7 +443,7 @@ const FailedStepPrompt = ({
           </Text>
           {isSelected ? (
             <Text variant="subtext" theme="neutral">
-              {banner?.copy}
+              {step.status?.composite_error?.message || banner?.copy}
             </Text>
           ) : null}
         </div>
@@ -451,9 +455,9 @@ const FailedStepPrompt = ({
                 <Button variant="danger" onClick={onSkip}>
                   Skip step
                 </Button>
-              ) : (
+              ) : step.skippable ? (
                 <SkipStepButton step={step} variant="danger" />
-              )}
+              ) : null}
               {onRetry ? (
                 <Button variant="primary" onClick={onRetry}>
                   Retry step
@@ -722,10 +726,11 @@ const StepLogs = ({
 }
 
 const StepSummary = ({ step }: { step: TWorkflowStep }) => {
+  const readOnly = useContext(ReadOnly)
   const status = step.status?.status ?? ''
   const prompted = status === 'failed-pending-retry' && !!step.retryable
   if (status === 'error' || (status === 'failed-pending-retry' && !prompted))
-    return <StepBanner step={step} />
+    return <StepBanner step={step} readOnly={readOnly} />
   if (status === 'user-skipped' || prompted) return null
   const copy =
     step.status?.status_human_description ||
@@ -756,6 +761,7 @@ const StepOutput = ({
   emptyClassName?: string
 }) => {
   const renderDetails = useDetailsRenderer()
+  const readOnly = useContext(ReadOnly)
   const latest = attempts.at(-1)
   const attempt =
     attempts.find((item) => item.number === pickedAttempt) ?? latest
@@ -775,20 +781,64 @@ const StepOutput = ({
       </div>
     )
 
-  if (kind === 'details')
-    return renderDetails ? renderDetails(step) : <StepDetailsBody step={step} />
-  if (kind === 'summary') return <StepSummary step={step} />
-
-  if (attempts.length < 2)
+  const body = (item: ILiveAttempt) => {
+    const target = item.step ?? step
+    const latestAttempt = item === latest
+    const cause = target.status?.composite_error?.message
+    const raw = target.status?.status_human_description
+    const summary =
+      cause ||
+      (raw?.startsWith('job did not finish successfully')
+        ? 'Job failed. See the logs for details.'
+        : raw || 'Step failed')
+    const failed =
+      target.status?.status === 'error' ||
+      ((!latestAttempt || readOnly) &&
+        target.status?.status === 'failed-pending-retry')
     return (
-      <StepLogs
-        attempt={attempt.number}
-        bounded={bounded}
-        isLatest
-        logs={attempt.logs}
-        step={step}
-      />
+      <div className="flex min-w-0 flex-col gap-3">
+        {failed && (
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <Text weight="strong" className="break-words">
+                {summary}
+              </Text>
+              {raw && summary !== raw && (
+                <Disclosure title="Execution details">
+                  <Text
+                    variant="subtext"
+                    className="whitespace-pre-wrap break-words"
+                  >
+                    {raw}
+                  </Text>
+                </Disclosure>
+              )}
+            </div>
+            {latestAttempt && !readOnly && <StepButtons step={target} />}
+          </div>
+        )}
+        {kind === 'details' ? (
+          renderDetails ? (
+            renderDetails(target)
+          ) : (
+            <StepDetailsBody step={target} />
+          )
+        ) : kind === 'summary' ? (
+          !failed && <StepSummary step={target} />
+        ) : (
+          <StepLogs
+            key={target.id}
+            attempt={item.number}
+            bounded={bounded}
+            isLatest={latestAttempt}
+            logs={item.logs}
+            step={target}
+          />
+        )}
+      </div>
     )
+  }
+  if (attempts.length < 2) return body(attempt)
 
   return (
     <Tabs
@@ -819,13 +869,7 @@ const StepOutput = ({
         attempts.map((item) => [
           attemptKey(item.number),
           <div key={item.number} className="pt-4">
-            <StepLogs
-              attempt={item.number}
-              bounded={bounded}
-              isLatest={item.number === latest?.number}
-              logs={item.logs}
-              step={step}
-            />
+            {body(item)}
           </div>,
         ])
       )}
@@ -868,9 +912,13 @@ const StepAccordionRow = ({
   const bodyRef = useRef<HTMLDivElement>(null)
   const id = step.id ?? ''
   const plan = planStepFor(step, steps)
-  const awaiting = step.status?.status === 'approval-awaiting' && !autoApprove
+  const readOnly = useContext(ReadOnly)
+  const awaiting =
+    !readOnly && step.status?.status === 'approval-awaiting' && !autoApprove
   const failed =
-    step.status?.status === 'failed-pending-retry' && !!step.retryable
+    !readOnly &&
+    step.status?.status === 'failed-pending-retry' &&
+    !!step.retryable
   const skipped =
     step.status?.status === 'user-skipped' ? getStepBanner(step) : undefined
 
@@ -1165,6 +1213,7 @@ const StepAccordion = ({
 }
 
 export const LiveView = ({
+  readOnly = false,
   steps,
   generating = false,
   logs = {},
@@ -1194,7 +1243,9 @@ export const LiveView = ({
   )
   const openPlan = (planStep: TWorkflowStep) => {
     const canRespond =
-      planStep.status?.status === 'approval-awaiting' && !autoApprove
+      !readOnly &&
+      planStep.status?.status === 'approval-awaiting' &&
+      !autoApprove
 
     addPanel(
       <Panel
@@ -1266,108 +1317,112 @@ export const LiveView = ({
   )
 
   return (
-    <DetailsRenderer.Provider value={renderDetails}>
-      <div className="flex flex-col gap-4">
-        {layout === 'rail' ? (
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
-            <StepRail
+    <ReadOnly.Provider value={readOnly}>
+      <DetailsRenderer.Provider value={renderDetails}>
+        <div className="flex flex-col gap-4">
+          {layout === 'rail' ? (
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+              <StepRail
+                header={header}
+                generating={generating}
+                steps={steps}
+                attemptsByStep={attemptsByStep}
+                selectedId={selected?.id}
+                onSelect={(id) =>
+                  setPicked(id === current?.id ? undefined : id)
+                }
+              />
+
+              <div className="flex min-w-0 flex-col gap-4">
+                {steps.length ? null : <NoSteps generating={generating} />}
+
+                {!readOnly && awaiting && !autoApprove ? (
+                  <ApprovalPrompt
+                    step={awaiting}
+                    isSelected={awaiting.id === selected?.id}
+                    onApprove={onApprove}
+                    onDeny={onDeny}
+                    onView={() => setPicked(awaiting.id)}
+                    onViewPlan={
+                      canViewPlan ? () => viewPlan(awaiting) : undefined
+                    }
+                  />
+                ) : null}
+
+                {selected ? (
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <Text variant="h3" weight="strong">
+                        {getWorkflowStepTitle(selected)}
+                      </Text>
+                      <StepSubline step={selected} />
+                    </div>
+                    {selectedPlan && canViewPlan ? (
+                      <Button onClick={() => viewPlan(selectedPlan)}>
+                        View plan
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {!readOnly && failed ? (
+                  <FailedStepPrompt
+                    step={failed}
+                    isSelected={failed.id === selected?.id}
+                    onRetry={onRetry}
+                    onSkip={onSkip}
+                    onView={() => setPicked(failed.id)}
+                  />
+                ) : null}
+
+                {skippedBanner ? (
+                  <Banner theme={skippedBanner.theme}>
+                    <div className="flex flex-col">
+                      <Text weight="strong">{skippedBanner.title}</Text>
+                      <Text variant="subtext" theme="neutral">
+                        {skippedBanner.copy}
+                      </Text>
+                    </div>
+                  </Banner>
+                ) : null}
+
+                {selected ? (
+                  <StepOutput
+                    step={selected}
+                    kind={kinds[selected.id ?? ''] ?? 'logs'}
+                    attempts={selectedAttempts}
+                    pickedAttempt={pickedAttempts[selected.id ?? '']}
+                    onPickAttempt={(attempt) =>
+                      setPickedAttempts((current) => ({
+                        ...current,
+                        [selected.id ?? '']: attempt,
+                      }))
+                    }
+                  />
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <StepAccordion
               header={header}
               generating={generating}
               steps={steps}
+              kinds={kinds}
               attemptsByStep={attemptsByStep}
-              selectedId={selected?.id}
-              onSelect={(id) => setPicked(id === current?.id ? undefined : id)}
+              pickedAttempts={pickedAttempts}
+              onPickAttempt={(id, attempt) =>
+                setPickedAttempts((current) => ({ ...current, [id]: attempt }))
+              }
+              autoApprove={autoApprove}
+              onApprove={onApprove}
+              onDeny={onDeny}
+              onRetry={onRetry}
+              onSkip={onSkip}
+              onViewPlan={canViewPlan ? viewPlan : undefined}
             />
-
-            <div className="flex min-w-0 flex-col gap-4">
-              {steps.length ? null : <NoSteps generating={generating} />}
-
-              {awaiting && !autoApprove ? (
-                <ApprovalPrompt
-                  step={awaiting}
-                  isSelected={awaiting.id === selected?.id}
-                  onApprove={onApprove}
-                  onDeny={onDeny}
-                  onView={() => setPicked(awaiting.id)}
-                  onViewPlan={
-                    canViewPlan ? () => viewPlan(awaiting) : undefined
-                  }
-                />
-              ) : null}
-
-              {selected ? (
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <Text variant="h3" weight="strong">
-                      {getWorkflowStepTitle(selected)}
-                    </Text>
-                    <StepSubline step={selected} />
-                  </div>
-                  {selectedPlan && canViewPlan ? (
-                    <Button onClick={() => viewPlan(selectedPlan)}>
-                      View plan
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {failed ? (
-                <FailedStepPrompt
-                  step={failed}
-                  isSelected={failed.id === selected?.id}
-                  onRetry={onRetry}
-                  onSkip={onSkip}
-                  onView={() => setPicked(failed.id)}
-                />
-              ) : null}
-
-              {skippedBanner ? (
-                <Banner theme={skippedBanner.theme}>
-                  <div className="flex flex-col">
-                    <Text weight="strong">{skippedBanner.title}</Text>
-                    <Text variant="subtext" theme="neutral">
-                      {skippedBanner.copy}
-                    </Text>
-                  </div>
-                </Banner>
-              ) : null}
-
-              {selected ? (
-                <StepOutput
-                  step={selected}
-                  kind={kinds[selected.id ?? ''] ?? 'logs'}
-                  attempts={selectedAttempts}
-                  pickedAttempt={pickedAttempts[selected.id ?? '']}
-                  onPickAttempt={(attempt) =>
-                    setPickedAttempts((current) => ({
-                      ...current,
-                      [selected.id ?? '']: attempt,
-                    }))
-                  }
-                />
-              ) : null}
-            </div>
-          </div>
-        ) : (
-          <StepAccordion
-            header={header}
-            generating={generating}
-            steps={steps}
-            kinds={kinds}
-            attemptsByStep={attemptsByStep}
-            pickedAttempts={pickedAttempts}
-            onPickAttempt={(id, attempt) =>
-              setPickedAttempts((current) => ({ ...current, [id]: attempt }))
-            }
-            autoApprove={autoApprove}
-            onApprove={onApprove}
-            onDeny={onDeny}
-            onRetry={onRetry}
-            onSkip={onSkip}
-            onViewPlan={canViewPlan ? viewPlan : undefined}
-          />
-        )}
-      </div>
-    </DetailsRenderer.Provider>
+          )}
+        </div>
+      </DetailsRenderer.Provider>
+    </ReadOnly.Provider>
   )
 }

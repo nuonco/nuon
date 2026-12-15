@@ -1,1 +1,1 @@
-export { ReconcileInputsPanel } from './ReconcileInputsPanel'
+export { ReconcileInputsPanel, useReconcileInputs } from './ReconcileInputsPanel'

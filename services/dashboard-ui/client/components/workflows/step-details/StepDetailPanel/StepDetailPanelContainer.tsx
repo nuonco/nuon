@@ -1,12 +1,6 @@
 import { useSearchParams } from 'react-router'
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  type ReactNode,
-} from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useContext, useEffect, type ReactNode } from 'react'
+import { useWorkflowStep } from '@/hooks/use-workflow-step'
 import { Button } from '@/components/common/Button'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Loading } from '@/components/common/Loading'
@@ -15,7 +9,6 @@ import { useOrg } from '@/hooks/use-org'
 import { usePanelVisibility } from '@/hooks/use-panel-visibility'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { useWorkflow } from '@/hooks/use-workflow'
-import { getWorkflowStep } from '@/lib'
 import {
   InstallAppConfigContext,
   InstallAppConfigProvider,
@@ -33,8 +26,6 @@ import { VerifyHealthStepDetails } from '../verify-health-details'
 import { SyncSecretsStepDetails } from '../SyncSecretsStepDetails'
 import { StepTitle } from '../StepTitle'
 import { StepDetailPanel } from './StepDetailPanel'
-
-const STEP_FINISHED_POLL_GRACE_MS = 2 * 60_000
 
 type TPanelSize = IPanel['size']
 
@@ -105,6 +96,7 @@ const StepInstallScope = ({
 }
 
 export interface IStepDetailPanelContainer extends IPanel {
+  readOnly?: boolean
   children: ReactNode
   initStep: TWorkflowStep
   installId?: string
@@ -120,41 +112,17 @@ export const StepDetailPanelContainer = ({
   planOnly = false,
   pollInterval = 10000,
   shouldPoll = false,
+  readOnly,
   ...props
 }: IStepDetailPanelContainer) => {
   const { org } = useOrg()
   const isPanelTop = usePanelVisibility()
-  const finishedAtRef = useRef<number | null>(null)
-
-  const { data: step = initStep } = useQuery<TWorkflowStep>({
-    queryKey: [
-      'workflow-step',
-      org?.id,
-      initStep.install_workflow_id,
-      initStep.id,
-    ],
-    queryFn: () =>
-      getWorkflowStep({
-        orgId: org!.id,
-        workflowId: initStep.install_workflow_id,
-        workflowStepId: initStep.id,
-      }),
-    refetchInterval: (query) => {
-      if (!shouldPoll || !isPanelTop) return false
-      if (query.state.data?.finished) {
-        if (finishedAtRef.current === null) finishedAtRef.current = Date.now()
-        if (Date.now() - finishedAtRef.current > STEP_FINISHED_POLL_GRACE_MS) {
-          return false
-        }
-        return 30_000
-      }
-      finishedAtRef.current = null
-      if (!query.state.data?.step_target_type) return 1_500
-      return pollInterval
-    },
-    initialData: initStep,
-    enabled: !!org?.id,
-  })
+  const { data: step = initStep } = useWorkflowStep(
+    initStep.install_workflow_id,
+    initStep.id,
+    shouldPoll && isPanelTop ? pollInterval : false,
+    initStep
+  )
 
   return (
     <StepInstallScope
@@ -168,6 +136,7 @@ export const StepDetailPanelContainer = ({
       <StepDetailPanel
         step={step}
         planOnly={planOnly}
+        readOnly={readOnly}
         triggerHref={
           org?.id && step?.links?.event_wait?.trigger_id
             ? `/${org.id}/settings/triggers/${step.links.event_wait.trigger_id}`
@@ -193,13 +162,14 @@ export const useStepDetailPanel = () => {
     install?.id || workflow?.metadata?.install_id || workflow?.owner_id
 
   const buildPanel = useCallback(
-    (step: TWorkflowStep, planOnly = false) => (
+    (step: TWorkflowStep, planOnly = false, readOnly = false) => (
       <StepDetailPanelContainer
         panelKey={step.id}
         initStep={step}
         installId={installId}
         size={getStepPanelSize(step)}
-        shouldPoll
+        shouldPoll={!readOnly}
+        readOnly={readOnly}
         planOnly={planOnly}
       >
         {getStepPanelDetails(step)}
@@ -209,8 +179,8 @@ export const useStepDetailPanel = () => {
   )
 
   const openPanel = useCallback(
-    (step: TWorkflowStep, planOnly = false) =>
-      addPanel(buildPanel(step, planOnly), step.id),
+    (step: TWorkflowStep, planOnly = false, readOnly = false) =>
+      addPanel(buildPanel(step, planOnly, readOnly), step.id),
     [addPanel, buildPanel]
   )
 
