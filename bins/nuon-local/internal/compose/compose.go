@@ -19,7 +19,9 @@ type Runner struct {
 	Paths config.Paths
 }
 
-func (r Runner) Run(ctx context.Context, args ...string) error {
+// composeArgs returns the docker arguments that select this project's compose
+// file and env file.
+func (r Runner) composeArgs() []string {
 	baseArgs := []string{
 		"compose",
 		"-p", ProjectName,
@@ -28,7 +30,11 @@ func (r Runner) Run(ctx context.Context, args ...string) error {
 	if _, err := os.Stat(r.Paths.EnvFile); err == nil {
 		baseArgs = append(baseArgs, "--env-file", r.Paths.EnvFile)
 	}
-	fullArgs := append(baseArgs, args...)
+	return baseArgs
+}
+
+func (r Runner) Run(ctx context.Context, args ...string) error {
+	fullArgs := append(r.composeArgs(), args...)
 
 	fmt.Fprintf(os.Stderr, "$ docker %s\n", shellJoin(fullArgs))
 	cmd := exec.CommandContext(ctx, "docker", fullArgs...)
