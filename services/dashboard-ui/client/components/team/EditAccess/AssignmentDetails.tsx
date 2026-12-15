@@ -102,6 +102,8 @@ export function PermissionDetails({ role }: { role?: TRoleDefinitionView }) {
     <Expand
       id={id}
       isIconBeforeHeading
+      hasNoHoverStyle
+      headerClassName="w-fit rounded hover:bg-black/5 dark:hover:bg-white/5 focus-visible:bg-black/5 dark:focus-visible:bg-white/5"
       heading={
         <Text variant="subtext" theme="brand">
           View permissions ({operations.length})
@@ -121,45 +123,66 @@ function PermissionList({
   const [query, setQuery] = useState('')
   const groups = operationsByDomain(operations, query)
   return (
-    <div className="flex flex-col gap-2">
-      <SearchInput
-        aria-label="Search permissions"
-        placeholder="Search by name, ID, or description"
-        labelClassName="w-full"
-        className="w-full md:min-w-0"
-        value={query}
-        onChange={setQuery}
-      />
+    <div className="mt-2 flex flex-col overflow-hidden rounded-md border">
+      <div className="border-b p-2">
+        <SearchInput
+          aria-label="Search permissions"
+          placeholder="Search by name, ID, or description"
+          labelClassName="w-full"
+          className="h-8 w-full py-1 md:min-w-0"
+          value={query}
+          onChange={setQuery}
+        />
+      </div>
       {!groups.length ? (
-        <div role="status">
+        <div role="status" className="p-3">
           <Text theme="neutral">No matching permissions</Text>
         </div>
       ) : null}
-      <div key={query} className="flex max-h-80 flex-col gap-4 overflow-auto">
+      <div
+        key={query}
+        className="flex max-h-80 flex-col gap-4 overflow-auto px-3 pb-2"
+      >
         {groups.map((group) => (
           <section key={group.domain} className="flex flex-col gap-1">
             {group.label ? (
               <Text
                 role="heading"
                 aria-level={3}
-                variant="label"
-                theme="neutral"
                 weight="strong"
-                className="sticky top-0 bg-background py-1"
+                className="sticky top-0 z-[1] border-b bg-background py-2"
               >
                 {group.label} ({group.operations.length})
               </Text>
             ) : null}
             <ul className="divide-y">
               {group.operations.map((op) => (
-                <li key={op.id} className="flex flex-col gap-1 py-2">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <Text weight="strong">{op.title || op.id}</Text>
+                <li key={op.id} className="flex flex-col gap-0.5 py-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <Text>{op.title || op.id}</Text>
+                    {op.cautions?.length ? (
+                      <Tooltip
+                        tabIndex={0}
+                        aria-label={op.cautions
+                          .map((caution) => caution.description)
+                          .join(' ')}
+                        tipContentClassName="max-w-64 whitespace-normal"
+                        tipContent={op.cautions.map((caution) => (
+                          <Text key={caution.code} variant="subtext">
+                            {caution.description}
+                          </Text>
+                        ))}
+                      >
+                        <Text flex theme="warn">
+                          <Icon variant="WarningIcon" />
+                        </Text>
+                      </Tooltip>
+                    ) : null}
                     <Text
                       family="mono"
-                      variant="subtext"
+                      variant="label"
                       theme="neutral"
-                      className="break-all"
+                      className="ml-auto break-all opacity-70"
                     >
                       {op.id}
                     </Text>
@@ -169,18 +192,6 @@ function PermissionList({
                       {op.description}
                     </Text>
                   ) : null}
-                  {op.cautions?.map((caution) => (
-                    <Text
-                      key={caution.code}
-                      flex
-                      variant="subtext"
-                      theme="warn"
-                      className="gap-1"
-                    >
-                      <Icon variant="WarningIcon" />
-                      {caution.description}
-                    </Text>
-                  ))}
                 </li>
               ))}
             </ul>
