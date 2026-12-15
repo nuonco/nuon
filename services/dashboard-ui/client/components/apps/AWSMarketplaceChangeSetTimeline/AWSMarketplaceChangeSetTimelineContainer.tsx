@@ -12,7 +12,7 @@ export const AWSMarketplaceChangeSetTimelineContainer = () => {
   const { org } = useOrg()
   const { app } = useApp()
   const [searchParams] = useSearchParams()
-  const offset = Number(searchParams.get('offset') ?? 0)
+  const offset = Math.max(0, Number(searchParams.get('offset')) || 0)
   const onRefreshError = useRefreshErrorToast()
 
   const { data: result, isLoading } = useSSETimelineQuery({

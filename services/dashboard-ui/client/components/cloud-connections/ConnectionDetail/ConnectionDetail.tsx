@@ -196,7 +196,9 @@ export const ConnectionDetail = ({
               ? 'Manages install stacks'
               : isImagePreset(connection.preset)
                 ? 'Image repository access'
-                : 'Custom policy'}
+                : connection.preset === 'aws-marketplace-seller'
+                  ? 'Manages AWS Marketplace listings'
+                  : 'Custom policy'}
           </LabeledValue>
           {isImagePreset(connection.preset) && (
             <LabeledValue label="Image repositories">
@@ -233,7 +235,9 @@ export const ConnectionDetail = ({
             {isVerifying
               ? isImagePreset(connection.preset)
                 ? verifyingCopy[connection.preset]
-                : 'Checking the OIDC exchange and account access.'
+                : connection.preset === 'aws-marketplace-seller'
+                  ? 'Checking role trust, foreign-subject rejection, and AWS Marketplace Catalog access.'
+                  : 'Checking the OIDC exchange and account access.'
               : connection.status_message || 'Verification has not run yet.'}
           </LabeledValue>
         </div>
