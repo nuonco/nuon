@@ -389,7 +389,7 @@ export const EditAccessModal = ({
                   </div>
                 </div>
                 {row.next && !inert ? (
-                  <PermissionDetails role={roleOf(shown.roleId)} />
+                  <PermissionDetails role={roleOf(shown.roleId)} compact />
                 ) : null}
                 {row.removedByOther ? (
                   <Banner theme="warn">
