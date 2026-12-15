@@ -30,5 +30,6 @@ func AWSMarketplaceConfig(mp *config.AWSMarketplaceConfig, appID, appConfigID st
 		AutoPublishTemplates:    mp.AutoPublishTemplates,
 		BuyerInputs:             pq.StringArray(mp.BuyerInputs),
 		GracePeriod:             mp.GracePeriod,
+		Listing:                 mp.Listing,
 	}, nil
 }
