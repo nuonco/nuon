@@ -172,6 +172,8 @@ export type TAWSMarketplaceDrift =
   components['schemas']['service.AWSMarketplaceDrift']
 export type TAWSMarketplaceChangeSet =
   components['schemas']['app.AppAWSMarketplaceChangeSet']
+export type TAWSMarketplaceManagedListing =
+  components['schemas']['app.AppAWSMarketplaceListing']
 export type TAppInputConfig = components['schemas']['app.AppInputConfig']
 export type TAppInput = components['schemas']['app.AppInput']
 export type TAppRunnerConfig = components['schemas']['app.AppRunnerConfig']
