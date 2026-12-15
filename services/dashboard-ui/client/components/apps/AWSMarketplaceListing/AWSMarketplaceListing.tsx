@@ -23,13 +23,20 @@ import type {
 } from '@/types'
 
 export interface IAWSMarketplaceListing {
+  appId?: string
   history: ReactNode
   isLoading?: boolean
   listing?: TAWSMarketplaceListing
   orgId?: string
 }
 
+const LISTING_DRIFT_PREFIX = 'listing.'
+
+const isListingDrift = (d: TAWSMarketplaceDrift) =>
+  !!d.field?.startsWith(LISTING_DRIFT_PREFIX)
+
 export const AWSMarketplaceListing = ({
+  appId,
   history,
   isLoading,
   listing,
@@ -52,6 +59,12 @@ export const AWSMarketplaceListing = ({
     }
     banners={listing ? <ListingBanners listing={listing} /> : null}
   >
+    <SectionHeader
+      title="Listing"
+      description="Product content, pricing, and allowlist that Nuon manages from the app's aws_marketplace.listing config."
+    />
+    <ManagedListing listing={listing} isLoading={isLoading} appId={appId} />
+
     <SectionHeader
       title="Delivery options"
       description="Where AWS Marketplace sends buyers after they subscribe and when they launch the product."
@@ -135,7 +148,8 @@ const ListingMetadata = ({
 
 const ListingBanners = ({ listing }: { listing: TAWSMarketplaceListing }) => {
   const cs = listing.latest_change_set
-  const drift = listing.drift ?? []
+  const drift = (listing.drift ?? []).filter((d) => !isListingDrift(d))
+  const listingDrift = (listing.drift ?? []).filter(isListingDrift)
   return (
     <>
       {listing.status === 'failed' && cs ? <RejectedChangeSet changeSet={cs} /> : null}
@@ -181,6 +195,153 @@ const ListingBanners = ({ listing }: { listing: TAWSMarketplaceListing }) => {
             </Text>
           </div>
         </Banner>
+      ) : null}
+      {listingDrift.length > 0 && listing.status !== 'in_progress' ? (
+        <Banner theme="warn">
+          <div className="flex flex-col gap-1">
+            <Text weight="strong">
+              {listingDrift.length === 1
+                ? '1 listing field differs from the app config'
+                : `${listingDrift.length} listing fields differ from the app config`}
+            </Text>
+            <Text>The next app sync updates the listing to match.</Text>
+          </div>
+        </Banner>
+      ) : null}
+    </>
+  )
+}
+
+const ManagedListing = ({
+  appId,
+  isLoading,
+  listing,
+}: {
+  appId?: string
+  isLoading?: boolean
+  listing?: TAWSMarketplaceListing
+}) => {
+  if (isLoading) {
+    return <Text loading loadingWidth={60} />
+  }
+  const managed = listing?.managed_listing
+  const appFlag = appId ? ` --app-id ${appId}` : ''
+  if (!managed) {
+    if (listing?.listing_configured && !listing.saas_product_id) {
+      return (
+        <Card>
+          <div className="flex flex-col gap-3">
+            <Text weight="strong">No listing has been created yet</Text>
+            <Text variant="subtext">
+              Nuon creates the product, a Quick Launch delivery option, and a
+              free contract offer from the listing block. AWS scans the template
+              first, which takes about 15 minutes.
+            </Text>
+            <CodeBlock language="bash">{`nuon marketplace listing create${appFlag} --wait`}</CodeBlock>
+          </div>
+        </Card>
+      )
+    }
+    return (
+      <Text variant="subtext" theme="neutral">
+        This listing is edited in the AWS Marketplace Management Portal. Add a
+        listing block to aws_marketplace to manage it from config.
+      </Text>
+    )
+  }
+  const drift = (listing?.drift ?? []).filter(isListingDrift)
+  return (
+    <>
+      <Card>
+        <div className="flex flex-wrap gap-x-8 gap-y-4">
+          <LabeledStatus
+            label="Status"
+            statusProps={{ status: managed.status }}
+            tooltipProps={
+              managed.status_description
+                ? {
+                    tipContentClassName: 'max-w-xs whitespace-normal',
+                    tipContent: managed.status_description,
+                  }
+                : undefined
+            }
+          />
+          <LabeledValue label="Offer">
+            {managed.offer_id ? (
+              <ExternalID>{managed.offer_id}</ExternalID>
+            ) : (
+              <Text variant="subtext" theme="neutral">
+                Not created yet
+              </Text>
+            )}
+          </LabeledValue>
+          <LabeledValue label="Quick Launch option">
+            {managed.quick_launch_delivery_option_id ? (
+              <ExternalID>{managed.quick_launch_delivery_option_id}</ExternalID>
+            ) : (
+              <Text variant="subtext" theme="neutral">
+                Not created yet
+              </Text>
+            )}
+          </LabeledValue>
+          <LabeledValue label="Public request">
+            <Text variant="subtext">
+              {managed.publish_requested ? 'Submitted' : 'Not requested'}
+            </Text>
+          </LabeledValue>
+        </div>
+      </Card>
+      {managed.saas_product_id ? (
+        <PropertyGrid<TAWSMarketplaceDrift>
+          values={drift}
+          gridTemplate="minmax(10rem, 1fr) minmax(16rem, 2fr) minmax(16rem, 2fr)"
+          emptyStateProps={{
+            emptyTitle: 'Listing matches config',
+            emptyMessage: 'Every field Nuon manages matches the app config.',
+            size: 'sm',
+            variant: 'table',
+          }}
+          columns={[
+            {
+              key: 'field',
+              header: 'Field',
+              render: (value) => (
+                <Text variant="subtext" family="mono">
+                  {String(value ?? '').slice(LISTING_DRIFT_PREFIX.length)}
+                </Text>
+              ),
+            },
+            {
+              key: 'expected',
+              header: 'Config',
+              render: (value) => (
+                <Text variant="subtext" className="whitespace-pre-wrap break-words">
+                  {String(value || 'Not set')}
+                </Text>
+              ),
+            },
+            {
+              key: 'live',
+              header: 'AWS Marketplace',
+              render: (value) => (
+                <Text variant="subtext" className="whitespace-pre-wrap break-words">
+                  {String(value || 'Not set')}
+                </Text>
+              ),
+            },
+          ]}
+        />
+      ) : null}
+      {managed.status === 'limited' ? (
+        <div className="flex flex-col gap-2">
+          <Text variant="subtext">
+            The listing is visible only to the allowlist. To open it to every
+            AWS account, set visibility = &quot;public&quot; in the listing
+            block, sync, then request a public listing. AWS reviews the request,
+            which can take several days.
+          </Text>
+          <CodeBlock language="bash">{`nuon marketplace listing publish${appFlag}`}</CodeBlock>
+        </div>
       ) : null}
     </>
   )

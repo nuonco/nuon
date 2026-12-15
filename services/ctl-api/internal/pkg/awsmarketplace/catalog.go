@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -42,19 +43,40 @@ var DefaultContainerCompatibleServices = []string{"ECS", "EKS"}
 
 type Change struct {
 	ChangeType string
+	// ChangeName lets later changes in the same change set reference the
+	// entity this change creates, as $<ChangeName>.Entity.Identifier.
+	ChangeName string `json:"ChangeName,omitempty"`
 	EntityType string
 	EntityID   string
 	Details    any
 }
 
 type ChangeSet struct {
-	ID                 string        `json:"id"`
-	Name               string        `json:"name,omitempty"`
-	Status             string        `json:"status"`
-	FailureCode        string        `json:"failure_code,omitempty"`
-	FailureDescription string        `json:"failure_description,omitempty"`
-	Errors             []string      `json:"errors,omitempty"`
-	ErrorDetails       []ErrorDetail `json:"error_details,omitempty"`
+	ID                 string          `json:"id"`
+	Name               string          `json:"name,omitempty"`
+	Status             string          `json:"status"`
+	FailureCode        string          `json:"failure_code,omitempty"`
+	FailureDescription string          `json:"failure_description,omitempty"`
+	Errors             []string        `json:"errors,omitempty"`
+	ErrorDetails       []ErrorDetail   `json:"error_details,omitempty"`
+	Changes            []ChangeSummary `json:"changes,omitempty"`
+}
+
+type ChangeSummary struct {
+	ChangeType string `json:"change_type"`
+	ChangeName string `json:"change_name,omitempty"`
+	EntityType string `json:"entity_type,omitempty"`
+	EntityID   string `json:"entity_id,omitempty"`
+}
+
+// EntityCreatedBy returns the ID of the entity created by the named change.
+func (c *ChangeSet) EntityCreatedBy(changeName string) string {
+	for _, ch := range c.Changes {
+		if ch.ChangeName == changeName {
+			return ch.EntityID
+		}
+	}
+	return ""
 }
 
 type ErrorDetail struct {
@@ -75,6 +97,18 @@ type CatalogClient interface {
 	DescribeChangeSet(ctx context.Context, id string) (*ChangeSet, error)
 	DescribeEntity(ctx context.Context, entityID string) (map[string]any, error)
 	DescribeEntityRevision(ctx context.Context, entityID string) (map[string]any, string, error)
+}
+
+// IsResourceInUse reports whether AWS rejected a change set because another one
+// is still running on the same entity.
+func IsResourceInUse(err error) bool {
+	var inUse *catalogtypes.ResourceInUseException
+	return errors.As(err, &inUse)
+}
+
+func IsValidation(err error) bool {
+	var invalid *catalogtypes.ValidationException
+	return errors.As(err, &invalid)
 }
 
 func NewCatalog(cfg aws.Config) CatalogClient {
@@ -100,14 +134,18 @@ func (c *catalog) StartChangeSet(ctx context.Context, name, requestToken string,
 		if err != nil {
 			return "", fmt.Errorf("unable to encode %s details: %w", ch.ChangeType, err)
 		}
-		input.ChangeSet = append(input.ChangeSet, catalogtypes.Change{
+		change := catalogtypes.Change{
 			ChangeType: aws.String(ch.ChangeType),
-			Entity: &catalogtypes.Entity{
-				Type:       aws.String(ch.EntityType),
-				Identifier: aws.String(ch.EntityID),
-			},
-			Details: aws.String(string(details)),
-		})
+			Entity:     &catalogtypes.Entity{Type: aws.String(ch.EntityType)},
+			Details:    aws.String(string(details)),
+		}
+		if ch.EntityID != "" {
+			change.Entity.Identifier = aws.String(ch.EntityID)
+		}
+		if ch.ChangeName != "" {
+			change.ChangeName = aws.String(ch.ChangeName)
+		}
+		input.ChangeSet = append(input.ChangeSet, change)
 	}
 	out, err := c.client.StartChangeSet(ctx, input)
 	if err != nil {
@@ -132,6 +170,7 @@ func (c *catalog) DescribeChangeSet(ctx context.Context, id string) (*ChangeSet,
 		FailureDescription: aws.ToString(out.FailureDescription),
 	}
 	for _, ch := range out.ChangeSet {
+		cs.Changes = append(cs.Changes, changeSummary(ch))
 		for _, e := range ch.ErrorDetailList {
 			code, msg := aws.ToString(e.ErrorCode), aws.ToString(e.ErrorMessage)
 			cs.Errors = append(cs.Errors, strings.TrimSpace(code+": "+msg))
@@ -139,6 +178,19 @@ func (c *catalog) DescribeChangeSet(ctx context.Context, id string) (*ChangeSet,
 		}
 	}
 	return cs, nil
+}
+
+// changeSummary drops the "@revision" suffix AWS appends to entity identifiers.
+func changeSummary(ch catalogtypes.ChangeSummary) ChangeSummary {
+	summary := ChangeSummary{
+		ChangeType: aws.ToString(ch.ChangeType),
+		ChangeName: aws.ToString(ch.ChangeName),
+	}
+	if ch.Entity != nil {
+		summary.EntityType = aws.ToString(ch.Entity.Type)
+		summary.EntityID, _, _ = strings.Cut(aws.ToString(ch.Entity.Identifier), "@")
+	}
+	return summary
 }
 
 func (c *catalog) DescribeEntity(ctx context.Context, entityID string) (map[string]any, error) {
@@ -168,7 +220,16 @@ func (c *catalog) DescribeEntityRevision(ctx context.Context, entityID string) (
 // set; once the entity changes, the same change gets a new token, so drift back
 // to an earlier state is corrected instead of matching an old change set.
 func ChangeRequestToken(prefix, revision string, change Change) string {
-	data, _ := json.Marshal(change)
+	return ChangeSetRequestToken(prefix, revision, []Change{change})
+}
+
+func ChangeSetRequestToken(prefix, revision string, changes []Change) string {
+	var data []byte
+	if len(changes) == 1 {
+		data, _ = json.Marshal(changes[0])
+	} else {
+		data, _ = json.Marshal(changes)
+	}
 	sum := sha256.Sum256(append([]byte(revision+"\x00"), data...))
 	return prefix + hex.EncodeToString(sum[:])[:36-len(prefix)]
 }

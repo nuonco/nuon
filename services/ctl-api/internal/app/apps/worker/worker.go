@@ -16,6 +16,7 @@ import (
 	appbundlepublishactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/signals/publish/activities"
 	appconfigsync "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/appconfigsync"
 	branchactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/branches/activities"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/marketplacelisting"
 	syncappconfiginstalls "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/syncappconfiginstalls"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/triggerevent"
 	_ "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/signals/triggereventdispatch"
@@ -36,14 +37,15 @@ type Worker struct {
 type WorkerParams struct {
 	fx.In
 
-	Cfg                   *internal.Config
-	Tclient               temporalclient.Client
-	Wkflows               *Workflows
-	Acts                  *activities.Activities
-	BranchActs            *branchactivities.Activities
-	SyncInstallConfigActs *syncappconfiginstalls.Activities
-	AppConfigSyncActs     *appconfigsync.Activities
-	AppBundlePublishActs  *appbundlepublishactivities.Activities
+	Cfg                    *internal.Config
+	Tclient                temporalclient.Client
+	Wkflows                *Workflows
+	Acts                   *activities.Activities
+	BranchActs             *branchactivities.Activities
+	SyncInstallConfigActs  *syncappconfiginstalls.Activities
+	AppConfigSyncActs      *appconfigsync.Activities
+	MarketplaceListingActs *marketplacelisting.Activities
+	AppBundlePublishActs   *appbundlepublishactivities.Activities
 
 	SharedActs      *workflows.Activities
 	SharedWorkflows *workflows.Workflows
@@ -92,6 +94,7 @@ func New(params WorkerParams) (*Worker, error) {
 	wkr.RegisterActivity(params.BranchActs)
 	wkr.RegisterActivity(params.SyncInstallConfigActs)
 	wkr.RegisterActivity(params.AppConfigSyncActs)
+	wkr.RegisterActivity(params.MarketplaceListingActs)
 	wkr.RegisterActivity(params.AppBundlePublishActs)
 	for _, acts := range params.SharedActs.AllActivities() {
 		wkr.RegisterActivity(acts)
