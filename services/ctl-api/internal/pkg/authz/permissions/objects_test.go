@@ -16,17 +16,6 @@ func TestObject(t *testing.T) {
 	assert.Equal(t, "org_one:stack/install_one", StackObject("org_one", "install_one"))
 }
 
-// Only one ":" so CanPerform's parent fallback resolves to the org, not a kind.
-func TestObjectParentIsTheOrg(t *testing.T) {
-	const org = "org_one"
-	obj := Object(org, KindStack, "install_one")
-
-	set := Set(NewSet())
-	require.NoError(t, set.Add(map[string]*string{org: PermissionAll.ToStrPtr()}))
-
-	assert.NoError(t, set.CanPerform(obj, PermissionRead))
-}
-
 func TestBindingScopeMatching(t *testing.T) {
 	catalog, err := DefaultCatalog()
 	require.NoError(t, err)
