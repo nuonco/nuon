@@ -24,9 +24,6 @@ var rootCmd = &cobra.Command{
 	Short:        "Run a local Nuon control plane with a demo app",
 	Version:      Version,
 	SilenceUsage: true,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return initCmd.RunE(cmd, args)
-	},
 }
 
 func init() {
