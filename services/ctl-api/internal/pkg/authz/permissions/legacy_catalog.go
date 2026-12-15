@@ -46,77 +46,26 @@ const (
 	LegacyOperationExecute    PermissionID = "operation.execute"
 )
 
-var permissionTargets = map[PermissionID][]ResourceKind{
-	LegacyOrgRead:             {KindOrg},
-	LegacyOrgWrite:            {KindOrg},
-	LegacyAppRead:             {KindApp, KindComponent, KindComponentBuild, KindComponentConfig},
-	LegacyAppWrite:            {KindApp, KindOrg},
-	LegacyAppDelete:           {KindApp},
-	LegacyInstallRead:         {KindInstall},
-	LegacyInstallWrite:        {KindInstall, KindApp},
-	LegacyInstallDelete:       {KindInstall},
-	LegacyRunnerRead:          {KindRunner},
-	LegacyRunnerConfigRead:    {KindRunner},
-	LegacyRunnerWrite:         {KindRunner},
-	LegacyRunnerJobRead:       {KindRunnerJob},
-	LegacyRunnerJobConfigRead: {KindRunnerJob},
-	LegacyRunnerJobClaim:      {KindRunnerJob},
-	LegacyRunnerJobWrite:      {KindRunnerJob},
-	LegacyTelemetryRead:       {KindTelemetry},
-	LegacyTelemetryConfigRead: {KindTelemetry},
-	LegacyTelemetryIssue:      {KindTelemetry},
-	LegacyTelemetryWrite:      {KindTelemetry},
-	LegacyTelemetryAll:        {KindTelemetry},
-	LegacyInstallAll:          {KindInstall},
-	LegacyRunnerJobAll:        {KindRunnerJob},
-	LegacyStackAll:            {KindStack},
-	LegacyPhoneHomeCreate:     {KindPhoneHome},
-	LegacyLogStreamRead:       {KindLogStream},
-	LegacyLogStreamCreate:     {KindLogStream},
-	LegacyLogStreamWrite:      {KindLogStream},
-	LegacyStackRead:           {KindStack},
-	LegacyStackReport:         {KindStack, KindPhoneHome},
-	LegacyExecutionStateRead:  {KindExecutionState},
-	LegacyExecutionStateWrite: {KindExecutionState},
-	LegacyEventSubmit:         {KindEvent},
-	LegacyNotificationRead:    {KindNotification},
-	LegacyNotificationWrite:   {KindNotification},
-	LegacyNotificationDeliver: {KindNotification},
-	LegacyOperationExecute:    {KindOperation},
-}
-
-var permissionBundles = map[PermissionID][]PermissionID{
-	LegacyTelemetryAll: {LegacyTelemetryRead, LegacyTelemetryConfigRead, LegacyTelemetryIssue, LegacyTelemetryWrite},
-	LegacyInstallAll:   {LegacyInstallRead, LegacyInstallWrite, LegacyInstallDelete},
-	LegacyRunnerJobAll: {LegacyRunnerJobRead, LegacyRunnerJobConfigRead, LegacyRunnerJobClaim, LegacyRunnerJobWrite},
-	LegacyStackAll:     {LegacyStackRead, LegacyStackReport},
-}
-
 func ParsePermissionID(value string) (PermissionID, error) {
 	p := PermissionID(value)
-	if _, ok := permissionTargets[p]; !ok {
+	switch p {
+	case LegacyOrgRead, LegacyOrgWrite,
+		LegacyAppRead, LegacyAppWrite, LegacyAppDelete,
+		LegacyInstallRead, LegacyInstallWrite, LegacyInstallDelete, LegacyInstallAll,
+		LegacyRunnerRead, LegacyRunnerConfigRead, LegacyRunnerWrite,
+		LegacyRunnerJobRead, LegacyRunnerJobConfigRead, LegacyRunnerJobClaim, LegacyRunnerJobWrite, LegacyRunnerJobAll,
+		LegacyTelemetryRead, LegacyTelemetryConfigRead, LegacyTelemetryIssue, LegacyTelemetryWrite, LegacyTelemetryAll,
+		LegacyStackRead, LegacyStackReport, LegacyStackAll, LegacyPhoneHomeCreate,
+		LegacyLogStreamRead, LegacyLogStreamCreate, LegacyLogStreamWrite,
+		LegacyExecutionStateRead, LegacyExecutionStateWrite, LegacyEventSubmit,
+		LegacyNotificationRead, LegacyNotificationWrite, LegacyNotificationDeliver, LegacyOperationExecute:
+		return p, nil
+	default:
 		return "", fmt.Errorf("invalid permission ID %q", value)
 	}
-	return p, nil
-}
-
-func (p PermissionID) AppliesTo(kind ResourceKind) bool {
-	return slices.Contains(permissionTargets[p], kind)
 }
 
 type PermissionSet map[PermissionID]struct{}
-
-func (s PermissionSet) permits(permission PermissionID, kind ResourceKind) bool {
-	if _, ok := s[permission]; ok {
-		return true
-	}
-	for bundle, members := range permissionBundles {
-		if _, ok := s[bundle]; ok && bundle.AppliesTo(kind) && slices.Contains(members, permission) {
-			return true
-		}
-	}
-	return false
-}
 
 func NewPermissionSet(values ...PermissionID) (PermissionSet, error) {
 	set := make(PermissionSet, len(values))
