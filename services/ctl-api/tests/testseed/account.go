@@ -51,3 +51,19 @@ func (s *Seeder) EnsureAccount(ctx context.Context, t *testing.T) (context.Conte
 	acct := s.CreateAccount(ctx, t)
 	return cctx.SetAccountIDContext(ctx, acct.ID), acct
 }
+
+func (s *Seeder) CreateLegacyOrgAdmin(ctx context.Context, t *testing.T, orgID, accountID string) {
+	t.Helper()
+	s.CreateLegacyRole(ctx, t, orgID, accountID, app.RoleTypeOrgAdmin,
+		`{"kind":"bundle","api":"ctl-api","binding_kind":"org","permissions":["org.read","org.write"]}`)
+}
+
+func (s *Seeder) CreateLegacyRole(ctx context.Context, t *testing.T, orgID, accountID string, kind app.RoleType, document string) {
+	t.Helper()
+	db := s.db.WithContext(ctx)
+	org := generics.NewNullString(orgID)
+	role := app.Role{OrgID: org, RoleType: kind, Version: app.RoleVersionV3, Managed: kind == app.RoleTypeOrgAdmin,
+		Policies: []app.Policy{{OrgID: org, Document: []byte(document)}}}
+	require.NoError(t, db.Create(&role).Error)
+	require.NoError(t, db.Create(&app.AccountRole{OrgID: org, RoleID: role.ID, AccountID: accountID}).Error)
+}

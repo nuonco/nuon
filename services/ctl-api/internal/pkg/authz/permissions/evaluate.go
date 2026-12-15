@@ -36,6 +36,21 @@ func (t Target) ValidateShape() error {
 	return nil
 }
 
+type MatchReason string
+
+const (
+	ReasonMatched           MatchReason = "matched"
+	ReasonInvalidPermission MatchReason = "invalid_permission"
+	ReasonInvalidTarget     MatchReason = "invalid_target"
+	ReasonInvalidGrant      MatchReason = "invalid_grant"
+	ReasonNoGrant           MatchReason = "no_grant"
+)
+
+type PermissionMatch struct {
+	Matched bool
+	Reason  MatchReason
+}
+
 type Check struct {
 	Operation OperationID
 	Target    Target

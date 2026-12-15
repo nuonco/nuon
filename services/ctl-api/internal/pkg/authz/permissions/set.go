@@ -2,7 +2,6 @@ package permissions
 
 import (
 	"fmt"
-	"strings"
 )
 
 type Set map[string]Permission
@@ -41,22 +40,4 @@ func (p Set) Add(set map[string]*string) error {
 	}
 
 	return nil
-}
-
-func (p Set) CanPerform(obj string, perm Permission) error {
-	objects := []string{obj, "*"}
-	if parent, _, found := strings.Cut(obj, ":"); found {
-		objects = []string{obj, parent, "*"}
-	}
-
-	for _, object := range objects {
-		if val, ok := p[object]; ok && (val == PermissionAll || val == perm) {
-			return nil
-		}
-	}
-
-	return NoAccessError{
-		Permission: perm,
-		ObjectID:   obj,
-	}
 }
