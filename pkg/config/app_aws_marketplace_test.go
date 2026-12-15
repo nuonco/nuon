@@ -14,3 +14,12 @@ func TestAWSMarketplaceConfigGracePeriod(t *testing.T) {
 		require.Error(t, (&AWSMarketplaceConfig{GracePeriod: invalid}).Validate(), invalid)
 	}
 }
+
+func TestAWSMarketplaceConfigListingBranch(t *testing.T) {
+	for _, valid := range []string{"", "main", "release/2026", "my branch"} {
+		require.NoError(t, (&AWSMarketplaceConfig{ListingBranch: valid}).Validate(), valid)
+	}
+	for _, invalid := range []string{" main", "main ", "\tmain\n", " "} {
+		require.Error(t, (&AWSMarketplaceConfig{ListingBranch: invalid}).Validate(), invalid)
+	}
+}
