@@ -8,6 +8,7 @@ import catalog from './role-catalog.json'
 type TOperation = {
   title: string
   description?: string
+  domain?: string
   cautions?: { code: string; description: string }[]
 }
 const operations = catalog.operations as Record<string, TOperation>
@@ -29,7 +30,11 @@ export const accessRoles = catalog.roles.map((role) => {
       reason: 'eligible',
       catalog_revision: 'catalog-1',
       supported_scopes: role.scopes,
-      presentation: { grid: role.grid },
+      presentation: {
+        grid: role.grid,
+        summary: role.summary,
+        exclusions: role.exclusions,
+      },
       operations: role.operations,
       permission_details: {
         operations: role.operations.map((id) => ({ id, ...operations[id] })),
