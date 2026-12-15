@@ -90,6 +90,7 @@ func TestAssess(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(DisableVersionCheckEnvVar, "")
 			Version = tt.version
 			warn, block := Assess(tt.cfg)
 			assert.Equal(t, tt.warn, warn)
@@ -99,6 +100,39 @@ func TestAssess(t *testing.T) {
 				return
 			}
 			assert.NoError(t, block)
+		})
+	}
+}
+
+func TestAssessDisabledByEnv(t *testing.T) {
+	orig := Version
+	t.Cleanup(func() { Version = orig })
+	Version = "0.19.1000"
+
+	cfg := &models.ServiceCLIConfig{
+		MinCliVersion: "0.19.1400",
+		MinCliVersionPolicy: &models.ServiceMinCLIVersionPolicy{
+			Error: "0.19.1102",
+			Warn:  "0.19.1400",
+		},
+	}
+
+	for _, val := range []string{"1", "true", "TRUE", "yes", " true "} {
+		t.Run(val, func(t *testing.T) {
+			t.Setenv(DisableVersionCheckEnvVar, val)
+			assert.True(t, CheckDisabled())
+			warn, block := Assess(cfg)
+			assert.Empty(t, warn)
+			assert.NoError(t, block)
+		})
+	}
+
+	for _, val := range []string{"", "0", "false", "no"} {
+		t.Run("enabled_"+val, func(t *testing.T) {
+			t.Setenv(DisableVersionCheckEnvVar, val)
+			assert.False(t, CheckDisabled())
+			_, block := Assess(cfg)
+			require.Error(t, block)
 		})
 	}
 }

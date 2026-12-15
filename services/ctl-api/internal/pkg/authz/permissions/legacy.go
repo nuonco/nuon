@@ -2,34 +2,25 @@ package permissions
 
 import (
 	"fmt"
-	"strings"
 )
 
-type PermissionSource struct {
-	RoleID     string
-	PolicyID   string
-	Permission Permission
-	Grant      *ScopedPermissions
+type ScopedPermissions struct {
+	Scope       Scope
+	Permissions PermissionSet
 }
 
-type AccountPermissions struct {
-	Sources map[string]PermissionSource
-}
-
-func LegacySources(grants []ScopedPermissions) (map[string]PermissionSource, error) {
-	sources := make(map[string]PermissionSource)
+func LegacySources(grants []ScopedPermissions) (Set, error) {
+	sources := Set(NewSet())
 	for i := range grants {
 		grant := &grants[i]
 		if err := grant.Scope.ValidateShape(); err != nil {
 			return nil, err
 		}
-		add := func(object string, verb Permission, set PermissionSet) error {
+		add := func(object string, verb Permission) error {
 			if _, exists := sources[object]; exists {
 				return fmt.Errorf("multiple rules target legacy object %q", object)
 			}
-			sources[object] = PermissionSource{
-				Permission: verb, Grant: &ScopedPermissions{Scope: grant.Scope, Permissions: set},
-			}
+			sources[object] = verb
 			return nil
 		}
 		if grant.Scope.Kind == KindOrg {
@@ -38,7 +29,7 @@ func LegacySources(grants []ScopedPermissions) (map[string]PermissionSource, err
 				return nil, err
 			}
 			if verb != PermissionUnknown {
-				if err := add(grant.Scope.OrgID, verb, grant.Permissions); err != nil {
+				if err := add(grant.Scope.OrgID, verb); err != nil {
 					return nil, err
 				}
 			}
@@ -63,85 +54,12 @@ func LegacySources(grants []ScopedPermissions) (map[string]PermissionSource, err
 			default:
 				return nil, fmt.Errorf("permission %q at %q scope is not supported by the legacy operation adapter", permission, grant.Scope.Kind)
 			}
-			if err := add(Object(grant.Scope.OrgID, kind, grant.Scope.ID), verb, PermissionSet{permission: {}}); err != nil {
+			if err := add(Object(grant.Scope.OrgID, kind, grant.Scope.ID), verb); err != nil {
 				return nil, err
 			}
 		}
 	}
 	return sources, nil
-}
-
-func (p *AccountPermissions) Add(object string, source PermissionSource) {
-	if previous, ok := p.Sources[object]; ok && previous.Permission == PermissionAll {
-		return
-	}
-	p.Sources[object] = source
-}
-
-func (p *AccountPermissions) Grants() []ScopedPermissions {
-	grants := make([]ScopedPermissions, 0)
-	for _, source := range p.Sources {
-		if source.Grant != nil {
-			grants = append(grants, *source.Grant)
-		}
-	}
-	return grants
-}
-
-func (p *AccountPermissions) Legacy() Set {
-	legacy := Set(NewSet())
-	for object, source := range p.Sources {
-		if source.Grant == nil {
-			legacy[object] = source.Permission
-		}
-	}
-	return legacy
-}
-
-func (p *AccountPermissions) CanPerform(object string, verb Permission, readOnly bool) error {
-	denied := NoAccessError{ObjectID: object, Permission: verb}
-	if p == nil || (readOnly && verb != PermissionRead) {
-		return denied
-	}
-	if err := p.Legacy().CanPerform(object, verb); err == nil {
-		return nil
-	}
-	if source, ok := p.Sources[object]; ok && source.Grant != nil && source.Grant.Scope.Kind != KindOrg {
-		if source.Permission == PermissionAll || source.Permission == verb {
-			return nil
-		}
-	}
-	orgID, _, _ := strings.Cut(object, ":")
-	required := LegacyOrgWrite
-	switch verb {
-	case PermissionRead:
-		required = LegacyOrgRead
-	case PermissionCreate, PermissionUpdate, PermissionDelete:
-	default:
-		source := p.Sources[orgID]
-		if source.Grant == nil {
-			return denied
-		}
-		full, err := LegacyOrgPermission(source.Grant.Permissions)
-		if err != nil || full != PermissionAll {
-			return denied
-		}
-	}
-	grants := p.Grants()
-	ceiling := grants
-	target := Scope{Kind: KindOrg, OrgID: orgID, ID: orgID}
-	if readOnly {
-		ceiling = []ScopedPermissions{{Scope: target, Permissions: PermissionSet{LegacyOrgRead: {}}}}
-	}
-	if MatchPermissions(PermissionCheck{
-		Permission: required,
-		Target:     ResolvedTarget{Scope: target},
-		Grants:     grants,
-		Ceiling:    ceiling,
-	}).Matched {
-		return nil
-	}
-	return denied
 }
 
 func LegacyOrgPermission(set PermissionSet) (Permission, error) {
