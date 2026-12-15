@@ -7,7 +7,10 @@ package models
 
 import (
 	"context"
+	stderrors "errors"
+	"strconv"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag"
 )
@@ -16,6 +19,12 @@ import (
 //
 // swagger:model awsmarketplace.ChangeSet
 type AwsmarketplaceChangeSet struct {
+
+	// changes
+	Changes []*AwsmarketplaceChangeSummary `json:"changes"`
+
+	// error details
+	ErrorDetails []*AwsmarketplaceErrorDetail `json:"error_details"`
 
 	// errors
 	Errors []string `json:"errors"`
@@ -38,11 +47,155 @@ type AwsmarketplaceChangeSet struct {
 
 // Validate validates this awsmarketplace change set
 func (m *AwsmarketplaceChangeSet) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateChanges(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateErrorDetails(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this awsmarketplace change set based on context it is used
+func (m *AwsmarketplaceChangeSet) validateChanges(formats strfmt.Registry) error {
+	if swag.IsZero(m.Changes) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Changes); i++ {
+		if swag.IsZero(m.Changes[i]) { // not required
+			continue
+		}
+
+		if m.Changes[i] != nil {
+			if err := m.Changes[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("changes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("changes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *AwsmarketplaceChangeSet) validateErrorDetails(formats strfmt.Registry) error {
+	if swag.IsZero(m.ErrorDetails) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.ErrorDetails); i++ {
+		if swag.IsZero(m.ErrorDetails[i]) { // not required
+			continue
+		}
+
+		if m.ErrorDetails[i] != nil {
+			if err := m.ErrorDetails[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("error_details" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("error_details" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+// ContextValidate validate this awsmarketplace change set based on the context it is used
 func (m *AwsmarketplaceChangeSet) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateChanges(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateErrorDetails(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *AwsmarketplaceChangeSet) contextValidateChanges(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Changes); i++ {
+
+		if m.Changes[i] != nil {
+
+			if swag.IsZero(m.Changes[i]) { // not required
+				return nil
+			}
+
+			if err := m.Changes[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("changes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("changes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *AwsmarketplaceChangeSet) contextValidateErrorDetails(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.ErrorDetails); i++ {
+
+		if m.ErrorDetails[i] != nil {
+
+			if swag.IsZero(m.ErrorDetails[i]) { // not required
+				return nil
+			}
+
+			if err := m.ErrorDetails[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("error_details" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("error_details" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
