@@ -85,7 +85,7 @@ export const Expand = ({
           {isIconBeforeHeading && (
             <button
               type="button"
-              className="flex items-center gap-2 cursor-pointer outline-none rounded px-2 py-1 transition-all hover:bg-black/5 focus:bg-black/5 active:bg-black/10 dark:hover:bg-white/5 dark:focus:bg-white/5 dark:active:bg-white/10"
+              className="flex items-center gap-2 cursor-pointer outline-none rounded px-2 py-1 transition-all hover:bg-black/5 focus-visible:bg-black/5 active:bg-black/10 dark:hover:bg-white/5 dark:focus-visible:bg-white/5 dark:active:bg-white/10"
               aria-expanded={isExpanded}
               aria-controls={`${id}-content`}
               aria-label={toggleLabel}
@@ -103,7 +103,7 @@ export const Expand = ({
           {!isIconBeforeHeading && (
             <button
               type="button"
-              className="flex items-center gap-2 cursor-pointer outline-none rounded px-2 py-1 transition-all hover:bg-black/5 focus:bg-black/5 active:bg-black/10 dark:hover:bg-white/5 dark:focus:bg-white/5 dark:active:bg-white/10"
+              className="flex items-center gap-2 cursor-pointer outline-none rounded px-2 py-1 transition-all hover:bg-black/5 focus-visible:bg-black/5 active:bg-black/10 dark:hover:bg-white/5 dark:focus-visible:bg-white/5 dark:active:bg-white/10"
               aria-expanded={isExpanded}
               aria-controls={`${id}-content`}
               aria-label={toggleLabel}
@@ -125,7 +125,7 @@ export const Expand = ({
             'flex items-center gap-2 cursor-pointer p-2 w-full outline-none transition-all',
             {
               'justify-between': !isIconBeforeHeading,
-              'hover:bg-black/5 focus:bg-black/5 active:bg-black/10 dark:hover:bg-white/5 dark:focus:bg-white/5 dark:active:bg-white/10':
+              'hover:bg-black/5 focus-visible:bg-black/5 active:bg-black/10 dark:hover:bg-white/5 dark:focus-visible:bg-white/5 dark:active:bg-white/10':
                 !hasNoHoverStyle,
             },
             headerClassName
