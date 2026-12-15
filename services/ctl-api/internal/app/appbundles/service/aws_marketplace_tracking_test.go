@@ -56,20 +56,25 @@ func TestMarketplaceListingStatus(t *testing.T) {
 		want    AWSMarketplaceListingStatus
 	}{
 		"in flight change set wins": {
-			listing: AWSMarketplaceListing{Visibility: "Public", LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusApplying}},
+			listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Public", LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusApplying}},
+			want:    AWSMarketplaceListingStatusInProgress,
+		},
+		"in flight create before a product exists": {
+			listing: AWSMarketplaceListing{LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusApplying}},
 			want:    AWSMarketplaceListingStatusInProgress,
 		},
 		"failed change set": {
-			listing: AWSMarketplaceListing{Visibility: "Limited", LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusFailed}},
+			listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Limited", LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusFailed}},
 			want:    AWSMarketplaceListingStatusFailed,
 		},
 		"succeeded falls back to visibility": {
-			listing: AWSMarketplaceListing{Visibility: "Limited", LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusSucceeded}},
+			listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Limited", LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusSucceeded}},
 			want:    AWSMarketplaceListingStatusLimited,
 		},
-		"public":     {listing: AWSMarketplaceListing{Visibility: "Public"}, want: AWSMarketplaceListingStatusPublic},
-		"restricted": {listing: AWSMarketplaceListing{Visibility: "Restricted"}, want: AWSMarketplaceListingStatusRestricted},
-		"unreadable": {listing: AWSMarketplaceListing{LiveError: "access denied"}, want: AWSMarketplaceListingStatusUnknown},
+		"public":      {listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Public"}, want: AWSMarketplaceListingStatusPublic},
+		"restricted":  {listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Restricted"}, want: AWSMarketplaceListingStatusRestricted},
+		"unreadable":  {listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", LiveError: "access denied"}, want: AWSMarketplaceListingStatusUnknown},
+		"not created": {listing: AWSMarketplaceListing{}, want: AWSMarketplaceListingStatusNotCreated},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

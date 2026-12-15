@@ -141,6 +141,106 @@ export const SellerUnreachable = () => (
   />
 )
 
+const managedListing = {
+  id: 'mplexample123',
+  app_id: 'appexample123',
+  saas_product_id: 'prod-abc123example',
+  offer_id: 'offer-abc123example',
+  quick_launch_delivery_option_id: 'do-quicklaunch',
+  public_delivery_option_id: 'do-plain',
+  status: 'limited',
+  publish_requested: false,
+}
+
+export const Managed = () => (
+  <AWSMarketplaceListing
+    appId="appexample123"
+    listing={{
+      ...healthy,
+      listing_configured: true,
+      managed_listing: managedListing,
+    }}
+    orgId="org1"
+    history={history}
+  />
+)
+
+export const ManagedDrifted = () => (
+  <AWSMarketplaceListing
+    appId="appexample123"
+    listing={{
+      ...healthy,
+      listing_configured: true,
+      managed_listing: managedListing,
+      drift: [
+        {
+          field: 'listing.title',
+          expected: 'Acme Platform Enterprise',
+          live: 'Acme Platform',
+        },
+        {
+          field: 'listing.allowlist',
+          expected: '111122223333, 444455556666',
+          live: '111122223333',
+        },
+      ],
+    }}
+    orgId="org1"
+    history={history}
+  />
+)
+
+export const ManagedCreating = () => (
+  <AWSMarketplaceListing
+    appId="appexample123"
+    listing={{
+      ...healthy,
+      saas_product_id: undefined,
+      product_title: undefined,
+      visibility: undefined,
+      delivery_options: [],
+      status: 'in_progress',
+      status_description:
+        'AWS Marketplace is processing change set 7p9t24t6lsy5o2d27el35yqcz.',
+      latest_change_set: mockChangeSets[0],
+      listing_configured: true,
+      managed_listing: {
+        ...managedListing,
+        saas_product_id: undefined,
+        offer_id: undefined,
+        quick_launch_delivery_option_id: undefined,
+        public_delivery_option_id: undefined,
+        status: 'creating',
+        create_change_set_id: '7p9t24t6lsy5o2d27el35yqcz',
+      },
+    }}
+    orgId="org1"
+    history={history}
+  />
+)
+
+export const NotCreated = () => (
+  <AWSMarketplaceListing
+    appId="appexample123"
+    listing={{
+      ...healthy,
+      saas_product_id: undefined,
+      container_product_id: undefined,
+      product_title: undefined,
+      visibility: undefined,
+      delivery_options: [],
+      latest_change_set: undefined,
+      latest_package: undefined,
+      status: 'not_created',
+      status_description:
+        'No AWS Marketplace product exists for this app yet. Create it with nuon marketplace listing create.',
+      listing_configured: true,
+    }}
+    orgId="org1"
+    history={history}
+  />
+)
+
 export const Loading = () => (
   <AWSMarketplaceListing isLoading orgId="org1" history={history} />
 )

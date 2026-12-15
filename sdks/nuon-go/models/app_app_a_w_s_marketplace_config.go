@@ -7,7 +7,9 @@ package models
 
 import (
 	"context"
+	stderrors "errors"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag"
 )
@@ -50,6 +52,9 @@ type AppAppAWSMarketplaceConfig struct {
 	// id
 	ID string `json:"id,omitempty"`
 
+	// listing
+	Listing *ConfigAWSMarketplaceListingConfig `json:"listing,omitempty"`
+
 	// org id
 	OrgID string `json:"org_id,omitempty"`
 
@@ -74,11 +79,77 @@ type AppAppAWSMarketplaceConfig struct {
 
 // Validate validates this app app a w s marketplace config
 func (m *AppAppAWSMarketplaceConfig) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateListing(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this app app a w s marketplace config based on context it is used
+func (m *AppAppAWSMarketplaceConfig) validateListing(formats strfmt.Registry) error {
+	if swag.IsZero(m.Listing) { // not required
+		return nil
+	}
+
+	if m.Listing != nil {
+		if err := m.Listing.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("listing")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("listing")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+// ContextValidate validate this app app a w s marketplace config based on the context it is used
 func (m *AppAppAWSMarketplaceConfig) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateListing(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *AppAppAWSMarketplaceConfig) contextValidateListing(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Listing != nil {
+
+		if swag.IsZero(m.Listing) { // not required
+			return nil
+		}
+
+		if err := m.Listing.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("listing")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("listing")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
