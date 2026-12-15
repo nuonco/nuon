@@ -101,6 +101,21 @@ export const RoleWithCautions = () => (
   </ModalStory>
 )
 
+export const LargestCatalog = () => (
+  <ModalStory>
+    <RoleStep
+      {...base}
+      rows={[toOrgEditor]}
+      editing={{
+        ...toOrgEditor,
+        next: { ...toOrgEditor.next!, roleId: 'role-org-admin' },
+      }}
+      onCancel={noop}
+      onDone={noop}
+    />
+  </ModalStory>
+)
+
 export const ReviewWithCautions = () => (
   <ModalStory>
     <AccessReview

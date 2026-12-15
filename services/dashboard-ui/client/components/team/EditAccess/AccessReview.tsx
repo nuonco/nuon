@@ -19,7 +19,7 @@ import {
   type TAccessError,
   type TDraftAssignment,
 } from '@/utils/access-draft'
-import { ScopeText } from './AssignmentDetails'
+import { RoleCautions, ScopeText } from './AssignmentDetails'
 
 export function AccessReview({
   rows,
@@ -147,13 +147,8 @@ export function AccessReview({
             ) : (
               side(after ?? before!)
             )}
-            {scopeWarning || risks.length ? (
-              <Banner theme="warn">
-                <Text variant="body">
-                  {[scopeWarning, ...risks].filter(Boolean).join(' ')}
-                </Text>
-              </Banner>
-            ) : null}
+            {scopeWarning ? <Banner theme="warn">{scopeWarning}</Banner> : null}
+            <RoleCautions risks={risks} expanded />
             {!after ? (
               <Text variant="subtext" theme="neutral">
                 {!isAccessValid(row.current)

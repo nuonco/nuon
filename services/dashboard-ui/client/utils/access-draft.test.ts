@@ -9,9 +9,11 @@ import {
   draftProblem,
   draftRequest,
   initialDraft,
+  operationsByDomain,
   rebaseDraft,
   reconcileDraft,
   remainsEffective,
+  roleRisks,
   type TAccessDraftRow,
 } from './access-draft'
 
@@ -174,5 +176,48 @@ describe('remainsEffective', () => {
     const inertOnly = { ...accountAccess, bindings: [inertBinding] }
     const rows = initialDraft(inertOnly).map((row) => ({ ...row, next: null }))
     expect(remainsEffective(rows, inertOnly)).toBe(true)
+  })
+})
+
+describe('role catalog presentation', () => {
+  const admin = accessRoles.find((role) => role.system_key === 'org_admin')!
+  const operations = admin.assignment.permission_details.operations
+
+  test('shared cautions retain all source permissions', () => {
+    const risks = roleRisks(admin).filter(
+      (r) => r.code === 'configuration_authoring'
+    )
+    expect(risks.map((r) => r.sources.sort())).toEqual([
+      ['action.config.create', 'app.config.write', 'runbook.config.create'],
+    ])
+  })
+
+  test('searches titles, IDs and descriptions without empty domains', () => {
+    for (const query of [
+      'READ Terraform state',
+      'terraform.read',
+      'history of Terraform',
+    ]) {
+      const groups = operationsByDomain(operations, query)
+      expect(
+        groups.map((g) => [g.domain, g.operations.map((op) => op.id)])
+      ).toEqual([['infrastructure', ['terraform.read']]])
+    }
+    expect(operationsByDomain(operations, 'no such permission')).toEqual([])
+  })
+
+  test('older catalogs stay flat and retain org administration warnings', () => {
+    const legacy = operations.map(({ id, title }) => ({ id, title }))
+    expect(
+      operationsByDomain(legacy, 'Read Terraform')[0].label
+    ).toBeUndefined()
+    expect(
+      roleRisks({
+        assignment: {
+          operations: admin.assignment.operations,
+          permission_details: { operations: legacy },
+        },
+      }).map((r) => r.code)
+    ).toEqual(['org.delete', 'org.member.role.update'])
   })
 })

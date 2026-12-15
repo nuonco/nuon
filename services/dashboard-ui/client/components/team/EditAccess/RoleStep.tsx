@@ -8,7 +8,11 @@ import { Text } from '@/components/common/Text'
 import { Tooltip } from '@/components/common/Tooltip'
 import { FormSelect } from '@/components/common/form/FormSelect'
 import { RadioInput } from '@/components/common/form/RadioInput'
-import { PermissionDetails } from './AssignmentDetails'
+import {
+  PermissionDetails,
+  RoleCautions,
+  RoleSummary,
+} from './AssignmentDetails'
 import { humanize } from '@/utils/string-utils'
 import { Select } from '@/components/common/form/Select'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
@@ -336,14 +340,11 @@ export const RoleStep = ({
             }}
           </form.Field>
           {role ? (
-            <div className="flex flex-col gap-1">
-              <Text weight="strong">{role.title}</Text>
-              <Text>{role.description}</Text>
+            <div key={role.id} className="flex flex-col gap-3">
+              <RoleSummary role={role} />
+              <RoleCautions risks={risks} />
               <PermissionDetails role={role} />
             </div>
-          ) : null}
-          {role && risks.length ? (
-            <Banner theme="warn">{risks.join(' ')}</Banner>
           ) : null}
         </section>
         {!editing && scopeSection ? (

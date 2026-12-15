@@ -168,33 +168,82 @@ export function scopeChangeWarning(from: TAccessScope, to: TAccessScope) {
     return 'This role will apply to all current and future installs of the selected app.'
 }
 
-const RISKS: [TRoleAssignmentMetadata['operations'][number], string][] = [
-  ['org.delete', 'Can delete the org.'],
-  ['org.member.role.update', 'Can change who has access.'],
-  ['token.create', 'Can issue API credentials.'],
-  ['app.config.write', 'Can change app configuration.'],
-  ['install.execute', 'Can deploy and tear down infrastructure.'],
-  ['install.administer', 'Can delete or forget install records.'],
-  ['trigger.credentials.manage', 'Can manage trigger credentials.'],
-]
+export type TOperationDefinition = NonNullable<
+  NonNullable<TRoleAssignmentMetadata['permission_details']>['operations']
+>[number]
+
+export type TRoleRisk = { code: string; description: string; sources: string[] }
 
 export function roleRisks(role?: TRoleDefinitionView) {
-  const metadata = role?.assignment
-  const warnings = new Set<string>()
-  for (const op of metadata?.permission_details?.operations ?? []) {
-    for (const caution of op.cautions ?? []) {
-      if (caution.description) warnings.add(caution.description)
+  const warnings = new Map<string, TRoleRisk>()
+  const operations = role?.assignment?.permission_details?.operations ?? []
+  for (const op of operations) {
+    for (const { code, description } of op.cautions ?? []) {
+      if (!description) continue
+      const key = code || description
+      const risk = warnings.get(key) ?? { code: key, description, sources: [] }
+      if (op.id) risk.sources.push(op.id)
+      warnings.set(key, risk)
     }
   }
-  for (const [op, text] of RISKS) {
-    if (
-      metadata?.operations?.includes(op) &&
-      !metadata.permission_details?.operations?.find((item) => item.id === op)
-        ?.cautions?.length
-    )
-      warnings.add(text)
+  // Pre-domain catalogs omitted these two Org Admin cautions.
+  if (!operations.some((op) => op.domain)) {
+    for (const [id, description] of [
+      ['org.delete', 'Can delete the org.'],
+      ['org.member.role.update', 'Can change who has access.'],
+    ] as const) {
+      if (
+        role?.assignment?.operations?.includes(id) &&
+        !operations.find((op) => op.id === id)?.cautions?.length
+      )
+        warnings.set(id, { code: id, description, sources: [id] })
+    }
   }
-  return [...warnings]
+  return [...warnings.values()]
+}
+
+const domains: Record<NonNullable<TOperationDefinition['domain']>, string> = {
+  apps: 'Apps, components, and builds',
+  installs: 'Installs and workflows',
+  runners: 'Runners and jobs',
+  actions: 'Actions, runbooks, and notebooks',
+  infrastructure: 'Infrastructure and state',
+  triggers: 'Triggers and webhooks',
+  integrations: 'Connections and integrations',
+  access: 'Members, roles, and credentials',
+  observability: 'Logs, telemetry, and reports',
+  organization: 'Org settings and onboarding',
+}
+
+export function operationsByDomain(
+  operations: TOperationDefinition[],
+  query = ''
+) {
+  const search = query.trim().toLowerCase()
+  const groups = new Map<string, TOperationDefinition[]>(
+    Object.keys(domains).map((key) => [key, []])
+  )
+  const grouped = operations.some((op) => op.domain)
+  for (const op of operations) {
+    if (
+      search &&
+      ![op.title, op.id, op.description].some((value) =>
+        value?.toLowerCase().includes(search)
+      )
+    )
+      continue
+    const domain = op.domain || 'other'
+    const group = groups.get(domain)
+    if (group) group.push(op)
+    else groups.set(domain, [op])
+  }
+  return [...groups.entries()]
+    .filter(([, ops]) => ops.length)
+    .map(([domain, ops]) => ({
+      domain,
+      label: grouped ? (domains[domain] ?? humanize(domain)) : undefined,
+      operations: ops,
+    }))
 }
 
 export const isAccessValid = (binding?: TAccessBinding) =>
