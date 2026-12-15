@@ -159,10 +159,6 @@ func testAccount(c *gin.Context, opts RouterOptions) (*app.Account, error) {
 		perms[opts.TestOrg.ID] = permissions.PermissionAll
 	}
 	acct.AllPermissions = perms
-	acct.Authority = &permissions.AccountPermissions{Sources: make(map[string]permissions.PermissionSource)}
-	for object, verb := range perms {
-		acct.Authority.Add(object, permissions.PermissionSource{Permission: verb})
-	}
 
 	return &acct, nil
 }
