@@ -26,6 +26,7 @@ import {
   defaultInviteScopeId,
   isInvitableRole,
   inviteScopeOptions,
+  supportsScope,
   type TInviteScopeKind,
 } from '@/utils/invite-bindings'
 import { scopeResourceOptions } from '../scope-resource-options'
@@ -49,7 +50,7 @@ const roleSchema = z.object({
 })
 
 export const RoleStep = ({
-  accountEmail,
+  accountLabel,
   orgId,
   roles,
   rows,
@@ -64,7 +65,7 @@ export const RoleStep = ({
   onDone,
   ...props
 }: Omit<IModal, 'onSubmit'> & {
-  accountEmail: string
+  accountLabel: string
   orgId: string
   roles: TRoleDefinitionView[]
   rows: TAccessDraftRow[]
@@ -107,8 +108,7 @@ export const RoleStep = ({
   // Changing the role never changes the scope: a different scope grants
   // different access, so an unsupported one blocks the draft until the
   // user picks one themselves.
-  const scopeUnsupported =
-    !!role && !scopeOptions.some((o) => o.value === values.scopeKind)
+  const scopeUnsupported = !!role && !supportsScope(role, values.scopeKind)
   const next: TDraftAssignment = {
     roleId: values.roleId,
     scope: {
@@ -230,7 +230,7 @@ export const RoleStep = ({
               {editing ? 'Edit role' : 'Add role'}
             </Text>
             <Text variant="subtext" theme="neutral">
-              For {accountEmail}
+              For {accountLabel}
             </Text>
           </span>
         </span>

@@ -1,6 +1,6 @@
 export * from './list-service-accounts'
 export * from './list-service-account-purposes'
 export * from './create-service-account'
-export * from './update-service-account-role'
 export * from './update-service-account'
 export * from './delete-service-account'
+export * from './get-service-account'

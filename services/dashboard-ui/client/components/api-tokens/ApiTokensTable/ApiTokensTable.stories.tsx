@@ -7,7 +7,7 @@ import { ApiTokensTable } from './ApiTokensTable'
 
 const mockTokens: TToken[] = [
   {
-    id: 'tok_1',
+    id: 'tok0acme0000000000008f2a91',
     name: 'ci-deploy',
     account_id: 'acct_sa_1',
     account_name: 'ci-deploy-bot',
@@ -17,7 +17,7 @@ const mockTokens: TToken[] = [
     expires_at: '2027-06-01T12:00:00Z',
   },
   {
-    id: 'tok_2',
+    id: 'tok0acme0000000000007bc340',
     name: 'release-automation',
     account_id: 'acct_sa_2',
     account_name: 'release-automation',
@@ -29,15 +29,57 @@ const mockTokens: TToken[] = [
 ]
 
 const pagination = { hasNext: false, offset: 0, limit: 20 }
+const noop = () => {}
+
+export const RefreshFailed = () => (
+  <ApiTokensTable
+    orgId="org-acme"
+    data={mockTokens}
+    isLoading={false}
+    pagination={pagination}
+    error={{ error: 'Unavailable', description: '', user_error: true }}
+    onRetry={noop}
+  />
+)
 
 export const Default = () => (
-  <ApiTokensTable data={mockTokens} isLoading={false} pagination={pagination} />
+  <ApiTokensTable
+    orgId="org-acme"
+    data={mockTokens}
+    isLoading={false}
+    pagination={pagination}
+  />
 )
 
 export const Empty = () => (
-  <ApiTokensTable data={[]} isLoading={false} pagination={pagination} />
+  <ApiTokensTable
+    orgId="org-acme"
+    data={[]}
+    isLoading={false}
+    pagination={pagination}
+  />
 )
 
 export const Loading = () => (
-  <ApiTokensTable data={[]} isLoading={true} pagination={pagination} />
+  <ApiTokensTable
+    orgId="org-acme"
+    data={[]}
+    isLoading={true}
+    pagination={pagination}
+  />
+)
+
+export const Failed = () => (
+  <ApiTokensTable
+    orgId="org-acme"
+    data={[]}
+    isLoading={false}
+    pagination={pagination}
+    error={{
+      error: 'Service unavailable',
+      description: 'The server is temporarily unavailable. Try again.',
+      user_error: true,
+    }}
+    onRetry={noop}
+  />
 )

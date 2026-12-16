@@ -2,13 +2,17 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { Banner } from '@/components/common/Banner'
 import { ClickToCopyButton } from '@/components/common/ClickToCopy'
 import { Icon } from '@/components/common/Icon'
-import { Skeleton } from '@/components/common/Skeleton'
 import { Text } from '@/components/common/Text'
-import { Label } from '@/components/common/form/Label'
 import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
 import { FormInput } from '@/components/common/form/FormInput'
 import { FormSelect } from '@/components/common/form/FormSelect'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
+import {
+  RoleScopeFields,
+  roleScopeBlocked,
+  splitRoleScopeSources,
+  type IRoleScopeSources,
+} from '@/components/team/RoleScopeFields'
 import type { TAPIError } from '@/types'
 import { createApiTokenSchema, type CreateApiTokenValues } from './schema'
 
@@ -21,36 +25,35 @@ export const DURATION_OPTIONS = [
 ]
 
 export const CreateApiTokenModal = ({
+  orgId,
   isPending,
   error,
-  // Set when the service account was created but token creation then failed — the
-  // account still exists, so the error must point to the Service accounts page
-  // instead of implying the whole operation can simply be retried.
-  accountCreatedError,
+  // Set once the service account exists. If its token then fails, the account
+  // stays, so the error points to it instead of implying a retry starts over.
+  createdAccount,
   createdToken,
-  roleOptions,
-  rolesLoading,
   onSubmit,
   onDone,
+  onOpenAccount,
   ...props
 }: {
+  orgId: string
   isPending: boolean
   error: TAPIError | null
-  accountCreatedError: string | null
+  createdAccount?: { id: string; name: string } | null
   createdToken: string | null
-  roleOptions: { value: string; label: string; description?: string }[]
-  rolesLoading?: boolean
   onSubmit: (params: CreateApiTokenValues) => void
   onDone: () => void
-} & Omit<IModal, 'onSubmit'>) => {
-  const defaultRole = roleOptions.some((o) => o.value === 'org_read_only')
-    ? 'org_read_only'
-    : (roleOptions[0]?.value ?? 'org_read_only')
-
+  onOpenAccount?: () => void
+} & IRoleScopeSources &
+  Omit<IModal, 'onSubmit'>) => {
+  const [sources, modalProps] = splitRoleScopeSources(props)
   const form = useForm({
     defaultValues: {
       name: '',
-      role: defaultRole,
+      roleId: '',
+      scopeKind: 'org',
+      scopeId: orgId,
       duration: '720h',
     } as CreateApiTokenValues,
     validators: {
@@ -61,6 +64,7 @@ export const CreateApiTokenModal = ({
   })
 
   const canSubmit = useStore(form.store, (s) => s.canSubmit)
+  const values = useStore(form.store, (s) => s.values)
 
   if (createdToken) {
     return (
@@ -76,13 +80,14 @@ export const CreateApiTokenModal = ({
           onClick: () => onDone(),
           variant: 'primary',
         }}
-        {...props}
+        {...modalProps}
       >
         <div className="flex flex-col gap-4">
           <Banner theme="warn">
             Save this token somewhere safe. You won't be able to view it again.
           </Banner>
-          <div className="flex items-center gap-2">
+          {/* ph-no-capture keeps the secret out of analytics autocapture and session replay. */}
+          <div className="ph-no-capture flex items-center gap-2">
             <Text variant="body" family="mono" className="break-all">
               {createdToken}
             </Text>
@@ -93,27 +98,37 @@ export const CreateApiTokenModal = ({
     )
   }
 
-  if (accountCreatedError) {
+  if (createdAccount && error) {
     return (
       <Modal
         heading={
-          <Text flex className="gap-4" variant="h3" weight="strong" theme="error">
+          <Text
+            flex
+            className="gap-4"
+            variant="h3"
+            weight="strong"
+            theme="error"
+          >
             <Icon variant="WarningIcon" size="24" />
             Token creation failed
           </Text>
         }
         primaryActionTrigger={{
-          children: 'Done',
-          onClick: () => onDone(),
+          children: 'Open service account',
+          onClick: () => onOpenAccount?.(),
           variant: 'primary',
         }}
-        {...props}
+        secondaryActionTrigger={{
+          children: 'Close',
+          onClick: () => onDone(),
+        }}
+        {...modalProps}
       >
         <div className="flex flex-col gap-4">
-          <Banner theme="error">{accountCreatedError}</Banner>
+          <FormErrorBanner error={error} fallback="Unable to create token" />
           <Text variant="body">
-            The service account was created. Go to the Service accounts page to
-            create a token for it.
+            {createdAccount.name} was created as a service account with the role
+            you chose. Open it to issue a token.
           </Text>
         </div>
       </Modal>
@@ -136,11 +151,11 @@ export const CreateApiTokenModal = ({
         ) : (
           'Create token'
         ),
-        disabled: !canSubmit || isPending,
+        disabled: !canSubmit || isPending || roleScopeBlocked(values, sources),
         onClick: () => form.handleSubmit(),
         variant: 'primary',
       }}
-      {...props}
+      {...modalProps}
     >
       <form
         autoComplete="off"
@@ -163,27 +178,31 @@ export const CreateApiTokenModal = ({
           )}
         </form.Field>
 
-        {rolesLoading ? (
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="token-role">
-              <Text variant="body" className="font-medium">
-                Role
-              </Text>
-            </Label>
-            <Skeleton height="36px" />
-          </div>
-        ) : (
-          <form.Field name="role">
-            {(field) => (
-              <FormSelect
-                field={field}
-                options={roleOptions}
-                disabled={isPending}
-                labelProps={{ labelText: 'Role' }}
-              />
-            )}
-          </form.Field>
-        )}
+        <Text>
+          Creates a service account with this name and role, then issues its
+          first token.
+        </Text>
+
+        <form.Field name="roleId">
+          {(roleField) => (
+            <form.Field name="scopeKind">
+              {(scopeKindField) => (
+                <form.Field name="scopeId">
+                  {(scopeIdField) => (
+                    <RoleScopeFields
+                      orgId={orgId}
+                      roleField={roleField}
+                      scopeKindField={scopeKindField}
+                      scopeIdField={scopeIdField}
+                      disabled={isPending}
+                      {...sources}
+                    />
+                  )}
+                </form.Field>
+              )}
+            </form.Field>
+          )}
+        </form.Field>
 
         <form.Field name="duration">
           {(field) => (
