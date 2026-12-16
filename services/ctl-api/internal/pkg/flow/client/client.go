@@ -45,8 +45,12 @@ func New(params Params) *Client {
 // used in the query — the ownerID + signalType pair is sufficient to uniquely
 // identify the signal regardless of which queue it was enqueued to.
 func (c *Client) findQueueSignalByOwner(ctx context.Context, ownerID, ownerType string, signalType signal.SignalType) (*app.QueueSignal, error) {
+	return FindQueueSignalByOwner(c.db.WithContext(ctx), ownerID, signalType)
+}
+
+func FindQueueSignalByOwner(db *gorm.DB, ownerID string, signalType signal.SignalType) (*app.QueueSignal, error) {
 	var qs app.QueueSignal
-	res := c.db.WithContext(ctx).
+	res := db.
 		Where(app.QueueSignal{
 			OwnerID: ownerID,
 			Type:    signalType,
@@ -55,7 +59,7 @@ func (c *Client) findQueueSignalByOwner(ctx context.Context, ownerID, ownerType 
 		First(&qs)
 	if errors.Is(res.Error, gorm.ErrRecordNotFound) && signalType == executeflow.SignalType {
 		// Older enqueue paths left owner_id empty; the payload still names the workflow.
-		res = c.db.WithContext(ctx).
+		res = db.
 			Where(app.QueueSignal{Type: signalType}).
 			Where("signal->'data'->>'workflow_id' = ?", ownerID).
 			Order("created_at DESC").

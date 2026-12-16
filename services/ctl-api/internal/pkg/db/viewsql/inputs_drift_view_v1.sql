@@ -66,7 +66,7 @@ WITH resources AS (
     WHERE sb.deleted_at = 0
 )
 SELECT
-    r.resource_type, r.org_id, r.install_id, r.resource_id,
+    r.resource_type, i.org_id, i.id AS install_id, r.resource_id,
     snap.values AS live_inputs,
     desired.values AS desired_inputs,
     CASE
@@ -80,57 +80,71 @@ SELECT
         WHEN slice(desired.values, akeys(planned.values)) = planned.values THEN 'in-sync'
         ELSE 'changed'
     END AS planned_inputs_state,
-    sensitive.values AS sensitive_inputs
-FROM resources r
+    r.sensitive_inputs
+FROM installs i
+LEFT JOIN LATERAL (
+    SELECT ii.id, ii.values
+    FROM install_inputs ii
+    WHERE ii.install_id = i.id AND ii.org_id = i.org_id AND ii.deleted_at = 0
+    ORDER BY ii.created_at DESC, ii.id DESC
+    LIMIT 1
+) latest ON true
+CROSS JOIN LATERAL (
+    WITH scoped AS MATERIALIZED (
+        SELECT * FROM resources WHERE install_id = i.id AND org_id = i.org_id
+    ), configs AS (
+        SELECT app_config_id FROM scoped
+        UNION
+        SELECT build_config_id FROM scoped WHERE build_config_id IS NOT NULL
+    ), defaults AS MATERIALIZED (
+        SELECT c.app_config_id, hstore(array_agg(ai.name), array_agg(COALESCE(ai."default", ''))) AS values
+        FROM configs c
+        JOIN app_inputs ai ON ai.deleted_at = 0 AND ai.app_input_config_id = (
+            SELECT aic.id FROM app_input_configs aic
+            WHERE aic.app_config_id = c.app_config_id AND aic.deleted_at = 0
+            ORDER BY aic.created_at DESC, aic.id DESC LIMIT 1
+        )
+        GROUP BY c.app_config_id
+    ), relevant_configs AS MATERIALIZED (
+        SELECT aic.id, aic.app_config_id, history.app_input_config_id IS NOT NULL AS historical
+        FROM app_input_configs aic
+        LEFT JOIN (
+            SELECT DISTINCT app_input_config_id FROM install_inputs
+            WHERE install_id = i.id AND org_id = i.org_id
+        ) history ON history.app_input_config_id = aic.id
+        WHERE aic.org_id = i.org_id AND (
+            history.app_input_config_id IS NOT NULL OR aic.app_config_id IN (
+                SELECT app_config_id FROM configs
+                UNION ALL SELECT live_config_id FROM scoped
+                UNION ALL SELECT live_install_config_id FROM scoped
+            )
+        )
+    ), sensitive AS MATERIALIZED (
+        SELECT DISTINCT ai.name, c.app_config_id, c.historical
+        FROM relevant_configs c
+        JOIN app_inputs ai ON ai.app_input_config_id = c.id AND ai.sensitive
+    )
+    SELECT s.*, current_defaults.values AS current_defaults, build_defaults.values AS build_defaults,
+        COALESCE((
+            SELECT hstore(array_agg(DISTINCT name), array_agg(DISTINCT name)) FROM sensitive
+            WHERE historical OR app_config_id IN (s.app_config_id, s.build_config_id, s.live_config_id, s.live_install_config_id)
+        ), ''::hstore) AS sensitive_inputs
+    FROM scoped s
+    LEFT JOIN defaults current_defaults ON current_defaults.app_config_id = s.app_config_id
+    LEFT JOIN defaults build_defaults ON build_defaults.app_config_id = s.build_config_id AND s.build_config_id <> s.app_config_id
+) r
 LEFT JOIN install_input_snapshots snap ON snap.install_id = r.install_id
     AND snap.org_id = r.org_id AND snap.digest = r.applied_digest AND r.applied_digest <> ''
 LEFT JOIN install_input_snapshots planned ON planned.install_id = r.install_id
     AND planned.org_id = r.org_id AND planned.digest = r.planned_digest AND r.planned_digest <> ''
 LEFT JOIN LATERAL (
-    SELECT ii.id, ii.values
-    FROM install_inputs ii
-    WHERE ii.install_id = r.install_id AND ii.org_id = r.org_id AND ii.deleted_at = 0
-    ORDER BY ii.created_at DESC, ii.id DESC
-    LIMIT 1
-) latest ON true
-LEFT JOIN LATERAL (
-    SELECT COALESCE(hstore(array_agg(ai.name), array_agg(COALESCE(ai."default", ''))), ''::hstore) AS values
-    FROM app_inputs ai
-    WHERE ai.deleted_at = 0 AND ai.app_input_config_id = (
-        SELECT aic.id FROM app_input_configs aic
-        WHERE aic.app_config_id = r.app_config_id AND aic.deleted_at = 0
-        ORDER BY aic.created_at DESC, aic.id DESC LIMIT 1
-    )
-) current_defaults ON true
-LEFT JOIN LATERAL (
-    SELECT COALESCE(hstore(array_agg(ai.name), array_agg(COALESCE(ai."default", ''))), ''::hstore) AS values
-    FROM app_inputs ai
-    WHERE ai.deleted_at = 0 AND r.build_config_id <> r.app_config_id AND ai.app_input_config_id = (
-        SELECT aic.id FROM app_input_configs aic
-        WHERE aic.app_config_id = r.build_config_id AND aic.deleted_at = 0
-        ORDER BY aic.created_at DESC, aic.id DESC LIMIT 1
-    )
-) build_defaults ON true
-LEFT JOIN LATERAL (
     SELECT COALESCE(hstore(array_agg(k), array_agg(COALESCE(
-        CASE WHEN latest.id IS NOT NULL AND current_defaults.values ? k THEN
-            COALESCE(NULLIF(latest.values -> k, ''), NULLIF(current_defaults.values -> k, ''))
+        CASE WHEN latest.id IS NOT NULL AND r.current_defaults ? k THEN
+            COALESCE(NULLIF(latest.values -> k, ''), NULLIF(r.current_defaults -> k, ''))
         END,
-        NULLIF(build_defaults.values -> k, ''),
+        NULLIF(r.build_defaults -> k, ''),
         ''
     ))), ''::hstore) AS values
     FROM unnest(akeys(COALESCE(snap.values, ''::hstore) || COALESCE(planned.values, ''::hstore))) k
 ) desired ON true
-LEFT JOIN LATERAL (
-    SELECT COALESCE(hstore(array_agg(DISTINCT ai.name), array_agg(DISTINCT ai.name)), ''::hstore) AS values
-    FROM app_inputs ai
-    JOIN app_input_configs aic ON aic.id = ai.app_input_config_id
-    WHERE ai.sensitive AND aic.org_id = r.org_id AND (
-        aic.app_config_id IN (r.app_config_id, r.build_config_id, r.live_config_id, r.live_install_config_id)
-        OR EXISTS (
-            SELECT 1 FROM install_inputs ii
-            WHERE ii.install_id = r.install_id AND ii.org_id = r.org_id
-                AND ii.app_input_config_id = aic.id
-        )
-    )
-) sensitive ON true
+WHERE i.deleted_at = 0

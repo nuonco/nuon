@@ -2502,6 +2502,47 @@ export interface paths {
      */
     get: operations["GetInstallReadme"];
   };
+  "/v1/installs/{install_id}/reconcile": {
+    /**
+     * get the live reconcile view for an install
+     * @description Returns each resource's live sync state, stage, scan time and lifecycle hooks, the desired app branch run and inputs revision, and the latest reconcile run with per-resource phases while it is active. Requires the reconcile org feature.
+     */
+    get: operations["GetInstallReconcile"];
+    /**
+     * set the reconcile mode for an install
+     * @description Switches an install between off, manual, and continuous reconcile mode. Entering manual or continuous mode pauses ad-hoc deployments and deploy runbooks, gracefully cancelling any active ones when cancel_active_deployments is true. Requires the reconcile org feature.
+     */
+    patch: operations["SetInstallReconcileMode"];
+  };
+  "/v1/installs/{install_id}/reconcile/cycles": {
+    /** List reconcile cycle summaries, newest first */
+    get: operations["GetInstallReconcileHistory"];
+    /**
+     * reconcile an install from a stage onward
+     * @description Starts a cycle from the reviewed stage and target. Returns 200 on replay or 409 if the target changed or a deployment is active.
+     */
+    post: operations["StartInstallReconcile"];
+  };
+  "/v1/installs/{install_id}/reconcile/cycles/{cycle_id}": {
+    /** Get a reconcile cycle with its pinned evidence and attempts */
+    get: operations["GetInstallReconcileCycle"];
+  };
+  "/v1/installs/{install_id}/reconcile/cycles/{cycle_id}/cancel": {
+    /** Cancel the active attempt without requesting a restart */
+    post: operations["CancelInstallReconcileCycle"];
+  };
+  "/v1/installs/{install_id}/reconcile/cycles/{cycle_id}/restart": {
+    /** Stop gracefully and start a new cycle on the latest target. Returns the stopping cycle and workflow IDs. */
+    post: operations["RestartInstallReconcileCycle"];
+  };
+  "/v1/installs/{install_id}/reconcile/cycles/{cycle_id}/retry": {
+    /** Retry the latest failed cycle on its pinned target */
+    post: operations["RetryInstallReconcileCycle"];
+  };
+  "/v1/installs/{install_id}/reconcile/resources/{resource_id}/attempts": {
+    /** List resource attempts grouped by cycle, newest cycles first */
+    get: operations["GetInstallReconcileResourceAttempts"];
+  };
   "/v1/installs/{install_id}/reprovision": {
     /**
      * reprovision an install
@@ -5629,6 +5670,7 @@ export interface components {
        */
       phone_home_auth?: components["schemas"]["app.PhoneHomeAuthStatus"];
       queues?: components["schemas"]["app.Queue"][];
+      reconcile_mode?: string;
       runner_id?: string;
       runner_status?: string;
       runner_status_description?: string;
@@ -6908,6 +6950,29 @@ export interface components {
       updated_at?: string;
       workflow?: components["schemas"]["signaldb.WorkflowRef"];
     };
+    "app.ReconcileEvidence": {
+      resources?: components["schemas"]["app.ReconcileResourceDrift"][];
+      sources?: components["schemas"]["app.ReconcileSource"][];
+      sources_truncated?: boolean;
+    };
+    "app.ReconcileResourceDrift": {
+      applied_deploy_id?: string;
+      causes?: string[];
+      drift_check_id?: string;
+      expected_build_id?: string;
+      input_names?: string[];
+      output_deploy_ids?: {
+        [key: string]: string;
+      };
+      output_names?: string[];
+      resource_id?: string;
+      resource_name?: string;
+      stage?: number;
+    };
+    "app.ReconcileSource": {
+      id?: string;
+      kind?: string;
+    };
     "app.Role": {
       applies_to?: string[];
       createdBy?: components["schemas"]["app.Account"];
@@ -7926,7 +7991,7 @@ export interface components {
     /** @enum {string} */
     "app.WorkflowStepResponseType": "deny" | "approve" | "deny-skip-current" | "deny-skip-current-and-dependents" | "retry" | "auto-approve";
     /** @enum {string} */
-    "app.WorkflowType": "provision" | "deprovision" | "deprovision_sandbox" | "manual_deploy" | "input_update" | "deploy_components" | "teardown_component" | "teardown_components" | "reprovision_sandbox" | "drift_run_reprovision_sandbox" | "action_workflow_run" | "sync_secrets" | "drift_run" | "app_branches_manual_update" | "app_branches_config_repo_update" | "app_branches_component_repo_update" | "app_branch_config_update" | "app_install_sync" | "reprovision" | "reprovision_stack" | "app_config_build" | "runbook_run" | "component_enabled" | "component_disabled" | "recover_helm_release";
+    "app.WorkflowType": "provision" | "deprovision" | "deprovision_sandbox" | "manual_deploy" | "input_update" | "deploy_components" | "teardown_component" | "teardown_components" | "reprovision_sandbox" | "drift_run_reprovision_sandbox" | "action_workflow_run" | "sync_secrets" | "drift_run" | "app_branches_manual_update" | "app_branches_config_repo_update" | "app_branches_component_repo_update" | "app_branch_config_update" | "app_install_sync" | "reprovision" | "reprovision_stack" | "app_config_build" | "runbook_run" | "component_enabled" | "component_disabled" | "recover_helm_release" | "reconcile";
     "appbundle.Finding": {
       code?: string;
       member?: string;
@@ -9443,6 +9508,9 @@ export interface components {
       oidc_federation_enabled?: boolean;
       root_domain?: string;
     };
+    "service.CancelInstallReconcileCycleRequest": {
+      expected_workflow_id: string;
+    };
     "service.CancelRunnerJobRequest": Record<string, never>;
     "service.CancelWorkflowError": {
       error?: string;
@@ -10681,7 +10749,7 @@ export interface components {
       type?: components["schemas"]["service.InstallDeploymentType"];
     };
     /** @enum {string} */
-    "service.InstallDeploymentType": "provision" | "reprovision" | "sandbox_reprovision" | "app_branch_update" | "component_deploy" | "image_update" | "stack_update" | "install_config_update" | "deprovision" | "sandbox_deprovision";
+    "service.InstallDeploymentType": "provision" | "reprovision" | "sandbox_reprovision" | "app_branch_update" | "component_deploy" | "image_update" | "stack_update" | "install_config_update" | "deprovision" | "sandbox_deprovision" | "reconcile";
     "service.InstallDeploymentWorkflowRef": {
       id?: string;
       name?: string;
@@ -10798,6 +10866,122 @@ export interface components {
     "service.InstallPhoneHomeRequest": {
       [key: string]: unknown;
     };
+    "service.InstallReconcile": {
+      active_cycle_id?: string;
+      active_deployments?: components["schemas"]["service.InstallReconcileWorkflowRef"][];
+      app_config_id?: string;
+      branch_run?: components["schemas"]["service.InstallOverviewCommit"];
+      /** @enum {string} */
+      convergence?: "in-sync" | "drifted" | "unknown";
+      draining?: boolean;
+      drifted_count?: number;
+      exempt_runbooks?: components["schemas"]["service.InstallReconcileWorkflowRef"][];
+      in_sync_count?: number;
+      inputs_id?: string;
+      inputs_updated_at?: string;
+      last_successful_cycle_id?: string;
+      latest_run?: components["schemas"]["service.InstallReconcileRun"];
+      mode?: string;
+      pending_changes?: boolean;
+      resources?: components["schemas"]["service.InstallReconcileResource"][];
+      stack?: components["schemas"]["service.InstallResourceSyncStatusResource"];
+      unknown_count?: number;
+    };
+    "service.InstallReconcileHook": {
+      name?: string;
+      trigger?: string;
+    };
+    /** @enum {string} */
+    "service.InstallReconcilePhase": "pending" | "skipped" | "reconciling" | "awaiting-approval" | "failed" | "reconciled" | "not-applied";
+    "service.InstallReconcileResource": {
+      applied_build_id?: string;
+      applied_by?: components["schemas"]["service.InstallResourceSyncStatusOrigin"];
+      applied_config_id?: string;
+      applied_deploy_at?: string;
+      applied_deploy_id?: string;
+      category?: components["schemas"]["service.InstallResourceSyncStatusCategory"];
+      changed_inputs?: {
+        [key: string]: components["schemas"]["service.InstallResourceSyncStatusChangedInput"];
+      };
+      changed_outputs?: {
+        [key: string]: components["schemas"]["syncstatus.InstallResourceSyncStatusChangedOutput"];
+      };
+      component_id?: string;
+      component_type?: string;
+      drift_causes?: string[];
+      expected_build_id?: string;
+      expected_config_id?: string;
+      explanation?: components["schemas"]["service.InstallResourceSyncStatusExplanation"];
+      failure_count?: number;
+      hooks?: components["schemas"]["service.InstallReconcileHook"][];
+      id?: string;
+      inputs_state?: string;
+      keeps_drifting?: boolean;
+      keeps_drifting_reason?: string;
+      kind?: components["schemas"]["service.InstallResourceSyncStatusResourceKind"];
+      last_attempt?: components["schemas"]["service.InstallResourceSyncStatusAttempt"];
+      name?: string;
+      needs_reconcile?: boolean;
+      newer_branch_runs?: number | null;
+      open_deployment?: components["schemas"]["service.InstallResourceSyncStatusOpenDeployment"];
+      outputs_state?: string;
+      pending_branch_runs?: components["schemas"]["service.InstallOverviewCommit"][];
+      phase?: components["schemas"]["service.InstallReconcilePhase"];
+      phase_step_id?: string;
+      plan?: components["schemas"]["service.InstallResourceSyncStatusPlan"];
+      reason?: string;
+      stack?: components["schemas"]["service.InstallResourceSyncStatusStack"];
+      stage?: number;
+      state_checked_at?: string;
+      status?: string;
+      step_name?: string;
+    };
+    "service.InstallReconcileRun": {
+      active?: boolean;
+      actor_id?: string;
+      app_config_id?: string;
+      attempts?: components["schemas"]["service.ReconcileAttempt"][];
+      branch_run?: components["schemas"]["service.InstallOverviewCommit"];
+      change_summary?: components["schemas"]["syncstatus.ReconcileChangeSummary"];
+      created_at?: string;
+      description?: string;
+      drift_kind?: string;
+      drifted_count?: number;
+      evidence?: components["schemas"]["app.ReconcileEvidence"];
+      finished_at?: string;
+      follow_up?: boolean;
+      handoff_failed?: boolean;
+      id?: string;
+      incoming?: components["schemas"]["app.ReconcileSource"][];
+      incoming_truncated?: boolean;
+      input_changes?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["service.InstallResourceSyncStatusChangedInput"];
+        };
+      };
+      inputs_id?: string;
+      output_changes?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["syncstatus.InstallResourceSyncStatusChangedOutput"];
+        };
+      };
+      predecessor?: string;
+      restart_stage?: number;
+      stage?: number;
+      start_reason?: string;
+      started_at?: string;
+      status?: string;
+      trigger?: string;
+      workflow_id?: string;
+      workflows?: components["schemas"]["service.InstallReconcileWorkflowRef"][];
+    };
+    "service.InstallReconcileWorkflowRef": {
+      name?: string;
+      sequence?: number;
+      status?: string;
+      type?: string;
+      workflow_id?: string;
+    };
     "service.InstallResourceChange": {
       masked?: boolean;
       name?: string;
@@ -10891,6 +11075,7 @@ export interface components {
       newer_branch_runs?: number | null;
       open_deployment?: components["schemas"]["service.InstallResourceSyncStatusOpenDeployment"];
       outputs_state?: string;
+      pending_branch_runs?: components["schemas"]["service.InstallOverviewCommit"][];
       plan?: components["schemas"]["service.InstallResourceSyncStatusPlan"];
       reason?: string;
       stack?: components["schemas"]["service.InstallResourceSyncStatusStack"];
@@ -11106,6 +11291,29 @@ export interface components {
       readme?: string;
       warnings?: string[];
     };
+    "service.ReconcileAttempt": {
+      automatic?: boolean;
+      created_at?: string;
+      failed?: boolean;
+      failure?: string;
+      failure_count?: number;
+      group_idx?: number;
+      group_retry_idx?: number;
+      name?: string;
+      resource_id?: string;
+      status?: string;
+      step_id?: string;
+      workflow_id?: string;
+    };
+    "service.ReconcileCycleResponse": {
+      cycle_id?: string;
+      restarting?: boolean;
+      workflow_id?: string;
+    };
+    "service.ReconcileHistory": {
+      next?: string;
+      runs?: components["schemas"]["service.InstallReconcileRun"][];
+    };
     "service.RecoverInstallComponentHelmReleaseRequest": {
       request_id?: string;
       role?: string;
@@ -11164,6 +11372,18 @@ export interface components {
     "service.RespondInstallCreationApprovalRequest": {
       /** @enum {string} */
       response_type: "approve" | "deny";
+    };
+    "service.RestartInstallReconcileCycleRequest": {
+      approval_option?: string;
+      expected_app_config_id: string;
+      expected_inputs_id?: string;
+      expected_workflow_id: string;
+      request_id: string;
+      stage?: number;
+    };
+    "service.RetryInstallReconcileCycleRequest": {
+      expected_workflow_id: string;
+      request_id: string;
     };
     "service.RetryWorkflowRequest": {
       /** @description Retry indicates whether to retry the current step or not */
@@ -11229,6 +11449,11 @@ export interface components {
       owner_type?: string;
       purpose?: string;
     };
+    "service.SetInstallReconcileModeRequest": {
+      cancel_active_deployments?: boolean;
+      force_cancel?: boolean;
+      mode: string;
+    };
     "service.SetupResponse": {
       audience?: string;
       cli?: string;
@@ -11272,6 +11497,13 @@ export interface components {
       agreement_check_url?: string;
       force?: boolean;
       submit?: boolean;
+    };
+    "service.StartInstallReconcileRequest": {
+      approval_option?: string;
+      expected_app_config_id: string;
+      expected_inputs_id?: string;
+      request_id: string;
+      stage?: number;
     };
     "service.SyncSecretsRequest": {
       plan_only?: boolean;
@@ -11819,6 +12051,15 @@ export interface components {
       old_present?: boolean;
       source_component_id?: string;
       source_deploy_id?: string;
+    };
+    "syncstatus.ReconcileChangeSummary": {
+      causes?: string[];
+      input_names?: string[];
+      output_names?: string[];
+      source_counts?: {
+        [key: string]: number;
+      };
+      sources_truncated?: boolean;
     };
     "types.StringBoolMap": {
       [key: string]: boolean;
@@ -26614,7 +26855,7 @@ export interface operations {
         /** @description operation type: provision, reprovision, deprovision, deploy, teardown, trigger, sync_secrets */
         operation_type?: "provision" | "deprovision" | "deploy" | "teardown" | "reprovision" | "trigger" | "sync_secrets";
         /** @description parent workflow type used to preview the default role */
-        workflow_type?: "provision" | "deprovision" | "deprovision_sandbox" | "manual_deploy" | "input_update" | "deploy_components" | "teardown_component" | "teardown_components" | "reprovision_sandbox" | "drift_run_reprovision_sandbox" | "action_workflow_run" | "sync_secrets" | "drift_run" | "app_branches_manual_update" | "app_branches_config_repo_update" | "app_branches_component_repo_update" | "app_branch_config_update" | "app_install_sync" | "reprovision" | "reprovision_stack" | "app_config_build" | "runbook_run" | "component_enabled" | "component_disabled" | "recover_helm_release";
+        workflow_type?: "provision" | "deprovision" | "deprovision_sandbox" | "manual_deploy" | "input_update" | "deploy_components" | "teardown_component" | "teardown_components" | "reprovision_sandbox" | "drift_run_reprovision_sandbox" | "action_workflow_run" | "sync_secrets" | "drift_run" | "app_branches_manual_update" | "app_branches_config_repo_update" | "app_branches_component_repo_update" | "app_branch_config_update" | "app_install_sync" | "reprovision" | "reprovision_stack" | "app_config_build" | "runbook_run" | "component_enabled" | "component_disabled" | "recover_helm_release" | "reconcile";
         /** @description component ID (required for component) or action workflow ID (omit for adhoc actions) */
         principal_id?: string;
       };
@@ -30193,6 +30434,478 @@ export interface operations {
       403: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get the live reconcile view for an install
+   * @description Returns each resource's live sync state, stage, scan time and lifecycle hooks, the desired app branch run and inputs revision, and the latest reconcile run with per-resource phases while it is active. Requires the reconcile org feature.
+   */
+  GetInstallReconcile: {
+    parameters: {
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallReconcile"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * set the reconcile mode for an install
+   * @description Switches an install between off, manual, and continuous reconcile mode. Entering manual or continuous mode pauses ad-hoc deployments and deploy runbooks, gracefully cancelling any active ones when cancel_active_deployments is true. Requires the reconcile org feature.
+   */
+  SetInstallReconcileMode: {
+    parameters: {
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.SetInstallReconcileModeRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallReconcile"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** List reconcile cycle summaries, newest first */
+  GetInstallReconcileHistory: {
+    parameters: {
+      query?: {
+        /** @description Resource ID */
+        resource_id?: string;
+        /** @description Cycle ID from the previous page */
+        before?: string;
+      };
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.ReconcileHistory"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * reconcile an install from a stage onward
+   * @description Starts a cycle from the reviewed stage and target. Returns 200 on replay or 409 if the target changed or a deployment is active.
+   */
+  StartInstallReconcile: {
+    parameters: {
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.StartInstallReconcileRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.ReconcileCycleResponse"];
+        };
+      };
+      /** @description Created */
+      201: {
+        content: {
+          "application/json": components["schemas"]["service.ReconcileCycleResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Get a reconcile cycle with its pinned evidence and attempts */
+  GetInstallReconcileCycle: {
+    parameters: {
+      path: {
+        /** @description Install ID */
+        install_id: string;
+        /** @description Cycle ID */
+        cycle_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallReconcileRun"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Cancel the active attempt without requesting a restart */
+  CancelInstallReconcileCycle: {
+    parameters: {
+      path: {
+        /** @description Install ID */
+        install_id: string;
+        /** @description Active cycle ID */
+        cycle_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.CancelInstallReconcileCycleRequest"];
+      };
+    };
+    responses: {
+      /** @description Accepted */
+      202: {
+        content: {
+          "application/json": components["schemas"]["app.EmptyResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Stop gracefully and start a new cycle on the latest target. Returns the stopping cycle and workflow IDs. */
+  RestartInstallReconcileCycle: {
+    parameters: {
+      path: {
+        /** @description Install ID */
+        install_id: string;
+        /** @description Active cycle ID */
+        cycle_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.RestartInstallReconcileCycleRequest"];
+      };
+    };
+    responses: {
+      /** @description Accepted */
+      202: {
+        content: {
+          "application/json": components["schemas"]["service.ReconcileCycleResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Retry the latest failed cycle on its pinned target */
+  RetryInstallReconcileCycle: {
+    parameters: {
+      path: {
+        /** @description Install ID */
+        install_id: string;
+        /** @description Failed cycle ID */
+        cycle_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.RetryInstallReconcileCycleRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.ReconcileCycleResponse"];
+        };
+      };
+      /** @description Created */
+      201: {
+        content: {
+          "application/json": components["schemas"]["service.ReconcileCycleResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** List resource attempts grouped by cycle, newest cycles first */
+  GetInstallReconcileResourceAttempts: {
+    parameters: {
+      query?: {
+        /** @description Cycle ID from the previous page */
+        before?: string;
+        /** @description Only failed attempts, excluding internal retries */
+        failures?: boolean;
+      };
+      path: {
+        /** @description Install ID */
+        install_id: string;
+        /** @description Install resource ID */
+        resource_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.ReconcileHistory"];
         };
       };
       /** @description Not Found */

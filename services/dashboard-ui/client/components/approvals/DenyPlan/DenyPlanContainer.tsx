@@ -69,8 +69,8 @@ export const DenyPlanModalContainer = ({
         denyType === 'deny-skip-current' ? (
           <Toast heading="Plan skipped" theme="success">
             <Text>
-              The workflow continues. Check later steps in this group —
-              skipping a plan does not always discard them.
+              The workflow continues. Check later steps in this group — skipping
+              a plan does not always discard them.
             </Text>
           </Toast>
         ) : (
@@ -97,7 +97,14 @@ export const DenyPlanModalContainer = ({
 
   return (
     <DenyPlanModal
-      modalCopy={modalCopy}
+      modalCopy={
+        step.metadata?.reconcile_resource_id
+          ? {
+              ...modalCopy,
+              message: `${modalCopy.message} This decision applies only to “${step.name}”. It does not change the desired configuration.`,
+            }
+          : modalCopy
+      }
       isPending={isPending}
       error={error}
       onSubmit={() =>

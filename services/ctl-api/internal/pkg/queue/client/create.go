@@ -38,6 +38,23 @@ type CreateQueueRequest struct {
 	MaxDepth    int
 }
 
+func (req *CreateQueueRequest) Queue() app.Queue {
+	return app.Queue{
+		OrgID:       req.OrgID,
+		OwnerID:     req.OwnerID,
+		OwnerType:   req.OwnerType,
+		Name:        req.Name,
+		Metadata:    req.Metadata,
+		MaxInFlight: req.MaxInFlight,
+		MaxDepth:    req.MaxDepth,
+		Workflow: signaldb.WorkflowRef{
+			Namespace:  req.Namespace,
+			IDTemplate: defaultQueueWorkflowIDTemplate,
+			TaskQueue:  taskqueue.For(req.Namespace, req.Name),
+		},
+	}
+}
+
 // @temporal-gen-v2 activity
 // @start-to-close-timeout 1m
 func (c *Client) Create(ctx context.Context, req *CreateQueueRequest) (*app.Queue, error) {
@@ -75,20 +92,7 @@ func (c *Client) Create(ctx context.Context, req *CreateQueueRequest) (*app.Queu
 		return nil, errors.Wrap(res.Error, "unable to find existing queue")
 	}
 
-	q := app.Queue{
-		OrgID:       req.OrgID,
-		OwnerID:     req.OwnerID,
-		OwnerType:   req.OwnerType,
-		Name:        req.Name,
-		Metadata:    req.Metadata,
-		MaxInFlight: req.MaxInFlight,
-		MaxDepth:    req.MaxDepth,
-		Workflow: signaldb.WorkflowRef{
-			Namespace:  req.Namespace,
-			IDTemplate: defaultQueueWorkflowIDTemplate,
-			TaskQueue:  taskqueue.For(req.Namespace, req.Name),
-		},
-	}
+	q := req.Queue()
 	res = c.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&q)
 	if res.Error != nil {
 		return nil, errors.Wrap(res.Error, "unable to create queue")

@@ -27,6 +27,29 @@ import (
 // Deprecated: Use lifecyclephase.Phase constants directly.
 type InstallLifecycleStatus = lifecyclephase.Phase
 
+type InstallReconcileMode string // @name app.InstallReconcileMode
+
+const (
+	InstallReconcileModeOff        InstallReconcileMode = "off"
+	InstallReconcileModeManual     InstallReconcileMode = "manual"
+	InstallReconcileModeContinuous InstallReconcileMode = "continuous"
+)
+
+func (m InstallReconcileMode) Valid() bool {
+	switch m {
+	case InstallReconcileModeOff, InstallReconcileModeManual, InstallReconcileModeContinuous:
+		return true
+	}
+	return false
+}
+
+func (i *Install) EffectiveReconcileMode() InstallReconcileMode {
+	if i == nil || !i.ReconcileMode.Valid() {
+		return InstallReconcileModeOff
+	}
+	return i.ReconcileMode
+}
+
 type Install struct {
 	ID             string                        `gorm:"primary_key;check:id_checker,char_length(id)=26" json:"id,omitzero" temporaljson:"id,omitzero,omitempty"`
 	CreatedByID    string                        `json:"created_by_id,omitzero" gorm:"not null;default:null" temporaljson:"created_by_id,omitzero,omitempty"`
@@ -60,6 +83,8 @@ type Install struct {
 	AppID string `json:"app_id,omitzero" gorm:"notnull;index:idx_app_install_name,unique" temporaljson:"app_id,omitzero,omitempty"`
 
 	SandboxMode sql.NullBool `json:"sandbox_mode,omitempty" gorm:"column:sandbox_mode" temporaljson:"sandbox_mode,omitempty"`
+
+	ReconcileMode InstallReconcileMode `json:"reconcile_mode,omitzero" gorm:"column:reconcile_mode;default:'off'" swaggertype:"string" temporaljson:"reconcile_mode,omitzero,omitempty"`
 
 	AppConfigID string    `json:"app_config_id,omitzero" temporaljson:"app_config_id,omitzero,omitempty"`
 	AppConfig   AppConfig `json:"-" temporaljson:"app_config,omitzero,omitempty"`

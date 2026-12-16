@@ -4,6 +4,29 @@ import configdiff "github.com/nuonco/nuon/pkg/config/diff"
 
 type InstallConfigImpact string
 
+type InstallResourceChanges struct {
+	PreviousConfigID string   `json:"previous_config_id"`
+	AdvancedAt       int64    `json:"advanced_at"`
+	Stack            bool     `json:"stack"`
+	Sandbox          bool     `json:"sandbox"`
+	Components       []string `json:"components,omitempty"`
+}
+
+func (d *InstallConfigDiff) ResourceChanges(previous string) InstallResourceChanges {
+	changes := InstallResourceChanges{PreviousConfigID: previous, Stack: d.StackChanged, Sandbox: d.SandboxChanged || d.SandboxBuildChanged}
+	for _, entries := range [][]ComponentDiffEntry{d.Added, d.Changed, d.Removed} {
+		for _, entry := range entries {
+			changes.Components = append(changes.Components, entry.ComponentID)
+		}
+	}
+	for _, entry := range d.Unchanged {
+		if entry.BuildChanged {
+			changes.Components = append(changes.Components, entry.ComponentID)
+		}
+	}
+	return changes
+}
+
 const (
 	InstallConfigImpactStackConfig  InstallConfigImpact = "stack_config"
 	InstallConfigImpactPermissions  InstallConfigImpact = "permissions"

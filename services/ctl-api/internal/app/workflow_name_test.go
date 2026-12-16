@@ -33,6 +33,7 @@ var allWorkflowTypes = []WorkflowType{
 	WorkflowTypeRunbookRun,
 	WorkflowTypeComponentEnabled,
 	WorkflowTypeComponentDisabled,
+	WorkflowTypeReconcile,
 }
 
 func TestWorkflowTypeTitlesAreExhaustive(t *testing.T) {
