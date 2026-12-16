@@ -172,6 +172,9 @@ func (s *service) PostStackPhoneHome(ctx *gin.Context) {
 		ctx.Error(fmt.Errorf("record stack phone home: %w", err))
 		return
 	}
+	if err := s.installsHelpers.RecordMarketplaceTemplate(ctx.Request.Context(), install.ID, req); err != nil {
+		s.l.Warn("unable to record aws marketplace template", zap.String("install_id", install.ID), zap.Error(err))
+	}
 	if run == nil {
 		ctx.JSON(http.StatusCreated, app.EmptyResponse{})
 		return

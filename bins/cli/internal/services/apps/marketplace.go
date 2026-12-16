@@ -108,27 +108,6 @@ func (s *Service) MarketplaceStage(ctx context.Context, appID, configID string, 
 	return nil
 }
 
-func (s *Service) MarketplaceRelease(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceContainerVersionRequest, wait bool, timeout time.Duration, asJSON bool) error {
-	appID, err := s.bundleAppID(ctx, appID)
-	if err != nil {
-		return ui.PrintError(err)
-	}
-	cs, err := s.api.CreateAppAWSMarketplaceContainerVersion(ctx, appID, req)
-	if err != nil {
-		return ui.PrintError(err)
-	}
-	if !wait {
-		if err := renderChangeSet(cs, asJSON); err != nil {
-			return err
-		}
-		if !asJSON {
-			ui.Printf("\nAWS Marketplace scans the images before the version is available.\nStatus: nuon marketplace change-set %s --app-id %s --wait\n", cs.ID, appID)
-		}
-		return nil
-	}
-	return s.waitAndRenderMarketplaceChangeSet(ctx, appID, cs.ID, timeout, asJSON)
-}
-
 func (s *Service) MarketplaceChangeSet(ctx context.Context, appID, changeSetID string, wait bool, timeout time.Duration, asJSON bool) error {
 	appID, err := s.bundleAppID(ctx, appID)
 	if err != nil {
@@ -159,6 +138,10 @@ func (s *Service) waitAndRenderMarketplaceChangeSet(ctx context.Context, appID, 
 // final change set; the caller owns stdout. A change set that ends in a state
 // other than SUCCEEDED is returned together with an error.
 func (s *Service) waitMarketplaceChangeSet(ctx context.Context, appID, changeSetID string, timeout time.Duration, quiet bool) (*models.AwsmarketplaceChangeSet, error) {
+	return s.pollMarketplaceChangeSet(ctx, appID, changeSetID, timeout, marketplaceChangeSetPollInterval, quiet)
+}
+
+func (s *Service) pollMarketplaceChangeSet(ctx context.Context, appID, changeSetID string, timeout, interval time.Duration, quiet bool) (*models.AwsmarketplaceChangeSet, error) {
 	if timeout <= 0 {
 		return nil, &ui.CLIUserError{Msg: "timeout must be positive"}
 	}
@@ -166,7 +149,7 @@ func (s *Service) waitMarketplaceChangeSet(ctx context.Context, appID, changeSet
 	defer cancel()
 	spinner := bubbles.NewSpinnerView(quiet, s.cfg.Interactive)
 	spinner.Start("Waiting for change set " + changeSetID)
-	ticker := time.NewTicker(marketplaceChangeSetPollInterval)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		cs, err := s.api.GetAppAWSMarketplaceChangeSet(pollCtx, appID, changeSetID)

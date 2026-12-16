@@ -305,44 +305,163 @@ func ContainerVersionChange(productID string, v ContainerVersion) (Change, error
 	}, nil
 }
 
-// QuickLaunchTemplateChange points the SaaS product's Quick Launch delivery
-// option at a new template and at the given delivery URLs. UpdateDeliveryOptions
-// replaces the option's details, so everything else is carried over from the
-// live entity, as is any delivery URL left empty.
-func QuickLaunchTemplateChange(productID, deliveryOptionID, templateURL string, urls DeliveryURLs, entity map[string]any) (Change, string, error) {
+const MaxQuickLaunchTemplates = 20
+
+type DeploymentTemplate struct {
+	Title       string
+	TemplateURL string
+}
+
+type TemplateLimitError struct {
+	DeliveryOptionID string
+	Count            int
+}
+
+func (e *TemplateLimitError) Error() string {
+	return fmt.Sprintf("delivery option %s already lists %d templates, the AWS Marketplace limit is %d", e.DeliveryOptionID, e.Count, MaxQuickLaunchTemplates)
+}
+
+// QuickLaunchTemplateChange lists a new template first on the SaaS product's
+// Quick Launch delivery option and points it at the given delivery URLs.
+// UpdateDeliveryOptions replaces the option's details, so everything else is
+// carried over from the live entity, as is any delivery URL left empty.
+func QuickLaunchTemplateChange(productID, deliveryOptionID string, add *DeploymentTemplate, urls DeliveryURLs, entity map[string]any) (Change, string, error) {
+	return QuickLaunchTemplateChangeRetiring(productID, deliveryOptionID, add, nil, urls, entity)
+}
+
+// QuickLaunchTemplateChangeRetiring is QuickLaunchTemplateChange that also
+// removes the listed templates with the given titles in the same change set,
+// which frees slots under the template limit before the new one is counted.
+func QuickLaunchTemplateChangeRetiring(productID, deliveryOptionID string, add *DeploymentTemplate, retire []string, urls DeliveryURLs, entity map[string]any) (Change, string, error) {
 	opt, err := quickLaunchDeliveryOption(entity, deliveryOptionID)
 	if err != nil {
 		return Change{}, "", err
 	}
 	id, _ := opt["Id"].(string)
 
-	var templates []any
-	cfnCount := 0
-	for _, raw := range asSlice(opt["DeploymentTemplates"]) {
-		tpl, ok := raw.(map[string]any)
-		if !ok {
+	retiring := map[string]bool{}
+	for _, title := range retire {
+		retiring[title] = true
+	}
+	var live []map[string]any
+	for _, tpl := range liveDeploymentTemplates(opt) {
+		if t, _ := tpl["Title"].(string); t != "" && retiring[t] {
+			delete(retiring, t)
 			continue
 		}
-		cfn := map[string]any{"TemplateUrl": tpl["TemplateUrl"]}
-		if name, ok := tpl["DefaultStackName"]; ok {
-			cfn["DefaultStackName"] = name
-		}
-		if t, _ := tpl["Type"].(string); t == cloudFormationTemplateType || t == "" {
-			cfnCount++
-			cfn["TemplateUrl"] = templateURL
-		}
-		out := map[string]any{"CloudFormationDetails": cfn}
-		for _, k := range []string{"Title", "Description", "IamPolicy"} {
-			if v, ok := tpl[k]; ok {
-				out[k] = v
-			}
-		}
-		templates = append(templates, out)
+		live = append(live, tpl)
 	}
-	if cfnCount != 1 {
-		return Change{}, "", fmt.Errorf("delivery option %s has %d CloudFormation templates, expected exactly 1", id, cfnCount)
+	for title := range retiring {
+		return Change{}, "", fmt.Errorf("delivery option %s does not list a template titled %q", id, title)
+	}
+	var first map[string]any
+	for _, tpl := range live {
+		if isCloudFormationTemplate(tpl) {
+			first = tpl
+			break
+		}
+	}
+	if first == nil {
+		return Change{}, "", fmt.Errorf("delivery option %s has no CloudFormation template", id)
 	}
 
+	templates := make([]any, 0, len(live)+1)
+	if add != nil {
+		if len(live) >= MaxQuickLaunchTemplates {
+			return Change{}, "", &TemplateLimitError{DeliveryOptionID: id, Count: len(live)}
+		}
+		cfn := map[string]any{"TemplateUrl": add.TemplateURL}
+		if name, ok := first["DefaultStackName"]; ok {
+			cfn["DefaultStackName"] = name
+		}
+		tpl := map[string]any{"Title": add.Title, "CloudFormationDetails": cfn}
+		for _, k := range []string{"Description", "IamPolicy"} {
+			if v, ok := first[k]; ok {
+				tpl[k] = v
+			}
+		}
+		templates = append(templates, tpl)
+	}
+	for _, tpl := range live {
+		templates = append(templates, carryOverTemplate(tpl))
+	}
+	return deliveryOptionTemplatesChange(productID, id, opt, templates, urls), id, nil
+}
+
+func RetireQuickLaunchTemplateChange(productID, deliveryOptionID, title string, entity map[string]any) (Change, error) {
+	opt, err := quickLaunchDeliveryOption(entity, deliveryOptionID)
+	if err != nil {
+		return Change{}, err
+	}
+	id, _ := opt["Id"].(string)
+
+	live := liveDeploymentTemplates(opt)
+	templates := make([]any, 0, len(live))
+	removed := 0
+	for _, tpl := range live {
+		if t, _ := tpl["Title"].(string); t == title {
+			removed++
+			continue
+		}
+		templates = append(templates, carryOverTemplate(tpl))
+	}
+	switch {
+	case removed == 0:
+		return Change{}, fmt.Errorf("delivery option %s does not list a template titled %q", id, title)
+	case removed > 1:
+		return Change{}, fmt.Errorf("delivery option %s lists %d templates titled %q", id, removed, title)
+	case len(templates) == 0:
+		return Change{}, fmt.Errorf("template %q is the only one delivery option %s lists", title, id)
+	}
+	return deliveryOptionTemplatesChange(productID, id, opt, templates, DeliveryURLs{}), nil
+}
+
+func QuickLaunchTemplates(entity map[string]any, deliveryOptionID string) (string, []DeploymentTemplate, error) {
+	opt, err := quickLaunchDeliveryOption(entity, deliveryOptionID)
+	if err != nil {
+		return "", nil, err
+	}
+	id, _ := opt["Id"].(string)
+	var out []DeploymentTemplate
+	for _, tpl := range liveDeploymentTemplates(opt) {
+		t := DeploymentTemplate{}
+		t.Title, _ = tpl["Title"].(string)
+		t.TemplateURL, _ = tpl["TemplateUrl"].(string)
+		out = append(out, t)
+	}
+	return id, out, nil
+}
+
+func liveDeploymentTemplates(opt map[string]any) []map[string]any {
+	var out []map[string]any
+	for _, raw := range asSlice(opt["DeploymentTemplates"]) {
+		if tpl, ok := raw.(map[string]any); ok {
+			out = append(out, tpl)
+		}
+	}
+	return out
+}
+
+func isCloudFormationTemplate(tpl map[string]any) bool {
+	t, _ := tpl["Type"].(string)
+	return t == cloudFormationTemplateType || t == ""
+}
+
+func carryOverTemplate(tpl map[string]any) map[string]any {
+	cfn := map[string]any{"TemplateUrl": tpl["TemplateUrl"]}
+	if name, ok := tpl["DefaultStackName"]; ok {
+		cfn["DefaultStackName"] = name
+	}
+	out := map[string]any{"CloudFormationDetails": cfn}
+	for _, k := range []string{"Title", "Description", "IamPolicy"} {
+		if v, ok := tpl[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func deliveryOptionTemplatesChange(productID, id string, opt map[string]any, templates []any, urls DeliveryURLs) Change {
 	details := map[string]any{"DeploymentTemplates": templates}
 	for _, k := range []string{"LaunchUrl", "FulfillmentUrl", "UsageInstructions"} {
 		if v, ok := opt[k]; ok {
@@ -362,7 +481,7 @@ func QuickLaunchTemplateChange(productID, deliveryOptionID, templateURL string, 
 		Details: map[string]any{"DeliveryOptions": []any{
 			map[string]any{"Id": id, "Details": map[string]any{"SaaSUrlDeliveryOptionDetails": details}},
 		}},
-	}, id, nil
+	}
 }
 
 // FulfillmentURLChange points the first plain SaaS URL delivery option that
