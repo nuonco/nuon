@@ -19,10 +19,13 @@ const (
 	// covers a slow scan without holding a queue slot indefinitely.
 	maxPolls = 240
 	maxBusy  = 10
+
+	autoPublishTemplatesChangeID = "aws-marketplace-auto-publish-templates"
 )
 
 // Signal brings the app's AWS Marketplace listing in line with its
-// aws_marketplace.listing config, one change set at a time.
+// aws_marketplace.listing config, one change set at a time, then publishes
+// the Quick Launch template when the config sets auto_publish_templates.
 type Signal struct {
 	AppID string `json:"app_id" validate:"required"`
 
@@ -56,14 +59,40 @@ func (s *Signal) Validate(_ workflow.Context) error {
 }
 
 func (s *Signal) Execute(ctx workflow.Context) error {
-	owned := s.ChangeSetID
-	busy := 0
-	for range maxPolls {
+	err := awaitDone(ctx, s.ChangeSetID, func(owned string) (*listings.ReconcileResult, error) {
 		res, err := AwaitReconcileListing(ctx, ReconcileListingRequest{
 			Req: &ReconcileListingInput{AppID: s.AppID, ChangeSetID: owned},
 		})
 		if err != nil {
-			return fmt.Errorf("unable to reconcile aws marketplace listing: %w", err)
+			return nil, fmt.Errorf("unable to reconcile aws marketplace listing: %w", err)
+		}
+		return res, nil
+	})
+	if err != nil {
+		return err
+	}
+	if workflow.GetVersion(ctx, autoPublishTemplatesChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return nil
+	}
+	return awaitDone(ctx, "", func(owned string) (*listings.ReconcileResult, error) {
+		res, err := AwaitAutoPublishTemplates(ctx, AutoPublishTemplatesRequest{
+			Req: &AutoPublishTemplatesInput{AppID: s.AppID, ChangeSetID: owned},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("unable to auto publish aws marketplace template: %w", err)
+		}
+		return res, nil
+	})
+}
+
+// awaitDone runs step until it reports done, sleeping while a change set it
+// depends on is running or the product is busy with another one.
+func awaitDone(ctx workflow.Context, owned string, step func(owned string) (*listings.ReconcileResult, error)) error {
+	busy := 0
+	for range maxPolls {
+		res, err := step(owned)
+		if err != nil {
+			return err
 		}
 		switch res.Next {
 		case listings.NextDone:

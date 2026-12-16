@@ -1,22 +1,13 @@
 package service
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"path"
 	"regexp"
-	"sort"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
-	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/gin-gonic/gin"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
@@ -24,13 +15,6 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/cloudformation"
-)
-
-const (
-	marketplacePackageRoot      = "pkg/"
-	marketplaceLatestPackageKey = "pkg/latest.json"
-	marketplaceHashPrefixLen    = 16
 )
 
 var marketplaceVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -51,19 +35,6 @@ type AWSMarketplaceStagedPackage struct {
 	TemplateURL      string `json:"template_url"`
 	ChangeSetID      string `json:"change_set_id,omitempty"`
 	DeliveryOptionID string `json:"delivery_option_id,omitempty"`
-}
-
-type marketplaceLatestPackage struct {
-	Hash               string `json:"hash"`
-	AppConfigID        string `json:"app_config_id"`
-	TemplateURL        string `json:"template_url"`
-	SubmittedHash      string `json:"submitted_hash,omitempty"`
-	SubmittedProductID string `json:"submitted_product_id,omitempty"`
-	ChangeSetID        string `json:"change_set_id,omitempty"`
-}
-
-func (m *marketplaceLatestPackage) submittedTo(hash, productID string) bool {
-	return m != nil && m.Hash == hash && m.SubmittedHash == hash && m.SubmittedProductID == productID
 }
 
 // @ID			StageAppConfigAWSMarketplacePackage
@@ -112,6 +83,20 @@ func (s *service) StageAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 		ctx.Error(stderr.ErrUser{Err: err, Description: "the app config has no aws_marketplace config"})
 		return
 	}
+	if req.Submit && !req.Force {
+		drives, err := listings.DrivesListing(reqCtx, s.db, cfg.AppID, cfg.ID)
+		if err != nil {
+			ctx.Error(err)
+			return
+		}
+		if !drives {
+			ctx.Error(stderr.ErrUser{
+				Err:         fmt.Errorf("app config %s does not drive the listing", cfg.ID),
+				Description: "this app config does not drive the listing: when a branch sets aws_marketplace listing_branch to its own name, only that branch's newest config drives it, and a config that names another branch never does. Pass force to submit it anyway",
+			})
+			return
+		}
+	}
 	if mp.SellerCloudConnectionID == "" || mp.PackageBucketName == "" {
 		ctx.Error(stderr.ErrUser{
 			Err:         fmt.Errorf("aws_marketplace config %s is incomplete", mp.ID),
@@ -136,213 +121,12 @@ func (s *service) StageAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 }
 
 func (s *service) stageMarketplacePackage(ctx context.Context, cfg *app.AppConfig, mp *app.AppAWSMarketplaceConfig, req StageAWSMarketplacePackageRequest) (*AWSMarketplaceStagedPackage, error) {
-	region := mp.PackageBucketRegion
-	if region == "" {
-		region = awsmarketplace.Region
-	}
-	compile := func(prefix string) ([]marketplacePackageFile, error) {
-		pkg := &cloudformation.MarketplacePackage{
-			S3BucketName:      mp.PackageBucketName,
-			S3BucketRegion:    region,
-			S3KeyPrefix:       prefix,
-			AgreementCheckURL: req.AgreementCheckURL,
-		}
-		root, nested, err := s.compileMarketplaceTemplate(ctx, cfg, pkg)
-		if err != nil {
-			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
-		}
-		files, err := s.marketplacePackageFiles(ctx, root, nested)
-		if err != nil {
-			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
-		}
-		return files, nil
-	}
-
-	files, err := compile(marketplacePackageRoot)
+	staged, err := listings.Stage(ctx, s.marketplacePackager.StageDeps(cfg, mp), mp, listings.StageRequest(req))
 	if err != nil {
 		return nil, err
 	}
-	hash := marketplacePackageHash(files, cfg.ID)
-	prefix := marketplacePackageRoot + hash[:marketplaceHashPrefixLen] + "/"
-	out := &AWSMarketplaceStagedPackage{
-		Hash:         hash,
-		Bucket:       mp.PackageBucketName,
-		BucketRegion: region,
-		KeyPrefix:    prefix,
-		TemplateURL:  marketplaceObjectURL(mp.PackageBucketName, region, prefix+marketplaceRootTemplateKey),
-	}
-
-	sellerCfg, err := s.installsHelpers.MarketplaceSellerAWSConfig(ctx, cfg.OrgID, mp.SellerCloudConnectionID)
-	if err != nil {
-		return nil, err
-	}
-	bucketCfg := sellerCfg.Copy()
-	bucketCfg.Region = region
-	s3c := s3.NewFromConfig(bucketCfg)
-
-	latest, err := readMarketplaceLatestPackage(ctx, s3c, mp.PackageBucketName)
-	if err != nil {
-		return nil, err
-	}
-	if latest != nil {
-		out.PreviousHash = latest.Hash
-	}
-
-	marker := marketplaceLatestPackage{Hash: hash, AppConfigID: cfg.ID, TemplateURL: out.TemplateURL}
-	if latest.submittedTo(hash, mp.SaaSProductID) {
-		marker.SubmittedHash, marker.SubmittedProductID, marker.ChangeSetID = latest.SubmittedHash, latest.SubmittedProductID, latest.ChangeSetID
-	}
-
-	out.Changed = latest == nil || latest.Hash != hash
-	if out.Changed || req.Force {
-		files, err := compile(prefix)
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range files {
-			if err := putMarketplaceObject(ctx, s3c, mp.PackageBucketName, prefix+f.key, f.data); err != nil {
-				return nil, err
-			}
-		}
-		if err := writeMarketplaceLatestPackage(ctx, s3c, mp.PackageBucketName, marker); err != nil {
-			return nil, err
-		}
-	}
-
-	urls := awsmarketplace.PlaneDeliveryURLs(s.cfg.PublicAPIURL)
-	submit := req.Submit && (marker.SubmittedHash != hash || req.Force)
-	var catalog awsmarketplace.CatalogClient
-	var entity map[string]any
-	var revision string
-	if req.Submit {
-		catalog = awsmarketplace.NewCatalog(sellerCfg)
-		entity, revision, err = catalog.DescribeEntityRevision(ctx, mp.SaaSProductID)
-		if err != nil {
-			return nil, err
-		}
-		if revision, err = listings.RetryRevision(ctx, s.db, cfg.AppID, mp.SaaSProductID, revision); err != nil {
-			return nil, err
-		}
-		match, err := awsmarketplace.QuickLaunchURLsMatch(entity, mp.DeliveryOptionID, urls)
-		if err != nil {
-			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
-		}
-		submit = submit || !match
-	}
-
-	if submit {
-		change, deliveryOptionID, err := awsmarketplace.QuickLaunchTemplateChange(mp.SaaSProductID, mp.DeliveryOptionID, out.TemplateURL, urls, entity)
-		if err != nil {
-			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
-		}
-		id, err := catalog.StartChangeSet(ctx, "nuon-quick-launch-"+hash[:marketplaceHashPrefixLen], awsmarketplace.ChangeRequestToken("nuon-tpl-", revision, change), []awsmarketplace.Change{change})
-		if err != nil {
-			return nil, err
-		}
-		doneCtx := context.WithoutCancel(ctx)
-		out.ChangeSetID = id
-		out.DeliveryOptionID = deliveryOptionID
-		s.recordMarketplaceChangeSet(doneCtx, &app.AppAWSMarketplaceChangeSet{
-			OrgID:          cfg.OrgID,
-			AppID:          cfg.AppID,
-			AppConfigID:    cfg.ID,
-			ChangeSetID:    id,
-			Name:           "nuon-quick-launch-" + hash[:marketplaceHashPrefixLen],
-			EntityID:       mp.SaaSProductID,
-			Kind:           app.AWSMarketplaceChangeSetKindQuickLaunchTemplate,
-			PackageHash:    hash,
-			TemplateURL:    out.TemplateURL,
-			FulfillmentURL: urls.FulfillmentURL,
-			LaunchURL:      urls.LaunchURL,
-		})
-		marker.SubmittedHash, marker.SubmittedProductID, marker.ChangeSetID = hash, mp.SaaSProductID, id
-		if err := writeMarketplaceLatestPackage(doneCtx, s3c, mp.PackageBucketName, marker); err != nil {
-			return nil, err
-		}
-	} else if change, ok := awsmarketplace.FulfillmentURLChange(mp.SaaSProductID, entity, urls); req.Submit && ok {
-		name := "nuon-fulfillment-" + hash[:marketplaceHashPrefixLen]
-		id, err := catalog.StartChangeSet(ctx, name, awsmarketplace.ChangeRequestToken("nuon-ful-", revision, change), []awsmarketplace.Change{change})
-		if err != nil {
-			return nil, err
-		}
-		out.ChangeSetID = id
-		s.recordMarketplaceChangeSet(context.WithoutCancel(ctx), &app.AppAWSMarketplaceChangeSet{
-			OrgID:          cfg.OrgID,
-			AppID:          cfg.AppID,
-			AppConfigID:    cfg.ID,
-			ChangeSetID:    id,
-			Name:           name,
-			EntityID:       mp.SaaSProductID,
-			Kind:           app.AWSMarketplaceChangeSetKindFulfillmentURL,
-			PackageHash:    hash,
-			FulfillmentURL: urls.FulfillmentURL,
-		})
-	} else if marker.SubmittedHash == hash {
-		out.ChangeSetID = marker.ChangeSetID
-	}
-	return out, nil
-}
-
-// marketplacePackageHash ignores the app config ID so a new config with the same
-// stack hashes the same and does not trigger a new Marketplace submission.
-func marketplacePackageHash(files []marketplacePackageFile, appConfigID string) string {
-	sorted := append([]marketplacePackageFile(nil), files...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].key < sorted[j].key })
-	h := sha256.New()
-	for _, f := range sorted {
-		data := f.data
-		if appConfigID != "" {
-			data = bytes.ReplaceAll(data, []byte(appConfigID), []byte("__NUON_APP_CONFIG_ID__"))
-		}
-		fmt.Fprintf(h, "%s\x00%d\x00", f.key, len(data))
-		h.Write(data)
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
-
-func marketplaceObjectURL(bucket, region, key string) string {
-	return fmt.Sprintf("https://%s.s3.%s.amazonaws.com/%s", bucket, region, key)
-}
-
-func readMarketplaceLatestPackage(ctx context.Context, s3c *s3.Client, bucket string) (*marketplaceLatestPackage, error) {
-	obj, err := s3c.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(marketplaceLatestPackageKey)})
-	if err != nil {
-		var noKey *s3types.NoSuchKey
-		if errors.As(err, &noKey) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("unable to read %s from %s: %w", marketplaceLatestPackageKey, bucket, err)
-	}
-	defer obj.Body.Close()
-	var latest marketplaceLatestPackage
-	if err := json.NewDecoder(io.LimitReader(obj.Body, 64<<10)).Decode(&latest); err != nil {
-		return nil, nil
-	}
-	return &latest, nil
-}
-
-func writeMarketplaceLatestPackage(ctx context.Context, s3c *s3.Client, bucket string, latest marketplaceLatestPackage) error {
-	data, err := json.Marshal(latest)
-	if err != nil {
-		return err
-	}
-	return putMarketplaceObject(ctx, s3c, bucket, marketplaceLatestPackageKey, data)
-}
-
-func putMarketplaceObject(ctx context.Context, s3c *s3.Client, bucket, key string, data []byte) error {
-	contentType := "application/x-yaml"
-	if ext := path.Ext(key); ext == ".json" || ext == ".template" {
-		contentType = "application/json"
-	}
-	if _, err := s3c.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:      aws.String(bucket),
-		Key:         aws.String(key),
-		Body:        bytes.NewReader(data),
-		ContentType: aws.String(contentType),
-	}); err != nil {
-		return fmt.Errorf("unable to upload %s to %s: %w", key, bucket, err)
-	}
-	return nil
+	out := AWSMarketplaceStagedPackage(*staged)
+	return &out, nil
 }
 
 type CreateAWSMarketplaceContainerVersionRequest struct {
@@ -449,6 +233,16 @@ func (s *service) GetAppAWSMarketplaceChangeSet(ctx *gin.Context) {
 		Where(app.AppAWSMarketplaceChangeSet{OrgID: org.ID, AppID: ctx.Param("app_id"), ChangeSetID: ctx.Param("change_set_id")}).
 		First(&cs).Error; err != nil {
 		ctx.Error(fmt.Errorf("unable to get aws marketplace change set: %w", err))
+		return
+	}
+	if cs.FailureCode == listings.AutoPublishFailureCode {
+		ctx.JSON(http.StatusOK, &awsmarketplace.ChangeSet{
+			ID:                 cs.ChangeSetID,
+			Name:               cs.Name,
+			Status:             awsmarketplace.ChangeSetFailed,
+			FailureCode:        cs.FailureCode,
+			FailureDescription: cs.FailureDescription,
+		})
 		return
 	}
 	catalog, err := s.changeSetCatalog(reqCtx, &cs, nil)

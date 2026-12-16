@@ -570,6 +570,28 @@ func (s *ReconcileTestSuite) TestResourceInUse() {
 	s.Equal(app.AWSMarketplaceListingStatusLimited, s.reload(f).Status)
 }
 
+func (s *ReconcileTestSuite) TestWaitsForTemplateChangeSetOnProduct() {
+	l := listingConfig()
+	f := s.newFixture(l, createdListing())
+	f.catalog.entities["prod-acme"]["Description"].(map[string]any)["ProductTitle"] = "Old title"
+	s.Require().NoError(listings.InsertChangeSet(f.ctx, s.deps.DB, &app.AppAWSMarketplaceChangeSet{
+		OrgID: f.mp.OrgID, AppID: f.appID, ChangeSetID: "cs-template", Name: "nuon-quick-launch-abc",
+		EntityID: "prod-acme", Kind: app.AWSMarketplaceChangeSetKindQuickLaunchTemplate,
+	}))
+	f.catalog.changeSets["cs-template"] = &awsmarketplace.ChangeSet{ID: "cs-template", Status: "APPLYING"}
+
+	res := s.reconcile(f, "")
+	s.Equal(listings.NextWait, res.Next)
+	s.Empty(res.ChangeSetID)
+	s.Empty(f.catalog.started)
+
+	f.catalog.changeSets["cs-template"].Status = awsmarketplace.ChangeSetFailed
+	res = s.reconcile(f, "")
+	s.Equal(listings.NextWait, res.Next)
+	s.Require().Len(f.catalog.started, 1)
+	s.Equal(app.AWSMarketplaceChangeSetKindListingUpdate, s.changeSet(f, res.ChangeSetID).Kind)
+}
+
 func (s *ReconcileTestSuite) TestValidationFailure() {
 	l := listingConfig()
 	l.LogoURL = "https://example.com/logo-v2.png"
