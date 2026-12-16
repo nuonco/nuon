@@ -121,6 +121,11 @@ type Install struct {
 	SandboxHealthStatus  string `json:"sandbox_health_status,omitzero" gorm:"column:sandbox_health_status;default:''" temporaljson:"sandbox_health_status,omitzero,omitempty"`
 	SandboxHealthMessage string `json:"sandbox_health_message,omitzero" gorm:"column:sandbox_health_message;default:''" temporaljson:"sandbox_health_message,omitzero,omitempty"`
 
+	// AWSMarketplaceLicenseARN is the license AWS granted the buyer for a
+	// Marketplace install. It is recorded for reference; installs are still keyed
+	// by agreement ID.
+	AWSMarketplaceLicenseARN *string `json:"aws_marketplace_license_arn,omitzero" gorm:"column:aws_marketplace_license_arn" temporaljson:"aws_marketplace_license_arn,omitzero,omitempty"`
+
 	// LastHealthReportAt is when a runner last reported component health. It is
 	// how the staleness sweep finds installs that went quiet without polling
 	// every install individually.
@@ -136,6 +141,8 @@ type Install struct {
 	// wire and the secret's location must not be, and json:"-" on a nested field
 	// would exclude it from the jsonb value too, not just the API response.
 	PhoneHomeAuth *PhoneHomeAuth `json:"-" gorm:"type:jsonb" temporaljson:"-"`
+
+	AWSMarketplaceTemplate *InstallAWSMarketplaceTemplate `json:"aws_marketplace_template,omitempty" gorm:"type:jsonb" temporaljson:"aws_marketplace_template,omitzero,omitempty"`
 
 	// generated view current view
 
@@ -661,5 +668,42 @@ func (p PhoneHomeAuth) Value() (driver.Value, error) {
 }
 
 func (PhoneHomeAuth) GormDataType() string {
+	return "jsonb"
+}
+
+type InstallAWSMarketplaceTemplate struct {
+	KeyPrefix  string    `json:"key_prefix"`
+	StackID    string    `json:"stack_id,omitempty"`
+	Region     string    `json:"region,omitempty"`
+	RevisionID string    `json:"revision_id,omitempty"`
+	ReportedAt time.Time `json:"reported_at"`
+}
+
+func (t *InstallAWSMarketplaceTemplate) Scan(value interface{}) error {
+	if value == nil {
+		return nil
+	}
+
+	var bytes []byte
+	switch v := value.(type) {
+	case []byte:
+		bytes = v
+	case string:
+		bytes = []byte(v)
+	default:
+		return errors.Errorf("cannot scan %T into InstallAWSMarketplaceTemplate", value)
+	}
+	if len(bytes) == 0 {
+		return nil
+	}
+
+	return json.Unmarshal(bytes, t)
+}
+
+func (t InstallAWSMarketplaceTemplate) Value() (driver.Value, error) {
+	return json.Marshal(t)
+}
+
+func (InstallAWSMarketplaceTemplate) GormDataType() string {
 	return "jsonb"
 }

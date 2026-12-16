@@ -533,7 +533,11 @@ func marketplaceListingStatus(l *AWSMarketplaceListing) (AWSMarketplaceListingSt
 		case !cs.Status.Terminal():
 			return AWSMarketplaceListingStatusInProgress, fmt.Sprintf("AWS Marketplace is processing change set %s.", cs.ChangeSetID)
 		case cs.FailureCode == listings.AutoPublishFailureCode:
-			return AWSMarketplaceListingStatusFailed, "Automatic template publish failed before AWS Marketplace received it. The listing is unchanged."
+			desc := "Automatic template publish failed before AWS Marketplace received it. The listing is unchanged."
+			if cs.FailureDescription != "" {
+				desc += " " + cs.FailureDescription
+			}
+			return AWSMarketplaceListingStatusFailed, desc
 		case cs.Status == app.AWSMarketplaceChangeSetStatusFailed:
 			return AWSMarketplaceListingStatusFailed, fmt.Sprintf("AWS Marketplace rejected change set %s. The listing is unchanged.", cs.ChangeSetID)
 		}

@@ -36,3 +36,33 @@ func TestInstallStackOutputsRunnerDisabled(t *testing.T) {
 		})
 	}
 }
+
+func TestInstallStackOutputsWorkloadBoundaryARN(t *testing.T) {
+	const boundaryARN = "arn:aws:iam::123456789012:policy/acme-workload-boundary"
+
+	t.Run("phone home payload with boundary populates the typed field", func(t *testing.T) {
+		outputs := InstallStackOutputs{Data: pgtype.Hstore{
+			"account_id":            generics.ToPtr("123456789012"),
+			"region":                generics.ToPtr("us-east-1"),
+			"workload_boundary_arn": generics.ToPtr(boundaryARN),
+		}}
+		require.NoError(t, outputs.AfterQuery(nil))
+
+		require.NotNil(t, outputs.AWSStackOutputs)
+		require.Equal(t, boundaryARN, outputs.AWSStackOutputs.WorkloadBoundaryARN)
+		require.Equal(t, "123456789012", outputs.AWSStackOutputs.AccountID)
+		require.Contains(t, outputs.DataContents, "workload_boundary_arn")
+	})
+
+	t.Run("payload without boundary leaves the field empty", func(t *testing.T) {
+		outputs := InstallStackOutputs{Data: pgtype.Hstore{
+			"account_id": generics.ToPtr("123456789012"),
+			"region":     generics.ToPtr("us-east-1"),
+		}}
+		require.NoError(t, outputs.AfterQuery(nil))
+
+		require.NotNil(t, outputs.AWSStackOutputs)
+		require.Empty(t, outputs.AWSStackOutputs.WorkloadBoundaryARN)
+		require.NotContains(t, outputs.DataContents, "workload_boundary_arn")
+	})
+}
