@@ -96,17 +96,24 @@ type InstallReconcileRun struct {
 } // @name service.InstallReconcileRun
 
 type InstallReconcile struct {
-	Mode              app.InstallReconcileMode      `json:"mode" swaggertype:"string"`
-	Draining          bool                          `json:"draining,omitempty"`
-	ActiveDeployments []InstallReconcileWorkflowRef `json:"active_deployments,omitempty"`
-	ExemptRunbooks    []InstallReconcileWorkflowRef `json:"exempt_runbooks,omitempty"`
-	AppConfigID       string                        `json:"app_config_id"`
-	InputsID          string                        `json:"inputs_id,omitempty"`
-	InputsUpdatedAt   *time.Time                    `json:"inputs_updated_at,omitempty"`
-	BranchRun         *InstallOverviewCommit        `json:"branch_run,omitempty"`
-	Resources         []InstallReconcileResource    `json:"resources"`
-	LatestRun         *InstallReconcileRun          `json:"latest_run,omitempty"`
-	PreviousRun       *InstallReconcileRun          `json:"previous_run,omitempty"`
+	Convergence           string                             `json:"convergence" enums:"in-sync,drifted,unknown"`
+	InSyncCount           int                                `json:"in_sync_count"`
+	DriftedCount          int                                `json:"drifted_count"`
+	UnknownCount          int                                `json:"unknown_count"`
+	ActiveCycleID         string                             `json:"active_cycle_id,omitempty"`
+	LastSuccessfulCycleID string                             `json:"last_successful_cycle_id,omitempty"`
+	PendingChanges        bool                               `json:"pending_changes"`
+	Mode                  app.InstallReconcileMode           `json:"mode" swaggertype:"string"`
+	Draining              bool                               `json:"draining,omitempty"`
+	ActiveDeployments     []InstallReconcileWorkflowRef      `json:"active_deployments,omitempty"`
+	ExemptRunbooks        []InstallReconcileWorkflowRef      `json:"exempt_runbooks,omitempty"`
+	AppConfigID           string                             `json:"app_config_id"`
+	InputsID              string                             `json:"inputs_id,omitempty"`
+	InputsUpdatedAt       *time.Time                         `json:"inputs_updated_at,omitempty"`
+	BranchRun             *InstallOverviewCommit             `json:"branch_run,omitempty"`
+	Stack                 *InstallResourceSyncStatusResource `json:"stack,omitempty"`
+	Resources             []InstallReconcileResource         `json:"resources"`
+	LatestRun             *InstallReconcileRun               `json:"latest_run,omitempty"`
 } // @name service.InstallReconcile
 
 type StartReconcileRequest struct {
@@ -115,13 +122,11 @@ type StartReconcileRequest struct {
 	ApprovalOption      app.InstallApprovalOption `json:"approval_option,omitempty" swaggertype:"string"`
 	ExpectedAppConfigID string                    `json:"expected_app_config_id" validate:"required"`
 	ExpectedInputsID    string                    `json:"expected_inputs_id,omitempty"`
-	Restart             bool                      `json:"restart,omitempty"`
-	RetryCycleID        string                    `json:"retry_cycle_id,omitempty"`
-	ExpectedWorkflowID  string                    `json:"expected_workflow_id,omitempty"`
 	predecessor         string
 }
 
 type StartReconcileResult struct {
+	CycleID    string
 	WorkflowID string
 	Created    bool
 	Restarting bool
@@ -142,11 +147,36 @@ func NeedsReconcile(res *InstallResourceSyncStatusResource) bool {
 }
 
 func (s *Helpers) ReadReconcile(ctx context.Context, install *app.Install) (*InstallReconcile, error) {
-	status, st, err := s.evaluate(ctx, install, stateRead{})
+	out, err := s.reconcileState(ctx, install, stateRead{stackDiff: true})
 	if err != nil {
 		return nil, err
 	}
 	hooks, err := s.reconcileHooks(ctx, install.AppConfigID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out.Resources {
+		r := &out.Resources[i]
+		if r.Kind == InstallResourceSyncStatusResourceKindSandbox {
+			r.Hooks = hooks.sandbox
+		} else {
+			r.Hooks = hooks.component(r.ComponentID)
+		}
+	}
+	if out.BranchRun, err = s.branchRunForConfig(ctx, install.OrgID, install.AppConfigID); err != nil {
+		return nil, err
+	}
+	if err := s.populatePendingRuns(ctx, install, out); err != nil {
+		return nil, err
+	}
+	if err := s.applyLatestReconcile(ctx, install, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Helpers) reconcileState(ctx context.Context, install *app.Install, opts stateRead) (*InstallReconcile, error) {
+	status, st, err := s.evaluate(ctx, install, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -175,21 +205,20 @@ func (s *Helpers) ReadReconcile(ctx context.Context, install *app.Install) (*Ins
 		created := st.inputs.CreatedAt
 		out.InputsUpdatedAt = &created
 	}
-	if out.BranchRun, err = s.branchRunForConfig(ctx, install.OrgID, install.AppConfigID); err != nil {
-		return nil, err
-	}
-
 	stages := st.reconcileStages()
 	for i := range status.Resources {
 		res := status.Resources[i]
 		if res.Kind == InstallResourceSyncStatusResourceKindStack {
+			if opts.stackDiff {
+				res.AppliedDeployAt = res.appliedAt
+				out.Stack = &res
+			}
 			continue
 		}
 		row := InstallReconcileResource{
 			InstallResourceSyncStatusResource: res,
 			Stage:                             stages[res.ID],
 			NeedsReconcile:                    NeedsReconcile(&res),
-			Hooks:                             []InstallReconcileHook{},
 		}
 		switch res.Kind {
 		case InstallResourceSyncStatusResourceKindSandbox:
@@ -197,13 +226,11 @@ func (s *Helpers) ReadReconcile(ctx context.Context, install *app.Install) (*Ins
 				row.StateCheckedAt = &st.sandboxCheck.CreatedAt
 				row.driftCheckID = st.sandboxCheck.ID
 			}
-			row.Hooks = hooks.sandbox
 		default:
 			if check := st.driftChecks[res.ID]; check != nil {
 				row.StateCheckedAt = &check.CreatedAt
 				row.driftCheckID = check.ID
 			}
-			row.Hooks = hooks.component(res.ComponentID)
 		}
 		if count := keepsDrifting[res.ID]; count >= continuousStateDriftLimit {
 			row.KeepsDrifting = true
@@ -217,10 +244,6 @@ func (s *Helpers) ReadReconcile(ctx context.Context, install *app.Install) (*Ins
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-
-	if err := s.applyLatestReconcile(ctx, install, out); err != nil {
-		return nil, err
-	}
 	return out, nil
 }
 
@@ -346,16 +369,22 @@ func (s *Helpers) branchRunForConfig(ctx context.Context, orgID, appConfigID str
 	return CommitFromRun(&run), nil
 }
 
+func (s *Helpers) reconcileDecision(ctx context.Context, install *app.Install) (*InstallReconcile, error) {
+	view, err := s.reconcileState(ctx, install, stateRead{})
+	if err != nil {
+		return nil, err
+	}
+	view.LatestRun, err = s.LatestReconcileCycle(ctx, install)
+	return view, err
+}
+
 func (s *Helpers) applyLatestReconcile(ctx context.Context, install *app.Install, out *InstallReconcile) error {
-	runs, err := s.reconcileRuns(ctx, install, s.cycles(ctx, install), 2)
+	runs, err := s.reconcileRuns(ctx, install, s.cycles(ctx, install), 1)
 	if err != nil || len(runs) == 0 {
 		return err
 	}
 	run := &runs[0]
 	out.LatestRun = run
-	if len(runs) > 1 {
-		out.PreviousRun = &runs[1]
-	}
 	if !run.Active || run.WorkflowID == "" {
 		return nil
 	}
@@ -369,6 +398,7 @@ func reconcileRun(c *app.InstallReconcileCycle, workflows []app.Workflow) Instal
 		Predecessor: c.PredecessorCycleID, Incoming: c.Incoming, IncomingTruncated: c.IncomingTruncated, FollowUp: c.FollowUpRequested,
 		Stage: c.Stage, Trigger: c.Trigger, InputsID: c.InputsID, AppConfigID: c.AppConfigID, DriftKind: c.DriftKind,
 		StartReason: c.StartReason, Evidence: c.Evidence, resourceIDs: c.ResourceIDs,
+		ChangeSummary: summarizeChanges(c),
 	}
 	if c.Evidence != nil {
 		run.DriftedCount = len(c.Evidence.Resources)
@@ -480,6 +510,65 @@ func reconcileStepPhase(steps []app.WorkflowStep) (InstallReconcilePhase, string
 	return InstallReconcilePhaseReconciling, steps[0].ID
 }
 
+func (req *StartReconcileRequest) validateApproval() error {
+	switch req.ApprovalOption {
+	case "", app.InstallApprovalOptionPrompt, app.InstallApprovalOptionApproveAll:
+		return nil
+	default:
+		return stderr.ErrUser{Err: fmt.Errorf("invalid approval option %q", req.ApprovalOption), Description: "approval_option must be prompt or approve-all"}
+	}
+}
+
+func (req *StartReconcileRequest) hash(cycleID, workflowID string) (string, error) {
+	return request.Hash(struct {
+		Stage               int    `json:"stage"`
+		ApprovalOption      string `json:"approval_option"`
+		ExpectedAppConfigID string `json:"expected_app_config_id"`
+		ExpectedInputsID    string `json:"expected_inputs_id"`
+		RetryCycleID        string `json:"retry_cycle_id,omitempty"`
+		ExpectedWorkflowID  string `json:"expected_workflow_id,omitempty"`
+	}{req.Stage, string(req.ApprovalOption), req.ExpectedAppConfigID, req.ExpectedInputsID, cycleID, workflowID})
+}
+
+func (s *Helpers) RestartReconcile(ctx context.Context, install *app.Install, cycleID, workflowID string, req *StartReconcileRequest) (*StartReconcileResult, error) {
+	if err := req.validateApproval(); err != nil {
+		return nil, err
+	}
+	view, err := s.reconcileDecision(ctx, install)
+	if err != nil {
+		return nil, err
+	}
+	active := view.LatestRun
+	if active == nil || active.ID != cycleID || !active.Active || active.WorkflowID != workflowID ||
+		view.AppConfigID != req.ExpectedAppConfigID || view.InputsID != req.ExpectedInputsID ||
+		!slices.ContainsFunc(view.Resources, func(r InstallReconcileResource) bool { return r.Stage == req.Stage }) {
+		return nil, stderr.ErrConflict{Err: errors.New("stale restart"), Description: "The cycle, stage or target changed. Review the latest state before restarting."}
+	}
+	if err := s.requestRestart(ctx, workflowID, req); err != nil {
+		return nil, err
+	}
+	return &StartReconcileResult{CycleID: cycleID, WorkflowID: workflowID, Restarting: true}, nil
+}
+
+func (s *Helpers) RetryReconcile(ctx context.Context, install *app.Install, cycle *app.InstallReconcileCycle, workflowID, requestID string) (*StartReconcileResult, error) {
+	req := StartReconcileRequest{Stage: cycle.Stage, ExpectedAppConfigID: cycle.AppConfigID, ExpectedInputsID: cycle.InputsID}
+	hash, err := req.hash(cycle.ID, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	return s.createReconcileExecution(ctx, install, requestID, hash, "", func(view *InstallReconcile, exec *reconcileExecution) error {
+		if err := req.checkTarget(view); err != nil {
+			return err
+		}
+		latest := view.LatestRun
+		if latest == nil || latest.ID != cycle.ID || latest.WorkflowID != workflowID || latest.Status != app.StatusError || len(latest.resourceIDs) == 0 {
+			return stderr.ErrConflict{Err: errors.New("stale cycle retry"), Description: "Only the latest failed cycle can retry against its original target. Review the current cycle and target."}
+		}
+		exec.retry = latest
+		return nil
+	})
+}
+
 func (s *Helpers) StartReconcile(ctx context.Context, orgID, installID string, req *StartReconcileRequest) (*StartReconcileResult, error) {
 	var install app.Install
 	if err := s.db.WithContext(ctx).Where(app.Install{ID: installID, OrgID: orgID}).First(&install).Error; err != nil {
@@ -488,46 +577,62 @@ func (s *Helpers) StartReconcile(ctx context.Context, orgID, installID string, r
 		}
 		return nil, fmt.Errorf("unable to get install: %w", err)
 	}
-	switch req.ApprovalOption {
-	case "", app.InstallApprovalOptionPrompt, app.InstallApprovalOptionApproveAll:
-	default:
-		return nil, stderr.ErrUser{Err: fmt.Errorf("invalid approval option %q", req.ApprovalOption), Description: "approval_option must be prompt or approve-all"}
+	if err := req.validateApproval(); err != nil {
+		return nil, err
 	}
-	if req.RetryCycleID != "" && (req.Restart || req.ExpectedWorkflowID == "") {
-		return nil, stderr.ErrUser{Err: errors.New("invalid cycle retry"), Description: "Retry requires the failed workflow ID and cannot be combined with restart."}
-	}
-	hash, err := request.Hash(struct {
-		Stage               int    `json:"stage"`
-		ApprovalOption      string `json:"approval_option"`
-		ExpectedAppConfigID string `json:"expected_app_config_id"`
-		ExpectedInputsID    string `json:"expected_inputs_id"`
-		RetryCycleID        string `json:"retry_cycle_id,omitempty"`
-		ExpectedWorkflowID  string `json:"expected_workflow_id,omitempty"`
-	}{req.Stage, string(req.ApprovalOption), req.ExpectedAppConfigID, req.ExpectedInputsID, req.RetryCycleID, req.ExpectedWorkflowID})
+	hash, err := req.hash("", "")
 	if err != nil {
 		return nil, err
 	}
+	return s.createReconcileExecution(ctx, &install, req.RequestID, hash, req.ApprovalOption, func(view *InstallReconcile, exec *reconcileExecution) error {
+		if err := req.checkTarget(view); err != nil {
+			return err
+		}
+		exec.target = view.pinTarget(req.Stage, "manual", "", req.predecessor, app.ReconcileSource{})
+		if len(exec.target.ResourceIDs) == 0 {
+			return stderr.ErrUser{Err: fmt.Errorf("stage %d does not exist", req.Stage), Description: fmt.Sprintf("Stage %d does not exist on this install.", req.Stage)}
+		}
+		if len(exec.target.Evidence.Resources) == 0 {
+			return stderr.ErrUser{Err: errors.New("nothing to reconcile"), Description: fmt.Sprintf("Every resource from stage %d onward is in sync.", req.Stage)}
+		}
+		return nil
+	})
+}
 
-	if req.Restart {
-		view, err := s.ReadReconcile(ctx, &install)
-		if err != nil {
-			return nil, err
-		}
-		active := view.LatestRun
-		if active == nil || !active.Active || active.WorkflowID != req.ExpectedWorkflowID || view.AppConfigID != req.ExpectedAppConfigID || view.InputsID != req.ExpectedInputsID || !slices.ContainsFunc(view.Resources, func(r InstallReconcileResource) bool { return r.Stage == req.Stage }) {
-			return nil, stderr.ErrConflict{Err: errors.New("stale restart"), Description: "The cycle, stage or target changed. Review the latest state before restarting."}
-		}
-		if err := s.requestRestart(ctx, active.WorkflowID, req); err != nil {
-			return nil, err
-		}
-		return &StartReconcileResult{WorkflowID: active.WorkflowID, Restarting: true}, nil
+func (req *StartReconcileRequest) checkTarget(view *InstallReconcile) error {
+	if view.AppConfigID != req.ExpectedAppConfigID {
+		return stderr.ErrConflict{Err: fmt.Errorf("app config moved to %s", view.AppConfigID), Description: "The install's desired app branch run changed. Review the Reconcile page again and restart."}
 	}
+	if view.InputsID != req.ExpectedInputsID {
+		return stderr.ErrConflict{Err: fmt.Errorf("inputs moved to %s", view.InputsID), Description: "Install inputs changed. Review the Reconcile page again and restart."}
+	}
+	latest := view.LatestRun
+	if req.predecessor != "" && (latest == nil || latest.ID != req.predecessor) {
+		return stderr.ErrConflict{Err: errors.New("stale restart"), Description: "The cycle changed. Review the latest cycle before restarting."}
+	}
+	if latest != nil && (latest.Active || (latest.RestartStage != 0 && req.predecessor != latest.ID)) {
+		return stderr.ErrConflict{Err: fmt.Errorf("reconcile %s is active", latest.WorkflowID), Description: "A reconciliation is already running on this install."}
+	}
+	if running := view.ActiveDeployments; len(running) > 0 {
+		names := make([]string, 0, len(running))
+		for _, wf := range running {
+			names = append(names, fmt.Sprintf("%s (%s)", wf.Type.Name(), wf.WorkflowID))
+		}
+		return stderr.ErrConflict{Err: fmt.Errorf("active deployments: %s", strings.Join(names, ", ")), Description: "Other deployments are running on this install: " + strings.Join(names, ", ") + ". Wait for them to finish or cancel them first."}
+	}
+	return nil
+}
 
-	var target *app.ReconcileTarget
-	var retry *InstallReconcileRun
+type reconcileExecution struct {
+	target *app.ReconcileTarget
+	retry  *InstallReconcileRun
+}
+
+func (s *Helpers) createReconcileExecution(ctx context.Context, install *app.Install, requestID, hash string, approval app.InstallApprovalOption, prepare func(*InstallReconcile, *reconcileExecution) error) (*StartReconcileResult, error) {
+	var exec reconcileExecution
 	wf, created, err := s.installs.RunIdempotentInstallWorkflow(ctx, installhelpers.IdempotentInstallWorkflowRequest{
 		InstallID: install.ID, WorkflowType: app.WorkflowTypeReconcile, Metadata: reconcileMetadata(),
-		RequestID: req.RequestID, RequestHash: hash, Operation: "reconcile",
+		RequestID: requestID, RequestHash: hash, Operation: "reconcile",
 		QueueName: installhelpers.InstallWorkflowsQueueName,
 	}, &installhelpers.IdempotentInstallWorkflowHooks{
 		Prepare: func(tx *gorm.DB) (map[string]string, error) {
@@ -536,63 +641,27 @@ func (s *Helpers) StartReconcile(ctx context.Context, orgID, installID string, r
 			if err != nil {
 				return nil, err
 			}
-			if locked.AppConfigID != req.ExpectedAppConfigID {
-				return nil, stderr.ErrConflict{Err: fmt.Errorf("app config moved to %s", locked.AppConfigID), Description: "The install's desired app branch run changed. Review the Reconcile page again and restart."}
-			}
 			install.AppConfigID = locked.AppConfigID
-			view, err := scoped.ReadReconcile(ctx, &install)
+			install.ReconcileMode = locked.ReconcileMode
+			view, err := scoped.reconcileDecision(ctx, install)
 			if err != nil {
 				return nil, err
 			}
-			if view.InputsID != req.ExpectedInputsID {
-				return nil, stderr.ErrConflict{Err: fmt.Errorf("inputs moved to %s", view.InputsID), Description: "Install inputs changed. Review the Reconcile page again and restart."}
-			}
-			latest := view.LatestRun
-			if req.predecessor != "" && (latest == nil || latest.ID != req.predecessor) {
-				return nil, stderr.ErrConflict{Err: errors.New("stale restart"), Description: "The cycle changed. Review the latest cycle before restarting."}
-			}
-			if latest != nil && (latest.Active || (latest.RestartStage != 0 && req.predecessor != latest.ID)) {
-				return nil, stderr.ErrConflict{Err: fmt.Errorf("reconcile %s is active", view.LatestRun.WorkflowID), Description: "A reconciliation is already running on this install."}
-			}
-			if running := view.ActiveDeployments; len(running) > 0 {
-				names := make([]string, 0, len(running))
-				for _, wf := range running {
-					names = append(names, fmt.Sprintf("%s (%s)", wf.Type.Name(), wf.WorkflowID))
-				}
-				return nil, stderr.ErrConflict{
-					Err:         fmt.Errorf("active deployments: %s", strings.Join(names, ", ")),
-					Description: "Other deployments are running on this install: " + strings.Join(names, ", ") + ". Wait for them to finish or cancel them first.",
-				}
-			}
-			if req.RetryCycleID != "" {
-				if latest == nil || latest.ID != req.RetryCycleID || latest.WorkflowID != req.ExpectedWorkflowID || latest.Status != app.StatusError || latest.Stage != req.Stage || latest.AppConfigID != view.AppConfigID || latest.InputsID != view.InputsID || len(latest.resourceIDs) == 0 {
-					return nil, stderr.ErrConflict{Err: errors.New("stale cycle retry"), Description: "Only the latest failed cycle can retry against its original target. Review the current cycle and target."}
-				}
-				retry = latest
-				return nil, nil
-			}
-			target = view.pinTarget(req.Stage, "manual", "", req.predecessor, app.ReconcileSource{})
-			if len(target.ResourceIDs) == 0 {
-				return nil, stderr.ErrUser{Err: fmt.Errorf("stage %d does not exist", req.Stage), Description: fmt.Sprintf("Stage %d does not exist on this install.", req.Stage)}
-			}
-			if len(target.Evidence.Resources) == 0 {
-				return nil, stderr.ErrUser{Err: errors.New("nothing to reconcile"), Description: fmt.Sprintf("Every resource from stage %d onward is in sync.", req.Stage)}
-			}
-			return nil, nil
+			return nil, prepare(view, &exec)
 		},
 		BeforeCreate: func(tx *gorm.DB, wf *app.Workflow) error {
-			if req.ApprovalOption != "" {
-				wf.ApprovalOption = req.ApprovalOption
+			if approval != "" {
+				wf.ApprovalOption = approval
 			}
-			return attachExecution(tx, wf, &install, target, retry)
+			return attachExecution(tx, wf, install, exec.target, exec.retry)
 		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	result := &StartReconcileResult{WorkflowID: wf.ID, Created: created}
-	if target != nil {
-		result.Resources = target.ResourceIDs
+	result := &StartReconcileResult{CycleID: wf.ReconcileCycleID, WorkflowID: wf.ID, Created: created}
+	if exec.target != nil {
+		result.Resources = exec.target.ResourceIDs
 	}
 	return result, nil
 }

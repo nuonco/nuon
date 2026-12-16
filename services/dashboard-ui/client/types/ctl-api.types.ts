@@ -1261,6 +1261,10 @@ export type TInstallReconcilePhase =
   components['schemas']['service.InstallReconcilePhase']
 export type TStartInstallReconcileBody =
   components['schemas']['service.StartInstallReconcileRequest']
+export type TRestartInstallReconcileBody =
+  components['schemas']['service.RestartInstallReconcileCycleRequest']
+export type TReconcileCycleResponse =
+  components['schemas']['service.ReconcileCycleResponse']
 export type TSetInstallReconcileModeBody =
   components['schemas']['service.SetInstallReconcileModeRequest']
 

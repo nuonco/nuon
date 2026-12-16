@@ -37,12 +37,6 @@ func (o *StartInstallReconcileReader) ReadResponse(response runtime.ClientRespon
 			return nil, err
 		}
 		return result, nil
-	case 202:
-		result := NewStartInstallReconcileAccepted()
-		if err := result.readResponse(response, consumer, o.formats); err != nil {
-			return nil, err
-		}
-		return result, nil
 	case 400:
 		result := NewStartInstallReconcileBadRequest()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -80,7 +74,7 @@ func (o *StartInstallReconcileReader) ReadResponse(response runtime.ClientRespon
 		}
 		return nil, result
 	default:
-		return nil, runtime.NewAPIError("[POST /v1/installs/{install_id}/reconcile] StartInstallReconcile", response, response.Code())
+		return nil, runtime.NewAPIError("[POST /v1/installs/{install_id}/reconcile/cycles] StartInstallReconcile", response, response.Code())
 	}
 }
 
@@ -95,7 +89,7 @@ StartInstallReconcileOK describes a response with status code 200, with default 
 OK
 */
 type StartInstallReconcileOK struct {
-	Payload *models.AppWorkflowResponse
+	Payload *models.ServiceReconcileCycleResponse
 }
 
 // IsSuccess returns true when this start install reconcile o k response has a 2xx status code
@@ -130,21 +124,21 @@ func (o *StartInstallReconcileOK) Code() int {
 
 func (o *StartInstallReconcileOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileOK %s", 200, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileOK %s", 200, payload)
 }
 
 func (o *StartInstallReconcileOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileOK %s", 200, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileOK %s", 200, payload)
 }
 
-func (o *StartInstallReconcileOK) GetPayload() *models.AppWorkflowResponse {
+func (o *StartInstallReconcileOK) GetPayload() *models.ServiceReconcileCycleResponse {
 	return o.Payload
 }
 
 func (o *StartInstallReconcileOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.AppWorkflowResponse)
+	o.Payload = new(models.ServiceReconcileCycleResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
@@ -165,7 +159,7 @@ StartInstallReconcileCreated describes a response with status code 201, with def
 Created
 */
 type StartInstallReconcileCreated struct {
-	Payload *models.AppWorkflowResponse
+	Payload *models.ServiceReconcileCycleResponse
 }
 
 // IsSuccess returns true when this start install reconcile created response has a 2xx status code
@@ -200,91 +194,21 @@ func (o *StartInstallReconcileCreated) Code() int {
 
 func (o *StartInstallReconcileCreated) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileCreated %s", 201, payload)
 }
 
 func (o *StartInstallReconcileCreated) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileCreated %s", 201, payload)
 }
 
-func (o *StartInstallReconcileCreated) GetPayload() *models.AppWorkflowResponse {
+func (o *StartInstallReconcileCreated) GetPayload() *models.ServiceReconcileCycleResponse {
 	return o.Payload
 }
 
 func (o *StartInstallReconcileCreated) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.AppWorkflowResponse)
-
-	// response payload
-	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
-		return err
-	}
-
-	return nil
-}
-
-// NewStartInstallReconcileAccepted creates a StartInstallReconcileAccepted with default headers values
-func NewStartInstallReconcileAccepted() *StartInstallReconcileAccepted {
-	return &StartInstallReconcileAccepted{}
-}
-
-/*
-StartInstallReconcileAccepted describes a response with status code 202, with default header values.
-
-Accepted
-*/
-type StartInstallReconcileAccepted struct {
-	Payload *models.AppWorkflowResponse
-}
-
-// IsSuccess returns true when this start install reconcile accepted response has a 2xx status code
-func (o *StartInstallReconcileAccepted) IsSuccess() bool {
-	return true
-}
-
-// IsRedirect returns true when this start install reconcile accepted response has a 3xx status code
-func (o *StartInstallReconcileAccepted) IsRedirect() bool {
-	return false
-}
-
-// IsClientError returns true when this start install reconcile accepted response has a 4xx status code
-func (o *StartInstallReconcileAccepted) IsClientError() bool {
-	return false
-}
-
-// IsServerError returns true when this start install reconcile accepted response has a 5xx status code
-func (o *StartInstallReconcileAccepted) IsServerError() bool {
-	return false
-}
-
-// IsCode returns true when this start install reconcile accepted response a status code equal to that given
-func (o *StartInstallReconcileAccepted) IsCode(code int) bool {
-	return code == 202
-}
-
-// Code gets the status code for the start install reconcile accepted response
-func (o *StartInstallReconcileAccepted) Code() int {
-	return 202
-}
-
-func (o *StartInstallReconcileAccepted) Error() string {
-	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileAccepted %s", 202, payload)
-}
-
-func (o *StartInstallReconcileAccepted) String() string {
-	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileAccepted %s", 202, payload)
-}
-
-func (o *StartInstallReconcileAccepted) GetPayload() *models.AppWorkflowResponse {
-	return o.Payload
-}
-
-func (o *StartInstallReconcileAccepted) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
-
-	o.Payload = new(models.AppWorkflowResponse)
+	o.Payload = new(models.ServiceReconcileCycleResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
@@ -340,12 +264,12 @@ func (o *StartInstallReconcileBadRequest) Code() int {
 
 func (o *StartInstallReconcileBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileBadRequest %s", 400, payload)
 }
 
 func (o *StartInstallReconcileBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileBadRequest %s", 400, payload)
 }
 
 func (o *StartInstallReconcileBadRequest) GetPayload() *models.StderrErrResponse {
@@ -410,12 +334,12 @@ func (o *StartInstallReconcileUnauthorized) Code() int {
 
 func (o *StartInstallReconcileUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileUnauthorized %s", 401, payload)
 }
 
 func (o *StartInstallReconcileUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileUnauthorized %s", 401, payload)
 }
 
 func (o *StartInstallReconcileUnauthorized) GetPayload() *models.StderrErrResponse {
@@ -480,12 +404,12 @@ func (o *StartInstallReconcileForbidden) Code() int {
 
 func (o *StartInstallReconcileForbidden) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileForbidden %s", 403, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileForbidden %s", 403, payload)
 }
 
 func (o *StartInstallReconcileForbidden) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileForbidden %s", 403, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileForbidden %s", 403, payload)
 }
 
 func (o *StartInstallReconcileForbidden) GetPayload() *models.StderrErrResponse {
@@ -550,12 +474,12 @@ func (o *StartInstallReconcileNotFound) Code() int {
 
 func (o *StartInstallReconcileNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileNotFound %s", 404, payload)
 }
 
 func (o *StartInstallReconcileNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileNotFound %s", 404, payload)
 }
 
 func (o *StartInstallReconcileNotFound) GetPayload() *models.StderrErrResponse {
@@ -620,12 +544,12 @@ func (o *StartInstallReconcileConflict) Code() int {
 
 func (o *StartInstallReconcileConflict) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileConflict %s", 409, payload)
 }
 
 func (o *StartInstallReconcileConflict) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileConflict %s", 409, payload)
 }
 
 func (o *StartInstallReconcileConflict) GetPayload() *models.StderrErrResponse {
@@ -690,12 +614,12 @@ func (o *StartInstallReconcileInternalServerError) Code() int {
 
 func (o *StartInstallReconcileInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileInternalServerError %s", 500, payload)
 }
 
 func (o *StartInstallReconcileInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile][%d] startInstallReconcileInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /v1/installs/{install_id}/reconcile/cycles][%d] startInstallReconcileInternalServerError %s", 500, payload)
 }
 
 func (o *StartInstallReconcileInternalServerError) GetPayload() *models.StderrErrResponse {

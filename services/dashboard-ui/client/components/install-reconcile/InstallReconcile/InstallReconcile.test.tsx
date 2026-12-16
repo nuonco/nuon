@@ -11,7 +11,7 @@ import { MemoryRouter } from 'react-router'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
 import type { TInstallReconcile, TInstallReconcileResource } from '@/types'
 import { EnterReconcileModeModal } from './EnterReconcileModeModal'
-import { CycleChanges } from './CycleEvent'
+import { CycleChanges } from './CyclePanel'
 import {
   changeKinds,
   changeTitle,
@@ -121,6 +121,9 @@ test('history advances the newer cursor before showing older events from either 
 test('a manual cycle separates the reason it started from the changes it found', () => {
   const run = {
     start_reason: 'operator-request',
+    change_summary: {
+      causes: ['inputs-change', 'template-change', 'upstream-output-change'],
+    },
     incoming: [{ kind: 'inputs', id: 'later' }],
     evidence: {
       resources: [
@@ -166,7 +169,7 @@ test('history identifies merged changes without treating later edits as causes',
     branch_run: { message: 'Update workers\n\nMore details' },
     change_summary: {
       source_counts: { 'app-config-version': 1, inputs: 2 },
-      causes: ['upstream-output-change'],
+      causes: ['inputs-change', 'template-change', 'upstream-output-change'],
       output_names: ['db.host'],
     },
     incoming: [{ kind: 'drift-step', id: 'later' }],
@@ -185,11 +188,11 @@ test('a pinned commit alone is not a trigger, including on legacy cycles', () =>
   expect(changeTitle({ branch_run, stage: 2, trigger: 'manual' })).toBe(
     'Stages 2 onward'
   )
-  expect(changeTitle({ branch_run, drift_kind: 'state-drift' })).toBe(
-    'State drift detected'
-  )
   expect(
-    changeTitle({ branch_run, change_summary: { input_names: ['replicas'] } })
+    changeTitle({ branch_run, change_summary: { causes: ['state-drift'] } })
+  ).toBe('State drift detected')
+  expect(
+    changeTitle({ branch_run, change_summary: { causes: ['inputs-change'] } })
   ).toBe('Inputs changed')
 })
 
@@ -252,7 +255,8 @@ test('Live follows the blocker and keeps incoming changes separate', () => {
     {
       mode: 'continuous',
       inputs_id: 'new',
-      latest_run: { active: true, inputs_id: 'pinned' },
+      pending_changes: true,
+      latest_run: { active: true, inputs_id: 'pinned', follow_up: true },
       resources: [resources[0], { ...resources[3], phase: 'pending' }, failed],
     },
     {
@@ -266,9 +270,23 @@ test('Live follows the blocker and keeps incoming changes separate', () => {
   expect(
     screen.getByText('Changes saved since this reconcile started')
   ).toBeTruthy()
-  expect(screen.getByText(/reconciles them together/)).toBeTruthy()
+  expect(screen.getByText(/checks for remaining changes/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'View failure' }))
   expect(opened).toBe(failed)
+})
+
+test('Live shows saved changes even without a new config or a requested follow-up', () => {
+  renderPage(
+    {
+      mode: 'continuous',
+      pending_changes: true,
+      latest_run: { active: true, incoming: [{ kind: 'inputs', id: 'later' }] },
+      resources,
+    },
+    { live: true }
+  )
+  expect(screen.getByText(/No automatic follow-up/)).toBeTruthy()
+  expect(screen.queryByText(/checks for remaining changes/)).toBeNull()
 })
 
 test('Live opens the current workflow and keeps earlier workflows read-only', () => {
@@ -320,6 +338,47 @@ test('scope from a stage includes later drifted resources only', () => {
   expect(reconcileScope(resources, 3).map((r) => r.id)).toEqual(['web'])
 })
 
+test('the first stack template is setup, not an update', () => {
+  const stack = resource({ kind: 'stack', category: 'changes-not-applied' })
+  renderPage({ stack, resources: [] })
+  expect(screen.getByText('Pending setup')).toBeTruthy()
+  cleanup()
+  renderPage({
+    stack: { ...stack, applied_config_id: 'previous' },
+    resources: [],
+  })
+  expect(screen.getByText('Template update needed')).toBeTruthy()
+})
+
+test('an idle install shows stack alignment in Status without a cycle', () => {
+  renderPage({
+    stack: { id: 'stack', kind: 'stack', category: 'in-sync' },
+    resources: [],
+  })
+  expect(screen.getByText('Status')).toBeTruthy()
+  expect(screen.getByText('—')).toBeTruthy()
+  expect(screen.getByText('In sync')).toBeTruthy()
+})
+
+test('a pending customer stack neither blocks nor joins a continuous reconcile', () => {
+  const stack = resource({
+    id: 'stack',
+    name: 'stack',
+    kind: 'stack',
+    category: 'changes-not-applied',
+    stack: { desired_version_status: 'awaiting-user-run' },
+  })
+  renderPage({ mode: 'continuous', stack, resources })
+  expect(screen.getByText('Awaiting customer')).toBeTruthy()
+  expect(screen.getByText('2 to reconcile · 1 customer action')).toBeTruthy()
+  expect(screen.getAllByTestId('reconcile-stage')).toHaveLength(4)
+  fireEvent.click(screen.getByRole('button', { name: 'Reconcile all' }))
+  expect(screen.getAllByTestId('reconcile-review-resource')).toHaveLength(2)
+  expect(
+    screen.queryByRole('button', { name: 'View attempts for stack' })
+  ).toBeNull()
+})
+
 test('selecting a stage highlights its scope inline and requires confirmation for later stages', async () => {
   const started: { stage: number; approveAll: boolean }[] = []
   renderPage(
@@ -332,7 +391,6 @@ test('selecting a stage highlights its scope inline and requires confirmation fo
     }
   )
 
-  // Stage 1 opens directly to the inline step review and highlights every stage.
   fireEvent.click(
     within(stage('Stage 1 · Sandbox')).getByRole('button', {
       name: 'Reconcile all',
@@ -349,7 +407,6 @@ test('selecting a stage highlights its scope inline and requires confirmation fo
     within(reviewRegion()).getAllByTestId('reconcile-review-resource')
   ).toHaveLength(2)
 
-  // Stage 3 highlights stages 3–4 (leaving 1–2 outside scope) and asks to confirm partial scope first.
   fireEvent.click(
     within(stage('Stage 3')).getByRole('button', {
       name: 'Reconcile stage 3',
@@ -427,7 +484,6 @@ test('images and actions hide behind the show filters but still count', () => {
     )
   ).toHaveLength(2)
 
-  // Hidden drifted resources remain in the reconcile scope.
   fireEvent.click(
     within(stage('Stage 2')).getByRole('button', { name: 'Reconcile stage 2' })
   )
@@ -615,10 +671,10 @@ test('reconcile mode header switches between off, manual, continuous, and draini
   const actions: string[] = []
 
   const offView = renderPage({ mode: 'off', resources })
-  expect(within(offView.container).getByText('Reconcile mode off')).toBeTruthy()
+  expect(within(offView.container).getByText('Off')).toBeTruthy()
   expect(
     within(offView.container).queryByRole('button', {
-      name: /(?:Enter|Enable) Reconcile mode/,
+      name: /(?:Enter|Enable) reconcile mode/i,
     })
   ).toBeNull()
 
@@ -643,9 +699,7 @@ test('reconcile mode header switches between off, manual, continuous, and draini
       onForceCancelDrain: () => actions.push('force-cancel'),
     }
   )
-  expect(
-    within(continuousView.container).getByText('Reconcile mode · Continuous')
-  ).toBeTruthy()
+  expect(within(continuousView.container).getByText('Continuous')).toBeTruthy()
   expect(
     within(continuousView.container).getByText('Keeps drifting')
   ).toBeTruthy()

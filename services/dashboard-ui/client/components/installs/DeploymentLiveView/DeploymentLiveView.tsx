@@ -3,7 +3,7 @@ import { useStepDetailPanel } from '@/components/workflows/step-details/StepDeta
 import { useWorkflow } from '@/hooks/use-workflow'
 import { getStatusTheme } from '@/utils/status-utils'
 import { LiveView } from './LiveView'
-import { getStepKind, isRetryChain } from '@/utils/workflow-utils'
+import { getStepKind, isRetryChain, retryStepName } from '@/utils/workflow-utils'
 
 const TERMINAL_THEMES = new Set(['error', 'success', 'warn'])
 
@@ -22,7 +22,7 @@ export const DeploymentLiveView = ({
 
   const normalized = (workflow?.steps ?? []).map((step) => ({
     ...step,
-    name: step.name?.replace(/\s+\(retry \d+\)$/, ''),
+    name: retryStepName(step.name),
   }))
   const steps = deploymentSteps({ ...workflow, steps: normalized })
   const groups = Object.groupBy(

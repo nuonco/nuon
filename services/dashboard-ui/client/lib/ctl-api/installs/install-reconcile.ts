@@ -5,7 +5,8 @@ import type {
   TReconcileHistory,
   TSetInstallReconcileModeBody,
   TStartInstallReconcileBody,
-  TWorkflowResponse,
+  TReconcileCycleResponse,
+  TRestartInstallReconcileBody,
 } from '@/types'
 
 export const getInstallReconcile = ({
@@ -33,38 +34,64 @@ export const getReconcileCycle = (
 export const getReconcileHistory = (
   orgId: string,
   installId: string,
-  {
-    resourceId,
-    failures,
-    summary,
-  }: { resourceId?: string; failures?: boolean; summary?: boolean },
+  resourceId: string | undefined,
   before: string
 ) => {
   const params = new URLSearchParams()
   if (resourceId) params.set('resource_id', resourceId)
-  if (summary) params.set('summary', 'true')
+  if (before) params.set('before', before)
+  return api<TReconcileHistory>({
+    orgId,
+    path: `installs/${installId}/reconcile/cycles?${params}`,
+  })
+}
+
+export const getReconcileResourceAttempts = (
+  orgId: string,
+  installId: string,
+  resourceId: string,
+  failures: boolean,
+  before: string
+) => {
+  const params = new URLSearchParams()
   if (failures) params.set('failures', 'true')
   if (before) params.set('before', before)
   return api<TReconcileHistory>({
     orgId,
-    path: `installs/${installId}/reconcile/history?${params}`,
+    path: `installs/${installId}/reconcile/resources/${resourceId}/attempts?${params}`,
   })
 }
 
 export const startInstallReconcile = ({
   body,
+  cycleId,
   installId,
   orgId,
 }: {
-  body: TStartInstallReconcileBody
   installId: string
   orgId: string
-}) =>
-  api<TWorkflowResponse>({
+} & (
+  | { cycleId?: never; body: TStartInstallReconcileBody }
+  | { cycleId: string; body: TRestartInstallReconcileBody }
+)) =>
+  api<TReconcileCycleResponse>({
     body,
     method: 'POST',
     orgId,
-    path: `installs/${installId}/reconcile`,
+    path: `installs/${installId}/reconcile/cycles${cycleId ? `/${cycleId}/restart` : ''}`,
+  })
+
+export const cancelReconcileCycle = (
+  orgId: string,
+  installId: string,
+  cycleId: string,
+  workflowId: string
+) =>
+  api<void>({
+    body: { expected_workflow_id: workflowId },
+    method: 'POST',
+    orgId,
+    path: `installs/${installId}/reconcile/cycles/${cycleId}/cancel`,
   })
 
 export const setInstallReconcileMode = ({
@@ -80,5 +107,5 @@ export const setInstallReconcileMode = ({
     body,
     method: 'PATCH',
     orgId,
-    path: `installs/${installId}/reconcile/mode`,
+    path: `installs/${installId}/reconcile`,
   })

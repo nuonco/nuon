@@ -7,18 +7,23 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"strconv"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag"
+	"github.com/go-openapi/validate"
 )
 
 // ServiceInstallReconcile service install reconcile
 //
 // swagger:model service.InstallReconcile
 type ServiceInstallReconcile struct {
+
+	// active cycle id
+	ActiveCycleID string `json:"active_cycle_id,omitempty"`
 
 	// active deployments
 	ActiveDeployments []*ServiceInstallReconcileWorkflowRef `json:"active_deployments"`
@@ -29,11 +34,21 @@ type ServiceInstallReconcile struct {
 	// branch run
 	BranchRun *ServiceInstallOverviewCommit `json:"branch_run,omitempty"`
 
+	// convergence
+	// Enum: ["drifted","in-sync","unknown"]
+	Convergence string `json:"convergence,omitempty"`
+
 	// draining
 	Draining bool `json:"draining,omitempty"`
 
+	// drifted count
+	DriftedCount int64 `json:"drifted_count,omitempty"`
+
 	// exempt runbooks
 	ExemptRunbooks []*ServiceInstallReconcileWorkflowRef `json:"exempt_runbooks"`
+
+	// in sync count
+	InSyncCount int64 `json:"in_sync_count,omitempty"`
 
 	// inputs id
 	InputsID string `json:"inputs_id,omitempty"`
@@ -41,17 +56,26 @@ type ServiceInstallReconcile struct {
 	// inputs updated at
 	InputsUpdatedAt string `json:"inputs_updated_at,omitempty"`
 
+	// last successful cycle id
+	LastSuccessfulCycleID string `json:"last_successful_cycle_id,omitempty"`
+
 	// latest run
 	LatestRun *ServiceInstallReconcileRun `json:"latest_run,omitempty"`
 
 	// mode
 	Mode string `json:"mode,omitempty"`
 
-	// previous run
-	PreviousRun *ServiceInstallReconcileRun `json:"previous_run,omitempty"`
+	// pending changes
+	PendingChanges bool `json:"pending_changes,omitempty"`
 
 	// resources
 	Resources []*ServiceInstallReconcileResource `json:"resources"`
+
+	// stack
+	Stack *ServiceInstallResourceSyncStatusResource `json:"stack,omitempty"`
+
+	// unknown count
+	UnknownCount int64 `json:"unknown_count,omitempty"`
 }
 
 // Validate validates this service install reconcile
@@ -66,6 +90,10 @@ func (m *ServiceInstallReconcile) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validateConvergence(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateExemptRunbooks(formats); err != nil {
 		res = append(res, err)
 	}
@@ -74,11 +102,11 @@ func (m *ServiceInstallReconcile) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
-	if err := m.validatePreviousRun(formats); err != nil {
+	if err := m.validateResources(formats); err != nil {
 		res = append(res, err)
 	}
 
-	if err := m.validateResources(formats); err != nil {
+	if err := m.validateStack(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -141,6 +169,51 @@ func (m *ServiceInstallReconcile) validateBranchRun(formats strfmt.Registry) err
 	return nil
 }
 
+var serviceInstallReconcileTypeConvergencePropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["drifted","in-sync","unknown"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		serviceInstallReconcileTypeConvergencePropEnum = append(serviceInstallReconcileTypeConvergencePropEnum, v)
+	}
+}
+
+const (
+
+	// ServiceInstallReconcileConvergenceDrifted captures enum value "drifted"
+	ServiceInstallReconcileConvergenceDrifted string = "drifted"
+
+	// ServiceInstallReconcileConvergenceInDashSync captures enum value "in-sync"
+	ServiceInstallReconcileConvergenceInDashSync string = "in-sync"
+
+	// ServiceInstallReconcileConvergenceUnknown captures enum value "unknown"
+	ServiceInstallReconcileConvergenceUnknown string = "unknown"
+)
+
+// prop value enum
+func (m *ServiceInstallReconcile) validateConvergenceEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, serviceInstallReconcileTypeConvergencePropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *ServiceInstallReconcile) validateConvergence(formats strfmt.Registry) error {
+	if swag.IsZero(m.Convergence) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateConvergenceEnum("convergence", "body", m.Convergence); err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func (m *ServiceInstallReconcile) validateExemptRunbooks(formats strfmt.Registry) error {
 	if swag.IsZero(m.ExemptRunbooks) { // not required
 		return nil
@@ -194,29 +267,6 @@ func (m *ServiceInstallReconcile) validateLatestRun(formats strfmt.Registry) err
 	return nil
 }
 
-func (m *ServiceInstallReconcile) validatePreviousRun(formats strfmt.Registry) error {
-	if swag.IsZero(m.PreviousRun) { // not required
-		return nil
-	}
-
-	if m.PreviousRun != nil {
-		if err := m.PreviousRun.Validate(formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("previous_run")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("previous_run")
-			}
-
-			return err
-		}
-	}
-
-	return nil
-}
-
 func (m *ServiceInstallReconcile) validateResources(formats strfmt.Registry) error {
 	if swag.IsZero(m.Resources) { // not required
 		return nil
@@ -247,6 +297,29 @@ func (m *ServiceInstallReconcile) validateResources(formats strfmt.Registry) err
 	return nil
 }
 
+func (m *ServiceInstallReconcile) validateStack(formats strfmt.Registry) error {
+	if swag.IsZero(m.Stack) { // not required
+		return nil
+	}
+
+	if m.Stack != nil {
+		if err := m.Stack.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("stack")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("stack")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 // ContextValidate validate this service install reconcile based on the context it is used
 func (m *ServiceInstallReconcile) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -267,11 +340,11 @@ func (m *ServiceInstallReconcile) ContextValidate(ctx context.Context, formats s
 		res = append(res, err)
 	}
 
-	if err := m.contextValidatePreviousRun(ctx, formats); err != nil {
+	if err := m.contextValidateResources(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
-	if err := m.contextValidateResources(ctx, formats); err != nil {
+	if err := m.contextValidateStack(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -389,31 +462,6 @@ func (m *ServiceInstallReconcile) contextValidateLatestRun(ctx context.Context, 
 	return nil
 }
 
-func (m *ServiceInstallReconcile) contextValidatePreviousRun(ctx context.Context, formats strfmt.Registry) error {
-
-	if m.PreviousRun != nil {
-
-		if swag.IsZero(m.PreviousRun) { // not required
-			return nil
-		}
-
-		if err := m.PreviousRun.ContextValidate(ctx, formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("previous_run")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("previous_run")
-			}
-
-			return err
-		}
-	}
-
-	return nil
-}
-
 func (m *ServiceInstallReconcile) contextValidateResources(ctx context.Context, formats strfmt.Registry) error {
 
 	for i := 0; i < len(m.Resources); i++ {
@@ -438,6 +486,31 @@ func (m *ServiceInstallReconcile) contextValidateResources(ctx context.Context, 
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallReconcile) contextValidateStack(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Stack != nil {
+
+		if swag.IsZero(m.Stack) { // not required
+			return nil
+		}
+
+		if err := m.Stack.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("stack")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("stack")
+			}
+
+			return err
+		}
 	}
 
 	return nil

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { Banner } from '@/components/common/Banner'
 import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
 import { FormRadioGroup } from '@/components/common/form/FormRadioGroup'
+import { Icon } from '@/components/common/Icon'
 import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
@@ -101,7 +102,22 @@ export const EnterReconcileModeModal = ({
   return (
     <Modal
       {...props}
-      heading="Enter reconcile mode?"
+      heading={
+        hasBlocking ? (
+          <Text
+            flex
+            className="gap-4"
+            variant="h3"
+            weight="strong"
+            theme="error"
+          >
+            <Icon variant="WarningIcon" size="24" />
+            Cancel active runs and enable reconcile mode?
+          </Text>
+        ) : (
+          'Enable reconcile mode'
+        )
+      }
       primaryActionTrigger={{
         children: hasBlocking
           ? `Cancel ${activeDeployments.length} ${activeDeployments.length === 1 ? 'run' : 'runs'} and start ${modeLabel}`
@@ -140,15 +156,16 @@ export const EnterReconcileModeModal = ({
 
         {runningRuns.length ? (
           <RunGroup
-            heading="Running, will stop after the current step group"
+            heading="Running"
+            description="Stops after the current step group."
             runs={runningRuns}
           />
         ) : null}
 
         {stoppedRuns.length ? (
           <RunGroup
-            heading="Stopped after a failure, will be canceled"
-            description="Nothing is mid-apply. These runs are waiting for Retry or Skip."
+            heading="Stopped after a failure"
+            description="Nothing is mid-apply. These runs will be canceled."
             runs={stoppedRuns}
           />
         ) : null}
@@ -164,7 +181,8 @@ export const EnterReconcileModeModal = ({
 
         {exemptRunbooks.length ? (
           <RunGroup
-            heading="These keep running because they only run actions:"
+            heading="Runs that keep running"
+            description="Action-only runbooks are unaffected by reconcile mode."
             runs={exemptRunbooks}
           />
         ) : null}

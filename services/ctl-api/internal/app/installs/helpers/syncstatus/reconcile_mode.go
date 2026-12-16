@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -15,7 +14,6 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	installhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx/keys"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/driftresolution"
@@ -146,77 +144,75 @@ func (s *Helpers) SetReconcileMode(ctx context.Context, orgID, installID string,
 		return nil, fmt.Errorf("unable to get install: %w", err)
 	}
 
-	if req.Mode == app.InstallReconcileModeOff {
-		active, err := s.installs.ActiveReconcileWorkflow(ctx, installID)
+	blockers := func(scoped *Helpers) ([]app.Workflow, error) {
+		if req.Mode == app.InstallReconcileModeOff {
+			active, err := scoped.installs.ActiveReconcileWorkflow(ctx, installID)
+			if active == nil || err != nil {
+				return nil, err
+			}
+			return []app.Workflow{*active}, nil
+		}
+		blocking, _, err := scoped.installs.ActiveReconcileBlockingWorkflows(ctx, installID)
+		return blocking, err
+	}
+	draining := map[string]bool{}
+	if req.CancelActiveDeployments {
+		workflows, err := blockers(s)
 		if err != nil {
 			return nil, err
 		}
-		if active != nil {
-			if !req.CancelActiveDeployments {
-				return nil, stderr.ErrConflict{
-					Err:         fmt.Errorf("reconcile %s is active", active.ID),
-					Description: "A reconciliation is running on this install. Cancel it before exiting Reconcile mode.",
-				}
+		for _, wf := range workflows {
+			if err := s.cancelWorkflow(ctx, wf.ID, req.ForceCancel); err != nil {
+				return nil, fmt.Errorf("unable to cancel workflow %s: %w", wf.ID, err)
 			}
-			if err := s.cancelWorkflow(ctx, active.ID, req.ForceCancel); err != nil {
-				return nil, fmt.Errorf("unable to cancel active reconcile: %w", err)
-			}
-		}
-	} else {
-		blocking, _, err := s.installs.ActiveReconcileBlockingWorkflows(ctx, installID)
-		if err != nil {
-			return nil, err
-		}
-		if len(blocking) > 0 {
-			if !req.CancelActiveDeployments {
-				names := make([]string, 0, len(blocking))
-				for _, wf := range blocking {
-					names = append(names, fmt.Sprintf("%s (%s)", wf.Type.Name(), wf.ID))
-				}
-				return nil, stderr.ErrConflict{
-					Err:         fmt.Errorf("active deployments: %s", strings.Join(names, ", ")),
-					Description: "Active deployments must stop before entering Reconcile mode: " + strings.Join(names, ", "),
-				}
-			}
-			for _, wf := range blocking {
-				if err := s.cancelWorkflow(ctx, wf.ID, req.ForceCancel); err != nil {
-					return nil, fmt.Errorf("unable to cancel workflow %s: %w", wf.ID, err)
-				}
-			}
+			draining[wf.ID] = true
 		}
 	}
-
-	if err := s.db.WithContext(ctx).
-		Model(&app.Install{}).
-		Where(app.Install{ID: install.ID, OrgID: orgID}).
-		Update("reconcile_mode", req.Mode).Error; err != nil {
-		return nil, fmt.Errorf("unable to update reconcile mode: %w", err)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		locked, err := driftresolution.LockInstall(ctx, tx, installID)
+		if err != nil {
+			return err
+		}
+		install.AppConfigID = locked.AppConfigID
+		workflows, err := blockers(s.WithDB(tx))
+		if err != nil {
+			return err
+		}
+		for _, wf := range workflows {
+			if !draining[wf.ID] {
+				return stderr.ErrConflict{Err: fmt.Errorf("workflow %s is active", wf.ID), Description: fmt.Sprintf("Stop %s (%s) before changing Reconcile mode.", wf.Type.Name(), wf.ID)}
+			}
+		}
+		return tx.Model(&app.Install{}).Where(app.Install{ID: installID, OrgID: orgID}).Update("reconcile_mode", req.Mode).Error
+	})
+	if err != nil {
+		return nil, err
 	}
 	install.ReconcileMode = req.Mode
 
 	if req.Mode == app.InstallReconcileModeContinuous {
-		if _, err := s.triggerContinuous(ctx, orgID, installID, "", 1, "", app.ReconcileSource{}); err != nil {
+		if err := s.triggerContinuous(ctx, orgID, installID, "", 1, "", app.ReconcileSource{}); err != nil {
 			s.l.Warn("unable to start continuous reconcile after mode switch",
 				zap.String("install_id", installID), zap.Error(err))
 		}
 	}
 
-	return s.ReadReconcile(ctx, &install)
+	return s.ReadReconcileSummary(ctx, &install)
 }
 
-func (s *Helpers) triggerContinuous(ctx context.Context, orgID, installID, driftKind string, fromStage int, predecessor string, source app.ReconcileSource) (*StartReconcileResult, error) {
+func (s *Helpers) triggerContinuous(ctx context.Context, orgID, installID, driftKind string, fromStage int, predecessor string, source app.ReconcileSource) error {
 	if fromStage < 1 {
 		fromStage = 1
 	}
 	var install app.Install
 	if err := s.db.WithContext(ctx).Where(app.Install{ID: installID, OrgID: orgID}).First(&install).Error; err != nil {
 		if isNotFound(err) {
-			return nil, nil
+			return nil
 		}
-		return nil, fmt.Errorf("unable to get install: %w", err)
+		return fmt.Errorf("unable to get install: %w", err)
 	}
 	if install.EffectiveReconcileMode() != app.InstallReconcileModeContinuous {
-		return nil, nil
+		return nil
 	}
 
 	requestID := fmt.Sprintf("continuous:%s:%d:%d", driftKind, fromStage, time.Now().UnixNano())
@@ -230,73 +226,36 @@ func (s *Helpers) triggerContinuous(ctx context.Context, orgID, installID, drift
 		RequestID string `json:"request_id"`
 	}{"continuous", driftKind, fromStage, requestID})
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	var target *app.ReconcileTarget
-	var skippedReason error
 	errSkipContinuous := errors.New("skip continuous reconcile")
-
-	wf, created, err := s.installs.RunIdempotentInstallWorkflow(ctx, installhelpers.IdempotentInstallWorkflowRequest{
-		InstallID: install.ID, WorkflowType: app.WorkflowTypeReconcile, Metadata: reconcileMetadata(),
-		RequestID: requestID, RequestHash: hash, Operation: "reconcile",
-		QueueName: installhelpers.InstallWorkflowsQueueName,
-	}, &installhelpers.IdempotentInstallWorkflowHooks{
-		Prepare: func(tx *gorm.DB) (map[string]string, error) {
-			scoped := s.WithDB(tx)
-			locked, err := driftresolution.LockInstall(ctx, tx, install.ID)
-			if err != nil {
-				return nil, err
-			}
-			install.AppConfigID = locked.AppConfigID
-			install.ReconcileMode = locked.ReconcileMode
-			if install.EffectiveReconcileMode() != app.InstallReconcileModeContinuous {
-				skippedReason = errSkipContinuous
-				return nil, errSkipContinuous
-			}
-			view, err := scoped.ReadReconcile(ctx, &install)
-			if err != nil {
-				return nil, err
-			}
-			if view.Draining {
-				skippedReason = errSkipContinuous
-				return nil, errSkipContinuous
-			}
-			latest := view.LatestRun
-			busy := latest != nil && (latest.Active || latest.RestartStage != 0)
-			if busy && driftKind != "" {
-				return nil, errCycleStarted
-			}
-			if busy || (predecessor != "" && (latest == nil || latest.ID != predecessor)) {
-				skippedReason = errSkipContinuous
-				return nil, errSkipContinuous
-			}
-			if predecessor == "" {
-				fromStage = earliestDriftStage(view.Resources, driftKind, fromStage)
-			}
-			target = view.pinTarget(fromStage, "continuous", driftKind, predecessor, source)
-			if len(target.Evidence.Resources) == 0 {
-				skippedReason = errSkipContinuous
-				return nil, errSkipContinuous
-			}
-			return nil, nil
-		},
-		BeforeCreate: func(tx *gorm.DB, wf *app.Workflow) error {
-			wf.ApprovalOption = app.InstallApprovalOptionApproveAll
-			return attachExecution(tx, wf, &install, target, nil)
-		},
+	_, err = s.createReconcileExecution(ctx, &install, requestID, hash, app.InstallApprovalOptionApproveAll, func(view *InstallReconcile, exec *reconcileExecution) error {
+		if view.Mode != app.InstallReconcileModeContinuous || view.Draining {
+			return errSkipContinuous
+		}
+		latest := view.LatestRun
+		busy := latest != nil && (latest.Active || latest.RestartStage != 0)
+		if busy && driftKind != "" {
+			return errCycleStarted
+		}
+		if busy || (predecessor != "" && (latest == nil || latest.ID != predecessor)) {
+			return errSkipContinuous
+		}
+		stage := fromStage
+		if predecessor == "" {
+			stage = earliestDriftStage(view.Resources, driftKind, fromStage)
+		}
+		exec.target = view.pinTarget(stage, "continuous", driftKind, predecessor, source)
+		if len(exec.target.Evidence.Resources) == 0 {
+			return errSkipContinuous
+		}
+		return nil
 	})
-	if errors.Is(err, errSkipContinuous) || errors.Is(skippedReason, errSkipContinuous) {
-		return nil, nil
+	if errors.Is(err, errSkipContinuous) {
+		return nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	result := &StartReconcileResult{WorkflowID: wf.ID, Created: created}
-	if target != nil {
-		result.Resources = target.ResourceIDs
-	}
-	return result, nil
+	return err
 }
 
 func (s *Helpers) NotifyTargetChanged(ctx context.Context, orgID, installID, driftKind string, fromStage int, source app.ReconcileSource) error {
@@ -317,11 +276,10 @@ func (s *Helpers) NotifyTargetChanged(ctx context.Context, orgID, installID, dri
 			}
 			scoped := s.WithDB(tx)
 			install := &app.Install{ID: installID, OrgID: orgID}
-			runs, err := scoped.reconcileRuns(ctx, install, scoped.cycles(ctx, install).Clauses(clause.Locking{Strength: "UPDATE"}), 1)
-			if err != nil || len(runs) == 0 {
+			run, err := scoped.latestExecution(ctx, install, scoped.cycles(ctx, install).Clauses(clause.Locking{Strength: "UPDATE"}))
+			if err != nil || run == nil {
 				return err
 			}
-			run := runs[0]
 			if !run.Active && run.RestartStage == 0 {
 				return nil
 			}
@@ -340,7 +298,7 @@ func (s *Helpers) NotifyTargetChanged(ctx context.Context, orgID, installID, dri
 		if mode != app.InstallReconcileModeContinuous {
 			return nil
 		}
-		_, err = s.triggerContinuous(ctx, orgID, installID, driftKind, fromStage, "", source)
+		err = s.triggerContinuous(ctx, orgID, installID, driftKind, fromStage, "", source)
 		if !errors.Is(err, errCycleStarted) {
 			return err
 		}
@@ -436,8 +394,7 @@ func (s *Helpers) ReconcileFinished(ctx context.Context, workflowID string) erro
 	if !cycle.FollowUpRequested && cycle.Stage <= 1 {
 		return nil
 	}
-	_, err = s.triggerContinuous(ctx, wf.OrgID, wf.OwnerID, "", 1, cycle.ID, app.ReconcileSource{})
-	return err
+	return s.triggerContinuous(ctx, wf.OrgID, wf.OwnerID, "", 1, cycle.ID, app.ReconcileSource{})
 }
 
 func (s *Helpers) startRestart(ctx context.Context, wf *app.Workflow, stageValue string) error {
@@ -449,7 +406,7 @@ func (s *Helpers) startRestart(ctx context.Context, wf *app.Workflow, stageValue
 	if err := s.db.WithContext(ctx).Where(app.Install{ID: wf.OwnerID, OrgID: wf.OrgID}).First(&install).Error; err != nil {
 		return err
 	}
-	view, err := s.ReadReconcile(ctx, &install)
+	view, err := s.reconcileDecision(ctx, &install)
 	if err != nil {
 		return err
 	}
@@ -460,8 +417,7 @@ func (s *Helpers) startRestart(ctx context.Context, wf *app.Workflow, stageValue
 		if err := s.db.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{ID: wf.ID}).Update("metadata", gorm.Expr("delete(metadata, ?::text)", reconcileRestartStageMetadataKey)).Error; err != nil {
 			return err
 		}
-		_, err = s.triggerContinuous(ctx, wf.OrgID, wf.OwnerID, "", 1, wf.ReconcileCycleID, app.ReconcileSource{})
-		return err
+		return s.triggerContinuous(ctx, wf.OrgID, wf.OwnerID, "", 1, wf.ReconcileCycleID, app.ReconcileSource{})
 	}
 	req := &StartReconcileRequest{
 		predecessor:         wf.ReconcileCycleID,
@@ -496,7 +452,7 @@ func (s *Helpers) NotifyDriftDetected(ctx context.Context, orgID, installID, own
 	if ownerType == "install_deploys" && ownerID != "" {
 		var deploy app.InstallDeploy
 		if err := s.db.WithContext(ctx).Preload("InstallComponent").Where(app.InstallDeploy{ID: ownerID}).First(&deploy).Error; err == nil {
-			if view, err := s.ReadReconcile(ctx, &install); err == nil {
+			if view, err := s.reconcileState(ctx, &install, stateRead{}); err == nil {
 				if idx := slices.IndexFunc(view.Resources, func(r InstallReconcileResource) bool {
 					return r.ComponentID == deploy.InstallComponent.ComponentID
 				}); idx >= 0 {

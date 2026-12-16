@@ -102,6 +102,9 @@ type ServiceInstallReconcileResource struct {
 	// outputs state
 	OutputsState string `json:"outputs_state,omitempty"`
 
+	// pending branch runs
+	PendingBranchRuns []*ServiceInstallOverviewCommit `json:"pending_branch_runs"`
+
 	// phase
 	Phase ServiceInstallReconcilePhase `json:"phase,omitempty"`
 
@@ -167,6 +170,10 @@ func (m *ServiceInstallReconcileResource) Validate(formats strfmt.Registry) erro
 	}
 
 	if err := m.validateOpenDeployment(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePendingBranchRuns(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -412,6 +419,36 @@ func (m *ServiceInstallReconcileResource) validateOpenDeployment(formats strfmt.
 	return nil
 }
 
+func (m *ServiceInstallReconcileResource) validatePendingBranchRuns(formats strfmt.Registry) error {
+	if swag.IsZero(m.PendingBranchRuns) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PendingBranchRuns); i++ {
+		if swag.IsZero(m.PendingBranchRuns[i]) { // not required
+			continue
+		}
+
+		if m.PendingBranchRuns[i] != nil {
+			if err := m.PendingBranchRuns[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("pending_branch_runs" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("pending_branch_runs" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *ServiceInstallReconcileResource) validatePhase(formats strfmt.Registry) error {
 	if swag.IsZero(m.Phase) { // not required
 		return nil
@@ -516,6 +553,10 @@ func (m *ServiceInstallReconcileResource) ContextValidate(ctx context.Context, f
 	}
 
 	if err := m.contextValidateOpenDeployment(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePendingBranchRuns(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -735,6 +776,35 @@ func (m *ServiceInstallReconcileResource) contextValidateOpenDeployment(ctx cont
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallReconcileResource) contextValidatePendingBranchRuns(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PendingBranchRuns); i++ {
+
+		if m.PendingBranchRuns[i] != nil {
+
+			if swag.IsZero(m.PendingBranchRuns[i]) { // not required
+				return nil
+			}
+
+			if err := m.PendingBranchRuns[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("pending_branch_runs" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("pending_branch_runs" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil

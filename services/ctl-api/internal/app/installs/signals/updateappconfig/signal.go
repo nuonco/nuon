@@ -83,6 +83,8 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	if err := activities.AwaitUpdateInstallAppConfigID(ctx, &activities.UpdateInstallAppConfigIDInput{
 		InstallID:      s.InstallID,
 		NewAppConfigID: s.NewAppConfigID,
+		VersionID:      s.InstallAppConfigVersionID,
+		Changes:        diffResult.Diff.ResourceChanges(install.AppConfigID),
 	}); err != nil {
 		return fmt.Errorf("unable to update install app_config_id: %w", err)
 	}

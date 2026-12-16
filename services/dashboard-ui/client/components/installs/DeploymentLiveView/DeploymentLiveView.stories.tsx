@@ -80,11 +80,17 @@ export const NoSteps = () => <LiveView steps={[]} />
 export const HistoricalAttempts = () => (
   <LiveView
     readOnly
-    steps={[step('second', 'Update sandbox', 'success', true)]}
+    steps={[
+      {
+        ...step('second', 'Update sandbox', 'success', true),
+        started_at: '2026-01-01T00:05:00Z',
+      },
+    ]}
     attempts={{
       second: [
         {
           number: 1,
+          startedAt: '2026-01-01T00:01:00Z',
           status: 'error',
           step: step('first', 'Update sandbox', 'error', true),
           logs: [line('1', 'No matching network found')],

@@ -269,9 +269,6 @@ type Client interface {
 	GetAllInstalls(ctx context.Context, query *models.GetPaginatedQuery) ([]*models.AppInstall, bool, error)
 
 	GetInstall(ctx context.Context, installID string) (*models.AppInstall, error)
-	GetInstallReconcile(ctx context.Context, installID string) (*models.ServiceInstallReconcile, error)
-	GetInstallReconcileCycle(ctx context.Context, installID, cycleID string) (*models.ServiceInstallReconcileRun, error)
-	GetInstallReconcileHistory(ctx context.Context, installID, resourceID, before string, failures bool) (*models.ServiceReconcileHistory, error)
 	GetAvailableRoles(ctx context.Context, installID string) ([]*models.ServiceAvailableRole, error)
 	UpdateInstall(ctx context.Context, installID string, req *models.ServiceUpdateInstallRequest) (*models.AppInstall, error)
 	MoveInstallToAppBranch(ctx context.Context, installID, appBranchID, appBranchGroup string) (*models.AppInstall, error)

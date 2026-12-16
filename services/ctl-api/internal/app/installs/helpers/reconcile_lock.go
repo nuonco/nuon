@@ -33,6 +33,10 @@ func DeploysToInstall(workflowType app.WorkflowType, metadata map[string]string,
 	return true
 }
 
+func IsBlockingDeployment(wf *app.Workflow) bool {
+	return wf.Type != app.WorkflowTypeReconcile && DeploysToInstall(wf.Type, workflowMetadataMap(wf), wf.PlanOnly)
+}
+
 func activeInstallWorkflows(db *gorm.DB, installID string) *gorm.DB {
 	return db.Model(&app.Workflow{}).
 		Where(app.Workflow{OwnerID: installID, OwnerType: "installs"}).
@@ -97,11 +101,7 @@ func (h *Helpers) ActiveReconcileBlockingWorkflows(ctx context.Context, installI
 		return nil, nil, fmt.Errorf("unable to get active workflows: %w", err)
 	}
 	for _, wf := range wfs {
-		if wf.Type == app.WorkflowTypeReconcile {
-			continue
-		}
-		md := workflowMetadataMap(&wf)
-		if DeploysToInstall(wf.Type, md, wf.PlanOnly) {
+		if IsBlockingDeployment(&wf) {
 			blocking = append(blocking, wf)
 		} else if wf.Type == app.WorkflowTypeRunbookRun {
 			exemptRunbooks = append(exemptRunbooks, wf)

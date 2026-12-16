@@ -141,6 +141,8 @@ type ClientService interface {
 
 	CancelAppComponentBuild(params *CancelAppComponentBuildParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CancelAppComponentBuildAccepted, error)
 
+	CancelInstallReconcileCycle(params *CancelInstallReconcileCycleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CancelInstallReconcileCycleAccepted, error)
+
 	CancelInstallWorkflow(params *CancelInstallWorkflowParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CancelInstallWorkflowAccepted, error)
 
 	CancelRunnerJob(params *CancelRunnerJobParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CancelRunnerJobAccepted, error)
@@ -743,6 +745,14 @@ type ClientService interface {
 
 	GetInstallReadme(params *GetInstallReadmeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReadmeOK, *GetInstallReadmePartialContent, error)
 
+	GetInstallReconcile(params *GetInstallReconcileParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReconcileOK, error)
+
+	GetInstallReconcileCycle(params *GetInstallReconcileCycleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReconcileCycleOK, error)
+
+	GetInstallReconcileHistory(params *GetInstallReconcileHistoryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReconcileHistoryOK, error)
+
+	GetInstallReconcileResourceAttempts(params *GetInstallReconcileResourceAttemptsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReconcileResourceAttemptsOK, error)
+
 	GetInstallResourceInputsDrift(params *GetInstallResourceInputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceInputsDriftOK, error)
 
 	GetInstallResourceOutputsDrift(params *GetInstallResourceOutputsDriftParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallResourceOutputsDriftOK, error)
@@ -1061,9 +1071,13 @@ type ClientService interface {
 
 	RespondInstallCreationApproval(params *RespondInstallCreationApprovalParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RespondInstallCreationApprovalAccepted, error)
 
+	RestartInstallReconcileCycle(params *RestartInstallReconcileCycleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestartInstallReconcileCycleAccepted, error)
+
 	RestartRunnerInstall(params *RestartRunnerInstallParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestartRunnerInstallOK, error)
 
 	RetireAppAWSMarketplaceTemplateRevision(params *RetireAppAWSMarketplaceTemplateRevisionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RetireAppAWSMarketplaceTemplateRevisionAccepted, error)
+
+	RetryInstallReconcileCycle(params *RetryInstallReconcileCycleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RetryInstallReconcileCycleOK, *RetryInstallReconcileCycleCreated, error)
 
 	RetryWorkflow(params *RetryWorkflowParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RetryWorkflowCreated, error)
 
@@ -1076,6 +1090,8 @@ type ClientService interface {
 	RunNotebookCell(params *RunNotebookCellParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RunNotebookCellAccepted, error)
 
 	SetAccountAccess(params *SetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetAccountAccessOK, error)
+
+	SetInstallReconcileMode(params *SetInstallReconcileModeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetInstallReconcileModeOK, error)
 
 	ShutDownRunnerMng(params *ShutDownRunnerMngParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ShutDownRunnerMngOK, error)
 
@@ -1092,6 +1108,8 @@ type ClientService interface {
 	SlackSlashCommand(params *SlackSlashCommandParams, opts ...ClientOption) (*SlackSlashCommandOK, error)
 
 	StageAppConfigAWSMarketplacePackage(params *StageAppConfigAWSMarketplacePackageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StageAppConfigAWSMarketplacePackageOK, error)
+
+	StartInstallReconcile(params *StartInstallReconcileParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StartInstallReconcileOK, *StartInstallReconcileCreated, error)
 
 	SyncAppConfig(params *SyncAppConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SyncAppConfigAccepted, error)
 
@@ -1645,6 +1663,50 @@ func (a *Client) CancelAppComponentBuild(params *CancelAppComponentBuildParams, 
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for CancelAppComponentBuild: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+CancelInstallReconcileCycle cancels the active attempt without requesting a restart
+*/
+func (a *Client) CancelInstallReconcileCycle(params *CancelInstallReconcileCycleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CancelInstallReconcileCycleAccepted, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewCancelInstallReconcileCycleParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "CancelInstallReconcileCycle",
+		Method:             "POST",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/cycles/{cycle_id}/cancel",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &CancelInstallReconcileCycleReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*CancelInstallReconcileCycleAccepted)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for CancelInstallReconcileCycle: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -15742,6 +15804,184 @@ func (a *Client) GetInstallReadme(params *GetInstallReadmeParams, authInfo runti
 }
 
 /*
+GetInstallReconcile gets the live reconcile view for an install
+
+Returns each resource's live sync state, stage, scan time and lifecycle hooks, the desired app branch run and inputs revision, and the latest reconcile run with per-resource phases while it is active. Requires the reconcile org feature.
+*/
+func (a *Client) GetInstallReconcile(params *GetInstallReconcileParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReconcileOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallReconcileParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallReconcile",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/reconcile",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallReconcileReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallReconcileOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallReconcile: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallReconcileCycle gets a reconcile cycle with its pinned evidence and attempts
+*/
+func (a *Client) GetInstallReconcileCycle(params *GetInstallReconcileCycleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReconcileCycleOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallReconcileCycleParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallReconcileCycle",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/cycles/{cycle_id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallReconcileCycleReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallReconcileCycleOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallReconcileCycle: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallReconcileHistory lists reconcile cycle summaries newest first
+*/
+func (a *Client) GetInstallReconcileHistory(params *GetInstallReconcileHistoryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReconcileHistoryOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallReconcileHistoryParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallReconcileHistory",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/cycles",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallReconcileHistoryReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallReconcileHistoryOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallReconcileHistory: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallReconcileResourceAttempts lists resource attempts grouped by cycle newest cycles first
+*/
+func (a *Client) GetInstallReconcileResourceAttempts(params *GetInstallReconcileResourceAttemptsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallReconcileResourceAttemptsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallReconcileResourceAttemptsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallReconcileResourceAttempts",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/resources/{resource_id}/attempts",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallReconcileResourceAttemptsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallReconcileResourceAttemptsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallReconcileResourceAttempts: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetInstallResourceInputsDrift gets input changes for a resource
 
 Returns a page of old/new input values that changed since the resource was last applied. Sensitive input values are masked.
@@ -23069,6 +23309,50 @@ func (a *Client) RespondInstallCreationApproval(params *RespondInstallCreationAp
 }
 
 /*
+RestartInstallReconcileCycle stops gracefully and start a new cycle on the latest target returns the stopping cycle and workflow i ds
+*/
+func (a *Client) RestartInstallReconcileCycle(params *RestartInstallReconcileCycleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestartInstallReconcileCycleAccepted, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRestartInstallReconcileCycleParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "RestartInstallReconcileCycle",
+		Method:             "POST",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/cycles/{cycle_id}/restart",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &RestartInstallReconcileCycleReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RestartInstallReconcileCycleAccepted)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for RestartInstallReconcileCycle: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 RestartRunnerInstall restarts the runner install process via the mng process
 */
 func (a *Client) RestartRunnerInstall(params *RestartRunnerInstallParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestartRunnerInstallOK, error) {
@@ -23155,6 +23439,50 @@ func (a *Client) RetireAppAWSMarketplaceTemplateRevision(params *RetireAppAWSMar
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for RetireAppAWSMarketplaceTemplateRevision: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+RetryInstallReconcileCycle retries the latest failed cycle on its pinned target
+*/
+func (a *Client) RetryInstallReconcileCycle(params *RetryInstallReconcileCycleParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RetryInstallReconcileCycleOK, *RetryInstallReconcileCycleCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRetryInstallReconcileCycleParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "RetryInstallReconcileCycle",
+		Method:             "POST",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/cycles/{cycle_id}/retry",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &RetryInstallReconcileCycleReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// several success responses have to be checked
+	switch value := result.(type) {
+	case *RetryInstallReconcileCycleOK:
+		return value, nil, nil
+	case *RetryInstallReconcileCycleCreated:
+		return nil, value, nil
+	}
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for operations: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -23431,6 +23759,52 @@ func (a *Client) SetAccountAccess(params *SetAccountAccessParams, authInfo runti
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for SetAccountAccess: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+SetInstallReconcileMode sets the reconcile mode for an install
+
+Switches an install between off, manual, and continuous reconcile mode. Entering manual or continuous mode pauses ad-hoc deployments and deploy runbooks, gracefully cancelling any active ones when cancel_active_deployments is true. Requires the reconcile org feature.
+*/
+func (a *Client) SetInstallReconcileMode(params *SetInstallReconcileModeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetInstallReconcileModeOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetInstallReconcileModeParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "SetInstallReconcileMode",
+		Method:             "PATCH",
+		PathPattern:        "/v1/installs/{install_id}/reconcile",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &SetInstallReconcileModeReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetInstallReconcileModeOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for SetInstallReconcileMode: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -23778,6 +24152,52 @@ func (a *Client) StageAppConfigAWSMarketplacePackage(params *StageAppConfigAWSMa
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for StageAppConfigAWSMarketplacePackage: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+StartInstallReconcile reconciles an install from a stage onward
+
+Starts a cycle from the reviewed stage and target. Returns 200 on replay or 409 if the target changed or a deployment is active.
+*/
+func (a *Client) StartInstallReconcile(params *StartInstallReconcileParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StartInstallReconcileOK, *StartInstallReconcileCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewStartInstallReconcileParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "StartInstallReconcile",
+		Method:             "POST",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/cycles",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &StartInstallReconcileReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// several success responses have to be checked
+	switch value := result.(type) {
+	case *StartInstallReconcileOK:
+		return value, nil, nil
+	case *StartInstallReconcileCreated:
+		return nil, value, nil
+	}
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for operations: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

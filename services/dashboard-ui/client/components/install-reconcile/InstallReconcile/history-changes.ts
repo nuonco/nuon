@@ -73,28 +73,8 @@ export const cycleTrigger = (run: TInstallReconcileRun) => {
   }
 }
 
-export const changeKinds = (run: TInstallReconcileRun) => {
-  const summary = run.change_summary
-  const kinds = new Set(summary?.causes)
-  for (const resource of run.evidence?.resources ?? []) {
-    resource.causes?.forEach((cause) => kinds.add(cause))
-    if (resource.input_names?.length) kinds.add('inputs-change')
-    if (resource.output_names?.length) kinds.add('upstream-output-change')
-  }
-  for (const source of run.evidence?.sources ?? []) {
-    if (source.kind === 'inputs') kinds.add('inputs-change')
-    if (source.kind === 'app-config-version') kinds.add('template-change')
-    if (source.kind === 'drift-step') kinds.add('state-drift')
-  }
-  if (run.drift_kind) kinds.add(run.drift_kind)
-  if (summary?.source_counts?.inputs || summary?.input_names?.length)
-    kinds.add('inputs-change')
-  if (summary?.source_counts?.['app-config-version'])
-    kinds.add('template-change')
-  if (summary?.source_counts?.['drift-step']) kinds.add('state-drift')
-  if (summary?.output_names?.length) kinds.add('upstream-output-change')
-  return kinds
-}
+export const changeKinds = (run: TInstallReconcileRun) =>
+  new Set(run.change_summary?.causes)
 
 export const changeTitle = (run: TInstallReconcileRun) => {
   const kinds = changeKinds(run)

@@ -44,7 +44,7 @@ func (o *GetInstallReconcileHistoryReader) ReadResponse(response runtime.ClientR
 		}
 		return nil, result
 	default:
-		return nil, runtime.NewAPIError("[GET /v1/installs/{install_id}/reconcile/history] GetInstallReconcileHistory", response, response.Code())
+		return nil, runtime.NewAPIError("[GET /v1/installs/{install_id}/reconcile/cycles] GetInstallReconcileHistory", response, response.Code())
 	}
 }
 
@@ -94,12 +94,12 @@ func (o *GetInstallReconcileHistoryOK) Code() int {
 
 func (o *GetInstallReconcileHistoryOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/history][%d] getInstallReconcileHistoryOK %s", 200, payload)
+	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/cycles][%d] getInstallReconcileHistoryOK %s", 200, payload)
 }
 
 func (o *GetInstallReconcileHistoryOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/history][%d] getInstallReconcileHistoryOK %s", 200, payload)
+	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/cycles][%d] getInstallReconcileHistoryOK %s", 200, payload)
 }
 
 func (o *GetInstallReconcileHistoryOK) GetPayload() *models.ServiceReconcileHistory {
@@ -164,12 +164,12 @@ func (o *GetInstallReconcileHistoryNotFound) Code() int {
 
 func (o *GetInstallReconcileHistoryNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/history][%d] getInstallReconcileHistoryNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/cycles][%d] getInstallReconcileHistoryNotFound %s", 404, payload)
 }
 
 func (o *GetInstallReconcileHistoryNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/history][%d] getInstallReconcileHistoryNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/cycles][%d] getInstallReconcileHistoryNotFound %s", 404, payload)
 }
 
 func (o *GetInstallReconcileHistoryNotFound) GetPayload() *models.StderrErrResponse {
@@ -234,12 +234,12 @@ func (o *GetInstallReconcileHistoryInternalServerError) Code() int {
 
 func (o *GetInstallReconcileHistoryInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/history][%d] getInstallReconcileHistoryInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/cycles][%d] getInstallReconcileHistoryInternalServerError %s", 500, payload)
 }
 
 func (o *GetInstallReconcileHistoryInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/history][%d] getInstallReconcileHistoryInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /v1/installs/{install_id}/reconcile/cycles][%d] getInstallReconcileHistoryInternalServerError %s", 500, payload)
 }
 
 func (o *GetInstallReconcileHistoryInternalServerError) GetPayload() *models.StderrErrResponse {

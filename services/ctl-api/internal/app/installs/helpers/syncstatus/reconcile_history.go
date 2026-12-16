@@ -32,25 +32,42 @@ type ReconcileHistory struct {
 
 type ReconcileChangeSummary struct {
 	Causes           []string       `json:"causes,omitempty"`
-	ResourceNames    []string       `json:"resource_names,omitempty"`
 	InputNames       []string       `json:"input_names,omitempty"`
 	OutputNames      []string       `json:"output_names,omitempty"`
 	SourceCounts     map[string]int `json:"source_counts,omitempty"`
 	SourcesTruncated bool           `json:"sources_truncated,omitempty"`
 }
 
-func summarizeChanges(e *app.ReconcileEvidence) *ReconcileChangeSummary {
-	summary := &ReconcileChangeSummary{SourceCounts: map[string]int{}, SourcesTruncated: e.SourcesTruncated}
+func summarizeChanges(c *app.InstallReconcileCycle) *ReconcileChangeSummary {
+	summary := &ReconcileChangeSummary{}
+	if c.DriftKind != "" {
+		summary.Causes = append(summary.Causes, c.DriftKind)
+	}
+	e := c.Evidence
+	if e == nil {
+		return summary
+	}
+	summary.SourceCounts = map[string]int{}
+	summary.SourcesTruncated = e.SourcesTruncated
 	for _, source := range e.Sources {
 		summary.SourceCounts[source.Kind]++
 	}
 	for _, resource := range e.Resources {
-		if resource.ResourceName != "" && len(summary.ResourceNames) < 3 {
-			summary.ResourceNames = append(summary.ResourceNames, resource.ResourceName)
-		}
 		summary.Causes = append(summary.Causes, resource.Causes...)
 		summary.InputNames = append(summary.InputNames, resource.InputNames...)
 		summary.OutputNames = append(summary.OutputNames, resource.OutputNames...)
+	}
+	if summary.SourceCounts["inputs"] > 0 || len(summary.InputNames) > 0 {
+		summary.Causes = append(summary.Causes, "inputs-change")
+	}
+	if summary.SourceCounts["app-config-version"] > 0 {
+		summary.Causes = append(summary.Causes, "template-change")
+	}
+	if summary.SourceCounts["drift-step"] > 0 {
+		summary.Causes = append(summary.Causes, "state-drift")
+	}
+	if len(summary.OutputNames) > 0 {
+		summary.Causes = append(summary.Causes, "upstream-output-change")
 	}
 	for _, values := range []*[]string{&summary.Causes, &summary.InputNames, &summary.OutputNames} {
 		slices.Sort(*values)
@@ -71,10 +88,68 @@ func (s *Helpers) executions(ctx context.Context, install *app.Install) *gorm.DB
 	return s.db.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{OrgID: install.OrgID, OwnerID: install.ID, OwnerType: "installs", Type: app.WorkflowTypeReconcile})
 }
 
+func (s *Helpers) LatestReconcileCycle(ctx context.Context, install *app.Install) (*InstallReconcileRun, error) {
+	return s.latestExecution(ctx, install, s.cycles(ctx, install))
+}
+
+func (s *Helpers) latestExecution(ctx context.Context, install *app.Install, q *gorm.DB) (*InstallReconcileRun, error) {
+	var cycle app.InstallReconcileCycle
+	if err := q.Order("created_at DESC,id DESC").Take(&cycle).Error; err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var latest []app.Workflow
+	if err := s.executions(ctx, install).Unscoped().Select(executionFields).Where(app.Workflow{ReconcileCycleID: cycle.ID}).Order("cycle_sequence DESC").Limit(1).Find(&latest).Error; err != nil {
+		return nil, err
+	}
+	run := reconcileRun(&cycle, latest)
+	return &run, nil
+}
+
+const executionFields = "id, reconcile_cycle_id, cycle_sequence, name, type, status, metadata, started_at, finished_at, updated_at, deleted_at"
+
 func (s *Helpers) ReadReconcileSummary(ctx context.Context, install *app.Install) (*InstallReconcile, error) {
 	view, err := s.ReadReconcile(ctx, install)
-	if err != nil || view.LatestRun == nil {
-		return view, err
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range view.Resources {
+		if r.ExpectedConfigID == "" || r.Category == InstallResourceSyncStatusCategoryDisabled {
+			continue
+		}
+		switch r.Category {
+		case InstallResourceSyncStatusCategoryInSync:
+			view.InSyncCount++
+		case InstallResourceSyncStatusCategoryChangesNotApplied, InstallResourceSyncStatusCategoryStateDriftDetected:
+			view.DriftedCount++
+		default:
+			view.UnknownCount++
+		}
+	}
+	switch {
+	case view.DriftedCount > 0:
+		view.Convergence = "drifted"
+	case view.UnknownCount > 0 || view.InSyncCount == 0:
+		view.Convergence = "unknown"
+	default:
+		view.Convergence = "in-sync"
+	}
+	latest := view.LatestRun
+	if latest == nil {
+		return view, nil
+	}
+	if latest.Active {
+		view.ActiveCycleID = latest.ID
+		view.PendingChanges = latest.FollowUp || len(latest.Incoming) > 0 || latest.AppConfigID != view.AppConfigID || latest.InputsID != view.InputsID
+	}
+	if latest.Status == app.StatusSuccess {
+		view.LastSuccessfulCycleID = latest.ID
+	} else if err := s.executions(ctx, install).
+		Where("status->>'status' = ? AND reconcile_cycle_id IS NOT NULL", app.StatusSuccess).
+		Order("created_at DESC").Limit(1).Pluck("reconcile_cycle_id", &view.LastSuccessfulCycleID).Error; err != nil {
+		return nil, err
 	}
 	var counts []struct {
 		ResourceID string
@@ -108,7 +183,7 @@ func (s *Helpers) reconcileRuns(ctx context.Context, install *app.Install, q *go
 		}
 	}
 	var workflows []app.Workflow
-	if err := s.executions(ctx, install).Unscoped().Select("id, reconcile_cycle_id, cycle_sequence, name, type, status, metadata, started_at, finished_at, updated_at, deleted_at").Where("reconcile_cycle_id IN ?", cycleIDs).Order("cycle_sequence").Find(&workflows).Error; err != nil {
+	if err := s.executions(ctx, install).Unscoped().Select(executionFields).Where("reconcile_cycle_id IN ?", cycleIDs).Order("cycle_sequence").Find(&workflows).Error; err != nil {
 		return nil, err
 	}
 	byCycle := map[string][]app.Workflow{}
@@ -141,7 +216,7 @@ func (s *Helpers) ReadReconcileCycle(ctx context.Context, install *app.Install, 
 	if len(runs) == 0 {
 		return nil, gorm.ErrRecordNotFound
 	}
-	if err := s.loadAttempts(ctx, runs, "", false, false); err != nil {
+	if err := loadAttempts(s.attempts(ctx), runs); err != nil {
 		return nil, err
 	}
 	if evidence := runs[0].Evidence; evidence != nil && slices.ContainsFunc(evidence.Resources, func(r app.ReconcileResourceDrift) bool {
@@ -247,24 +322,37 @@ WITH consumers AS MATERIALIZED (
 )
 SELECT coalesce(jsonb_object_agg(resource_id, items), '{}'::jsonb) FROM changes`
 
-func (s *Helpers) ReadReconcileHistory(ctx context.Context, install *app.Install, resource, before string, failures, summary bool) (*ReconcileHistory, error) {
-	const size = 10
+const attemptFields = "id,install_workflow_id,metadata,name,status,created_at,group_idx,group_retry_idx"
+
+func (s *Helpers) attempts(ctx context.Context) *gorm.DB {
+	return s.db.WithContext(ctx).Model(&app.WorkflowStep{}).Select(attemptFields).Order("group_idx,group_retry_idx,idx,created_at,id")
+}
+
+func (s *Helpers) ReadReconcileHistory(ctx context.Context, install *app.Install, resource, before string) (*ReconcileHistory, error) {
 	q := s.cycles(ctx, install)
+	if resource != "" {
+		q = q.Where("evidence->'resources' @> jsonb_build_array(jsonb_build_object('resource_id', ?::text))", resource)
+	}
+	summary := s.db.WithContext(ctx).Model(&app.WorkflowStep{}).Where(failedAttempt).
+		Select("DISTINCT ON (install_workflow_id) " + attemptFields + ", count(*) OVER (PARTITION BY install_workflow_id) AS failure_count").Order("install_workflow_id, created_at DESC, id DESC")
+	return s.historyPage(ctx, install, q, summary, before)
+}
+
+func (s *Helpers) ReadResourceAttempts(ctx context.Context, install *app.Install, resource, before string, failures bool) (*ReconcileHistory, error) {
+	steps := s.db.WithContext(ctx).Model(&app.WorkflowStep{}).Where("metadata->'reconcile_resource_id' = ?", resource)
+	if failures {
+		steps = steps.Where(failedAttempt)
+	}
+	steps = steps.Session(&gorm.Session{})
+	matching := steps.Select("install_workflow_id").Where("install_workflow_id IN (?)", s.executions(ctx, install).Select("id"))
+	q := s.cycles(ctx, install).Where("id IN (?)", s.executions(ctx, install).Select("reconcile_cycle_id").Where("id IN (?)", matching))
+	return s.historyPage(ctx, install, q, s.attempts(ctx).Where(steps), before)
+}
+
+func (s *Helpers) historyPage(ctx context.Context, install *app.Install, q, attempts *gorm.DB, before string) (*ReconcileHistory, error) {
+	const size = 10
 	if before != "" {
 		q = q.Where("(created_at,id) < (?)", s.cycles(ctx, install).Select("created_at,id").Where(app.InstallReconcileCycle{ID: before}))
-	}
-	if summary && resource != "" && !failures {
-		q = q.Where("evidence->'resources' @> jsonb_build_array(jsonb_build_object('resource_id', ?::text))", resource)
-		resource = ""
-	} else if resource != "" || failures {
-		steps := s.db.WithContext(ctx).Model(&app.WorkflowStep{}).Select("install_workflow_id").Where("install_workflow_id IN (?)", s.executions(ctx, install).Select("id"))
-		if resource != "" {
-			steps = steps.Where("metadata->'reconcile_resource_id' = ?", resource)
-		}
-		if failures {
-			steps = steps.Where(failedAttempt)
-		}
-		q = q.Where("id IN (?)", s.executions(ctx, install).Select("reconcile_cycle_id").Where("id IN (?)", steps))
 	}
 	runs, err := s.reconcileRuns(ctx, install, q, size+1)
 	if err != nil {
@@ -279,16 +367,12 @@ func (s *Helpers) ReadReconcileHistory(ctx context.Context, install *app.Install
 		history.Runs = runs[:size]
 	}
 	for i := range history.Runs {
-		run := &history.Runs[i]
-		if run.Evidence != nil {
-			run.ChangeSummary = summarizeChanges(run.Evidence)
-			run.Evidence = nil
-		}
+		history.Runs[i].Evidence = nil
 	}
-	return history, s.loadAttempts(ctx, history.Runs, resource, failures, summary)
+	return history, loadAttempts(attempts, history.Runs)
 }
 
-func (s *Helpers) loadAttempts(ctx context.Context, runs []InstallReconcileRun, resource string, failures, summary bool) error {
+func loadAttempts(q *gorm.DB, runs []InstallReconcileRun) error {
 	byID := map[string]*InstallReconcileRun{}
 	ids := []string{}
 	for i := range runs {
@@ -298,24 +382,11 @@ func (s *Helpers) loadAttempts(ctx context.Context, runs []InstallReconcileRun, 
 			ids = append(ids, wf.WorkflowID)
 		}
 	}
-	q := s.db.WithContext(ctx).Model(&app.WorkflowStep{}).Where("install_workflow_id IN ?", ids)
-	if resource != "" {
-		q = q.Where("metadata->'reconcile_resource_id' = ?", resource)
-	}
-	if failures || summary {
-		q = q.Where(failedAttempt)
-	}
-	const fields = "id,install_workflow_id,metadata,name,status,created_at,group_idx,group_retry_idx"
-	if summary {
-		q = q.Select("DISTINCT ON (install_workflow_id) " + fields + ", count(*) OVER (PARTITION BY install_workflow_id) AS failure_count").Order("install_workflow_id, created_at DESC, id DESC")
-	} else {
-		q = q.Select(fields).Order("group_idx,group_retry_idx,idx,created_at,id")
-	}
 	var steps []struct {
 		app.WorkflowStep
 		FailureCount int
 	}
-	if err := q.Scan(&steps).Error; err != nil {
+	if err := q.Where("install_workflow_id IN ?", ids).Scan(&steps).Error; err != nil {
 		return err
 	}
 	for _, step := range steps {

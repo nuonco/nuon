@@ -1,6 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
-import { Button } from '@/components/common/Button'
 import { Text } from '@/components/common/Text'
 import { DriftChangesPanel } from '@/components/install-alignment/DriftChangesPanel'
 import { useOriginHref } from '@/components/install-alignment/LiveBuild'
@@ -16,140 +14,12 @@ import { useStartInstallReconcile } from '@/hooks/use-start-install-reconcile'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { useToast } from '@/hooks/use-toast'
 import { getWorkflow } from '@/lib'
-import { usesReconcileHistory } from '@/lib/install-path'
 import { useReconcileStep } from './use-reconcile-step'
-import { EnterReconcileModeModal } from './EnterReconcileModeModal'
-import { ExitReconcileModeModal } from './ExitReconcileModeModal'
 import { InstallReconcile } from './InstallReconcile'
-import { ResourceAttempts } from './ReconcileHistory'
-import { CyclePanel } from './CycleEvent'
-import { WorkflowProvider } from '@/providers/workflow-provider'
-import { DeploymentLiveView } from '@/components/installs/DeploymentLiveView/DeploymentLiveView'
-import { Link } from '@/components/common/Link'
-import { Loading } from '@/components/common/Loading'
-
-type TModalHostProps = {
-  modalId?: string
-  modalKey?: string
-  isVisible?: boolean
-}
-
-export const DeploymentModeAction = () => {
-  const { org, install, nested } = useInstallPage()
-  const { addModal } = useSurfaces()
-  if (!nested || !org?.features?.reconcile) return null
-  if (usesReconcileHistory(org.features, install.reconcile_mode)) return null
-  return (
-    <Button
-      variant="secondary"
-      onClick={() => addModal(<EnterModeModalHost />, 'enter-reconcile-mode')}
-    >
-      Enable Reconcile mode
-    </Button>
-  )
-}
-
-const EnterModeModalHost = ({
-  modalId,
-  modalKey,
-  isVisible,
-}: TModalHostProps) => {
-  const { data, error, isFetching } = useInstallReconcile()
-  const { href } = useInstallPage()
-  const navigate = useNavigate()
-  const setMode = useSetInstallReconcileMode()
-  const { addToast } = useToast()
-  const { removeModal } = useSurfaces()
-
-  const close = () => {
-    if (modalId) removeModal(modalId, modalKey)
-  }
-
-  return (
-    <EnterReconcileModeModal
-      modalId={modalId}
-      modalKey={modalKey}
-      isVisible={isVisible}
-      activeDeployments={data?.active_deployments}
-      exemptRunbooks={data?.exempt_runbooks}
-      error={error ?? setMode.error}
-      isSubmitting={setMode.isPending || !data || !!error || isFetching}
-      onConfirm={(mode, cancelActive) => {
-        setMode.mutate(
-          { mode, cancel_active_deployments: cancelActive },
-          {
-            onSuccess: (updated) => {
-              addToast(
-                <Toast
-                  heading={
-                    mode === 'continuous'
-                      ? 'Continuous reconcile on'
-                      : 'Manual reconcile on'
-                  }
-                  theme="success"
-                >
-                  <Text>
-                    {updated.draining
-                      ? 'Waiting for active deployments to stop after their current step group.'
-                      : mode === 'continuous'
-                        ? 'Changes to configuration, inputs, outputs, and state drift now reconcile automatically.'
-                        : 'Deployments are paused until you exit reconcile mode.'}
-                  </Text>
-                </Toast>
-              )
-              close()
-              void navigate(href('/reconcile'))
-            },
-          }
-        )
-      }}
-    />
-  )
-}
-
-const ExitModeModalHost = ({
-  modalId,
-  modalKey,
-  isVisible,
-}: TModalHostProps) => {
-  const { href } = useInstallPage()
-  const navigate = useNavigate()
-  const setMode = useSetInstallReconcileMode()
-  const { addToast } = useToast()
-  const { removeModal } = useSurfaces()
-
-  const close = () => {
-    if (modalId) removeModal(modalId, modalKey)
-  }
-
-  return (
-    <ExitReconcileModeModal
-      modalId={modalId}
-      modalKey={modalKey}
-      isVisible={isVisible}
-      error={setMode.error}
-      isSubmitting={setMode.isPending}
-      onConfirm={() => {
-        setMode.mutate(
-          { mode: 'off' },
-          {
-            onSuccess: () => {
-              addToast(
-                <Toast heading="Reconcile mode off" theme="success">
-                  <Text>
-                    Deployments and app branch rollouts run normally again.
-                  </Text>
-                </Toast>
-              )
-              close()
-              void navigate(href('/deployments'))
-            },
-          }
-        )
-      }}
-    />
-  )
-}
+import { ResourceAttempts } from './ResourceAttempts'
+import { StackChangesPanel } from './StackChangesPanel'
+import { ExitModeModalHost } from './DeploymentModeAction'
+import { ReconcileLiveContainer } from './ReconcileLiveContainer'
 
 export const InstallReconcileContainer = ({
   live = false,
@@ -163,7 +33,9 @@ export const InstallReconcileContainer = ({
   const { addToast } = useToast()
   const openStep = useReconcileStep()
   const originHref = useOriginHref()
-  const { data, error, isLoading, refetch } = useInstallReconcile()
+  const { data, error, isLoading, refetch } = useInstallReconcile({
+    watchStack: !live,
+  })
   const setMode = useSetInstallReconcileMode()
   const start = useStartInstallReconcile()
   const run = data?.latest_run
@@ -176,42 +48,16 @@ export const InstallReconcileContainer = ({
     enabled: !!org?.id && !!run?.active && !!run?.workflow_id,
   })
 
+  const Page = live ? ReconcileLiveContainer : InstallReconcile
   return (
-    <InstallReconcile
+    <Page
       key={
         live
           ? `live:${run?.workflow_id}`
           : `${run?.workflow_id}:${run?.active}:${data?.app_config_id}:${data?.inputs_id}`
       }
-      live={live}
-      onCycleChanges={() =>
-        run?.id &&
-        addPanel(
-          <CyclePanel cycleId={run.id} summary={run} fromLive />,
-          `cycle-${run.id}`
-        )
-      }
-      renderWorkflow={(workflowId, active) => (
-        <WorkflowProvider
-          key={`${workflowId}:${active}`}
-          workflowId={workflowId}
-          shouldPoll={active}
-          loadingElement={<Loading />}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link href={href(`/workflows/${workflowId}`)}>View workflow</Link>
-            {active && run?.status === 'failed-pending-retry' && (
-              <Text variant="subtext" theme="neutral">
-                Retry uses the pinned changes. Restart uses the latest changes.
-              </Text>
-            )}
-          </div>
-          <DeploymentLiveView readOnly={!active} />
-        </WorkflowProvider>
-      )}
       liveHref={href('/reconcile/live')}
-      historyHref={href('/reconcile/history')}
-      desiredHref={originHref({ run: data?.branch_run })}
+      stackHref={href('/stacks')}
       onHistory={(resource) =>
         addPanel(
           <ResourceAttempts
@@ -238,8 +84,11 @@ export const InstallReconcileContainer = ({
         run?.workflow_id ? href(`/workflows/${run.workflow_id}`) : undefined
       }
       cancelAction={
-        workflow ? (
-          <CancelWorkflowButton workflow={workflow}>
+        workflow && run?.id ? (
+          <CancelWorkflowButton
+            workflow={workflow}
+            cycle={{ installId: install.id, id: run.id }}
+          >
             Cancel reconcile
           </CancelWorkflowButton>
         ) : null
@@ -337,10 +186,14 @@ export const InstallReconcileContainer = ({
       onViewChanges={(resource) =>
         resource.id &&
         addPanel(
-          <DriftChangesPanel
-            resourceId={resource.id}
-            resourceName={resource.name}
-          />
+          resource.kind === 'stack' ? (
+            <StackChangesPanel stack={resource} desiredRun={data?.branch_run} />
+          ) : (
+            <DriftChangesPanel
+              resourceId={resource.id}
+              resourceName={resource.name}
+            />
+          )
         )
       }
       onViewInputs={() =>

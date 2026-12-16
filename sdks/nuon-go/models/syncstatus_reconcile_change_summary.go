@@ -26,9 +26,6 @@ type SyncstatusReconcileChangeSummary struct {
 	// output names
 	OutputNames []string `json:"output_names"`
 
-	// resource names
-	ResourceNames []string `json:"resource_names"`
-
 	// source counts
 	SourceCounts map[string]int64 `json:"source_counts,omitempty"`
 

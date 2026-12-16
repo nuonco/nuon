@@ -32,6 +32,10 @@ func attachExecution(tx *gorm.DB, wf *app.Workflow, install *app.Install, target
 	if target.StartReason == "operator-request" {
 		target.RequestedByID = keys.CreatedByIDFromContext(tx.Statement.Context)
 	}
+	if err := tx.Model(&app.AppBranchRun{}).Where(app.AppBranchRun{OrgID: install.OrgID, AppConfigID: install.AppConfigID}).
+		Order("created_at DESC, id DESC").Limit(1).Pluck("id", &target.AppBranchRunID).Error; err != nil {
+		return err
+	}
 	wf.ReconcileCycleID, wf.CycleSequence = domains.NewInstallReconcileCycleID(), 1
 	wf.Request.PinnedAppConfigID = install.AppConfigID
 	wf.Request.Reconcile = &app.ReconcileTarget{Stage: target.Stage, ResourceIDs: target.ResourceIDs, InputsID: target.InputsID}
@@ -44,9 +48,6 @@ func attachExecution(tx *gorm.DB, wf *app.Workflow, install *app.Install, target
 func (view *InstallReconcile) pinTarget(stage int, trigger, driftKind, predecessor string, source app.ReconcileSource) *app.ReconcileTarget {
 	evidence := &app.ReconcileEvidence{}
 	target := &app.ReconcileTarget{Stage: stage, InputsID: view.InputsID, Trigger: trigger, DriftKind: driftKind, PredecessorCycleID: predecessor, Evidence: evidence}
-	if view.BranchRun != nil {
-		target.AppBranchRunID = view.BranchRun.RunID
-	}
 	prior := view.LatestRun
 	switch {
 	case predecessor != "" && trigger == "manual":

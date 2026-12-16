@@ -136,7 +136,7 @@ export const ReconcileLive = ({
               <Menu className="max-h-80 min-w-40 overflow-y-auto">
                 {stages.map((stage) => (
                   <Button
-                    variant="ghost"
+                    isMenuButton
                     key={stage}
                     onClick={() => selectStage(stage)}
                   >
@@ -162,7 +162,7 @@ export const ReconcileLive = ({
       ) : (
         review
       )}
-      {(run.follow_up || inputsChanged || configChanged) && (
+      {data?.pending_changes && (
         <div className="flex flex-col gap-1">
           <Text weight="strong">
             Changes saved since this reconcile started
@@ -173,9 +173,11 @@ export const ReconcileLive = ({
           <Text variant="subtext" theme="neutral">
             {run.restart_stage
               ? 'The restart uses these changes.'
-              : data?.mode === 'continuous'
-                ? 'Continuous mode reconciles them together when this reconcile finishes.'
-                : 'Start a new reconcile to apply them.'}
+              : data.mode !== 'continuous'
+                ? 'Start a new reconcile to apply them.'
+                : run.follow_up || (run.stage ?? 1) > 1
+                  ? 'Continuous mode checks for remaining changes when this reconcile finishes.'
+                  : 'No automatic follow-up has been requested yet.'}
           </Text>
         </div>
       )}
@@ -205,7 +207,8 @@ export const ReconcileLive = ({
                   w.workflow_id,
                   w.workflow_id === run.workflow_id &&
                     !run.restart_stage &&
-                    !data?.draining
+                    !data?.draining,
+                  !!review
                 )}
               </div>
             </Expand>

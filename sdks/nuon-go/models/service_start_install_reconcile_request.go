@@ -29,19 +29,10 @@ type ServiceStartInstallReconcileRequest struct {
 	// expected inputs id
 	ExpectedInputsID string `json:"expected_inputs_id,omitempty"`
 
-	// expected workflow id
-	ExpectedWorkflowID string `json:"expected_workflow_id,omitempty"`
-
 	// request id
 	// Required: true
 	// Max Length: 255
 	RequestID *string `json:"request_id"`
-
-	// restart
-	Restart bool `json:"restart,omitempty"`
-
-	// retry cycle id
-	RetryCycleID string `json:"retry_cycle_id,omitempty"`
 
 	// stage
 	// Minimum: 1

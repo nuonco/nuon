@@ -217,117 +217,64 @@ func (s *Signal) enqueueInstallUpdates(
 	installIDs []string,
 	run *app.AppBranchRun,
 ) ([]enqueuedInstall, error) {
-	if s.desiredOnly {
-		return s.enqueueDesiredOnlyUpdates(ctx, installIDs, run)
-	}
-
+	checkMode := !s.desiredOnly && !run.PreviewInstallPlanOnly()
 	logger := workflow.GetLogger(ctx)
 
 	enqueued := make([]enqueuedInstall, 0, len(installIDs))
 	for _, installID := range installIDs {
 		cb := callback.New(ctx, installID)
 
-		if !run.PreviewInstallPlanOnly() {
+		desiredOnly := s.desiredOnly
+		if checkMode {
 			modeRes, modeErr := activities.AwaitIsInstallInReconcileMode(ctx, &activities.IsInstallInReconcileModeInput{
 				InstallID: installID,
 			})
 			if modeErr != nil {
 				return nil, fmt.Errorf("install %s: unable to check reconcile mode: %w", installID, modeErr)
 			}
-			if modeRes != nil && modeRes.InReconcileMode {
-				result, err := activities.AwaitRecordInstallDesiredConfig(ctx, &activities.RecordInstallDesiredConfigInput{
-					InstallID:      installID,
-					NewAppConfigID: run.AppConfigID,
-					AppBranchRunID: s.RunID,
-					InstallGroupID: s.InstallGroupID,
-					Callback:       cb,
-				})
-				if err != nil {
-					return nil, fmt.Errorf("install %s: unable to record desired config update: %w", installID, err)
-				}
-				logger.Info(
-					"routed install config update to reconcile mode",
-					"install_id", installID,
-					"reconcile_mode", modeRes.Mode,
-					"install_config_update_id", result.InstallAppConfigVersionID,
-				)
-				enqueued = append(enqueued, enqueuedInstall{
-					installID: installID,
-					cb:        cb,
-				})
-				s.updateInstallAppConfigVersionStatus(ctx, installID, app.StatusInProgress, s.statusDesc(false))
-				continue
+			desiredOnly = modeRes != nil && modeRes.InReconcileMode
+		}
+		item := enqueuedInstall{installID: installID, cb: cb}
+		if desiredOnly {
+			result, err := activities.AwaitRecordInstallDesiredConfig(ctx, &activities.RecordInstallDesiredConfigInput{
+				InstallID:      installID,
+				NewAppConfigID: run.AppConfigID,
+				AppBranchRunID: s.RunID,
+				InstallGroupID: s.InstallGroupID,
+				Callback:       cb,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("install %s: unable to record desired config update: %w", installID, err)
 			}
+			logger.Info(
+				"recorded install desired config update",
+				"install_id", installID,
+				"install_config_update_id", result.InstallAppConfigVersionID,
+			)
+		} else {
+			result, err := activities.AwaitCreateInstallAppConfigVersionWorkflow(ctx, &activities.CreateInstallAppConfigVersionWorkflowInput{
+				InstallID:      installID,
+				NewAppConfigID: run.AppConfigID,
+				AppBranchRunID: s.RunID,
+				InstallGroupID: s.InstallGroupID,
+				PlanOnly:       run.PreviewInstallPlanOnly(),
+				Callback:       cb,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("install %s: unable to create config update workflow: %w", installID, err)
+			}
+
+			logger.Info(
+				"enqueued install config update",
+				"install_id", installID,
+				"workflow_id", result.WorkflowID,
+				"install_config_update_id", result.InstallAppConfigVersionID,
+			)
+
+			s.childWorkflowIDs = append(s.childWorkflowIDs, result.WorkflowID)
+			item.workflowID = result.WorkflowID
 		}
-
-		result, err := activities.AwaitCreateInstallAppConfigVersionWorkflow(ctx, &activities.CreateInstallAppConfigVersionWorkflowInput{
-			InstallID:      installID,
-			NewAppConfigID: run.AppConfigID,
-			AppBranchRunID: s.RunID,
-			InstallGroupID: s.InstallGroupID,
-			PlanOnly:       run.PreviewInstallPlanOnly(),
-			Callback:       cb,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("install %s: unable to create config update workflow: %w", installID, err)
-		}
-
-		logger.Info(
-			"enqueued install config update",
-			"install_id", installID,
-			"workflow_id", result.WorkflowID,
-			"install_config_update_id", result.InstallAppConfigVersionID,
-		)
-
-		s.childWorkflowIDs = append(s.childWorkflowIDs, result.WorkflowID)
-		enqueued = append(enqueued, enqueuedInstall{
-			installID:  installID,
-			workflowID: result.WorkflowID,
-			cb:         cb,
-		})
-
-		s.updateInstallAppConfigVersionStatus(ctx, installID, app.StatusInProgress, s.statusDesc(false))
-	}
-
-	return enqueued, nil
-}
-
-// enqueueDesiredOnlyUpdates records each install's desired config and enqueues
-// the update-app-config signal. No install workflow is created and nothing is
-// deployed; the user reconciles live state to desired from the drift view.
-func (s *Signal) enqueueDesiredOnlyUpdates(
-	ctx workflow.Context,
-	installIDs []string,
-	run *app.AppBranchRun,
-) ([]enqueuedInstall, error) {
-	logger := workflow.GetLogger(ctx)
-
-	enqueued := make([]enqueuedInstall, 0, len(installIDs))
-	for _, installID := range installIDs {
-		cb := callback.New(ctx, installID)
-
-		result, err := activities.AwaitRecordInstallDesiredConfig(ctx, &activities.RecordInstallDesiredConfigInput{
-			InstallID:      installID,
-			NewAppConfigID: run.AppConfigID,
-			AppBranchRunID: s.RunID,
-			InstallGroupID: s.InstallGroupID,
-			Callback:       cb,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("install %s: unable to record desired config update: %w", installID, err)
-		}
-
-		logger.Info(
-			"recorded install desired config update",
-			"install_id", installID,
-			"install_config_update_id", result.InstallAppConfigVersionID,
-		)
-
-		enqueued = append(enqueued, enqueuedInstall{
-			installID: installID,
-			cb:        cb,
-		})
-
+		enqueued = append(enqueued, item)
 		s.updateInstallAppConfigVersionStatus(ctx, installID, app.StatusInProgress, s.statusDesc(false))
 	}
 

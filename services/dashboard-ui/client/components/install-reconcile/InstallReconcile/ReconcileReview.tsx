@@ -72,6 +72,7 @@ export const ReconcileReview = ({
 
   return (
     <Card
+      elevation="1"
       className="!p-4 !gap-4 min-w-0 xl:max-h-[46rem]"
       role="region"
       aria-label="Reconciliation review"
@@ -98,7 +99,7 @@ export const ReconcileReview = ({
           </Text>
         </div>
         <Button
-          variant="ghost"
+          variant="icon"
           size="sm"
           aria-label="Close reconciliation review"
           onClick={onClose}
@@ -140,104 +141,110 @@ export const ReconcileReview = ({
                 : ''}
             </Text>
             {hasPreHooks ? (
-              <Banner theme="warn" className="!p-3">
+              <Banner theme="warn">
                 <Text variant="subtext">
                   Deployment runs configured lifecycle actions when a resource
                   needs changes.
                 </Text>
               </Banner>
             ) : null}
-            {resources.map((item, index) => {
-              const { pre, post } = resourceHooksByTiming(item.hooks)
-              const hooksCount = pre.length + post.length
-              const steps: {
-                label: string
-                icon: TIconVariant
-                action?: boolean
-              }[] = [
-                ...pre.map((hook) => ({
-                  label: `Pre-deploy · ${hook.name}`,
-                  icon: 'TerminalWindowIcon' as const,
-                  action: true,
-                })),
-                {
-                  label: 'Generate deployment plan',
-                  icon: 'FileTextIcon',
-                },
-                {
-                  label: approveAll
-                    ? 'Approve plan automatically'
-                    : 'Review and approve plan',
-                  icon: 'CheckCircleIcon',
-                },
-                {
-                  label:
-                    item.kind === 'sandbox'
-                      ? 'Apply sandbox provisioning'
-                      : 'Apply deployment',
-                  icon: 'CloudArrowUpIcon',
-                },
-                ...post.map((hook) => ({
-                  label: `Post-deploy · ${hook.name}`,
-                  icon: 'TerminalWindowIcon' as const,
-                  action: true,
-                })),
-              ]
+            <div className="divide-y border-y">
+              {resources.map((item, index) => {
+                const { pre, post } = resourceHooksByTiming(item.hooks)
+                const hooksCount = pre.length + post.length
+                const steps: {
+                  label: string
+                  icon: TIconVariant
+                  action?: boolean
+                }[] = [
+                  ...pre.map((hook) => ({
+                    label: `Pre-deploy · ${hook.name}`,
+                    icon: 'TerminalWindowIcon' as const,
+                    action: true,
+                  })),
+                  {
+                    label: 'Generate deployment plan',
+                    icon: 'FileTextIcon',
+                  },
+                  {
+                    label: approveAll
+                      ? 'Approve plan automatically'
+                      : 'Review and approve plan',
+                    icon: 'CheckCircleIcon',
+                  },
+                  {
+                    label:
+                      item.kind === 'sandbox'
+                        ? 'Apply sandbox provisioning'
+                        : 'Apply deployment',
+                    icon: 'CloudArrowUpIcon',
+                  },
+                  ...post.map((hook) => ({
+                    label: `Post-deploy · ${hook.name}`,
+                    icon: 'TerminalWindowIcon' as const,
+                    action: true,
+                  })),
+                ]
 
-              return (
-                <Expand
-                  key={item.id}
-                  id={`reconcile-sequence-${item.id}`}
-                  interactiveHeading
-                  headerToggle
-                  toggleLabel={`Toggle ${item.name} steps`}
-                  className="border rounded-md bg-elevation-1"
-                  headerClassName="!p-3"
-                  data-testid="reconcile-review-resource"
-                  heading={
-                    <span className="flex flex-1 items-center gap-3 text-left min-w-0">
-                      <Badge>{index + 1}</Badge>
-                      <span className="flex flex-col gap-0.5 min-w-0">
-                        <Text
-                          weight="strong"
-                          family="mono"
-                          nowrap
-                          className="truncate"
-                          title={item.name}
-                        >
-                          {item.name}
-                        </Text>
-                        <Text variant="subtext" theme="neutral">
-                          Stage {item.stage} ·{' '}
-                          {item.kind === 'sandbox' ? 'Reprovision' : 'Deploy'}
-                          {hooksCount
-                            ? ` · ${hooksCount} lifecycle ${hooksCount === 1 ? 'action' : 'actions'}`
-                            : ''}
-                        </Text>
+                return (
+                  <Expand
+                    key={item.id}
+                    id={`reconcile-sequence-${item.id}`}
+                    interactiveHeading
+                    headerToggle
+                    toggleLabel={`Toggle ${item.name} steps`}
+                    headerClassName="!px-0 !py-3"
+                    data-testid="reconcile-review-resource"
+                    heading={
+                      <span className="flex flex-1 items-center gap-3 text-left min-w-0">
+                        <Badge>{index + 1}</Badge>
+                        <span className="flex flex-col gap-0.5 min-w-0">
+                          <Text
+                            weight="strong"
+                            family="mono"
+                            nowrap
+                            className="truncate"
+                            title={item.name}
+                          >
+                            {item.name}
+                          </Text>
+                          <Text variant="subtext" theme="neutral">
+                            Stage {item.stage} ·{' '}
+                            {item.kind === 'sandbox' ? 'Reprovision' : 'Deploy'}
+                            {hooksCount
+                              ? ` · ${hooksCount} lifecycle ${hooksCount === 1 ? 'action' : 'actions'}`
+                              : ''}
+                          </Text>
+                        </span>
                       </span>
-                    </span>
-                  }
-                >
-                  <ol
-                    aria-label={`Steps for ${item.name}`}
-                    className="flex flex-col gap-3 mx-4 mb-3 pl-4 border-l"
+                    }
                   >
-                    {steps.map((entry, stepIndex) => (
-                      <li key={stepIndex} className="flex items-start gap-3">
-                        <Icon
-                          variant={entry.icon}
-                          className="shrink-0 mt-0.5"
-                        />
-                        <Text variant="subtext" className="break-words min-w-0">
-                          {entry.label}
-                        </Text>
-                        {entry.action ? <Badge size="xs">Action</Badge> : null}
-                      </li>
-                    ))}
-                  </ol>
-                </Expand>
-              )
-            })}
+                    <ol
+                      aria-label={`Steps for ${item.name}`}
+                      className="flex flex-col gap-3 ml-3 mb-3 pl-4 border-l"
+                    >
+                      {steps.map((entry, stepIndex) => (
+                        <li key={stepIndex} className="flex items-start gap-3">
+                          <Icon
+                            variant={entry.icon}
+                            className="shrink-0 mt-0.5"
+                          />
+                          <Text
+                            variant="subtext"
+                            className="break-words min-w-0"
+                          >
+                            {entry.label}
+                          </Text>
+                          {entry.action ? (
+                            <Badge size="xs">Action</Badge>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ol>
+                  </Expand>
+                )
+              })}
+            </div>
           </form>
         ) : (
           <>
@@ -276,7 +283,7 @@ export const ReconcileReview = ({
           </form.Field>
         ) : null}
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <Button variant="ghost" disabled={isPending} onClick={onClose}>
+          <Button disabled={isPending} onClick={onClose}>
             Cancel
           </Button>
           {confirmedScope ? (

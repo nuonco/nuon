@@ -14,7 +14,6 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
-	"github.com/go-openapi/swag"
 )
 
 // NewGetInstallReconcileHistoryParams creates a new GetInstallReconcileHistoryParams object,
@@ -68,12 +67,6 @@ type GetInstallReconcileHistoryParams struct {
 	*/
 	Before *string
 
-	/* Failures.
-
-	   Only failed attempts, excluding internal retries
-	*/
-	Failures *bool
-
 	/* InstallID.
 
 	   install ID
@@ -85,12 +78,6 @@ type GetInstallReconcileHistoryParams struct {
 	   Resource ID
 	*/
 	ResourceID *string
-
-	/* Summary.
-
-	   Only the latest failure and failure count per workflow
-	*/
-	Summary *bool
 
 	timeout    time.Duration
 	Context    context.Context
@@ -156,17 +143,6 @@ func (o *GetInstallReconcileHistoryParams) SetBefore(before *string) {
 	o.Before = before
 }
 
-// WithFailures adds the failures to the get install reconcile history params
-func (o *GetInstallReconcileHistoryParams) WithFailures(failures *bool) *GetInstallReconcileHistoryParams {
-	o.SetFailures(failures)
-	return o
-}
-
-// SetFailures adds the failures to the get install reconcile history params
-func (o *GetInstallReconcileHistoryParams) SetFailures(failures *bool) {
-	o.Failures = failures
-}
-
 // WithInstallID adds the installID to the get install reconcile history params
 func (o *GetInstallReconcileHistoryParams) WithInstallID(installID string) *GetInstallReconcileHistoryParams {
 	o.SetInstallID(installID)
@@ -187,17 +163,6 @@ func (o *GetInstallReconcileHistoryParams) WithResourceID(resourceID *string) *G
 // SetResourceID adds the resourceId to the get install reconcile history params
 func (o *GetInstallReconcileHistoryParams) SetResourceID(resourceID *string) {
 	o.ResourceID = resourceID
-}
-
-// WithSummary adds the summary to the get install reconcile history params
-func (o *GetInstallReconcileHistoryParams) WithSummary(summary *bool) *GetInstallReconcileHistoryParams {
-	o.SetSummary(summary)
-	return o
-}
-
-// SetSummary adds the summary to the get install reconcile history params
-func (o *GetInstallReconcileHistoryParams) SetSummary(summary *bool) {
-	o.Summary = summary
 }
 
 // WriteToRequest writes these params to a swagger request
@@ -225,23 +190,6 @@ func (o *GetInstallReconcileHistoryParams) WriteToRequest(r runtime.ClientReques
 		}
 	}
 
-	if o.Failures != nil {
-
-		// query param failures
-		var qrFailures bool
-
-		if o.Failures != nil {
-			qrFailures = *o.Failures
-		}
-		qFailures := swag.FormatBool(qrFailures)
-		if qFailures != "" {
-
-			if err := r.SetQueryParam("failures", qFailures); err != nil {
-				return err
-			}
-		}
-	}
-
 	// path param install_id
 	if err := r.SetPathParam("install_id", o.InstallID); err != nil {
 		return err
@@ -259,23 +207,6 @@ func (o *GetInstallReconcileHistoryParams) WriteToRequest(r runtime.ClientReques
 		if qResourceID != "" {
 
 			if err := r.SetQueryParam("resource_id", qResourceID); err != nil {
-				return err
-			}
-		}
-	}
-
-	if o.Summary != nil {
-
-		// query param summary
-		var qrSummary bool
-
-		if o.Summary != nil {
-			qrSummary = *o.Summary
-		}
-		qSummary := swag.FormatBool(qrSummary)
-		if qSummary != "" {
-
-			if err := r.SetQueryParam("summary", qSummary); err != nil {
 				return err
 			}
 		}

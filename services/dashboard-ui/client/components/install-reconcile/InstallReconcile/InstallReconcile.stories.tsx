@@ -5,7 +5,7 @@ export default {
 import { ModalStory } from '@/components/__stories__/helpers'
 import { LiveView } from '@/components/installs/DeploymentLiveView/LiveView'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
-import { CycleChanges } from './CycleEvent'
+import { CycleChanges } from './CyclePanel'
 import type { TInstallReconcile, TInstallReconcileResource } from '@/types'
 import { EnterReconcileModeModal } from './EnterReconcileModeModal'
 import { InstallReconcile } from './InstallReconcile'
@@ -25,6 +25,13 @@ export const CycleChangeSummary = () => (
         }}
         deployHref={() => '#source-deploy'}
         run={{
+          change_summary: {
+            causes: [
+              'inputs-change',
+              'template-change',
+              'upstream-output-change',
+            ],
+          },
           input_changes: { api: { replicas: { old: '1', new: '5' } } },
           output_changes: {
             api: {
@@ -145,6 +152,16 @@ const idle: TInstallReconcile = {
   app_config_id: 'acv123',
   inputs_id: 'inp456',
   branch_run: branchRun,
+  stack: {
+    id: 'stack',
+    name: 'stack',
+    kind: 'stack',
+    category: 'changes-not-applied',
+    applied_config_id: 'acv122',
+    expected_config_id: 'acv123',
+    drift_causes: ['template-change'],
+    stack: { desired_version_status: 'awaiting-user-run' },
+  },
   resources: [
     ...resources,
     {
@@ -215,8 +232,10 @@ export const Live = () => (
         ...running,
         mode: 'continuous',
         inputs_id: 'inp789',
+        pending_changes: true,
         latest_run: {
           ...running.latest_run,
+          follow_up: true,
           trigger: 'manual',
           app_config_id: running.app_config_id,
         },
@@ -228,10 +247,58 @@ export const Live = () => (
   </Frame>
 )
 
+export const RunsBehind = () => {
+  const runs = [
+    'Update stack permissions',
+    'Add a stack role',
+    'Upgrade the sandbox',
+    'Renew the certificate',
+  ].map((message, i) => ({
+    run_id: `run-${i}`,
+    workflow_id: `workflow-${i}`,
+    branch_id: 'main',
+    message,
+    created_at: new Date(Date.now() - (i + 1) * 3600000).toISOString(),
+    sha: `abc123${i}`,
+    run_status: 'success',
+  }))
+  return (
+    <SurfacesProvider>
+      <Frame>
+        <InstallReconcile
+          data={{
+            ...idle,
+            stack: {
+              ...idle.stack,
+              newer_branch_runs: 2,
+              pending_branch_runs: runs.slice(0, 2),
+            },
+            resources: resources.map((r) =>
+              r.id === 'sandbox' || r.id === 'cert'
+                ? {
+                    ...r,
+                    category: 'changes-not-applied',
+                    drift_causes: ['template-change'],
+                    needs_reconcile: true,
+                    newer_branch_runs: 1,
+                    pending_branch_runs: [runs[r.id === 'sandbox' ? 2 : 3]],
+                  }
+                : r
+            ),
+          }}
+          onReconcile={() => {}}
+          onViewChanges={() => {}}
+        />
+      </Frame>
+    </SurfacesProvider>
+  )
+}
+
 export const Default = () => (
   <Frame>
     <InstallReconcile
       data={idle}
+      stackHref="#stack"
       branchRunHref="#run"
       onReconcile={() => {}}
       onViewChanges={() => {}}
@@ -274,8 +341,8 @@ export const WaitingForRetry = () => (
         ...running,
         mode: 'continuous',
         inputs_id: 'inp-new',
+        pending_changes: true,
         latest_run: { ...running.latest_run, follow_up: true },
-        previous_run: { workflow_id: 'wfl788', status: 'success' },
         resources: running.resources?.map((r) =>
           r.id === 'api'
             ? { ...r, phase: 'failed', failure_count: 2, step_name: 'Plan API' }
@@ -302,11 +369,33 @@ export const Failed = () => (
   </Frame>
 )
 
+export const PendingSetup = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        ...idle,
+        stack: {
+          id: 'stack',
+          name: 'stack',
+          kind: 'stack',
+          category: 'changes-not-applied',
+        },
+      }}
+    />
+  </Frame>
+)
+
 export const InSync = () => (
   <Frame>
     <InstallReconcile
       data={{
         ...idle,
+        stack: {
+          id: 'stack',
+          name: 'stack',
+          kind: 'stack',
+          category: 'in-sync',
+        },
         resources: resources.map((r) => ({
           ...r,
           category: 'in-sync',

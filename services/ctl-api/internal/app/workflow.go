@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"time"
 
@@ -496,6 +497,37 @@ type InstallReconcileCycle struct {
 	Incoming          []ReconcileSource `gorm:"type:jsonb;serializer:json"`
 	IncomingTruncated bool
 	FollowUpRequested bool
+
+	Org              *Org                   `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_org_id_fkey,"`
+	Install          *Install               `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_install_id_fkey,OnDelete:CASCADE"`
+	AppConfig        *AppConfig             `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_app_config_id_fkey,"`
+	Inputs           *InstallInputs         `json:"-" faker:"-" gorm:"foreignKey:InputsID;constraint:install_reconcile_cycles_install_inputs_id_fkey,"`
+	AppBranchRun     *AppBranchRun          `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_app_branch_run_id_fkey,"`
+	RequestedBy      *Account               `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_requested_by_id_fkey,"`
+	PredecessorCycle *InstallReconcileCycle `json:"-" faker:"-" gorm:"belongsTo:InstallReconcileCycle;foreignKey:PredecessorCycleID;constraint:install_reconcile_cycles_predecessor_cycle_id_fkey,"`
+}
+
+func (*InstallReconcileCycle) Indexes(*gorm.DB) []migrations.Index {
+	return []migrations.Index{
+		{
+			Name:         "install_reconcile_cycles_id_org_id_install_id_key",
+			Columns:      []string{"id", "org_id", "install_id"},
+			UniqueValue:  sql.NullBool{Bool: true, Valid: true},
+			Concurrently: true,
+		},
+		{
+			Name:         "idx_reconcile_successor",
+			Columns:      []string{"predecessor_cycle_id"},
+			UniqueValue:  sql.NullBool{Bool: true, Valid: true},
+			Option:       "WHERE predecessor_cycle_id IS NOT NULL",
+			Concurrently: true,
+		},
+		{
+			Name:         "idx_reconcile_history",
+			Columns:      []string{"org_id", "install_id", "created_at DESC", "id DESC"},
+			Concurrently: true,
+		},
+	}
 }
 
 type ReconcileTarget struct {
@@ -573,6 +605,22 @@ func (i *Workflow) BeforeCreate(tx *gorm.DB) error {
 func (i *Workflow) BeforeSave(tx *gorm.DB) error {
 	i.Name = computeWorkflowName(i)
 	return nil
+}
+
+func (w *Workflow) Migrations() []migrations.Migration {
+	return []migrations.Migration{{
+		Name: "install-workflows-reconcile-constraints",
+		Fn: func(ctx context.Context, db *gorm.DB) error {
+			db = db.WithContext(ctx)
+			if db.Migrator().HasConstraint(w, "reconcile_sequence_pair") {
+				return nil
+			}
+			return db.Exec(`ALTER TABLE install_workflows
+  ADD FOREIGN KEY (reconcile_cycle_id, org_id, owner_id) REFERENCES install_reconcile_cycles(id, org_id, install_id) NOT VALID,
+  ADD CONSTRAINT reconcile_sequence_pair CHECK ((reconcile_cycle_id IS NULL AND cycle_sequence IS NULL) OR
+    (type = 'reconcile' AND owner_type = 'installs' AND reconcile_cycle_id IS NOT NULL AND cycle_sequence IS NOT NULL AND cycle_sequence > 0)) NOT VALID`).Error
+		},
+	}}
 }
 
 func (i *Workflow) Indexes(db *gorm.DB) []migrations.Index {

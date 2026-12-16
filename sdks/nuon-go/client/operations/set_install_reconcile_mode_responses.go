@@ -68,7 +68,7 @@ func (o *SetInstallReconcileModeReader) ReadResponse(response runtime.ClientResp
 		}
 		return nil, result
 	default:
-		return nil, runtime.NewAPIError("[PATCH /v1/installs/{install_id}/reconcile/mode] SetInstallReconcileMode", response, response.Code())
+		return nil, runtime.NewAPIError("[PATCH /v1/installs/{install_id}/reconcile] SetInstallReconcileMode", response, response.Code())
 	}
 }
 
@@ -118,12 +118,12 @@ func (o *SetInstallReconcileModeOK) Code() int {
 
 func (o *SetInstallReconcileModeOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeOK %s", 200, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeOK %s", 200, payload)
 }
 
 func (o *SetInstallReconcileModeOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeOK %s", 200, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeOK %s", 200, payload)
 }
 
 func (o *SetInstallReconcileModeOK) GetPayload() *models.ServiceInstallReconcile {
@@ -188,12 +188,12 @@ func (o *SetInstallReconcileModeBadRequest) Code() int {
 
 func (o *SetInstallReconcileModeBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeBadRequest %s", 400, payload)
 }
 
 func (o *SetInstallReconcileModeBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeBadRequest %s", 400, payload)
 }
 
 func (o *SetInstallReconcileModeBadRequest) GetPayload() *models.StderrErrResponse {
@@ -258,12 +258,12 @@ func (o *SetInstallReconcileModeUnauthorized) Code() int {
 
 func (o *SetInstallReconcileModeUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeUnauthorized %s", 401, payload)
 }
 
 func (o *SetInstallReconcileModeUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeUnauthorized %s", 401, payload)
 }
 
 func (o *SetInstallReconcileModeUnauthorized) GetPayload() *models.StderrErrResponse {
@@ -328,12 +328,12 @@ func (o *SetInstallReconcileModeForbidden) Code() int {
 
 func (o *SetInstallReconcileModeForbidden) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeForbidden %s", 403, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeForbidden %s", 403, payload)
 }
 
 func (o *SetInstallReconcileModeForbidden) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeForbidden %s", 403, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeForbidden %s", 403, payload)
 }
 
 func (o *SetInstallReconcileModeForbidden) GetPayload() *models.StderrErrResponse {
@@ -398,12 +398,12 @@ func (o *SetInstallReconcileModeNotFound) Code() int {
 
 func (o *SetInstallReconcileModeNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeNotFound %s", 404, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeNotFound %s", 404, payload)
 }
 
 func (o *SetInstallReconcileModeNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeNotFound %s", 404, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeNotFound %s", 404, payload)
 }
 
 func (o *SetInstallReconcileModeNotFound) GetPayload() *models.StderrErrResponse {
@@ -468,12 +468,12 @@ func (o *SetInstallReconcileModeConflict) Code() int {
 
 func (o *SetInstallReconcileModeConflict) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeConflict %s", 409, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeConflict %s", 409, payload)
 }
 
 func (o *SetInstallReconcileModeConflict) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeConflict %s", 409, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeConflict %s", 409, payload)
 }
 
 func (o *SetInstallReconcileModeConflict) GetPayload() *models.StderrErrResponse {
@@ -538,12 +538,12 @@ func (o *SetInstallReconcileModeInternalServerError) Code() int {
 
 func (o *SetInstallReconcileModeInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeInternalServerError %s", 500, payload)
 }
 
 func (o *SetInstallReconcileModeInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile/mode][%d] setInstallReconcileModeInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PATCH /v1/installs/{install_id}/reconcile][%d] setInstallReconcileModeInternalServerError %s", 500, payload)
 }
 
 func (o *SetInstallReconcileModeInternalServerError) GetPayload() *models.StderrErrResponse {

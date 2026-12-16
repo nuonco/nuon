@@ -37,22 +37,21 @@ export const useStartInstallReconcile = () => {
   return useMutation({
     mutationFn: (input: TStartInstallReconcileInput) => {
       const key = requestKey(install.id, input)
+      const body = {
+        stage: input.stage,
+        request_id: requestIds.get(key),
+        expected_app_config_id: input.target.app_config_id!,
+        expected_inputs_id: input.target.inputs_id,
+        ...(input.approveAll ? { approval_option: 'approve-all' } : {}),
+      }
+      const scope = { orgId: org.id, installId: install.id }
+      if (!input.restart) return startInstallReconcile({ ...scope, body })
+      const run = input.target.latest_run
+      if (!run?.id || !run.workflow_id) throw new Error('No active cycle')
       return startInstallReconcile({
-        orgId: org.id,
-        installId: install.id,
-        body: {
-          stage: input.stage,
-          request_id: requestIds.get(key),
-          expected_app_config_id: input.target.app_config_id!,
-          expected_inputs_id: input.target.inputs_id,
-          ...(input.approveAll ? { approval_option: 'approve-all' } : {}),
-          ...(input.restart
-            ? {
-                restart: true,
-                expected_workflow_id: input.target.latest_run?.workflow_id,
-              }
-            : {}),
-        },
+        ...scope,
+        cycleId: run.id,
+        body: { ...body, expected_workflow_id: run.workflow_id },
       })
     },
     onSuccess: (_result, input) => {
