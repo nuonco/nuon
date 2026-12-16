@@ -306,7 +306,7 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 	if err != nil {
 		latestCfg = mp
 	}
-	urls := awsmarketplace.PlaneDeliveryURLs(s.cfg.PublicAPIURL)
+	urls := awsmarketplace.PlaneDeliveryURLs(s.cfg.MarketplacePublicBaseURL())
 	out := &AWSMarketplaceListing{
 		AppConfigID:             mp.AppConfigID,
 		SaaSProductID:           mp.SaaSProductID,

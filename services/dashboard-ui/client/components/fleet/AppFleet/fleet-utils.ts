@@ -28,9 +28,9 @@ export const healthFilterLabel = (value: string) =>
   value === NO_SIGNAL ? 'No health signal' : humanize(value)
 
 export const ROLLOUT_OPTIONS: { value: TAppFleetRollout; label: string }[] = [
-  { value: 'applied', label: 'Applied' },
-  { value: 'behind', label: 'Not applied' },
-  { value: 'unknown', label: 'Not tracked' },
+  { value: 'applied', label: 'On latest' },
+  { value: 'behind', label: 'Not on latest' },
+  { value: 'unknown', label: 'Unknown' },
 ]
 
 export type TFleetView = 'table' | 'board'
