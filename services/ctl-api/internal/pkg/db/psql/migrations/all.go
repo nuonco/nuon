@@ -324,5 +324,13 @@ func (m *Migrations) All() []migrations.Migration {
 			Name: "162-dedupe-app-aws-marketplace-configs",
 			Fn:   m.Migration162DedupeAppAWSMarketplaceConfigs,
 		},
+		migrations.Migration{
+			Name: "163-install-aws-marketplace-license-arn",
+			Fn:   m.Migration163InstallAWSMarketplaceLicenseARN,
+		},
+		migrations.Migration{
+			Name: "164-app-aws-marketplace-template-revision-title-unique",
+			Fn:   m.Migration164AppAWSMarketplaceTemplateRevisionTitleUnique,
+		},
 	)
 }

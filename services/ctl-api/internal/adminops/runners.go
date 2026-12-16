@@ -109,7 +109,7 @@ func (o *Ops) updateRunnerGroup(ctx context.Context, group *app.RunnerGroup, tag
 		return
 	}
 
-	if group.Settings.ContainerImageTag == tag && group.Settings.BinaryVersion == tag {
+	if app.IsAWSMarketplaceImage(group.Settings.ContainerImageURL) || (group.Settings.ContainerImageTag == tag && group.Settings.BinaryVersion == tag) {
 		res.record(func() {
 			res.Total += len(group.Runners)
 			res.Skipped += len(group.Runners)

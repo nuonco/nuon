@@ -106,7 +106,7 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 	} else {
 		ociConfig, err = p.getInstallRegistryRepositoryConfig(ctx, installDeploy, build, appCfg, stack, installState, roleSelection)
 		if app.IsAWSMarketplaceInstall(install) && (err != nil || ociConfig == nil || strings.TrimSpace(ociConfig.Repository) == "") {
-			ociConfig, err = p.getOrgRegistryRepositoryConfig(ctx, install.ID, installDeploy.ID)
+			ociConfig, err = p.getOrgRegistryRepositoryConfig(ctx, install.ID, installDeploy.ID, false)
 			if err != nil {
 				return nil, nil, errors.Wrap(err, "unable to get org registry repository config")
 			}

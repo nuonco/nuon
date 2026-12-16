@@ -179,6 +179,8 @@ type ClientService interface {
 
 	CreateAppAWSMarketplaceListing(params *CreateAppAWSMarketplaceListingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppAWSMarketplaceListingCreated, error)
 
+	CreateAppAWSMarketplaceRunnerImage(params *CreateAppAWSMarketplaceRunnerImageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppAWSMarketplaceRunnerImageCreated, error)
+
 	CreateAppAction(params *CreateAppActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppActionCreated, error)
 
 	CreateAppActionWorkflow(params *CreateAppActionWorkflowParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppActionWorkflowCreated, error)
@@ -429,6 +431,10 @@ type ClientService interface {
 
 	GetAppAWSMarketplaceListing(params *GetAppAWSMarketplaceListingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceListingOK, error)
 
+	GetAppAWSMarketplaceRunnerImage(params *GetAppAWSMarketplaceRunnerImageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceRunnerImageOK, error)
+
+	GetAppAWSMarketplaceTemplateRevisions(params *GetAppAWSMarketplaceTemplateRevisionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceTemplateRevisionsOK, error)
+
 	GetAppAction(params *GetAppActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppActionOK, error)
 
 	GetAppActionConfig(params *GetAppActionConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppActionConfigOK, error)
@@ -628,6 +634,8 @@ type ClientService interface {
 	GetImageRepository(params *GetImageRepositoryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetImageRepositoryOK, error)
 
 	GetInstall(params *GetInstallParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallOK, error)
+
+	GetInstallAWSMarketplaceTemplate(params *GetInstallAWSMarketplaceTemplateParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAWSMarketplaceTemplateOK, error)
 
 	GetInstallAction(params *GetInstallActionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallActionOK, error)
 
@@ -1054,6 +1062,8 @@ type ClientService interface {
 	RespondInstallCreationApproval(params *RespondInstallCreationApprovalParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RespondInstallCreationApprovalAccepted, error)
 
 	RestartRunnerInstall(params *RestartRunnerInstallParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RestartRunnerInstallOK, error)
+
+	RetireAppAWSMarketplaceTemplateRevision(params *RetireAppAWSMarketplaceTemplateRevisionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RetireAppAWSMarketplaceTemplateRevisionAccepted, error)
 
 	RetryWorkflow(params *RetryWorkflowParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RetryWorkflowCreated, error)
 
@@ -2582,6 +2592,52 @@ func (a *Client) CreateAppAWSMarketplaceListing(params *CreateAppAWSMarketplaceL
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for CreateAppAWSMarketplaceListing: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+CreateAppAWSMarketplaceRunnerImage records the runner image a seller copied into a w s marketplace
+
+Records a runner image the seller copied into their AWS Marketplace container product, and points the runners of the app's Marketplace installs at it. Call this only after the container version that includes the image is published, because AWS Marketplace images cannot be pulled until the version's change set succeeds. Runners switch the next time their container restarts. Installs that are not from AWS Marketplace keep the control plane's runner image.
+*/
+func (a *Client) CreateAppAWSMarketplaceRunnerImage(params *CreateAppAWSMarketplaceRunnerImageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateAppAWSMarketplaceRunnerImageCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewCreateAppAWSMarketplaceRunnerImageParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "CreateAppAWSMarketplaceRunnerImage",
+		Method:             "POST",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/runner-images",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &CreateAppAWSMarketplaceRunnerImageReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*CreateAppAWSMarketplaceRunnerImageCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for CreateAppAWSMarketplaceRunnerImage: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -8405,6 +8461,98 @@ func (a *Client) GetAppAWSMarketplaceListing(params *GetAppAWSMarketplaceListing
 }
 
 /*
+GetAppAWSMarketplaceRunnerImage gets where the app s a w s marketplace runner image is copied from and to
+
+Returns the runner image the control plane currently ships, the AWS Marketplace repository a seller copies it into by default, and the runner image last recorded for the app's Marketplace installs.
+*/
+func (a *Client) GetAppAWSMarketplaceRunnerImage(params *GetAppAWSMarketplaceRunnerImageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceRunnerImageOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppAWSMarketplaceRunnerImageParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppAWSMarketplaceRunnerImage",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/runner-image",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppAWSMarketplaceRunnerImageReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppAWSMarketplaceRunnerImageOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppAWSMarketplaceRunnerImage: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppAWSMarketplaceTemplateRevisions lists a w s marketplace quick launch template revisions
+
+Returns the CloudFormation templates the app's Quick Launch delivery option lists, newest first, with how many installs run each one. Templates stay listed until they are retired.
+*/
+func (a *Client) GetAppAWSMarketplaceTemplateRevisions(params *GetAppAWSMarketplaceTemplateRevisionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppAWSMarketplaceTemplateRevisionsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppAWSMarketplaceTemplateRevisionsParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppAWSMarketplaceTemplateRevisions",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/template-revisions",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppAWSMarketplaceTemplateRevisionsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppAWSMarketplaceTemplateRevisionsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppAWSMarketplaceTemplateRevisions: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetAppAction gets an app action workflow by action workflow id
 
 Return an app action workflow by id.
@@ -13068,6 +13216,52 @@ func (a *Client) GetInstall(params *GetInstallParams, authInfo runtime.ClientAut
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GetInstall: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetInstallAWSMarketplaceTemplate gets the a w s marketplace template revision an install runs
+
+Returns the Quick Launch template revision the install's CloudFormation stack last reported, the newest listed revision, and a CloudFormation console link that updates the stack to the newest revision when it runs an older one.
+*/
+func (a *Client) GetInstallAWSMarketplaceTemplate(params *GetInstallAWSMarketplaceTemplateParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallAWSMarketplaceTemplateOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetInstallAWSMarketplaceTemplateParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetInstallAWSMarketplaceTemplate",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/aws-marketplace-template",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetInstallAWSMarketplaceTemplateReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetInstallAWSMarketplaceTemplateOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetInstallAWSMarketplaceTemplate: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -22915,6 +23109,52 @@ func (a *Client) RestartRunnerInstall(params *RestartRunnerInstallParams, authIn
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for RestartRunnerInstall: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+RetireAppAWSMarketplaceTemplateRevision retires an a w s marketplace quick launch template revision
+
+Removes a template from the app's Quick Launch delivery option through an AWS Marketplace change set. Buyers can no longer launch or update stacks from it. The newest revision cannot be retired.
+*/
+func (a *Client) RetireAppAWSMarketplaceTemplateRevision(params *RetireAppAWSMarketplaceTemplateRevisionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RetireAppAWSMarketplaceTemplateRevisionAccepted, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRetireAppAWSMarketplaceTemplateRevisionParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "RetireAppAWSMarketplaceTemplateRevision",
+		Method:             "POST",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/template-revisions/{revision_id}/retire",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &RetireAppAWSMarketplaceTemplateRevisionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RetireAppAWSMarketplaceTemplateRevisionAccepted)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for RetireAppAWSMarketplaceTemplateRevision: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
