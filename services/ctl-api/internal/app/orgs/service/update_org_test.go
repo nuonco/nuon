@@ -464,7 +464,7 @@ func (s *UpdateOrgTestSuite) TestNativeOrgCapabilities() {
 		path      string
 		body      string
 	}{
-		"inspect":          {permissions.OrgInspect, http.MethodGet, "/v1/orgs/current", ""},
+		"inspect":          {permissions.OrgReadOp, http.MethodGet, "/v1/orgs/current", ""},
 		"rename":           {permissions.OrgUpdate, http.MethodPatch, "/v1/orgs/current", fmt.Sprintf(`{"name":%q}`, renamed)},
 		"telemetry":        {permissions.OrgTelemetryUpdate, http.MethodPatch, "/v1/orgs/current/telemetry", `{"enabled":false}`},
 		"feature catalog":  {permissions.OrgFeaturesRead, http.MethodGet, "/v1/orgs/features", ""},
@@ -482,7 +482,7 @@ func (s *UpdateOrgTestSuite) TestNativeOrgCapabilities() {
 					createOrgSignalsQueue(t, s.service.DB, caller, org.ID)
 					features := map[string]bool{string(app.OrgFeatureUserManagedFeatures): true, string(app.OrgFeatureNotebooks): false}
 					require.NoError(t, s.service.DB.Model(org).Updates(map[string]interface{}{"features": types.StringBoolMap(features), "telemetry_enabled": true}).Error)
-					op := permissions.OrgMembersRead
+					op := permissions.MemberRead
 					if allowed {
 						op = tc.operation
 					}

@@ -19,7 +19,7 @@ func (s *service) mcpGetComponent(ctx context.Context, _ *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, nil, err
 	}
-	target, err := access.Target(permissions.ComponentInspect)
+	target, err := access.Target(permissions.ComponentRead)
 	if err != nil {
 		return nil, nil, err
 	}

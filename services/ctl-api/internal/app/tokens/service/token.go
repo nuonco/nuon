@@ -127,7 +127,7 @@ type TokenResponse struct {
 // @Success				200	{array}		TokenResponse
 // @Router					/v1/tokens [GET]
 func (s *service) ListTokens(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgOperation(ctx, permissions.TokensRead)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.TokenRead)
 	if err != nil {
 		ctx.Error(err)
 		return

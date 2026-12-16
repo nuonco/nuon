@@ -205,13 +205,16 @@ export function roleRisks(role?: TRoleDefinitionView) {
   }
   // Pre-domain catalogs omitted these two Org Admin cautions.
   if (!operations.some((op) => op.domain)) {
+    const ids: string[] = role?.assignment?.operations ?? []
     for (const [id, description] of [
       ['org.delete', 'Can delete the org.'],
       ['org.member.role.update', 'Can change who has access.'],
+      ['member.role.update', 'Can change who has access.'],
     ] as const) {
       if (
-        role?.assignment?.operations?.includes(id) &&
-        !operations.find((op) => op.id === id)?.cautions?.length
+        ids.includes(id) &&
+        !operations.find((op) => (op.id as string | undefined) === id)?.cautions
+          ?.length
       )
         warnings.set(id, { code: id, description, sources: [id] })
     }
@@ -292,11 +295,17 @@ export function operationsByDomain(
     }))
 }
 
-export function risksByDomain(risks: TRoleRisk[]) {
+const previewFirst = ['org_deletion', 'admin_access', 'adhoc_execution']
+
+function cautionOrder(risk: TRoleRisk) {
+  const index = previewFirst.indexOf(risk.code)
+  return index < 0 ? previewFirst.length + domainOrder(risk.domain) : index
+}
+
+export function risksByDomain(risks: TRoleRisk[], limit = risks.length) {
   const groups = new Map<string, TRoleRisk[]>()
-  for (const risk of [...risks].sort(
-    (a, b) => domainOrder(a.domain) - domainOrder(b.domain)
-  )) {
+  const ordered = [...risks].sort((a, b) => cautionOrder(a) - cautionOrder(b))
+  for (const risk of ordered.slice(0, limit)) {
     const key = risk.domain ?? ''
     groups.set(key, [...(groups.get(key) ?? []), risk])
   }
