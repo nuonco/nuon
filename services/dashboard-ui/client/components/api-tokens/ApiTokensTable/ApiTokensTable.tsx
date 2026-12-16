@@ -3,17 +3,38 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Dropdown } from '@/components/common/Dropdown'
-import { ID } from '@/components/common/ID'
+import { ClickToCopyButton } from '@/components/common/ClickToCopy'
 import { Icon } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
 import { Menu } from '@/components/common/Menu'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
+import { useShowIds } from '@/hooks/use-show-ids'
 import type { TAPIError, TToken } from '@/types'
 import { DeleteApiTokenButton } from '@/components/api-tokens/DeleteApiToken'
 
 export const API_TOKENS_TABLE_LIMIT = 20
+
+const TokenId = ({ id }: { id: string }) => {
+  const showIds = useShowIds()
+  return (
+    <Text
+      flex
+      className="items-center gap-1"
+      variant="subtext"
+      family="mono"
+      theme="neutral"
+    >
+      {showIds || id.length <= 6 ? id : `…${id.slice(-6)}`}
+      <ClickToCopyButton
+        textToCopy={id}
+        aria-label="Copy full token ID"
+        className="border-0 p-0.5"
+      />
+    </Text>
+  )
+}
 
 const ActionCell = ({ token }: { token: TToken }) => (
   <Dropdown
@@ -62,7 +83,9 @@ export const ApiTokensTable = ({
             <Text variant="body" weight="strong">
               {props.getValue<string>() || 'Unnamed token'}
             </Text>
-            {props.row.original.id ? <ID>{props.row.original.id}</ID> : null}
+            {props.row.original.id ? (
+              <TokenId id={props.row.original.id} />
+            ) : null}
           </div>
         ),
       },
@@ -117,16 +140,21 @@ export const ApiTokensTable = ({
   )
 
   const warning = error ? (
-    <Banner theme={data.length ? 'warn' : 'error'}>
-      <div className="flex flex-col items-start gap-2">
-        <Text>
-          {data.length ? 'Unable to refresh tokens' : 'Unable to load tokens'}
-        </Text>
-        <Text variant="subtext">
-          {data.length
-            ? 'Showing previously loaded tokens.'
-            : error.description || error.error || 'Try again.'}
-        </Text>
+    <Banner
+      theme={data.length ? 'warn' : 'error'}
+      className={data.length ? 'mb-4' : undefined}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <Text weight="strong">
+            {data.length ? 'Unable to refresh tokens' : 'Unable to load tokens'}
+          </Text>
+          <Text variant="subtext">
+            {data.length
+              ? 'Showing previously loaded tokens.'
+              : error.description || error.error || 'Try again.'}
+          </Text>
+        </div>
         {onRetry ? (
           <Button type="button" disabled={isRetrying} onClick={onRetry}>
             {isRetrying ? 'Retrying...' : 'Retry'}

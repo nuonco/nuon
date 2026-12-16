@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
+import { z } from 'zod'
 import { Banner } from '@/components/common/Banner'
 import { ClickToCopyButton } from '@/components/common/ClickToCopy'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
-import { CheckboxInput } from '@/components/common/form/CheckboxInput'
-import { Input } from '@/components/common/form/Input'
-import { Select } from '@/components/common/form/Select'
+import { FormCheckbox } from '@/components/common/form/FormCheckbox'
+import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
+import { FormInput } from '@/components/common/form/FormInput'
+import { FormSelect } from '@/components/common/form/FormSelect'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import type { TAPIError } from '@/types'
 
@@ -16,6 +18,14 @@ export const DURATION_OPTIONS = [
   { value: '2160h', label: '90 days' },
   { value: '8760h', label: '1 year' },
 ]
+
+const tokenSchema = z.object({
+  name: z.string(),
+  duration: z.string().min(1, 'Select an expiry'),
+  invalidate: z.boolean(),
+})
+
+export type TIssueTokenValues = z.infer<typeof tokenSchema>
 
 export const CreateServiceAccountTokenModal = ({
   accountIdentity,
@@ -34,16 +44,19 @@ export const CreateServiceAccountTokenModal = ({
   isPending: boolean
   error: TAPIError | null
   createdToken: string | null
-  onSubmit: (params: {
-    name: string
-    duration: string
-    invalidate: boolean
-  }) => void
+  onSubmit: (params: TIssueTokenValues) => void
   onDone: () => void
 } & Omit<IModal, 'onSubmit'>) => {
-  const [name, setName] = useState(defaultName)
-  const [duration, setDuration] = useState(defaultDuration)
-  const [invalidate, setInvalidate] = useState(false)
+  const form = useForm({
+    defaultValues: {
+      name: defaultName,
+      duration: defaultDuration,
+      invalidate: false,
+    },
+    validators: { onMount: tokenSchema, onChange: tokenSchema },
+    onSubmit: ({ value }) => onSubmit({ ...value, name: value.name.trim() }),
+  })
+  const canSubmit = useStore(form.store, (state) => state.canSubmit)
 
   if (createdToken) {
     return (
@@ -93,18 +106,19 @@ export const CreateServiceAccountTokenModal = ({
         ) : (
           'Issue token'
         ),
-        disabled: isPending,
-        onClick: () => onSubmit({ name: name.trim(), duration, invalidate }),
+        disabled: isPending || !canSubmit,
+        onClick: () => form.handleSubmit(),
         variant: 'primary',
       }}
       {...props}
     >
-      <div className="flex flex-col gap-6">
-        {error ? (
-          <Banner theme="error">
-            {error?.error || 'Unable to issue token'}
-          </Banner>
-        ) : null}
+      <form
+        autoComplete="off"
+        noValidate
+        onSubmit={(e) => e.preventDefault()}
+        className="flex flex-col gap-6"
+      >
+        <FormErrorBanner error={error} fallback="Unable to issue token" />
 
         <Text>
           Issue a token for <strong>{accountIdentity}</strong>. It acts with
@@ -112,36 +126,56 @@ export const CreateServiceAccountTokenModal = ({
           access changes.
         </Text>
 
-        <Input
-          id="service-account-token-name"
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. github-actions"
-          labelProps={{ labelText: 'Name' }}
-          helperText="Optional. Tells this token apart from the account's other tokens."
-        />
+        <form.Field name="name">
+          {(field) => (
+            <FormInput
+              field={field}
+              disabled={isPending}
+              id="service-account-token-name"
+              type="text"
+              placeholder="e.g. github-actions"
+              labelProps={{ labelText: 'Name' }}
+              helperText="Optional. Use a name that identifies the system using this token."
+            />
+          )}
+        </form.Field>
 
-        <Select
-          value={duration}
-          onChange={(value) => setDuration(value)}
-          options={DURATION_OPTIONS}
-          labelProps={{ labelText: 'Expires after' }}
-        />
+        <form.Field name="duration">
+          {(field) => (
+            <FormSelect
+              field={field}
+              disabled={isPending}
+              options={DURATION_OPTIONS}
+              labelProps={{ labelText: 'Expires after' }}
+            />
+          )}
+        </form.Field>
 
-        <CheckboxInput
-          checked={invalidate}
-          onChange={(e) => setInvalidate(e.target.checked)}
-          labelProps={{
-            labelText: 'Invalidate existing tokens for this service account',
-          }}
-        />
-        <Text variant="subtext" theme="neutral">
-          {invalidate
-            ? 'Every other token for this account stops working as soon as this one is issued.'
-            : 'Existing tokens keep working, so you can switch systems over before you delete them.'}
-        </Text>
-      </div>
+        <form.Field name="invalidate">
+          {(field) => (
+            <div className="flex flex-col gap-1">
+              <FormCheckbox
+                field={field}
+                disabled={isPending}
+                aria-describedby="invalidate-note"
+                labelProps={{
+                  labelText:
+                    'Invalidate existing tokens for this service account',
+                }}
+              />
+              <Text
+                id="invalidate-note"
+                variant="subtext"
+                theme={field.state.value ? 'warn' : 'neutral'}
+              >
+                {field.state.value
+                  ? 'Every other token for this account stops working as soon as this one is issued.'
+                  : 'Existing tokens keep working, so you can switch systems over before you delete them.'}
+              </Text>
+            </div>
+          )}
+        </form.Field>
+      </form>
     </Modal>
   )
 }

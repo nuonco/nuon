@@ -9,7 +9,10 @@ import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { createToken } from '@/lib'
 import type { TAccount, TServiceAccount } from '@/types'
-import { CreateServiceAccountTokenModal } from './ServiceAccountToken'
+import {
+  CreateServiceAccountTokenModal,
+  type TIssueTokenValues,
+} from './ServiceAccountToken'
 
 // Takes an account ID and a label rather than a TAccount, so callers that only know
 // the ID — the install stack tab — can use it. The mutation never needed more.
@@ -38,15 +41,7 @@ export const CreateServiceAccountTokenModalContainer = ({
   const [createdToken, setCreatedToken] = useState<string | null>(null)
 
   const { mutate, isPending, error } = useMutation({
-    mutationFn: ({
-      name,
-      duration,
-      invalidate,
-    }: {
-      name: string
-      duration: string
-      invalidate: boolean
-    }) =>
+    mutationFn: ({ name, duration, invalidate }: TIssueTokenValues) =>
       createToken({
         body: {
           account_id: accountId,

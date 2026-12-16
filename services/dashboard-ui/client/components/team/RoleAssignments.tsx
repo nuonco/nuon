@@ -1,6 +1,6 @@
+import { useId } from 'react'
 import { Badge } from '@/components/common/Badge'
-import { Button } from '@/components/common/Button'
-import { ContextTooltip } from '@/components/common/ContextTooltip'
+import { Dropdown } from '@/components/common/Dropdown'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
 import type { TRoleAssignment } from '@/utils/role-bindings'
@@ -19,6 +19,7 @@ export const RoleAssignments = ({
 }: {
   assignments: TRoleAssignment[]
 }) => {
+  const id = useId()
   if (!assignments.length) {
     return (
       <Text variant="body" theme="neutral">
@@ -34,41 +35,50 @@ export const RoleAssignments = ({
   const hasDetails = hidden > 0 || visible.some((a) => a.scopeId && a.rank > 1)
 
   const details = hasDetails ? (
-    <ContextTooltip
-      title="Role assignments"
-      showCount
-      wrapItems
-      width="w-80"
-      maxHeight="max-h-72"
-      position="bottom"
-      items={sorted.map((assignment) => ({
-        id: assignment.key,
-        title: assignment.readOnly
-          ? `${assignment.title} (System)`
-          : assignment.title,
-        subtitle: scopeDetail(assignment),
-      }))}
+    <Dropdown
+      id={`assignments-${id}`}
+      variant="ghost"
+      size="sm"
+      hideIcon
+      aria-label={
+        hidden
+          ? `Show all ${sorted.length} role assignments`
+          : 'Show role assignment details'
+      }
+      buttonText={hidden ? `+${hidden} more` : <Icon variant="InfoIcon" />}
     >
-      {hidden ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label={`Show all ${sorted.length} role assignments`}
+      <div className="w-72 max-w-full">
+        <div className="flex justify-between border-b px-3 py-2">
+          <Text variant="subtext" weight="strong">
+            Role assignments
+          </Text>
+          <Text variant="subtext" theme="neutral">
+            {sorted.length}
+          </Text>
+        </div>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Role assignments"
+          className="max-h-72 overflow-y-auto divide-y"
         >
-          +{hidden} more
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label="Show role assignment details"
-        >
-          <Icon variant="InfoIcon" />
-        </Button>
-      )}
-    </ContextTooltip>
+          {sorted.map((assignment) => (
+            <div
+              key={assignment.key}
+              className="flex flex-col gap-1 px-3 py-2 whitespace-normal break-all"
+            >
+              <Text variant="label" weight="strong">
+                {assignment.title}
+                {assignment.readOnly ? ' (System)' : ''}
+              </Text>
+              <Text variant="label" theme="neutral">
+                {scopeDetail(assignment)}
+              </Text>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Dropdown>
   ) : null
 
   return (

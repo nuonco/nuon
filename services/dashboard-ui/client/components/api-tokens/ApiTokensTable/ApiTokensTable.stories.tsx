@@ -7,7 +7,7 @@ import { ApiTokensTable } from './ApiTokensTable'
 
 const mockTokens: TToken[] = [
   {
-    id: 'tok_1',
+    id: 'tok0acme0000000000008f2a91',
     name: 'ci-deploy',
     account_id: 'acct_sa_1',
     account_name: 'ci-deploy-bot',
@@ -17,7 +17,7 @@ const mockTokens: TToken[] = [
     expires_at: '2027-06-01T12:00:00Z',
   },
   {
-    id: 'tok_2',
+    id: 'tok0acme0000000000007bc340',
     name: 'release-automation',
     account_id: 'acct_sa_2',
     account_name: 'release-automation',

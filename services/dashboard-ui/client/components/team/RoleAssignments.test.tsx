@@ -6,7 +6,7 @@ import { RoleAssignments } from './RoleAssignments'
 
 afterEach(cleanup)
 
-test('lists broadest access first, hides the rest behind +N more, and lists all of them on hover', () => {
+test('lists broadest access first and opens and dismisses all roles', () => {
   // Put the Org Admin last so ordering is observable.
   const bindings = [...nativeRoleBindings.slice(1), nativeRoleBindings[0]]
   render(
@@ -23,12 +23,18 @@ test('lists broadest access first, hides the rest behind +N more, and lists all 
     name: 'Show all 4 role assignments',
   })
   expect(more).toHaveTextContent('+2 more')
-  fireEvent.focus(more)
+  expect(more).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(more)
+  expect(more).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByText('App · app-acme-payments')).toBeInTheDocument()
   expect(
     screen.getByText('All installs · current and future')
   ).toBeInTheDocument()
   expect(screen.getByText('Runner (System)')).toBeInTheDocument()
+  fireEvent.keyDown(screen.getByRole('region', { name: 'Role assignments' }), {
+    key: 'Escape',
+  })
+  expect(more).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('caps three roles at two rows, and a lone specific scope still offers its ID', () => {
@@ -52,7 +58,7 @@ test('caps three roles at two rows, and a lone specific scope still offers its I
       })}
     />
   )
-  fireEvent.focus(
+  fireEvent.click(
     screen.getByRole('button', { name: 'Show role assignment details' })
   )
   expect(screen.getByText('App · app-acme-payments')).toBeInTheDocument()
@@ -82,9 +88,9 @@ test('retains a missing-role binding with its scope and system marker', () => {
   )
   const row = screen.getByRole('listitem')
   expect(row).toHaveTextContent('role-unavailable· App')
-  expect(
+  fireEvent.click(
     screen.getByRole('button', { name: 'Show role assignment details' })
-  ).toBeInTheDocument()
+  )
   expect(screen.getByText('App · app-acme')).toBeInTheDocument()
   expect(screen.getByText('System')).toBeInTheDocument()
 })

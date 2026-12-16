@@ -4,6 +4,12 @@ import { RoleAssignments } from './RoleAssignments'
 
 export default { title: 'Features / Team / Role assignments' }
 
+export const SingleApp = () => (
+  <RoleAssignments
+    assignments={roleAssignments({ role_bindings: [nativeRoleBindings[1]] })}
+  />
+)
+
 export const MultipleScopes = () => (
   <RoleAssignments
     assignments={roleAssignments({ role_bindings: nativeRoleBindings })}
