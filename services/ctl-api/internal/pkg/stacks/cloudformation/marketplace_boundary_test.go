@@ -414,8 +414,20 @@ func TestCompactsEnterpriseScalePoliciesUnderIAMLimit(t *testing.T) {
 	require.True(t, denySids["DenyRoleWithoutBoundary"])
 	require.True(t, denySids["DenyRunnerAndBoundaryChanges"])
 	requireNoUnpinnedPolicyAttach(t, got["Resources"].(map[string]any))
+	requireNoDependencyCycle(t, got["Resources"].(map[string]any))
 	requireNoTypelessWildcardARN(t, boundary)
 	requireNoSensitiveActionsBesideBroadResources(t, boundary)
+}
+
+func renderRehearsalTemplate(raw, installSentinel string) string {
+	return strings.NewReplacer(
+		"{{ .nuon.install.id }}", installSentinel,
+		"{{.nuon.install.id}}", installSentinel,
+		"{{ .nuon.install.inputs.root_domain }}", "mpinputrootdomain000000000a",
+		"{{ .nuon.cloud_account.aws.region }}", "us-east-1",
+		"{{ .nuon.install_stack.outputs.region }}", "us-east-1",
+		"{{ .nuon.install_stack.outputs.account_id }}", "123456789012",
+	).Replace(raw)
 }
 
 func TestRehearsalPolicyCorpusWhenProvided(t *testing.T) {
@@ -435,12 +447,7 @@ func TestRehearsalPolicyCorpusWhenProvided(t *testing.T) {
 	for i, f := range files {
 		raw, err := os.ReadFile(f)
 		require.NoError(t, err)
-		rendered := strings.ReplaceAll(string(raw), "{{ .nuon.install.id }}", sentinel)
-		rendered = strings.ReplaceAll(rendered, "{{.nuon.install.id}}", sentinel)
-		rendered = strings.ReplaceAll(rendered, "{{ .nuon.install.inputs.root_domain }}", "mpinputrootdomain000000000a")
-		rendered = strings.ReplaceAll(rendered, "{{ .nuon.cloud_account.aws.region }}", "us-east-1")
-		rendered = strings.ReplaceAll(rendered, "{{ .nuon.install_stack.outputs.region }}", "us-east-1")
-		rendered = strings.ReplaceAll(rendered, "{{ .nuon.install_stack.outputs.account_id }}", "123456789012")
+		rendered := renderRehearsalTemplate(string(raw), sentinel)
 		var doc map[string]any
 		require.NoError(t, json.Unmarshal([]byte(rendered), &doc), f)
 		lid := fmt.Sprintf("Policy%02d", i)
