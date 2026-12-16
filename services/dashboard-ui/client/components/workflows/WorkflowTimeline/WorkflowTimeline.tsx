@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Badge } from '@/components/common/Badge'
 import { Duration } from '@/components/common/Duration'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -50,6 +51,7 @@ export interface IWorkflowTimeline {
   isLoading?: boolean
   isFiltered?: boolean
   getWorkflowHref?: (workflow: TWorkflow) => string
+  renderTitleAddon?: (workflow: TWorkflow) => ReactNode
 }
 
 export const WorkflowTimeline = ({
@@ -62,6 +64,7 @@ export const WorkflowTimeline = ({
   isLoading,
   isFiltered = false,
   getWorkflowHref,
+  renderTitleAddon,
 }: IWorkflowTimeline) => {
   const { approvals } = useWorkflowApprovals()
   const installHref = useInstallHref()
@@ -133,6 +136,7 @@ export const WorkflowTimeline = ({
                 Pending approval
               </Badge>
             ) : null}
+            {renderTitleAddon?.(workflow)}
           </span>
         )
 

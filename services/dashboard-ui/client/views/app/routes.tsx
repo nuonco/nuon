@@ -52,6 +52,7 @@ import { BranchRunbooks } from './branches/scoped/BranchRunbooks'
 import { BranchInstalls } from './branches/scoped/BranchInstalls'
 import { BranchRunDetail } from './branches/BranchRunDetail'
 import { PullRequest } from './branches/PullRequest'
+import { PullRequestRunTab } from './branches/PullRequestRunTab'
 import { PullRequests } from './branches/PullRequests'
 import { CreateInstallWizardPage } from './branches/CreateInstallWizardPage'
 
@@ -176,6 +177,10 @@ export const appRoutes: RouteObject[] = [
           { path: 'runs', element: <BranchRunsTab /> },
           { path: 'pull-requests', element: <PullRequests /> },
           { path: 'pull-requests/:number', element: <PullRequest /> },
+          {
+            path: 'pull-requests/:number/runs/:previewRunId',
+            element: <PullRequestRunTab />,
+          },
           { path: 'runs/:runId', element: <BranchRunDetail /> },
           { path: 'runs/:runId/rollout', element: <BranchRolloutTab /> },
           {
