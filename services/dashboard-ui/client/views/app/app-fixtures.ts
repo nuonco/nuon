@@ -1,3 +1,11 @@
+import {
+  appFleet,
+  branchesWithoutInstallsFleet,
+  emptyAppFleet,
+  filteredAppFleet,
+} from '@/components/fleet/AppFleet/AppFleet.fixtures'
+import { FLEET_NONE } from '@/lib'
+import type { TAppFleet } from '@/types'
 import type { TFixture, TFixtureReply } from '@/views/install/install-fixture'
 import { VIEW_APP_ID, VIEW_ORG_ID } from '@/views/install/install-fixture'
 import { pendingReply, viewInstall, withChrome } from '@/views/install/install-fixtures'
@@ -1009,6 +1017,38 @@ const branchWithPreviewConfig = (branch: {
   ),
 })
 
+const fleetOf = (state: string): TAppFleet | 'loading' => {
+  if (state === 'fleet-loading') return 'loading'
+  if (state === 'fleet-empty') return emptyAppFleet
+  if (state === 'fleet-no-installs') return branchesWithoutInstallsFleet
+  if (state === 'fleet-filtered') return filteredAppFleet
+  if (state === 'fleet-no-matches') {
+    return {
+      ...appFleet,
+      summary: { ...appFleet.summary, matched: 0 },
+    }
+  }
+  return appFleet
+}
+
+const fleetInstallsOf = (fleet: TAppFleet, url: URL) => {
+  const branchId = url.searchParams.get('app_branch_id')
+  const groupName = url.searchParams.get('app_branch_group')
+  return (fleet.branches ?? []).flatMap((branch) => {
+    if (branchId && branchId !== FLEET_NONE && branch.id !== branchId) {
+      return []
+    }
+    if (branchId === FLEET_NONE && branch.id) return []
+    return (branch.groups ?? []).flatMap((group) => {
+      if (groupName && groupName !== FLEET_NONE && group.name !== groupName) {
+        return []
+      }
+      if (groupName === FLEET_NONE && group.name) return []
+      return group.installs ?? []
+    })
+  })
+}
+
 export const appFixture = (state: string): TFixture =>
   withChrome(viewInstall(), (url, init) => {
     const path = url.pathname
@@ -1026,10 +1066,21 @@ export const appFixture = (state: string): TFixture =>
           ...(state.startsWith('pull-request')
             ? { 'pr-preview-ui': true }
             : {}),
+          ...(state.startsWith('fleet') ? { 'fleet-view': true } : {}),
         },
       })
     }
     if (path === `/v1/apps/${VIEW_APP_ID}`) return ok(app)
+    if (path === `/v1/apps/${VIEW_APP_ID}/fleet`) {
+      const fleet = fleetOf(state)
+      if (fleet === 'loading') return pendingReply()
+      return ok(fleet)
+    }
+    if (path === `/v1/apps/${VIEW_APP_ID}/fleet/installs`) {
+      const fleet = fleetOf(state)
+      if (fleet === 'loading') return pendingReply()
+      return ok(fleetInstallsOf(fleet, url), true)
+    }
     if (path === `/v1/apps/${VIEW_APP_ID}/labels`) {
       const labels = catalogOf(state, 'labels')
       if (labels === 'loading') return pendingReply()
@@ -1064,7 +1115,7 @@ export const appFixture = (state: string): TFixture =>
     if (path === `/v1/apps/${VIEW_APP_ID}/branches`) {
       if (state === 'picker-loading') return pendingReply()
       const rows =
-        state === 'picker-empty'
+        state === 'picker-empty' || state === 'fleet-empty'
           ? []
           : state === 'picker'
             ? [
@@ -1072,7 +1123,17 @@ export const appFixture = (state: string): TFixture =>
                 pickerBranch(releaseBranch, 'in-progress', true),
                 pickerBranch(previewBranch, 'error'),
               ]
-            : [branch]
+            : state === 'fleet-no-installs'
+              ? [
+                  pickerBranch(mainBranch, 'in-progress'),
+                  pickerBranch(releaseBranch, 'in-progress', true),
+                ]
+              : state.startsWith('fleet')
+                ? [
+                    pickerBranch(mainBranch, 'in-progress'),
+                    pickerBranch(releaseBranch, 'in-progress', true),
+                  ]
+                : [branch]
       const query = params.get('q') ?? ''
       return ok(rows.filter((item) => matches(item.name, query)), true)
     }

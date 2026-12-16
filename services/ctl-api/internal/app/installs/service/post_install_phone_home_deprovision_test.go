@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -72,8 +73,12 @@ func (s *InstallsServiceTestSuite) forgetInstallAndCredentials(f deprovisionFixt
 }
 
 func (s *InstallsServiceTestSuite) postDeprovision(installID, phoneHomeID, authHeader string) *httptest.ResponseRecorder {
+	return s.postDeprovisionTo(s.installsService.RegisterPublicRoutes, installID, phoneHomeID, authHeader)
+}
+
+func (s *InstallsServiceTestSuite) postDeprovisionTo(register func(*gin.Engine) error, installID, phoneHomeID, authHeader string) *httptest.ResponseRecorder {
 	router := tests.NewTestRouter(tests.RouterOptions{L: s.deps.L, DB: s.deps.DB})
-	require.NoError(s.T(), s.installsService.RegisterPublicRoutes(router))
+	require.NoError(s.T(), register(router))
 
 	req := httptest.NewRequest(http.MethodPost,
 		"/v1/installs/"+installID+"/phone-home/"+phoneHomeID+"/deprovision",
@@ -104,6 +109,18 @@ func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionSucceedsForDeletedIns
 	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Workflow{}).
 		Where(app.Workflow{OwnerID: f.install.ID}).Count(&workflows).Error)
 	assert.Zero(s.T(), workflows, "no deprovision is started for a deleted install")
+}
+
+func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionOnRunnerAPI() {
+	f := s.newDeprovisionFixture()
+	s.forgetInstallAndCredentials(f)
+
+	register := s.installsService.RegisterRunnerRoutes
+	rr := s.postDeprovisionTo(register, f.install.ID, f.stackVersion.PhoneHomeID, "Bearer "+f.token.Token)
+	assert.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
+
+	rr = s.postDeprovisionTo(register, f.install.ID, f.stackVersion.PhoneHomeID, "")
+	assert.Equal(s.T(), http.StatusUnauthorized, rr.Code, rr.Body.String())
 }
 
 func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionRejectsUnprovenCallerForDeletedInstall() {
