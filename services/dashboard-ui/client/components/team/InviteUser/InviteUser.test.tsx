@@ -30,6 +30,36 @@ const choose = (index: number, label: string) => {
   fireEvent.click(screen.getByRole('option', { name: label }))
 }
 
+test('a catalog refresh cannot leave a removed or ineligible role submittable', async () => {
+  const modal = (roles: typeof inviteRoles) => (
+    <InviteUserModal {...base} roles={roles} onSubmit={() => {}} />
+  )
+  const { rerender } = render(modal(inviteRoles), { wrapper })
+  fireEvent.change(screen.getByLabelText('Email address'), {
+    target: { value: 'person@example.com' },
+  })
+  choose(0, 'App Editor')
+  const submit = screen.getByRole('button', { name: 'Invite user' })
+  await waitFor(() => expect(submit).toBeEnabled())
+  rerender(
+    modal(
+      inviteRoles.map((role) =>
+        role.system_key === 'app_editor'
+          ? { ...role, assignment: { ...role.assignment, eligible: false } }
+          : role
+      )
+    )
+  )
+  expect(submit).toBeDisabled()
+  rerender(
+    modal(inviteRoles.filter((role) => role.system_key !== 'app_editor'))
+  )
+  expect(submit).toBeDisabled()
+  expect(screen.getByText(/no longer available to grant/)).toBeInTheDocument()
+  choose(0, 'Org Reader')
+  await waitFor(() => expect(submit).toBeEnabled())
+})
+
 test.each([
   ['App', 'app'],
   ['Install', 'install'],

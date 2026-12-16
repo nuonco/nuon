@@ -31,6 +31,17 @@ const mockTokens: TToken[] = [
 const pagination = { hasNext: false, offset: 0, limit: 20 }
 const noop = () => {}
 
+export const RefreshFailed = () => (
+  <ApiTokensTable
+    orgId="org-acme"
+    data={mockTokens}
+    isLoading={false}
+    pagination={pagination}
+    error={{ error: 'Unavailable', description: '', user_error: true }}
+    onRetry={noop}
+  />
+)
+
 export const Default = () => (
   <ApiTokensTable
     orgId="org-acme"

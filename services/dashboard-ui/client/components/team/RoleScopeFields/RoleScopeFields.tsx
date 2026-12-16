@@ -11,6 +11,8 @@ import {
   defaultInviteScopeKind,
   inviteRoleOptions,
   inviteScopeOptions,
+  isInvitableRole,
+  supportsScope,
   type TInviteScopeKind,
 } from '@/utils/invite-bindings'
 import { humanize } from '@/utils/string-utils'
@@ -73,49 +75,22 @@ export type TRoleScopeValues = {
   scopeId: string
 }
 
-const scopeSupported = (role: TRoleDefinitionView | undefined, kind: string) =>
-  !role || inviteScopeOptions(role).some((option) => option.value === kind)
+const canAssign = (role?: TRoleDefinitionView) =>
+  !!role?.assignment?.eligible && isInvitableRole(role)
 
-// Submit stays blocked while roles or the selected scope's resources are loading or failed,
-// so a wildcard default never stands in for a list the user could not see. It also stays
-// blocked when the role does not support the chosen scope, or the chosen app or install
-// is not in the list.
 export function roleScopeBlocked(
   { roleId, scopeKind, scopeId }: TRoleScopeValues,
-  {
-    roles,
-    rolesLoading,
-    rolesError,
-    apps,
-    installs,
-    resourcesLoading,
-    resourcesError,
-  }: Pick<
-    IRoleScopeSources,
-    | 'roles'
-    | 'rolesLoading'
-    | 'rolesError'
-    | 'apps'
-    | 'installs'
-    | 'resourcesLoading'
-    | 'resourcesError'
-  >
+  sources: IRoleScopeSources
 ) {
-  if (rolesLoading || rolesError) return true
-  if (
-    !scopeSupported(
-      roles.find((role) => role.id === roleId),
-      scopeKind
-    )
-  )
-    return true
+  if (sources.rolesLoading || sources.rolesError) return true
+  const role = sources.roles.find((r) => r.id === roleId)
+  if (!canAssign(role) || !supportsScope(role, scopeKind)) return true
   if (scopeKind === 'org') return false
+  // Don't accept a wildcard default before the user can see the alternatives.
+  if (sources.resourcesLoading || sources.resourcesError) return true
+  const resources = scopeKind === 'app' ? sources.apps : sources.installs
   return (
-    !!resourcesLoading ||
-    !!resourcesError ||
-    !scopeResourceOptions(scopeKind, apps, installs).some(
-      (option) => option.value === scopeId
-    )
+    scopeId !== '*' && !resources?.some((resource) => resource.id === scopeId)
   )
 }
 
@@ -140,7 +115,8 @@ export const RoleScopeFields = ({
   const scopeKind = scopeKindField.state.value as TInviteScopeKind
   const selectedRole = roles.find((role) => role.id === roleId)
   const scopeOptions = inviteScopeOptions(selectedRole)
-  const scopeUnsupported = !scopeSupported(selectedRole, scopeKind)
+  const scopeUnsupported =
+    !!selectedRole && !supportsScope(selectedRole, scopeKind)
   const loadError = rolesError || (scopeKind !== 'org' && resourcesError)
   const retrying = rolesError ? rolesLoading : resourcesLoading
 
@@ -151,7 +127,10 @@ export const RoleScopeFields = ({
     onScopeKindChange?.(kind)
   }
 
-  const roleError = fieldErrorMessage(roleField)
+  const roleError =
+    roleId && !rolesLoading && !rolesError && !canAssign(selectedRole)
+      ? 'This role is no longer available to grant. Select another role.'
+      : fieldErrorMessage(roleField)
 
   return (
     <>

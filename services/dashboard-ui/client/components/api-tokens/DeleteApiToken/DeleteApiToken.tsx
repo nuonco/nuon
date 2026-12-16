@@ -49,8 +49,7 @@ export const DeleteApiTokenModal = ({
       <Text variant="body" theme="neutral">
         <strong>{tokenName}</strong>
         {tokenId ? ` (${tokenId})` : ''} will be deleted and can no longer be
-        used to access the API. Other tokens for the same account keep working.
-        This cannot be undone.
+        used to access the API. This cannot be undone.
       </Text>
     </div>
   </Modal>

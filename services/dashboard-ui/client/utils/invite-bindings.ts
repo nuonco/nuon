@@ -47,12 +47,18 @@ export function inviteRoleOptions(roles: TRoleDefinitionView[]) {
   })
 }
 
+export const supportsScope = (
+  role: TRoleDefinitionView | undefined,
+  kind: TInviteScopeKind
+) => (role?.assignment?.supported_scopes ?? role?.scopes ?? []).includes(kind)
+
 export function inviteScopeOptions(role?: TRoleDefinitionView) {
-  const supported = role?.assignment?.supported_scopes ?? role?.scopes ?? []
-  return SCOPE_KINDS.filter((kind) => supported.includes(kind)).map((kind) => ({
-    value: kind,
-    label: SCOPE_LABELS[kind],
-  }))
+  return SCOPE_KINDS.filter((kind) => supportsScope(role, kind)).map(
+    (kind) => ({
+      value: kind,
+      label: SCOPE_LABELS[kind],
+    })
+  )
 }
 
 export const defaultInviteScopeKind = (

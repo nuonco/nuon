@@ -62,9 +62,7 @@ export const ApiTokensTable = ({
             <Text variant="body" weight="strong">
               {props.getValue<string>() || 'Unnamed token'}
             </Text>
-            {props.row.original.id ? (
-              <ID>{props.row.original.id}</ID>
-            ) : null}
+            {props.row.original.id ? <ID>{props.row.original.id}</ID> : null}
           </div>
         ),
       },
@@ -118,50 +116,56 @@ export const ApiTokensTable = ({
     [orgId]
   )
 
-  if (error && !data.length) {
-    return (
-      <Banner theme="error">
-        <div className="flex flex-col items-start gap-2">
-          <Text>Unable to load tokens</Text>
-          <Text variant="subtext">
-            {error.description || error.error || 'Try again.'}
-          </Text>
-          {onRetry ? (
-            <Button type="button" disabled={isRetrying} onClick={onRetry}>
-              {isRetrying ? 'Retrying...' : 'Retry'}
-            </Button>
-          ) : null}
-        </div>
-      </Banner>
-    )
-  }
+  const warning = error ? (
+    <Banner theme={data.length ? 'warn' : 'error'}>
+      <div className="flex flex-col items-start gap-2">
+        <Text>
+          {data.length ? 'Unable to refresh tokens' : 'Unable to load tokens'}
+        </Text>
+        <Text variant="subtext">
+          {data.length
+            ? 'Showing previously loaded tokens.'
+            : error.description || error.error || 'Try again.'}
+        </Text>
+        {onRetry ? (
+          <Button type="button" disabled={isRetrying} onClick={onRetry}>
+            {isRetrying ? 'Retrying...' : 'Retry'}
+          </Button>
+        ) : null}
+      </div>
+    </Banner>
+  ) : null
+  if (warning && !data.length) return warning
 
   return (
-    <Table<TToken>
-      tableId="api-tokens"
-      columns={
-        forAccount
-          ? columns.filter((column) => column.id !== 'account')
-          : columns
-      }
-      data={data}
-      isLoading={isLoading}
-      pagination={pagination}
-      enableSearch={!forAccount}
-      searchPlaceholder="Search tokens"
-      emptyStateProps={
-        forAccount
-          ? {
-              emptyTitle: 'No tokens yet',
-              emptyMessage:
-                'Issue a token when a system needs to authenticate as this account.',
-            }
-          : {
-              emptyTitle: 'No API tokens yet',
-              emptyMessage:
-                'Create a token to access the Nuon API for this org.',
-            }
-      }
-    />
+    <>
+      {warning}
+      <Table<TToken>
+        tableId="api-tokens"
+        columns={
+          forAccount
+            ? columns.filter((column) => column.id !== 'account')
+            : columns
+        }
+        data={data}
+        isLoading={isLoading}
+        pagination={pagination}
+        enableSearch={!forAccount}
+        searchPlaceholder="Search tokens"
+        emptyStateProps={
+          forAccount
+            ? {
+                emptyTitle: 'No tokens yet',
+                emptyMessage:
+                  'Issue a token when a system needs to authenticate as this account.',
+              }
+            : {
+                emptyTitle: 'No API tokens yet',
+                emptyMessage:
+                  'Create a token to access the Nuon API for this org.',
+              }
+        }
+      />
+    </>
   )
 }

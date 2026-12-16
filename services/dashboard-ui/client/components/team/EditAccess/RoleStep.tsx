@@ -26,6 +26,7 @@ import {
   defaultInviteScopeId,
   isInvitableRole,
   inviteScopeOptions,
+  supportsScope,
   type TInviteScopeKind,
 } from '@/utils/invite-bindings'
 import { scopeResourceOptions } from '../scope-resource-options'
@@ -107,8 +108,7 @@ export const RoleStep = ({
   // Changing the role never changes the scope: a different scope grants
   // different access, so an unsupported one blocks the draft until the
   // user picks one themselves.
-  const scopeUnsupported =
-    !!role && !scopeOptions.some((o) => o.value === values.scopeKind)
+  const scopeUnsupported = !!role && !supportsScope(role, values.scopeKind)
   const next: TDraftAssignment = {
     roleId: values.roleId,
     scope: {
