@@ -15,6 +15,7 @@ import { Breadcrumbs } from '@/components/navigation/Breadcrumb'
 import { useInstallPage } from '@/hooks/use-install-path'
 import { useWorkflow } from '@/hooks/use-workflow'
 import { getInstallDeployment } from '@/lib'
+import { usesReconcileHistory } from '@/lib/install-path'
 import { WorkflowProvider } from '@/providers/workflow-provider'
 import { humanize } from '@/utils/string-utils'
 
@@ -81,7 +82,9 @@ const DeploymentDetailLayoutContent = () => {
           { path: `/${org?.id}`, text: org?.name },
           { path: `/${org?.id}/installs`, text: 'Installs' },
           { path: installRoot, text: install?.name },
-          { path: `${installRoot}/deployments`, text: 'Deployments' },
+          usesReconcileHistory(org?.features, install?.reconcile_mode)
+            ? { path: `${installRoot}/reconcile/history`, text: 'Reconcile history' }
+            : { path: `${installRoot}/deployments`, text: 'Deployments' },
           { path: page, text: title },
         ]}
       />

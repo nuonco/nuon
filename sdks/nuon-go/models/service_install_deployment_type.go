@@ -48,6 +48,9 @@ const (
 	// ServiceInstallDeploymentTypeProvision captures enum value "provision"
 	ServiceInstallDeploymentTypeProvision ServiceInstallDeploymentType = "provision"
 
+	// ServiceInstallDeploymentTypeReconcile captures enum value "reconcile"
+	ServiceInstallDeploymentTypeReconcile ServiceInstallDeploymentType = "reconcile"
+
 	// ServiceInstallDeploymentTypeReprovision captures enum value "reprovision"
 	ServiceInstallDeploymentTypeReprovision ServiceInstallDeploymentType = "reprovision"
 
@@ -66,7 +69,7 @@ var serviceInstallDeploymentTypeEnum []any
 
 func init() {
 	var res []ServiceInstallDeploymentType
-	if err := json.Unmarshal([]byte(`["app_branch_update","component_deploy","deprovision","image_update","install_config_update","provision","reprovision","sandbox_deprovision","sandbox_reprovision","stack_update"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app_branch_update","component_deploy","deprovision","image_update","install_config_update","provision","reconcile","reprovision","sandbox_deprovision","sandbox_reprovision","stack_update"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

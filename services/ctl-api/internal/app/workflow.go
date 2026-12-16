@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"time"
 
@@ -62,6 +63,8 @@ const (
 	WorkflowTypeComponentDisabled WorkflowType = "component_disabled"
 
 	WorkflowTypeRecoverHelmRelease WorkflowType = "recover_helm_release"
+
+	WorkflowTypeReconcile WorkflowType = "reconcile"
 )
 
 func AllWorkflowTypes() []WorkflowType {
@@ -91,6 +94,7 @@ func AllWorkflowTypes() []WorkflowType {
 		WorkflowTypeComponentEnabled,
 		WorkflowTypeComponentDisabled,
 		WorkflowTypeRecoverHelmRelease,
+		WorkflowTypeReconcile,
 	}
 }
 
@@ -125,6 +129,8 @@ func (i WorkflowType) DeploymentType() string {
 		return "deprovision"
 	case WorkflowTypeDeprovisionSandbox:
 		return "sandbox_deprovision"
+	case WorkflowTypeReconcile:
+		return "reconcile"
 	default:
 		return ""
 	}
@@ -151,11 +157,16 @@ func (i WorkflowType) RequiresLiveInstallRunner() bool {
 		WorkflowTypeRunbookRun,
 		WorkflowTypeComponentEnabled,
 		WorkflowTypeComponentDisabled,
-		WorkflowTypeRecoverHelmRelease:
+		WorkflowTypeRecoverHelmRelease,
+		WorkflowTypeReconcile:
 		return true
 	default:
 		return false
 	}
+}
+
+func (i WorkflowType) GeneratesStepsAfterBatchCompletion() bool {
+	return i == WorkflowTypeReconcile
 }
 
 // RequiresInstallRunner reports whether this workflow type dispatches jobs to
@@ -272,6 +283,8 @@ func (i WorkflowType) PastTenseName() string {
 		return "Component repo updated"
 	case WorkflowTypeAppBranchConfigUpdate:
 		return "Branch config updated"
+	case WorkflowTypeReconcile:
+		return "Reconciled install"
 	default:
 	}
 
@@ -322,6 +335,8 @@ func (i WorkflowType) Name() string {
 		return "Component repo update"
 	case WorkflowTypeAppBranchConfigUpdate:
 		return "Branch config update"
+	case WorkflowTypeReconcile:
+		return "Reconciling install"
 	default:
 	}
 
@@ -360,6 +375,8 @@ func (i WorkflowType) Description() string {
 		return "Disables a toggleable component by tearing it down."
 	case WorkflowTypeRecoverHelmRelease:
 		return "Returns a Helm release left mid-operation to a usable state, so the component can be deployed again. Deploys nothing."
+	case WorkflowTypeReconcile:
+		return "Deploys drifted resources from a chosen stage onward in dependency order, skipping resources that are in sync."
 	}
 
 	return "unknown"
@@ -457,7 +474,9 @@ type Workflow struct {
 
 	Links map[string]any `json:"links,omitzero,omitempty" temporaljson:"-" gorm:"-"`
 
-	Request *WorkflowRequest `json:"-" gorm:"column:request;type:jsonb;serializer:json" swaggerignore:"true" temporaljson:"request,omitzero,omitempty"`
+	Request          *WorkflowRequest `json:"-" gorm:"column:request;type:jsonb;serializer:json" swaggerignore:"true" temporaljson:"request,omitzero,omitempty"`
+	ReconcileCycleID string           `json:"-" gorm:"default:null;<-:create" temporaljson:"-"`
+	CycleSequence    int              `json:"-" gorm:"default:null;<-:create" temporaljson:"-"`
 }
 
 type WorkflowRequest struct {
@@ -465,6 +484,87 @@ type WorkflowRequest struct {
 	RequestHash       string                 `json:"request_hash" temporaljson:"request_hash"`
 	PinnedAppConfigID string                 `json:"pinned_app_config_id" temporaljson:"pinned_app_config_id"`
 	DriftResolution   *DriftResolutionTarget `json:"drift_resolution,omitempty" temporaljson:"drift_resolution,omitempty"`
+	Reconcile         *ReconcileTarget       `json:"reconcile,omitempty" temporaljson:"reconcile,omitempty"`
+}
+
+type InstallReconcileCycle struct {
+	ID                string `gorm:"primaryKey"`
+	OrgID             string `gorm:"not null;<-:create"`
+	InstallID         string `gorm:"not null;<-:create"`
+	AppConfigID       string `gorm:"default:null;<-:create"`
+	ReconcileTarget   `gorm:"embedded"`
+	CreatedAt         time.Time         `gorm:"not null;<-:create"`
+	Incoming          []ReconcileSource `gorm:"type:jsonb;serializer:json"`
+	IncomingTruncated bool
+	FollowUpRequested bool
+
+	Org              *Org                   `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_org_id_fkey,"`
+	Install          *Install               `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_install_id_fkey,OnDelete:CASCADE"`
+	AppConfig        *AppConfig             `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_app_config_id_fkey,"`
+	Inputs           *InstallInputs         `json:"-" faker:"-" gorm:"foreignKey:InputsID;constraint:install_reconcile_cycles_install_inputs_id_fkey,"`
+	AppBranchRun     *AppBranchRun          `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_app_branch_run_id_fkey,"`
+	RequestedBy      *Account               `json:"-" faker:"-" gorm:"constraint:install_reconcile_cycles_requested_by_id_fkey,"`
+	PredecessorCycle *InstallReconcileCycle `json:"-" faker:"-" gorm:"belongsTo:InstallReconcileCycle;foreignKey:PredecessorCycleID;constraint:install_reconcile_cycles_predecessor_cycle_id_fkey,"`
+}
+
+func (*InstallReconcileCycle) Indexes(*gorm.DB) []migrations.Index {
+	return []migrations.Index{
+		{
+			Name:         "install_reconcile_cycles_id_org_id_install_id_key",
+			Columns:      []string{"id", "org_id", "install_id"},
+			UniqueValue:  sql.NullBool{Bool: true, Valid: true},
+			Concurrently: true,
+		},
+		{
+			Name:         "idx_reconcile_successor",
+			Columns:      []string{"predecessor_cycle_id"},
+			UniqueValue:  sql.NullBool{Bool: true, Valid: true},
+			Option:       "WHERE predecessor_cycle_id IS NOT NULL",
+			Concurrently: true,
+		},
+		{
+			Name:         "idx_reconcile_history",
+			Columns:      []string{"org_id", "install_id", "created_at DESC", "id DESC"},
+			Concurrently: true,
+		},
+	}
+}
+
+type ReconcileTarget struct {
+	Stage              int                `json:"stage" gorm:"column:start_stage;<-:create"`
+	ResourceIDs        []string           `json:"resource_ids" gorm:"type:jsonb;serializer:json;<-:create"`
+	InputsID           string             `json:"inputs_id,omitempty" gorm:"column:install_inputs_id;default:null;<-:create"`
+	AppBranchRunID     string             `json:"app_branch_run_id,omitempty" gorm:"default:null;<-:create"`
+	Trigger            string             `json:"trigger,omitempty" gorm:"column:mode;<-:create"`
+	DriftKind          string             `json:"drift_kind,omitempty" gorm:"<-:create"`
+	StartReason        string             `json:"start_reason,omitempty" gorm:"<-:create"`
+	RequestedByID      string             `json:"requested_by_id,omitempty" gorm:"default:null;<-:create"`
+	PredecessorCycleID string             `json:"predecessor_cycle_id,omitempty" gorm:"default:null;<-:create"`
+	Evidence           *ReconcileEvidence `json:"evidence,omitempty" gorm:"type:jsonb;serializer:json;<-:create"`
+}
+
+type ReconcileEvidence struct {
+	Sources          []ReconcileSource        `json:"sources,omitempty"`
+	SourcesTruncated bool                     `json:"sources_truncated,omitempty"`
+	Resources        []ReconcileResourceDrift `json:"resources"`
+}
+
+type ReconcileSource struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+type ReconcileResourceDrift struct {
+	ResourceID      string            `json:"resource_id"`
+	ResourceName    string            `json:"resource_name,omitempty"`
+	Stage           int               `json:"stage"`
+	Causes          []string          `json:"causes,omitempty"`
+	AppliedDeployID string            `json:"applied_deploy_id,omitempty"`
+	ExpectedBuildID string            `json:"expected_build_id,omitempty"`
+	DriftCheckID    string            `json:"drift_check_id,omitempty"`
+	InputNames      []string          `json:"input_names,omitempty"`
+	OutputNames     []string          `json:"output_names,omitempty"`
+	OutputDeployIDs map[string]string `json:"output_deploy_ids,omitempty"`
 }
 
 type DriftResolutionTarget struct {
@@ -507,8 +607,38 @@ func (i *Workflow) BeforeSave(tx *gorm.DB) error {
 	return nil
 }
 
+func (w *Workflow) Migrations() []migrations.Migration {
+	return []migrations.Migration{{
+		Name: "install-workflows-reconcile-constraints",
+		Fn: func(ctx context.Context, db *gorm.DB) error {
+			db = db.WithContext(ctx)
+			if db.Migrator().HasConstraint(w, "reconcile_sequence_pair") {
+				return nil
+			}
+			return db.Exec(`ALTER TABLE install_workflows
+  ADD FOREIGN KEY (reconcile_cycle_id, org_id, owner_id) REFERENCES install_reconcile_cycles(id, org_id, install_id) NOT VALID,
+  ADD CONSTRAINT reconcile_sequence_pair CHECK ((reconcile_cycle_id IS NULL AND cycle_sequence IS NULL) OR
+    (type = 'reconcile' AND owner_type = 'installs' AND reconcile_cycle_id IS NOT NULL AND cycle_sequence IS NOT NULL AND cycle_sequence > 0)) NOT VALID`).Error
+		},
+	}}
+}
+
 func (i *Workflow) Indexes(db *gorm.DB) []migrations.Index {
 	return []migrations.Index{
+		{
+			Name:         "idx_reconcile_active_install",
+			Columns:      []string{"owner_id"},
+			UniqueValue:  sql.NullBool{Bool: true, Valid: true},
+			Option:       "WHERE type = 'reconcile' AND owner_type = 'installs' AND deleted_at = 0 AND finished_at IS NULL AND (status->>'status') NOT IN ('success','cancelled')",
+			Concurrently: true,
+		},
+		{
+			Name:         "idx_reconcile_sequence",
+			Columns:      []string{"reconcile_cycle_id", "cycle_sequence"},
+			UniqueValue:  sql.NullBool{Bool: true, Valid: true},
+			Option:       "WHERE reconcile_cycle_id IS NOT NULL",
+			Concurrently: true,
+		},
 		{
 			Name: "idx_install_workflows_owner",
 			Columns: []string{

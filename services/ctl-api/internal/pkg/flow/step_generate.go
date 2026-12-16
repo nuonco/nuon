@@ -22,3 +22,10 @@ func GenerateEagerStepGroups(ctx workflow.Context, cfg StepConfig, flw *app.Work
 func CompleteStepGeneration(ctx workflow.Context, cfg StepConfig, flw *app.Workflow, queueSignalID string) (*app.Workflow, error) {
 	return completeStepGeneration(ctx, cfg, flw, queueSignalID)
 }
+
+func GenerateNextStepGroups(ctx workflow.Context, cfg StepConfig, flw *app.Workflow) (*app.Workflow, bool, error) {
+	if flw.GenerateStepsSignal == nil || flw.GenerateStepsSignal.Signal == nil {
+		return nil, false, errors.New("GenerateNextStepGroups requires GenerateStepsSignal")
+	}
+	return generateNextStepGroups(ctx, cfg, flw)
+}

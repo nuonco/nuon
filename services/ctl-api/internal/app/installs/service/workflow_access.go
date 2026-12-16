@@ -161,7 +161,8 @@ func (s *service) workflowExecutionOperation(ctx context.Context, workflow *app.
 	case app.WorkflowTypeDeprovision, app.WorkflowTypeProvision, app.WorkflowTypeReprovision, app.WorkflowTypeReprovisionStack,
 		app.WorkflowTypeReprovisionSandbox, app.WorkflowTypeDriftRunReprovisionSandbox,
 		app.WorkflowTypeManualDeploy, app.WorkflowTypeDeployComponents, app.WorkflowTypeRecoverHelmRelease, app.WorkflowTypeDriftRun,
-		app.WorkflowTypeDeprovisionSandbox, app.WorkflowTypeTeardownComponent, app.WorkflowTypeTeardownComponents:
+		app.WorkflowTypeDeprovisionSandbox, app.WorkflowTypeTeardownComponent, app.WorkflowTypeTeardownComponents,
+		app.WorkflowTypeReconcile:
 		operation = permissions.InstallExecute
 	case app.WorkflowTypeInputUpdate, app.WorkflowTypeAppBranchConfigUpdate, app.WorkflowTypeAppInstallSync,
 		app.WorkflowTypeComponentEnabled, app.WorkflowTypeComponentDisabled, app.WorkflowTypeSyncSecrets:
