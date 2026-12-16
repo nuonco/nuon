@@ -103,6 +103,8 @@ func AllModels() []any {
 		&app.AppAWSMarketplaceConfig{},
 		&app.AppAWSMarketplaceChangeSet{},
 		&app.AppAWSMarketplaceListing{},
+		&app.AppAWSMarketplaceRunnerImage{},
+		&app.AppAWSMarketplaceTemplateRevision{},
 		&app.AppStackConfig{},
 		&app.AppOperationRoleConfig{},
 		&app.AppOperationRoleRule{},

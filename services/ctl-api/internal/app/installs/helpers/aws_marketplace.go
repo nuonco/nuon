@@ -81,6 +81,9 @@ func (h *Helpers) LatestMarketplaceConfig(ctx context.Context, appID string) (*a
 // app that sells the product. More than one org can claim a product ID, so
 // callers confirm ownership with the seller APIs before acting.
 func (h *Helpers) MarketplaceConfigsForProduct(ctx context.Context, productID string) ([]*app.AppAWSMarketplaceConfig, error) {
+	if productID == "" {
+		return nil, nil
+	}
 	var appIDs []string
 	if err := h.db.WithContext(ctx).
 		Model(&app.AppAWSMarketplaceConfig{}).
@@ -141,6 +144,20 @@ func (h *Helpers) SuspendMarketplaceInstall(ctx context.Context, install *app.In
 		return fmt.Errorf("unable to set install approval option: %w", err)
 	}
 	return h.SetMarketplaceAgreementStatus(ctx, install, status)
+}
+
+func (h *Helpers) RecordMarketplaceLicenseARN(ctx context.Context, install *app.Install, licenseARN string) error {
+	if licenseARN == "" || (install.AWSMarketplaceLicenseARN != nil && *install.AWSMarketplaceLicenseARN == licenseARN) {
+		return nil
+	}
+	if err := h.db.WithContext(ctx).
+		Model(&app.Install{}).
+		Where(app.Install{ID: install.ID, OrgID: install.OrgID}).
+		Update("aws_marketplace_license_arn", licenseARN).Error; err != nil {
+		return fmt.Errorf("unable to record license arn: %w", err)
+	}
+	install.AWSMarketplaceLicenseARN = &licenseARN
+	return nil
 }
 
 func (h *Helpers) SetMarketplaceAgreementStatus(ctx context.Context, install *app.Install, status string) error {

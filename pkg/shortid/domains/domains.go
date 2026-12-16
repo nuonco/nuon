@@ -41,6 +41,14 @@ func NewAWSMarketplaceListingID() string {
 	return shortid.NewNanoID("mpl")
 }
 
+func NewAWSMarketplaceRunnerImageID() string {
+	return shortid.NewNanoID("mri")
+}
+
+func NewAWSMarketplaceTemplateRevisionID() string {
+	return shortid.NewNanoID("mtr")
+}
+
 func NewAppBranchConfigID() string {
 	return shortid.NewNanoID("abc")
 }

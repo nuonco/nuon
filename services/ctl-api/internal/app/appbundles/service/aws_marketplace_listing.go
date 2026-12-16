@@ -68,7 +68,7 @@ func (s *service) CreateAppAWSMarketplaceListing(ctx *gin.Context) {
 		})
 		return
 	case existing != nil && existing.Status == app.AWSMarketplaceListingStatusCreating && existing.CreateChangeSetID != "":
-		if err := marketplacelisting.Enqueue(reqCtx, s.queueClient, appID, existing.CreateChangeSetID); err != nil {
+		if err := marketplacelisting.Enqueue(reqCtx, s.db, s.queueClient, appID, existing.CreateChangeSetID); err != nil {
 			ctx.Error(err)
 			return
 		}
@@ -112,11 +112,6 @@ func (s *service) CreateAppAWSMarketplaceListing(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	changes, err := awsmarketplace.CreateListingChanges(mp.Listing, staged.TemplateURL, urls)
-	if err != nil {
-		ctx.Error(stderr.ErrUser{Err: err, Description: err.Error()})
-		return
-	}
 	sellerCfg, err := s.installsHelpers.MarketplaceSellerAWSConfig(reqCtx, org.ID, mp.SellerCloudConnectionID)
 	if err != nil {
 		ctx.Error(err)
@@ -127,6 +122,29 @@ func (s *service) CreateAppAWSMarketplaceListing(ctx *gin.Context) {
 	listing := orphan
 	if listing == nil {
 		listing = &app.AppAWSMarketplaceListing{OrgID: org.ID, AppID: appID, Status: app.AWSMarketplaceListingStatusCreating}
+		if err := s.db.WithContext(reqCtx).Create(listing).Error; err != nil {
+			ctx.Error(fmt.Errorf("unable to create aws marketplace listing: %w", err))
+			return
+		}
+	}
+	titleBase, err := listings.AppTemplateTitleBase(reqCtx, s.db, appID)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	rev := &app.AppAWSMarketplaceTemplateRevision{
+		OrgID:       org.ID,
+		AppID:       appID,
+		AppConfigID: mp.AppConfigID,
+		Title:       listings.TemplateTitle(titleBase, listing.CreatedAt, nil),
+		PackageHash: staged.Hash,
+		KeyPrefix:   staged.KeyPrefix,
+		TemplateURL: staged.TemplateURL,
+	}
+	changes, err := awsmarketplace.CreateListingChanges(mp.Listing, awsmarketplace.DeploymentTemplate{Title: rev.Title, TemplateURL: staged.TemplateURL}, urls)
+	if err != nil {
+		ctx.Error(stderr.ErrUser{Err: err, Description: err.Error()})
+		return
 	}
 	listing.AppliedLogoURL, listing.AppliedEULA, listing.AppliedAllowlist = mp.Listing.LogoURL, listings.EULAOrStandard(mp.Listing.EULA), mp.Listing.Allowlist
 	cs := &app.AppAWSMarketplaceChangeSet{
@@ -140,11 +158,11 @@ func (s *service) CreateAppAWSMarketplaceListing(ctx *gin.Context) {
 		FulfillmentURL: urls.FulfillmentURL,
 		LaunchURL:      urls.LaunchURL,
 	}
-	if err := s.startListingCreate(reqCtx, catalog, listing, changes, cs); err != nil {
+	if err := s.startListingCreate(reqCtx, catalog, listing, changes, cs, rev); err != nil {
 		ctx.Error(err)
 		return
 	}
-	if err := marketplacelisting.Enqueue(context.WithoutCancel(reqCtx), s.queueClient, appID, cs.ChangeSetID); err != nil {
+	if err := marketplacelisting.Enqueue(context.WithoutCancel(reqCtx), s.db, s.queueClient, appID, cs.ChangeSetID); err != nil {
 		ctx.Error(fmt.Errorf("started change set %s but unable to watch it, retry the create to resume: %w", cs.ChangeSetID, err))
 		return
 	}
@@ -155,7 +173,7 @@ func (s *service) CreateAppAWSMarketplaceListing(ctx *gin.Context) {
 // listing. The request token derives from the listing ID, and a listing is kept
 // unless AWS rejected the request, so a retry after a lost response sends the
 // same token and AWS returns the change set it already started.
-func (s *service) startListingCreate(ctx context.Context, catalog awsmarketplace.CatalogClient, listing *app.AppAWSMarketplaceListing, changes []awsmarketplace.Change, cs *app.AppAWSMarketplaceChangeSet) error {
+func (s *service) startListingCreate(ctx context.Context, catalog awsmarketplace.CatalogClient, listing *app.AppAWSMarketplaceListing, changes []awsmarketplace.Change, cs *app.AppAWSMarketplaceChangeSet, rev *app.AppAWSMarketplaceTemplateRevision) error {
 	if listing.ID == "" {
 		if err := s.db.WithContext(ctx).Create(listing).Error; err != nil {
 			return fmt.Errorf("unable to create aws marketplace listing: %w", err)
@@ -178,7 +196,17 @@ func (s *service) startListingCreate(ctx context.Context, catalog awsmarketplace
 		if err := listings.Save(doneCtx, tx, listing); err != nil {
 			return err
 		}
-		return listings.InsertChangeSet(doneCtx, tx, cs)
+		if err := listings.InsertChangeSet(doneCtx, tx, cs); err != nil {
+			return err
+		}
+		if rev == nil {
+			return nil
+		}
+		rev.ChangeSetID = id
+		if err := tx.WithContext(doneCtx).Create(rev).Error; err != nil {
+			return fmt.Errorf("unable to record aws marketplace template revision: %w", err)
+		}
+		return nil
 	}); err != nil {
 		return fmt.Errorf("started change set %s but unable to record it, retry the create to resume: %w", id, err)
 	}
@@ -224,7 +252,7 @@ func (s *service) PublishAppAWSMarketplaceListing(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	if err := marketplacelisting.Enqueue(reqCtx, s.queueClient, appID, ""); err != nil {
+	if err := marketplacelisting.Enqueue(reqCtx, s.db, s.queueClient, appID, ""); err != nil {
 		ctx.Error(err)
 		return
 	}

@@ -50,7 +50,7 @@ func decode(t *testing.T, v any, out any) {
 
 func TestCreateListingChanges(t *testing.T) {
 	templateURL := "https://acme-pkg.s3.us-east-1.amazonaws.com/pkg/abc/template.json"
-	changes, err := CreateListingChanges(listingFixture(), templateURL, listingURLs)
+	changes, err := CreateListingChanges(listingFixture(), DeploymentTemplate{Title: "Acme Enterprise 2026-12-16", TemplateURL: templateURL}, listingURLs)
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{
@@ -95,6 +95,7 @@ func TestCreateListingChanges(t *testing.T) {
 					LaunchURL           string `json:"LaunchUrl"`
 					QuickLaunchEnabled  bool
 					DeploymentTemplates []struct {
+						Title                 string
 						IamPolicy             string
 						CloudFormationDetails struct {
 							TemplateURL      string `json:"TemplateUrl"`
@@ -112,6 +113,7 @@ func TestCreateListingChanges(t *testing.T) {
 	assert.Equal(t, listingURLs.FulfillmentURL, saas.FulfillmentURL)
 	require.Len(t, saas.DeploymentTemplates, 1)
 	assert.Equal(t, templateURL, saas.DeploymentTemplates[0].CloudFormationDetails.TemplateURL)
+	assert.Equal(t, "Acme Enterprise 2026-12-16", saas.DeploymentTemplates[0].Title)
 	assert.Equal(t, ListingStackName, saas.DeploymentTemplates[0].CloudFormationDetails.DefaultStackName)
 	var policy struct {
 		Version   string
@@ -152,7 +154,7 @@ func TestCreateListingChangesWithoutAllowlist(t *testing.T) {
 	l := listingFixture()
 	l.Visibility = config.AWSMarketplaceListingVisibilityPublic
 	l.Allowlist = nil
-	changes, err := CreateListingChanges(l, "https://example.com/template.json", listingURLs)
+	changes, err := CreateListingChanges(l, DeploymentTemplate{TemplateURL: "https://example.com/template.json"}, listingURLs)
 	require.NoError(t, err)
 	assert.NotContains(t, changeTypes(changes), "UpdateTargeting/SaaSProduct@1.0")
 }
@@ -173,12 +175,12 @@ func TestCreateListingChangesRequirements(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			l := listingFixture()
 			tc.mutate(l)
-			_, err := CreateListingChanges(l, tc.templateURL, tc.urls)
+			_, err := CreateListingChanges(l, DeploymentTemplate{TemplateURL: tc.templateURL}, tc.urls)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
-	_, err := CreateListingChanges(nil, "t", listingURLs)
+	_, err := CreateListingChanges(nil, DeploymentTemplate{TemplateURL: "t"}, listingURLs)
 	require.Error(t, err)
 }
 

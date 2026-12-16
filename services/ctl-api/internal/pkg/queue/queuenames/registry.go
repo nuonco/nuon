@@ -46,6 +46,7 @@ const (
 	AppWorkflowStepsQueueName      = "app-workflow-steps"
 	AppSignalsQueueName            = "app-signals"
 	AppInstallSyncsQueueName       = "app-install-syncs"
+	AppMarketplaceListingQueueName = "app-marketplace-listing"
 
 	ComponentDefaultQueueName       = ""
 	ComponentWorkflowStepsQueueName = "component-workflow-steps"
@@ -149,6 +150,15 @@ var registry = map[string][]Spec{
 	},
 }
 
+// onDemandRegistry holds queues created only by the code that enqueues to them. Specs
+// leaves them out, so the ensure helpers that create every listed queue for each owner
+// do not start one for owners that never use it.
+var onDemandRegistry = map[string][]Spec{
+	OwnerApps: {
+		{Name: AppMarketplaceListingQueueName, MaxInFlight: 1, MaxDepth: 10},
+	},
+}
+
 var defaults = map[string]string{
 	OwnerAppBranches: AppBranchDefaultQueueName,
 	OwnerApps:        AppDefaultQueueName,
@@ -196,14 +206,13 @@ func Specs(ownerType string) ([]Spec, bool) {
 	return specs, ok
 }
 
+// SpecByName finds a queue among the owner's listed and on-demand queues.
 func SpecByName(ownerType, name string) (Spec, bool) {
-	specs, ok := Specs(ownerType)
-	if !ok {
-		return Spec{}, false
-	}
-	for _, spec := range specs {
-		if spec.Name == name {
-			return spec, true
+	for _, specs := range [][]Spec{registry[ownerType], onDemandRegistry[ownerType]} {
+		for _, spec := range specs {
+			if spec.Name == name {
+				return spec, true
+			}
 		}
 	}
 	return Spec{}, false
