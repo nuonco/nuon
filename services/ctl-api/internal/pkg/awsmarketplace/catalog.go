@@ -27,6 +27,8 @@ const (
 
 	FulfillmentPath = "/v1/aws-marketplace/fulfillment"
 	LaunchPath      = "/v1/aws-marketplace/launch"
+
+	AgreementCheckPath = "/v1/aws-marketplace/agreement-check"
 )
 
 type DeliveryURLs struct {

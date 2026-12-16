@@ -29,7 +29,7 @@ The preset shapes setup and verification. The cloud provider enforces whatever p
 
 Nuon mints a short-lived OIDC token when it needs to act. Trust must restrict:
 
-- **Issuer** — your Nuon control plane's public API URL
+- **Issuer** — your Nuon control plane's public API URL, or its `OIDC_ISSUER_URL` for AWS and Azure if [one is set](/guides/byoc/optional#keep-the-api-private)
 - **Subject** — `org:<org_id>:connection:<connection_id>` (unique per connection)
 - **Audience** — `sts.amazonaws.com` (AWS), the generated workload-identity provider URI (GCP), or `api://AzureADTokenExchange` (Azure)
 

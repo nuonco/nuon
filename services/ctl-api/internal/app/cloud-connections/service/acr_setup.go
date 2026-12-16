@@ -12,10 +12,11 @@ import (
 
 func (s *service) acrSetup(connection *app.CloudConnection, existingPrincipal bool, repositories []string) SetupResponse {
 	response := SetupResponse{Subject: cloudconnections.Subject(connection), Audience: cloudconnections.ACRAudience, Preset: connection.Preset}
-	if s.issuer == nil {
+	connectionIssuer := cloudconnections.IssuerFor(connection, s.issuer, s.federatedIssuer)
+	if connectionIssuer == nil {
 		return response
 	}
-	response.IssuerURL = s.issuer.Issuer()
+	response.IssuerURL = connectionIssuer.Issuer()
 	credentialName := "nuon-" + connection.ID
 	response.TrustPolicy = map[string]any{
 		"name": credentialName, "issuer": response.IssuerURL,
