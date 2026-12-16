@@ -35,7 +35,7 @@ func EnqueueIfManaged(ctx context.Context, db *gorm.DB, qc *queueclient.Client, 
 			return err
 		}
 	}
-	return Enqueue(ctx, qc, appID, "")
+	return Enqueue(ctx, db, qc, appID, "")
 }
 
 func autoPublishesTemplates(ctx context.Context, db *gorm.DB, appConfigID string) (bool, error) {
@@ -49,10 +49,34 @@ func autoPublishesTemplates(ctx context.Context, db *gorm.DB, appConfigID string
 	return count > 0, nil
 }
 
-func Enqueue(ctx context.Context, qc *queueclient.Client, appID, changeSetID string) error {
-	q, err := qc.GetQueueByOwnerAndName(ctx, appID, "apps", queuenames.AppSignalsQueueName)
+// Enqueue sends the listing signal to the app's marketplace listing queue,
+// which runs one signal at a time. A sync that carries no change set to wait on
+// is dropped when one is already queued, because that signal has not started
+// and reads the newest config when it does. A sync that arrives while a signal
+// is running queues one follow-up behind it, so the newest config is always
+// processed after the running signal finishes.
+func Enqueue(ctx context.Context, db *gorm.DB, qc *queueclient.Client, appID, changeSetID string) error {
+	spec, ok := queuenames.SpecByName(queuenames.OwnerApps, queuenames.AppMarketplaceListingQueueName)
+	if !ok {
+		return fmt.Errorf("app queue %q is not registered", queuenames.AppMarketplaceListingQueueName)
+	}
+	q, err := qc.Create(ctx, &queueclient.CreateQueueRequest{
+		OwnerID:         appID,
+		OwnerType:       queuenames.OwnerApps,
+		Namespace:       "apps",
+		Name:            spec.Name,
+		MaxInFlight:     spec.MaxInFlight,
+		MaxDepth:        spec.MaxDepth,
+		SkipRestartHint: true,
+	})
 	if err != nil {
 		return fmt.Errorf("unable to get app queue: %w", err)
+	}
+	if changeSetID == "" {
+		queued, err := hasQueuedSync(ctx, db, q.ID)
+		if err != nil || queued {
+			return err
+		}
 	}
 	if _, err := qc.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
 		QueueID: q.ID,
@@ -61,4 +85,20 @@ func Enqueue(ctx context.Context, qc *queueclient.Client, appID, changeSetID str
 		return fmt.Errorf("unable to enqueue %s signal: %w", SignalType, err)
 	}
 	return nil
+}
+
+func hasQueuedSync(ctx context.Context, db *gorm.DB, queueID string) (bool, error) {
+	var queued []app.QueueSignal
+	if err := db.WithContext(ctx).
+		Where(app.QueueSignal{QueueID: queueID, Type: SignalType}).
+		Where("status->>'status' = ?", string(app.StatusQueued)).
+		Find(&queued).Error; err != nil {
+		return false, fmt.Errorf("unable to list queued %s signals: %w", SignalType, err)
+	}
+	for _, qs := range queued {
+		if sig, ok := qs.Signal.Signal.(*Signal); ok && sig.ChangeSetID == "" {
+			return true, nil
+		}
+	}
+	return false, nil
 }

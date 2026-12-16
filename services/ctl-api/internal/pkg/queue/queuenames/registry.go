@@ -46,6 +46,7 @@ const (
 	AppWorkflowStepsQueueName      = "app-workflow-steps"
 	AppSignalsQueueName            = "app-signals"
 	AppInstallSyncsQueueName       = "app-install-syncs"
+	AppMarketplaceListingQueueName = "app-marketplace-listing"
 
 	ComponentDefaultQueueName       = ""
 	ComponentWorkflowStepsQueueName = "component-workflow-steps"
@@ -103,6 +104,7 @@ var registry = map[string][]Spec{
 		{Name: AppWorkflowStepsQueueName, MaxInFlight: 10, MaxDepth: 50},
 		{Name: AppSignalsQueueName, MaxInFlight: 20, MaxDepth: 50},
 		{Name: AppInstallSyncsQueueName, MaxInFlight: 5, MaxDepth: 5},
+		{Name: AppMarketplaceListingQueueName, MaxInFlight: 1, MaxDepth: 10},
 	},
 	OwnerComponents: {
 		{Name: ComponentDefaultQueueName, MaxInFlight: 1, MaxDepth: 50},

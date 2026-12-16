@@ -68,7 +68,7 @@ func (s *service) CreateAppAWSMarketplaceListing(ctx *gin.Context) {
 		})
 		return
 	case existing != nil && existing.Status == app.AWSMarketplaceListingStatusCreating && existing.CreateChangeSetID != "":
-		if err := marketplacelisting.Enqueue(reqCtx, s.queueClient, appID, existing.CreateChangeSetID); err != nil {
+		if err := marketplacelisting.Enqueue(reqCtx, s.db, s.queueClient, appID, existing.CreateChangeSetID); err != nil {
 			ctx.Error(err)
 			return
 		}
@@ -144,7 +144,7 @@ func (s *service) CreateAppAWSMarketplaceListing(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	if err := marketplacelisting.Enqueue(context.WithoutCancel(reqCtx), s.queueClient, appID, cs.ChangeSetID); err != nil {
+	if err := marketplacelisting.Enqueue(context.WithoutCancel(reqCtx), s.db, s.queueClient, appID, cs.ChangeSetID); err != nil {
 		ctx.Error(fmt.Errorf("started change set %s but unable to watch it, retry the create to resume: %w", cs.ChangeSetID, err))
 		return
 	}
@@ -224,7 +224,7 @@ func (s *service) PublishAppAWSMarketplaceListing(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	if err := marketplacelisting.Enqueue(reqCtx, s.queueClient, appID, ""); err != nil {
+	if err := marketplacelisting.Enqueue(reqCtx, s.db, s.queueClient, appID, ""); err != nil {
 		ctx.Error(err)
 		return
 	}

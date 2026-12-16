@@ -16,6 +16,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/queuenames"
+	signaldb "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal/db"
 )
 
 func listingTestConfig(visibility string) *config.AWSMarketplaceListingConfig {
@@ -37,17 +38,15 @@ func listingTestConfig(visibility string) *config.AWSMarketplaceListingConfig {
 type listingSetup struct {
 	marketplace *app.AppAWSMarketplaceConfig
 	listing     *app.AppAWSMarketplaceListing
-	queue       bool
 }
 
 func (s *AppBundlesServiceTestSuite) seedListingApp(setup listingSetup) string {
 	a := s.service.Seeder.CreateApp(s.ctx, s.T())
 	cfg := s.service.Seeder.CreateBareAppConfig(s.ctx, s.T(), a.ID)
-	if setup.queue {
-		s.Require().NoError(s.service.DB.WithContext(s.ctx).Create(&app.Queue{
-			OwnerID: a.ID, OwnerType: "apps", Name: queuenames.AppSignalsQueueName,
-		}).Error)
-	}
+	s.Require().NoError(s.service.DB.WithContext(s.ctx).Create(&app.Queue{
+		OwnerID: a.ID, OwnerType: "apps", Name: queuenames.AppMarketplaceListingQueueName, MaxInFlight: 1, MaxDepth: 10,
+		Workflow: signaldb.WorkflowRef{Namespace: "apps"},
+	}).Error)
 	if setup.marketplace != nil {
 		setup.marketplace.AppID, setup.marketplace.AppConfigID = a.ID, cfg.ID
 		s.Require().NoError(s.service.DB.WithContext(s.ctx).Create(setup.marketplace).Error)
@@ -57,6 +56,17 @@ func (s *AppBundlesServiceTestSuite) seedListingApp(setup listingSetup) string {
 		s.Require().NoError(s.service.DB.WithContext(s.ctx).Create(setup.listing).Error)
 	}
 	return a.ID
+}
+
+func (s *AppBundlesServiceTestSuite) listingSignals(appID string) []app.QueueSignal {
+	var signals []app.QueueSignal
+	s.Require().NoError(s.service.DB.WithContext(s.ctx).
+		Joins("JOIN queues ON queues.id = queue_signals.queue_id").
+		Where("queues.owner_id = ? AND queues.owner_type = ?", appID, "apps").
+		Where(app.QueueSignal{Type: marketplacelisting.SignalType}).
+		Order("queue_signals.created_at ASC").
+		Find(&signals).Error)
+	return signals
 }
 
 func (s *AppBundlesServiceTestSuite) TestCreateAppAWSMarketplaceListing() {
@@ -111,20 +121,10 @@ func (s *AppBundlesServiceTestSuite) TestCreateAppAWSMarketplaceListing() {
 			wantError:  "prod-acme",
 		},
 		{
-			name: "create already running without a queue to resume it",
-			setup: listingSetup{
-				marketplace: sellerConfig(nil),
-				listing:     &app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusCreating, CreateChangeSetID: "cs-create"},
-			},
-			wantStatus: http.StatusNotFound,
-			wantError:  "unable to get app queue",
-		},
-		{
 			name: "create already running",
 			setup: listingSetup{
 				marketplace: sellerConfig(nil),
 				listing:     &app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusCreating, CreateChangeSetID: "cs-create"},
-				queue:       true,
 			},
 			wantStatus: http.StatusCreated,
 		},
@@ -152,10 +152,7 @@ func (s *AppBundlesServiceTestSuite) TestCreateAppAWSMarketplaceListing() {
 			s.Require().NoError(s.service.DB.Model(&app.AppAWSMarketplaceListing{}).Where(app.AppAWSMarketplaceListing{AppID: appID}).Count(&count).Error)
 			s.Equal(int64(1), count)
 
-			var q app.Queue
-			s.Require().NoError(s.service.DB.Where(app.Queue{OwnerID: appID, OwnerType: "apps"}).First(&q).Error)
-			var queued []app.QueueSignal
-			s.Require().NoError(s.service.DB.Where(app.QueueSignal{QueueID: q.ID, Type: marketplacelisting.SignalType}).Find(&queued).Error)
+			queued := s.listingSignals(appID)
 			s.Require().Len(queued, 1)
 			signal, ok := queued[0].Signal.Signal.(*marketplacelisting.Signal)
 			s.Require().True(ok, "%T", queued[0].Signal.Signal)
@@ -168,22 +165,18 @@ func (s *AppBundlesServiceTestSuite) TestEnqueueAfterSyncForAutoPublish() {
 	for _, tc := range []struct {
 		name        string
 		autoPublish bool
-		want        int64
+		want        int
 	}{
 		{name: "auto publish off", want: 0},
 		{name: "auto publish on", autoPublish: true, want: 1},
 	} {
 		s.Run(tc.name, func() {
 			mp := &app.AppAWSMarketplaceConfig{SellerCloudConnectionID: "cc-acme", SaaSProductID: "prod-acme", AutoPublishTemplates: tc.autoPublish}
-			appID := s.seedListingApp(listingSetup{marketplace: mp, queue: true})
+			appID := s.seedListingApp(listingSetup{marketplace: mp})
 
 			s.Require().NoError(marketplacelisting.EnqueueIfManaged(s.ctx, s.service.DB, s.service.AppBundlesService.queueClient, appID, mp.AppConfigID))
 
-			var q app.Queue
-			s.Require().NoError(s.service.DB.Where(app.Queue{OwnerID: appID, OwnerType: "apps"}).First(&q).Error)
-			var queued int64
-			s.Require().NoError(s.service.DB.Model(&app.QueueSignal{}).Where(app.QueueSignal{QueueID: q.ID, Type: marketplacelisting.SignalType}).Count(&queued).Error)
-			s.Equal(tc.want, queued)
+			s.Len(s.listingSignals(appID), tc.want)
 		})
 	}
 }
@@ -197,17 +190,12 @@ func (s *AppBundlesServiceTestSuite) TestCreateAppAWSMarketplaceListingOrphanedC
 			Listing:                 listingTestConfig(config.AWSMarketplaceListingVisibilityLimited),
 		},
 		listing: orphan,
-		queue:   true,
 	})
 
 	rr := s.makeRequest(http.MethodPost, fmt.Sprintf("/v1/apps/%s/aws-marketplace/listing", appID), nil)
 	s.NotEqual(http.StatusCreated, rr.Code, rr.Body.String())
 
-	var q app.Queue
-	s.Require().NoError(s.service.DB.Where(app.Queue{OwnerID: appID, OwnerType: "apps"}).First(&q).Error)
-	var queued int64
-	s.Require().NoError(s.service.DB.Model(&app.QueueSignal{}).Where(app.QueueSignal{QueueID: q.ID, Type: marketplacelisting.SignalType}).Count(&queued).Error)
-	s.Zero(queued)
+	s.Empty(s.listingSignals(appID))
 
 	var got app.AppAWSMarketplaceListing
 	s.Require().NoError(s.service.DB.Where(app.AppAWSMarketplaceListing{AppID: appID}).First(&got).Error)
@@ -352,4 +340,47 @@ func (s *AppBundlesServiceTestSuite) TestPublishAppAWSMarketplaceListing() {
 			}
 		})
 	}
+}
+
+func (s *AppBundlesServiceTestSuite) TestListingSignalsAreSerializedAndCoalescedPerApp() {
+	seedAutoPublish := func() (string, string) {
+		mp := &app.AppAWSMarketplaceConfig{SellerCloudConnectionID: "cc-acme", SaaSProductID: "prod-acme", AutoPublishTemplates: true}
+		return s.seedListingApp(listingSetup{marketplace: mp}), mp.AppConfigID
+	}
+	sync := func(appID, configID string) {
+		s.Require().NoError(marketplacelisting.EnqueueIfManaged(s.ctx, s.service.DB, s.service.AppBundlesService.queueClient, appID, configID))
+	}
+	start := func(qs app.QueueSignal) {
+		s.Require().NoError(s.service.DB.Model(&app.QueueSignal{}).Where("id = ?", qs.ID).
+			Update("status", app.NewCompositeStatus(s.ctx, app.StatusInProgress)).Error)
+	}
+
+	appID, configID := seedAutoPublish()
+	otherID, otherConfigID := seedAutoPublish()
+
+	sync(appID, configID)
+	sync(appID, configID)
+	sync(appID, configID)
+	s.Len(s.listingSignals(appID), 1, "back-to-back syncs coalesce into one queued signal")
+
+	sync(otherID, otherConfigID)
+	s.Len(s.listingSignals(otherID), 1, "another app is not blocked by the first")
+	s.Len(s.listingSignals(appID), 1)
+
+	start(s.listingSignals(appID)[0])
+	sync(appID, configID)
+	sync(appID, configID)
+	signals := s.listingSignals(appID)
+	s.Require().Len(signals, 2, "a sync during a running signal queues one follow-up")
+	s.Equal(app.StatusInProgress, signals[0].Status.Status)
+	s.Equal(app.StatusQueued, signals[1].Status.Status)
+
+	var q app.Queue
+	s.Require().NoError(s.service.DB.Where(app.Queue{ID: signals[0].QueueID}).First(&q).Error)
+	s.Equal(queuenames.AppMarketplaceListingQueueName, q.Name)
+	s.Equal(1, q.MaxInFlight)
+	s.Equal(signals[0].QueueID, signals[1].QueueID)
+
+	s.Require().NoError(marketplacelisting.Enqueue(s.ctx, s.service.DB, s.service.AppBundlesService.queueClient, appID, "cs-create"))
+	s.Len(s.listingSignals(appID), 3, "a signal waiting on a change set is never coalesced")
 }

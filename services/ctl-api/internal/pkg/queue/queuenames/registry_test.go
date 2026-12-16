@@ -88,3 +88,9 @@ func TestRegistrySpecsAreValid(t *testing.T) {
 		})
 	}
 }
+
+func TestMarketplaceListingQueueRunsOneSignalAtATime(t *testing.T) {
+	spec, ok := SpecByName(OwnerApps, AppMarketplaceListingQueueName)
+	require.True(t, ok)
+	require.Equal(t, 1, spec.MaxInFlight)
+}
