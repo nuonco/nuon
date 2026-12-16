@@ -8,6 +8,7 @@ export async function cancelWorkflow({
   workflowId: string
 }) {
   return api<boolean>({
+    abortTimeout: 60000,
     method: 'POST',
     orgId,
     path: `workflows/${workflowId}/cancel`,
