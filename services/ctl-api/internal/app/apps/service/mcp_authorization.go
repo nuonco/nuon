@@ -47,5 +47,5 @@ func (s *service) mcpAppsAccess(ctx context.Context, _ mcpListAppsInput, authori
 	if err != nil {
 		return nil, err
 	}
-	return authority.RequireCollection(permissions.AppInspect, resources)
+	return authority.RequireCollection(permissions.AppReadOp, resources)
 }

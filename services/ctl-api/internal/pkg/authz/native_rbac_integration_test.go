@@ -144,7 +144,7 @@ func (s *AuthzIntegrationTestSuite) TestConversionCustomerRoles() {
 		grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, want.accountID)
 		require.NoError(t, err)
 		target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}}
-		require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgInspect, Grants: grants, Target: target}).Matched)
+		require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgReadOp, Grants: grants, Target: target}).Matched)
 		require.Equal(t, want.key == roles.OrgAdmin, catalog.Match(permissions.Check{Operation: permissions.OrgUpdate, Grants: grants, Target: target}).Matched)
 		job := s.deps.Seeder.CreateRunnerJob(ctx, t, org.ID, "orgs")
 		runnerTarget := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindRunner, OrgID: org.ID, ID: job.RunnerID}}}
@@ -244,7 +244,7 @@ func (s *AuthzIntegrationTestSuite) TestConversionWorkloads() {
 		"runner queue":       {runnerAccount.ID, permissions.RunnerQueueRead, permissions.KindRunner, runner.ID, permissions.KindOrg, permissions.PermissionRead, permissions.APIRunner},
 		"job report":         {jobAccount.AccountID, permissions.RunnerJobReport, permissions.KindRunnerJob, job.ID, permissions.KindRunnerJob, permissions.PermissionCreate, permissions.APIRunner},
 		"job raw plan":       {jobAccount.AccountID, permissions.RunnerJobPlanRead, permissions.KindRunnerJob, job.ID, permissions.KindRunnerJob, permissions.PermissionRead, permissions.APIRunner},
-		"job execution read": {jobAccount.AccountID, permissions.RunnerJobInspect, permissions.KindRunnerJob, job.ID, permissions.KindRunnerJob, permissions.PermissionRead, permissions.APIRunner},
+		"job execution read": {jobAccount.AccountID, permissions.RunnerJobReadOp, permissions.KindRunnerJob, job.ID, permissions.KindRunnerJob, permissions.PermissionRead, permissions.APIRunner},
 		"stack report":       {stackAccount.AccountID, permissions.StackReport, permissions.KindInstall, install.ID, permissions.KindStack, permissions.PermissionCreate, permissions.APIStack},
 		"stack config":       {stackAccount.AccountID, permissions.StackConfigRead, permissions.KindInstall, install.ID, permissions.KindStack, permissions.PermissionRead, permissions.APIStack},
 		"log append":         {logAccount.AccountID, permissions.LogStreamAppend, permissions.KindLogStream, *job.LogStreamID, permissions.KindLogStream, permissions.PermissionCreate, permissions.APIRunner},
@@ -267,7 +267,7 @@ func (s *AuthzIntegrationTestSuite) TestConversionWorkloads() {
 		require.NoError(t, err, name)
 		target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: tc.kind, OrgID: org.ID, ID: tc.id}, AppID: a.ID, InstallID: install.ID}}
 		require.Equal(t, old, catalog.Match(permissions.Check{Operation: tc.operation, Target: target, Grants: grants}).Matched, name)
-		if tc.operation == permissions.RunnerJobInspect {
+		if tc.operation == permissions.RunnerJobReadOp {
 			require.True(t, enforced)
 			require.Equal(t, permissions.APIRunner, api)
 			t.Logf("equivalent capability newly reachable on public listener: %s on %s; legacy gate permits only %s", tc.operation, tc.accountID, api)
@@ -285,8 +285,8 @@ func (s *AuthzIntegrationTestSuite) TestConversionWorkloads() {
 	require.NoError(t, err)
 	runnerTarget := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindRunner, OrgID: org.ID, ID: runner.ID}}}
 	jobTarget := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindRunnerJob, OrgID: org.ID, ID: job.ID}}}
-	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerInspect, Target: runnerTarget, Grants: jobGrants}).Matched)
-	scopes, err := catalog.QueryScopes(permissions.RunnerInspect, permissions.KindRunner, org.ID, jobGrants)
+	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerRead, Target: runnerTarget, Grants: jobGrants}).Matched)
+	scopes, err := catalog.QueryScopes(permissions.RunnerRead, permissions.KindRunner, org.ID, jobGrants)
 	require.NoError(t, err)
 	require.Equal(t, []permissions.BindingScope{{Kind: permissions.KindRunner, ID: runner.ID}}, scopes)
 	var jobBinding app.RoleBinding
@@ -294,14 +294,14 @@ func (s *AuthzIntegrationTestSuite) TestConversionWorkloads() {
 	require.NoError(t, db.Delete(&jobBinding).Error)
 	jobGrants, err = s.deps.Client.LoadBindingGrants(ctx, org.ID, jobAccount.AccountID)
 	require.NoError(t, err)
-	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerInspect, Target: runnerTarget, Grants: jobGrants}).Matched)
-	require.False(t, catalog.Match(permissions.Check{Operation: permissions.RunnerJobInspect, Target: jobTarget, Grants: jobGrants}).Matched)
+	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerRead, Target: runnerTarget, Grants: jobGrants}).Matched)
+	require.False(t, catalog.Match(permissions.Check{Operation: permissions.RunnerJobReadOp, Target: jobTarget, Grants: jobGrants}).Matched)
 	require.NoError(t, db.Unscoped().Model(&jobBinding).UpdateColumn("deleted_at", 0).Error)
 	require.NoError(t, db.Model(&app.RoleDefinition{}).Where(app.RoleDefinition{ID: ids[roles.JobRunner]}).UpdateColumn("deleted_at", time.Now().Unix()).Error)
 	jobGrants, err = s.deps.Client.LoadBindingGrants(ctx, org.ID, jobAccount.AccountID)
 	require.NoError(t, err)
-	require.False(t, catalog.Match(permissions.Check{Operation: permissions.RunnerInspect, Target: runnerTarget, Grants: jobGrants}).Matched)
-	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerJobInspect, Target: jobTarget, Grants: jobGrants}).Matched)
+	require.False(t, catalog.Match(permissions.Check{Operation: permissions.RunnerRead, Target: runnerTarget, Grants: jobGrants}).Matched)
+	require.True(t, catalog.Match(permissions.Check{Operation: permissions.RunnerJobReadOp, Target: jobTarget, Grants: jobGrants}).Matched)
 	require.NoError(t, db.Unscoped().Model(&app.RoleDefinition{}).Where(app.RoleDefinition{ID: ids[roles.JobRunner]}).UpdateColumn("deleted_at", 0).Error)
 	invalid := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: runnerAccount.ID,
 		RoleID: ids[roles.Runner], ScopeKind: permissions.KindRunner, ScopeID: runner.ID, Source: app.BindingSourceCustomer}

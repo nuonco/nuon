@@ -94,7 +94,7 @@ func (c *Client) AddCustomerOrgRole(ctx context.Context, orgID, accountID string
 		if err != nil {
 			return err
 		}
-		if err := authority.RequireAnyOrgOperation(orgID, permissions.OrgMemberAdd); err != nil {
+		if err := authority.RequireAnyOrgOperation(orgID, permissions.MemberJoin); err != nil {
 			return err
 		}
 		if err := client.requirePresetGrant(ctx, orgID, role, authority); err != nil {
@@ -137,7 +137,7 @@ func (c *Client) RemoveCustomerOrgAccess(ctx context.Context, orgID, accountID s
 		if err != nil {
 			return err
 		}
-		operation := permissions.OrgMemberRemove
+		operation := permissions.MemberRemove
 		if acct.AccountType == app.AccountTypeService {
 			operation = permissions.ServiceAccountDelete
 		}

@@ -44,7 +44,7 @@ func (s *InstallsServiceTestSuite) TestNativeWorkflowAdmission() {
 		require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(binding).Error)
 		return binding
 	}
-	grant(permissions.KindInstall, install.ID, permissions.WorkflowInspect)
+	grant(permissions.KindInstall, install.ID, permissions.WorkflowRead)
 	svc := s.installsService
 	router := tests.NewTestRouter(tests.RouterOptions{L: svc.l, DB: svc.db, AdditionalMiddlewares: []gin.HandlerFunc{
 		global.New(svc.l).Handler(),

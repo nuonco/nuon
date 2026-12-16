@@ -28,7 +28,7 @@ func (c *Client) CreateOrgInvite(ctx context.Context, invite *app.OrgInvite) err
 		if err != nil {
 			return err
 		}
-		if err := authority.RequireAnyOrgOperation(invite.OrgID, permissions.OrgInviteCreate); err != nil {
+		if err := authority.RequireAnyOrgOperation(invite.OrgID, permissions.InviteCreate); err != nil {
 			return err
 		}
 		if invite.Bindings == nil {

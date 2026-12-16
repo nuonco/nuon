@@ -50,7 +50,7 @@ func (s *service) GetOrgAccounts(ctx *gin.Context) {
 }
 
 func (s *service) getOrgAccounts(ctx *gin.Context, orgID string) ([]app.Account, error) {
-	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), orgID, permissions.OrgMembersRead); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), orgID, permissions.MemberRead); err != nil {
 		return nil, err
 	}
 	acct, err := cctx.AccountFromContext(ctx)

@@ -43,7 +43,7 @@ func (s *MCPTestSuite) TestNativeWorkflowTools() {
 		require.NoError(t, s.deps.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount,
 			PrincipalID: acct.ID, RoleID: role.ID, ScopeKind: permissions.KindInstall, ScopeID: install.ID, Source: app.BindingSourceCustomer}).Error)
 	}
-	grant(permissions.WorkflowInspect)
+	grant(permissions.WorkflowRead)
 	token := s.deps.Seeder.CreateToken(ctx, t, acct, time.Now().Add(time.Hour))
 	require.NoError(t, s.deps.DB.Model(token).Updates(map[string]any{"token_type": app.TokenTypeOAuth, "role": string(app.RoleTypeOrgAdmin)}).Error)
 	metrics, err := controlmetrics.NewHTTPMetrics(noop.NewMeterProvider())

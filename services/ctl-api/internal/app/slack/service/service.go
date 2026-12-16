@@ -77,17 +77,17 @@ func New(params Params) *service {
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	orgs := ge.Group("/v1/orgs/:org_id/slack", require.PathOrgMatches())
 	{
-		require.NativeRoute(orgs, require.Organization(permissions.SlackConnect)).GET("/install-url", s.GetInstallURL)
-		require.NativeRoute(orgs, require.Organization(permissions.SlackRead)).GET("/installations", s.ListInstallations)
-		require.NativeRoute(orgs, require.Organization(permissions.SlackRead)).GET("/installations/:installation_id/channels", s.ListChannels)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackConnectionStart)).GET("/install-url", s.GetInstallURL)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackConnectionRead)).GET("/installations", s.ListInstallations)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackConnectionRead)).GET("/installations/:installation_id/channels", s.ListChannels)
 
-		require.NativeRoute(orgs, require.Organization(permissions.SlackRead)).GET("/org-links", s.ListOrgLinks)
-		require.NativeRoute(orgs, require.Organization(permissions.SlackDisconnect)).DELETE("/org-links/:link_id", s.DeleteOrgLink)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackConnectionRead)).GET("/org-links", s.ListOrgLinks)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackConnectionDelete)).DELETE("/org-links/:link_id", s.DeleteOrgLink)
 
-		require.NativeRoute(orgs, require.Organization(permissions.SlackRead)).GET("/channel-subscriptions", s.ListChannelSubscriptions)
-		require.NativeRoute(orgs, require.Organization(permissions.SlackSubscriptionWrite)).POST("/channel-subscriptions", s.CreateChannelSubscription)
-		require.NativeRoute(orgs, require.Organization(permissions.SlackSubscriptionWrite)).PATCH("/channel-subscriptions/:sub_id", s.UpdateChannelSubscription)
-		require.NativeRoute(orgs, require.Organization(permissions.SlackSubscriptionWrite)).DELETE("/channel-subscriptions/:sub_id", s.DeleteChannelSubscription)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackConnectionRead)).GET("/channel-subscriptions", s.ListChannelSubscriptions)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackSubscriptionManage)).POST("/channel-subscriptions", s.CreateChannelSubscription)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackSubscriptionManage)).PATCH("/channel-subscriptions/:sub_id", s.UpdateChannelSubscription)
+		require.NativeRoute(orgs, require.Organization(permissions.SlackSubscriptionManage)).DELETE("/channel-subscriptions/:sub_id", s.DeleteChannelSubscription)
 	}
 
 	return nil

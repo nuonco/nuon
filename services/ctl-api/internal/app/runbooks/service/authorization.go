@@ -56,7 +56,7 @@ func (s *service) installRoute(router gin.IRouter, operation permissions.Operati
 // Run history preserves org-wide access to retained records; narrower grants
 // still require live install and app ancestry.
 func (s *service) runHistoryRoute(router gin.IRouter) *gin.RouterGroup {
-	return require.NativeRoute(router, require.Point(permissions.InstallRunbookInspect, func(ctx *gin.Context) (permissions.Target, error) {
+	return require.NativeRoute(router, require.Point(permissions.InstallRunbookRead, func(ctx *gin.Context) (permissions.Target, error) {
 		orgID, err := cctx.OrgIDFromContext(ctx)
 		if err != nil {
 			return permissions.Target{}, err
