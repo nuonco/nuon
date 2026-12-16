@@ -108,10 +108,11 @@ type Client interface {
 	CreateAppBundle(ctx context.Context, appID string, req *models.ServiceCreateBundleRequest) (*models.ServiceBundleResponse, error)
 	CreateAppBundleDownloadGrant(ctx context.Context, appID, bundleID string) (*models.ServiceDownloadGrantResponse, error)
 
-	GetAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID, bucket, region, keyPrefix string, w io.Writer) error
+	GetAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID, bucket, region, keyPrefix, agreementCheckURL string, w io.Writer) error
 	StageAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID string, req *models.ServiceStageAWSMarketplacePackageRequest) (*models.ServiceAWSMarketplaceStagedPackage, error)
 	CreateAppAWSMarketplaceContainerVersion(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceContainerVersionRequest) (*models.AwsmarketplaceChangeSet, error)
 	GetAppAWSMarketplaceChangeSet(ctx context.Context, appID, changeSetID string) (*models.AwsmarketplaceChangeSet, error)
+	GetAppAWSMarketplaceChangeSets(ctx context.Context, appID string, query *models.GetPaginatedQuery) ([]*models.AppAppAWSMarketplaceChangeSet, bool, error)
 	GetAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceListing, error)
 	CreateAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.AppAppAWSMarketplaceListing, error)
 	PublishAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.AppAppAWSMarketplaceListing, error)

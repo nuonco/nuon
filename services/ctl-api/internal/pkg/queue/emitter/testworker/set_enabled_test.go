@@ -130,3 +130,24 @@ func (e *EmitterTestSuite) TestToggleCronEmittersForOwnerReEnable() {
 	require.Equal(e.T(), app.StatusInProgress, reEnabled.Status.Status)
 	require.Empty(e.T(), reEnabled.Status.StatusHumanDescription, "the disable reason should not outlive the disable")
 }
+
+func (e *EmitterTestSuite) TestToggleCronEmittersForOwnerExcludesNames() {
+	ctx := e.service.Seed.EnsureAccount(e.T().Context(), e.T())
+	ctx = e.service.Seed.EnsureOrg(ctx, e.T())
+
+	ownerID := generics.GetFakeObj[string]()
+	queue := e.ensureOwnedQueue(ctx, ownerID)
+	kept := e.insertEmitter(ctx, queue.ID, app.QueueEmitterModeCron, false)
+
+	resp, err := e.service.EmitterClient.ToggleCronEmittersForOwner(ctx, &emitterclient.ToggleCronEmittersForOwnerRequest{
+		OwnerID:      ownerID,
+		OwnerType:    testOwnerType,
+		FromStatus:   app.StatusInProgress,
+		ToStatus:     app.StatusDisabled,
+		Reason:       "no healthy runner",
+		ExcludeNames: []string{kept.Name},
+	})
+	require.NoError(e.T(), err)
+	require.Zero(e.T(), resp.Changed)
+	require.Equal(e.T(), app.StatusInProgress, e.emitter(kept.ID).Status.Status)
+}

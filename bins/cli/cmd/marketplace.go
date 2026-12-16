@@ -19,18 +19,19 @@ func (c *cli) marketplaceCmd() *cobra.Command {
 	command.PersistentFlags().StringVarP(&appID, "app-id", "a", "", "App ID or name (default: selected app)")
 	outputs := outputsAnnotation(OutputTable, OutputJSON, OutputAgent)
 
-	var pkgConfigID, bucket, region, prefix, file string
+	var pkgConfigID, bucket, region, prefix, agreementCheckURL, file string
 	var force bool
 	pkg := &cobra.Command{
 		Use: "package", Short: "Download the Quick Launch package for an app config", Args: cobra.NoArgs, Annotations: outputs,
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
-			return c.apps.MarketplacePackage(cmd.Context(), appID, pkgConfigID, bucket, region, prefix, file, force, PrintJSON)
+			return c.apps.MarketplacePackage(cmd.Context(), appID, pkgConfigID, bucket, region, prefix, agreementCheckURL, file, force, PrintJSON)
 		}),
 	}
 	pkg.Flags().StringVar(&pkgConfigID, "config-id", "", "App config ID (default: latest successfully synced config)")
 	pkg.Flags().StringVar(&bucket, "bucket", "", "S3 bucket the nested templates are uploaded to")
 	pkg.Flags().StringVar(&region, "region", "us-east-1", "Region of that bucket")
 	pkg.Flags().StringVar(&prefix, "prefix", "", "Key prefix of the nested templates, ending with /")
+	pkg.Flags().StringVar(&agreementCheckURL, "agreement-check-url", "", "Override the agreement check URL the setup guard calls")
 	pkg.Flags().StringVar(&file, "file", "", "Destination zip (default: <config-id>-aws-marketplace.zip)")
 	pkg.Flags().BoolVar(&force, "force", false, "Replace an existing destination file")
 	_ = pkg.MarkFlagRequired("bucket")

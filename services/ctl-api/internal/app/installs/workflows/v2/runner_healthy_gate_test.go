@@ -20,6 +20,7 @@ func TestEveryRunnerHealthGateHasExpectedMode(t *testing.T) {
 		"manual_deploy.go":            {"ModeRequireActive"},
 		"provision.go":                {"ModeStartup"},
 		"recover_helm_release.go":     {"ModeRequireActive"},
+		"reprovision.go":              {"ModeRequireActive"},
 		"reprovision_sandbox.go":      {"ModeRequireActive"},
 		"reprovision_stack.go":        {"ModeStartup"},
 		"shared_helpers.go":           {"ModeRequireActive"},

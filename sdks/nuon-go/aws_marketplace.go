@@ -8,12 +8,15 @@ import (
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
-func (c *client) GetAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID, bucket, region, keyPrefix string, w io.Writer) error {
+func (c *client) GetAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID, bucket, region, keyPrefix, agreementCheckURL string, w io.Writer) error {
 	params := &operations.GetAppConfigAWSMarketplacePackageParams{
 		Context: ctx, AppID: appID, ConfigID: configID, S3BucketName: bucket, S3BucketRegion: region,
 	}
 	if keyPrefix != "" {
 		params.S3KeyPrefix = &keyPrefix
+	}
+	if agreementCheckURL != "" {
+		params.AgreementCheckURL = &agreementCheckURL
 	}
 	_, err := c.genClient.Operations.GetAppConfigAWSMarketplacePackage(params, c.getOrgIDAuthInfo(), w)
 	return err
@@ -47,6 +50,26 @@ func (c *client) GetAppAWSMarketplaceChangeSet(ctx context.Context, appID, chang
 		return nil, err
 	}
 	return resp.Payload, nil
+}
+
+func (c *client) GetAppAWSMarketplaceChangeSets(ctx context.Context, appID string, query *models.GetPaginatedQuery) ([]*models.AppAppAWSMarketplaceChangeSet, bool, error) {
+	params := &operations.GetAppAWSMarketplaceChangeSetsParams{Context: ctx, AppID: appID}
+	if query != nil {
+		if query.Limit > 0 {
+			limit := int64(query.Limit)
+			params.Limit = &limit
+		}
+		if query.Offset > 0 {
+			offset := int64(query.Offset)
+			params.Offset = &offset
+		}
+	}
+	resp, err := c.genClient.Operations.GetAppAWSMarketplaceChangeSets(params, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, false, err
+	}
+	hasMore := len(resp.Payload) > 0 && query != nil && query.Limit > 0 && len(resp.Payload) >= query.Limit
+	return resp.Payload, hasMore, nil
 }
 
 func (c *client) GetAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceListing, error) {

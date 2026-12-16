@@ -133,11 +133,6 @@ const ListingMetadata = ({
         <ExternalID>{listing.container_product_id}</ExternalID>
       </LabeledValue>
     ) : null}
-    <LabeledValue label="Template publishing" loading={isLoading}>
-      <Text variant="subtext">
-        {listing?.auto_publish_templates ? 'Automatic' : 'Manual'}
-      </Text>
-    </LabeledValue>
     <LabeledValue label="Checked" loading={isLoading}>
       {listing?.checked_at ? (
         <Time time={listing.checked_at} format="relative" variant="subtext" />
@@ -172,10 +167,7 @@ const ListingBanners = ({ listing }: { listing: TAWSMarketplaceListing }) => {
               {listing.status_description ||
                 'The listing could not be read from AWS Marketplace.'}
             </Text>
-            <CodeBlock
-              language="text"
-              className="!whitespace-pre-wrap !break-all [&_code]:!whitespace-pre-wrap [&_code]:!break-all"
-            >
+            <CodeBlock language="text" wrapLongLines>
               {listing.live_error}
             </CodeBlock>
           </div>
@@ -190,8 +182,12 @@ const ListingBanners = ({ listing }: { listing: TAWSMarketplaceListing }) => {
                 : `${drift.length} delivery URLs differ from this control plane`}
             </Text>
             <Text>
-              Buyers are sent to the URL AWS Marketplace has on file. The next
-              submitted template change updates every delivery option.
+              Buyers are sent to the URL AWS Marketplace has on file. Each{' '}
+              <Text as="span" family="mono">
+                nuon marketplace stage --submit
+              </Text>{' '}
+              updates one delivery option. After its change set finishes, run
+              it again for each option that still differs.
             </Text>
           </div>
         </Banner>
@@ -222,7 +218,16 @@ const ManagedListing = ({
   listing?: TAWSMarketplaceListing
 }) => {
   if (isLoading) {
-    return <Text loading loadingWidth={60} />
+    return (
+      <Card>
+        <div className="flex flex-wrap gap-x-8 gap-y-4">
+          <LabeledStatus label="Status" loading />
+          <LabeledValue label="Offer" loading />
+          <LabeledValue label="Quick Launch option" loading />
+          <LabeledValue label="Public request" loading />
+        </div>
+      </Card>
+    )
   }
   const managed = listing?.managed_listing
   const appFlag = appId ? ` --app-id ${appId}` : ''
@@ -507,11 +512,15 @@ const LatestPackage = ({
   if (!isLoading && !pkg) {
     return (
       <Text variant="subtext" theme="neutral">
-        No package has been staged yet. Sync the app config to stage one.
+        No package has been staged yet. Stage one with nuon marketplace stage.
       </Text>
     )
   }
-  const submitted = !!pkg?.hash && pkg.submitted_hash === pkg.hash
+  const submitted =
+    !!pkg?.hash &&
+    pkg.submitted_hash === pkg.hash &&
+    !!listing?.saas_product_id &&
+    pkg.submitted_product_id === listing.saas_product_id
   return (
     <Card>
       <div className="flex flex-wrap gap-x-8 gap-y-4">

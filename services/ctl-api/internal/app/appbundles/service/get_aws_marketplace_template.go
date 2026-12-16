@@ -12,7 +12,6 @@ import (
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	appbundles "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles"
-	publishactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/signals/publish/activities"
 	installsactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
@@ -91,11 +90,15 @@ func (s *service) compileMarketplaceTemplate(ctx context.Context, cfg *app.AppCo
 
 	identities := make([]cloudformation.MarketplaceIdentity, 0, len(marketplaceIdentities)+len(inputSpecs))
 	identities = append(identities, marketplaceIdentities...)
+	var sensitiveKeys []string
 	for _, in := range inputSpecs {
 		identities = append(identities, cloudformation.MarketplaceIdentity{
 			Sentinel:  pkgappbundle.InputPlaceholder(in.Name),
 			SecretKey: cloudformation.MarketplaceInputSecretKey(in.Name),
 		})
+		if in.Secret {
+			sensitiveKeys = append(sensitiveKeys, cloudformation.MarketplaceInputSecretKey(in.Name))
+		}
 	}
 
 	nested, err := s.marketplaceNestedTemplates(cfg)
@@ -176,29 +179,48 @@ func (s *service) compileMarketplaceTemplate(ctx context.Context, cfg *app.AppCo
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.validateMarketplaceNestedSecrets(ctx, contents, nested); err != nil {
+	if err := s.validateMarketplaceNestedTemplates(ctx, contents, nested, sensitiveKeys); err != nil {
 		return nil, nil, err
 	}
 	return contents, nested, nil
 }
 
-func (s *service) validateMarketplaceNestedSecrets(ctx context.Context, root []byte, nested []marketplaceNestedTemplate) error {
+// validateMarketplaceNestedTemplates fetches every nested template once and keeps its
+// contents on nested, so the package ships exactly what was checked.
+func (s *service) validateMarketplaceNestedTemplates(ctx context.Context, root []byte, nested []marketplaceNestedTemplate, sensitiveKeys []string) error {
 	secretParamsByStack, err := cloudformation.NestedStackSecretParameters(root)
 	if err != nil {
 		return err
 	}
-	for _, n := range nested {
-		secretParams := secretParamsByStack[n.logicalID]
-		if len(secretParams) == 0 {
-			continue
-		}
-		data, err := publishactivities.FetchStackAsset(ctx, n.source, s.cfg.AWSCloudFormationStackTemplateBaseURL, publishactivities.MaxStackAssetBytes)
+	sensitiveParamsByStack, err := cloudformation.NestedStackSensitiveParameters(root, sensitiveKeys)
+	if err != nil {
+		return err
+	}
+	identityParamsByStack, err := cloudformation.NestedStackIdentityParameters(root)
+	if err != nil {
+		return err
+	}
+	for i := range nested {
+		n := &nested[i]
+		data, err := s.fetchMarketplaceNestedTemplate(ctx, *n)
 		if err != nil {
-			return fmt.Errorf("fetch nested template %s: %w", n.key, err)
-		}
-		if err := cloudformation.ValidateNestedTemplateSecretParams(n.key, data, secretParams); err != nil {
 			return err
 		}
+		if n.custom {
+			err = cloudformation.ValidateMarketplaceCustomNestedTemplate(n.key, data)
+		} else {
+			err = cloudformation.ValidateMarketplaceNuonNestedTemplate(n.key, data, identityParamsByStack[n.logicalID])
+		}
+		if err != nil {
+			return err
+		}
+		if err := cloudformation.ValidateNestedTemplateSecretParams(n.key, data, secretParamsByStack[n.logicalID]); err != nil {
+			return err
+		}
+		if err := cloudformation.ValidateNestedTemplateNoEcho(n.key, data, sensitiveParamsByStack[n.logicalID]); err != nil {
+			return err
+		}
+		n.data = data
 	}
 	return nil
 }
