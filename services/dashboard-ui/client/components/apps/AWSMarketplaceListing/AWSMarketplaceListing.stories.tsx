@@ -80,6 +80,27 @@ export const InProgress = () => (
   />
 )
 
+export const AutoPublishFailed = () => (
+  <AWSMarketplaceListing
+    listing={{
+      ...healthy,
+      status: 'failed',
+      status_description:
+        'Automatic template publish failed before AWS Marketplace received it. The listing is unchanged.',
+      latest_change_set: {
+        ...mockChangeSets[1],
+        change_set_id: 'nuon-auto-publish-cfg1',
+        failure_code: 'NUON_AUTO_PUBLISH_FAILED',
+        failure_description:
+          'Nuon could not submit the Quick Launch template of app config cfg1 automatically: nested template vpc.yaml has no URL',
+        findings: [],
+      },
+    }}
+    orgId="org1"
+    history={history}
+  />
+)
+
 export const Rejected = () => (
   <AWSMarketplaceListing
     listing={{

@@ -77,6 +77,31 @@ func TestMarketplaceListingStatus(t *testing.T) {
 			listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Limited", LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusSucceeded}},
 			want:    AWSMarketplaceListingStatusLimited,
 		},
+		"failed managed listing with a later succeeded template change set": {
+			listing: AWSMarketplaceListing{
+				SaaSProductID:   "prod-acme",
+				Visibility:      "Limited",
+				ManagedListing:  &app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusFailed, StatusDescription: "AWS Marketplace rejected change set cs-update."},
+				LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Kind: app.AWSMarketplaceChangeSetKindQuickLaunchTemplate, Status: app.AWSMarketplaceChangeSetStatusSucceeded},
+			},
+			want: AWSMarketplaceListingStatusFailed,
+		},
+		"failed managed listing without a description": {
+			listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Limited", ManagedListing: &app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusFailed}},
+			want:    AWSMarketplaceListingStatusFailed,
+		},
+		"in flight change set over failed managed listing": {
+			listing: AWSMarketplaceListing{
+				SaaSProductID:   "prod-acme",
+				ManagedListing:  &app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusFailed},
+				LatestChangeSet: &app.AppAWSMarketplaceChangeSet{Status: app.AWSMarketplaceChangeSetStatusApplying},
+			},
+			want: AWSMarketplaceListingStatusInProgress,
+		},
+		"healthy managed listing falls back to visibility": {
+			listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Limited", ManagedListing: &app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusLimited}},
+			want:    AWSMarketplaceListingStatusLimited,
+		},
 		"public":      {listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Public"}, want: AWSMarketplaceListingStatusPublic},
 		"restricted":  {listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", Visibility: "Restricted"}, want: AWSMarketplaceListingStatusRestricted},
 		"unreadable":  {listing: AWSMarketplaceListing{SaaSProductID: "prod-acme", LiveError: "access denied"}, want: AWSMarketplaceListingStatusUnknown},
@@ -91,6 +116,12 @@ func TestMarketplaceListingStatus(t *testing.T) {
 			}
 		})
 	}
+
+	_, desc := marketplaceListingStatus(&AWSMarketplaceListing{
+		SaaSProductID:  "prod-acme",
+		ManagedListing: &app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusFailed, StatusDescription: "AWS Marketplace rejected change set cs-update."},
+	})
+	assert.Equal(t, "AWS Marketplace rejected change set cs-update.", desc)
 }
 
 func TestChangeSetStatusFromAWS(t *testing.T) {
