@@ -13,10 +13,11 @@ import (
 
 func (s *service) awsSetup(connection *app.CloudConnection, existingPrincipal bool, repositories []string) SetupResponse {
 	response := SetupResponse{Subject: cloudconnections.Subject(connection), Audience: "sts.amazonaws.com", Preset: connection.Preset}
-	if s.issuer == nil {
+	connectionIssuer := cloudconnections.IssuerFor(connection, s.issuer, s.sellerIssuer)
+	if connectionIssuer == nil {
 		return response
 	}
-	response.IssuerURL = s.issuer.Issuer()
+	response.IssuerURL = connectionIssuer.Issuer()
 	issuer, _ := url.Parse(response.IssuerURL)
 	conditionPrefix := strings.TrimPrefix(issuer.Host+issuer.Path, "/")
 	providerARN := fmt.Sprintf("arn:aws:iam::%s:oidc-provider/%s", connection.TargetID, conditionPrefix)

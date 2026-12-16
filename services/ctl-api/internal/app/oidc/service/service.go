@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
@@ -18,8 +19,10 @@ type Params struct {
 }
 
 type service struct {
-	issuer     *oidcissuer.Issuer
-	publicKeys oidcissuer.JWKS
+	issuer            *oidcissuer.Issuer
+	marketplaceIssuer *oidcissuer.Issuer
+	marketplaceHost   string
+	publicKeys        oidcissuer.JWKS
 }
 
 var _ api.Service = (*service)(nil)
@@ -29,12 +32,24 @@ func New(params Params) (*service, error) {
 	if params.Cfg == nil || params.Cfg.TelemetryJWKS == "" {
 		return s, nil
 	}
-	issuer, publicKeys, err := oidcissuer.NewFromJWKS(params.Cfg.MarketplacePublicBaseURL(), params.Cfg.TelemetryJWKS)
+	issuer, publicKeys, err := oidcissuer.NewFromJWKS(params.Cfg.PublicAPIURL, params.Cfg.TelemetryJWKS)
 	if err != nil {
 		return nil, fmt.Errorf("initialize OIDC issuer: %w", err)
 	}
 	s.issuer = issuer
 	s.publicKeys = publicKeys
+	if params.Cfg.MarketplacePublicURL == "" {
+		return s, nil
+	}
+	marketplaceURL, err := url.Parse(params.Cfg.MarketplacePublicBaseURL())
+	if err != nil {
+		return nil, fmt.Errorf("parse marketplace public URL: %w", err)
+	}
+	s.marketplaceIssuer, _, err = oidcissuer.NewFromJWKS(params.Cfg.MarketplacePublicBaseURL(), params.Cfg.TelemetryJWKS)
+	if err != nil {
+		return nil, fmt.Errorf("initialize marketplace OIDC issuer: %w", err)
+	}
+	s.marketplaceHost = marketplaceURL.Host
 	return s, nil
 }
 

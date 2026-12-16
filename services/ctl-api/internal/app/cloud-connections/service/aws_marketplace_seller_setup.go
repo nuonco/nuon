@@ -76,8 +76,9 @@ func publicTemplatesPolicy(bucket string) map[string]any {
 func (s *service) addMarketplaceSellerSetup(connection *app.CloudConnection, cloudFormation, resources map[string]any, response *SetupResponse) {
 	bucket := cloudconnections.MarketplacePackageBucket(connection)
 	name := "nuon-marketplace-" + connection.ID
-	eventsURL := cloudconnections.MarketplaceEventsURL(s.issuer, connection)
-	token := cloudconnections.MarketplaceEventsToken(s.issuer, connection)
+	issuer := cloudconnections.IssuerFor(connection, s.issuer, s.sellerIssuer)
+	eventsURL := cloudconnections.MarketplaceEventsURL(issuer, connection)
+	token := cloudconnections.MarketplaceEventsToken(issuer, connection)
 	invokeTrust := map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
 		"Effect": "Allow", "Principal": map[string]any{"Service": "events.amazonaws.com"}, "Action": "sts:AssumeRole",
 	}}}

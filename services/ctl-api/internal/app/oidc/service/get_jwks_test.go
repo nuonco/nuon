@@ -50,6 +50,21 @@ func TestGetJWKS(t *testing.T) {
 	require.NotContains(t, published["keys"][0], "d")
 	require.NotContains(t, published["keys"][0], "p")
 	require.NotContains(t, published["keys"][0], "q")
+
+	svc, err = New(Params{Cfg: &internal.Config{
+		PublicAPIURL: "https://api.example.com", MarketplacePublicURL: "https://marketplace.example.com", TelemetryJWKS: string(configured),
+	}})
+	require.NoError(t, err)
+	for _, host := range []string{"api.example.com", "marketplace.example.com"} {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest(http.MethodGet, "https://"+host+"/.well-known/openid-configuration", nil)
+		svc.GetOpenIDConfiguration(ctx)
+		var document oidcissuer.DiscoveryDocument
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &document))
+		require.Equal(t, "https://"+host, document.Issuer)
+		require.Equal(t, "https://"+host+"/.well-known/jwks.json", document.JWKSURI)
+	}
 }
 
 func TestOIDCEndpointsUnavailableWithoutIssuer(t *testing.T) {

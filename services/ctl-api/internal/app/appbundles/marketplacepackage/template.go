@@ -16,6 +16,7 @@ import (
 	appbundles "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles"
 	publishactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/signals/publish/activities"
 	installsactivities "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/cloudformation"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/urlprefix"
@@ -77,6 +78,7 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		return nil, nil, err
 	}
 	if pkg != nil {
+		pkg.AgreementCheckURL = p.agreementCheckURL(pkg.AgreementCheckURL)
 		pkg.NestedKeys = make(map[string]string, len(nested))
 		for _, n := range nested {
 			pkg.NestedKeys[n.source] = n.key
@@ -162,6 +164,15 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		return nil, nil, err
 	}
 	return contents, nested, nil
+}
+
+// agreementCheckURL uses the marketplace host when one is set, because the phone home
+// host the template would derive it from may not serve the route.
+func (p *Packager) agreementCheckURL(requested string) string {
+	if requested != "" || p.cfg.MarketplacePublicURL == "" {
+		return requested
+	}
+	return p.cfg.MarketplacePublicBaseURL() + awsmarketplace.AgreementCheckPath
 }
 
 func (p *Packager) recordedRunnerImage(ctx context.Context, orgID, appID string) (string, error) {

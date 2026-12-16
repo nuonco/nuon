@@ -2,6 +2,7 @@ package service
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -25,5 +26,10 @@ func (s *service) GetOpenIDConfiguration(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusOK, s.issuer.DiscoveryDocument())
+	// Cloud providers reject a discovery document whose issuer is not the URL they fetched.
+	issuer := s.issuer
+	if s.marketplaceIssuer != nil && strings.EqualFold(ctx.Request.Host, s.marketplaceHost) {
+		issuer = s.marketplaceIssuer
+	}
+	ctx.JSON(http.StatusOK, issuer.DiscoveryDocument())
 }

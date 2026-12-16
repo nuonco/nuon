@@ -467,10 +467,8 @@ type Config struct {
 	// audience. When set, runner auth accepts both, and new Azure stacks request it.
 	AzureRunnerAuthAudience string `config:"azure_runner_auth_audience"`
 	PublicAPIURL            string `config:"public_api_url" validate:"required"`
-	// MarketplacePublicURL is the public base for OIDC discovery/JWKS and AWS
-	// Marketplace delivery URLs when that traffic cannot use PublicAPIURL (for
-	// example a dedicated host that only exposes those paths). Empty falls
-	// back to PublicAPIURL.
+	// MarketplacePublicURL serves AWS Marketplace callbacks and the seller connection
+	// issuer when PublicAPIURL is not reachable from AWS. Empty uses PublicAPIURL.
 	MarketplacePublicURL string `config:"marketplace_public_url"`
 	AdminAPIURL          string `config:"admin_api_url" validate:"required"`
 	TemporalUIURL        string `config:"temporal_ui_url" validate:"required"`
@@ -941,8 +939,7 @@ func newURLPolicy(cfg *Config) (*urlpolicy.Policy, error) {
 	return policy, nil
 }
 
-// MarketplacePublicBaseURL is the base URL for OIDC issuer and Marketplace
-// delivery URLs. Prefers MarketplacePublicURL when set.
+// MarketplacePublicBaseURL is the base URL AWS Marketplace and its buyers call.
 func (c *Config) MarketplacePublicBaseURL() string {
 	if c == nil {
 		return ""
