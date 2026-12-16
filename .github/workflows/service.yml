@@ -173,11 +173,7 @@ jobs:
           trap 'docker logout docker.io' EXIT
           echo "${DOCKERHUB_TOKEN}" | docker login docker.io --username "${DOCKERHUB_USERNAME}" --password-stdin
 
-          src="public.ecr.aws/p7e3r5y0/${SERVICE}:${TAG}"
-          dst="docker.io/nuonco/${SERVICE}"
-
-          cosign copy --force "${src}" "${dst}:${TAG}"
-          docker buildx imagetools create --tag "${dst}:latest" "${dst}:${TAG}"
+          cosign copy --force "public.ecr.aws/p7e3r5y0/${SERVICE}:${TAG}" "docker.io/nuonco/${SERVICE}:${TAG}"
         env:
           SERVICE: ${{ inputs.service }}
           TAG: ${{ inputs.tag }}
