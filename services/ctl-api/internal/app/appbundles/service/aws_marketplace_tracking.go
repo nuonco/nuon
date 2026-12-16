@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -405,7 +404,7 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 		}
 	}
 
-	if pkg, perr := latestMarketplacePackage(reqCtx, sellerCfg, mp); perr != nil {
+	if pkg, perr := s.latestMarketplacePackage(reqCtx, sellerCfg, mp, out.SaaSProductID); perr != nil {
 		s.l.Warn("unable to read latest aws marketplace package", zap.Error(perr))
 	} else {
 		out.LatestPackage = pkg
@@ -474,18 +473,15 @@ func (s *service) managedListingDrift(ctx context.Context, catalog awsmarketplac
 	return out
 }
 
-func latestMarketplacePackage(ctx context.Context, sellerCfg aws.Config, mp *app.AppAWSMarketplaceConfig) (*AWSMarketplaceListingPackage, error) {
+func (s *service) latestMarketplacePackage(ctx context.Context, sellerCfg aws.Config, mp *app.AppAWSMarketplaceConfig, productID string) (*AWSMarketplaceListingPackage, error) {
 	if mp.PackageBucketName == "" {
 		return nil, nil
 	}
-	bucketCfg := sellerCfg.Copy()
-	if mp.PackageBucketRegion != "" {
-		bucketCfg.Region = mp.PackageBucketRegion
-	} else {
-		bucketCfg.Region = awsmarketplace.Region
-	}
-	latest, err := readMarketplaceLatestPackage(ctx, s3.NewFromConfig(bucketCfg), mp.PackageBucketName)
+	latest, err := listings.ReadLatestPackage(ctx, listings.NewS3Bucket(sellerCfg, mp.PackageBucketName, listings.PackageBucketRegion(mp)))
 	if err != nil || latest == nil {
+		return nil, err
+	}
+	if err := listings.ResolveSubmission(ctx, s.db, mp.AppID, productID, latest); err != nil {
 		return nil, err
 	}
 	return &AWSMarketplaceListingPackage{
@@ -536,9 +532,17 @@ func marketplaceListingStatus(l *AWSMarketplaceListing) (AWSMarketplaceListingSt
 		switch {
 		case !cs.Status.Terminal():
 			return AWSMarketplaceListingStatusInProgress, fmt.Sprintf("AWS Marketplace is processing change set %s.", cs.ChangeSetID)
+		case cs.FailureCode == listings.AutoPublishFailureCode:
+			return AWSMarketplaceListingStatusFailed, "Automatic template publish failed before AWS Marketplace received it. The listing is unchanged."
 		case cs.Status == app.AWSMarketplaceChangeSetStatusFailed:
 			return AWSMarketplaceListingStatusFailed, fmt.Sprintf("AWS Marketplace rejected change set %s. The listing is unchanged.", cs.ChangeSetID)
 		}
+	}
+	if m := l.ManagedListing; m != nil && m.Status == app.AWSMarketplaceListingStatusFailed {
+		if m.StatusDescription != "" {
+			return AWSMarketplaceListingStatusFailed, m.StatusDescription
+		}
+		return AWSMarketplaceListingStatusFailed, "The last change to the AWS Marketplace listing failed."
 	}
 	if l.SaaSProductID == "" {
 		return AWSMarketplaceListingStatusNotCreated, "No AWS Marketplace product exists for this app yet. Create it with nuon marketplace listing create."

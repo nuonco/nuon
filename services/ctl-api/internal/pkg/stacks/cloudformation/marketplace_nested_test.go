@@ -162,34 +162,44 @@ Resources:
 
 func TestValidateMarketplaceNuonNestedTemplate(t *testing.T) {
 	runnerParams := []string{"InstallId", "RunnerId"}
+	vpcParams := []string{"NuonInstallID"}
 	role := func(props string) string {
 		return "Resources:\n  R:\n    Type: AWS::IAM::Role\n    Properties:\n" + props
 	}
+	const unnamedRunner = `runner nested template "nested.yaml" leaves role "RunnerInstanceRole" unnamed, so a buyer who renames the stack cannot launch it: use runner template v0.7.1 or later (runner_nested_template_url = https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/v0.7.1/runner/asg/stack.yaml)`
 	cases := map[string]struct {
+		kind     NestedTemplateKind
 		template string
 		params   []string
 		wantErr  string
 	}{
-		"runner template without a role name": {template: runnerTemplateUnnamedRole, params: runnerParams},
-		"runner template with a role name":    {template: runnerTemplateNamedRole, params: runnerParams},
-		"byo vpc template":                    {template: byoVPCTemplate, params: []string{"NuonInstallID"}},
-		"vpc template without roles":          {template: "Resources:\n  VPC:\n    Type: AWS::EC2::VPC\n", params: []string{"NuonInstallID"}},
-		"no value":                            {template: role("      RoleName: !Ref AWS::NoValue\n"), params: runnerParams},
-		"ref":                                 {template: role("      RoleName: !Ref RunnerId\n"), params: runnerParams},
-		"sub list":                            {template: role("      RoleName: !Sub ['${InstallId}-${S}', {S: x}]\n"), params: runnerParams},
-		"join":                                {template: role("      RoleName: !Join ['-', [!Ref InstallId, x]]\n"), params: runnerParams},
-		"shadowed parameter":                  {template: role("      RoleName: !Sub ['${InstallId}-x', {InstallId: acme}]\n"), params: runnerParams, wantErr: "not named after the install or runner ID"},
-		"literal":                             {template: role("      RoleName: acme-break-glass\n"), params: runnerParams, wantErr: "not named after the install or runner ID"},
-		"stack name":                          {template: role("      RoleName: !Sub ${AWS::StackName}-x\n"), params: runnerParams, wantErr: "${InstallId}-<name> or !Sub ${RunnerId}-<name>"},
-		"other parameter":                     {template: role("      RoleName: !Sub ${Prefix}-x\n"), params: runnerParams, wantErr: "not named after"},
-		"no identity parameters":              {template: byoVPCTemplate, wantErr: "pass the install ID to the nested template"},
-		"path":                                {template: role("      RoleName: !Sub ${InstallId}-x\n      Path: /inl/\n"), params: runnerParams, wantErr: "sets Path"},
-		"root path":                           {template: role("      RoleName: !Sub ${InstallId}-x\n      Path: /\n"), params: runnerParams},
-		"nested stack":                        {template: "Resources:\n  S:\n    Type: AWS::CloudFormation::Stack\n", params: runnerParams, wantErr: "one level of nested stacks"},
+		"runner template without a role name": {kind: NestedTemplateRunner, template: runnerTemplateUnnamedRole, params: runnerParams, wantErr: unnamedRunner},
+		"runner template with a role name":    {kind: NestedTemplateRunner, template: runnerTemplateNamedRole, params: runnerParams},
+		"runner no value":                     {kind: NestedTemplateRunner, template: role("      RoleName: !Ref AWS::NoValue\n"), params: runnerParams, wantErr: `leaves role "R" unnamed`},
+		"runner no value long form":           {kind: NestedTemplateRunner, template: role("      RoleName:\n        Ref: AWS::NoValue\n"), params: runnerParams, wantErr: "use runner template v0.7.1 or later"},
+		"runner without role resources":       {kind: NestedTemplateRunner, template: "Resources:\n  ASG:\n    Type: AWS::AutoScaling::AutoScalingGroup\n", params: runnerParams},
+		"byo vpc template":                    {kind: NestedTemplateVPC, template: byoVPCTemplate, params: vpcParams},
+		"vpc template without roles":          {kind: NestedTemplateVPC, template: "Resources:\n  VPC:\n    Type: AWS::EC2::VPC\n", params: vpcParams},
+		"vpc unnamed role":                    {kind: NestedTemplateVPC, template: role(""), params: vpcParams, wantErr: `vpc nested template "nested.yaml" leaves role "R" unnamed, so a buyer who renames the stack cannot launch it: set RoleName to !Sub ${NuonInstallID}-<name>`},
+		"vpc no value":                        {kind: NestedTemplateVPC, template: role("      RoleName: !Ref AWS::NoValue\n"), params: vpcParams, wantErr: `leaves role "R" unnamed`},
+		"ref":                                 {kind: NestedTemplateRunner, template: role("      RoleName: !Ref RunnerId\n"), params: runnerParams, wantErr: "must be named with one of the suffixes"},
+		"sub list":                            {kind: NestedTemplateRunner, template: role("      RoleName: !Sub ['${InstallId}-${S}', {S: runner-instance}]\n"), params: runnerParams, wantErr: "must be named with one of the suffixes"},
+		"sub list protected":                  {kind: NestedTemplateRunner, template: role("      RoleName: !Sub ['${InstallId}-runner-instance', {S: x}]\n"), params: runnerParams},
+		"join":                                {kind: NestedTemplateRunner, template: role("      RoleName: !Join ['-', [!Ref InstallId, runner-instance]]\n"), params: runnerParams, wantErr: "must be named with one of the suffixes"},
+		"join protected":                      {kind: NestedTemplateRunner, template: role("      RoleName: !Join ['', [!Ref InstallId, '-subnet-validator-role']]\n"), params: runnerParams},
+		"unprotected suffix":                  {kind: NestedTemplateVPC, template: role("      RoleName: !Sub ${NuonInstallID}-other-role\n"), params: vpcParams, wantErr: "must be named with one of the suffixes -runner-instance, -subnet-validator-role"},
+		"shadowed parameter":                  {kind: NestedTemplateRunner, template: role("      RoleName: !Sub ['${InstallId}-x', {InstallId: acme}]\n"), params: runnerParams, wantErr: "not named after the install or runner ID"},
+		"literal":                             {kind: NestedTemplateRunner, template: role("      RoleName: acme-break-glass\n"), params: runnerParams, wantErr: "not named after the install or runner ID"},
+		"stack name":                          {kind: NestedTemplateRunner, template: role("      RoleName: !Sub ${AWS::StackName}-x\n"), params: runnerParams, wantErr: "${InstallId}-<name> or !Sub ${RunnerId}-<name>"},
+		"other parameter":                     {kind: NestedTemplateRunner, template: role("      RoleName: !Sub ${Prefix}-x\n"), params: runnerParams, wantErr: "not named after"},
+		"no identity parameters":              {kind: NestedTemplateVPC, template: byoVPCTemplate, wantErr: "pass the install ID to the nested template"},
+		"path":                                {kind: NestedTemplateRunner, template: role("      RoleName: !Sub ${InstallId}-runner-instance\n      Path: /inl/\n"), params: runnerParams, wantErr: "sets Path"},
+		"root path":                           {kind: NestedTemplateRunner, template: role("      RoleName: !Sub ${InstallId}-runner-instance\n      Path: /\n"), params: runnerParams},
+		"nested stack":                        {kind: NestedTemplateRunner, template: "Resources:\n  S:\n    Type: AWS::CloudFormation::Stack\n", params: runnerParams, wantErr: "one level of nested stacks"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			err := ValidateMarketplaceNuonNestedTemplate("runner.yaml", []byte(tc.template), tc.params)
+			err := ValidateMarketplaceNuonNestedTemplate(tc.kind, "nested.yaml", []byte(tc.template), tc.params)
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 				return

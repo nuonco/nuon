@@ -55,6 +55,7 @@ type AppAWSMarketplaceConfig struct {
 	AutoPublishTemplates    bool           `json:"auto_publish_templates" gorm:"default false" temporaljson:"auto_publish_templates,omitempty"`
 	BuyerInputs             pq.StringArray `json:"buyer_inputs,omitempty" gorm:"type:text[]" swaggertype:"array,string" temporaljson:"buyer_inputs,omitempty"`
 	GracePeriod             string         `json:"grace_period,omitempty" gorm:"default null" temporaljson:"grace_period,omitempty"`
+	ListingBranch           string         `json:"listing_branch,omitempty" gorm:"default null" temporaljson:"listing_branch,omitempty"`
 
 	Listing *config.AWSMarketplaceListingConfig `json:"listing,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"listing,omitempty"`
 }
