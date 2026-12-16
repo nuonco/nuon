@@ -32,6 +32,10 @@ func init() {
 	config.RegisterDefault("slack_http_port", "8089")
 	config.RegisterDefault("mcp_http_port", "8088")
 	config.RegisterDefault("nuonctl_mcp_http_port", "8091")
+	config.RegisterDefault("embedded_registry_http_port", "8094")
+	config.RegisterDefault("embedded_registry_internal_http_port", "8095")
+	config.RegisterDefault("embedded_registry_drain_timeout", "5m")
+	config.RegisterDefault("embedded_registry_storage_region", "us-west-2")
 	// Slack secrets: dev-only insecure defaults so the slack-libs FX module
 	// (statejwt.New) and signing.Middleware construction don't fail boot
 	// when no SLACK_* env is set. Prod overrides via env. Same pattern as
@@ -736,6 +740,15 @@ type Config struct {
 	AppBundleStoragePrefix            string        `config:"app_bundle_storage_prefix"`
 	AppBundleStorageGCSServiceAccount string        `config:"app_bundle_storage_gcs_service_account"`
 	AppBundleGrantTTL                 time.Duration `config:"app_bundle_grant_ttl"`
+
+	EmbeddedRegistryHTTPPort              string        `config:"embedded_registry_http_port"`
+	EmbeddedRegistryInternalHTTPPort      string        `config:"embedded_registry_internal_http_port"`
+	EmbeddedRegistryDrainTimeout          time.Duration `config:"embedded_registry_drain_timeout"`
+	EmbeddedRegistryStoragePath           string        `config:"embedded_registry_storage_path"`
+	EmbeddedRegistryStorageBucket         string        `config:"embedded_registry_storage_bucket"`
+	EmbeddedRegistryStorageRegion         string        `config:"embedded_registry_storage_region"`
+	EmbeddedRegistryStorageEndpoint       string        `config:"embedded_registry_storage_endpoint"`
+	EmbeddedRegistryStorageForcePathStyle bool          `config:"embedded_registry_storage_force_path_style"`
 
 	BlobStorageProvider string `config:"blob_storage_provider" validate:"required,oneof=s3 gcs"`
 
