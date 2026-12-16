@@ -142,6 +142,9 @@ func (a *Templates) getRunnerParameters(inp *stacks.TemplateInput) map[string]cl
 		}
 		if inp.MarketplaceCompile {
 			param.Default = image.Default
+			if inp.MarketplaceRunnerImage != "" {
+				param.Default = inp.MarketplaceRunnerImage
+			}
 		}
 		params["RunnerImage"] = param
 	}

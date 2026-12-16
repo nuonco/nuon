@@ -107,6 +107,10 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 	if publicAPIURL == "" {
 		publicAPIURL = p.cfg.PublicAPIURL
 	}
+	runnerImage, err := p.recordedRunnerImage(ctx, cfg.OrgID, cfg.AppID)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	input := &stacks.TemplateInput{
 		Install:      &app.Install{ID: marketplaceInstallIDSentinel, OrgID: cfg.OrgID, AppID: cfg.AppID, AppConfigID: cfg.ID},
@@ -130,6 +134,7 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		RunnerNestedStackTemplateURL: cfg.StackConfig.RunnerNestedTemplateURL,
 		BundleCompile:                true,
 		MarketplaceCompile:           true,
+		MarketplaceRunnerImage:       runnerImage,
 	}
 
 	// A marketplace stack always runs a cloud runner, even on a control plane that
@@ -141,6 +146,9 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		return nil, nil, fmt.Errorf("compile install stack template: %w", err)
 	}
 	_ = cloudformation.ExtractAndStripCustomStacksInputParameters(template)
+	if param, ok := template.Parameters["RunnerImage"]; ok && param.Default == nil {
+		return nil, nil, fmt.Errorf("the runner template needs a runner image, and none is recorded for this app: copy one into your container product with `nuon marketplace release --runner`")
+	}
 
 	contents, err := template.JSON()
 	if err != nil {
@@ -154,6 +162,24 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		return nil, nil, err
 	}
 	return contents, nested, nil
+}
+
+func (p *Packager) recordedRunnerImage(ctx context.Context, orgID, appID string) (string, error) {
+	var imgs []app.AppAWSMarketplaceRunnerImage
+	if err := p.db.WithContext(ctx).
+		Where(app.AppAWSMarketplaceRunnerImage{OrgID: orgID, AppID: appID}).
+		Order("created_at DESC, id DESC").
+		Limit(1).
+		Find(&imgs).Error; err != nil {
+		return "", fmt.Errorf("load aws marketplace runner image: %w", err)
+	}
+	if len(imgs) == 0 {
+		return "", nil
+	}
+	if imgs[0].Digest != "" {
+		return imgs[0].Repository + "@" + imgs[0].Digest, nil
+	}
+	return imgs[0].Repository + ":" + imgs[0].Tag, nil
 }
 
 // validateNestedTemplates fetches every nested template once and keeps its
