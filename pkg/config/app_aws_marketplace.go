@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/invopop/jsonschema"
@@ -22,6 +23,7 @@ type AWSMarketplaceConfig struct {
 	AutoPublishTemplates    bool                         `mapstructure:"auto_publish_templates,omitempty" toml:"auto_publish_templates,omitempty" json:"auto_publish_templates,omitempty"`
 	BuyerInputs             []string                     `mapstructure:"buyer_inputs,omitempty" toml:"buyer_inputs,omitempty" json:"buyer_inputs,omitempty"`
 	GracePeriod             string                       `mapstructure:"grace_period,omitempty" toml:"grace_period,omitempty" json:"grace_period,omitempty"`
+	ListingBranch           string                       `mapstructure:"listing_branch,omitempty" toml:"listing_branch,omitempty" json:"listing_branch,omitempty"`
 	Listing                 *AWSMarketplaceListingConfig `mapstructure:"listing,omitempty" toml:"listing,omitempty" json:"listing,omitempty"`
 }
 
@@ -49,8 +51,8 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Field("direct_ecr_pull").Short("pull images directly from Marketplace ECR").
 		Long("When true, Marketplace installs skip copying images into a buyer ECR repository and reference 709825985650.dkr.ecr.us-east-1.amazonaws.com digests directly.").
 		Example(true).
-		Field("auto_publish_templates").Short("reserved, has no effect yet").
-		Long("Reserved for automatic Quick Launch template submission. Setting it has no effect yet: stage and submit template changes with nuon marketplace stage --submit.").
+		Field("auto_publish_templates").Short("submit template changes after each sync").
+		Long("When true, every sync that makes this the app's current config stages the Quick Launch package and, when the compiled template differs from the one last submitted, starts the AWS Marketplace change set, as nuon marketplace stage --submit does. A sync while a template change set is running waits for it to finish. Needs saas_product_id or a created listing, seller_cloud_connection_id, and package_bucket_name. AWS Marketplace still scans and reviews each change set before buyers see it; a failure shows on the app's AWS Marketplace page.").
 		Example(false).
 		Field("buyer_inputs").Short("install inputs collected during Marketplace fulfillment").
 		Long("Names of app inputs collected during Step 2 Marketplace fulfillment.").
@@ -58,7 +60,10 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Long("Listing content and pricing that nuon marketplace listing reconciles on the seller's product.").
 		Field("grace_period").Short("time before an ended subscription is deprovisioned").
 		Long("How long an install keeps running after its AWS Marketplace agreement ends, as a duration such as 168h. The install is suspended right away and deprovisioned when the grace period is over; a buyer who subscribes again gets a new install. Defaults to 168h (7 days); the minimum is 1m.").
-		Example("168h")
+		Example("168h").
+		Field("listing_branch").Short("app branch that drives the listing").
+		Long("Name of the app branch whose aws_marketplace config drives the live listing, for apps with more than one branch that syncs this block. Set it to the listing branch's own name in that branch's config; other branches can leave it unset or set it too, and never take over the listing. Without a branch that names itself, the newest synced config drives the listing, except a config that names a different branch than its own.").
+		Example("main")
 }
 
 func (a *AWSMarketplaceConfig) Validate() error {
@@ -76,6 +81,11 @@ func (a *AWSMarketplaceConfig) Validate() error {
 			return ErrConfig{
 				Description: fmt.Sprintf("aws_marketplace grace_period %q is invalid, must be a duration of at least 1m, such as 168h", a.GracePeriod),
 			}
+		}
+	}
+	if a.ListingBranch != "" && strings.TrimSpace(a.ListingBranch) != a.ListingBranch {
+		return ErrConfig{
+			Description: fmt.Sprintf("aws_marketplace listing_branch %q is invalid, must be an app branch name without leading or trailing whitespace", a.ListingBranch),
 		}
 	}
 	return a.Listing.Validate()

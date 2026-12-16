@@ -133,6 +133,11 @@ const ListingMetadata = ({
         <ExternalID>{listing.container_product_id}</ExternalID>
       </LabeledValue>
     ) : null}
+    <LabeledValue label="Template publishing" loading={isLoading}>
+      <Text variant="subtext">
+        {listing?.auto_publish_templates ? 'Automatic' : 'Manual'}
+      </Text>
+    </LabeledValue>
     <LabeledValue label="Checked" loading={isLoading}>
       {listing?.checked_at ? (
         <Time time={listing.checked_at} format="relative" variant="subtext" />
@@ -352,22 +357,29 @@ const ManagedListing = ({
   )
 }
 
+const AUTO_PUBLISH_FAILURE_CODE = 'NUON_AUTO_PUBLISH_FAILED'
+
 const RejectedChangeSet = ({
   changeSet: cs,
 }: {
   changeSet: TAWSMarketplaceChangeSet
 }) => {
   const findings = cs.findings ?? []
+  const autoPublishFailed = cs.failure_code === AUTO_PUBLISH_FAILURE_CODE
   return (
     <Banner theme="error">
       <div className="flex w-full min-w-0 flex-col gap-3">
         <div className="flex items-center justify-between gap-4">
-          <Text weight="strong">
-            AWS Marketplace rejected change set{' '}
-            <Text as="span" family="mono">
-              {cs.change_set_id}
+          {autoPublishFailed ? (
+            <Text weight="strong">Automatic template publish failed</Text>
+          ) : (
+            <Text weight="strong">
+              AWS Marketplace rejected change set{' '}
+              <Text as="span" family="mono">
+                {cs.change_set_id}
+              </Text>
             </Text>
-          </Text>
+          )}
           {cs.report_url ? (
             <Link href={cs.report_url} isExternal>
               View scan report

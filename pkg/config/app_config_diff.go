@@ -932,6 +932,7 @@ func diffAWSMarketplace(old, new *AWSMarketplaceConfig) *diff.Diff {
 		diff.NewDiff(diff.WithKey("auto_publish_templates"), diff.WithBoolDiff(old.AutoPublishTemplates, new.AutoPublishTemplates)),
 		diff.NewDiff(diff.WithKey("buyer_inputs"), diff.WithStringSliceDiff(old.BuyerInputs, new.BuyerInputs)),
 		diff.NewDiff(diff.WithKey("grace_period"), diff.WithStringDiff(old.GracePeriod, new.GracePeriod)),
+		diff.NewDiff(diff.WithKey("listing_branch"), diff.WithStringDiff(old.ListingBranch, new.ListingBranch)),
 	}
 	if d := diffAWSMarketplaceListing(old.Listing, new.Listing); d != nil {
 		children = append(children, d)
