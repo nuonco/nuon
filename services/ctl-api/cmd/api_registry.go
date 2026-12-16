@@ -38,7 +38,7 @@ func registryTokenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			signer, err := ociregistrytoken.New(cfg.OCIRegistryTokenSecret)
+			signer, err := ociregistrytoken.New(cfg.EmbeddedRegistryTokenSecret)
 			if err != nil {
 				return err
 			}

@@ -134,7 +134,6 @@ func (c *Client) appRepository(ctx context.Context, appID string) (*app.AppRepos
 	return &repo, nil
 }
 
-// InNuonRegistry reports whether the app's images are in the Nuon OCI registry.
 func (c *Client) InNuonRegistry(ctx context.Context, appID string) (bool, error) {
 	repo, err := c.appRepository(ctx, appID)
 	if err != nil {
@@ -143,14 +142,11 @@ func (c *Client) InNuonRegistry(ctx context.Context, appID string) (bool, error)
 	return repo.InNuonRegistry(), nil
 }
 
-// location takes the Nuon registry's address from config rather than the stored
-// URI, so the registry can move without rewriting every app repository. The
-// login server keeps its scheme only when it is plain HTTP.
 func (c *Client) location(repo *app.AppRepository) (loginServer, repository string, err error) {
 	if !repo.InNuonRegistry() {
 		return splitRepositoryURI(repo.RepositoryURI)
 	}
-	host, plainHTTP, err := c.cfg.OCIRegistryHost()
+	host, plainHTTP, err := c.cfg.EmbeddedRegistryHost()
 	if err != nil {
 		return "", "", err
 	}
@@ -161,7 +157,7 @@ func (c *Client) location(repo *app.AppRepository) (loginServer, repository stri
 }
 
 func (c *Client) mintNuon(repository string, push bool) (*Credential, error) {
-	signer, err := ociregistrytoken.New(c.cfg.OCIRegistryTokenSecret)
+	signer, err := ociregistrytoken.New(c.cfg.EmbeddedRegistryTokenSecret)
 	if err != nil {
 		return nil, err
 	}

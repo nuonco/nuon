@@ -29,7 +29,6 @@ type Params struct {
 	Cfg        *internal.Config
 }
 
-// Server runs the OCI registry, plus a second listener for cleanup.
 type Server struct {
 	l          *zap.Logger
 	registry   *registry.Registry
@@ -38,14 +37,14 @@ type Server struct {
 }
 
 func New(params Params) (*Server, error) {
-	if (params.Cfg.OCIRegistryStorageBucket == "") == (params.Cfg.OCIRegistryStoragePath == "") {
-		return nil, errors.New("set either oci_registry_storage_bucket or oci_registry_storage_path to run the registry")
+	if (params.Cfg.EmbeddedRegistryStorageBucket == "") == (params.Cfg.EmbeddedRegistryStoragePath == "") {
+		return nil, errors.New("set either embedded_registry_storage_bucket or embedded_registry_storage_path to run the registry")
 	}
 	if os.Getenv("OTEL_TRACES_EXPORTER") == "" {
 		os.Setenv("OTEL_TRACES_EXPORTER", "none")
 	}
 
-	signer, err := ociregistrytoken.New(params.Cfg.OCIRegistryTokenSecret)
+	signer, err := ociregistrytoken.New(params.Cfg.EmbeddedRegistryTokenSecret)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +59,7 @@ func New(params Params) (*Server, error) {
 	cfg := registryConfig(params.Cfg)
 
 	g := &gate{}
-	c, err := newCleaner(ctx, l, cfg, g, params.Cfg.OCIRegistryDrainTimeout)
+	c, err := newCleaner(ctx, l, cfg, g, params.Cfg.EmbeddedRegistryDrainTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +78,7 @@ func New(params Params) (*Server, error) {
 	s := &Server{
 		l:          l,
 		registry:   reg,
-		internal:   &http.Server{Addr: net.JoinHostPort("", params.Cfg.OCIRegistryInternalHTTPPort), Handler: mux},
+		internal:   &http.Server{Addr: net.JoinHostPort("", params.Cfg.EmbeddedRegistryInternalHTTPPort), Handler: mux},
 		shutdowner: params.Shutdowner,
 	}
 	params.LC.Append(fx.Hook{OnStart: s.start, OnStop: s.stop})
@@ -95,7 +94,7 @@ func registryConfig(cfg *internal.Config) *configuration.Configuration {
 	out.Log.Level = "info"
 	out.Log.Formatter = "json"
 	out.Log.AccessLog.Disabled = true
-	out.HTTP.Addr = net.JoinHostPort("", cfg.OCIRegistryHTTPPort)
+	out.HTTP.Addr = net.JoinHostPort("", cfg.EmbeddedRegistryHTTPPort)
 	out.Catalog.MaxEntries = 1000
 	out.Tags.MaxTags = 1000
 	return out
@@ -103,18 +102,18 @@ func registryConfig(cfg *internal.Config) *configuration.Configuration {
 
 func storageConfig(cfg *internal.Config) configuration.Storage {
 	out := configuration.Storage{"delete": configuration.Parameters{"enabled": true}}
-	if cfg.OCIRegistryStoragePath != "" {
-		out["filesystem"] = configuration.Parameters{"rootdirectory": cfg.OCIRegistryStoragePath}
+	if cfg.EmbeddedRegistryStoragePath != "" {
+		out["filesystem"] = configuration.Parameters{"rootdirectory": cfg.EmbeddedRegistryStoragePath}
 		return out
 	}
 
 	s3 := configuration.Parameters{
-		"bucket":         cfg.OCIRegistryStorageBucket,
-		"region":         cfg.OCIRegistryStorageRegion,
-		"forcepathstyle": cfg.OCIRegistryStorageForcePathStyle,
+		"bucket":         cfg.EmbeddedRegistryStorageBucket,
+		"region":         cfg.EmbeddedRegistryStorageRegion,
+		"forcepathstyle": cfg.EmbeddedRegistryStorageForcePathStyle,
 	}
-	if cfg.OCIRegistryStorageEndpoint != "" {
-		s3["regionendpoint"] = cfg.OCIRegistryStorageEndpoint
+	if cfg.EmbeddedRegistryStorageEndpoint != "" {
+		s3["regionendpoint"] = cfg.EmbeddedRegistryStorageEndpoint
 	}
 	out["s3"] = s3
 	return out

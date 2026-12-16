@@ -63,6 +63,10 @@ func NewService(cfg *internal.Config, mw metrics.Writer) (Service, error) {
 		return newGCSService(context.Background(), cfg, mw)
 	}
 
+	if cfg.BlobStorageProvider == "filesystem" {
+		return newFilesystemService(cfg.BlobStoragePath)
+	}
+
 	v := validator.New()
 
 	// Create downloader

@@ -1,5 +1,3 @@
-// Package ociregistrytoken issues and verifies the passwords clients use to log
-// in to the Nuon OCI registry.
 package ociregistrytoken
 
 import (
@@ -37,7 +35,7 @@ type Signer struct {
 
 func New(secret string) (*Signer, error) {
 	if len(secret) < MinSecretLength {
-		return nil, fmt.Errorf("oci_registry_token_secret must be at least %d characters", MinSecretLength)
+		return nil, fmt.Errorf("embedded_registry_token_secret must be at least %d characters", MinSecretLength)
 	}
 	return &Signer{secret: []byte(secret)}, nil
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/telemetry"
 )
 
-// OCIRegistryModule runs the registry without the database or Temporal.
 var OCIRegistryModule = fx.Module("oci-registry",
 	fx.Provide(internal.NewConfig),
 	fx.WithLogger(log.NewFXLog),

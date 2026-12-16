@@ -29,20 +29,15 @@ func BuildACRResponse(registryURL, orgID, appID, region string) *ProvisionECRRep
 	}
 }
 
-// UseNuonRegistry reports whether the app's images belong in the Nuon OCI
-// registry. An app that already has a repository keeps the one it has.
 func UseNuonRegistry(cfg *internal.Config, currentApp *app.App) bool {
-	if cfg.OCIRegistryURL == "" {
-		return false
-	}
 	if currentApp.Repository.ID != "" {
 		return currentApp.Repository.InNuonRegistry()
 	}
-	return currentApp.Org.Features[string(app.OrgFeatureOCIRegistry)]
+	return cfg.EmbeddedRegistryEnabled
 }
 
 func BuildNuonRegistryResponse(cfg *internal.Config, orgID, appID string) (*ProvisionECRRepositoryResponse, error) {
-	host, _, err := cfg.OCIRegistryHost()
+	host, _, err := cfg.EmbeddedRegistryHost()
 	if err != nil {
 		return nil, err
 	}

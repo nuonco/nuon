@@ -479,7 +479,7 @@ func (a *Activities) CreateJobRegistryCredentials(ctx context.Context, jobID str
 	if job.Status != app.RunnerJobStatusInProgress {
 		return nil, fmt.Errorf("%w: runner job %s is %s", ErrJobNotInProgress, job.ID, job.Status)
 	}
-	if a.cfg.IsGCP() && a.cfg.OCIRegistryURL == "" {
+	if a.cfg.IsGCP() && !a.cfg.EmbeddedRegistryEnabled {
 		return nil, fmt.Errorf("control-plane job registry credentials are not supported on GCP")
 	}
 	compositePlan, err := a.storedCompositePlan(ctx, jobID)

@@ -18,7 +18,6 @@ const (
 	AppRepositoryTypeAWSECR AppRepositoryType = "aws-ecr"
 )
 
-// AppRepositoryRegistryIDNuon marks a repository in the Nuon OCI registry.
 const AppRepositoryRegistryIDNuon = "nuon"
 
 type AppRepository struct {
