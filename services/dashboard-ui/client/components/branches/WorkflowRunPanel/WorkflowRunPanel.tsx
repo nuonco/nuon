@@ -1,25 +1,10 @@
-import { type Ref } from 'react'
-import { Button } from '@/components/common/Button'
 import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
 import { Panel, type IPanel } from '@/components/surfaces/Panel'
-import { WorkflowStepsPipeline } from '@/components/branches/WorkflowStepsPipeline'
-import { WorkflowStepDetail } from '@/components/branches/WorkflowStepDetail'
-import type { TInstallWorkflowStep } from '@/types'
-import { getWorkflowStepTitle } from '@/utils/workflow-utils'
+import { WorkflowRunSteps, type IWorkflowRunSteps } from './WorkflowRunSteps'
 
-export interface IWorkflowRunPanel extends IPanel {
-  steps: TInstallWorkflowStep[]
-  selectedStep: TInstallWorkflowStep | null
-  activeStep?: TInstallWorkflowStep
-  onSelectStep: (step: TInstallWorkflowStep) => void
-  onJumpToActive: () => void
-  appBranchId?: string
-  appBranchRunId?: string
+export interface IWorkflowRunPanel extends IPanel, IWorkflowRunSteps {
   runTitle: string
-  status: string
-  isLoading?: boolean
-  stepDetailRef?: Ref<HTMLDivElement>
 }
 
 export const WorkflowRunPanel = ({
@@ -49,52 +34,18 @@ export const WorkflowRunPanel = ({
         </div>
       }
     >
-      {isLoading ? (
-        <Text theme="neutral">Loading workflow run...</Text>
-      ) : (
-        <>
-          <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex items-center justify-between gap-3">
-              <Text variant="h3" weight="strong">
-                Workflow progress
-              </Text>
-              {activeStep && (
-                <Button variant="secondary" onClick={onJumpToActive}>
-                  Jump to active step
-                </Button>
-              )}
-            </div>
-            <WorkflowStepsPipeline
-              steps={steps}
-              selectedStepId={selectedStep?.id}
-              onSelectStep={onSelectStep}
-            />
-          </div>
-
-          {selectedStep && (
-            <div className="flex min-w-0 flex-col gap-2">
-              <div
-                ref={stepDetailRef}
-                className="flex items-baseline gap-3 scroll-mt-4"
-              >
-                <Text variant="h3" weight="strong">
-                  Step details
-                </Text>
-                <Text variant="subtext" theme="neutral">
-                  {getWorkflowStepTitle(selectedStep)}
-                </Text>
-              </div>
-              <WorkflowStepDetail
-                step={selectedStep}
-                appBranchId={appBranchId}
-                appBranchRunId={appBranchRunId}
-                workflowStatus={status}
-                onClose={() => {}}
-              />
-            </div>
-          )}
-        </>
-      )}
+      <WorkflowRunSteps
+        steps={steps}
+        selectedStep={selectedStep}
+        activeStep={activeStep}
+        onSelectStep={onSelectStep}
+        onJumpToActive={onJumpToActive}
+        appBranchId={appBranchId}
+        appBranchRunId={appBranchRunId}
+        status={status}
+        isLoading={isLoading}
+        stepDetailRef={stepDetailRef}
+      />
     </Panel>
   )
 }
