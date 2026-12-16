@@ -39,7 +39,7 @@
     },
     "action.run.logs.delete": {
       "title": "Delete action run logs",
-      "description": "Delete logs and spans for completed action runs and revoke their log writer.",
+      "description": "Delete logs and spans for runs that have ended, including copies in parent streams, and revoke the log writer.",
       "domain": "actions"
     },
     "action.update": {
@@ -49,7 +49,7 @@
     },
     "app.automation.manage": {
       "title": "Manage app automation",
-      "description": "Sync and build app configurations, configure connected sources and run branch rollouts. Automation can affect current and future installs of these apps.",
+      "description": "Sync and build app configurations, configure connected sources and run branch rollouts. Run install syncs and approve or deny creation of proposed installs.",
       "domain": "apps"
     },
     "app.branch.delete": {
@@ -115,7 +115,7 @@
     },
     "app.delete": {
       "title": "Delete apps",
-      "description": "Delete apps and clean up their components and installs. Requires org-wide access.",
+      "description": "Delete apps and their components with org-wide access. Deprovision active installs first.",
       "domain": "apps"
     },
     "app.read": {
@@ -317,12 +317,12 @@
     },
     "install.state.read": {
       "title": "Read install state",
-      "description": "Read current and historical install state, resource status and drift. Sensitive values remain redacted.",
+      "description": "Read current and historical install state, component outputs, resource status and drift.",
       "domain": "installs"
     },
     "invite.create": {
       "title": "Invite members",
-      "description": "Create or resend invitations for assignable org roles.",
+      "description": "Invite people with roles and scopes you can grant, or resend pending invitations.",
       "domain": "access",
       "cautions": [
         {
@@ -333,7 +333,7 @@
     },
     "invite.read": {
       "title": "Read invites",
-      "description": "Read pending org invitations and their assigned roles.",
+      "description": "Read invitation status, assigned roles and scopes.",
       "domain": "access"
     },
     "invite.revoke": {
@@ -395,7 +395,7 @@
     },
     "notebook.read": {
       "title": "Read notebooks",
-      "description": "Read install notebooks, cells, runs and linked logs.",
+      "description": "Read notebooks, cell code, runs and environment variables. Reading run logs requires separate permission.",
       "domain": "actions"
     },
     "notebook.update": {
@@ -410,7 +410,7 @@
     },
     "org.delete": {
       "title": "Delete org",
-      "description": "Delete the org and clean up its resources once deletion prerequisites are met.",
+      "description": "Delete the org and its remaining resources after deleting all its apps.",
       "domain": "organization",
       "cautions": [
         {
@@ -532,7 +532,7 @@
     },
     "runner.token.prune": {
       "title": "Prune runner credentials",
-      "description": "Revoke expired or unused credentials for a runner.",
+      "description": "Revoke runner tokens older than the newest token, even if they are still in use.",
       "domain": "runners"
     },
     "runner_job.cancel": {
@@ -624,7 +624,7 @@
     },
     "terraform.delete": {
       "title": "Delete infrastructure workspaces",
-      "description": "Delete a state workspace and its stored state.",
+      "description": "Remove a Terraform or Pulumi state workspace from active use.",
       "domain": "infrastructure"
     },
     "terraform.lock": {
@@ -676,7 +676,7 @@
     },
     "trigger.create": {
       "title": "Create triggers",
-      "description": "Create event triggers and issue their initial ingress URL and signing secret.",
+      "description": "Create event triggers and issue their initial URL and, when applicable, a Nuon signing secret.",
       "domain": "triggers",
       "cautions": [
         {
@@ -687,18 +687,18 @@
     },
     "trigger.credential.manage": {
       "title": "Manage trigger credentials",
-      "description": "Reveal or rotate trigger ingress URLs and reveal, rotate or revoke signing secrets.",
+      "description": "Reveal or rotate trigger URLs and reveal, rotate or revoke Nuon-issued signing secrets.",
       "domain": "triggers",
       "cautions": [
         {
           "code": "trigger_credential_management",
-          "description": "Can reveal or rotate trigger URLs and signing secrets, and revoke signing secrets."
+          "description": "Can reveal or rotate trigger URLs and manage Nuon-issued signing secrets."
         }
       ]
     },
     "trigger.delete": {
       "title": "Delete triggers",
-      "description": "Delete org triggers and revoke their credentials, including force-deleting referenced triggers.",
+      "description": "Delete triggers and revoke their credentials. Force deletion can bypass rule references, but active runbook waits still block deletion.",
       "domain": "triggers"
     },
     "trigger.dispatch.retry": {
@@ -776,22 +776,22 @@
     "webhook.create": {
       "title": "Create webhooks",
       "description": "Create outbound webhook destinations for org events.",
-      "domain": "integrations"
+      "domain": "triggers"
     },
     "webhook.delete": {
       "title": "Delete webhooks",
       "description": "Remove outbound webhook destinations and stop event delivery to them.",
-      "domain": "integrations"
+      "domain": "triggers"
     },
     "webhook.read": {
       "title": "Read webhooks",
       "description": "Read org webhook destinations and event subscriptions.",
-      "domain": "integrations"
+      "domain": "triggers"
     },
     "webhook.update": {
       "title": "Update webhooks",
       "description": "Change outbound webhook destinations and event subscriptions.",
-      "domain": "integrations"
+      "domain": "triggers"
     },
     "workflow.read": {
       "title": "Read workflows",

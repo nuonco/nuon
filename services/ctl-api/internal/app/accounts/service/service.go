@@ -54,7 +54,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		require.IdentityRoute(account).GET("", s.GetCurrentAccount)
 
 		s.POST(require.NativeRoute(require.NotFederatedTokenRoute(account, "create API tokens"), require.Organization(permissions.TokenCreate)), "/static-token", s.CreateStaticToken, api.APIContextTypePublic, true)
-		s.GET(require.NativeRoute(account, require.Organization(permissions.TokensRead)), "/static-tokens", s.ListStaticTokens, api.APIContextTypePublic, true)
+		s.GET(require.NativeRoute(account, require.Organization(permissions.TokenRead)), "/static-tokens", s.ListStaticTokens, api.APIContextTypePublic, true)
 		s.DELETE(require.NativeRoute(account, require.Organization(permissions.TokenDelete)), "/static-tokens/:token_id", s.DeleteStaticToken, api.APIContextTypePublic, true)
 
 		// user journeys
@@ -69,24 +69,24 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	}
 
 	// roles
-	require.NativeRoute(ge, require.Organization(permissions.RolesRead)).GET("/v1/roles", s.ListRoles)
-	require.NativeRoute(ge, require.Organization(permissions.RolesRead)).GET("/v1/role-definitions", s.ListRoleDefinitions)
+	require.NativeRoute(ge, require.Organization(permissions.RoleRead)).GET("/v1/roles", s.ListRoles)
+	require.NativeRoute(ge, require.Organization(permissions.RoleRead)).GET("/v1/role-definitions", s.ListRoleDefinitions)
 	bindings := ge.Group("/v1/accounts/:account_id/bindings")
-	require.NativeRoute(bindings, require.AnyOrganization(permissions.MemberRead, permissions.ServiceAccountsRead)).GET("", s.ListAccountBindings)
+	require.NativeRoute(bindings, require.AnyOrganization(permissions.MemberRead, permissions.ServiceAccountRead)).GET("", s.ListAccountBindings)
 	bindingWrites := require.NativeRoute(bindings, require.AnyOrganization(permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate))
 	bindingWrites.POST("", s.GrantAccountBinding)
 	bindingWrites.PATCH("/:binding_id", s.ReplaceAccountBinding)
 	bindingWrites.DELETE("/:binding_id", s.RevokeAccountBinding)
 	access := ge.Group("/v1/accounts/:account_id/access")
-	require.NativeRoute(access, require.AnyOrganization(permissions.MemberRead, permissions.ServiceAccountsRead)).GET("", s.GetAccountAccess)
+	require.NativeRoute(access, require.AnyOrganization(permissions.MemberRead, permissions.ServiceAccountRead)).GET("", s.GetAccountAccess)
 	require.NativeRoute(access, require.AnyOrganization(permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate)).PUT("", s.SetAccountAccess)
 
 	// service accounts
 	serviceAccounts := ge.Group("/v1/service-accounts")
 	{
-		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountsRead)).GET("", s.ListServiceAccounts)
-		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountsRead)).GET("/purposes", s.ListServiceAccountPurposes)
-		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountsRead)).GET("/:account_id", s.GetServiceAccount)
+		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountRead)).GET("", s.ListServiceAccounts)
+		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountRead)).GET("/purposes", s.ListServiceAccountPurposes)
+		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountRead)).GET("/:account_id", s.GetServiceAccount)
 		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountCreate)).POST("", s.CreateServiceAccount)
 		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountUpdate)).PATCH("/:account_id", s.UpdateServiceAccount)
 		require.NativeRoute(serviceAccounts, require.Organization(permissions.ServiceAccountRoleUpdate)).PATCH("/:account_id/role", s.UpdateServiceAccountRole)

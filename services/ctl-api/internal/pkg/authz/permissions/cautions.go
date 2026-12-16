@@ -23,5 +23,5 @@ var (
 	cautionOrgDeletion                 = OperationCaution{Code: "org_deletion", Description: "Can delete the entire org."}
 	cautionRawInfrastructureState      = OperationCaution{Code: "raw_infrastructure_state", Description: "Can read raw infrastructure state, which may contain secrets."}
 	cautionTriggerCredentialIssuance   = OperationCaution{Code: "trigger_credential_issuance", Description: "Can issue credentials for new triggers."}
-	cautionTriggerCredentialManagement = OperationCaution{Code: "trigger_credential_management", Description: "Can reveal or rotate trigger URLs and signing secrets, and revoke signing secrets."}
+	cautionTriggerCredentialManagement = OperationCaution{Code: "trigger_credential_management", Description: "Can reveal or rotate trigger URLs and manage Nuon-issued signing secrets."}
 )

@@ -50,7 +50,9 @@ type AppRole struct {
 	// role type
 	RoleType AppRoleType `json:"role_type,omitempty"`
 
-	// title
+	// display + assignability metadata; the single source of truth read by
+	// GET /v1/roles and every role picker. Managed roles are kept in sync
+	// with standardOrgRoles by the authz reconciler.
 	Title string `json:"title,omitempty"`
 
 	// updated at

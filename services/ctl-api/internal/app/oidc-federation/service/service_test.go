@@ -62,8 +62,8 @@ func (s *OIDCFederationTestSuite) TestNativePolicyAdmission() {
 		status int
 		point  bool
 	}{
-		"list":   {http.MethodGet, permissions.TrustPoliciesRead, http.StatusOK, false},
-		"get":    {http.MethodGet, permissions.TrustPoliciesRead, http.StatusOK, true},
+		"list":   {http.MethodGet, permissions.TrustPolicyRead, http.StatusOK, false},
+		"get":    {http.MethodGet, permissions.TrustPolicyRead, http.StatusOK, true},
 		"create": {http.MethodPost, permissions.TrustPolicyCreate, http.StatusCreated, false},
 		"update": {http.MethodPatch, permissions.TrustPolicyUpdate, http.StatusOK, true},
 		"delete": {http.MethodDelete, permissions.TrustPolicyDelete, http.StatusNoContent, true},

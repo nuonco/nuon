@@ -112,7 +112,7 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 	canManage := func(operation permissions.OperationID) bool {
 		return authority.Check(operation, permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}}}).Matched
 	}
-	memberOp, serviceOp := permissions.MemberRead, permissions.ServiceAccountsRead
+	memberOp, serviceOp := permissions.MemberRead, permissions.ServiceAccountRead
 	if write {
 		memberOp, serviceOp = permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate
 	}

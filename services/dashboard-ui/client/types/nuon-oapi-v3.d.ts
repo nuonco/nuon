@@ -6834,6 +6834,11 @@ export interface components {
       org_id?: string;
       policies?: components["schemas"]["app.Policy"][];
       role_type?: components["schemas"]["app.RoleType"];
+      /**
+       * @description display + assignability metadata; the single source of truth read by
+       * GET /v1/roles and every role picker. Managed roles are kept in sync
+       * with standardOrgRoles by the authz reconciler.
+       */
       title?: string;
       updated_at?: string;
       version?: number;
@@ -8444,7 +8449,7 @@ export interface components {
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
     /** @enum {string} */
-    "permissions.ResourceKind": "workflow" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job" | "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation";
+    "permissions.ResourceKind": "workflow" | "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job";
     "permissions.Set": {
       [key: string]: components["schemas"]["permissions.Permission"];
     };
