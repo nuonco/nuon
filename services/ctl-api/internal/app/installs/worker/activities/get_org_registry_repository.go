@@ -26,7 +26,11 @@ func (a *Activities) GetOrgRegistryRepository(ctx context.Context, req *GetOrgRe
 	if err != nil {
 		return nil, err
 	}
-	if !planEmbedsCredential(a.cfg) {
+	inNuonRegistry, err := client.InNuonRegistry(ctx, req.AppID)
+	if err != nil {
+		return nil, err
+	}
+	if inNuonRegistry || !planEmbedsCredential(a.cfg) {
 		return cfg, nil
 	}
 

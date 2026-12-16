@@ -13,6 +13,7 @@ import (
 	"github.com/nuonco/nuon/pkg/services/config"
 	"github.com/nuonco/nuon/pkg/urlpolicy"
 	"github.com/nuonco/nuon/pkg/workflows/worker"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/ociregistrytoken"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgfeatures"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/urlprefix"
 )
@@ -733,6 +734,9 @@ type Config struct {
 	AppBundleStorageGCSServiceAccount string        `config:"app_bundle_storage_gcs_service_account"`
 	AppBundleGrantTTL                 time.Duration `config:"app_bundle_grant_ttl"`
 
+	// OCIRegistryURL is the address builds and runners reach the registry at.
+	OCIRegistryURL                   string        `config:"oci_registry_url"`
+	OCIRegistryTokenSecret           string        `config:"oci_registry_token_secret"`
 	OCIRegistryHTTPPort              string        `config:"oci_registry_http_port"`
 	OCIRegistryInternalHTTPPort      string        `config:"oci_registry_internal_http_port"`
 	OCIRegistryDrainTimeout          time.Duration `config:"oci_registry_drain_timeout"`
@@ -765,6 +769,18 @@ type Config struct {
 	GCPLegacyRoleFallback bool `config:"gcp_legacy_role_fallback"`
 
 	LegacyImageAuthEnabled bool `config:"legacy_image_auth_enabled"`
+}
+
+// OCIRegistryHost returns the host of OCIRegistryURL and whether it is plain HTTP.
+func (c *Config) OCIRegistryHost() (host string, plainHTTP bool, err error) {
+	u, err := url.Parse(c.OCIRegistryURL)
+	if err != nil {
+		return "", false, fmt.Errorf("invalid oci_registry_url: %w", err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") != "" {
+		return "", false, fmt.Errorf("oci_registry_url must look like https://registry.example.com, got %q", c.OCIRegistryURL)
+	}
+	return u.Host, u.Scheme == "http", nil
 }
 
 func (c *Config) IsAWS() bool {
@@ -1000,6 +1016,15 @@ func NewConfig() (*Config, error) {
 
 	if err := validateBuildIsolationConfig(&cfg); err != nil {
 		return nil, err
+	}
+
+	if cfg.OCIRegistryURL != "" {
+		if _, _, err := cfg.OCIRegistryHost(); err != nil {
+			return nil, err
+		}
+		if _, err := ociregistrytoken.New(cfg.OCIRegistryTokenSecret); err != nil {
+			return nil, err
+		}
 	}
 
 	switch {

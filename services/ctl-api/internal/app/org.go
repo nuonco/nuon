@@ -97,6 +97,9 @@ const (
 	// package and release APIs, and the buyer pages, agreement check, and agreement
 	// events that act on the org's installs.
 	OrgFeatureAWSMarketplace OrgFeature = "aws-marketplace"
+	// OrgFeatureOCIRegistry stores images for newly created apps in the Nuon OCI
+	// registry. Existing apps keep the registry they were created with.
+	OrgFeatureOCIRegistry OrgFeature = "oci-registry"
 )
 
 type OrgTelemetrySettings struct {
@@ -265,6 +268,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureFleetView:               false,
 		OrgFeatureDeploymentLiveView:      false,
 		OrgFeatureAWSMarketplace:          false,
+		OrgFeatureOCIRegistry:             false,
 	}
 }
 
@@ -292,6 +296,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureDeploymentLiveView,
 		OrgFeatureProductTours,
 		OrgFeatureAWSMarketplace,
+		OrgFeatureOCIRegistry,
 	}
 }
 
@@ -328,6 +333,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeatureDeploymentLiveView:      "Enable the deployment live view in the dashboard: follow an in-progress deployment step by step, including its logs, approvals, and attempts.",
 		OrgFeatureProductTours:            "Enable guided product tours in the dashboard: step-by-step overlays that introduce pages to new accounts and announce new features, with a tours list in user preferences.",
 		OrgFeatureAWSMarketplace:          "Sell apps through AWS Marketplace: sync the aws_marketplace config block, create aws-marketplace-seller cloud connections, stage and release Marketplace packages, and let Marketplace subscriptions create, suspend, and deprovision installs.",
+		OrgFeatureOCIRegistry:             "Store images for newly created apps in the Nuon OCI registry instead of the cloud provider's registry. Existing apps keep their current registry. Requires oci_registry_url to be configured.",
 	}
 }
 
@@ -357,6 +363,7 @@ var adminOnlyFeatures = map[OrgFeature]struct{}{
 	OrgFeatureUserManagedFeatures:  {},
 	OrgFeaturePhoneHomeAuth:        {},
 	OrgFeatureDesiredConfigRollout: {},
+	OrgFeatureOCIRegistry:          {},
 }
 
 // GetUserManageableFeatures returns features that users are allowed to toggle

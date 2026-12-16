@@ -30,7 +30,7 @@ func (a *Activities) GetComponentOCIRegistryRepository(ctx context.Context, req 
 		return nil, errors.Wrap(err, "unable to get app")
 	}
 
-	if orgregistry.ManagedBuildDestination(a.cfg, compApp.Org) {
+	if compApp.Repository.InNuonRegistry() || orgregistry.ManagedBuildDestination(a.cfg, compApp.Org) {
 		return orgregistry.New(a.v, a.db, a.cfg).Repository(ctx, compApp.ID)
 	}
 

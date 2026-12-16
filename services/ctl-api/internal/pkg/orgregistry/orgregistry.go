@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"go.uber.org/zap"
@@ -19,12 +20,15 @@ import (
 	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/ociregistrytoken"
 )
 
 const (
 	garUsername      = "oauth2accesstoken"
 	garScope         = "https://www.googleapis.com/auth/cloud-platform"
 	garReadOnlyScope = "https://www.googleapis.com/auth/cloud-platform.read-only"
+
+	nuonTokenTTL = 2 * time.Hour
 )
 
 func garTokenScope(push bool) string {
@@ -58,7 +62,7 @@ func (c *Client) Repository(ctx context.Context, appID string) (*configs.OCIRegi
 		return nil, err
 	}
 
-	loginServer, repository, err := splitRepositoryURI(repo.RepositoryURI)
+	loginServer, repository, err := c.location(repo)
 	if err != nil {
 		return nil, err
 	}
@@ -95,13 +99,15 @@ func (c *Client) Mint(ctx context.Context, orgID, appID string, push bool) (*Cre
 		return nil, fmt.Errorf("app repository %s does not belong to org %s", repo.ID, orgID)
 	}
 
-	loginServer, repository, err := splitRepositoryURI(repo.RepositoryURI)
+	loginServer, repository, err := c.location(repo)
 	if err != nil {
 		return nil, err
 	}
 
 	var cred *Credential
 	switch {
+	case repo.InNuonRegistry():
+		cred, err = c.mintNuon(repository, push)
 	case c.cfg.IsGCP():
 		cred, err = c.mintGAR(ctx, push)
 	case c.cfg.IsAzure():
@@ -113,7 +119,7 @@ func (c *Client) Mint(ctx context.Context, orgID, appID string, push bool) (*Cre
 		return nil, err
 	}
 
-	cred.ServerAddress = loginServer
+	cred.ServerAddress = strings.TrimPrefix(loginServer, "http://")
 	cred.Repository = repository
 	return cred, nil
 }
@@ -126,6 +132,48 @@ func (c *Client) appRepository(ctx context.Context, appID string) (*app.AppRepos
 		return nil, fmt.Errorf("unable to get app repository for app %s: %w", appID, err)
 	}
 	return &repo, nil
+}
+
+// InNuonRegistry reports whether the app's images are in the Nuon OCI registry.
+func (c *Client) InNuonRegistry(ctx context.Context, appID string) (bool, error) {
+	repo, err := c.appRepository(ctx, appID)
+	if err != nil {
+		return false, err
+	}
+	return repo.InNuonRegistry(), nil
+}
+
+// location takes the Nuon registry's address from config rather than the stored
+// URI, so the registry can move without rewriting every app repository. The
+// login server keeps its scheme only when it is plain HTTP.
+func (c *Client) location(repo *app.AppRepository) (loginServer, repository string, err error) {
+	if !repo.InNuonRegistry() {
+		return splitRepositoryURI(repo.RepositoryURI)
+	}
+	host, plainHTTP, err := c.cfg.OCIRegistryHost()
+	if err != nil {
+		return "", "", err
+	}
+	if plainHTTP {
+		host = "http://" + host
+	}
+	return host, repo.RepositoryName, nil
+}
+
+func (c *Client) mintNuon(repository string, push bool) (*Credential, error) {
+	signer, err := ociregistrytoken.New(c.cfg.OCIRegistryTokenSecret)
+	if err != nil {
+		return nil, err
+	}
+	actions := []string{ociregistrytoken.ActionPull}
+	if push {
+		actions = append(actions, ociregistrytoken.ActionPush)
+	}
+	token, err := signer.Issue(repository, nuonTokenTTL, actions...)
+	if err != nil {
+		return nil, err
+	}
+	return &Credential{Username: ociregistrytoken.Username, Password: token}, nil
 }
 
 func (c *Client) mintECR(ctx context.Context, repo *app.AppRepository, push bool) (*Credential, error) {

@@ -3,8 +3,6 @@
 An OCI registry built on `distribution/v3`. It runs as its own command and needs
 no database or Temporal.
 
-It has no auth yet, so don't expose it outside your machine.
-
 | Port | Setting | Purpose |
 | --- | --- | --- |
 | 8094 | `OCI_REGISTRY_HTTP_PORT` | Push and pull |
@@ -20,17 +18,36 @@ Set one of these:
   `OCI_REGISTRY_STORAGE_FORCE_PATH_STYLE` point it at another S3-compatible
   server.
 
+## Auth
+
+Clients log in with username `nuon` and a signed token as the password. A token
+covers one repository, a list of actions and an expiry. The registry and ctl-api
+both need the same `OCI_REGISTRY_TOKEN_SECRET` (at least 32 characters).
+
+The cleanup port has no auth, so keep it private.
+
+## Use it for an org
+
+1. Set `OCI_REGISTRY_URL` on ctl-api to the address builds and runners reach the
+   registry at, for example `https://registry.example.com`.
+2. Turn on the `oci-registry` feature for the org.
+
+Apps created after that store their images here. Existing apps keep the registry
+they were created with. Deleting an app leaves its images in the registry.
+
 ## Run locally
 
 From `services/ctl-api`, storing images in a local folder:
 
 ```sh
-nuonctl service exec-local ctl-api env OCI_REGISTRY_STORAGE_PATH=/tmp/oci-registry go run . api-registry
+nuonctl service exec-local ctl-api -- env OCI_REGISTRY_STORAGE_PATH=/tmp/oci-registry OCI_REGISTRY_TOKEN_SECRET=local-only-registry-secret-000000000000 go run . api-registry
 ```
 
-Push something:
+Print a password, then log in with username `nuon` and push:
 
 ```sh
+nuonctl service exec-local ctl-api -- env OCI_REGISTRY_TOKEN_SECRET=local-only-registry-secret-000000000000 go run . api-registry token acme/app --actions pull,push,delete
+docker login localhost:8094 -u nuon
 docker tag alpine:3.20 localhost:8094/acme/app:v1
 docker push localhost:8094/acme/app:v1
 ```
@@ -40,7 +57,7 @@ docker push localhost:8094/acme/app:v1
 Delete an image by digest, then run cleanup to remove its layers from storage:
 
 ```sh
-curl -X DELETE localhost:8094/v2/acme/app/manifests/sha256:<digest>
+curl -u nuon:<password> -X DELETE localhost:8094/v2/acme/app/manifests/sha256:<digest>
 curl -X POST localhost:8095/cleanup
 ```
 
