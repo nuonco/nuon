@@ -86,6 +86,11 @@ type TemplateInput struct {
 	// hoisting top-level CloudFormation parameters.
 	MarketplaceCompile bool
 
+	// The seller's recorded AWS Marketplace runner image. In a marketplace compile
+	// it becomes the RunnerImage default, since Quick Launch buyers can't be asked
+	// for an image URI and the published runner template ships without one.
+	MarketplaceRunnerImage string
+
 	// Each custom stack's Parameters as authored, keyed by stack name, before
 	// RenderCustomNestedStackParameters rewrites install-input references into
 	// literals.
