@@ -41,7 +41,8 @@ func requiredText(msg string) func(string) error {
 	}
 }
 
-// runInteractiveInit prompts for GitHub App setup first, then AWS settings.
+// runInteractiveInit prompts for GitHub App setup first, then for AWS settings
+// if the user wants images and files stored there.
 // Previously saved answers from init.json (or an existing .env) are prefilled
 // so re-running init keeps them unless changed.
 func runInteractiveInit(ctx context.Context, paths config.Paths, opts *config.EnvOptions) error {
@@ -52,6 +53,28 @@ func runInteractiveInit(ctx context.Context, paths config.Paths, opts *config.En
 
 	if err := promptGitHubApp(opts, &saved); err != nil {
 		return err
+	}
+
+	useAWS := flagFromTerraform || config.HasAWSSettings(*opts)
+	if !useAWS {
+		useAWS = saved.BlobStorageBucket != ""
+		if err := huh.NewForm(huh.NewGroup(
+			huh.NewConfirm().
+				Title("Where should images and files be stored?").
+				Description("Locally needs no AWS account. S3 and ECR need Terraform to run in your account.").
+				Affirmative("S3 and ECR").
+				Negative("Locally").
+				Value(&useAWS),
+		)).Run(); err != nil {
+			return err
+		}
+	}
+	if !useAWS {
+		saved.AWSAccountID = ""
+		saved.BlobStorageBucket = ""
+		saved.CFNTemplateBucket = ""
+		saved.ManagementIAMRoleARN = ""
+		return config.SaveInitInputs(paths, saved)
 	}
 
 	accountID := strings.TrimSpace(firstNonEmpty(opts.AWSAccountID, os.Getenv("NUON_LOCAL_AWS_ACCOUNT_ID"), saved.AWSAccountID))

@@ -14,9 +14,15 @@ func ValidAWSAccountID(s string) bool {
 	return awsAccountIDPattern.MatchString(s)
 }
 
-// AWSSettings are the AWS values written into ~/.nuon-local/.env. None of them
-// have defaults: a placeholder account or bucket would make ctl-api talk to
-// resources that do not exist.
+const (
+	// ctl-api requires an account ID and region at boot, even when it never calls AWS.
+	placeholderAccountID = "000000000000"
+	defaultRegion        = "us-west-2"
+
+	embeddedRegistryKey = "EMBEDDED_REGISTRY_ENABLED"
+)
+
+// AWSSettings are the AWS values written into ~/.nuon-local/.env.
 type AWSSettings struct {
 	AccountID  string
 	Region     string
@@ -25,9 +31,33 @@ type AWSSettings struct {
 	RoleARN    string
 }
 
+// UsesLocalStorage reports whether images and blobs are kept in Docker volumes
+// instead of ECR and S3.
+func (s AWSSettings) UsesLocalStorage() bool {
+	return s.RoleARN == ""
+}
+
+// HasAWSSettings reports whether a flag or NUON_LOCAL_* variable asks for S3 and ECR.
+func HasAWSSettings(opts EnvOptions) bool {
+	return firstNonEmpty(
+		pickSetting(opts.AWSAccountID, "NUON_LOCAL_AWS_ACCOUNT_ID"),
+		pickSetting(opts.BlobStorageBucket, "NUON_LOCAL_BLOB_STORAGE_BUCKET"),
+		pickSetting(opts.CFNTemplateBucket, "NUON_LOCAL_CFN_TEMPLATE_BUCKET"),
+		pickSetting(opts.ManagementIAMRoleARN, "NUON_LOCAL_MANAGEMENT_IAM_ROLE_ARN"),
+	) != ""
+}
+
 // ResolveAWS takes each setting from the matching EnvOptions field, then from
-// its NUON_LOCAL_* variable. Any missing or invalid value is an error.
+// its NUON_LOCAL_* variable. With none of them set, ctl-api stores everything
+// locally. With only some set, the missing ones are an error.
 func ResolveAWS(opts EnvOptions) (AWSSettings, error) {
+	if !HasAWSSettings(opts) {
+		return AWSSettings{
+			AccountID: placeholderAccountID,
+			Region:    firstNonEmpty(pickSetting(opts.AWSRegion, "NUON_LOCAL_AWS_REGION"), defaultRegion),
+		}, nil
+	}
+
 	s := AWSSettings{
 		AccountID:  pickSetting(opts.AWSAccountID, "NUON_LOCAL_AWS_ACCOUNT_ID"),
 		Region:     pickSetting(opts.AWSRegion, "NUON_LOCAL_AWS_REGION"),
@@ -132,6 +162,16 @@ func backfillCFNBaseURL(path string) error {
 	return nil
 }
 
+// EnvFileUsesLocalStorage reports whether an existing .env file stores images
+// and blobs locally, so no AWS session is needed.
+func EnvFileUsesLocalStorage(path string) (bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, fmt.Errorf("read env file %s: %w", path, err)
+	}
+	return parseEnvValues(data)[embeddedRegistryKey] == "true", nil
+}
+
 // ValidateEnvFile checks an existing .env file for required AWS keys and
 // rejects legacy 000000000000 placeholders. Returns the list of missing or
 // placeholder key names.
@@ -142,6 +182,9 @@ func ValidateEnvFile(path string) ([]string, error) {
 	}
 
 	vals := parseEnvValues(data)
+	if vals[embeddedRegistryKey] == "true" {
+		return nil, nil
+	}
 
 	var missing []string
 	acct := vals["MANAGEMENT_ACCOUNT_ID"]
