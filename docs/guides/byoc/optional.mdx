@@ -282,6 +282,23 @@ Set `ALLOWED_HOSTS_MODE` to `enforce`, or remove it.
 </Step>
 </Steps>
 
+## Keep the API Private
+
+You can keep the public API (`PUBLIC_API_URL`) behind an IP allowlist. Two features need some of its paths to be reachable from the internet. Serve those paths from dedicated hosts that route to the public API, and set the matching variables on the control plane API (`ctl-api`).
+
+| Environment variable | Used for | Paths to expose |
+| --- | --- | --- |
+| `OIDC_ISSUER_URL` | The issuer for AWS and Azure [cloud connections](/guides/cloud-connections). Both clouds fetch the public signing keys from it. | `/.well-known/openid-configuration`, `/.well-known/jwks.json` |
+| `MARKETPLACE_PUBLIC_URL` | [AWS Marketplace](/guides/aws-marketplace) pages and callbacks | `/v1/aws-marketplace/*` |
+
+Both default to `PUBLIC_API_URL`. The ingress must pass the original `Host` header through, because the discovery document names the issuer for the host it is requested on.
+
+GCP cloud connections keep using `PUBLIC_API_URL` as the issuer. Their setup uploads the signing keys to Google, so that host can stay private.
+
+<Warning>
+Set `OIDC_ISSUER_URL` before you create AWS or Azure connections. Cloud trust policies name the issuer, so changing it later means applying the setup again for each connection.
+</Warning>
+
 ## Restrict AWS Marketplace Nested Templates
 
 When a vendor builds an AWS Marketplace template or package, the control plane compiles the Nuon VPC and runner nested templates (`vpc_nested_template_url` and `runner_nested_template_url` in `stack.toml`) into it. Nuon attaches the workload permissions boundary to the roles in the root template only, not to roles inside nested templates. Nested template roles must instead be named with a suffix the boundary denies changes to (`-runner-instance` or `-subnet-validator-role`), and the control plane only accepts URLs under an allowed prefix, so a nested template can't add roles the boundary doesn't protect. Custom nested stacks are not affected.

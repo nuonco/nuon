@@ -48,7 +48,7 @@ func NewActivities(params ActivitiesParams) *Activities {
 			DB:      params.DB,
 			L:       params.L,
 			Catalog: catalog,
-			URLs:    awsmarketplace.PlaneDeliveryURLs(params.Cfg.PublicAPIURL),
+			URLs:    awsmarketplace.PlaneDeliveryURLs(params.Cfg.MarketplacePublicBaseURL()),
 		},
 		publishDeps: listings.AutoPublishDeps{
 			DB:      params.DB,

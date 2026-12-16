@@ -46,10 +46,11 @@ type cloudFormationAPI interface {
 }
 
 type providerVerifier struct {
-	issuer *oidcissuer.Issuer
-	l      *zap.Logger
-	sleep  func(context.Context, time.Duration) error
-	now    func() time.Time
+	issuer          *oidcissuer.Issuer
+	federatedIssuer *oidcissuer.Issuer
+	l               *zap.Logger
+	sleep           func(context.Context, time.Duration) error
+	now             func() time.Time
 }
 
 func NewVerifier(issuer *oidcissuer.Issuer, l *zap.Logger) Verifier {
@@ -66,7 +67,8 @@ func (v *providerVerifier) Verify(ctx context.Context, connection *app.CloudConn
 	if connection.Platform != app.CloudPlatformAWS {
 		return VerificationResult{}, fmt.Errorf("only aws cloud connections are supported")
 	}
-	if v.issuer == nil {
+	issuer := IssuerFor(connection, v.issuer, v.federatedIssuer)
+	if issuer == nil {
 		return VerificationResult{}, fmt.Errorf("cloud connection OIDC issuer is unavailable")
 	}
 	timeout := 30 * time.Second
@@ -80,7 +82,7 @@ func (v *providerVerifier) Verify(ctx context.Context, connection *app.CloudConn
 		return VerificationResult{}, fmt.Errorf("load AWS config: %w", err)
 	}
 	client := sts.NewFromConfig(base)
-	token, err := v.issuer.Mint(ctx, Subject(connection), "sts.amazonaws.com", 10*time.Minute)
+	token, err := issuer.Mint(ctx, Subject(connection), "sts.amazonaws.com", 10*time.Minute)
 	if err != nil {
 		return VerificationResult{}, err
 	}
@@ -92,7 +94,7 @@ func (v *providerVerifier) Verify(ctx context.Context, connection *app.CloudConn
 		}
 		return VerificationResult{}, err
 	}
-	foreignToken, err := v.issuer.Mint(ctx, ForeignSubject, "sts.amazonaws.com", 10*time.Minute)
+	foreignToken, err := issuer.Mint(ctx, ForeignSubject, "sts.amazonaws.com", 10*time.Minute)
 	if err != nil {
 		return VerificationResult{}, err
 	}
