@@ -29,7 +29,7 @@ func New(params Params) (*service, error) {
 	if params.Cfg == nil || params.Cfg.TelemetryJWKS == "" {
 		return s, nil
 	}
-	issuer, publicKeys, err := oidcissuer.NewFromJWKS(params.Cfg.PublicAPIURL, params.Cfg.TelemetryJWKS)
+	issuer, publicKeys, err := oidcissuer.NewFromJWKS(params.Cfg.MarketplacePublicBaseURL(), params.Cfg.TelemetryJWKS)
 	if err != nil {
 		return nil, fmt.Errorf("initialize OIDC issuer: %w", err)
 	}

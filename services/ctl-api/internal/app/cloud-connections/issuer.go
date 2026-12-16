@@ -22,7 +22,7 @@ func IssuerFromConfig(cfg *internal.Config) (*oidcissuer.Issuer, oidcissuer.JWKS
 	if cfg == nil || cfg.TelemetryJWKS == "" {
 		return nil, oidcissuer.JWKS{}, nil
 	}
-	issuer, publicKeys, err := oidcissuer.NewFromJWKS(cfg.PublicAPIURL, cfg.TelemetryJWKS)
+	issuer, publicKeys, err := oidcissuer.NewFromJWKS(cfg.MarketplacePublicBaseURL(), cfg.TelemetryJWKS)
 	if err != nil {
 		return nil, oidcissuer.JWKS{}, fmt.Errorf("initialize cloud connection issuer: %w", err)
 	}

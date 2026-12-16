@@ -120,6 +120,7 @@ func init() {
 	config.RegisterDefault("stack_api_url", "http://localhost:8093")
 	config.RegisterDefault("azure_runner_auth_audience", "")
 	config.RegisterDefault("public_api_url", "http://localhost:8081")
+	config.RegisterDefault("marketplace_public_url", "")
 	config.RegisterDefault("temporal_url", "https://app.nuon.co")
 	config.RegisterDefault("telemetry_jwks", "")
 	config.RegisterDefault("telemetry_jwt_issuer", "")
@@ -466,8 +467,13 @@ type Config struct {
 	// audience. When set, runner auth accepts both, and new Azure stacks request it.
 	AzureRunnerAuthAudience string `config:"azure_runner_auth_audience"`
 	PublicAPIURL            string `config:"public_api_url" validate:"required"`
-	AdminAPIURL             string `config:"admin_api_url" validate:"required"`
-	TemporalUIURL           string `config:"temporal_ui_url" validate:"required"`
+	// MarketplacePublicURL is the public base for OIDC discovery/JWKS and AWS
+	// Marketplace delivery URLs when that traffic cannot use PublicAPIURL (for
+	// example a dedicated host that only exposes those paths). Empty falls
+	// back to PublicAPIURL.
+	MarketplacePublicURL string `config:"marketplace_public_url"`
+	AdminAPIURL          string `config:"admin_api_url" validate:"required"`
+	TemporalUIURL        string `config:"temporal_ui_url" validate:"required"`
 
 	// flags for controlling the background workers
 	ForceSandboxMode           bool          `config:"force_sandbox_mode"`
@@ -914,7 +920,7 @@ func newURLPolicy(cfg *Config) (*urlpolicy.Policy, error) {
 			},
 			urlpolicy.CategoryPublicAPI: {
 				Entries:  cfg.AllowedHostsPublicAPI,
-				Builtins: nonEmpty(urlOrigin(cfg.PublicAPIURL)),
+				Builtins: nonEmpty(urlOrigin(cfg.PublicAPIURL), urlOrigin(cfg.MarketplacePublicURL)),
 			},
 			urlpolicy.CategoryRunnerBootstrap: {
 				Entries:  cfg.AllowedHostsRunnerBootstrap,
@@ -933,6 +939,18 @@ func newURLPolicy(cfg *Config) (*urlpolicy.Policy, error) {
 		return nil, fmt.Errorf("invalid allowed hosts config: %w", err)
 	}
 	return policy, nil
+}
+
+// MarketplacePublicBaseURL is the base URL for OIDC issuer and Marketplace
+// delivery URLs. Prefers MarketplacePublicURL when set.
+func (c *Config) MarketplacePublicBaseURL() string {
+	if c == nil {
+		return ""
+	}
+	if base := strings.TrimSpace(c.MarketplacePublicURL); base != "" {
+		return strings.TrimRight(base, "/")
+	}
+	return strings.TrimRight(c.PublicAPIURL, "/")
 }
 
 func urlOrigin(raw string) string {
