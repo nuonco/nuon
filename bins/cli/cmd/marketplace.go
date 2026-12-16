@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/nuonco/nuon/bins/cli/internal/services/apps"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
@@ -53,21 +54,31 @@ func (c *cli) marketplaceCmd() *cobra.Command {
 	command.AddCommand(stage)
 
 	var releaseReq models.ServiceCreateAWSMarketplaceContainerVersionRequest
+	var releaseRunner apps.MarketplaceRunnerRelease
 	var releaseWait bool
 	var releaseTimeout time.Duration
 	release := &cobra.Command{
 		Use: "release", Short: "Publish a container add-on version from images already pushed to AWS Marketplace", Args: cobra.NoArgs, Annotations: outputs,
+		Long: "Starts the change set that publishes a container add-on version with the --image URIs. AWS Marketplace scans the images before the version is available; pass --wait to follow it.\n\n" +
+			"With --runner (or --runner-tag), it first copies the Nuon runner image into the app's AWS Marketplace container product with your own AWS credentials and adds it to the version. AWS Marketplace images cannot be pulled until the change set succeeds, so the command then waits for it (up to --timeout), checks that the runner tag still resolves to the copied digest, and only then records the copy, which points the runners of the app's Marketplace installs at it. If the change set fails or the wait times out, nothing is recorded; after the version is published, finish with --record-only, which checks that a version of the container product includes the image before recording it. Attestation manifests are dropped because AWS Marketplace rejects images without a platform; cosign signatures are copied alongside. Running it again skips images that are already there.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
-			return c.apps.MarketplaceRelease(cmd.Context(), appID, &releaseReq, releaseWait, releaseTimeout, PrintJSON)
+			return c.apps.MarketplaceRelease(cmd.Context(), appID, &releaseReq, &releaseRunner, releaseWait, releaseTimeout, PrintJSON)
 		}),
 	}
-	release.Flags().StringVar(&releaseReq.Version, "version", "", "Version title, for example 1.4.0")
-	release.Flags().StringArrayVar(&releaseReq.Images, "image", nil, "AWS Marketplace image URI; repeat for each image")
+	release.Flags().StringVar(&releaseReq.Version, "version", "", "Version title, for example 1.4.0 (required unless --record-only)")
+	release.Flags().StringArrayVar(&releaseReq.Images, "image", nil, "AWS Marketplace image URI; repeat for each image (required unless --runner or --record-only)")
 	release.Flags().StringVar(&releaseReq.ReleaseNotes, "notes", "", "Release notes")
-	release.Flags().BoolVar(&releaseWait, "wait", false, "Wait for the AWS Marketplace scan to finish")
-	release.Flags().DurationVar(&releaseTimeout, "timeout", 2*time.Hour, "Maximum wait with --wait")
-	_ = release.MarkFlagRequired("version")
-	_ = release.MarkFlagRequired("image")
+	release.Flags().BoolVar(&releaseWait, "wait", false, "Wait for the AWS Marketplace scan to finish (always on with --runner)")
+	release.Flags().DurationVar(&releaseTimeout, "timeout", 2*time.Hour, "Maximum wait for the AWS Marketplace change set")
+	release.Flags().DurationVar(&releaseTimeout, "wait-timeout", 2*time.Hour, "Alias for --timeout")
+	_ = release.Flags().MarkHidden("wait-timeout")
+	release.Flags().BoolVar(&releaseRunner.Copy, "runner", false, "Copy the runner image into the container product, add it to the version, and point the runners of the app's Marketplace installs at it once the version is published")
+	release.Flags().StringVar(&releaseRunner.Tag, "runner-tag", "", "Runner version to copy (default: the version the control plane runs); implies --runner")
+	release.Flags().StringVar(&releaseRunner.Source, "runner-source", "", "Runner image repository to copy from (default: the control plane's runner image); implies --runner")
+	release.Flags().StringVar(&releaseRunner.Repository, "runner-repository", "", "AWS Marketplace repository for the runner (default: <repository_prefix>/runner); implies --runner")
+	release.Flags().StringVar(&releaseRunner.AWSProfile, "aws-profile", "", "AWS profile that can push to the container product's repositories (default: the standard AWS credential chain)")
+	release.Flags().BoolVar(&releaseRunner.DryRun, "dry-run", false, "Show what would be copied and published without changing anything")
+	release.Flags().BoolVar(&releaseRunner.RecordOnly, "record-only", false, "Only record a runner image that is already published, for example after a timed out release; reads its digest from the registry and needs aws-marketplace:DescribeEntity")
 	command.AddCommand(release)
 
 	var csWait bool
@@ -117,6 +128,28 @@ func (c *cli) marketplaceCmd() *cobra.Command {
 	listingPublish.Flags().BoolVarP(&publishYes, "yes", "y", false, "Skip the confirmation prompt")
 	listing.AddCommand(listingPublish)
 	command.AddCommand(listing)
+
+	templates := &cobra.Command{
+		Use: "templates", Short: "List and retire the Quick Launch template revisions buyers can launch",
+		Long: "Each staged template that changes the stack is added to the Quick Launch delivery option with a dated title. Older revisions stay listed, so stacks launched from them can still be updated, until you retire them. AWS Marketplace allows 20 templates per delivery option.",
+	}
+	templates.AddCommand(&cobra.Command{
+		Use: "list", Short: "List template revisions, newest first, with how many installs run each", Args: cobra.NoArgs, Annotations: outputs,
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			return c.apps.MarketplaceTemplates(cmd.Context(), appID, PrintJSON)
+		}),
+	})
+	var retireYes bool
+	templatesRetire := &cobra.Command{
+		Use: "retire <revision-id>", Short: "Remove a template revision from the Quick Launch delivery option", Args: cobra.ExactArgs(1), Annotations: outputs,
+		Long: "Starts an AWS Marketplace change set that removes the revision. Stacks launched from it keep running, but buyers can no longer launch or update from it. The newest revision cannot be retired.",
+		Run: c.wrapCmd(func(cmd *cobra.Command, args []string) error {
+			return c.apps.MarketplaceTemplateRetire(cmd.Context(), appID, args[0], retireYes, PrintJSON)
+		}),
+	}
+	templatesRetire.Flags().BoolVarP(&retireYes, "yes", "y", false, "Skip the confirmation prompt")
+	templates.AddCommand(templatesRetire)
+	command.AddCommand(templates)
 
 	var token, agreementID, productID, installRegion string
 	var inputs []string

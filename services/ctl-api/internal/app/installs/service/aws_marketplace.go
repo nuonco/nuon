@@ -49,6 +49,7 @@ type marketplaceSubscription struct {
 	cfg         *app.AppAWSMarketplaceConfig
 	seller      awsmarketplace.Seller
 	accountID   string
+	licenseARN  string
 	agreementID string
 	productID   string
 }
@@ -110,6 +111,7 @@ func (s *service) resolveMarketplaceSubscription(ctx context.Context, candidates
 			cfg:         cfg,
 			seller:      seller,
 			accountID:   customer.AccountID,
+			licenseARN:  customer.LicenseArn,
 			agreementID: agreementID,
 			productID:   productID,
 		}, nil
@@ -238,6 +240,8 @@ func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSub
 		},
 		Labels:      helpers.MarketplaceInstallLabels(sub.agreementID, sub.accountID, awsmarketplace.AgreementStatusActive),
 		SandboxMode: org.SandboxMode,
+
+		AWSMarketplaceLicenseARN: sub.licenseARN,
 	}
 	install, err := s.helpers.CreateInstall(ctx, sub.cfg.AppID, params)
 	if isUniqueViolation(err) {
@@ -317,6 +321,9 @@ func (s *service) shareMarketplaceParameters(ctx *gin.Context, sub *marketplaceS
 		out.Region = install.AWSAccount.Region
 	}
 	if err := s.helpers.EnsureMarketplaceAgreementCheck(ctx, install.ID); err != nil {
+		return nil, err
+	}
+	if err := s.helpers.RecordMarketplaceLicenseARN(ctx, install, sub.licenseARN); err != nil {
 		return nil, err
 	}
 

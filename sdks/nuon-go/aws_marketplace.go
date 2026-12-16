@@ -42,6 +42,26 @@ func (c *client) CreateAppAWSMarketplaceContainerVersion(ctx context.Context, ap
 	return resp.Payload, nil
 }
 
+func (c *client) GetAppAWSMarketplaceRunnerImage(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceRunnerImageTarget, error) {
+	resp, err := c.genClient.Operations.GetAppAWSMarketplaceRunnerImage(&operations.GetAppAWSMarketplaceRunnerImageParams{
+		Context: ctx, AppID: appID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
+func (c *client) CreateAppAWSMarketplaceRunnerImage(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceRunnerImageRequest) (*models.ServiceAWSMarketplaceRunnerImageRecorded, error) {
+	resp, err := c.genClient.Operations.CreateAppAWSMarketplaceRunnerImage(&operations.CreateAppAWSMarketplaceRunnerImageParams{
+		Context: ctx, AppID: appID, Req: req,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
 func (c *client) GetAppAWSMarketplaceChangeSet(ctx context.Context, appID, changeSetID string) (*models.AwsmarketplaceChangeSet, error) {
 	resp, err := c.genClient.Operations.GetAppAWSMarketplaceChangeSet(&operations.GetAppAWSMarketplaceChangeSetParams{
 		Context: ctx, AppID: appID, ChangeSetID: changeSetID,
@@ -95,6 +115,36 @@ func (c *client) CreateAppAWSMarketplaceListing(ctx context.Context, appID strin
 func (c *client) PublishAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.AppAppAWSMarketplaceListing, error) {
 	resp, err := c.genClient.Operations.PublishAppAWSMarketplaceListing(&operations.PublishAppAWSMarketplaceListingParams{
 		Context: ctx, AppID: appID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
+func (c *client) GetAppAWSMarketplaceTemplateRevisions(ctx context.Context, appID string) ([]*models.AppAppAWSMarketplaceTemplateRevision, error) {
+	resp, err := c.genClient.Operations.GetAppAWSMarketplaceTemplateRevisions(&operations.GetAppAWSMarketplaceTemplateRevisionsParams{
+		Context: ctx, AppID: appID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
+func (c *client) RetireAppAWSMarketplaceTemplateRevision(ctx context.Context, appID, revisionID string) (*models.AppAppAWSMarketplaceTemplateRevision, error) {
+	resp, err := c.genClient.Operations.RetireAppAWSMarketplaceTemplateRevision(&operations.RetireAppAWSMarketplaceTemplateRevisionParams{
+		Context: ctx, AppID: appID, RevisionID: revisionID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
+func (c *client) GetInstallAWSMarketplaceTemplate(ctx context.Context, installID string) (*models.ServiceAWSMarketplaceInstallTemplate, error) {
+	resp, err := c.genClient.Operations.GetInstallAWSMarketplaceTemplate(&operations.GetInstallAWSMarketplaceTemplateParams{
+		Context: ctx, InstallID: installID,
 	}, c.getOrgIDAuthInfo())
 	if err != nil {
 		return nil, err

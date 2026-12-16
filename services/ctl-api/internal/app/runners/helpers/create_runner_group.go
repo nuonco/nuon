@@ -65,6 +65,11 @@ func (h *Helpers) CreateInstallRunnerGroup(ctx context.Context, install *app.Ins
 		instanceType = app.DefaultInstanceTypeForPlatform(install.AppRunnerConfig.CloudPlatform)
 	}
 
+	imageURL, imageTag, err := h.InstallRunnerImage(ctx, install)
+	if err != nil {
+		return nil, err
+	}
+
 	groups := append(app.CommonRunnerGroupSettingsGroups[:], app.DefaultInstallRunnerGroupSettingsGroups[:]...)
 	runnerGroup := app.RunnerGroup{
 		OwnerID:   install.ID,
@@ -82,8 +87,8 @@ func (h *Helpers) CreateInstallRunnerGroup(ctx context.Context, install *app.Ins
 		},
 		Settings: app.RunnerGroupSettings{
 			SandboxMode:       sandboxMode,
-			ContainerImageURL: h.runnerImageURLForPlatform(install.AppRunnerConfig.CloudPlatform),
-			ContainerImageTag: h.cfg.RunnerContainerImageTag,
+			ContainerImageURL: imageURL,
+			ContainerImageTag: imageTag,
 			RunnerAPIURL:      firstNonEmpty(install.AppRunnerConfig.RunnerAPIURL, h.cfg.RunnerAPIURL),
 			HeartBeatTimeout:  defaultRunnerGroupHeartBeatTimeout,
 			EnableLogging:     true,

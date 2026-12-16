@@ -81,7 +81,11 @@ func (t *Templates) getAWSTemplate(inp *stacks.TemplateInput) (*cloudformation.T
 
 		// CloudWatch: logs
 		tmpl.Resources["RunnerCloudWatchLogGroup"] = t.getRunnerCloudWatchLogGroup(inp, tb)
-		tmpl.Resources["RunnerCloudWatchLogStream"] = t.getRunnerCloudWatchLogStream(inp, tb)
+		// Nothing writes to this stream. A log stream cannot be updated in place, so in a Marketplace
+		// stack any change to the reference that names it fails the stack update; leave it out there.
+		if !inp.MarketplaceCompile {
+			tmpl.Resources["RunnerCloudWatchLogStream"] = t.getRunnerCloudWatchLogStream(inp, tb)
+		}
 		tmpl.Resources["RunnerCloudWatchLogPolicy"] = t.getRunnerCloudWatchLogPolicy(inp, tb)
 		maps.Copy(tmpl.Resources, t.getTelemetryExportResources(inp, tb))
 	}
@@ -211,6 +215,9 @@ func (t *Templates) getAWSTemplate(inp *stacks.TemplateInput) (*cloudformation.T
 
 	if inp.MarketplaceCompile {
 		if err := validateManagedPolicySizes(tmpl); err != nil {
+			return nil, err
+		}
+		if err := validateTemplateLimits(tmpl); err != nil {
 			return nil, err
 		}
 	}
