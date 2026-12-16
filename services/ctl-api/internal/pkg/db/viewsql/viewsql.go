@@ -52,6 +52,9 @@ var DriftsViewV5 string
 //go:embed drifts_view_v6.sql
 var DriftsViewV6 string
 
+//go:embed install_resource_state_view_v1.sql
+var InstallResourceStateViewV1 string
+
 //go:embed drifts_view_v7.sql
 var DriftsViewV7 string
 

@@ -4,6 +4,7 @@ import { useInstallRouteMatch } from '@/hooks/use-install-path'
 import { useNewInstallIA } from '@/hooks/use-new-install-ia'
 import {
   installRouteShouldRevalidate,
+  redirectDeploymentsRoute,
   redirectLegacyInstallRoute,
   redirectNestedInstallRoute,
   redirectToNewInstallPage,
@@ -27,6 +28,12 @@ import { NewInstallComponents } from './NewInstallComponents'
 import { NewInstallImages } from './NewInstallImages'
 import { NewInstallSandbox } from './NewInstallSandbox'
 import { NewInstallHealth } from './NewInstallHealth'
+import {
+  NewInstallReconcile,
+  NewInstallReconcileHistory,
+  NewInstallReconcileLive,
+  NewInstallReconcileOverview,
+} from './NewInstallReconcile'
 import { NewInstallState } from './NewInstallState'
 import { NewInstallStack } from './NewInstallStack'
 import { NewInstallRoles } from './NewInstallRoles'
@@ -185,6 +192,7 @@ const installChildren = (): RouteObject[] => [
     children: [
       {
         path: 'deployments',
+        loader: redirectDeploymentsRoute,
         element: <Deployments />,
       },
       {
@@ -208,6 +216,15 @@ const installChildren = (): RouteObject[] => [
       {
         path: 'health',
         element: <NewInstallHealth />,
+      },
+      {
+        path: 'reconcile',
+        element: <NewInstallReconcile />,
+        children: [
+          { index: true, element: <NewInstallReconcileOverview /> },
+          { path: 'live', element: <NewInstallReconcileLive /> },
+          { path: 'history', element: <NewInstallReconcileHistory /> },
+        ],
       },
       {
         path: 'operations',

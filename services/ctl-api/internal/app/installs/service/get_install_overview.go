@@ -257,21 +257,12 @@ func (s *service) installBranchTracking(ctx context.Context, install *app.Instal
 	return tracking, nil
 }
 
-func installTrackingRuns(db *gorm.DB, orgID, branchID string) *gorm.DB {
-	return db.Model(&app.AppBranchRun{}).
-		Where(app.AppBranchRun{OrgID: orgID, AppBranchID: branchID}).
-		Where("app_branch_runs.no_config_changes = ?", false).
-		Where("app_branch_runs.plan_only = ?", false).
-		Where("app_branch_runs.run_type IS DISTINCT FROM ?", app.AppBranchRunTypeGitPreview).
-		Where("NOT EXISTS (SELECT 1 FROM app_branch_run_previews p WHERE p.app_branch_run_id = app_branch_runs.id AND p.deleted_at = 0)")
-}
-
 func (s *service) installSuccessfulBranchRuns(ctx context.Context, install *app.Install, tracking *InstallBranchTracking, appliedRun *app.AppBranchRun) error {
 	if tracking.BranchID == "" || install.AppConfigID == "" {
 		return nil
 	}
 	var selectedRun app.AppBranchRun
-	err := installTrackingRuns(s.db.WithContext(ctx), install.OrgID, tracking.BranchID).
+	err := syncstatus.InstallTrackingRuns(s.db.WithContext(ctx), install.OrgID, tracking.BranchID).
 		Where(app.AppBranchRun{AppConfigID: install.AppConfigID}).
 		Preload("VCSConnectionCommit").
 		Order("created_at DESC, id DESC").
@@ -284,7 +275,7 @@ func (s *service) installSuccessfulBranchRuns(ctx context.Context, install *app.
 	}
 	tracking.SelectedCommit = commitFromRun(&selectedRun)
 
-	behind := installTrackingRuns(s.db.WithContext(ctx), install.OrgID, tracking.BranchID).
+	behind := syncstatus.InstallTrackingRuns(s.db.WithContext(ctx), install.OrgID, tracking.BranchID).
 		Where(app.AppBranchRun{Status: "success"}).
 		Where("app_branch_runs.created_at < ? OR (app_branch_runs.created_at = ? AND app_branch_runs.id <= ?)",
 			selectedRun.CreatedAt, selectedRun.CreatedAt, selectedRun.ID)

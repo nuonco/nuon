@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgtype"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/config"
@@ -119,14 +120,39 @@ func (s *service) applyInstallInputsUpdate(ctx context.Context, install *app.Ins
 		return nil, err
 	}
 
+	reconcileMode := app.InstallReconcileModeOff
+	if !planOnly && !inputsOnly {
+		mode, err := s.helpers.InstallReconcileMode(ctx, install.ID)
+		if err != nil {
+			return nil, err
+		}
+		reconcileMode = mode
+		if reconcileMode == app.InstallReconcileModeOff {
+			if err := s.helpers.CheckReconcileExclusive(ctx, install.ID, workflowType, checkMetadata, planOnly); err != nil {
+				return nil, err
+			}
+		}
+	}
+
 	var inputs *app.InstallInputs
 	var metadata map[string]string
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var err error
 		inputs, metadata, err = s.persistInstallInputsUpdateTx(ctx, tx, install, patch, deployDependents, inputsOnly)
-		return err
+		if err != nil || !inputsOnly || planOnly {
+			return err
+		}
+		return s.syncStatus.WithDB(tx).RecordSavedInputs(ctx, install.ID, inputs.ID)
 	}); err != nil {
 		return nil, err
+	}
+
+	if reconcileMode != app.InstallReconcileModeOff {
+		if err := s.syncStatus.NotifyTargetChanged(ctx, install.OrgID, install.ID, "inputs-change", 1, app.ReconcileSource{Kind: "inputs", ID: inputs.ID}); err != nil {
+			s.l.Warn("unable to notify reconcile of input update",
+				zap.String("install_id", install.ID), zap.Error(err))
+		}
+		return inputs, nil
 	}
 
 	installInputsID := ""

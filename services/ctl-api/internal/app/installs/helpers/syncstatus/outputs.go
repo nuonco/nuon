@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	"gorm.io/gorm"
 )
 
 func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncStatusState, status *InstallResourceSyncStatus, summary bool) error {
@@ -29,10 +31,15 @@ func (s *Helpers) applyOutputDrift(ctx context.Context, st *installResourceSyncS
 		OutputsState   string          `gorm:"column:outputs_state"`
 		ChangedOutputs json.RawMessage `gorm:"column:changed_outputs;type:jsonb"`
 	}
-	if err := s.db.WithContext(ctx).Table("install_output_drifts_view_v1").
-		Select("resource_id", "outputs_state", "changed_outputs").
-		Where("install_id = ? AND org_id = ?", st.install.ID, st.install.OrgID).
-		Scan(&rows).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SET LOCAL jit = off").Error; err != nil {
+			return err
+		}
+		return tx.Table("install_output_drifts_view_v1").
+			Select("resource_id", "outputs_state", "changed_outputs").
+			Where("install_id = ? AND org_id = ?", st.install.ID, st.install.OrgID).
+			Scan(&rows).Error
+	}); err != nil {
 		return fmt.Errorf("unable to get output drift: %w", err)
 	}
 	byResource := make(map[string]int, len(rows))

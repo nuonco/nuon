@@ -9,7 +9,10 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/viewsql"
 )
 
-const InputsDriftView = "inputs_drift_view_v1"
+const (
+	InputsDriftView          = "inputs_drift_view_v1"
+	InstallResourceStateView = "install_resource_state_view_v1"
+)
 
 type InputsDrift struct {
 	ResourceType       string        `gorm:"->;-:migration"`
@@ -49,6 +52,11 @@ func (d *InputsDrift) Views(db *gorm.DB) []migrations.View {
 		{
 			Name:          InputsDriftView,
 			SQL:           viewsql.InputsDriftViewV1,
+			AlwaysReapply: true,
+		},
+		{
+			Name:          InstallResourceStateView,
+			SQL:           viewsql.InstallResourceStateViewV1,
 			AlwaysReapply: true,
 		},
 		{
