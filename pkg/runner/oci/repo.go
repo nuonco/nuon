@@ -57,9 +57,9 @@ func GetRepo(ctx context.Context, cfg *configs.OCIRegistryRepository) (*remote.R
 	}
 
 	client := registryclient.For(ctx)
-	if cfg.ManagedCredential {
+	if cfg.ManagedCredential && strings.HasPrefix(cfg.LoginServer, "http://") {
 		client = registryclient.ForManaged(ctx, repo.Reference.Host())
-		repo.PlainHTTP = strings.HasPrefix(cfg.LoginServer, "http://")
+		repo.PlainHTTP = true
 	}
 
 	// Always give every repository its own isolated auth client and cache.
