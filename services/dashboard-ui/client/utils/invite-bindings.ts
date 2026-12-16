@@ -5,7 +5,11 @@ import type {
   TResourceKind,
   TRoleDefinitionView,
 } from '@/types'
-import { formatWildcardScope, type TRoleAssignment } from './role-bindings'
+import {
+  compactScope,
+  formatWildcardScope,
+  type TRoleAssignment,
+} from './role-bindings'
 import { humanize } from './string-utils'
 
 export type TInviteScopeKind = Extract<TResourceKind, 'org' | 'app' | 'install'>
@@ -19,8 +23,7 @@ const SCOPE_LABELS: Record<TInviteScopeKind, string> = {
 }
 
 const INELIGIBLE_REASONS: Record<string, string> = {
-  insufficient_grant_authority:
-    'You can only grant roles you hold org-wide.',
+  insufficient_grant_authority: 'You can only grant roles you hold org-wide.',
   invalid_definition: 'This role definition is invalid.',
 }
 
@@ -75,6 +78,7 @@ export function inviteBindingSummary(
           ? formatWildcardScope(kind)
           : (SCOPE_LABELS[kind as TInviteScopeKind] ?? humanize(kind)),
     scopeId: kind === 'org' || id === '*' ? undefined : id,
+    summary: compactScope(kind, id),
   }
 }
 
@@ -96,6 +100,7 @@ export function inviteAssignments(
           key: 'legacy',
           title: roleTitle(invite.role_type),
           scope: 'Org-wide',
+          summary: 'Org-wide',
           readOnly: false,
         },
       ]

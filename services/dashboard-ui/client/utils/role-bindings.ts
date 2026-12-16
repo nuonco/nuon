@@ -6,6 +6,8 @@ export type TRoleAssignment = {
   title: string
   scope: string
   scopeId?: string
+  // One-line scope for lists, such as "App" or "All installs". Lists leave IDs to detail views.
+  summary: string
   readOnly: boolean
 }
 
@@ -18,6 +20,17 @@ export function formatWildcardScope(kind: string): string {
     return `All ${kind}s · current and future`
   }
   return `${humanize(kind)} · All of this kind`
+}
+
+export function compactScope(kind?: string, id?: string): string {
+  if (!kind) return 'Scope unavailable'
+  if (kind === 'org') return 'Org-wide'
+  if (id === '*') {
+    return kind === 'app' || kind === 'install'
+      ? `All ${kind}s`
+      : `All ${humanize(kind).toLowerCase()}`
+  }
+  return humanize(kind)
 }
 
 export function roleAssignments(
@@ -44,6 +57,7 @@ export function roleAssignments(
               ? binding.org_id
               : undefined
             : scopeId,
+        summary: compactScope(kind, scopeId),
         readOnly: isReadOnlyBinding(binding),
       }
     })
@@ -55,6 +69,7 @@ export function roleAssignments(
       role.title ||
       (role.role_type ? roleTitle(role.role_type) : 'Unknown role'),
     scope: 'Legacy role · Scope unavailable',
+    summary: 'Legacy role',
     readOnly: false,
   }))
 }

@@ -1,23 +1,48 @@
 import { afterEach, expect, test } from 'bun:test'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { nativeRoleBindings } from '@/lib/fixtures/role-bindings'
 import { roleAssignments } from '@/utils/role-bindings'
 import { RoleAssignments } from './RoleAssignments'
 
 afterEach(cleanup)
 
-test('renders every assignment with scope and locks only system/workload grants', () => {
+test('shows the org-wide role first, hides the rest behind +N more, and lists all of them on hover', () => {
+  // Put the Org Admin last so ordering is observable.
+  const bindings = [...nativeRoleBindings.slice(1), nativeRoleBindings[0]]
   render(
     <RoleAssignments
-      assignments={roleAssignments({ role_bindings: nativeRoleBindings })}
+      assignments={roleAssignments({ role_bindings: bindings })}
     />
   )
-  expect(screen.getAllByRole('listitem')).toHaveLength(4)
-  expect(screen.getByText('Org Admin')).toBeInTheDocument()
-  expect(screen.getByText('app-acme-payments')).toBeInTheDocument()
-  expect(screen.getByText('All installs · current and future')).toBeInTheDocument()
-  expect(screen.getAllByText('System · Not editable')).toHaveLength(1)
-  expect(screen.queryByRole('button', { name: /edit/i })).toBeNull()
+  const rows = screen.getAllByRole('listitem')
+  expect(rows).toHaveLength(2)
+  expect(rows[0]).toHaveTextContent('Org Admin· Org-wide')
+  expect(rows[1]).toHaveTextContent('App Reader· App')
+  expect(screen.queryByText('app-acme-payments')).toBeNull()
+
+  const more = screen.getByRole('button', {
+    name: 'Show all 4 role assignments',
+  })
+  expect(more).toHaveTextContent('+2 more')
+  fireEvent.focus(more)
+  expect(screen.getByText('App · app-acme-payments')).toBeInTheDocument()
+  expect(
+    screen.getByText('All installs · current and future')
+  ).toBeInTheDocument()
+  expect(screen.getByText('Runner (System)')).toBeInTheDocument()
+})
+
+test('shows three roles in full rather than trading the last one for +1 more', () => {
+  render(
+    <RoleAssignments
+      assignments={roleAssignments({
+        role_bindings: nativeRoleBindings.slice(0, 3),
+      })}
+    />
+  )
+  expect(screen.getAllByRole('listitem')).toHaveLength(3)
+  expect(screen.getByText('· All installs')).toBeInTheDocument()
+  expect(screen.queryByRole('button')).toBeNull()
 })
 
 test('renders the authoritative empty state', () => {
@@ -25,7 +50,7 @@ test('renders the authoritative empty state', () => {
   expect(screen.getByText('No role assignments')).toBeInTheDocument()
 })
 
-test('retains a missing-role binding with its scope and source', () => {
+test('retains a missing-role binding with its scope and system marker', () => {
   render(
     <RoleAssignments
       assignments={roleAssignments({
@@ -42,8 +67,8 @@ test('retains a missing-role binding with its scope and source', () => {
       })}
     />
   )
-  expect(screen.getAllByRole('listitem')).toHaveLength(1)
-  expect(screen.getByText('role-unavailable')).toBeInTheDocument()
-  expect(screen.getByText('app-acme')).toBeInTheDocument()
-  expect(screen.getByText('System · Not editable')).toBeInTheDocument()
+  const row = screen.getByRole('listitem')
+  expect(row).toHaveTextContent('role-unavailable· App')
+  expect(row).toHaveAttribute('title', 'App · app-acme')
+  expect(screen.getByText('System')).toBeInTheDocument()
 })

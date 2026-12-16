@@ -9,6 +9,13 @@ export const MultipleScopes = () => (
     assignments={roleAssignments({ role_bindings: nativeRoleBindings })}
   />
 )
+export const ThreeRoles = () => (
+  <RoleAssignments
+    assignments={roleAssignments({
+      role_bindings: nativeRoleBindings.slice(0, 3),
+    })}
+  />
+)
 export const Empty = () => <RoleAssignments assignments={[]} />
 export const Legacy = () => (
   <RoleAssignments
