@@ -11,6 +11,7 @@ export const Default = () => (
   <ModalStory>
     <DeleteApiTokenModal
       tokenName="ci-deploy"
+      tokenId="tok0acmeci0000000000000000"
       isPending={false}
       error={null}
       onSubmit={noop}
@@ -22,6 +23,7 @@ export const Pending = () => (
   <ModalStory>
     <DeleteApiTokenModal
       tokenName="ci-deploy"
+      tokenId="tok0acmeci0000000000000000"
       isPending={true}
       error={null}
       onSubmit={noop}
@@ -33,6 +35,7 @@ export const WithError = () => (
   <ModalStory>
     <DeleteApiTokenModal
       tokenName="ci-deploy"
+      tokenId="tok0acmeci0000000000000000"
       isPending={false}
       error={{ error: 'Token not found', description: '', user_error: true }}
       onSubmit={noop}
