@@ -184,12 +184,6 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 		"MANAGEMENT_REGION=" + aws.Region,
 		"AWS_REGION=" + aws.Region,
 		"APP_REGION=" + aws.Region,
-		"BLOB_STORAGE_PROVIDER=s3",
-		"BLOB_STORAGE_BUCKET=" + aws.BlobBucket,
-		"BLOB_STORAGE_REGION=" + aws.Region,
-		"AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET=" + aws.CFNBucket,
-		"AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET_REGION=" + aws.Region,
-		"AWS_CLOUDFORMATION_STACK_TEMPLATE_BASE_URL=" + CFNTemplateBaseURL(aws.CFNBucket, aws.Region),
 		"CLOUD_PROVIDER=aws",
 		"PUBLIC_API_URL=" + publicAPIURL,
 		"RUNNER_API_URL=" + runnerAPIURL,
@@ -217,11 +211,48 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 		"",
 	}
 
+	storage, err := storageLines(aws)
+	if err != nil {
+		return err
+	}
+	lines = append(lines, storage...)
+
 	content := strings.Join(lines, "\n")
 	if err := os.WriteFile(paths.EnvFile, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("write env file %s: %w", paths.EnvFile, err)
 	}
 	return nil
+}
+
+func storageLines(aws AWSSettings) ([]string, error) {
+	if !aws.UsesLocalStorage() {
+		return []string{
+			"# Store images in ECR and files in S3",
+			"BLOB_STORAGE_PROVIDER=s3",
+			"BLOB_STORAGE_BUCKET=" + aws.BlobBucket,
+			"BLOB_STORAGE_REGION=" + aws.Region,
+			"AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET=" + aws.CFNBucket,
+			"AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET_REGION=" + aws.Region,
+			"AWS_CLOUDFORMATION_STACK_TEMPLATE_BASE_URL=" + CFNTemplateBaseURL(aws.CFNBucket, aws.Region),
+			"",
+		}, nil
+	}
+
+	secret, err := randomHex(32)
+	if err != nil {
+		return nil, err
+	}
+	return []string{
+		"# Store images and files in local Docker volumes",
+		"COMPOSE_PROFILES=embedded-registry",
+		embeddedRegistryKey + "=true",
+		"EMBEDDED_REGISTRY_URL=http://registry:8094",
+		"EMBEDDED_REGISTRY_TOKEN_SECRET=" + secret,
+		"EMBEDDED_REGISTRY_STORAGE_PATH=/data/registry",
+		"BLOB_STORAGE_PROVIDER=filesystem",
+		"BLOB_STORAGE_PATH=/data/blobs",
+		"",
+	}, nil
 }
 
 func randomHex(nBytes int) (string, error) {

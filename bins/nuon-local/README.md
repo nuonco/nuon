@@ -30,7 +30,7 @@ From the repository root:
 go run ./bins/nuon-local init
 ```
 
-On first run, `nuon-local init` creates `~/.nuon-local/.env` (mode `0600`) with generated local secrets, a throwaway RSA PEM for `GITHUB_APP_KEY`, required `ctl-api` middleware stacks, and Tailscale Funnel URLs if detected. Existing `.env` files are preserved on subsequent runs.
+On first run, `nuon-local init` creates `~/.nuon-local/.env` (mode `0600`) with generated local secrets, a throwaway RSA PEM for `GITHUB_APP_KEY`, required `ctl-api` middleware stacks, local storage settings, and Tailscale Funnel URLs if detected. Existing `.env` files are preserved on subsequent runs.
 
 If you want to skip Tailscale Funnel detection and keep `http://localhost:8081` / `http://localhost:8083`, pass `--disable-tailscale` (or set `DISABLE_TAILSCALE=true`).
 
@@ -96,9 +96,20 @@ Service logs are streamed to `/tmp/nuon_local/<service>.log` by the `log-collect
 - `NUON_LOCAL_CFN_TEMPLATE_BUCKET` — S3 bucket for `AWS_CLOUDFORMATION_STACK_TEMPLATE_BUCKET`
 - `NUON_LOCAL_MANAGEMENT_IAM_ROLE_ARN` — IAM role ARN for `MANAGEMENT_IAM_ROLE_ARN` (used by `ctl-api` for ECR repo management and S3 access)
 
-The five AWS settings have **no defaults**. `init` fails with the list of missing values rather than writing placeholder account IDs or buckets. Each one can come from its flag (`--aws-account-id`, `--aws-region`, `--blob-storage-bucket`, `--cfn-template-bucket`, `--management-iam-role-arn`), its `NUON_LOCAL_*` variable, or, with `--from-terraform`, the Terraform outputs. Flags and variables win over Terraform outputs.
+The AWS settings are only needed to [store images and files in AWS](#optional-store-images-and-files-in-aws). Set any of the account, bucket or role values and `init` requires all five. Each one can come from its flag (`--aws-account-id`, `--aws-region`, `--blob-storage-bucket`, `--cfn-template-bucket`, `--management-iam-role-arn`), its `NUON_LOCAL_*` variable, or, with `--from-terraform`, the Terraform outputs. Flags and variables win over Terraform outputs.
 
-## AWS ECR & S3 setup (Terraform)
+## Storage
+
+By default everything is stored in Docker volumes, and no AWS account is needed:
+
+- `registry`: app images, served by the `registry` service on `localhost:8094`
+- `blobs`: files `ctl-api` would otherwise keep in S3
+
+Without a CloudFormation template bucket, AWS install stacks have no CloudFormation quick link. Apply them with Terraform instead.
+
+Runners outside Docker cannot reach the `registry` service yet, so installs in a real cloud account still need ECR.
+
+## Optional: store images and files in AWS
 
 To provision S3 buckets and the management IAM role (for per-app ECR repos) in your AWS account:
 
@@ -110,9 +121,9 @@ cd ../../..
 go run ./bins/nuon-local init --from-terraform --no-tty
 ```
 
-Interactive `init` (run in a terminal) asks for the account ID and region, then offers to run Terraform for you. Use `--no-tty` (or pipe the output) for scripts and agents. `init` does not run Terraform in that mode, so `terraform apply` must already have succeeded.
+Interactive `init` (run in a terminal) asks where to store images and files. Choose S3 and ECR, and it asks for the account ID and region, then offers to run Terraform for you. Use `--no-tty` (or pipe the output) for scripts and agents. `init` does not run Terraform in that mode, so `terraform apply` must already have succeeded.
 
-`init` writes `~/.nuon-local/.env` only when the file is missing. To change AWS settings, delete the file and run `init` again. `--force` also regenerates the database and OIDC secrets, so existing volumes need `down -v` before they work again. `compose.yaml` mounts `~/.aws` read-only and forwards `AWS_PROFILE` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` into `ctl-api` and `ctl-api-worker`.
+`init` writes `~/.nuon-local/.env` only when the file is missing. To switch between local and AWS storage, run `down -v` first, then `init --force`: existing apps and files stay where they were created. `--force` also regenerates the database and OIDC secrets, so existing volumes need `down -v` before they work again. `compose.yaml` mounts `~/.aws` read-only and forwards `AWS_PROFILE` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` into `ctl-api` and `ctl-api-worker`.
 
 ## Known limitations (WIP)
 

@@ -17,7 +17,7 @@ var flagSkipSSO bool
 
 var startCmd = &cobra.Command{
 	Use:   "start",
-	Short: "Check AWS SSO, start the nuon-local Docker services, and keep SSO refreshed",
+	Short: "Start the nuon-local Docker services, keeping AWS SSO refreshed if they use S3 and ECR",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		paths, err := resolvePaths()
 		if err != nil {
@@ -42,7 +42,13 @@ var startCmd = &cobra.Command{
 			return err
 		}
 
-		if !flagSkipSSO {
+		localStorage, err := config.EnvFileUsesLocalStorage(paths.EnvFile)
+		if err != nil {
+			return err
+		}
+		skipSSO := flagSkipSSO || localStorage
+
+		if !skipSSO {
 			if err := sso.Ensure(cmd.Context(), ""); err != nil {
 				return err
 			}
@@ -59,7 +65,7 @@ var startCmd = &cobra.Command{
 		fmt.Printf("  Temporal UI: http://localhost:8233\n")
 		fmt.Printf("  Logs:        /tmp/nuon_local/<service>.log\n\n")
 
-		if flagSkipSSO {
+		if skipSSO {
 			return nil
 		}
 
