@@ -9,6 +9,7 @@ import { RunnerProcesses } from './RunnerProcesses'
 import { ProcessSystemLogs } from './ProcessSystemLogs'
 import { Team } from './Team'
 import { ApiTokens } from './ApiTokens'
+import { ServiceAccount } from './ServiceAccount'
 import { ServiceAccounts } from './ServiceAccounts'
 import { VCSConnectionDetail } from './VCSConnectionDetail'
 import { Slack } from './Slack'
@@ -113,6 +114,10 @@ export const orgRoutes: RouteObject[] = [
           {
             path: ':orgId/settings/service-accounts',
             element: <ServiceAccounts />,
+          },
+          {
+            path: ':orgId/settings/service-accounts/:accountId',
+            element: <ServiceAccount />,
           },
           {
             element: <OIDCFederationGate />,
