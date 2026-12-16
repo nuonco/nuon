@@ -41,8 +41,8 @@ func VerifyMarketplaceEventsToken(issuer *oidcissuer.Issuer, connectionID, token
 	return issuer.VerifyDerivedToken(marketplaceEventsTokenPurpose, connectionID, token)
 }
 
-func MarketplaceEventsURL(issuer *oidcissuer.Issuer, connection *app.CloudConnection) string {
-	return strings.TrimRight(issuer.Issuer(), "/") + MarketplaceEventsPathPrefix + connection.ID
+func MarketplaceEventsURL(baseURL string, connection *app.CloudConnection) string {
+	return strings.TrimRight(baseURL, "/") + MarketplaceEventsPathPrefix + connection.ID
 }
 
 // MarketplacePackageBucket names the S3 bucket that serves a seller's Quick Launch
