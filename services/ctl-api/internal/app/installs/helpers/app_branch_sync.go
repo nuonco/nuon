@@ -277,7 +277,7 @@ func (h *Helpers) CreateAppBranchConfigUpdateWorkflow(ctx context.Context, input
 	if input.Callback.Namespace != "" {
 		metadata["group_workflow_namespace"] = input.Callback.Namespace
 	}
-	if diff != nil && diff.StackChanged {
+	if diff != nil && diff.StackChanged && !app.IsAWSMarketplaceInstall(&install) {
 		metadata[app.WorkflowMetadataKeyStackChanged] = "true"
 	}
 

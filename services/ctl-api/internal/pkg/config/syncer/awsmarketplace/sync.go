@@ -44,6 +44,12 @@ func Sync(ctx context.Context, db *gorm.DB, cfg *config.AppConfig, appID, appCon
 		}
 	}
 
+	obj.OrgID = orgID
+
+	if err := validateSellerConnection(ctx, db, obj); err != nil {
+		return err
+	}
+
 	if err := applyManagedListing(ctx, db, obj); err != nil {
 		return err
 	}
@@ -55,6 +61,51 @@ func Sync(ctx context.Context, db *gorm.DB, cfg *config.AppConfig, appID, appCon
 		}
 	}
 
+	return nil
+}
+
+func validateSellerConnection(ctx context.Context, db *gorm.DB, obj *app.AppAWSMarketplaceConfig) error {
+	if obj.SellerCloudConnectionID == "" {
+		return nil
+	}
+
+	var connections []app.CloudConnection
+	res := db.WithContext(ctx).
+		Select("id", "preset").
+		Where(app.CloudConnection{ID: obj.SellerCloudConnectionID, OrgID: obj.OrgID}).
+		Limit(1).
+		Find(&connections)
+	if res.Error != nil {
+		return sync.SyncInternalErr{
+			Description: "unable to get seller cloud connection",
+			Err:         res.Error,
+		}
+	}
+
+	var connection *app.CloudConnection
+	if len(connections) > 0 {
+		connection = &connections[0]
+	}
+	return checkSellerConnection(obj.SellerCloudConnectionID, connection)
+}
+
+func checkSellerConnection(id string, connection *app.CloudConnection) error {
+	if connection == nil {
+		err := fmt.Errorf("seller cloud connection %s not found", id)
+		return sync.SyncErr{
+			Resource:    "aws-marketplace",
+			Description: fmt.Sprintf("seller_cloud_connection_id %s was not found in this organization.", id),
+			Err:         err,
+		}
+	}
+	if connection.Preset != app.CloudConnectionPresetAWSMarketplaceSeller {
+		err := fmt.Errorf("cloud connection %s has preset %q", id, connection.Preset)
+		return sync.SyncErr{
+			Resource:    "aws-marketplace",
+			Description: fmt.Sprintf("seller_cloud_connection_id %s must be a cloud connection with the %s preset.", id, app.CloudConnectionPresetAWSMarketplaceSeller),
+			Err:         err,
+		}
+	}
 	return nil
 }
 

@@ -57,7 +57,7 @@ func (a *Activities) syncAppConfig(ctx context.Context, req *SyncAppConfigInput)
 
 	a.syncInstallsConfigRecord(ctx, req.AppID, req.AppConfigID)
 
-	if err := marketplacelisting.EnqueueIfManaged(ctx, a.db, a.queueClient, req.AppID); err != nil {
+	if err := marketplacelisting.EnqueueIfManaged(ctx, a.db, a.queueClient, req.AppID, req.AppConfigID); err != nil {
 		a.l.Warn("unable to enqueue aws marketplace listing reconcile",
 			zap.String("app_id", req.AppID),
 			zap.Error(err))

@@ -12,8 +12,9 @@ import (
 )
 
 // quickLaunchPolicy is shown to buyers as the permissions they need to launch
-// the install stack. It covers the resources the generated stack creates, all
-// named under the nuon-install default stack name and install ID prefixes.
+// the install stack. It covers the resources the generated stack creates, matched
+// by the suffixes and nuon- prefixes the compiler gives them, so a buyer can rename
+// the stack.
 //
 //go:embed quick_launch_policy.json
 var quickLaunchPolicyJSON []byte
@@ -69,20 +70,11 @@ type ListingDrift struct {
 // a Quick Launch delivery option, releases it as Limited, and attaches a free
 // contract offer. AWS applies the whole change set or none of it.
 func CreateListingChanges(l *config.AWSMarketplaceListingConfig, templateURL string, urls DeliveryURLs) ([]Change, error) {
-	if l == nil {
-		return nil, fmt.Errorf("aws_marketplace has no listing block")
-	}
-	if l.LogoURL == "" {
-		return nil, fmt.Errorf("listing logo_url is required to create a listing")
-	}
-	if len(l.Highlights) == 0 {
-		return nil, fmt.Errorf("listing highlights needs at least one entry to create a listing")
+	if err := ValidateCreateListing(l, urls); err != nil {
+		return nil, err
 	}
 	if templateURL == "" {
 		return nil, fmt.Errorf("a staged Quick Launch template is required to create a listing")
-	}
-	if urls.FulfillmentURL == "" || urls.LaunchURL == "" {
-		return nil, fmt.Errorf("fulfillment and launch URLs are required to create a listing")
 	}
 
 	changes := []Change{
@@ -131,6 +123,21 @@ func CreateListingChanges(l *config.AWSMarketplaceListingConfig, templateURL str
 	return changes, nil
 }
 
+// ValidateCreateListing checks everything CreateListingChanges needs besides the
+// staged template, so a listing that cannot be created fails before staging.
+func ValidateCreateListing(l *config.AWSMarketplaceListingConfig, urls DeliveryURLs) error {
+	if l == nil {
+		return fmt.Errorf("aws_marketplace has no listing block")
+	}
+	if err := l.Validate(); err != nil {
+		return err
+	}
+	if urls.FulfillmentURL == "" || urls.LaunchURL == "" {
+		return fmt.Errorf("fulfillment and launch URLs are required to create a listing")
+	}
+	return nil
+}
+
 // ListingDeliveryChanges adds the plain delivery option AWS requires to be the
 // product's one public option, and keeps the Quick Launch option Limited to the
 // allowlist until the listing is published. Making the Quick Launch option
@@ -157,13 +164,16 @@ func ListingDeliveryChanges(productID string, l *config.AWSMarketplaceListingCon
 	id, _ := ql["Id"].(string)
 	visibility, _ := ql["Visibility"].(string)
 	live := buyerAccounts(ql["Targeting"])
-	if visibility == ProductVisibilityLimited && sameAccounts(live, l.Allowlist) {
+	// AWS cannot clear targeting, so an empty allowlist leaves it as it is
+	// instead of resubmitting the same change on every reconcile.
+	allowlistMatches := len(l.Allowlist) == 0 || sameAccounts(live, l.Allowlist)
+	if visibility == ProductVisibilityLimited && allowlistMatches {
 		return drift, changes
 	}
 	if visibility != ProductVisibilityLimited {
 		drift = append(drift, ListingDrift{Field: "quick_launch_visibility", Expected: ProductVisibilityLimited, Live: visibility, DeliveryOptionID: id})
 	}
-	if !sameAccounts(live, l.Allowlist) {
+	if !allowlistMatches {
 		drift = append(drift, ListingDrift{Field: "quick_launch_allowlist", Expected: strings.Join(sorted(l.Allowlist), ", "), Live: strings.Join(sorted(live), ", "), DeliveryOptionID: id})
 	}
 	opt := map[string]any{"Id": id, "TargetVisibility": ProductVisibilityLimited}

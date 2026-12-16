@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
@@ -184,8 +185,13 @@ func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSub
 	if err != nil {
 		return nil, err
 	}
+	var cfg app.AppConfig
+	if err := s.db.WithContext(ctx).Select("id", "app_branch_id").Where(app.AppConfig{ID: sub.cfg.AppConfigID}).First(&cfg).Error; err != nil {
+		return nil, fmt.Errorf("unable to load the app config of the aws marketplace config: %w", err)
+	}
 	params := &helpers.CreateInstallParams{
-		Name: awsmarketplace.InstallName(sub.accountID, sub.agreementID),
+		AppBranchID: cfg.AppBranchID.ValueString(),
+		Name:        awsmarketplace.InstallName(sub.accountID, sub.agreementID),
 		AWSAccount: &helpers.CreateInstallAWSAccountParams{
 			Region:    region,
 			AccountID: sub.accountID,
@@ -198,13 +204,37 @@ func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSub
 		SandboxMode: org.SandboxMode,
 	}
 	install, err := s.helpers.CreateInstall(ctx, sub.cfg.AppID, params)
+	if isUniqueViolation(err) {
+		return s.existingMarketplaceInstall(ctx, sub)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("unable to create install: %w", err)
 	}
-	if _, err := s.provisionNewInstall(ctx, install.ID, false, nil); err != nil {
-		return nil, fmt.Errorf("unable to provision install: %w", err)
-	}
 	return install, nil
+}
+
+// ensureMarketplaceProvisioned starts provisioning for an install whose first
+// enrollment created it but failed before provisioning began.
+func (s *service) ensureMarketplaceProvisioned(ctx context.Context, install *app.Install) error {
+	var count int64
+	if err := s.db.WithContext(ctx).
+		Model(&app.Workflow{}).
+		Where(app.Workflow{OwnerID: install.ID, OwnerType: "installs", Type: app.WorkflowTypeProvision}).
+		Count(&count).Error; err != nil {
+		return fmt.Errorf("unable to look up install provision: %w", err)
+	}
+	if count > 0 {
+		return nil
+	}
+	if _, err := s.provisionNewInstall(ctx, install.ID, false, nil); err != nil {
+		return fmt.Errorf("unable to provision install: %w", err)
+	}
+	return nil
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.Is(err, gorm.ErrDuplicatedKey) || errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 // enrollMarketplaceSubscription maps an agreement to its install, creating it
@@ -226,14 +256,20 @@ func (s *service) enrollMarketplaceSubscription(ctx *gin.Context, sub *marketpla
 		if region == "" {
 			return sub.enrollment(AWSMarketplaceEnrollmentStatusRegionRequired), nil
 		}
-		install, err = s.createMarketplaceInstall(ctx, sub, region, inputs)
+		created, err := s.createMarketplaceInstall(ctx, sub, region, inputs)
 		if err != nil {
 			return nil, err
+		}
+		if created == nil {
+			return nil, fmt.Errorf("install for agreement %s was not found after a concurrent create", sub.agreementID)
 		}
 		install, err = s.helpers.MarketplaceInstallByAgreement(ctx, sub.cfg.OrgID, sub.agreementID)
 		if err != nil {
 			return nil, fmt.Errorf("unable to reload install: %w", err)
 		}
+	}
+	if err := s.ensureMarketplaceProvisioned(ctx, install); err != nil {
+		return nil, err
 	}
 	return s.shareMarketplaceParameters(ctx, sub, install)
 }
@@ -268,7 +304,11 @@ func (s *service) shareMarketplaceParameters(ctx *gin.Context, sub *marketplaceS
 	if err != nil {
 		return nil, err
 	}
-	if !strings.EqualFold(install.Labels[app.InstallLabelAgreementStatus], awsmarketplace.AgreementStatusActive) {
+	if helpers.MarketplaceAgreementEnded(install) {
+		if err := s.helpers.ReactivateMarketplaceInstall(ctx, install, sub.agreementID, awsmarketplace.AgreementStatusActive); err != nil {
+			return nil, err
+		}
+	} else if !strings.EqualFold(install.Labels[app.InstallLabelAgreementStatus], awsmarketplace.AgreementStatusActive) {
 		if err := s.helpers.SetMarketplaceAgreementStatus(ctx, install, awsmarketplace.AgreementStatusActive); err != nil {
 			return nil, err
 		}
