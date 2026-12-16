@@ -16,6 +16,7 @@ export interface ITimeline<T extends IHasCreatedAt>
   events: Array<T>
   eventCount?: number
   groupByDate?: boolean
+  isLoading?: boolean
   getEventKey?: (event: T, idx: number) => React.Key
   pagination: Omit<IPagination, 'position'>
   renderEvent?: (event: T, idx: number) => React.ReactNode
@@ -26,6 +27,7 @@ const TimelineBase = <T extends IHasCreatedAt>({
   events,
   eventCount = 10,
   groupByDate = true,
+  isLoading = false,
   getEventKey,
   pagination,
   renderEvent,
@@ -43,7 +45,7 @@ const TimelineBase = <T extends IHasCreatedAt>({
 
   return (
     <div className={cn('flex flex-col', className)} {...props}>
-      {isPaginating ? (
+      {isLoading || isPaginating ? (
         <TimelineSkeleton eventCount={eventCount} />
       ) : dates && groupedEvents ? (
         dates.map((date) => (

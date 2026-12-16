@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router'
+import { mutationRequestIds } from './mutation-request-ids'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Text } from '@/components/common/Text'
 import { Toast } from '@/components/surfaces/Toast'
@@ -32,34 +33,17 @@ const INVALIDATED_QUERY_KEYS = [
   'install-status',
 ]
 
-// Request IDs survive remounts so retrying after an uncertain failure (timeout,
-// 5xx, conflict) reuses the same ID and the server can deduplicate it.
-const requestIds = new Map<string, string>()
+const requestIds = mutationRequestIds()
 
 const requestKey = (
   installId: string,
   { resource, approvedPlanId }: TResolveInstallDriftInput
 ) => `${installId}:${resource.id}:${approvedPlanId ?? ''}`
 
-const isDefinitiveRejection = (error: TAPIError) =>
-  !!error?.status &&
-  error.status >= 400 &&
-  error.status < 500 &&
-  error.status !== 408 &&
-  error.status !== 409
-
 export const resolveDriftRequestId = (
   installId: string,
   input: TResolveInstallDriftInput
-) => {
-  const key = requestKey(installId, input)
-  let requestId = requestIds.get(key)
-  if (!requestId) {
-    requestId = crypto.randomUUID()
-    requestIds.set(key, requestId)
-  }
-  return requestId
-}
+) => requestIds.get(requestKey(installId, input))
 
 export const useResolveInstallDrift = () => {
   const { org } = useOrg()
@@ -83,7 +67,7 @@ export const useResolveInstallDrift = () => {
         },
       }),
     onSuccess: (result, input) => {
-      requestIds.delete(requestKey(install.id, input))
+      requestIds.settle(requestKey(install.id, input))
       for (const key of INVALIDATED_QUERY_KEYS) {
         void queryClient.invalidateQueries({ queryKey: [key] })
       }
@@ -105,8 +89,8 @@ export const useResolveInstallDrift = () => {
       )
     },
     onError: (error, input) => {
-      if (isDefinitiveRejection(error)) {
-        requestIds.delete(requestKey(install.id, input))
+      if (error.status !== 409) {
+        requestIds.settle(requestKey(install.id, input), error)
       }
     },
   })
