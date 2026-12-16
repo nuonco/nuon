@@ -60,9 +60,8 @@ func phoneHomeFixture(installSentinel string) map[string]any {
 	}
 }
 
-func TestStripSupersededRoleBoundaries(t *testing.T) {
-	const installSentinel = "mpinstall0000000000000000a"
-	tpl := map[string]any{
+func vendorBoundaryTemplate(installSentinel string, boundary map[string]any) map[string]any {
+	return map[string]any{
 		"AWSTemplateFormatVersion": "2010-09-09",
 		"Resources": map[string]any{
 			"PhoneHomeFunction": phoneHomeFixture(installSentinel),
@@ -71,10 +70,8 @@ func TestStripSupersededRoleBoundaries(t *testing.T) {
 				"Properties": map[string]any{
 					"ManagedPolicyName": installSentinel + "-provision-boundary",
 					"PolicyDocument": map[string]any{
-						"Version": "2012-10-17",
-						"Statement": []any{
-							map[string]any{"Effect": "Allow", "Action": []any{"ec2:*", "eks:*", "iam:*"}, "Resource": "*"},
-						},
+						"Version":   "2012-10-17",
+						"Statement": []any{boundary},
 					},
 				},
 			},
@@ -110,13 +107,22 @@ func TestStripSupersededRoleBoundaries(t *testing.T) {
 			},
 		},
 	}
+}
 
+func compileVendorBoundaryTemplate(t *testing.T, tpl map[string]any) ([]byte, error) {
+	t.Helper()
 	raw, err := json.Marshal(tpl)
 	require.NoError(t, err)
-
-	out, err := ToMarketplaceTemplate(raw, []MarketplaceIdentity{
-		{Sentinel: installSentinel, SecretKey: "install_id"},
+	return ToMarketplaceTemplate(raw, []MarketplaceIdentity{
+		{Sentinel: "mpinstall0000000000000000a", SecretKey: "install_id"},
 	}, nil)
+}
+
+func TestStripSupersededRoleBoundaries(t *testing.T) {
+	const installSentinel = "mpinstall0000000000000000a"
+	tpl := vendorBoundaryTemplate(installSentinel, map[string]any{"Effect": "Allow", "Action": "*", "Resource": "*"})
+
+	out, err := compileVendorBoundaryTemplate(t, tpl)
 	require.NoError(t, err)
 
 	var got map[string]any
@@ -129,6 +135,40 @@ func TestStripSupersededRoleBoundaries(t *testing.T) {
 
 	roleProps := resources["ProvisionRole"].(map[string]any)["Properties"].(map[string]any)
 	require.Equal(t, map[string]any{"Ref": "WorkloadPermissionBoundary"}, roleProps["PermissionsBoundary"])
+}
+
+func TestRejectsVendorBoundaryNarrowerThanEverything(t *testing.T) {
+	const installSentinel = "mpinstall0000000000000000a"
+	narrow := map[string]map[string]any{
+		"service actions": {"Effect": "Allow", "Action": []any{"ec2:*", "eks:*", "iam:*"}, "Resource": "*"},
+		"scoped resource": {"Effect": "Allow", "Action": "*", "Resource": "arn:aws:s3:::acme-bucket"},
+		"conditioned": {
+			"Effect": "Allow", "Action": "*", "Resource": "*",
+			"Condition": map[string]any{"StringEquals": map[string]any{"aws:RequestedRegion": "us-east-1"}},
+		},
+	}
+	for name, boundary := range narrow {
+		t.Run(name, func(t *testing.T) {
+			_, err := compileVendorBoundaryTemplate(t, vendorBoundaryTemplate(installSentinel, boundary))
+			require.ErrorContains(t, err, "ProvisionRoleBoundary is narrower than every action on every resource")
+		})
+	}
+
+	t.Run("literal boundary ARN", func(t *testing.T) {
+		tpl := vendorBoundaryTemplate(installSentinel, map[string]any{"Effect": "Allow", "Action": "*", "Resource": "*"})
+		role := tpl["Resources"].(map[string]any)["ProvisionRole"].(map[string]any)["Properties"].(map[string]any)
+		role["PermissionsBoundary"] = "arn:aws:iam::123456789012:policy/acme-boundary"
+		_, err := compileVendorBoundaryTemplate(t, tpl)
+		require.ErrorContains(t, err, "permissions boundary that is not a managed policy in this template")
+	})
+
+	t.Run("boundary from a parameter", func(t *testing.T) {
+		tpl := vendorBoundaryTemplate(installSentinel, map[string]any{"Effect": "Allow", "Action": "*", "Resource": "*"})
+		role := tpl["Resources"].(map[string]any)["ProvisionRole"].(map[string]any)["Properties"].(map[string]any)
+		role["PermissionsBoundary"] = map[string]any{"Ref": "BoundaryArnParam"}
+		_, err := compileVendorBoundaryTemplate(t, tpl)
+		require.ErrorContains(t, err, "permissions boundary BoundaryArnParam is not a managed policy in this template")
+	})
 }
 
 func TestBoundaryIncludesConditionalRolesAndManagedPolicies(t *testing.T) {
@@ -280,7 +320,7 @@ func TestCompactsEnterpriseScalePoliciesUnderIAMLimit(t *testing.T) {
 		}
 		statements = append(statements,
 			map[string]any{"Effect": "Allow", "Action": writes, "Resource": "*", "Condition": tagCond},
-			map[string]any{"Effect": "Allow", "Action": writes, "Resource": "*", "Condition": reqTagCond},
+			map[string]any{"Effect": "Allow", "Action": writes[:3], "Resource": "*", "Condition": reqTagCond},
 			map[string]any{"Effect": "Allow", "Action": writes[:4], "Resource": "*", "Condition": strictTagCond},
 		)
 	}

@@ -1,11 +1,17 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/aws/smithy-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
@@ -92,4 +98,52 @@ func TestChangeSetStatusFromAWS(t *testing.T) {
 	assert.True(t, app.AWSMarketplaceChangeSetStatusFromAWS("SUCCEEDED").Terminal())
 	assert.True(t, app.AWSMarketplaceChangeSetStatusFromAWS("CANCELLED").Terminal())
 	assert.False(t, app.AWSMarketplaceChangeSetStatusFromAWS("APPLYING").Terminal())
+}
+
+func TestSellerConnectionProblem(t *testing.T) {
+	verified := app.CloudConnection{Platform: app.CloudPlatformAWS, Preset: app.CloudConnectionPresetAWSMarketplaceSeller, Status: app.CloudConnectionStatusVerified}
+	tests := map[string]struct {
+		lookupErr error
+		conn      app.CloudConnection
+		want      string
+	}{
+		"usable":       {conn: verified},
+		"missing":      {lookupErr: gorm.ErrRecordNotFound, want: "does not exist"},
+		"wrong preset": {conn: app.CloudConnection{Platform: app.CloudPlatformAWS, Status: app.CloudConnectionStatusVerified}, want: "not an aws-marketplace-seller"},
+		"unverified":   {conn: app.CloudConnection{Platform: app.CloudPlatformAWS, Preset: app.CloudConnectionPresetAWSMarketplaceSeller}, want: "not verified"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := sellerConnectionProblem(tc.lookupErr, &tc.conn)
+			if tc.want == "" {
+				assert.Empty(t, got)
+				return
+			}
+			assert.Contains(t, got, tc.want)
+		})
+	}
+}
+
+func TestMarketplaceLiveError(t *testing.T) {
+	awsErr := fmt.Errorf("unable to assume seller role: %w", &smithy.GenericAPIError{
+		Code:    "AccessDenied",
+		Message: "not authorized, token eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhY21lIn0.c2lnbmF0dXJl",
+	})
+	assert.True(t, isUpstreamError(awsErr))
+	msg := marketplaceAWSErrorMessage(awsErr)
+	assert.True(t, strings.HasPrefix(msg, "AccessDenied: not authorized"), msg)
+	assert.NotContains(t, msg, "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhY21lIn0.c2lnbmF0dXJl")
+	assert.NotContains(t, msg, "Verification failed")
+
+	assert.True(t, isUpstreamError(fmt.Errorf("read: %w", context.DeadlineExceeded)))
+	assert.False(t, isUpstreamError(errors.New("unable to get seller cloud connection: pq: connection refused")))
+	assert.False(t, isUpstreamError(errors.New("unable to sign oidc token")))
+}
+
+func TestHTTPSURLOrEmpty(t *testing.T) {
+	assert.Equal(t, "https://acme-pkg.s3.us-east-1.amazonaws.com/pkg/abc/template.json", httpsURLOrEmpty("https://acme-pkg.s3.us-east-1.amazonaws.com/pkg/abc/template.json"))
+	assert.Empty(t, httpsURLOrEmpty("javascript:alert(1)"))
+	assert.Empty(t, httpsURLOrEmpty("http://acme-pkg.s3.amazonaws.com/x"))
+	assert.Empty(t, httpsURLOrEmpty("https:///x"))
+	assert.Empty(t, httpsURLOrEmpty(""))
 }

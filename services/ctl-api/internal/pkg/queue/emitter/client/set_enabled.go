@@ -18,6 +18,9 @@ type ToggleCronEmittersForOwnerRequest struct {
 	FromStatus app.Status `validate:"required"`
 	ToStatus   app.Status `validate:"required"`
 	Reason     string
+
+	// ExcludeNames are emitters left as they are.
+	ExcludeNames []string
 }
 
 type ToggleCronEmittersForOwnerResponse struct {
@@ -52,11 +55,15 @@ func (c *Client) ToggleCronEmittersForOwner(ctx context.Context, req *ToggleCron
 	targetStatus.StatusHumanDescription = req.Reason
 
 	var changedEmitters []app.QueueEmitter
-	if res := c.db.WithContext(ctx).
+	tx := c.db.WithContext(ctx).
 		Model(&changedEmitters).
 		Clauses(clause.Returning{}).
 		Where("queue_id IN ? AND mode = ? AND deleted_at = 0", queueIDs, app.QueueEmitterModeCron).
-		Where("status->>'status' = ?", req.FromStatus).
+		Where("status->>'status' = ?", req.FromStatus)
+	if len(req.ExcludeNames) > 0 {
+		tx = tx.Where("name NOT IN ?", req.ExcludeNames)
+	}
+	if res := tx.
 		Updates(map[string]any{
 			"status": targetStatus,
 		}); res.Error != nil {

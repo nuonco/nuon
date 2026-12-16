@@ -98,7 +98,9 @@ export const ConnectionsList = ({
                   ? 'Image repositories'
                   : connection.preset === 'stacks'
                     ? 'Install stacks'
-                    : 'Custom'}
+                    : connection.preset === 'aws-marketplace-seller'
+                      ? 'AWS Marketplace seller'
+                      : 'Custom'}
               </Text>
               {isImagePreset(connection.preset) && (
                 <Text variant="subtext" theme="neutral">

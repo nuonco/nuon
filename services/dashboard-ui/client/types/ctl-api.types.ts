@@ -895,6 +895,14 @@ export type TVCSConnectionReposResponse = {
   total_count: number
 }
 
+export type TCloudConnectionPreset =
+  | 'stacks'
+  | 'ecr'
+  | 'gar'
+  | 'acr'
+  | 'custom'
+  | 'aws-marketplace-seller'
+
 export type TCloudConnection = {
   id: string
   org_id: string
@@ -914,7 +922,7 @@ export type TCloudConnection = {
   last_verified_at?: string
   verification_requested_at?: string
   verification_in_progress: boolean
-  preset: 'stacks' | 'ecr' | 'gar' | 'acr' | 'custom'
+  preset: TCloudConnectionPreset
   used_by: { installs: number; image_repositories?: number }
   setup: {
     issuer_url: string
@@ -926,7 +934,7 @@ export type TCloudConnection = {
     terraform: string
     cli: string
     cloudformation?: string
-    preset: 'stacks' | 'ecr' | 'gar' | 'acr' | 'custom'
+    preset: TCloudConnectionPreset
   }
 }
 

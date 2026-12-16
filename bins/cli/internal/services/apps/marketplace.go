@@ -10,6 +10,7 @@ import (
 
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/bins/cli/internal/ui/bubbles"
+	"github.com/nuonco/nuon/sdks/nuon-go"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
@@ -29,7 +30,7 @@ func (s *Service) marketplaceConfigID(ctx context.Context, appID, configID strin
 	return cfg.ID, nil
 }
 
-func (s *Service) MarketplacePackage(ctx context.Context, appID, configID, bucket, region, prefix, file string, force, asJSON bool) error {
+func (s *Service) MarketplacePackage(ctx context.Context, appID, configID, bucket, region, prefix, agreementCheckURL, file string, force, asJSON bool) error {
 	appID, err := s.bundleAppID(ctx, appID)
 	if err != nil {
 		return ui.PrintError(err)
@@ -52,7 +53,7 @@ func (s *Service) MarketplacePackage(ctx context.Context, appID, configID, bucke
 		}
 		return ui.PrintError(err)
 	}
-	if err := s.api.GetAppConfigAWSMarketplacePackage(ctx, appID, configID, bucket, region, prefix, f); err != nil {
+	if err := s.api.GetAppConfigAWSMarketplacePackage(ctx, appID, configID, bucket, region, prefix, agreementCheckURL, f); err != nil {
 		f.Close()
 		os.Remove(file)
 		return ui.PrintError(err)
@@ -125,7 +126,7 @@ func (s *Service) MarketplaceRelease(ctx context.Context, appID string, req *mod
 		}
 		return nil
 	}
-	return s.waitMarketplaceChangeSet(ctx, appID, cs.ID, timeout, asJSON)
+	return s.waitAndRenderMarketplaceChangeSet(ctx, appID, cs.ID, timeout, asJSON)
 }
 
 func (s *Service) MarketplaceChangeSet(ctx context.Context, appID, changeSetID string, wait bool, timeout time.Duration, asJSON bool) error {
@@ -134,7 +135,7 @@ func (s *Service) MarketplaceChangeSet(ctx context.Context, appID, changeSetID s
 		return ui.PrintError(err)
 	}
 	if wait {
-		return s.waitMarketplaceChangeSet(ctx, appID, changeSetID, timeout, asJSON)
+		return s.waitAndRenderMarketplaceChangeSet(ctx, appID, changeSetID, timeout, asJSON)
 	}
 	cs, err := s.api.GetAppAWSMarketplaceChangeSet(ctx, appID, changeSetID)
 	if err != nil {
@@ -143,40 +144,62 @@ func (s *Service) MarketplaceChangeSet(ctx context.Context, appID, changeSetID s
 	return renderChangeSet(cs, asJSON)
 }
 
-func (s *Service) waitMarketplaceChangeSet(ctx context.Context, appID, changeSetID string, timeout time.Duration, asJSON bool) error {
+func (s *Service) waitAndRenderMarketplaceChangeSet(ctx context.Context, appID, changeSetID string, timeout time.Duration, asJSON bool) error {
+	cs, err := s.waitMarketplaceChangeSet(ctx, appID, changeSetID, timeout, asJSON)
+	if err != nil {
+		if cs != nil && !asJSON {
+			_ = renderChangeSet(cs, false)
+		}
+		return ui.PrintError(err)
+	}
+	return renderChangeSet(cs, asJSON)
+}
+
+// waitMarketplaceChangeSet only reports progress on the spinner and returns the
+// final change set; the caller owns stdout. A change set that ends in a state
+// other than SUCCEEDED is returned together with an error.
+func (s *Service) waitMarketplaceChangeSet(ctx context.Context, appID, changeSetID string, timeout time.Duration, quiet bool) (*models.AwsmarketplaceChangeSet, error) {
 	if timeout <= 0 {
-		return ui.PrintError(&ui.CLIUserError{Msg: "timeout must be positive"})
+		return nil, &ui.CLIUserError{Msg: "timeout must be positive"}
 	}
 	pollCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	spinner := bubbles.NewSpinnerView(asJSON, s.cfg.Interactive)
+	spinner := bubbles.NewSpinnerView(quiet, s.cfg.Interactive)
 	spinner.Start("Waiting for change set " + changeSetID)
 	ticker := time.NewTicker(marketplaceChangeSetPollInterval)
 	defer ticker.Stop()
 	for {
 		cs, err := s.api.GetAppAWSMarketplaceChangeSet(pollCtx, appID, changeSetID)
-		if err == nil {
+		switch {
+		case err == nil:
 			spinner.Update(fmt.Sprintf("Change set %s: %s", changeSetID, cs.Status))
 			if marketplaceChangeSetDone(cs.Status) {
 				if cs.Status != "SUCCEEDED" {
 					spinner.Fail(fmt.Errorf("change set %s", strings.ToLower(cs.Status)))
-					_ = renderChangeSet(cs, asJSON)
-					return ui.PrintError(fmt.Errorf("change set %s ended %s: %s", changeSetID, cs.Status, cs.FailureDescription))
+					return cs, fmt.Errorf("change set %s ended %s: %s", changeSetID, cs.Status, cs.FailureDescription)
 				}
 				spinner.Success("Change set succeeded")
-				return renderChangeSet(cs, asJSON)
+				return cs, nil
 			}
+		case marketplaceClientError(err):
+			spinner.Fail(err)
+			return nil, err
 		}
 		select {
 		case <-pollCtx.Done():
 			if ctx.Err() != nil {
-				return ui.PrintError(ctx.Err())
+				spinner.Fail(ctx.Err())
+				return nil, ctx.Err()
 			}
 			spinner.Fail(fmt.Errorf("timed out"))
-			return ui.PrintError(fmt.Errorf("change set %s did not finish within %s; it keeps running in AWS Marketplace", changeSetID, timeout))
+			return nil, fmt.Errorf("change set %s did not finish within %s; it keeps running in AWS Marketplace", changeSetID, timeout)
 		case <-ticker.C:
 		}
 	}
+}
+
+func marketplaceClientError(err error) bool {
+	return nuon.IsBadRequest(err) || nuon.IsUnauthorized(err) || nuon.IsForbidden(err) || nuon.IsNotFound(err)
 }
 
 func marketplaceChangeSetDone(status string) bool {

@@ -22,7 +22,7 @@ func listingFixture() *config.AWSMarketplaceListingConfig {
 		Title:            "Acme Enterprise",
 		ShortDescription: "Acme in your AWS account.",
 		LongDescription:  "Acme runs in the buyer's AWS account.",
-		LogoURL:          "https://example.com/logo.png",
+		LogoURL:          "https://acme-assets.s3.amazonaws.com/logo.png",
 		Highlights:       []string{"Runs in your account"},
 		Categories:       []string{"Infrastructure Software"},
 		Support:          "support@example.com",
@@ -84,7 +84,7 @@ func TestCreateListingChanges(t *testing.T) {
 	var info map[string]any
 	decode(t, changes[1].Details, &info)
 	assert.Equal(t, "Acme Enterprise", info["ProductTitle"])
-	assert.Equal(t, "https://example.com/logo.png", info["LogoUrl"])
+	assert.Equal(t, "https://acme-assets.s3.amazonaws.com/logo.png", info["LogoUrl"])
 	assert.Equal(t, []any{"infrastructure software"}, info["SearchKeywords"])
 
 	var delivery struct {
@@ -120,7 +120,7 @@ func TestCreateListingChanges(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(saas.DeploymentTemplates[0].IamPolicy), &policy))
 	assert.Equal(t, "2012-10-17", policy.Version)
 	require.NotEmpty(t, policy.Statement)
-	assert.Equal(t, "arn:aws:cloudformation:*:*:stack/"+ListingStackName+"*/*", policy.Statement[0].Resource)
+	assert.Equal(t, "arn:aws:cloudformation:*:*:stack/*/*", policy.Statement[0].Resource)
 
 	var targeting map[string]any
 	decode(t, changes[4].Details, &targeting)
@@ -150,6 +150,7 @@ func TestCreateListingChanges(t *testing.T) {
 
 func TestCreateListingChangesWithoutAllowlist(t *testing.T) {
 	l := listingFixture()
+	l.Visibility = config.AWSMarketplaceListingVisibilityPublic
 	l.Allowlist = nil
 	changes, err := CreateListingChanges(l, "https://example.com/template.json", listingURLs)
 	require.NoError(t, err)
@@ -278,7 +279,7 @@ const liveOfferEntity = `{
 }`
 
 func TestListingContentChanges(t *testing.T) {
-	applied := AppliedListing{LogoURL: "https://example.com/logo.png", EULA: StandardEULA}
+	applied := AppliedListing{LogoURL: "https://acme-assets.s3.amazonaws.com/logo.png", EULA: StandardEULA}
 
 	t.Run("in sync", func(t *testing.T) {
 		drift, changes := ListingContentChanges("prod-acme", "offer-acme", listingFixture(), productEntity(t, liveProductEntity), productEntity(t, liveOfferEntity), applied)
@@ -300,11 +301,11 @@ func TestListingContentChanges(t *testing.T) {
 
 	t.Run("logo compares against the applied value", func(t *testing.T) {
 		l := listingFixture()
-		l.LogoURL = "https://example.com/logo-v2.png"
+		l.LogoURL = "https://acme-assets.s3.amazonaws.com/logo-v2.png"
 		drift, changes := ListingContentChanges("prod-acme", "offer-acme", l, productEntity(t, liveProductEntity), productEntity(t, liveOfferEntity), applied)
-		assert.Equal(t, []ListingDrift{{Field: "logo_url", Expected: "https://example.com/logo-v2.png", Live: "https://example.com/logo.png"}}, drift)
+		assert.Equal(t, []ListingDrift{{Field: "logo_url", Expected: "https://acme-assets.s3.amazonaws.com/logo-v2.png", Live: "https://acme-assets.s3.amazonaws.com/logo.png"}}, drift)
 		require.Len(t, changes, 1)
-		assert.Equal(t, "https://example.com/logo-v2.png", changes[0].Details.(map[string]any)["LogoUrl"])
+		assert.Equal(t, "https://acme-assets.s3.amazonaws.com/logo-v2.png", changes[0].Details.(map[string]any)["LogoUrl"])
 	})
 
 	t.Run("accounts aws adds to the allowlist are ignored", func(t *testing.T) {
