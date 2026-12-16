@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
@@ -23,9 +24,11 @@ const CreateApiTokenModalContainer = (props: Record<string, any>) => {
   const rolesQuery = useRoleDefinitions()
   const resources = useScopeResources(scopeKind)
   const [createdToken, setCreatedToken] = useState<string | null>(null)
-  const [accountCreatedError, setAccountCreatedError] = useState<string | null>(
-    null
-  )
+  const navigate = useNavigate()
+  const [createdAccount, setCreatedAccount] = useState<{
+    id: string
+    name: string
+  } | null>(null)
 
   const { mutate, isPending, error } = useMutation({
     mutationFn: async ({
@@ -45,21 +48,15 @@ const CreateApiTokenModalContainer = (props: Record<string, any>) => {
         },
         orgId: org.id,
       })
-      try {
-        return await createToken({
-          body: { account_id: account.id!, name, duration },
-          orgId: org.id,
-        })
-      } catch (err) {
-        setAccountCreatedError(
-          `${name} was created as a service account, but creating a token for it failed.`
-        )
-        throw err
-      }
+      setCreatedAccount({ id: account.id!, name })
+      queryClient.invalidateQueries({ queryKey: ['service-accounts', org?.id] })
+      return createToken({
+        body: { account_id: account.id!, name, duration },
+        orgId: org.id,
+      })
     },
     onSuccess: (data, { name }) => {
       queryClient.invalidateQueries({ queryKey: ['tokens', org?.id] })
-      queryClient.invalidateQueries({ queryKey: ['service-accounts', org?.id] })
       setCreatedToken(data?.token ?? null)
       addToast(
         <Toast heading="Token created" theme="success">
@@ -74,8 +71,8 @@ const CreateApiTokenModalContainer = (props: Record<string, any>) => {
   return (
     <CreateApiTokenModal
       isPending={isPending}
-      error={accountCreatedError ? null : error}
-      accountCreatedError={accountCreatedError}
+      error={error}
+      createdAccount={createdAccount}
       createdToken={createdToken}
       orgId={org?.id ?? ''}
       roles={rolesQuery.data ?? []}
@@ -86,6 +83,10 @@ const CreateApiTokenModalContainer = (props: Record<string, any>) => {
       onScopeKindChange={setScopeKind}
       onSubmit={(values) => mutate(values)}
       onDone={() => removeModal(props.modalId)}
+      onOpenAccount={() => {
+        removeModal(props.modalId)
+        navigate(`/${org.id}/settings/service-accounts/${createdAccount?.id}`)
+      }}
       {...props}
     />
   )

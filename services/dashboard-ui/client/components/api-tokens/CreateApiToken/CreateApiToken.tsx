@@ -28,22 +28,23 @@ export const CreateApiTokenModal = ({
   orgId,
   isPending,
   error,
-  // Set when the service account was created but token creation then failed — the
-  // account still exists, so the error must point to the Service accounts page
-  // instead of implying the whole operation can simply be retried.
-  accountCreatedError,
+  // Set once the service account exists. If its token then fails, the account
+  // stays, so the error points to it instead of implying a retry starts over.
+  createdAccount,
   createdToken,
   onSubmit,
   onDone,
+  onOpenAccount,
   ...props
 }: {
   orgId: string
   isPending: boolean
   error: TAPIError | null
-  accountCreatedError: string | null
+  createdAccount?: { id: string; name: string } | null
   createdToken: string | null
   onSubmit: (params: CreateApiTokenValues) => void
   onDone: () => void
+  onOpenAccount?: () => void
 } & IRoleScopeSources &
   Omit<IModal, 'onSubmit'>) => {
   const [sources, modalProps] = splitRoleScopeSources(props)
@@ -85,7 +86,8 @@ export const CreateApiTokenModal = ({
           <Banner theme="warn">
             Save this token somewhere safe. You won't be able to view it again.
           </Banner>
-          <div className="flex items-center gap-2">
+          {/* ph-no-capture keeps the secret out of analytics autocapture and session replay. */}
+          <div className="ph-no-capture flex items-center gap-2">
             <Text variant="body" family="mono" className="break-all">
               {createdToken}
             </Text>
@@ -96,7 +98,7 @@ export const CreateApiTokenModal = ({
     )
   }
 
-  if (accountCreatedError) {
+  if (createdAccount && error) {
     return (
       <Modal
         heading={
@@ -112,17 +114,21 @@ export const CreateApiTokenModal = ({
           </Text>
         }
         primaryActionTrigger={{
-          children: 'Done',
-          onClick: () => onDone(),
+          children: 'Open service account',
+          onClick: () => onOpenAccount?.(),
           variant: 'primary',
+        }}
+        secondaryActionTrigger={{
+          children: 'Close',
+          onClick: () => onDone(),
         }}
         {...modalProps}
       >
         <div className="flex flex-col gap-4">
-          <Banner theme="error">{accountCreatedError}</Banner>
+          <FormErrorBanner error={error} fallback="Unable to create token" />
           <Text variant="body">
-            The service account was created. Go to the Service accounts page to
-            create a token for it.
+            {createdAccount.name} was created as a service account with the role
+            you chose. Open it to issue a token.
           </Text>
         </div>
       </Modal>
@@ -145,8 +151,7 @@ export const CreateApiTokenModal = ({
         ) : (
           'Create token'
         ),
-        disabled:
-          !canSubmit || isPending || roleScopeBlocked(values, sources),
+        disabled: !canSubmit || isPending || roleScopeBlocked(values, sources),
         onClick: () => form.handleSubmit(),
         variant: 'primary',
       }}

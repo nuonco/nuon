@@ -122,6 +122,7 @@ const roleTable = (value?: TAccountAccess, isLoading = false) => (
 const tokenTable = (data: TToken[], isLoading = false) => (
   <ApiTokensTable
     forAccount
+    orgId="org-acme"
     data={data}
     isLoading={isLoading}
     pagination={{ hasNext: false, offset: 0, limit: 100 }}

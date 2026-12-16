@@ -1,11 +1,11 @@
 import { useNavigate } from 'react-router'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Dropdown } from '@/components/common/Dropdown'
 import { Icon } from '@/components/common/Icon'
 import { Menu } from '@/components/common/Menu'
-import { ApiTokensTable } from '@/components/api-tokens/ApiTokensTable/ApiTokensTable'
+import { ApiTokensTable } from '@/components/api-tokens/ApiTokensTable'
 import { EditAccessButton } from '@/components/team/EditAccess'
-import { getAccountAccess, getServiceAccount, listTokens } from '@/lib'
+import { getAccountAccess, getServiceAccount } from '@/lib'
 import type { TAPIError } from '@/types'
 import { MANAGE_REASONS } from '@/utils/access-draft'
 import { DeleteServiceAccountButton } from '../DeleteServiceAccount'
@@ -13,8 +13,6 @@ import { RenameServiceAccountButton } from '../RenameServiceAccount'
 import { CreateServiceAccountTokenButton } from '../ServiceAccountToken'
 import { ServiceAccountAccessTable } from './ServiceAccountAccessTable'
 import { ServiceAccountDetail } from './ServiceAccountDetail'
-
-const TOKENS_LIMIT = 100
 
 export const useServiceAccount = (orgId?: string, accountId?: string) =>
   useQuery({
@@ -56,13 +54,6 @@ export const ServiceAccountDetailContainer = ({
           },
         }
       : {}
-
-  const tokensQuery = useQuery({
-    queryKey: ['tokens', orgId, { accountId }],
-    queryFn: () => listTokens({ orgId, accountId, limit: TOKENS_LIMIT }),
-    enabled: !!orgId && !!accountId && !!account,
-    placeholderData: keepPreviousData,
-  })
 
   return (
     <ServiceAccountDetail
@@ -128,12 +119,9 @@ export const ServiceAccountDetailContainer = ({
         />
       }
       tokens={
-        <ApiTokensTable
-          forAccount
-          data={tokensQuery.data ?? []}
-          isLoading={tokensQuery.isLoading}
-          pagination={{ hasNext: false, offset: 0, limit: TOKENS_LIMIT }}
-        />
+        account ? (
+          <ApiTokensTable accountId={accountId} shouldPoll={false} />
+        ) : null
       }
     />
   )

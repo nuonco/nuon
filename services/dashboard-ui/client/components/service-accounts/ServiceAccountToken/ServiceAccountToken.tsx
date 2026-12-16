@@ -57,7 +57,8 @@ export const CreateServiceAccountTokenModal = ({
           <Banner theme="warn">
             Save this token somewhere safe. You won't be able to view it again.
           </Banner>
-          <div className="flex items-center gap-2">
+          {/* ph-no-capture keeps the secret out of analytics autocapture and session replay. */}
+          <div className="ph-no-capture flex items-center gap-2">
             <Text variant="body" family="mono" className="break-all">
               {createdToken}
             </Text>

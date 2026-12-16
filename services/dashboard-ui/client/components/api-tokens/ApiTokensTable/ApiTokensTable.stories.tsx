@@ -29,15 +29,46 @@ const mockTokens: TToken[] = [
 ]
 
 const pagination = { hasNext: false, offset: 0, limit: 20 }
+const noop = () => {}
 
 export const Default = () => (
-  <ApiTokensTable data={mockTokens} isLoading={false} pagination={pagination} />
+  <ApiTokensTable
+    orgId="org-acme"
+    data={mockTokens}
+    isLoading={false}
+    pagination={pagination}
+  />
 )
 
 export const Empty = () => (
-  <ApiTokensTable data={[]} isLoading={false} pagination={pagination} />
+  <ApiTokensTable
+    orgId="org-acme"
+    data={[]}
+    isLoading={false}
+    pagination={pagination}
+  />
 )
 
 export const Loading = () => (
-  <ApiTokensTable data={[]} isLoading={true} pagination={pagination} />
+  <ApiTokensTable
+    orgId="org-acme"
+    data={[]}
+    isLoading={true}
+    pagination={pagination}
+  />
+)
+
+export const Failed = () => (
+  <ApiTokensTable
+    orgId="org-acme"
+    data={[]}
+    isLoading={false}
+    pagination={pagination}
+    error={{
+      error: 'Service unavailable',
+      description: 'The server is temporarily unavailable. Try again.',
+      user_error: true,
+    }}
+    onRetry={noop}
+  />
 )

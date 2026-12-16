@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
@@ -19,6 +20,7 @@ const CreateServiceAccountModalContainer = (props: Record<string, any>) => {
   const { removeModal } = useSurfaces()
   const { addToast } = useToast()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [scopeKind, setScopeKind] = useState<TInviteScopeKind>('org')
   const rolesQuery = useRoleDefinitions()
   const resources = useScopeResources(scopeKind)
@@ -39,7 +41,7 @@ const CreateServiceAccountModalContainer = (props: Record<string, any>) => {
         },
         orgId: org.id,
       }),
-    onSuccess: (_data, { name }) => {
+    onSuccess: (account, { name }) => {
       queryClient.invalidateQueries({ queryKey: ['service-accounts', org.id] })
       addToast(
         <Toast heading="Service account created" theme="success">
@@ -49,6 +51,7 @@ const CreateServiceAccountModalContainer = (props: Record<string, any>) => {
         </Toast>
       )
       removeModal(props.modalId)
+      navigate(`/${org.id}/settings/service-accounts/${account.id}`)
     },
   })
 

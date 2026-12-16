@@ -1,12 +1,15 @@
 import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
+import { Banner } from '@/components/common/Banner'
+import { Button } from '@/components/common/Button'
 import { Dropdown } from '@/components/common/Dropdown'
 import { Icon } from '@/components/common/Icon'
+import { Link } from '@/components/common/Link'
 import { Menu } from '@/components/common/Menu'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
-import type { TToken } from '@/types'
+import type { TAPIError, TToken } from '@/types'
 import { DeleteApiTokenButton } from '@/components/api-tokens/DeleteApiToken'
 
 export const API_TOKENS_TABLE_LIMIT = 20
@@ -32,11 +35,19 @@ export const ApiTokensTable = ({
   data,
   isLoading,
   pagination,
+  orgId,
+  error,
+  isRetrying,
+  onRetry,
   forAccount = false,
 }: {
   data: TToken[]
   isLoading: boolean
   pagination: { hasNext: boolean; offset: number; limit: number }
+  orgId: string
+  error?: TAPIError | null
+  isRetrying?: boolean
+  onRetry?: () => void
   // One account's tokens: its name and live access are already on the page.
   forAccount?: boolean
 }) => {
@@ -58,7 +69,17 @@ export const ApiTokensTable = ({
           const token = props.row.original
           return (
             <div className="flex flex-col">
-              <Text variant="body">{token.account_name || '—'}</Text>
+              {token.account_id ? (
+                <Link
+                  href={`/${orgId}/settings/service-accounts/${token.account_id}`}
+                >
+                  {token.account_name ||
+                    token.account_email ||
+                    token.account_id}
+                </Link>
+              ) : (
+                <Text variant="body">{token.account_name || '—'}</Text>
+              )}
               {token.account_email ? (
                 <Text variant="subtext" theme="neutral">
                   {token.account_email}
@@ -67,13 +88,6 @@ export const ApiTokensTable = ({
             </div>
           )
         },
-      },
-      {
-        header: 'Role',
-        accessorKey: 'account_role',
-        cell: (props) => (
-          <Text variant="body">{props.getValue<string>() || '—'}</Text>
-        ),
       },
       {
         header: 'Created',
@@ -95,22 +109,33 @@ export const ApiTokensTable = ({
         cell: (props) => <ActionCell token={props.row.original} />,
       },
     ],
-    []
+    [orgId]
   )
+
+  if (error && !data.length) {
+    return (
+      <Banner theme="error">
+        <div className="flex flex-col items-start gap-2">
+          <Text>Unable to load tokens</Text>
+          <Text variant="subtext">
+            {error.description || error.error || 'Try again.'}
+          </Text>
+          {onRetry ? (
+            <Button type="button" disabled={isRetrying} onClick={onRetry}>
+              {isRetrying ? 'Retrying...' : 'Retry'}
+            </Button>
+          ) : null}
+        </div>
+      </Banner>
+    )
+  }
 
   return (
     <Table<TToken>
       tableId="api-tokens"
       columns={
         forAccount
-          ? columns.filter(
-              (column) =>
-                column.id !== 'account' &&
-                !(
-                  'accessorKey' in column &&
-                  column.accessorKey === 'account_role'
-                )
-            )
+          ? columns.filter((column) => column.id !== 'account')
           : columns
       }
       data={data}
