@@ -3,7 +3,6 @@ package fxmodules
 import (
 	"go.uber.org/fx"
 
-	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/releasedrunbooks"
 	"github.com/nuonco/nuon/services/ctl-api/internal/interceptors"
 	cctxinterceptor "github.com/nuonco/nuon/services/ctl-api/internal/interceptors/cctx"
@@ -69,7 +68,6 @@ var SharedWorkflowsModule = fx.Module("shared-workflows",
 	fx.Provide(signal.AsSignalLifecycleHook(signalhooks.NewWebhookSignalLifecycleHook)),
 	fx.Provide(signal.AsSignalLifecycleHook(signalhooks.NewSlackSignalLifecycleHook)),
 	fx.Provide(signal.AsSignalLifecycleHook(signalhooks.NewTelemetrySignalLifecycleHook)),
-	fx.Provide(signal.AsSignalLifecycleHook(syncstatus.NewFollowUpHook)),
 	fx.Provide(signal.NewSignalLifecycleActivities),
 
 	fx.Provide(jobactivities.New),

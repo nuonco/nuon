@@ -120,18 +120,22 @@ func (h *Helpers) CheckReconcileExclusive(ctx context.Context, installID string,
 			return err
 		}
 		if mode != app.InstallReconcileModeOff {
-			return stderr.ErrConflict{
-				Err:         fmt.Errorf("install %s is in %s reconcile mode", installID, mode),
-				Description: "Deployments and runbooks with deploy steps are paused while Reconcile mode is on. Exit Reconcile mode or use the Reconcile page.",
-			}
+			return reconcileModeConflict(installID, mode)
 		}
 	}
-	active, err := h.ActiveReconcileWorkflow(ctx, installID)
-	if err != nil || active == nil {
-		return err
+	return h.checkActiveReconcile(ctx, installID, true)
+}
+
+func reconcileModeConflict(installID string, mode app.InstallReconcileMode) error {
+	return stderr.ErrConflict{
+		Err:         fmt.Errorf("install %s is in %s reconcile mode", installID, mode),
+		Description: "Deployments and runbooks with deploy steps are paused while Reconcile mode is on. Exit Reconcile mode or use the Reconcile page.",
 	}
-	enabled, err := h.featuresClient.OrgHasFeature(ctx, active.OrgID, app.OrgFeatureReconcile)
-	if err != nil || !enabled {
+}
+
+func (h *Helpers) checkActiveReconcile(ctx context.Context, installID string, enabled bool) error {
+	active, err := h.ActiveReconcileWorkflow(ctx, installID)
+	if err != nil || active == nil || (!enabled && active.ReconcileCycleID == "") {
 		return err
 	}
 	return stderr.ErrConflict{

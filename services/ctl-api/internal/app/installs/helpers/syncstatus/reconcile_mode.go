@@ -168,6 +168,7 @@ func (s *Helpers) SetReconcileMode(ctx context.Context, orgID, installID string,
 			draining[wf.ID] = true
 		}
 	}
+	var wake func()
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		locked, err := driftresolution.LockInstall(ctx, tx, installID)
 		if err != nil {
@@ -183,6 +184,12 @@ func (s *Helpers) SetReconcileMode(ctx context.Context, orgID, installID string,
 				return stderr.ErrConflict{Err: fmt.Errorf("workflow %s is active", wf.ID), Description: fmt.Sprintf("Stop %s (%s) before changing Reconcile mode.", wf.Type.Name(), wf.ID)}
 			}
 		}
+		if req.Mode == app.InstallReconcileModeContinuous && len(workflows) > 0 {
+			wake, err = s.installs.EnqueueReconcileHandoff(ctx, tx, &install, workflows)
+			if err != nil {
+				return err
+			}
+		}
 		return tx.Model(&app.Install{}).Where(app.Install{ID: installID, OrgID: orgID}).Update("reconcile_mode", req.Mode).Error
 	})
 	if err != nil {
@@ -190,7 +197,9 @@ func (s *Helpers) SetReconcileMode(ctx context.Context, orgID, installID string,
 	}
 	install.ReconcileMode = req.Mode
 
-	if req.Mode == app.InstallReconcileModeContinuous {
+	if wake != nil {
+		wake()
+	} else if req.Mode == app.InstallReconcileModeContinuous {
 		if err := s.triggerContinuous(ctx, orgID, installID, "", 1, "", app.ReconcileSource{}); err != nil {
 			s.l.Warn("unable to start continuous reconcile after mode switch",
 				zap.String("install_id", installID), zap.Error(err))
@@ -198,6 +207,23 @@ func (s *Helpers) SetReconcileMode(ctx context.Context, orgID, installID string,
 	}
 
 	return s.ReadReconcileSummary(ctx, &install)
+}
+
+func (s *Helpers) MarkHandoffFailed(ctx context.Context, workflowID string) error {
+	return s.db.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{ID: workflowID, Type: app.WorkflowTypeReconcile}).
+		Update("metadata", gorm.Expr("coalesce(metadata, ''::hstore) || hstore(?, 'true')", handoffFailedKey)).Error
+}
+
+func (s *Helpers) DeploymentsDrained(ctx context.Context, installID string) error {
+	mode, err := s.installs.InstallReconcileMode(ctx, installID)
+	if err != nil || mode != app.InstallReconcileModeContinuous {
+		return err
+	}
+	var install app.Install
+	if err := s.db.WithContext(ctx).Select("org_id").Where(app.Install{ID: installID}).Take(&install).Error; err != nil {
+		return err
+	}
+	return s.triggerContinuous(ctx, install.OrgID, installID, "", 1, "", app.ReconcileSource{})
 }
 
 func (s *Helpers) triggerContinuous(ctx context.Context, orgID, installID, driftKind string, fromStage int, predecessor string, source app.ReconcileSource) error {

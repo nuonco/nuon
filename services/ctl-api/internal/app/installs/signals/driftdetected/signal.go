@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
@@ -11,8 +12,7 @@ import (
 
 // SignalType is the queue signal type for a drift-detected notification.
 //
-// This signal is purely a notification carrier: its Execute() is a no-op. The
-// queue dispatcher emits its lifecycle events (started / succeeded) via the
+// The queue dispatcher emits its lifecycle events (started / succeeded) via the
 // shared lifecycle hook machinery, and the interests classifier maps those
 // events onto the resource:components / resource:sandboxes axis with
 // event:drift.detected slug. Subscribers can opt in via the per-resource
@@ -80,7 +80,9 @@ func (s *Signal) Validate(ctx workflow.Context) error {
 
 func (s *Signal) Execute(ctx workflow.Context) error {
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: 30 * time.Second,
+		ScheduleToCloseTimeout: 30 * time.Second,
+		StartToCloseTimeout:    15 * time.Second,
+		RetryPolicy:            &temporal.RetryPolicy{MaximumAttempts: 2},
 	})
 	if err := workflow.ExecuteActivity(actCtx, "NotifyReconcileDriftDetected", map[string]string{
 		"workflow_step_id": s.WorkflowStepID,

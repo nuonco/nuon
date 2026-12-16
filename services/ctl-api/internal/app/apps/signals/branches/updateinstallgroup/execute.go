@@ -217,25 +217,24 @@ func (s *Signal) enqueueInstallUpdates(
 	installIDs []string,
 	run *app.AppBranchRun,
 ) ([]enqueuedInstall, error) {
-	checkMode := !s.desiredOnly && !run.PreviewInstallPlanOnly()
+	var reconcileInstalls map[string]bool
+	if !s.desiredOnly && !run.PreviewInstallPlanOnly() {
+		var err error
+		reconcileInstalls, err = activities.AwaitReconcileInstalls(ctx, &activities.ReconcileInstallsInput{
+			OrgID: run.OrgID, InstallIDs: installIDs,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("unable to check install reconcile modes: %w", err)
+		}
+	}
 	logger := workflow.GetLogger(ctx)
 
 	enqueued := make([]enqueuedInstall, 0, len(installIDs))
 	for _, installID := range installIDs {
 		cb := callback.New(ctx, installID)
 
-		desiredOnly := s.desiredOnly
-		if checkMode {
-			modeRes, modeErr := activities.AwaitIsInstallInReconcileMode(ctx, &activities.IsInstallInReconcileModeInput{
-				InstallID: installID,
-			})
-			if modeErr != nil {
-				return nil, fmt.Errorf("install %s: unable to check reconcile mode: %w", installID, modeErr)
-			}
-			desiredOnly = modeRes != nil && modeRes.InReconcileMode
-		}
 		item := enqueuedInstall{installID: installID, cb: cb}
-		if desiredOnly {
+		if s.desiredOnly || reconcileInstalls[installID] {
 			result, err := activities.AwaitRecordInstallDesiredConfig(ctx, &activities.RecordInstallDesiredConfigInput{
 				InstallID:      installID,
 				NewAppConfigID: run.AppConfigID,

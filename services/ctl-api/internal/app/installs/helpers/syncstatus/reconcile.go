@@ -599,6 +599,13 @@ func (s *Helpers) StartReconcile(ctx context.Context, orgID, installID string, r
 	})
 }
 
+func RequireReconcileMode(mode app.InstallReconcileMode) error {
+	if mode != app.InstallReconcileModeManual && mode != app.InstallReconcileModeContinuous {
+		return stderr.ErrConflict{Err: errors.New("reconcile mode is off"), Description: "Enable Manual or Continuous mode before starting a reconcile cycle."}
+	}
+	return nil
+}
+
 func (req *StartReconcileRequest) checkTarget(view *InstallReconcile) error {
 	if view.AppConfigID != req.ExpectedAppConfigID {
 		return stderr.ErrConflict{Err: fmt.Errorf("app config moved to %s", view.AppConfigID), Description: "The install's desired app branch run changed. Review the Reconcile page again and restart."}
@@ -620,7 +627,7 @@ func (req *StartReconcileRequest) checkTarget(view *InstallReconcile) error {
 		}
 		return stderr.ErrConflict{Err: fmt.Errorf("active deployments: %s", strings.Join(names, ", ")), Description: "Other deployments are running on this install: " + strings.Join(names, ", ") + ". Wait for them to finish or cancel them first."}
 	}
-	return nil
+	return RequireReconcileMode(view.Mode)
 }
 
 type reconcileExecution struct {
@@ -630,6 +637,7 @@ type reconcileExecution struct {
 
 func (s *Helpers) createReconcileExecution(ctx context.Context, install *app.Install, requestID, hash string, approval app.InstallApprovalOption, prepare func(*InstallReconcile, *reconcileExecution) error) (*StartReconcileResult, error) {
 	var exec reconcileExecution
+	var wake func()
 	wf, created, err := s.installs.RunIdempotentInstallWorkflow(ctx, installhelpers.IdempotentInstallWorkflowRequest{
 		InstallID: install.ID, WorkflowType: app.WorkflowTypeReconcile, Metadata: reconcileMetadata(),
 		RequestID: requestID, RequestHash: hash, Operation: "reconcile",
@@ -655,9 +663,17 @@ func (s *Helpers) createReconcileExecution(ctx context.Context, install *app.Ins
 			}
 			return attachExecution(tx, wf, install, exec.target, exec.retry)
 		},
+		AfterCreate: func(tx *gorm.DB, wf *app.Workflow) error {
+			var err error
+			wake, err = s.installs.EnqueueReconcileHandoff(ctx, tx, install, []app.Workflow{*wf})
+			return err
+		},
 	})
 	if err != nil {
 		return nil, err
+	}
+	if created {
+		wake()
 	}
 	result := &StartReconcileResult{CycleID: wf.ReconcileCycleID, WorkflowID: wf.ID, Created: created}
 	if exec.target != nil {

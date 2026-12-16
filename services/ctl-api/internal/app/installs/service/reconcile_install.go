@@ -92,6 +92,18 @@ func (s *service) reconcileInstall(ctx *gin.Context) (*app.Install, bool) {
 	return &install, true
 }
 
+func (s *service) cycleInstall(ctx *gin.Context) (*app.Install, bool) {
+	install, ok := s.reconcileInstall(ctx)
+	if !ok {
+		return nil, false
+	}
+	if err := syncstatus.RequireReconcileMode(install.EffectiveReconcileMode()); err != nil {
+		ctx.Error(err)
+		return nil, false
+	}
+	return install, true
+}
+
 // @ID GetInstallReconcile
 // @Summary get the live reconcile view for an install
 // @Description Returns each resource's live sync state, stage, scan time and lifecycle hooks, the desired app branch run and inputs revision, and the latest reconcile run with per-resource phases while it is active. Requires the reconcile org feature.
@@ -222,7 +234,7 @@ func (s *service) GetInstallReconcileCycle(ctx *gin.Context) {
 // @Success 201 {object} ReconcileCycleResponse
 // @Router /v1/installs/{install_id}/reconcile/cycles [post]
 func (s *service) StartInstallReconcile(ctx *gin.Context) {
-	install, ok := s.reconcileInstall(ctx)
+	install, ok := s.cycleInstall(ctx)
 	if !ok {
 		return
 	}
@@ -247,7 +259,7 @@ func (s *service) StartInstallReconcile(ctx *gin.Context) {
 // @Failure 400,401,403,404,409,500 {object} stderr.ErrResponse
 // @Router /v1/installs/{install_id}/reconcile/cycles/{cycle_id}/restart [post]
 func (s *service) RestartInstallReconcileCycle(ctx *gin.Context) {
-	install, ok := s.reconcileInstall(ctx)
+	install, ok := s.cycleInstall(ctx)
 	var body RestartInstallReconcileCycleRequest
 	if !ok || !s.bindCycleRequest(ctx, &body) {
 		return
@@ -270,7 +282,7 @@ func (s *service) RestartInstallReconcileCycle(ctx *gin.Context) {
 // @Failure 400,401,403,404,409,500 {object} stderr.ErrResponse
 // @Router /v1/installs/{install_id}/reconcile/cycles/{cycle_id}/retry [post]
 func (s *service) RetryInstallReconcileCycle(ctx *gin.Context) {
-	install, ok := s.reconcileInstall(ctx)
+	install, ok := s.cycleInstall(ctx)
 	var body RetryInstallReconcileCycleRequest
 	if !ok || !s.bindCycleRequest(ctx, &body) {
 		return
