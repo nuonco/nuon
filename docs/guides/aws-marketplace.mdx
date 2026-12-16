@@ -242,6 +242,12 @@ Sign in to the AWS console as an allowlisted buyer account, then:
 To update a buyer's stack after you publish a new template, update the existing stack in CloudFormation rather than
 deleting it. Deleting a Quick Launch stack deprovisions the install.
 
+Deprovisioning runs as the deprovision role, so a Marketplace stack always creates it. The `EnableRunnerDeprovision`
+parameter accepts only `true`, and `enabled_in_stack = false` on the deprovision role has no effect in a Marketplace
+template. The provision and maintenance roles stay optional. A stack launched from an earlier template with the
+deprovision role disabled has to be updated to the current template, with `EnableRunnerDeprovision` set to `true`,
+before it can be deleted cleanly.
+
 ## Self-hosted control planes
 
 If your control plane's API sits behind an IP allowlist, allow these public paths on the API host. AWS and buyer
