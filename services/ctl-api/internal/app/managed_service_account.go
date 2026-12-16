@@ -20,6 +20,7 @@ const (
 	ManagedServiceAccountPurposeRunnerJob          ManagedServiceAccountPurpose = "runner_job"
 	ManagedServiceAccountPurposeRunner             ManagedServiceAccountPurpose = "runner"
 	ManagedServiceAccountPurposeLogStream          ManagedServiceAccountPurpose = "log_stream"
+	ManagedServiceAccountPurposeAWSMarketplace     ManagedServiceAccountPurpose = "aws_marketplace"
 )
 
 type ManagedServiceAccount struct {
