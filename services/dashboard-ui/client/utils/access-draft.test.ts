@@ -234,7 +234,20 @@ describe('role catalog presentation', () => {
     expect(risks[0].domain).toBe('apps')
   })
 
-  test('groups cautions by domain in catalog order', () => {
+  test('keeps org deletion, admin grants and arbitrary execution visible before expansion', () => {
+    const risks = roleRisks(admin)
+    const preview = risksByDomain(risks, 3).flatMap((group) => group.risks)
+    expect(preview.map((risk) => risk.code)).toEqual([
+      'org_deletion',
+      'admin_access',
+      'adhoc_execution',
+    ])
+    expect(risksByDomain(risks).flatMap((group) => group.risks)).toHaveLength(
+      risks.length
+    )
+  })
+
+  test('groups remaining cautions by domain in catalog order', () => {
     const groups = risksByDomain([
       { code: 'a', description: 'A', sources: [], domain: 'organization' },
       { code: 'b', description: 'B', sources: [], domain: 'apps' },

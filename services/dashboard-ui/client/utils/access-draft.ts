@@ -295,11 +295,17 @@ export function operationsByDomain(
     }))
 }
 
-export function risksByDomain(risks: TRoleRisk[]) {
+const previewFirst = ['org_deletion', 'admin_access', 'adhoc_execution']
+
+function cautionOrder(risk: TRoleRisk) {
+  const index = previewFirst.indexOf(risk.code)
+  return index < 0 ? previewFirst.length + domainOrder(risk.domain) : index
+}
+
+export function risksByDomain(risks: TRoleRisk[], limit = risks.length) {
   const groups = new Map<string, TRoleRisk[]>()
-  for (const risk of [...risks].sort(
-    (a, b) => domainOrder(a.domain) - domainOrder(b.domain)
-  )) {
+  const ordered = [...risks].sort((a, b) => cautionOrder(a) - cautionOrder(b))
+  for (const risk of ordered.slice(0, limit)) {
     const key = risk.domain ?? ''
     groups.set(key, [...(groups.get(key) ?? []), risk])
   }
