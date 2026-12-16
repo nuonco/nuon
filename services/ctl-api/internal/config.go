@@ -14,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/pkg/urlpolicy"
 	"github.com/nuonco/nuon/pkg/workflows/worker"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgfeatures"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/urlprefix"
 )
 
 //nolint:gochecknoinits
@@ -213,6 +214,7 @@ func init() {
 	config.RegisterDefault("allowed_hosts_runner_bootstrap", []string{})
 	config.RegisterDefault("allowed_hosts_stack_templates", []string{})
 	config.RegisterDefault("allowed_hosts_config_fetch", []string{})
+	config.RegisterDefault("aws_marketplace_nested_template_url_prefixes", []string{DefaultAWSMarketplaceNestedTemplateURLPrefix})
 
 	// OAuth 2.0 authorization server (used by MCP clients)
 	config.RegisterDefault("oauth_dcr_enabled", true) // allow dynamic client registration (RFC 7591)
@@ -429,6 +431,11 @@ type Config struct {
 	AllowedHostsRunnerBootstrap []string `config:"allowed_hosts_runner_bootstrap"`
 	AllowedHostsStackTemplates  []string `config:"allowed_hosts_stack_templates"`
 	AllowedHostsConfigFetch     []string `config:"allowed_hosts_config_fetch"`
+
+	// Prefixes the Nuon VPC and runner nested templates of an AWS Marketplace stack must be
+	// served from. Setting it replaces the default, so keep the default entry to still allow
+	// the Nuon-published templates.
+	AWSMarketplaceNestedTemplateURLPrefixes []string `config:"aws_marketplace_nested_template_url_prefixes"`
 
 	URLPolicy *urlpolicy.Policy `config:"-" validate:"-"`
 
@@ -878,6 +885,8 @@ func validateRunnerIdentityConfig(cfg *Config) error {
 	return nil
 }
 
+const DefaultAWSMarketplaceNestedTemplateURLPrefix = "https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/"
+
 var (
 	builtinRunnerBootstrapHosts = []string{
 		"https://raw.githubusercontent.com/nuonco/runner/",
@@ -971,6 +980,10 @@ func NewConfig() (*Config, error) {
 		return nil, err
 	}
 	cfg.URLPolicy = urlPolicy
+
+	if err := urlprefix.Validate(cfg.AWSMarketplaceNestedTemplateURLPrefixes); err != nil {
+		return nil, fmt.Errorf("invalid aws_marketplace_nested_template_url_prefixes: %w", err)
+	}
 
 	if err := validateBuildIsolationConfig(&cfg); err != nil {
 		return nil, err
