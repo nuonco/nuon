@@ -1,0 +1,151 @@
+package service
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+)
+
+func TestMarketplaceLaunchSteps(t *testing.T) {
+	steps, ready, failed := marketplaceLaunchSteps(map[string]any{
+		"runner":  map[string]any{"status": "active"},
+		"sandbox": map[string]any{"status": "active"},
+		"components": map[string]any{
+			"api": map[string]any{"status": "active"},
+			"db":  map[string]any{"status": "pending"},
+		},
+	})
+	require.False(t, ready)
+	require.False(t, failed)
+	require.Equal(t, "Deploy your app (1 of 2 parts)", steps[2].Label)
+	require.Equal(t, []string{"done", "done", "wait"}, []string{steps[0].Class, steps[1].Class, steps[2].Class})
+
+	_, ready, failed = marketplaceLaunchSteps(map[string]any{
+		"runner":     map[string]any{"status": "active"},
+		"sandbox":    map[string]any{"status": "error"},
+		"components": map[string]any{"api": map[string]any{"status": "active"}},
+	})
+	require.False(t, ready)
+	require.True(t, failed)
+
+	_, ready, _ = marketplaceLaunchSteps(map[string]any{
+		"runner":     map[string]any{"status": "active"},
+		"sandbox":    map[string]any{"status": "active"},
+		"components": map[string]any{},
+	})
+	require.False(t, ready, "an install with no components is not ready")
+}
+
+func TestMarketplaceAppURLs(t *testing.T) {
+	urls := marketplaceAppURLs(map[string]any{
+		"components": map[string]any{
+			"api": map[string]any{"outputs": map[string]any{
+				"endpoint":      "https://api.acme.example.com",
+				"image_url":     "111122223333.dkr.ecr.us-east-1.amazonaws.com/api",
+				"target_domain": "internal.example.com",
+				"name":          "api",
+			}},
+			"web": map[string]any{"outputs": map[string]any{
+				"domain": "app.acme.example.com",
+			}},
+		},
+		"sandbox": map[string]any{"outputs": map[string]any{
+			"nuon_dns": map[string]any{"public_domain": map[string]any{"name": "x"}},
+		}},
+	})
+	require.Equal(t, []string{"https://api.acme.example.com", "https://app.acme.example.com"}, urls)
+}
+
+func TestMarketplacePageTemplateEscapes(t *testing.T) {
+	enrollment := &AWSMarketplaceEnrollment{
+		Status: AWSMarketplaceEnrollmentStatusReady, InstallID: "inst123", AccountID: "111122223333",
+		AgreementID: "agmt-1", ProductID: "prod-a", Region: "us-west-2", StackName: "nuon-install-1",
+		LaunchURL: "https://aws.amazon.com/marketplace/launch?agreementId=agmt-1&productId=prod-a",
+	}
+	views := []*marketplacePage{
+		{View: "message", Title: "t", Message: "<script>alert(1)</script>"},
+		{View: "region", Title: "t", Token: `"><script>x</script>`, Regions: marketplaceRegions, Inputs: []app.AppInput{{Name: "tenant", DisplayName: "Tenant", Required: true}}},
+		{View: "addon", Title: "t", Recheck: true},
+		{View: "setup", Title: "t", Recheck: true, Enrollment: enrollment, LaunchURL: enrollment.LaunchURL},
+		{View: "pending", Title: "t", Recheck: true, Enrollment: enrollment},
+		{View: "ready", Title: "t", Enrollment: enrollment},
+		{View: "launch", Title: "t", Enrollment: enrollment, Steps: []marketplaceStep{{Label: "Connect", Class: "done"}}, AppURL: "https://app.acme.example.com"},
+	}
+	for _, page := range views {
+		t.Run(page.View, func(t *testing.T) {
+			var buf bytes.Buffer
+			require.NoError(t, marketplacePageTemplate.Execute(&buf, page))
+			out := buf.String()
+			require.NotContains(t, out, "<script>alert(1)</script>")
+			require.NotContains(t, out, `"><script>x</script>`)
+		})
+	}
+
+	var buf bytes.Buffer
+	require.NoError(t, marketplacePageTemplate.Execute(&buf, views[5]))
+	require.Contains(t, buf.String(), "nuon-install-1")
+	require.Contains(t, buf.String(), "AWS offers to copy the launch values")
+
+	buf.Reset()
+	require.NoError(t, marketplacePageTemplate.Execute(&buf, views[1]))
+	require.Contains(t, buf.String(), `name="input.tenant"`)
+	require.Contains(t, buf.String(), `value="us-west-2"`)
+}
+
+func TestMarketplaceRegionsAreDefaultEnabled(t *testing.T) {
+	known := map[string]bool{}
+	for _, r := range app.CloudPlatformAWS.Regions() {
+		known[r.Value] = true
+	}
+	optIn := []string{"af-south-1", "ap-east-1", "ap-south-2", "ap-southeast-3", "ap-southeast-4", "ca-west-1", "eu-south-1", "eu-south-2", "eu-central-2", "il-central-1", "me-south-1", "me-central-1"}
+	seen := map[string]bool{}
+	for _, r := range marketplaceRegions {
+		require.True(t, known[r.Code], "%s is not a known AWS region", r.Code)
+		require.NotContains(t, optIn, r.Code)
+		require.NotContains(t, r.Code, "gov")
+		require.False(t, seen[r.Code], "%s is listed twice", r.Code)
+		seen[r.Code] = true
+	}
+	require.Len(t, marketplaceRegions, 17)
+}
+
+func TestMarketplaceMissingBuyerInputs(t *testing.T) {
+	cfg := &app.AppAWSMarketplaceConfig{BuyerInputs: []string{"tenant", "team", "secret", "note"}}
+	appInputs := []app.AppInput{
+		{Name: "tenant", DisplayName: "Tenant name", Required: true},
+		{Name: "team", Required: true},
+		{Name: "secret", Required: true, Sensitive: true},
+		{Name: "note"},
+		{Name: "vendor_only", Required: true},
+	}
+	blank, set := "", "acme"
+
+	err := marketplaceMissingBuyerInputs(cfg, appInputs, map[string]*string{"tenant": &blank})
+	var inputsErr marketplaceInputsRequiredError
+	require.ErrorAs(t, err, &inputsErr)
+	require.Equal(t, "Enter a value for Tenant name, team.", inputsErr.Error())
+	var userErr stderr.ErrUser
+	require.ErrorAs(t, err, &userErr, "the JSON enroll endpoint must still answer 400")
+
+	require.NoError(t, marketplaceMissingBuyerInputs(cfg, appInputs, map[string]*string{"tenant": &set, "team": &set}))
+}
+
+func TestMarketplaceRegionFormKeepsSubmission(t *testing.T) {
+	page := &marketplacePage{
+		View: "region", Title: "t", Status: 400, Region: "eu-west-2", Regions: marketplaceRegions,
+		Message: "Enter a value for Tenant name.",
+		Inputs:  []app.AppInput{{Name: "tenant", DisplayName: "Tenant name", Required: true}, {Name: "team", Default: "platform"}},
+	}
+	var buf bytes.Buffer
+	require.NoError(t, marketplacePageTemplate.Execute(&buf, page))
+	out := buf.String()
+	require.Contains(t, out, `role="alert">Enter a value for Tenant name.</p>`)
+	require.Contains(t, out, `<option value="eu-west-2" selected>`)
+	require.Equal(t, 1, strings.Count(out, " selected>"))
+	require.Contains(t, out, `name="input.team" value="platform"`)
+}

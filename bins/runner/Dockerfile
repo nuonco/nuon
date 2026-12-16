@@ -2,7 +2,7 @@
 
 ARG BUILD_IMAGE=buildimage
 ARG NUON_CLI_VERSION=0.19.1257
-ARG AWS_IAM_AUTHENTICATOR_VERSION=0.7.24
+ARG AWS_IAM_AUTHENTICATOR_VERSION=0.7.25
 ARG KUBELOGIN_VERSION=0.2.21
 ARG GCLOUD_VERSION=590.0.0
 ARG AZURE_CLI_VERSION=2.91.0
@@ -397,6 +397,7 @@ WORKDIR /src/bins/runner
 COPY ./bundle /bundle
 COPY --from=build-versioned /bin/runner /bin/runner
 COPY --from=build-otelcol /bin/nuon-runner-otelcol /bin/nuon-runner-otelcol
+COPY --chmod=0755 boot/aws/init.sh /opt/nuon/boot/aws/init.sh
 
 ARG tag
 ENV GIT_REF=$tag

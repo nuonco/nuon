@@ -36,14 +36,14 @@ const (
 	// AppAccountTypeAuth0 captures enum value "auth0"
 	AppAccountTypeAuth0 AppAccountType = "auth0"
 
-	// AppAccountTypeService captures enum value "service"
-	AppAccountTypeService AppAccountType = "service"
-
 	// AppAccountTypeCanary captures enum value "canary"
 	AppAccountTypeCanary AppAccountType = "canary"
 
 	// AppAccountTypeIntegration captures enum value "integration"
 	AppAccountTypeIntegration AppAccountType = "integration"
+
+	// AppAccountTypeService captures enum value "service"
+	AppAccountTypeService AppAccountType = "service"
 )
 
 // for schema
@@ -51,7 +51,7 @@ var appAccountTypeEnum []any
 
 func init() {
 	var res []AppAccountType
-	if err := json.Unmarshal([]byte(`["auth","auth0","service","canary","integration"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["auth","auth0","canary","integration","service"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

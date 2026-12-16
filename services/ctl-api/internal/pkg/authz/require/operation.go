@@ -105,7 +105,7 @@ const accessKey = "nuon.authz.access"
 // Native authority and its identity must be present on ctx.Request.Context().
 // Nested groups extend their parent's checked targets with their own rules.
 func NativeRoute(router gin.IRouter, rules ...Rule) *gin.RouterGroup {
-	route := group(router, func(ctx *gin.Context) {
+	route := router.Group("", func(ctx *gin.Context) {
 		authority, err := authz.RequestAuthority(ctx.Request.Context())
 		if err != nil {
 			nativeFailure(ctx, stderr.ErrAuthorization{Err: errors.New("native authorization required"), Description: "native authorization required"})

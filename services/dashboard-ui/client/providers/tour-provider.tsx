@@ -3,27 +3,39 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { generatePath, matchPath, useLocation, useNavigate } from 'react-router'
+import { matchPath, useLocation, useNavigate } from 'react-router'
+import { Text } from '@/components/common/Text'
+import { Toast } from '@/components/surfaces/Toast'
 import { TourPlayer } from '@/components/tours/TourPlayer'
 import { TOURS, tourById } from '@/content/tours'
 import { useAuth } from '@/hooks/use-auth'
 import { useOrg } from '@/hooks/use-org'
+import { useToast } from '@/hooks/use-toast'
 import { getAccount } from '@/lib'
 import { trackEvent } from '@/lib/posthog-analytics'
 import {
   mergeTourProgress,
   nextAutoStartTour,
+  applyTourEvent,
   readTourProgress,
+  resolveTourPath,
+  startTourSession,
+  tourRouteParams,
+  tourSessionProps,
   tourUserFromAccount,
   visibleTours,
   type TTour,
+  type TTourCloseMethod,
   type TTourCloseReason,
+  type TTourPlayerEvent,
   type TTourProgress,
   type TTourRole,
+  type TTourSession,
 } from '@/lib/tours'
 import {
   hasAutoStartedThisSession,
@@ -42,7 +54,6 @@ export interface ITourContext {
   tours: TTour[]
   progress: TTourProgress
   role: TTourRole
-  startBlocker: (tour: TTour) => string | undefined
   start: (tour: TTour) => void
 }
 
@@ -51,10 +62,8 @@ export const TourContext = createContext<ITourContext | undefined>(undefined)
 const matchesRoute = (tour: TTour, pathname: string) =>
   !!matchPath({ path: tour.trigger.route, end: true }, pathname)
 
-const needsOnlyOrg = (tour: TTour) =>
-  (tour.trigger.route.match(/:[A-Za-z]+/g) ?? []).every(
-    (param) => param === ':orgId'
-  )
+const missingResource = (tour: TTour) =>
+  tourRouteParams(tour).includes('branchId') ? 'an app branch' : 'an app'
 
 export const TourProvider = ({ children }: { children: ReactNode }) => {
   const { org } = useOrg()
@@ -63,6 +72,7 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { addToast } = useToast()
 
   const { data: account } = useQuery({
     queryKey: ['account'],
@@ -100,16 +110,42 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
         event,
         status: 'ok',
         user,
-        props: { tour_id: tour.id, tour_version: tour.version, ...props },
+        props: {
+          tour_id: tour.id,
+          tour_version: tour.version,
+          role: tourUser.role,
+          ...props,
+        },
       })
     },
-    [user]
+    [user, tourUser.role]
   )
+
+  const sessionRef = useRef<TTourSession | null>(null)
+  const progressRef = useRef(progress)
+  progressRef.current = progress
 
   const open = useCallback(
     (tour: TTour, trigger: 'auto' | 'manual') => {
+      const isReplay = !!progressRef.current[tour.id]
+      sessionRef.current = startTourSession(Date.now(), isReplay)
       setActiveTourId(tour.id)
-      track('product_tour_started', tour, { trigger, kind: tour.kind })
+      track('product_tour_started', tour, {
+        trigger,
+        kind: tour.kind,
+        is_replay: isReplay,
+      })
+    },
+    [track]
+  )
+
+  const onPlayerEvent = useCallback(
+    (tour: TTour, event: TTourPlayerEvent) => {
+      const session = sessionRef.current
+      if (!session) return
+      applyTourEvent(session, event)
+      const { type, ...step } = event
+      track(`product_tour_${type}`, tour, step)
     },
     [track]
   )
@@ -153,31 +189,54 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
   const activeTour = tourById(activeTourId)
 
   useEffect(() => {
-    if (activeTour && !matchesRoute(activeTour, pathname)) setActiveTourId(null)
-  }, [activeTour, pathname])
-
-  const startBlocker = useCallback(
-    (tour: TTour) =>
-      matchesRoute(tour, pathname) || needsOnlyOrg(tour)
-        ? undefined
-        : 'Open the page this tour covers to start it.',
-    [pathname]
-  )
+    if (!activeTour || matchesRoute(activeTour, pathname)) return
+    setActiveTourId(null)
+    const session = sessionRef.current
+    sessionRef.current = null
+    if (session) {
+      track('product_tour_dismissed', activeTour, {
+        ...tourSessionProps(session, Date.now()),
+        is_replay: session.isReplay,
+        method: 'route_change',
+      })
+    }
+  }, [activeTour, pathname, track])
 
   const start = useCallback(
-    (tour: TTour) => {
+    async (tour: TTour) => {
       if (matchesRoute(tour, pathname)) {
         open(tour, 'manual')
-      } else if (needsOnlyOrg(tour) && org?.id) {
-        setPendingTourId(tour.id)
-        navigate(generatePath(tour.trigger.route, { orgId: org.id }))
+        return
       }
+      if (!org?.id) return
+      const path = await resolveTourPath(tour, {
+        orgId: org.id,
+        pathname,
+      }).catch(() => null)
+      if (!path) {
+        track('product_tour_start_blocked', tour, {
+          reason: tourRouteParams(tour).includes('branchId')
+            ? 'no_app_branch'
+            : 'no_app',
+        })
+        addToast(
+          <Toast heading="Tour unavailable" theme="warn">
+            <Text>
+              {tour.name} needs {missingResource(tour)}. Create one, then start
+              the tour again.
+            </Text>
+          </Toast>
+        )
+        return
+      }
+      setPendingTourId(tour.id)
+      navigate(path)
     },
-    [pathname, org?.id, navigate, open]
+    [pathname, org?.id, navigate, open, addToast, track]
   )
 
   const finish = useCallback(
-    (tour: TTour, status: TTourCloseReason) => {
+    (tour: TTour, status: TTourCloseReason, method: TTourCloseMethod) => {
       const entry = { [tour.id]: { version: tour.version, status } }
       setActiveTourId(null)
       setSessionProgress((current) => ({ ...current, ...entry }))
@@ -185,12 +244,30 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
         ...readCachedTourProgress(account?.id),
         ...entry,
       })
-      track(
-        status === 'completed'
-          ? 'product_tour_completed'
-          : 'product_tour_dismissed',
-        tour
-      )
+      const session = sessionRef.current
+      sessionRef.current = null
+      if (session) {
+        const props = {
+          ...tourSessionProps(session, Date.now()),
+          is_replay: session.isReplay,
+          method,
+        }
+        if (status === 'completed' && props.stepsShown === 0) {
+          track('product_tour_unavailable', tour, {
+            reason: 'no_target_found',
+            stepsSkipped: props.stepsSkipped,
+            isReplay: session.isReplay,
+          })
+        } else {
+          track(
+            status === 'completed'
+              ? 'product_tour_completed'
+              : 'product_tour_dismissed',
+            tour,
+            props
+          )
+        }
+      }
       saveTourProgress(account, entry)
         .then((updated) => queryClient.setQueryData(['account'], updated))
         .catch((error) =>
@@ -206,10 +283,9 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
       tours,
       progress,
       role: tourUser.role,
-      startBlocker,
       start,
     }),
-    [isEnabled, tours, progress, tourUser.role, startBlocker, start]
+    [isEnabled, tours, progress, tourUser.role, start]
   )
 
   return (
@@ -221,7 +297,8 @@ export const TourProvider = ({ children }: { children: ReactNode }) => {
           tour={activeTour}
           role={tourUser.role}
           isOpen={matchesRoute(activeTour, pathname)}
-          onClose={(reason) => finish(activeTour, reason)}
+          onClose={(reason, method) => finish(activeTour, reason, method)}
+          onEvent={(event) => onPlayerEvent(activeTour, event)}
         />
       ) : null}
     </TourContext.Provider>

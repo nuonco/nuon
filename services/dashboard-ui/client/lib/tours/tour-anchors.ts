@@ -64,8 +64,20 @@ export const TOUR_ANCHORS: Record<string, TTourAnchor> = {
         (section) => section !== sectionWithHeading('Recent updates')()
       ) ?? null,
   },
+  'fleet.summary': {
+    description: 'Install counts at the top of the app fleet',
+    resolve: () => null,
+  },
+  'fleet.first-branch': {
+    description: 'First app branch and its install groups in the app fleet',
+    resolve: () => null,
+  },
+  'fleet.filters': {
+    description: 'Label, health, and other filters in the app fleet toolbar',
+    resolve: () => null,
+  },
   'branch.overview': {
-    description: 'Overview header on a branch deployment',
+    description: 'Latest run and commit at the top of a branch overview',
     resolve: () =>
       Array.from(document.querySelectorAll('h2')).find(
         (h) => h.textContent?.trim() === 'Overview'

@@ -30,29 +30,29 @@ func (m AppRunnerJobStatus) Pointer() *AppRunnerJobStatus {
 
 const (
 
-	// AppRunnerJobStatusQueued captures enum value "queued"
-	AppRunnerJobStatusQueued AppRunnerJobStatus = "queued"
-
 	// AppRunnerJobStatusAvailable captures enum value "available"
 	AppRunnerJobStatusAvailable AppRunnerJobStatus = "available"
 
-	// AppRunnerJobStatusInDashProgress captures enum value "in-progress"
-	AppRunnerJobStatusInDashProgress AppRunnerJobStatus = "in-progress"
-
-	// AppRunnerJobStatusFinished captures enum value "finished"
-	AppRunnerJobStatusFinished AppRunnerJobStatus = "finished"
+	// AppRunnerJobStatusCancelled captures enum value "cancelled"
+	AppRunnerJobStatusCancelled AppRunnerJobStatus = "cancelled"
 
 	// AppRunnerJobStatusFailed captures enum value "failed"
 	AppRunnerJobStatusFailed AppRunnerJobStatus = "failed"
 
-	// AppRunnerJobStatusTimedDashOut captures enum value "timed-out"
-	AppRunnerJobStatusTimedDashOut AppRunnerJobStatus = "timed-out"
+	// AppRunnerJobStatusFinished captures enum value "finished"
+	AppRunnerJobStatusFinished AppRunnerJobStatus = "finished"
+
+	// AppRunnerJobStatusInDashProgress captures enum value "in-progress"
+	AppRunnerJobStatusInDashProgress AppRunnerJobStatus = "in-progress"
 
 	// AppRunnerJobStatusNotDashAttempted captures enum value "not-attempted"
 	AppRunnerJobStatusNotDashAttempted AppRunnerJobStatus = "not-attempted"
 
-	// AppRunnerJobStatusCancelled captures enum value "cancelled"
-	AppRunnerJobStatusCancelled AppRunnerJobStatus = "cancelled"
+	// AppRunnerJobStatusQueued captures enum value "queued"
+	AppRunnerJobStatusQueued AppRunnerJobStatus = "queued"
+
+	// AppRunnerJobStatusTimedDashOut captures enum value "timed-out"
+	AppRunnerJobStatusTimedDashOut AppRunnerJobStatus = "timed-out"
 
 	// AppRunnerJobStatusUnknown captures enum value "unknown"
 	AppRunnerJobStatusUnknown AppRunnerJobStatus = "unknown"
@@ -63,7 +63,7 @@ var appRunnerJobStatusEnum []any
 
 func init() {
 	var res []AppRunnerJobStatus
-	if err := json.Unmarshal([]byte(`["queued","available","in-progress","finished","failed","timed-out","not-attempted","cancelled","unknown"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["available","cancelled","failed","finished","in-progress","not-attempted","queued","timed-out","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

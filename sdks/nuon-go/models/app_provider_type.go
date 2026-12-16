@@ -30,14 +30,14 @@ func (m AppProviderType) Pointer() *AppProviderType {
 
 const (
 
-	// AppProviderTypeOidc captures enum value "oidc"
-	AppProviderTypeOidc AppProviderType = "oidc"
+	// AppProviderTypeGithub captures enum value "github"
+	AppProviderTypeGithub AppProviderType = "github"
 
 	// AppProviderTypeGoogle captures enum value "google"
 	AppProviderTypeGoogle AppProviderType = "google"
 
-	// AppProviderTypeGithub captures enum value "github"
-	AppProviderTypeGithub AppProviderType = "github"
+	// AppProviderTypeOidc captures enum value "oidc"
+	AppProviderTypeOidc AppProviderType = "oidc"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appProviderTypeEnum []any
 
 func init() {
 	var res []AppProviderType
-	if err := json.Unmarshal([]byte(`["oidc","google","github"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["github","google","oidc"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

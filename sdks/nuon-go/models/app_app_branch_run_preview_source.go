@@ -30,17 +30,17 @@ func (m AppAppBranchRunPreviewSource) Pointer() *AppAppBranchRunPreviewSource {
 
 const (
 
-	// AppAppBranchRunPreviewSourcePr captures enum value "pr"
-	AppAppBranchRunPreviewSourcePr AppAppBranchRunPreviewSource = "pr"
+	// AppAppBranchRunPreviewSourceBranch captures enum value "branch"
+	AppAppBranchRunPreviewSourceBranch AppAppBranchRunPreviewSource = "branch"
 
 	// AppAppBranchRunPreviewSourceCommit captures enum value "commit"
 	AppAppBranchRunPreviewSourceCommit AppAppBranchRunPreviewSource = "commit"
 
-	// AppAppBranchRunPreviewSourceBranch captures enum value "branch"
-	AppAppBranchRunPreviewSourceBranch AppAppBranchRunPreviewSource = "branch"
-
 	// AppAppBranchRunPreviewSourceLocal captures enum value "local"
 	AppAppBranchRunPreviewSourceLocal AppAppBranchRunPreviewSource = "local"
+
+	// AppAppBranchRunPreviewSourcePr captures enum value "pr"
+	AppAppBranchRunPreviewSourcePr AppAppBranchRunPreviewSource = "pr"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var appAppBranchRunPreviewSourceEnum []any
 
 func init() {
 	var res []AppAppBranchRunPreviewSource
-	if err := json.Unmarshal([]byte(`["pr","commit","branch","local"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["branch","commit","local","pr"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

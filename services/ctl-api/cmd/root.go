@@ -19,11 +19,13 @@ func Execute() {
 	c.registerSlackAPI()
 	c.registerMCPAPI()
 	c.registerNuonctlMCPAPI()
+	c.registerRegistryAPI()
 	c.registerWorker()
 	c.registerConsumer()
 	c.registerStartup()
 	c.registerPreflight()
 	c.registerAdmin()
+	c.registerBuildExecutor()
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(2)

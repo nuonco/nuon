@@ -21,6 +21,7 @@ export type TNamedIAMPolicy = {
 
 export type TInstallPermissionsRoleStatus = {
   id: string
+  app_config_id?: string
   name: string
   display_name: string
   description: string

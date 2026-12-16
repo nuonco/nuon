@@ -49,7 +49,7 @@ type ServiceCreateRequest struct {
 	Name string `json:"name,omitempty"`
 
 	// platform
-	// Enum: ["aws","gcp","azure"]
+	// Enum: ["aws","azure","gcp"]
 	Platform string `json:"platform,omitempty"`
 
 	// preset
@@ -84,7 +84,7 @@ var serviceCreateRequestTypePlatformPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["aws","gcp","azure"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws","azure","gcp"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -97,11 +97,11 @@ const (
 	// ServiceCreateRequestPlatformAws captures enum value "aws"
 	ServiceCreateRequestPlatformAws string = "aws"
 
-	// ServiceCreateRequestPlatformGcp captures enum value "gcp"
-	ServiceCreateRequestPlatformGcp string = "gcp"
-
 	// ServiceCreateRequestPlatformAzure captures enum value "azure"
 	ServiceCreateRequestPlatformAzure string = "azure"
+
+	// ServiceCreateRequestPlatformGcp captures enum value "gcp"
+	ServiceCreateRequestPlatformGcp string = "gcp"
 )
 
 // prop value enum

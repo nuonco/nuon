@@ -24,7 +24,6 @@ export interface IToursPanel extends IPanel {
   tours: TTour[]
   progress: TTourProgress
   userRole: TTourRole
-  startBlocker?: (tour: TTour) => string | undefined
   onStart: (tour: TTour) => void
 }
 
@@ -32,7 +31,6 @@ export const ToursPanel = ({
   tours,
   progress,
   userRole,
-  startBlocker,
   onStart,
   ...props
 }: IToursPanel) => (
@@ -45,7 +43,6 @@ export const ToursPanel = ({
         {tours.map((tour) => {
           const status = STATUS[progress[tour.id]?.status ?? 'new']
           const stepCount = stepsForRole(tour, userRole).length
-          const blocker = startBlocker?.(tour)
           return (
             <div
               key={tour.id}
@@ -70,8 +67,6 @@ export const ToursPanel = ({
               <Button
                 size="sm"
                 variant={progress[tour.id] ? 'secondary' : 'primary'}
-                disabled={!!blocker}
-                tooltipProps={blocker ? { tipContent: blocker } : undefined}
                 onClick={() => onStart(tour)}
               >
                 {progress[tour.id] ? 'Replay' : 'Start'}

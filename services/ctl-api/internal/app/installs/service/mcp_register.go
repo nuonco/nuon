@@ -13,7 +13,7 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		"list_installs",
 		"List installs",
 		"List installs in the current org. Optionally filter by app_id to see installs for a specific app. Returns install name, ID, app, status, and cloud platform."+apiPkg.MCPListToolHint,
-	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.InstallInspect}}, s.mcpInstallsAccess), s.mcpListInstalls)
+	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.InstallReadOp}}, s.mcpInstallsAccess), s.mcpListInstalls)
 
 	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"install_summary",
@@ -25,19 +25,19 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"After that page, present next_actions and wait. Health, Resources, and Deployments match the detail-page tabs. For make_update, present its nested next_actions and wait again. Inspect failing workflow is present only when failing_workflows is non-empty. "+
 			"After an inspection finishes, offer Back to install summary or Do nothing. Back calls install_summary with the same install. "+
 			"An update choice starts a preparation flow: collect required values and role selection, then ask before calling the corresponding write tool.",
-	), permissions.InstallInspect, func(in *mcpInstallSummaryInput) *string { return &in.Install }, s.mcpInstallSummary)
+	), permissions.InstallReadOp, func(in *mcpInstallSummaryInput) *string { return &in.Install }, s.mcpInstallSummary)
 
 	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"get_install",
 		"Get install",
 		"Get a compact overview of an install by name or ID, including app and branch identity, deployment and health rollups, input names, and the workflow or app-branch run that most recently updated it. For an install summary menu, call install_summary instead.",
-	), permissions.InstallInspect, func(in *mcpGetInstallInput) *string { return &in.Install }, s.mcpGetInstall)
+	), permissions.InstallReadOp, func(in *mcpGetInstallInput) *string { return &in.Install }, s.mcpGetInstall)
 
 	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"list_install_components",
 		"List install components",
 		"List all components deployed on an install with current deploy and health status plus the latest deploy. Use this to see what's deployed and whether components are healthy.",
-	), permissions.InstallInspect, func(in *mcpListInstallComponentsInput) *string { return &in.Install }, s.mcpListInstallComponents)
+	), permissions.InstallReadOp, func(in *mcpListInstallComponentsInput) *string { return &in.Install }, s.mcpListInstallComponents)
 
 	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"get_install_readme",
@@ -163,6 +163,16 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		true,
 		false,
 	), permissions.InstallExecute, func(in *mcpDeployInstallComponentsInput) *string { return &in.Install }, s.mcpDeployInstallComponents)
+
+	installMCPTool(s, server, apiPkg.MCPWriteTool(
+		"sync_secrets",
+		"Sync install secrets",
+		"WRITE OPERATION: Sync configured secrets into the install cluster. "+
+			"Set plan_only to generate the plan without applying. Call list_available_roles (operation_type=sync_secrets, principal_type=sandbox) before passing role. "+
+			mcpWatchAfterStart,
+		true,
+		false,
+	), permissions.InstallConfigure, func(in *mcpSyncSecretsInput) *string { return &in.Install }, s.mcpSyncSecrets)
 
 	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"reprovision_install",

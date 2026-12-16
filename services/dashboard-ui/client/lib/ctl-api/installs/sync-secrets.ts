@@ -4,6 +4,7 @@ import type { TWorkflowResponse } from '@/types'
 export type TSyncSecretsBody = {
   error_behavior?: 'continue' | 'abort'
   plan_only: boolean
+  role?: string
 }
 
 export async function syncSecrets({

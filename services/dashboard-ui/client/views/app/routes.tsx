@@ -27,6 +27,7 @@ const PolicyAnalytics = lazy(() =>
 )
 import { Installs } from './Installs'
 import { InstallSyncs } from './InstallSyncs'
+import { AWSMarketplace } from './AWSMarketplace'
 import { InstallSyncDetail } from './InstallSyncDetail'
 import { Labels } from './Labels'
 import { Readme } from './Readme'
@@ -51,6 +52,7 @@ import { BranchRunbooks } from './branches/scoped/BranchRunbooks'
 import { BranchInstalls } from './branches/scoped/BranchInstalls'
 import { BranchRunDetail } from './branches/BranchRunDetail'
 import { PullRequest } from './branches/PullRequest'
+import { PullRequestRunTab } from './branches/PullRequestRunTab'
 import { PullRequests } from './branches/PullRequests'
 import { CreateInstallWizardPage } from './branches/CreateInstallWizardPage'
 
@@ -175,6 +177,10 @@ export const appRoutes: RouteObject[] = [
           { path: 'runs', element: <BranchRunsTab /> },
           { path: 'pull-requests', element: <PullRequests /> },
           { path: 'pull-requests/:number', element: <PullRequest /> },
+          {
+            path: 'pull-requests/:number/runs/:previewRunId',
+            element: <PullRequestRunTab />,
+          },
           { path: 'runs/:runId', element: <BranchRunDetail /> },
           { path: 'runs/:runId/rollout', element: <BranchRolloutTab /> },
           {
@@ -235,6 +241,7 @@ export const appRoutes: RouteObject[] = [
           { path: 'installs', element: <BranchInstalls /> },
           { path: 'install-configs', element: <InstallSyncs /> },
           { path: 'install-configs/:syncId', element: <InstallSyncDetail /> },
+          { path: 'aws-marketplace', element: <AWSMarketplace /> },
           { path: 'labels', element: <Labels /> },
           { path: 'readme', element: <Readme /> },
           { path: 'sandbox', element: <Sandbox /> },
@@ -279,6 +286,10 @@ export const appRoutes: RouteObject[] = [
           <InstallSyncDetail />,
           (p) => `install-configs/${p.syncId}`
         ),
+      },
+      {
+        path: ':orgId/apps/:appId/aws-marketplace',
+        element: legacy(<AWSMarketplace />, () => 'aws-marketplace'),
       },
       {
         path: ':orgId/apps/:appId/readme-studio',

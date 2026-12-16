@@ -11,6 +11,7 @@ import (
 	authservice "github.com/nuonco/nuon/services/ctl-api/internal/app/auth/service"
 	cloudconnectionsservice "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections/service"
 	componentsservice "github.com/nuonco/nuon/services/ctl-api/internal/app/components/service"
+	controlplanejobsservice "github.com/nuonco/nuon/services/ctl-api/internal/app/controlplanejobs/service"
 	generalservice "github.com/nuonco/nuon/services/ctl-api/internal/app/general/service"
 	identityprovidersservice "github.com/nuonco/nuon/services/ctl-api/internal/app/identity-providers/service"
 	installsservice "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/service"
@@ -55,6 +56,7 @@ var sharedServices = fx.Options(
 	fx.Provide(api.AsService(appsservice.New)),
 	fx.Provide(api.AsService(appbundlesservice.New)),
 	fx.Provide(api.AsService(componentsservice.New)),
+	fx.Provide(api.AsService(controlplanejobsservice.New)),
 	fx.Provide(api.AsService(triggersservice.New)),
 	fx.Provide(api.AsService(generalservice.New)),
 	fx.Provide(api.AsService(identityprovidersservice.New)),

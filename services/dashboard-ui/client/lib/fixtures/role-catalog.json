@@ -1,0 +1,1460 @@
+{
+  "operations": {
+    "action.adhoc.execute": {
+      "title": "Run ad hoc actions",
+      "description": "Submit and execute arbitrary action code on an install.",
+      "domain": "actions",
+      "cautions": [
+        {
+          "code": "adhoc_execution",
+          "description": "Can run arbitrary code on an install."
+        }
+      ]
+    },
+    "action.config.write": {
+      "title": "Write action code",
+      "description": "Author executable action scripts and automatic triggers for an app.",
+      "domain": "actions",
+      "cautions": [
+        {
+          "code": "configuration_authoring",
+          "description": "Can change what runs on installs when configuration takes effect."
+        }
+      ]
+    },
+    "action.create": {
+      "title": "Create action definitions",
+      "description": "Create reusable action definitions in an app.",
+      "domain": "actions"
+    },
+    "action.delete": {
+      "title": "Delete action definitions",
+      "description": "Delete app action definitions and clean up their configuration.",
+      "domain": "actions"
+    },
+    "action.read": {
+      "title": "Read action definitions",
+      "description": "Read app action definitions, labels and configured scripts.",
+      "domain": "actions"
+    },
+    "action.run.logs.delete": {
+      "title": "Delete action run logs",
+      "description": "Delete logs and spans for runs that have ended, including copies in parent streams, and revoke the log writer.",
+      "domain": "actions"
+    },
+    "action.update": {
+      "title": "Update action definitions",
+      "description": "Update action names, metadata and labels.",
+      "domain": "actions"
+    },
+    "app.automation.manage": {
+      "title": "Manage app automation",
+      "description": "Sync and build app configurations, configure connected sources and run branch rollouts. Run install syncs and approve or deny creation of proposed installs.",
+      "domain": "apps"
+    },
+    "app.branch.delete": {
+      "title": "Delete app branches",
+      "description": "Delete app branches. Detaching connected installs also requires permission to configure each install.",
+      "domain": "apps"
+    },
+    "app.branch.read": {
+      "title": "Read app branches",
+      "description": "Read app branches, branch configurations, previews and run history.",
+      "domain": "apps"
+    },
+    "app.branch.write": {
+      "title": "Write app branch metadata",
+      "description": "Create branches and update their metadata without running branch rollouts.",
+      "domain": "apps"
+    },
+    "app.bundle.create": {
+      "title": "Create app bundles",
+      "description": "Publish a bundle archive from an app's pinned configuration and build artifacts.",
+      "domain": "apps"
+    },
+    "app.bundle.download": {
+      "title": "Download app bundles",
+      "description": "Generate a time-limited download URL for an app bundle archive.",
+      "domain": "apps"
+    },
+    "app.bundle.read": {
+      "title": "Read app bundle metadata",
+      "description": "Read publish status and version metadata for app bundles without downloading archives.",
+      "domain": "apps"
+    },
+    "app.component.build_all": {
+      "title": "Build all app components",
+      "description": "Start builds for all eligible components in an app. You also need permission to create builds for each component.",
+      "domain": "apps"
+    },
+    "app.config.apply": {
+      "title": "Apply app configuration",
+      "description": "Apply an app configuration to selected installs. Each affected install also requires configuration permission.",
+      "domain": "apps"
+    },
+    "app.config.read": {
+      "title": "Read app configuration",
+      "description": "Read app configurations, source archives, dependency graphs and config diffs.",
+      "domain": "apps"
+    },
+    "app.config.write": {
+      "title": "Write app configuration",
+      "description": "Create a configuration version. Applying it to installs requires separate access.",
+      "domain": "apps",
+      "cautions": [
+        {
+          "code": "configuration_authoring",
+          "description": "Can change what runs on installs when configuration takes effect."
+        }
+      ]
+    },
+    "app.create": {
+      "title": "Create apps",
+      "description": "Create new apps in the org.",
+      "domain": "apps"
+    },
+    "app.delete": {
+      "title": "Delete apps",
+      "description": "Delete apps and their components with org-wide access. Deprovision active installs first.",
+      "domain": "apps"
+    },
+    "app.read": {
+      "title": "Read apps",
+      "description": "Read app details, status and configuration summaries.",
+      "domain": "apps"
+    },
+    "app.sandbox_build.create": {
+      "title": "Create sandbox builds",
+      "description": "Build an app sandbox artifact without applying it to installs.",
+      "domain": "apps"
+    },
+    "app.sandbox_build.read": {
+      "title": "Read sandbox builds",
+      "description": "Read app sandbox builds and their build metadata.",
+      "domain": "apps"
+    },
+    "app.secret.manage": {
+      "title": "Manage app secrets",
+      "description": "Create and delete app secrets.",
+      "domain": "apps"
+    },
+    "app.secret.read": {
+      "title": "Read app secret metadata",
+      "description": "List secret names and lengths without seeing their values.",
+      "domain": "apps"
+    },
+    "app.update": {
+      "title": "Update apps",
+      "description": "Update app settings, metadata and notification preferences.",
+      "domain": "apps"
+    },
+    "cloud_connection.create": {
+      "title": "Create cloud connections",
+      "description": "Add a cloud connection to the org and trigger provider verification.",
+      "domain": "integrations"
+    },
+    "cloud_connection.delete": {
+      "title": "Delete cloud connections",
+      "description": "Delete cloud connections that are no longer referenced by apps or installs.",
+      "domain": "integrations"
+    },
+    "cloud_connection.read": {
+      "title": "Read cloud connections",
+      "description": "Read org cloud connections, usage counts and setup instructions.",
+      "domain": "integrations"
+    },
+    "cloud_connection.verify": {
+      "title": "Verify cloud connections",
+      "description": "Re-verify provider access for an org cloud connection.",
+      "domain": "integrations"
+    },
+    "component.build.cancel": {
+      "title": "Cancel component builds",
+      "description": "Cancel an in-progress component build.",
+      "domain": "apps"
+    },
+    "component.build.create": {
+      "title": "Create component builds",
+      "description": "Build a component artifact without deploying it to installs.",
+      "domain": "apps"
+    },
+    "component.build.read": {
+      "title": "Read component builds",
+      "description": "Read component builds, their status and linked runner jobs.",
+      "domain": "apps"
+    },
+    "component.config.read": {
+      "title": "Read component configuration",
+      "description": "Read current and historical component configurations.",
+      "domain": "apps"
+    },
+    "component.config.write": {
+      "title": "Write component configuration",
+      "description": "Create component configurations and change component type. Triggering automatic builds also requires build creation permission.",
+      "domain": "apps"
+    },
+    "component.create": {
+      "title": "Create components",
+      "description": "Create component definitions in an app.",
+      "domain": "apps"
+    },
+    "component.delete": {
+      "title": "Delete components",
+      "description": "Delete component definitions once they are no longer referenced by active configs or installs.",
+      "domain": "apps"
+    },
+    "component.read": {
+      "title": "Read components",
+      "description": "Read app components, their dependencies, configurations and build summaries.",
+      "domain": "apps"
+    },
+    "component.update": {
+      "title": "Update components",
+      "description": "Update component names, metadata and labels.",
+      "domain": "apps"
+    },
+    "execution.config.read": {
+      "title": "Read execution configuration",
+      "description": "Read full app and action configuration on the runner API, including app configs for an install's runner.",
+      "domain": "apps"
+    },
+    "helm.release.delete": {
+      "title": "Delete Helm release state",
+      "description": "Delete stored Helm release records.",
+      "domain": "infrastructure"
+    },
+    "helm.release.read": {
+      "title": "Read Helm release state",
+      "description": "Read, list and query stored Helm releases for an install.",
+      "domain": "infrastructure"
+    },
+    "helm.release.write": {
+      "title": "Write Helm release state",
+      "description": "Create or update stored Helm release records and labels.",
+      "domain": "infrastructure"
+    },
+    "image_repository.create": {
+      "title": "Assign image repositories",
+      "description": "Link an image repository to a cloud connection for future builds.",
+      "domain": "integrations"
+    },
+    "image_repository.delete": {
+      "title": "Unassign image repositories",
+      "description": "Remove the link to a cloud connection. Existing cloud permissions and pinned configurations stay in place.",
+      "domain": "integrations"
+    },
+    "image_repository.read": {
+      "title": "Read image repositories",
+      "description": "Read org image repository mappings and their linked cloud connections.",
+      "domain": "integrations"
+    },
+    "install.action.read": {
+      "title": "Read install actions",
+      "description": "Read installed actions, runs, steps, configurations and linked log metadata.",
+      "domain": "actions"
+    },
+    "install.administer": {
+      "title": "Delete or forget install records",
+      "description": "Forget installs or installed components in the control plane. Deleting an install also requires permission to run install operations.",
+      "domain": "installs",
+      "cautions": [
+        {
+          "code": "install_record_deletion",
+          "description": "Can remove install and installed component records."
+        }
+      ]
+    },
+    "install.collector.manage": {
+      "title": "Manage install collectors",
+      "description": "Create or revoke an install's managed telemetry collector identity and access.",
+      "domain": "observability"
+    },
+    "install.config.read": {
+      "title": "Read install configuration",
+      "description": "Read install inputs, rendered readme, cloud roles, stack outputs and CLI config with standard redaction. Reading orphaned records requires org-wide access.",
+      "domain": "installs"
+    },
+    "install.configure": {
+      "title": "Configure installs",
+      "description": "Update install settings, inputs, selected app configuration and secret sync, including the workflows those changes trigger.",
+      "domain": "installs"
+    },
+    "install.create": {
+      "title": "Create installs",
+      "description": "Create and provision installs for an app, including their initial managed identities.",
+      "domain": "installs"
+    },
+    "install.execute": {
+      "title": "Run install operations",
+      "description": "Provision, deploy, recover and tear down infrastructure, run configured actions and runbooks, and control workflows. Continuing a workflow may require the original action's permissions.",
+      "domain": "installs",
+      "cautions": [
+        {
+          "code": "infrastructure_teardown",
+          "description": "Can tear down infrastructure."
+        }
+      ]
+    },
+    "install.history.read": {
+      "title": "Read install history",
+      "description": "Read deploys, sandbox and stack runs, events and linked records. Reading orphaned records requires org-wide access.",
+      "domain": "installs"
+    },
+    "install.read": {
+      "title": "Read installs",
+      "description": "Read install details, status, linked app metadata and current state summaries.",
+      "domain": "installs"
+    },
+    "install.runbook.read": {
+      "title": "Read install runbooks",
+      "description": "Read installed runbooks, rendered configuration, runs and linked workflows.",
+      "domain": "actions"
+    },
+    "install.runner.bootstrap": {
+      "title": "Bootstrap install runners",
+      "description": "Issue a bootstrap credential for an install's runner.",
+      "domain": "runners"
+    },
+    "install.state.read": {
+      "title": "Read install state",
+      "description": "Read current and historical install state with sensitive inputs redacted, plus component outputs, resource status and drift.",
+      "domain": "installs"
+    },
+    "invite.create": {
+      "title": "Invite members",
+      "description": "Invite people with roles and scopes you can grant, or resend pending invitations.",
+      "domain": "access",
+      "cautions": [
+        {
+          "code": "admin_access",
+          "description": "Can grant administrator access."
+        }
+      ]
+    },
+    "invite.read": {
+      "title": "Read invites",
+      "description": "Read invitation status, assigned roles and scopes.",
+      "domain": "access"
+    },
+    "invite.revoke": {
+      "title": "Revoke invites",
+      "description": "Cancel pending org invitations so they can no longer be accepted.",
+      "domain": "access"
+    },
+    "log_stream.read": {
+      "title": "Read log streams",
+      "description": "Read logs and spans from a stream, including entries copied from related streams.",
+      "domain": "observability"
+    },
+    "member.join": {
+      "title": "Join the org as an admin",
+      "description": "Add your own account as an Org Admin. You must also be allowed to grant that role.",
+      "domain": "access",
+      "cautions": [
+        {
+          "code": "admin_access",
+          "description": "Can grant administrator access."
+        }
+      ]
+    },
+    "member.read": {
+      "title": "Read members",
+      "description": "Read org members and their assigned roles.",
+      "domain": "access"
+    },
+    "member.remove": {
+      "title": "Remove members",
+      "description": "Remove a member's org access and revoke their org credentials.",
+      "domain": "access"
+    },
+    "member.role.update": {
+      "title": "Change member roles",
+      "description": "Change other members' role assignments while keeping at least one Org Admin.",
+      "domain": "access",
+      "cautions": [
+        {
+          "code": "admin_access",
+          "description": "Can grant administrator access."
+        }
+      ]
+    },
+    "notebook.create": {
+      "title": "Create notebooks",
+      "description": "Create an install notebook and start its environment.",
+      "domain": "actions"
+    },
+    "notebook.delete": {
+      "title": "Delete notebooks",
+      "description": "Delete install notebooks or their cells.",
+      "domain": "actions"
+    },
+    "notebook.execute": {
+      "title": "Run notebook cells",
+      "description": "Run an existing notebook cell on its install. Editing cell code requires separate permission.",
+      "domain": "actions"
+    },
+    "notebook.read": {
+      "title": "Read notebooks",
+      "description": "Read notebooks, cell code, runs and environment variables. Reading run logs requires separate permission.",
+      "domain": "actions"
+    },
+    "notebook.update": {
+      "title": "Update notebooks",
+      "description": "Edit notebook metadata, author executable cells and reorder cells.",
+      "domain": "actions"
+    },
+    "onboarding.manage": {
+      "title": "Complete onboarding",
+      "description": "Create and configure apps and installs through the org onboarding flow.",
+      "domain": "organization"
+    },
+    "org.delete": {
+      "title": "Delete org",
+      "description": "Delete the org and its remaining resources after deleting all its apps.",
+      "domain": "organization",
+      "cautions": [
+        {
+          "code": "org_deletion",
+          "description": "Can delete the entire org."
+        }
+      ]
+    },
+    "org.features.read": {
+      "title": "Read org features",
+      "description": "Read available and enabled org feature flags. App and install bindings also grant this for their org.",
+      "domain": "organization"
+    },
+    "org.features.update": {
+      "title": "Update org features",
+      "description": "Enable or disable self-service org feature flags.",
+      "domain": "organization"
+    },
+    "org.read": {
+      "title": "Read org",
+      "description": "Read basic org details and metadata. App and install bindings also grant this for their org.",
+      "domain": "organization"
+    },
+    "org.stats.read": {
+      "title": "Read org statistics",
+      "description": "Read org-wide app and install counts and usage summaries.",
+      "domain": "organization"
+    },
+    "org.telemetry.update": {
+      "title": "Update org telemetry",
+      "description": "Change org telemetry and relay settings.",
+      "domain": "observability"
+    },
+    "org.update": {
+      "title": "Update org",
+      "description": "Change org name, metadata and general settings.",
+      "domain": "organization"
+    },
+    "policy_analytics.read": {
+      "title": "Read policy analytics",
+      "description": "Read aggregate policy results across an app and its installs. Not available at install scope.",
+      "domain": "observability"
+    },
+    "policy_report.read": {
+      "title": "Read policy reports",
+      "description": "Read and export policy validation reports for builds, deploys and sandbox runs.",
+      "domain": "observability"
+    },
+    "queue.graph.read": {
+      "title": "Read queue execution graphs",
+      "description": "Follow related signals across queues in the org.",
+      "domain": "observability"
+    },
+    "queue.read": {
+      "title": "Read queues",
+      "description": "Read execution queues, status and queued signals for scoped resources.",
+      "domain": "installs"
+    },
+    "role.read": {
+      "title": "Read roles",
+      "description": "List the org's roles, their permissions and where they can be assigned.",
+      "domain": "access"
+    },
+    "runbook.config.write": {
+      "title": "Write runbook code",
+      "description": "Author executable runbook steps and automatic triggers for an app.",
+      "domain": "actions",
+      "cautions": [
+        {
+          "code": "configuration_authoring",
+          "description": "Can change what runs on installs when configuration takes effect."
+        }
+      ]
+    },
+    "runbook.create": {
+      "title": "Create runbook definitions",
+      "description": "Create reusable runbook definitions in an app.",
+      "domain": "actions"
+    },
+    "runbook.delete": {
+      "title": "Delete runbook definitions",
+      "description": "Delete app runbooks that are no longer referenced.",
+      "domain": "actions"
+    },
+    "runbook.read": {
+      "title": "Read runbook definitions",
+      "description": "Read app runbook definitions, steps, inputs and configuration.",
+      "domain": "actions"
+    },
+    "runbook.update": {
+      "title": "Update runbook definitions",
+      "description": "Update runbook names, metadata and labels.",
+      "domain": "actions"
+    },
+    "runner.component_health.read": {
+      "title": "Read component health context",
+      "description": "See which components a runner monitors and the cluster access context it uses.",
+      "domain": "runners"
+    },
+    "runner.control": {
+      "title": "Control runners",
+      "description": "Restart, update or shut down runners and their running processes.",
+      "domain": "runners"
+    },
+    "runner.read": {
+      "title": "Read runners",
+      "description": "Read runners, settings, processes, health checks and heartbeats.",
+      "domain": "runners"
+    },
+    "runner.sandbox_config.read": {
+      "title": "Read runner sandbox templates",
+      "description": "Load shared sandbox execution templates through a runner. Templates are shared across the platform.",
+      "domain": "runners"
+    },
+    "runner.settings.update": {
+      "title": "Update runner settings",
+      "description": "Update runner group settings for current and future runners.",
+      "domain": "runners"
+    },
+    "runner.token.prune": {
+      "title": "Prune runner credentials",
+      "description": "Revoke runner tokens older than the newest token, even if they are still in use.",
+      "domain": "runners"
+    },
+    "runner_job.cancel": {
+      "title": "Cancel runner jobs",
+      "description": "Cancel an active runner job when its state allows cancellation.",
+      "domain": "runners"
+    },
+    "runner_job.read": {
+      "title": "Read runner jobs",
+      "description": "Read runner jobs, status and redacted execution plans.",
+      "domain": "runners"
+    },
+    "service_account.create": {
+      "title": "Create service accounts",
+      "description": "Create service accounts with any role you are allowed to grant.",
+      "domain": "access",
+      "cautions": [
+        {
+          "code": "admin_access",
+          "description": "Can grant administrator access."
+        }
+      ]
+    },
+    "service_account.delete": {
+      "title": "Remove service accounts",
+      "description": "Remove user-managed service accounts from the org and revoke their credentials.",
+      "domain": "access"
+    },
+    "service_account.read": {
+      "title": "Read service accounts",
+      "description": "List org service accounts, their roles and which resource manages them.",
+      "domain": "access"
+    },
+    "service_account.role.update": {
+      "title": "Assign service account roles",
+      "description": "Change role assignments for user-managed service accounts. You must be allowed to grant each new role.",
+      "domain": "access",
+      "cautions": [
+        {
+          "code": "admin_access",
+          "description": "Can grant administrator access."
+        }
+      ]
+    },
+    "service_account.update": {
+      "title": "Update service accounts",
+      "description": "Rename user-managed service accounts in the org.",
+      "domain": "access"
+    },
+    "slack_connection.delete": {
+      "title": "Disconnect Slack",
+      "description": "Remove a Slack workspace connection and clean up its subscriptions.",
+      "domain": "integrations"
+    },
+    "slack_connection.read": {
+      "title": "Read Slack connections",
+      "description": "Read Slack workspace links, channels and notification subscriptions.",
+      "domain": "integrations"
+    },
+    "slack_connection.start": {
+      "title": "Start a Slack connection",
+      "description": "Get a link to start connecting Slack to the org.",
+      "domain": "integrations"
+    },
+    "slack_subscription.manage": {
+      "title": "Manage Slack subscriptions",
+      "description": "Create, update and delete Slack event subscriptions and their resource filters.",
+      "domain": "integrations"
+    },
+    "stack.config.read": {
+      "title": "Read stack configuration",
+      "description": "Read the full stack configuration used by an install.",
+      "domain": "installs"
+    },
+    "telemetry.settings.read": {
+      "title": "Read telemetry settings",
+      "description": "Read an install's collector settings without runner credentials or backend secrets.",
+      "domain": "observability"
+    },
+    "telemetry.token.create": {
+      "title": "Issue telemetry credentials",
+      "description": "Issue a short-lived install-scoped telemetry relay credential.",
+      "domain": "observability"
+    },
+    "terraform.create": {
+      "title": "Create infrastructure workspaces",
+      "description": "Create a Terraform or Pulumi state workspace.",
+      "domain": "infrastructure"
+    },
+    "terraform.delete": {
+      "title": "Delete infrastructure workspaces",
+      "description": "Remove a Terraform or Pulumi state workspace from active use.",
+      "domain": "infrastructure"
+    },
+    "terraform.lock": {
+      "title": "Lock infrastructure workspaces",
+      "description": "Lock and unlock state workspaces during infrastructure operations.",
+      "domain": "infrastructure"
+    },
+    "terraform.read": {
+      "title": "Read infrastructure state",
+      "description": "Read workspaces, locks and the full history of Terraform and Pulumi state.",
+      "domain": "infrastructure",
+      "cautions": [
+        {
+          "code": "raw_infrastructure_state",
+          "description": "Can read raw infrastructure state, which may contain secrets."
+        }
+      ]
+    },
+    "terraform.state.delete": {
+      "title": "Delete infrastructure state",
+      "description": "Delete stored workspace JSON state, or call the legacy no-op Terraform state deletion endpoint.",
+      "domain": "infrastructure"
+    },
+    "terraform.state.write": {
+      "title": "Write infrastructure state",
+      "description": "Write raw Terraform or Pulumi state directly to a workspace.",
+      "domain": "infrastructure"
+    },
+    "token.create": {
+      "title": "Issue API tokens",
+      "description": "Issue API tokens for service accounts or personal API access.",
+      "domain": "access",
+      "cautions": [
+        {
+          "code": "api_credential_issuance",
+          "description": "Can issue API tokens for admin service accounts."
+        }
+      ]
+    },
+    "token.delete": {
+      "title": "Revoke API tokens",
+      "description": "Revoke org API tokens and clean up any legacy token-owned accounts.",
+      "domain": "access"
+    },
+    "token.read": {
+      "title": "Read API token metadata",
+      "description": "List org API tokens and their metadata without seeing secret values.",
+      "domain": "access"
+    },
+    "trigger.create": {
+      "title": "Create triggers",
+      "description": "Create event triggers and issue their initial URL and, when applicable, a Nuon signing secret.",
+      "domain": "triggers",
+      "cautions": [
+        {
+          "code": "trigger_credential_issuance",
+          "description": "Can issue credentials for new triggers."
+        }
+      ]
+    },
+    "trigger.credential.manage": {
+      "title": "Manage trigger credentials",
+      "description": "Reveal or rotate trigger URLs and reveal, rotate or revoke Nuon-issued signing secrets.",
+      "domain": "triggers",
+      "cautions": [
+        {
+          "code": "trigger_credential_management",
+          "description": "Can reveal or rotate trigger URLs and manage Nuon-issued signing secrets."
+        }
+      ]
+    },
+    "trigger.delete": {
+      "title": "Delete triggers",
+      "description": "Delete triggers and revoke their credentials. Force deletion can bypass rule references, but active runbook waits still block deletion.",
+      "domain": "triggers"
+    },
+    "trigger.dispatch.retry": {
+      "title": "Retry event dispatches",
+      "description": "Retry failed event dispatches using their configured app and install automation.",
+      "domain": "triggers"
+    },
+    "trigger.read": {
+      "title": "Read triggers and events",
+      "description": "Read org triggers, active rules, event payloads and dispatch history across apps and installs.",
+      "domain": "triggers"
+    },
+    "trigger.replay": {
+      "title": "Replay trigger events",
+      "description": "Process a past event using current rules, which may start new work across apps and installs.",
+      "domain": "triggers"
+    },
+    "trigger.update": {
+      "title": "Enable or disable triggers",
+      "description": "Enable or disable org event triggers and their configured automation.",
+      "domain": "triggers"
+    },
+    "trust_policy.create": {
+      "title": "Create federation trust policies",
+      "description": "Let external OIDC identities exchange tokens for credentials with an assignable role.",
+      "domain": "access",
+      "cautions": [
+        {
+          "code": "external_access",
+          "description": "Can grant external identities access to the org."
+        }
+      ]
+    },
+    "trust_policy.delete": {
+      "title": "Delete federation trust policies",
+      "description": "Remove federation trust policies and revoke their issued credentials.",
+      "domain": "access"
+    },
+    "trust_policy.read": {
+      "title": "Read federation trust policies",
+      "description": "Read the org's OIDC issuers, trusted subjects and assigned roles.",
+      "domain": "access"
+    },
+    "trust_policy.update": {
+      "title": "Update federation trust policies",
+      "description": "Change OIDC issuers, trusted subjects and assigned roles for federation.",
+      "domain": "access",
+      "cautions": [
+        {
+          "code": "external_access",
+          "description": "Can grant external identities access to the org."
+        }
+      ]
+    },
+    "vcs_connection.create": {
+      "title": "Connect VCS",
+      "description": "Connect a VCS provider installation to the org after verifying installation ownership.",
+      "domain": "integrations"
+    },
+    "vcs_connection.delete": {
+      "title": "Delete VCS connections",
+      "description": "Disconnect a VCS connection from the org and optionally uninstall the provider app.",
+      "domain": "integrations"
+    },
+    "vcs_connection.read": {
+      "title": "Read VCS connections",
+      "description": "Read org VCS connections, available repositories and branches, status and webhook subscriptions.",
+      "domain": "integrations"
+    },
+    "vcs_webhook.subscribe": {
+      "title": "Subscribe VCS webhooks",
+      "description": "Enable provider webhook delivery for a VCS connection and its branch automation.",
+      "domain": "integrations"
+    },
+    "webhook.create": {
+      "title": "Create webhooks",
+      "description": "Create outbound webhook destinations for org events.",
+      "domain": "triggers"
+    },
+    "webhook.delete": {
+      "title": "Delete webhooks",
+      "description": "Remove outbound webhook destinations and stop event delivery to them.",
+      "domain": "triggers"
+    },
+    "webhook.read": {
+      "title": "Read webhooks",
+      "description": "Read org webhook destinations and event subscriptions.",
+      "domain": "triggers"
+    },
+    "webhook.update": {
+      "title": "Update webhooks",
+      "description": "Change outbound webhook destinations and event subscriptions.",
+      "domain": "triggers"
+    },
+    "workflow.read": {
+      "title": "Read workflows",
+      "description": "Read workflows, steps, approvals and execution plan summaries.",
+      "domain": "installs"
+    }
+  },
+  "roles": [
+    {
+      "system_key": "org_reader",
+      "title": "Org Reader",
+      "description": "Read the org and its resources, with the existing Slack connection capability.",
+      "summary": "View org resources, apps and installs, and start Slack connections.",
+      "exclusions": [
+        "Changing app or install configuration",
+        "Running deployments",
+        "Managing access"
+      ],
+      "scopes": ["org"],
+      "grid": {
+        "row": "org",
+        "column": "reader"
+      },
+      "operations": [
+        "action.read",
+        "app.branch.read",
+        "app.bundle.read",
+        "app.config.read",
+        "app.read",
+        "app.sandbox_build.read",
+        "app.secret.read",
+        "cloud_connection.read",
+        "component.build.read",
+        "component.config.read",
+        "component.read",
+        "execution.config.read",
+        "helm.release.read",
+        "image_repository.read",
+        "install.action.read",
+        "install.config.read",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.state.read",
+        "invite.read",
+        "log_stream.read",
+        "member.read",
+        "notebook.read",
+        "org.features.read",
+        "org.read",
+        "org.stats.read",
+        "policy_analytics.read",
+        "policy_report.read",
+        "queue.graph.read",
+        "queue.read",
+        "role.read",
+        "runbook.read",
+        "runner.component_health.read",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner_job.read",
+        "slack_connection.read",
+        "slack_connection.start",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "terraform.read",
+        "trigger.read",
+        "vcs_connection.read",
+        "webhook.read",
+        "workflow.read"
+      ]
+    },
+    {
+      "system_key": "org_editor",
+      "title": "Org Editor",
+      "description": "Create and operate apps and installs across the org, including runner control and the full trigger lifecycle with ingress credentials. Cannot delete apps, delete or forget install records, use break-glass operations, administer cloud/VCS/image repositories or Nuon credentials, change org settings or manage access.",
+      "summary": "Create and operate apps and installs, control runners, and manage Slack, webhooks and external triggers.",
+      "exclusions": [
+        "Deleting apps or removing install records",
+        "Managing org settings, access or API tokens",
+        "Managing cloud and source control connections or image repositories",
+        "Running ad hoc actions or notebook cells"
+      ],
+      "scopes": ["org"],
+      "grid": {
+        "row": "org",
+        "column": "editor"
+      },
+      "operations": [
+        "action.config.write",
+        "action.create",
+        "action.delete",
+        "action.read",
+        "action.update",
+        "app.automation.manage",
+        "app.branch.delete",
+        "app.branch.read",
+        "app.branch.write",
+        "app.bundle.create",
+        "app.bundle.download",
+        "app.bundle.read",
+        "app.component.build_all",
+        "app.config.apply",
+        "app.config.read",
+        "app.config.write",
+        "app.create",
+        "app.read",
+        "app.sandbox_build.create",
+        "app.sandbox_build.read",
+        "app.secret.manage",
+        "app.secret.read",
+        "app.update",
+        "cloud_connection.read",
+        "component.build.cancel",
+        "component.build.create",
+        "component.build.read",
+        "component.config.read",
+        "component.config.write",
+        "component.create",
+        "component.delete",
+        "component.read",
+        "component.update",
+        "execution.config.read",
+        "helm.release.read",
+        "image_repository.read",
+        "install.action.read",
+        "install.config.read",
+        "install.configure",
+        "install.create",
+        "install.execute",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.state.read",
+        "invite.read",
+        "log_stream.read",
+        "member.read",
+        "notebook.read",
+        "onboarding.manage",
+        "org.features.read",
+        "org.read",
+        "org.stats.read",
+        "policy_analytics.read",
+        "policy_report.read",
+        "queue.graph.read",
+        "queue.read",
+        "role.read",
+        "runbook.config.write",
+        "runbook.create",
+        "runbook.delete",
+        "runbook.read",
+        "runbook.update",
+        "runner.component_health.read",
+        "runner.control",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner_job.read",
+        "slack_connection.delete",
+        "slack_connection.read",
+        "slack_connection.start",
+        "slack_subscription.manage",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "terraform.read",
+        "trigger.create",
+        "trigger.credential.manage",
+        "trigger.delete",
+        "trigger.dispatch.retry",
+        "trigger.read",
+        "trigger.replay",
+        "trigger.update",
+        "vcs_connection.read",
+        "webhook.create",
+        "webhook.delete",
+        "webhook.read",
+        "webhook.update",
+        "workflow.read"
+      ]
+    },
+    {
+      "system_key": "org_admin",
+      "title": "Org Admin",
+      "description": "Manage the org and its resources without workload execution protocol authority.",
+      "summary": "Manage the org, its resources, integrations, credentials and access.",
+      "scopes": ["org"],
+      "grid": {
+        "row": "org",
+        "column": "admin"
+      },
+      "operations": [
+        "action.adhoc.execute",
+        "action.config.write",
+        "action.create",
+        "action.delete",
+        "action.read",
+        "action.run.logs.delete",
+        "action.update",
+        "app.automation.manage",
+        "app.branch.delete",
+        "app.branch.read",
+        "app.branch.write",
+        "app.bundle.create",
+        "app.bundle.download",
+        "app.bundle.read",
+        "app.component.build_all",
+        "app.config.apply",
+        "app.config.read",
+        "app.config.write",
+        "app.create",
+        "app.delete",
+        "app.read",
+        "app.sandbox_build.create",
+        "app.sandbox_build.read",
+        "app.secret.manage",
+        "app.secret.read",
+        "app.update",
+        "cloud_connection.create",
+        "cloud_connection.delete",
+        "cloud_connection.read",
+        "cloud_connection.verify",
+        "component.build.cancel",
+        "component.build.create",
+        "component.build.read",
+        "component.config.read",
+        "component.config.write",
+        "component.create",
+        "component.delete",
+        "component.read",
+        "component.update",
+        "execution.config.read",
+        "helm.release.delete",
+        "helm.release.read",
+        "helm.release.write",
+        "image_repository.create",
+        "image_repository.delete",
+        "image_repository.read",
+        "install.action.read",
+        "install.administer",
+        "install.collector.manage",
+        "install.config.read",
+        "install.configure",
+        "install.create",
+        "install.execute",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.runner.bootstrap",
+        "install.state.read",
+        "invite.create",
+        "invite.read",
+        "invite.revoke",
+        "log_stream.read",
+        "member.join",
+        "member.read",
+        "member.remove",
+        "member.role.update",
+        "notebook.create",
+        "notebook.delete",
+        "notebook.execute",
+        "notebook.read",
+        "notebook.update",
+        "onboarding.manage",
+        "org.delete",
+        "org.features.read",
+        "org.features.update",
+        "org.read",
+        "org.stats.read",
+        "org.telemetry.update",
+        "org.update",
+        "policy_analytics.read",
+        "policy_report.read",
+        "queue.graph.read",
+        "queue.read",
+        "role.read",
+        "runbook.config.write",
+        "runbook.create",
+        "runbook.delete",
+        "runbook.read",
+        "runbook.update",
+        "runner.component_health.read",
+        "runner.control",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner.settings.update",
+        "runner.token.prune",
+        "runner_job.cancel",
+        "runner_job.read",
+        "service_account.create",
+        "service_account.delete",
+        "service_account.read",
+        "service_account.role.update",
+        "service_account.update",
+        "slack_connection.delete",
+        "slack_connection.read",
+        "slack_connection.start",
+        "slack_subscription.manage",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "telemetry.token.create",
+        "terraform.create",
+        "terraform.delete",
+        "terraform.lock",
+        "terraform.read",
+        "terraform.state.delete",
+        "terraform.state.write",
+        "token.create",
+        "token.delete",
+        "token.read",
+        "trigger.create",
+        "trigger.credential.manage",
+        "trigger.delete",
+        "trigger.dispatch.retry",
+        "trigger.read",
+        "trigger.replay",
+        "trigger.update",
+        "trust_policy.create",
+        "trust_policy.delete",
+        "trust_policy.read",
+        "trust_policy.update",
+        "vcs_connection.create",
+        "vcs_connection.delete",
+        "vcs_connection.read",
+        "vcs_webhook.subscribe",
+        "webhook.create",
+        "webhook.delete",
+        "webhook.read",
+        "webhook.update",
+        "workflow.read"
+      ]
+    },
+    {
+      "system_key": "app_reader",
+      "title": "App Reader",
+      "description": "Read apps and their supported owned resources.",
+      "summary": "View app configuration, branches, builds and installs.",
+      "exclusions": [
+        "Changing configuration",
+        "Starting builds or deployments"
+      ],
+      "scopes": ["org", "app"],
+      "grid": {
+        "row": "app",
+        "column": "reader"
+      },
+      "operations": [
+        "action.read",
+        "app.branch.read",
+        "app.bundle.read",
+        "app.config.read",
+        "app.read",
+        "app.sandbox_build.read",
+        "app.secret.read",
+        "component.build.read",
+        "component.config.read",
+        "component.read",
+        "helm.release.read",
+        "install.action.read",
+        "install.config.read",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.state.read",
+        "log_stream.read",
+        "notebook.read",
+        "org.features.read",
+        "org.read",
+        "policy_analytics.read",
+        "policy_report.read",
+        "queue.read",
+        "runbook.read",
+        "runner.component_health.read",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner_job.read",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "terraform.read",
+        "workflow.read"
+      ]
+    },
+    {
+      "system_key": "app_editor",
+      "title": "App Editor",
+      "description": "Manage the scoped apps' configuration, branches, builds and automation, and create and operate their installs, including future apps and installs within the scope. Cannot create or delete apps, delete or forget installs, or manage access.",
+      "summary": "Configure apps, sync branches, run builds, create installs and deploy to them.",
+      "exclusions": [
+        "Creating or deleting apps",
+        "Removing install records",
+        "Running ad hoc actions or notebook cells"
+      ],
+      "scopes": ["org", "app"],
+      "grid": {
+        "row": "app",
+        "column": "editor"
+      },
+      "operations": [
+        "action.config.write",
+        "action.create",
+        "action.delete",
+        "action.read",
+        "action.update",
+        "app.automation.manage",
+        "app.branch.delete",
+        "app.branch.read",
+        "app.branch.write",
+        "app.bundle.create",
+        "app.bundle.download",
+        "app.bundle.read",
+        "app.component.build_all",
+        "app.config.apply",
+        "app.config.read",
+        "app.config.write",
+        "app.read",
+        "app.sandbox_build.create",
+        "app.sandbox_build.read",
+        "app.secret.manage",
+        "app.secret.read",
+        "app.update",
+        "component.build.cancel",
+        "component.build.create",
+        "component.build.read",
+        "component.config.read",
+        "component.config.write",
+        "component.create",
+        "component.delete",
+        "component.read",
+        "component.update",
+        "helm.release.read",
+        "install.action.read",
+        "install.config.read",
+        "install.configure",
+        "install.create",
+        "install.execute",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.state.read",
+        "log_stream.read",
+        "notebook.read",
+        "org.features.read",
+        "org.read",
+        "policy_analytics.read",
+        "policy_report.read",
+        "queue.read",
+        "runbook.config.write",
+        "runbook.create",
+        "runbook.delete",
+        "runbook.read",
+        "runbook.update",
+        "runner.component_health.read",
+        "runner.control",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner_job.read",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "terraform.read",
+        "workflow.read"
+      ]
+    },
+    {
+      "system_key": "app_admin",
+      "title": "App Admin",
+      "description": "Manage the scoped apps and their installs, including deleting or forgetting installs. Cannot create or delete apps or manage access.",
+      "summary": "Everything in App Editor, plus deleting or forgetting install and installed component records.",
+      "exclusions": [
+        "Creating or deleting apps",
+        "Running ad hoc actions or notebook cells",
+        "Managing access"
+      ],
+      "scopes": ["org", "app"],
+      "grid": {
+        "row": "app",
+        "column": "admin"
+      },
+      "operations": [
+        "action.config.write",
+        "action.create",
+        "action.delete",
+        "action.read",
+        "action.update",
+        "app.automation.manage",
+        "app.branch.delete",
+        "app.branch.read",
+        "app.branch.write",
+        "app.bundle.create",
+        "app.bundle.download",
+        "app.bundle.read",
+        "app.component.build_all",
+        "app.config.apply",
+        "app.config.read",
+        "app.config.write",
+        "app.read",
+        "app.sandbox_build.create",
+        "app.sandbox_build.read",
+        "app.secret.manage",
+        "app.secret.read",
+        "app.update",
+        "component.build.cancel",
+        "component.build.create",
+        "component.build.read",
+        "component.config.read",
+        "component.config.write",
+        "component.create",
+        "component.delete",
+        "component.read",
+        "component.update",
+        "helm.release.read",
+        "install.action.read",
+        "install.administer",
+        "install.config.read",
+        "install.configure",
+        "install.create",
+        "install.execute",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.state.read",
+        "log_stream.read",
+        "notebook.read",
+        "org.features.read",
+        "org.read",
+        "policy_analytics.read",
+        "policy_report.read",
+        "queue.read",
+        "runbook.config.write",
+        "runbook.create",
+        "runbook.delete",
+        "runbook.read",
+        "runbook.update",
+        "runner.component_health.read",
+        "runner.control",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner_job.read",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "terraform.read",
+        "workflow.read"
+      ]
+    },
+    {
+      "system_key": "install_reader",
+      "title": "Install Reader",
+      "description": "Read installs and their owned resources, including stack input values, Helm releases and runner health/configuration.",
+      "summary": "View install inputs, state, releases, workflows, logs and runner health.",
+      "exclusions": [
+        "Changing inputs",
+        "Running deployments or controlling runners"
+      ],
+      "scopes": ["org", "app", "install"],
+      "grid": {
+        "row": "install",
+        "column": "reader"
+      },
+      "operations": [
+        "helm.release.read",
+        "install.action.read",
+        "install.config.read",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.state.read",
+        "log_stream.read",
+        "notebook.read",
+        "org.features.read",
+        "org.read",
+        "policy_report.read",
+        "queue.read",
+        "runner.component_health.read",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner_job.read",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "terraform.read",
+        "workflow.read"
+      ]
+    },
+    {
+      "system_key": "install_editor",
+      "title": "Install Editor",
+      "description": "Configure installs, execute configured operations, control workflows and runners, including operational teardown.",
+      "summary": "Configure installs, deploy builds, run configured actions and control workflows and runners.",
+      "exclusions": [
+        "Creating installs",
+        "Removing install records",
+        "Running ad hoc actions or notebook cells"
+      ],
+      "scopes": ["org", "app", "install"],
+      "grid": {
+        "row": "install",
+        "column": "editor"
+      },
+      "operations": [
+        "helm.release.read",
+        "install.action.read",
+        "install.config.read",
+        "install.configure",
+        "install.execute",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.state.read",
+        "log_stream.read",
+        "notebook.read",
+        "org.features.read",
+        "org.read",
+        "policy_report.read",
+        "queue.read",
+        "runner.component_health.read",
+        "runner.control",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner_job.read",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "terraform.read",
+        "workflow.read"
+      ]
+    },
+    {
+      "system_key": "install_admin",
+      "title": "Install Admin",
+      "description": "Edit installs and administer their control-plane records, including deletion and forgetting resources.",
+      "summary": "Everything in Install Editor, plus deleting or forgetting install and installed component records.",
+      "exclusions": [
+        "Creating installs",
+        "Changing app configuration",
+        "Running ad hoc actions or notebook cells"
+      ],
+      "scopes": ["org", "app", "install"],
+      "grid": {
+        "row": "install",
+        "column": "admin"
+      },
+      "operations": [
+        "helm.release.read",
+        "install.action.read",
+        "install.administer",
+        "install.config.read",
+        "install.configure",
+        "install.execute",
+        "install.history.read",
+        "install.read",
+        "install.runbook.read",
+        "install.state.read",
+        "log_stream.read",
+        "notebook.read",
+        "org.features.read",
+        "org.read",
+        "policy_report.read",
+        "queue.read",
+        "runner.component_health.read",
+        "runner.control",
+        "runner.read",
+        "runner.sandbox_config.read",
+        "runner_job.read",
+        "stack.config.read",
+        "telemetry.settings.read",
+        "terraform.read",
+        "workflow.read"
+      ]
+    }
+  ]
+}

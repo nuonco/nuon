@@ -36,6 +36,21 @@ func (t Target) ValidateShape() error {
 	return nil
 }
 
+type MatchReason string
+
+const (
+	ReasonMatched           MatchReason = "matched"
+	ReasonInvalidPermission MatchReason = "invalid_permission"
+	ReasonInvalidTarget     MatchReason = "invalid_target"
+	ReasonInvalidGrant      MatchReason = "invalid_grant"
+	ReasonNoGrant           MatchReason = "no_grant"
+)
+
+type PermissionMatch struct {
+	Matched bool
+	Reason  MatchReason
+}
+
 type Check struct {
 	Operation OperationID
 	Target    Target
@@ -129,7 +144,7 @@ func scopeSupports(scope, target ResourceKind, operation OperationID) bool {
 // operation on its own org. Clients such as the CLI read these org details before
 // acting on a scoped resource. The grant's org already matches the target's org.
 func orgContextOperation(operation OperationID) bool {
-	return operation == OrgInspect || operation == OrgFeaturesRead
+	return operation == OrgReadOp || operation == OrgFeaturesRead
 }
 
 // RelatedScopeSupports defines which operations a job or runner binding grants
@@ -139,7 +154,7 @@ func RelatedScopeSupports(scope, target ResourceKind, operation OperationID) boo
 	case KindRunnerJob:
 		return target == KindLogStream && operation == LogStreamRead
 	case KindRunner:
-		return (target == KindRunnerJob && (operation == RunnerJobClaim || operation == RunnerJobInspect || operation == RunnerJobPlanRead)) ||
+		return (target == KindRunnerJob && (operation == RunnerJobClaim || operation == RunnerJobReadOp || operation == RunnerJobPlanRead)) ||
 			(target == KindLogStream && operation == LogStreamAppend)
 	default:
 		return false

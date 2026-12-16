@@ -10,8 +10,11 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/marketplacepackage"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/transport"
 	appshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
+	installshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
@@ -28,6 +31,9 @@ type Params struct {
 	QueueClient    *queueclient.Client
 	FeaturesClient *features.Features
 	L              *zap.Logger
+
+	InstallsHelpers *installshelpers.Helpers
+	RunnersHelpers  *runnershelpers.Helpers
 }
 
 type service struct {
@@ -38,6 +44,10 @@ type service struct {
 	queueClient    *queueclient.Client
 	l              *zap.Logger
 	featuresClient *features.Features
+
+	installsHelpers     *installshelpers.Helpers
+	runnersHelpers      *runnershelpers.Helpers
+	marketplacePackager *marketplacepackage.Packager
 }
 
 var _ api.Service = (*service)(nil)
@@ -45,6 +55,9 @@ var _ api.Service = (*service)(nil)
 func New(params Params) *service {
 	return &service{
 		db: params.DB, store: params.Store, cfg: params.Config, appsHelpers: params.AppsHelpers, queueClient: params.QueueClient, l: params.L, featuresClient: params.FeaturesClient,
+		installsHelpers:     params.InstallsHelpers,
+		runnersHelpers:      params.RunnersHelpers,
+		marketplacePackager: marketplacepackage.New(params.DB, params.Config, params.L, params.InstallsHelpers.MarketplaceSellerAWSConfig),
 	}
 }
 
@@ -70,9 +83,35 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	s.bundleRoute(group, permissions.AppBundleDownload).POST("/:bundle_id/download-grants", s.CreateDownloadGrant)
 
 	configs := api.Group("/v1/apps/:app_id/configs/:config_id")
-	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-template", s.GetAppConfigAWSMarketplaceTemplate)
-	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-package", s.GetAppConfigAWSMarketplacePackage)
+	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-template", s.requireAWSMarketplace, s.GetAppConfigAWSMarketplaceTemplate)
+	s.bundleRoute(configs, permissions.AppBundleRead).GET("/aws-marketplace-package", s.requireAWSMarketplace, s.GetAppConfigAWSMarketplacePackage)
+	s.bundleRoute(configs, permissions.AppBundleCreate).POST("/aws-marketplace-stage", s.requireAWSMarketplace, s.StageAppConfigAWSMarketplacePackage)
+
+	marketplace := api.Group("/v1/apps/:app_id/aws-marketplace")
+	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/container-versions", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceContainerVersion)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/runner-image", s.requireAWSMarketplace, s.GetAppAWSMarketplaceRunnerImage)
+	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/runner-images", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceRunnerImage)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/change-sets", s.requireAWSMarketplace, s.GetAppAWSMarketplaceChangeSets)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/change-sets/:change_set_id", s.requireAWSMarketplace, s.GetAppAWSMarketplaceChangeSet)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/listing", s.requireAWSMarketplace, s.GetAppAWSMarketplaceListing)
+	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/listing", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceListing)
+	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/listing/publish", s.requireAWSMarketplace, s.PublishAppAWSMarketplaceListing)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/template-revisions", s.requireAWSMarketplace, s.GetAppAWSMarketplaceTemplateRevisions)
+	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/template-revisions/:revision_id/retire", s.requireAWSMarketplace, s.RetireAppAWSMarketplaceTemplateRevision)
 	return nil
+}
+
+func (s *service) requireAWSMarketplace(ctx *gin.Context) {
+	enabled, err := s.featuresClient.FeatureEnabled(ctx, app.OrgFeatureAWSMarketplace)
+	if err != nil {
+		ctx.Error(fmt.Errorf("unable to check feature: %w", err))
+		ctx.Abort()
+		return
+	}
+	if !enabled {
+		ctx.Error(features.ErrFeatureNotEnabled(app.OrgFeatureAWSMarketplace))
+		ctx.Abort()
+	}
 }
 
 func (s *service) RegisterRunnerRoutes(*gin.Engine) error         { return nil }

@@ -3,7 +3,6 @@ import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
-import { UserPreferencesPanel } from '@/components/users/UserPreferencesPanel'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { TourPlayer } from '@/components/tours/TourPlayer'
 import { ToursPanelComponent } from '@/components/tours/ToursPanel'
@@ -57,22 +56,16 @@ export const TourApp = ({ user, now, pages }: ITourApp) => {
     if (tour) tourStore.autoStart(tour.id)
   }, [page, user, now, progress, autoStartedThisSession, activeTourId])
 
-  const openPreferences = () =>
+  const openTours = () =>
     addPanel(
-      <UserPreferencesPanel
-        onOpenTours={() =>
-          addPanel(
-            <ToursPanelComponent
-              tours={visibleTours(TOURS, user)}
-              progress={tourStore.getState().progress}
-              userRole={user.role}
-              onStart={(tour) => {
-                panels.forEach((panel) => removePanel(panel.id))
-                tourStore.start(tour.id)
-              }}
-            />
-          )
-        }
+      <ToursPanelComponent
+        tours={visibleTours(TOURS, user)}
+        progress={tourStore.getState().progress}
+        userRole={user.role}
+        onStart={(tour) => {
+          panels.forEach((panel) => removePanel(panel.id))
+          tourStore.start(tour.id)
+        }}
       />
     )
 
@@ -143,9 +136,9 @@ export const TourApp = ({ user, now, pages }: ITourApp) => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-            <Button variant="secondary" size="sm" onClick={openPreferences}>
-              <Icon variant="GearIcon" />
-              Preferences
+            <Button variant="secondary" size="sm" onClick={openTours}>
+              <Icon variant="SignpostIcon" />
+              Tours
             </Button>
             <Button
               variant="secondary"

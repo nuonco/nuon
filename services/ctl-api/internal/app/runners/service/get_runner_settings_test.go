@@ -79,7 +79,7 @@ func (s *GetRunnerSettingsTestSuite) SetupTest() {
 	s.service.RunnersService.telemetryRelayEndpoint = "https://telemetry.example.com"
 
 	// Create router with runner service routes
-	s.router = nativeProtocolTestRouter(s.T(), "runner.inspect", tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner.read", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,

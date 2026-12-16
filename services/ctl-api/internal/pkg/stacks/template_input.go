@@ -37,7 +37,8 @@ type TemplateInput struct {
 	RunnerEnvVars string
 
 	// subscripts and embedded templates
-	RunnerInitScriptURL string `validate:"required"`
+	RunnerInitScriptURL      string `validate:"required"`
+	RunnerInitScriptChecksum string
 
 	// AWS-only: the inline source for the phone-home Lambda (Code.ZipFile). Unvalidated
 	// because the Azure and GCP paths share this struct — ARM builds its own phone-home
@@ -79,6 +80,16 @@ type TemplateInput struct {
 	// references in custom nested stack parameters are hoisted into top-level
 	// template parameters instead of baking synthetic compile-time values.
 	BundleCompile bool
+
+	// Keeps install-input placeholders inline in custom nested stack parameters so
+	// ToMarketplaceTemplate rewrites them to NuonInstallSecretArn keys instead of
+	// hoisting top-level CloudFormation parameters.
+	MarketplaceCompile bool
+
+	// The seller's recorded AWS Marketplace runner image. In a marketplace compile
+	// it becomes the RunnerImage default, since Quick Launch buyers can't be asked
+	// for an image URI and the published runner template ships without one.
+	MarketplaceRunnerImage string
 
 	// Each custom stack's Parameters as authored, keyed by stack name, before
 	// RenderCustomNestedStackParameters rewrites install-input references into

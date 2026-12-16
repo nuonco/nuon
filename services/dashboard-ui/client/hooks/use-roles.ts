@@ -1,8 +1,19 @@
 import { useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useOrg } from '@/hooks/use-org'
-import { listRoles } from '@/lib'
+import { listRoleDefinitions, listRoles } from '@/lib'
 import type { TRoleContext } from '@/types'
+
+export function useRoleDefinitions() {
+  const { org } = useOrg()
+
+  return useQuery({
+    queryKey: ['role-definitions', org?.id],
+    queryFn: () => listRoleDefinitions({ orgId: org!.id }),
+    enabled: !!org?.id,
+    staleTime: 5 * 60 * 1000,
+  })
+}
 
 export function useRoles(context?: TRoleContext) {
   const { org } = useOrg()

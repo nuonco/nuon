@@ -44,7 +44,7 @@ func (s *service) RemoveUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgMemberRemove, permissions.ServiceAccountDelete); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.MemberRemove, permissions.ServiceAccountDelete); err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -80,7 +80,7 @@ func (s *service) RemoveUser(ctx *gin.Context) {
 		}
 		return
 	}
-	operation := permissions.OrgMemberRemove
+	operation := permissions.MemberRemove
 	if target.AccountType == app.AccountTypeService {
 		operation = permissions.ServiceAccountDelete
 	}

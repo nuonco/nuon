@@ -155,7 +155,7 @@ func (s *DeleteServiceAccountTestSuite) TestRemoveIncompatibleBinding() {
 			} else {
 				catalog, err := permissions.DefaultCatalog()
 				require.NoError(t, err)
-				require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgInspect, Grants: grants,
+				require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgReadOp, Grants: grants,
 					Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}}}).Matched)
 			}
 		})
@@ -232,9 +232,9 @@ func (s *DeleteServiceAccountTestSuite) TestNativeCustomerBindings() {
 		target    permissions.ResolvedTarget
 		allowed   bool
 	}{
-		"app binding reads org context": {permissions.OrgInspect, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}, true},
-		"replaced app read":             {permissions.AppInspect, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: a.ID}, AppID: a.ID}, false},
-		"unrelated app read":            {permissions.AppInspect, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: b.ID}, AppID: b.ID}, true},
+		"app binding reads org context": {permissions.OrgReadOp, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}, true},
+		"replaced app read":             {permissions.AppReadOp, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: a.ID}, AppID: a.ID}, false},
+		"unrelated app read":            {permissions.AppReadOp, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: b.ID}, AppID: b.ID}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, tc.allowed, catalog.Match(permissions.Check{Operation: tc.operation, Grants: grants, Target: permissions.Target{ResolvedTarget: tc.target}}).Matched)
@@ -248,7 +248,7 @@ func (s *DeleteServiceAccountTestSuite) TestNativeCustomerBindings() {
 	}
 	grants, err = authorizer.LoadBindingGrants(ctx, org.ID, acct.ID)
 	require.NoError(t, err)
-	require.True(t, catalog.Match(permissions.Check{Operation: permissions.AppInspect, Grants: grants,
+	require.True(t, catalog.Match(permissions.Check{Operation: permissions.AppReadOp, Grants: grants,
 		Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: b.ID}, AppID: b.ID}}}).Matched)
 	require.NoError(t, s.deps.Client.RevokeBinding(ctx, org.ID, acct.ID, wildcard.ID))
 	regranted, err := s.deps.Client.GrantBinding(ctx, org.ID, acct.ID, readB)
@@ -318,8 +318,7 @@ func (s *DeleteServiceAccountTestSuite) TestNativeBindingDenials() {
 			assignment := account.BindingAssignment{RoleID: ids[roles.AppReader], Scope: permissions.BindingScope{Kind: permissions.KindApp, ID: a.ID}}
 			switch tc.failure {
 			case "legacy":
-				require.NoError(t, authz.New(authz.Params{DB: s.deps.DB}).CreateOrgRoles(ctx, org.ID))
-				require.NoError(t, authz.New(authz.Params{DB: s.deps.DB}).AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, caller.ID))
+				s.deps.Seeder.CreateLegacyOrgAdmin(ctx, t, org.ID, caller.ID)
 			case "self":
 				target = caller
 			case "foreign":
@@ -429,9 +428,7 @@ func (s *DeleteServiceAccountTestSuite) TestNativeMembershipLifecycle() {
 			require.NoError(t, err)
 			require.NoError(t, db.Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: member.ID,
 				RoleID: ids[roles.OrgAdmin], ScopeKind: permissions.KindOrg, ScopeID: "*", Source: app.BindingSourceBackfill}).Error)
-			historical := authz.New(authz.Params{DB: s.deps.DB})
-			require.NoError(t, historical.CreateOrgRoles(ctx, org.ID))
-			require.NoError(t, historical.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, member.ID))
+			s.deps.Seeder.CreateLegacyOrgAdmin(ctx, t, org.ID, member.ID)
 			var legacyBefore, legacyAfter []app.AccountRole
 			require.NoError(t, db.Unscoped().Where(app.AccountRole{AccountID: member.ID}).Find(&legacyBefore).Error)
 			if tc.service {
@@ -506,10 +503,12 @@ func (s *DeleteServiceAccountTestSuite) TestNativeInviteReplayDoesNotRestoreAuth
 	db := s.deps.DB.WithContext(ctx)
 	require.NoError(t, s.deps.Client.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
 	member := s.deps.Seeder.CreateAccount(ctx, t)
-	invite := app.OrgInvite{OrgID: org.ID, Org: *org, Email: member.Email, Status: app.OrgInviteStatusPending, RoleType: app.RoleTypeOrgAdmin}
+	orgScope := permissions.BindingScope{Kind: permissions.KindOrg, ID: org.ID}
+	adminAccess := []app.OrgInviteBinding{{RoleID: ids[roles.OrgAdmin], Scope: orgScope}}
+	invite := app.OrgInvite{OrgID: org.ID, Org: *org, Email: member.Email, Status: app.OrgInviteStatusPending, Bindings: adminAccess}
 	require.NoError(t, db.Create(&invite).Error)
-	require.NoError(t, db.Model(&invite).UpdateColumn("role_type", app.RoleTypeOrgReadOnly).Error)
-	invite.RoleType = app.RoleTypeOrgAdmin
+	require.NoError(t, db.Model(&invite).Updates(app.OrgInvite{Bindings: []app.OrgInviteBinding{{RoleID: ids[roles.OrgReader], Scope: orgScope}}}).Error)
+	invite.Bindings = adminAccess
 	require.NoError(t, s.deps.Client.AcceptInvite(ctx, &invite, member))
 	var binding app.RoleBinding
 	require.NoError(t, db.Where(app.RoleBinding{OrgID: org.ID, PrincipalID: member.ID}).Take(&binding).Error)
@@ -530,6 +529,62 @@ func (s *DeleteServiceAccountTestSuite) TestNativeInviteReplayDoesNotRestoreAuth
 	require.Error(t, s.deps.Client.AcceptInvite(ctx, &invite, member))
 	require.NoError(t, db.Model(&app.RoleBinding{}).Where(app.RoleBinding{OrgID: org.ID, PrincipalID: member.ID}).Count(&count).Error)
 	require.Zero(t, count)
+}
+
+func (s *DeleteServiceAccountTestSuite) TestScopedInviteAccept() {
+	t := s.T()
+	ctx, admin := s.deps.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
+	ids := s.standardRoleIDs(ctx, org.ID)
+	db := s.deps.DB.WithContext(ctx)
+	require.NoError(t, s.deps.Client.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
+	acme, existing, removed := s.deps.Seeder.CreateApp(ctx, t), s.deps.Seeder.CreateApp(ctx, t), s.deps.Seeder.CreateApp(ctx, t)
+	appScope := func(id string) permissions.BindingScope {
+		return permissions.BindingScope{Kind: permissions.KindApp, ID: id}
+	}
+	invite := func(member *app.Account, bindings []app.OrgInviteBinding) app.OrgInvite {
+		invite := app.OrgInvite{OrgID: org.ID, Org: *org, Email: member.Email, Status: app.OrgInviteStatusPending, Bindings: bindings}
+		require.NoError(t, db.Create(&invite).Error)
+		return invite
+	}
+	memberBindings := func(member *app.Account) []app.RoleBinding {
+		var bindings []app.RoleBinding
+		require.NoError(t, db.Where(app.RoleBinding{OrgID: org.ID, PrincipalID: member.ID}).Order("role_id").Find(&bindings).Error)
+		return bindings
+	}
+	inviteStatus := func(invite app.OrgInvite) app.OrgInviteStatus {
+		require.NoError(t, db.Where(app.OrgInvite{ID: invite.ID}).Take(&invite).Error)
+		return invite.Status
+	}
+
+	member := s.deps.Seeder.CreateAccount(ctx, t)
+	prior := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: member.ID,
+		RoleID: ids[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: existing.ID, Source: app.BindingSourceCustomer}
+	require.NoError(t, db.Create(&prior).Error)
+	accepted := invite(member, []app.OrgInviteBinding{{RoleID: ids[roles.AppEditor], Scope: appScope(acme.ID)}, {RoleID: ids[roles.AppReader], Scope: appScope(existing.ID)}})
+	require.NoError(t, s.deps.Client.AcceptInvite(ctx, &accepted, member))
+	got := map[string]string{}
+	for _, binding := range memberBindings(member) {
+		got[binding.ScopeID] = binding.RoleID
+	}
+	require.Equal(t, map[string]string{acme.ID: ids[roles.AppEditor], existing.ID: ids[roles.AppReader]}, got)
+	require.Equal(t, app.OrgInviteStatusAccepted, inviteStatus(accepted))
+
+	stale := s.deps.Seeder.CreateAccount(ctx, t)
+	pending := invite(stale, []app.OrgInviteBinding{{RoleID: ids[roles.AppEditor], Scope: appScope(acme.ID)}, {RoleID: ids[roles.AppEditor], Scope: appScope(removed.ID)}})
+	require.NoError(t, db.Delete(removed).Error)
+	var accessError account.AccessError
+	require.ErrorAs(t, s.deps.Client.AcceptInvite(ctx, &pending, stale), &accessError)
+	require.Equal(t, "scope_not_found", accessError.Code)
+	require.Equal(t, 1, *accessError.BindingIndex)
+	require.Empty(t, memberBindings(stale))
+	require.Equal(t, app.OrgInviteStatusPending, inviteStatus(pending))
+
+	empty := s.deps.Seeder.CreateAccount(ctx, t)
+	none := invite(empty, []app.OrgInviteBinding{})
+	require.Error(t, s.deps.Client.AcceptInvite(ctx, &none, empty))
+	require.Empty(t, memberBindings(empty))
+	require.Equal(t, app.OrgInviteStatusPending, inviteStatus(none))
 }
 
 func (s *DeleteServiceAccountTestSuite) TestNativeFederationRoleReplacement() {
@@ -741,6 +796,13 @@ func (s *DeleteServiceAccountTestSuite) TestAtomicAccountAccess() {
 	saved, err = client.SetAccountAccess(ctx, org.ID, target.ID, scoped.ETag(), retain)
 	require.NoError(t, err)
 	require.Equal(t, scoped, saved)
+
+	retain.Bindings = append(retain.Bindings, account.AccessAssignment{RoleID: ids[roles.AppAdmin], Scope: permissions.BindingScope{Kind: permissions.KindOrg, ID: org.ID}})
+	orgWide, err := client.SetAccountAccess(ctx, org.ID, target.ID, saved.ETag(), retain)
+	require.NoError(t, err)
+	require.True(t, slices.ContainsFunc(orgWide.Bindings, func(binding account.AccessBinding) bool {
+		return binding.RoleID == ids[roles.AppAdmin] && binding.ScopeKind == permissions.KindOrg && binding.Status == "valid"
+	}))
 }
 
 func (s *DeleteServiceAccountTestSuite) TestAtomicAccessHistoricalAndCatalogChanges() {
@@ -753,7 +815,7 @@ func (s *DeleteServiceAccountTestSuite) TestAtomicAccessHistoricalAndCatalogChan
 	target := s.deps.Seeder.CreateAccount(ctx, t)
 	require.NoError(t, client.AddOrgRole(ctx, org.ID, target.ID, app.RoleTypeOrgReadOnly))
 	resource := s.deps.Seeder.CreateApp(ctx, t)
-	custom := app.RoleDefinition{OrgID: org.ID, Title: "Acme historical reader", Description: "Existing custom access", Permissions: []permissions.PermissionRef{permissions.AppInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindApp}}
+	custom := app.RoleDefinition{OrgID: org.ID, Title: "Acme historical reader", Description: "Existing custom access", Permissions: []permissions.PermissionRef{permissions.AppReadOp.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindApp}}
 	require.NoError(t, db.Create(&custom).Error)
 	historical := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: target.ID, RoleID: custom.ID, ScopeKind: permissions.KindApp, ScopeID: resource.ID, Source: app.BindingSourceBackfill}
 	require.NoError(t, db.Create(&historical).Error)

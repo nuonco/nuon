@@ -33,14 +33,14 @@ const (
 	// AppStepChangeStateEmpty captures enum value ""
 	AppStepChangeStateEmpty AppStepChangeState = ""
 
+	// AppStepChangeStateError captures enum value "error"
+	AppStepChangeStateError AppStepChangeState = "error"
+
 	// AppStepChangeStateOk captures enum value "ok"
 	AppStepChangeStateOk AppStepChangeState = "ok"
 
 	// AppStepChangeStateUnsupported captures enum value "unsupported"
 	AppStepChangeStateUnsupported AppStepChangeState = "unsupported"
-
-	// AppStepChangeStateError captures enum value "error"
-	AppStepChangeStateError AppStepChangeState = "error"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var appStepChangeStateEnum []any
 
 func init() {
 	var res []AppStepChangeState
-	if err := json.Unmarshal([]byte(`["","ok","unsupported","error"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["","error","ok","unsupported"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

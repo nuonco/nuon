@@ -33,11 +33,11 @@ const (
 	// AppQueueEmitterModeCron captures enum value "cron"
 	AppQueueEmitterModeCron AppQueueEmitterMode = "cron"
 
-	// AppQueueEmitterModeScheduled captures enum value "scheduled"
-	AppQueueEmitterModeScheduled AppQueueEmitterMode = "scheduled"
-
 	// AppQueueEmitterModeFireOnce captures enum value "fire_once"
 	AppQueueEmitterModeFireOnce AppQueueEmitterMode = "fire_once"
+
+	// AppQueueEmitterModeScheduled captures enum value "scheduled"
+	AppQueueEmitterModeScheduled AppQueueEmitterMode = "scheduled"
 )
 
 // for schema
@@ -45,7 +45,7 @@ var appQueueEmitterModeEnum []any
 
 func init() {
 	var res []AppQueueEmitterMode
-	if err := json.Unmarshal([]byte(`["cron","scheduled","fire_once"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["cron","fire_once","scheduled"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

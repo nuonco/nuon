@@ -30,23 +30,14 @@ func (m AppTriggerFilterType) Pointer() *AppTriggerFilterType {
 
 const (
 
+	// AppTriggerFilterTypeContains captures enum value "contains"
+	AppTriggerFilterTypeContains AppTriggerFilterType = "contains"
+
 	// AppTriggerFilterTypeEq captures enum value "eq"
 	AppTriggerFilterTypeEq AppTriggerFilterType = "eq"
 
-	// AppTriggerFilterTypeNeq captures enum value "neq"
-	AppTriggerFilterTypeNeq AppTriggerFilterType = "neq"
-
-	// AppTriggerFilterTypeIn captures enum value "in"
-	AppTriggerFilterTypeIn AppTriggerFilterType = "in"
-
-	// AppTriggerFilterTypePrefix captures enum value "prefix"
-	AppTriggerFilterTypePrefix AppTriggerFilterType = "prefix"
-
-	// AppTriggerFilterTypeSuffix captures enum value "suffix"
-	AppTriggerFilterTypeSuffix AppTriggerFilterType = "suffix"
-
-	// AppTriggerFilterTypeContains captures enum value "contains"
-	AppTriggerFilterTypeContains AppTriggerFilterType = "contains"
+	// AppTriggerFilterTypeExists captures enum value "exists"
+	AppTriggerFilterTypeExists AppTriggerFilterType = "exists"
 
 	// AppTriggerFilterTypeGt captures enum value "gt"
 	AppTriggerFilterTypeGt AppTriggerFilterType = "gt"
@@ -54,20 +45,29 @@ const (
 	// AppTriggerFilterTypeGte captures enum value "gte"
 	AppTriggerFilterTypeGte AppTriggerFilterType = "gte"
 
+	// AppTriggerFilterTypeIn captures enum value "in"
+	AppTriggerFilterTypeIn AppTriggerFilterType = "in"
+
 	// AppTriggerFilterTypeLt captures enum value "lt"
 	AppTriggerFilterTypeLt AppTriggerFilterType = "lt"
 
 	// AppTriggerFilterTypeLte captures enum value "lte"
 	AppTriggerFilterTypeLte AppTriggerFilterType = "lte"
 
-	// AppTriggerFilterTypeRegex captures enum value "regex"
-	AppTriggerFilterTypeRegex AppTriggerFilterType = "regex"
-
-	// AppTriggerFilterTypeExists captures enum value "exists"
-	AppTriggerFilterTypeExists AppTriggerFilterType = "exists"
+	// AppTriggerFilterTypeNeq captures enum value "neq"
+	AppTriggerFilterTypeNeq AppTriggerFilterType = "neq"
 
 	// AppTriggerFilterTypeNotExists captures enum value "not_exists"
 	AppTriggerFilterTypeNotExists AppTriggerFilterType = "not_exists"
+
+	// AppTriggerFilterTypePrefix captures enum value "prefix"
+	AppTriggerFilterTypePrefix AppTriggerFilterType = "prefix"
+
+	// AppTriggerFilterTypeRegex captures enum value "regex"
+	AppTriggerFilterTypeRegex AppTriggerFilterType = "regex"
+
+	// AppTriggerFilterTypeSuffix captures enum value "suffix"
+	AppTriggerFilterTypeSuffix AppTriggerFilterType = "suffix"
 )
 
 // for schema
@@ -75,7 +75,7 @@ var appTriggerFilterTypeEnum []any
 
 func init() {
 	var res []AppTriggerFilterType
-	if err := json.Unmarshal([]byte(`["eq","neq","in","prefix","suffix","contains","gt","gte","lt","lte","regex","exists","not_exists"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["contains","eq","exists","gt","gte","in","lt","lte","neq","not_exists","prefix","regex","suffix"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

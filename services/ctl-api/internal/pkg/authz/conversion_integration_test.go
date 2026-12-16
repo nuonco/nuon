@@ -21,7 +21,7 @@ import (
 	dbmigrations "github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/migrations"
 )
 
-func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionPreservesAuthorityAndRevocation() {
+func (s *AuthzIntegrationTestSuite) TestOfflineConversionPreservesAuthorityAndRevocation() {
 	for name, tc := range map[string]struct {
 		roleType app.RoleType
 		verb     string
@@ -73,7 +73,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionPreservesAuthorit
 			catalog, err := permissions.DefaultCatalog()
 			require.NoError(t, err)
 			target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}}
-			require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgInspect, Grants: grants, Target: target}).Matched)
+			require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgReadOp, Grants: grants, Target: target}).Matched)
 			require.Equal(t, tc.key == roles.OrgAdmin, catalog.Match(permissions.Check{Operation: permissions.OrgUpdate, Grants: grants, Target: target}).Matched)
 			require.NoError(t, db.Where(app.AccountRole{AccountID: principal.ID}).Order("id").Find(&legacyAfter).Error)
 			require.Equal(t, legacyBefore, legacyAfter, "legacy evidence must remain unchanged")
@@ -115,7 +115,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionPreservesAuthorit
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionSkipsUnconvertibleAssignments() {
+func (s *AuthzIntegrationTestSuite) TestOfflineConversionSkipsUnconvertibleAssignments() {
 	for name, tc := range map[string]struct {
 		conflict string
 		reason   string
@@ -214,7 +214,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionSkipsUnconvertibl
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionIsolatesAssignmentErrors() {
+func (s *AuthzIntegrationTestSuite) TestOfflineConversionIsolatesAssignmentErrors() {
 	for name, tc := range map[string]struct {
 		document   string
 		deletedOrg bool
@@ -272,7 +272,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionIsolatesAssignmen
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionSkipsInactiveAssignments() {
+func (s *AuthzIntegrationTestSuite) TestOfflineConversionSkipsInactiveAssignments() {
 	for name, tc := range map[string]struct{ deleted string }{
 		"deleted account":    {"account"},
 		"deleted role":       {"role"},
@@ -302,7 +302,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionSkipsInactiveAssi
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionInterruptedBatchCanRetry() {
+func (s *AuthzIntegrationTestSuite) TestOfflineConversionInterruptedBatchCanRetry() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -354,7 +354,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionInterruptedBatchC
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionMultiOrgAccounts() {
+func (s *AuthzIntegrationTestSuite) TestOfflineConversionMultiOrgAccounts() {
 	for name, tc := range map[string]struct {
 		service    bool
 		deletedOrg bool
@@ -402,14 +402,14 @@ func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionMultiOrgAccounts(
 				grants, err := s.deps.Client.LoadBindingGrants(ctx, orgID, principal.ID)
 				require.NoError(t, err)
 				target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}}}
-				require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgInspect, Grants: grants, Target: target}).Matched)
+				require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgReadOp, Grants: grants, Target: target}).Matched)
 				require.Equal(t, orgID == org.ID, catalog.Match(permissions.Check{Operation: permissions.OrgUpdate, Grants: grants, Target: target}).Matched)
 			}
 		})
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestOfflineConversionRunsPastUnconvertibleHistory() {
+func (s *AuthzIntegrationTestSuite) TestOfflineConversionRunsPastUnconvertibleHistory() {
 	t := s.T()
 	ctx, human := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)

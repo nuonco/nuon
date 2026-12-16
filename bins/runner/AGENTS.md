@@ -35,6 +35,8 @@ communication with the Nuon control plane.
 - `Dockerfile` - Container image for Kubernetes deployment
 - `build-config.yaml` - Build configuration
 - `install.sh` - Installation script for VM deployment
+- `boot/aws/init.sh` - AWS VM init shipped in the image at `/opt/nuon/boot/aws/init.sh`; the AWS Marketplace runner
+  template copies it and `/bin/runner` out of the image instead of downloading them
 - `generate.sh` - Code generation script
 - `service.yml` - Service configuration
 
@@ -175,7 +177,7 @@ action workflows. Reports status to the ctl-api runner API; emits OTEL metrics/l
 ## Deployment Modes
 
 - **Kubernetes**: Helm chart under `bundle/helm/`
-- **VM**: `install.sh` + systemd (`install` / `mng` modes)
+- **VM**: `install.sh` + systemd (`install` / `mng` modes); AWS Marketplace VMs boot from `boot/aws/init.sh` in the image
 - **Local**: `./runner run-local`
 
 ## Development

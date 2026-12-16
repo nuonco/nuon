@@ -1,0 +1,35 @@
+{
+  "id": "fleet-view",
+  "version": 1,
+  "kind": "feature",
+  "name": "New: fleet view",
+  "description": "Every install of an app, grouped by app branch and install group.",
+  "publishedAt": "2026-12-11",
+  "expiresAt": "2027-03-11",
+  "audience": {
+    "flags": ["fleet-view", "new-app-ia"]
+  },
+  "trigger": {
+    "route": "/:orgId/apps/:appId"
+  },
+  "steps": [
+    {
+      "target": "fleet.summary",
+      "title": "Fleet at a glance",
+      "body": "See how many installs are on each app branch's latest run, how many are behind, and which runners aren't active.",
+      "placement": "bottom"
+    },
+    {
+      "target": "fleet.first-branch",
+      "title": "App branches and groups",
+      "body": "Installs are grouped by app branch, then by install group in rollout order. Open a branch to see its runs.",
+      "placement": "top"
+    },
+    {
+      "target": "fleet.filters",
+      "title": "Find installs",
+      "body": "Filter by labels, health, runner status, or a single component to find the installs that need attention.",
+      "placement": "bottom"
+    }
+  ]
+}

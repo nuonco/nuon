@@ -312,5 +312,25 @@ func (m *Migrations) All() []migrations.Migration {
 			Name: "159-seed-editor-roles",
 			Fn:   m.Migration159SeedEditorRoles,
 		},
+		migrations.Migration{
+			Name: "160-app-roles-org-scope",
+			Fn:   m.Migration160AppRolesOrgScope,
+		},
+		migrations.Migration{
+			Name: "161-scoped-invite-bindings",
+			Fn:   m.Migration161ScopedInviteBindings,
+		},
+		migrations.Migration{
+			Name: "162-dedupe-app-aws-marketplace-configs",
+			Fn:   m.Migration162DedupeAppAWSMarketplaceConfigs,
+		},
+		migrations.Migration{
+			Name: "163-install-aws-marketplace-license-arn",
+			Fn:   m.Migration163InstallAWSMarketplaceLicenseARN,
+		},
+		migrations.Migration{
+			Name: "164-app-aws-marketplace-template-revision-title-unique",
+			Fn:   m.Migration164AppAWSMarketplaceTemplateRevisionTitleUnique,
+		},
 	)
 }

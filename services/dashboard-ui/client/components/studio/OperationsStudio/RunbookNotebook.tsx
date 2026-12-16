@@ -61,6 +61,7 @@ const operationIcons: Record<TBuilderOperation, TIconVariant> = {
   'reprovision-sandbox': 'ArrowsClockwiseIcon',
   'check-sandbox-drift': 'MagnifyingGlassIcon',
   'deprovision-sandbox': 'StackIcon',
+  'sync-secrets': 'KeyIcon',
   'configured-action': 'LightningIcon',
   command: 'TerminalIcon',
 }

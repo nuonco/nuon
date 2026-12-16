@@ -2,6 +2,8 @@ package account_test
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -45,19 +47,19 @@ func (s *DeleteServiceAccountTestSuite) managementCases(ctx context.Context, org
 		"service account role": {permissions.ServiceAccountRoleUpdate, true, func(ctx context.Context, c *account.Client) error {
 			return c.SetCustomerOrgRole(ctx, orgID, serviceAccount.ID, app.RoleTypeOrgAdmin)
 		}},
-		"member role": {permissions.OrgMemberRoleUpdate, true, func(ctx context.Context, c *account.Client) error {
+		"member role": {permissions.MemberRoleUpdate, true, func(ctx context.Context, c *account.Client) error {
 			return c.SetCustomerOrgRole(ctx, orgID, member.ID, app.RoleTypeOrgAdmin)
 		}},
-		"member add": {permissions.OrgMemberAdd, true, func(ctx context.Context, c *account.Client) error {
+		"member add": {permissions.MemberJoin, true, func(ctx context.Context, c *account.Client) error {
 			return c.AddCustomerOrgRole(ctx, orgID, member.ID, app.RoleTypeOrgAdmin)
 		}},
-		"member remove": {permissions.OrgMemberRemove, false, func(ctx context.Context, c *account.Client) error {
+		"member remove": {permissions.MemberRemove, false, func(ctx context.Context, c *account.Client) error {
 			return c.RemoveCustomerOrgAccess(ctx, orgID, member.ID, false)
 		}},
 		"service account remove": {permissions.ServiceAccountDelete, false, func(ctx context.Context, c *account.Client) error {
 			return c.RemoveCustomerOrgAccess(ctx, orgID, serviceAccount.ID, true)
 		}},
-		"invite": {permissions.OrgInviteCreate, true, func(ctx context.Context, c *account.Client) error {
+		"invite": {permissions.InviteCreate, true, func(ctx context.Context, c *account.Client) error {
 			return c.CreateOrgInvite(ctx, &app.OrgInvite{OrgID: orgID, Email: domains.NewAccountID() + "@example.com", Status: app.OrgInviteStatusPending, RoleType: app.RoleTypeOrgAdmin})
 		}},
 		"dedicated token": {permissions.TokenCreate, true, func(ctx context.Context, c *account.Client) error {
@@ -122,7 +124,10 @@ func (s *DeleteServiceAccountTestSuite) TestManagementGrantContainment() {
 				before := managementSnapshot(t, s.deps.DB)
 				err := tc.mutate(cctx.SetAccountContext(ctx, caller), s.deps.Client)
 				var denied stderr.ErrAuthorization
-				require.ErrorAs(t, err, &denied)
+				var accessDenied account.AccessError
+				if !errors.As(err, &accessDenied) || accessDenied.Status != http.StatusForbidden {
+					require.ErrorAs(t, err, &denied)
+				}
 				require.Equal(t, before, managementSnapshot(t, s.deps.DB))
 			})
 		}

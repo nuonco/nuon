@@ -33,20 +33,20 @@ const (
 	// ServiceInstallResourceSyncStatusCategoryChangesDashNotDashApplied captures enum value "changes-not-applied"
 	ServiceInstallResourceSyncStatusCategoryChangesDashNotDashApplied ServiceInstallResourceSyncStatusCategory = "changes-not-applied"
 
-	// ServiceInstallResourceSyncStatusCategoryStateDashDriftDashDetected captures enum value "state-drift-detected"
-	ServiceInstallResourceSyncStatusCategoryStateDashDriftDashDetected ServiceInstallResourceSyncStatusCategory = "state-drift-detected"
+	// ServiceInstallResourceSyncStatusCategoryDisabled captures enum value "disabled"
+	ServiceInstallResourceSyncStatusCategoryDisabled ServiceInstallResourceSyncStatusCategory = "disabled"
 
 	// ServiceInstallResourceSyncStatusCategoryInDashSync captures enum value "in-sync"
 	ServiceInstallResourceSyncStatusCategoryInDashSync ServiceInstallResourceSyncStatusCategory = "in-sync"
 
-	// ServiceInstallResourceSyncStatusCategoryUnknown captures enum value "unknown"
-	ServiceInstallResourceSyncStatusCategoryUnknown ServiceInstallResourceSyncStatusCategory = "unknown"
-
-	// ServiceInstallResourceSyncStatusCategoryDisabled captures enum value "disabled"
-	ServiceInstallResourceSyncStatusCategoryDisabled ServiceInstallResourceSyncStatusCategory = "disabled"
+	// ServiceInstallResourceSyncStatusCategoryStateDashDriftDashDetected captures enum value "state-drift-detected"
+	ServiceInstallResourceSyncStatusCategoryStateDashDriftDashDetected ServiceInstallResourceSyncStatusCategory = "state-drift-detected"
 
 	// ServiceInstallResourceSyncStatusCategoryTornDashDown captures enum value "torn-down"
 	ServiceInstallResourceSyncStatusCategoryTornDashDown ServiceInstallResourceSyncStatusCategory = "torn-down"
+
+	// ServiceInstallResourceSyncStatusCategoryUnknown captures enum value "unknown"
+	ServiceInstallResourceSyncStatusCategoryUnknown ServiceInstallResourceSyncStatusCategory = "unknown"
 )
 
 // for schema
@@ -54,7 +54,7 @@ var serviceInstallResourceSyncStatusCategoryEnum []any
 
 func init() {
 	var res []ServiceInstallResourceSyncStatusCategory
-	if err := json.Unmarshal([]byte(`["changes-not-applied","state-drift-detected","in-sync","unknown","disabled","torn-down"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["changes-not-applied","disabled","in-sync","state-drift-detected","torn-down","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -30,20 +30,29 @@ func (m AppPolicyName) Pointer() *AppPolicyName {
 
 const (
 
+	// AppPolicyNameHostedInstaller captures enum value "hosted_installer"
+	AppPolicyNameHostedInstaller AppPolicyName = "hosted_installer"
+
+	// AppPolicyNameInstaller captures enum value "installer"
+	AppPolicyNameInstaller AppPolicyName = "installer"
+
+	// AppPolicyNameLogStream captures enum value "log_stream"
+	AppPolicyNameLogStream AppPolicyName = "log_stream"
+
 	// AppPolicyNameOrgAdmin captures enum value "org_admin"
 	AppPolicyNameOrgAdmin AppPolicyName = "org_admin"
-
-	// AppPolicyNameOrgSupport captures enum value "org_support"
-	AppPolicyNameOrgSupport AppPolicyName = "org_support"
-
-	// AppPolicyNameOrgReadOnly captures enum value "org_read_only"
-	AppPolicyNameOrgReadOnly AppPolicyName = "org_read_only"
 
 	// AppPolicyNameOrgBuilder captures enum value "org_builder"
 	AppPolicyNameOrgBuilder AppPolicyName = "org_builder"
 
-	// AppPolicyNameInstaller captures enum value "installer"
-	AppPolicyNameInstaller AppPolicyName = "installer"
+	// AppPolicyNameOrgReadOnly captures enum value "org_read_only"
+	AppPolicyNameOrgReadOnly AppPolicyName = "org_read_only"
+
+	// AppPolicyNameOrgSupport captures enum value "org_support"
+	AppPolicyNameOrgSupport AppPolicyName = "org_support"
+
+	// AppPolicyNamePhoneHome captures enum value "phone_home"
+	AppPolicyNamePhoneHome AppPolicyName = "phone_home"
 
 	// AppPolicyNameRunner captures enum value "runner"
 	AppPolicyNameRunner AppPolicyName = "runner"
@@ -51,20 +60,11 @@ const (
 	// AppPolicyNameRunnerJob captures enum value "runner_job"
 	AppPolicyNameRunnerJob AppPolicyName = "runner_job"
 
-	// AppPolicyNameHostedInstaller captures enum value "hosted_installer"
-	AppPolicyNameHostedInstaller AppPolicyName = "hosted_installer"
-
 	// AppPolicyNameStack captures enum value "stack"
 	AppPolicyNameStack AppPolicyName = "stack"
 
 	// AppPolicyNameTelemetryCollector captures enum value "telemetry_collector"
 	AppPolicyNameTelemetryCollector AppPolicyName = "telemetry_collector"
-
-	// AppPolicyNamePhoneHome captures enum value "phone_home"
-	AppPolicyNamePhoneHome AppPolicyName = "phone_home"
-
-	// AppPolicyNameLogStream captures enum value "log_stream"
-	AppPolicyNameLogStream AppPolicyName = "log_stream"
 )
 
 // for schema
@@ -72,7 +72,7 @@ var appPolicyNameEnum []any
 
 func init() {
 	var res []AppPolicyName
-	if err := json.Unmarshal([]byte(`["org_admin","org_support","org_read_only","org_builder","installer","runner","runner_job","hosted_installer","stack","telemetry_collector","phone_home","log_stream"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["hosted_installer","installer","log_stream","org_admin","org_builder","org_read_only","org_support","phone_home","runner","runner_job","stack","telemetry_collector"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

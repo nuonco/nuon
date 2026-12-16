@@ -201,7 +201,7 @@ func (s *GetRunnerCtlAPITestSuite) TestJobRunnerBindingReads() {
 	require.NoError(t, db.Delete(&runnerBinding).Error)
 	check(s.testRunner.ID, "/settings", http.StatusNotFound)
 	custom := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme job runner reader",
-		Permissions: []permissions.PermissionRef{permissions.RunnerInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindRunner}}
+		Permissions: []permissions.PermissionRef{permissions.RunnerRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindRunner}}
 	require.NoError(t, db.Create(&custom).Error)
 	runnerBinding.ID, runnerBinding.DeletedAt, runnerBinding.RoleID, runnerBinding.Source, runnerBinding.ScopeID = "", 0, custom.ID, app.BindingSourceCustomer, other.ID
 	require.NoError(t, db.Create(&runnerBinding).Error)

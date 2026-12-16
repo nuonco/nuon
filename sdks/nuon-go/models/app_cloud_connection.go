@@ -56,7 +56,7 @@ type AppCloudConnection struct {
 	OrgID string `json:"org_id,omitempty"`
 
 	// platform
-	// Enum: ["aws","gcp","azure"]
+	// Enum: ["aws","azure","gcp"]
 	Platform string `json:"platform,omitempty"`
 
 	// preset
@@ -114,7 +114,7 @@ var appCloudConnectionTypePlatformPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["aws","gcp","azure"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws","azure","gcp"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -127,11 +127,11 @@ const (
 	// AppCloudConnectionPlatformAws captures enum value "aws"
 	AppCloudConnectionPlatformAws string = "aws"
 
-	// AppCloudConnectionPlatformGcp captures enum value "gcp"
-	AppCloudConnectionPlatformGcp string = "gcp"
-
 	// AppCloudConnectionPlatformAzure captures enum value "azure"
 	AppCloudConnectionPlatformAzure string = "azure"
+
+	// AppCloudConnectionPlatformGcp captures enum value "gcp"
+	AppCloudConnectionPlatformGcp string = "gcp"
 )
 
 // prop value enum

@@ -20,7 +20,7 @@ describe('native role assignments', () => {
       'Runner',
     ])
     expect(assignments[1].scopeId).toBe('app-acme-payments')
-    expect(assignments[2].scope).toBe('Install · All of this kind')
+    expect(assignments[2].scope).toBe('All installs · current and future')
     expect(assignments[2].scopeId).toBeUndefined()
   })
 
@@ -119,5 +119,32 @@ describe('native role assignments', () => {
         role_bindings: [{ ...nativeRoleBindings[0], scope_id: '*' }],
       })[0]
     ).toMatchObject({ scope: 'Org-wide', scopeId: 'org-acme' })
+  })
+
+  test('wildcards use the current-and-future label only for app and install scopes', () => {
+    const assignments = roleAssignments({
+      role_bindings: [
+        { ...nativeRoleBindings[1], id: 'app-all', scope_id: '*' },
+        { ...nativeRoleBindings[2], id: 'install-all', scope_id: '*' },
+        {
+          ...nativeRoleBindings[3],
+          id: 'job-all',
+          scope_kind: 'runner-job',
+          scope_id: '*',
+        },
+        {
+          ...nativeRoleBindings[3],
+          id: 'phone-home-all',
+          scope_kind: 'phone_home',
+          scope_id: '*',
+        },
+      ],
+    })
+    expect(assignments.map(({ scope }) => scope)).toEqual([
+      'All apps · current and future',
+      'All installs · current and future',
+      'Runner job · All of this kind',
+      'Phone home · All of this kind',
+    ])
   })
 })

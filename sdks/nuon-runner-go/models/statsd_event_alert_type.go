@@ -30,17 +30,17 @@ func (m StatsdEventAlertType) Pointer() *StatsdEventAlertType {
 
 const (
 
-	// StatsdEventAlertTypeInfo captures enum value "info"
-	StatsdEventAlertTypeInfo StatsdEventAlertType = "info"
-
 	// StatsdEventAlertTypeError captures enum value "error"
 	StatsdEventAlertTypeError StatsdEventAlertType = "error"
 
-	// StatsdEventAlertTypeWarning captures enum value "warning"
-	StatsdEventAlertTypeWarning StatsdEventAlertType = "warning"
+	// StatsdEventAlertTypeInfo captures enum value "info"
+	StatsdEventAlertTypeInfo StatsdEventAlertType = "info"
 
 	// StatsdEventAlertTypeSuccess captures enum value "success"
 	StatsdEventAlertTypeSuccess StatsdEventAlertType = "success"
+
+	// StatsdEventAlertTypeWarning captures enum value "warning"
+	StatsdEventAlertTypeWarning StatsdEventAlertType = "warning"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var statsdEventAlertTypeEnum []any
 
 func init() {
 	var res []StatsdEventAlertType
-	if err := json.Unmarshal([]byte(`["info","error","warning","success"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["error","info","success","warning"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

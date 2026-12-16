@@ -17,42 +17,43 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
+	operationroles "github.com/nuonco/nuon/services/ctl-api/internal/pkg/operation-roles"
 )
 
-func (p *Planner) createSyncSecretsPlan(ctx workflow.Context, req *CreateSyncSecretsPlanRequest) (*plantypes.SyncSecretsPlan, error) {
+func (p *Planner) createSyncSecretsPlan(ctx workflow.Context, req *CreateSyncSecretsPlanRequest) (*plantypes.SyncSecretsPlan, *operationroles.RoleSelection, error) {
 	l, err := log.WorkflowLogger(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	install, err := activities.AwaitGetByInstallID(ctx, req.InstallID)
 	if err != nil {
-		return nil, errors.Wrap(err, "unable to get install")
+		return nil, nil, errors.Wrap(err, "unable to get install")
 	}
 
 	l.Debug("fetching install state")
 	state, err := activities.AwaitGetInstallStateByInstallID(ctx, req.InstallID)
 	if err != nil {
 		l.Error("unable to get install state", zap.Error(err))
-		return nil, errors.Wrap(err, "unable to get install state")
+		return nil, nil, errors.Wrap(err, "unable to get install state")
 	}
 	stateData, err := state.WorkflowSafeAsMap(ctx)
 	if err != nil {
-		return nil, errors.Wrap(err, "unable to generate install map data")
+		return nil, nil, errors.Wrap(err, "unable to generate install map data")
 	}
 
 	stack, err := activities.AwaitGetInstallStackByInstallID(ctx, req.InstallID)
 	if err != nil {
-		return nil, errors.Wrap(err, "unable to get install stack")
+		return nil, nil, errors.Wrap(err, "unable to get install stack")
 	}
 
 	appCfg, err := activities.AwaitGetAppConfigByID(ctx, install.AppConfigID)
 	if err != nil {
-		return nil, errors.Wrap(err, "unable to get app config")
+		return nil, nil, errors.Wrap(err, "unable to get app config")
 	}
 
 	if err := render.RenderStruct(&appCfg.SecretsConfig, stateData); err != nil {
-		return nil, errors.Wrap(err, "unable to render secrets config")
+		return nil, nil, errors.Wrap(err, "unable to render secrets config")
 	}
 
 	secrets := make([]plantypes.KubernetesSecretSync, 0)
@@ -64,7 +65,7 @@ func (p *Planner) createSyncSecretsPlan(ctx workflow.Context, req *CreateSyncSec
 
 		secret, ok, err := p.getKubernetesSecret(stack.InstallStackOutputs, cfg)
 		if err != nil {
-			return nil, errors.Wrap(err, "unable to get kubernetes secret")
+			return nil, nil, errors.Wrap(err, "unable to get kubernetes secret")
 		}
 		if !ok {
 			l.Debug("skipping optional kubernetes secret sync because stack output is missing or empty", zap.String("secret_name", cfg.Name))
@@ -75,57 +76,43 @@ func (p *Planner) createSyncSecretsPlan(ctx workflow.Context, req *CreateSyncSec
 	}
 
 	if len(secrets) < 1 {
-		return &plantypes.SyncSecretsPlan{}, nil
+		return &plantypes.SyncSecretsPlan{}, nil, nil
 	}
 
-	// Build cloud auth based on the cloud provider
+	selection, selErr := operationroles.GetRoleForSecretSync(
+		l,
+		appCfg,
+		stack,
+		state,
+		req.Role,
+		p.legacyAzureRoleFallbackEnabled(ctx, l),
+		gcpLegacyRoleFallback,
+	)
+	var recorded *operationroles.RoleSelection
 	var cloudAuth *CloudAuth
-	switch {
-	case stack.InstallStackOutputs.AWSStackOutputs != nil:
-		if stack.InstallStackOutputs.AWSStackOutputs.ProvisionIAMRoleARN == "" {
-			return nil, fmt.Errorf("provision role not enabled in install stack")
+	if selErr == nil && selection.Source != operationroles.RoleSelectionSourceDefault {
+		cloudAuth, err = getCloudAuth(selection, &stack.InstallStackOutputs, fmt.Sprintf("install-sync-secrets-%s", req.InstallID))
+		if err != nil {
+			return nil, nil, err
 		}
-		cloudAuth = &CloudAuth{
-			AWS: &awscredentials.Config{
-				Region: stack.InstallStackOutputs.AWSStackOutputs.Region,
-				AssumeRole: &awscredentials.AssumeRoleConfig{
-					SessionName: fmt.Sprintf("install-sync-secrets-%s", req.InstallID),
-					RoleARN:     stack.InstallStackOutputs.AWSStackOutputs.ProvisionIAMRoleARN,
-				},
-			},
+		recorded = selection
+	} else if selErr != nil && req.Role != "" {
+		return nil, nil, selErr
+	} else {
+		if selErr != nil {
+			l.Warn("secret sync role selection failed, using the provision identity", zap.Error(selErr))
 		}
-	case stack.InstallStackOutputs.AzureStackOutputs != nil:
-		azureOutputs := stack.InstallStackOutputs.AzureStackOutputs
-		cloudAuth = &CloudAuth{
-			Azure: &azurecredentials.Config{
-				ServicePrincipal: &azurecredentials.ServicePrincipalCredentials{
-					SubscriptionID:       azureOutputs.SubscriptionID,
-					SubscriptionTenantID: azureOutputs.SubscriptionTenantID,
-				},
-				UseDefault: true,
-			},
+		cloudAuth, err = legacySyncSecretsCloudAuth(stack.InstallStackOutputs, req.InstallID)
+		if err != nil {
+			return nil, nil, err
 		}
-	case stack.InstallStackOutputs.GCPStackOutputs != nil:
-		gcpOutputs := stack.InstallStackOutputs.GCPStackOutputs
-		if gcpOutputs.ProvisionSAEmail == "" {
-			return nil, fmt.Errorf("provision service account not enabled in install stack")
-		}
-		cloudAuth = &CloudAuth{
-			GCP: &gcpcredentials.Config{
-				ProjectID:                 gcpOutputs.ProjectID,
-				Region:                    gcpOutputs.Region,
-				ImpersonateServiceAccount: gcpOutputs.ProvisionSAEmail,
-			},
-		}
-	default:
-		return nil, errors.New("secret sync not supported on current cloud provider")
 	}
 
 	// Secret sync isn't bound to a specific component, so we always fall
 	// through to the sandbox-default context.
 	clusterInfo, err := p.resolveKubernetesContext(ctx, nil, appCfg, stack, state, cloudAuth)
 	if err != nil {
-		return nil, errors.Wrap(err, "unable to resolve kubernetes context")
+		return nil, nil, errors.Wrap(err, "unable to resolve kubernetes context")
 	}
 
 	plan := &plantypes.SyncSecretsPlan{
@@ -145,7 +132,50 @@ func (p *Planner) createSyncSecretsPlan(ctx workflow.Context, req *CreateSyncSec
 		}
 	}
 
-	return plan, nil
+	return plan, recorded, nil
+}
+
+func legacySyncSecretsCloudAuth(outputs app.InstallStackOutputs, installID string) (*CloudAuth, error) {
+	switch {
+	case outputs.AWSStackOutputs != nil:
+		if outputs.AWSStackOutputs.ProvisionIAMRoleARN == "" {
+			return nil, fmt.Errorf("provision role not enabled in install stack")
+		}
+		return &CloudAuth{
+			AWS: &awscredentials.Config{
+				Region: outputs.AWSStackOutputs.Region,
+				AssumeRole: &awscredentials.AssumeRoleConfig{
+					SessionName: fmt.Sprintf("install-sync-secrets-%s", installID),
+					RoleARN:     outputs.AWSStackOutputs.ProvisionIAMRoleARN,
+				},
+			},
+		}, nil
+	case outputs.AzureStackOutputs != nil:
+		azureOutputs := outputs.AzureStackOutputs
+		return &CloudAuth{
+			Azure: &azurecredentials.Config{
+				ServicePrincipal: &azurecredentials.ServicePrincipalCredentials{
+					SubscriptionID:       azureOutputs.SubscriptionID,
+					SubscriptionTenantID: azureOutputs.SubscriptionTenantID,
+				},
+				UseDefault: true,
+			},
+		}, nil
+	case outputs.GCPStackOutputs != nil:
+		gcpOutputs := outputs.GCPStackOutputs
+		if gcpOutputs.ProvisionSAEmail == "" {
+			return nil, fmt.Errorf("provision service account not enabled in install stack")
+		}
+		return &CloudAuth{
+			GCP: &gcpcredentials.Config{
+				ProjectID:                 gcpOutputs.ProjectID,
+				Region:                    gcpOutputs.Region,
+				ImpersonateServiceAccount: gcpOutputs.ProvisionSAEmail,
+			},
+		}, nil
+	default:
+		return nil, errors.New("secret sync not supported on current cloud provider")
+	}
 }
 
 func (p *Planner) getKubernetesSecret(stack app.InstallStackOutputs, cfg app.AppSecretConfig) (plantypes.KubernetesSecretSync, bool, error) {

@@ -30,11 +30,11 @@ func (m DiffOp) Pointer() *DiffOp {
 
 const (
 
+	// DiffOpEmpty captures enum value ""
+	DiffOpEmpty DiffOp = ""
+
 	// DiffOpAdd captures enum value "add"
 	DiffOpAdd DiffOp = "add"
-
-	// DiffOpRemove captures enum value "remove"
-	DiffOpRemove DiffOp = "remove"
 
 	// DiffOpChange captures enum value "change"
 	DiffOpChange DiffOp = "change"
@@ -42,8 +42,8 @@ const (
 	// DiffOpNoop captures enum value "noop"
 	DiffOpNoop DiffOp = "noop"
 
-	// DiffOpEmpty captures enum value ""
-	DiffOpEmpty DiffOp = ""
+	// DiffOpRemove captures enum value "remove"
+	DiffOpRemove DiffOp = "remove"
 )
 
 // for schema
@@ -51,7 +51,7 @@ var diffOpEnum []any
 
 func init() {
 	var res []DiffOp
-	if err := json.Unmarshal([]byte(`["add","remove","change","noop",""]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["","add","change","noop","remove"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -4,12 +4,15 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	cloudconnections "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/oidcissuer"
 )
 
@@ -71,4 +74,129 @@ func TestAWSSetup(t *testing.T) {
 			assert.NotContains(t, got.CLI, "thumbprint")
 		})
 	}
+}
+
+func TestAWSMarketplaceSellerSetup(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	issuer, err := oidcissuer.New("https://api.example.com", key, "example-key")
+	require.NoError(t, err)
+	svc := &service{issuer: issuer, jwks: issuer.PublicJWKS()}
+	connection := &app.CloudConnection{
+		ID: "ccexample0000000000000000a", OrgID: "org_example", Platform: app.CloudPlatformAWS, TargetID: "123456789012",
+		Principal: "arn:aws:iam::123456789012:role/nuon-marketplace-seller", DefaultRegion: "us-east-1",
+		Preset: app.CloudConnectionPresetAWSMarketplaceSeller,
+	}
+
+	for _, existing := range []bool{false, true} {
+		got := svc.setupWithPrincipal(connection, existing)
+		policy, err := json.Marshal(got.PermissionsPolicy)
+		require.NoError(t, err)
+		for _, action := range []string{
+			"aws-marketplace:StartChangeSet", "aws-marketplace:DescribeAgreement", "aws-marketplace:PutDeploymentParameter",
+			"aws-marketplace:ResolveCustomer", "ecr:PutImage", "arn:aws:ecr:us-east-1:709825985650:repository/*",
+			"arn:aws:s3:::nuon-marketplace-123456789012-ccexample0000000000000000a/pkg/*",
+		} {
+			assert.Contains(t, string(policy), action)
+		}
+		assert.NotContains(t, string(policy), "cloudformation:")
+		assert.Contains(t, got.CLI, "put-role-policy")
+
+		var template map[string]any
+		require.NoError(t, json.Unmarshal([]byte(got.CloudFormation), &template))
+		resources := template["Resources"].(map[string]any)
+		for _, id := range []string{
+			"NuonMarketplacePackageBucket", "NuonMarketplacePackageBucketPolicy", "NuonMarketplaceEventsConnection",
+			"NuonMarketplaceEventsDestination", "NuonMarketplaceEventsRole", "NuonMarketplaceAgreementRule", "NuonConnectionPolicy",
+		} {
+			assert.Contains(t, resources, id)
+		}
+		assert.Equal(t, !existing, resources["NuonConnectionRole"] != nil)
+		assert.Contains(t, template, "Rules")
+
+		destination := resources["NuonMarketplaceEventsDestination"].(map[string]any)["Properties"].(map[string]any)
+		assert.Equal(t, "https://api.example.com/v1/aws-marketplace/events/ccexample0000000000000000a", destination["InvocationEndpoint"])
+		apiKey := resources["NuonMarketplaceEventsConnection"].(map[string]any)["Properties"].(map[string]any)["AuthParameters"].(map[string]any)["ApiKeyAuthParameters"].(map[string]any)
+		assert.Equal(t, "X-Nuon-Marketplace-Token", apiKey["ApiKeyName"])
+		assert.True(t, cloudconnections.VerifyMarketplaceEventsToken(issuer, connection.ID, apiKey["ApiKeyValue"].(string)))
+		assert.False(t, cloudconnections.VerifyMarketplaceEventsToken(issuer, "ccother00000000000000000a", apiKey["ApiKeyValue"].(string)))
+
+		pattern, err := json.Marshal(resources["NuonMarketplaceAgreementRule"].(map[string]any)["Properties"].(map[string]any)["EventPattern"])
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"source":["aws.agreement-marketplace"],"detail-type":["Purchase Agreement Created - Proposer","Purchase Agreement Ended - Proposer"]}`, string(pattern))
+
+		for _, value := range []string{"aws_cloudwatch_event_rule", "aws_cloudwatch_event_api_destination", "aws_s3_bucket_policy", "aws.agreement-marketplace"} {
+			assert.Contains(t, got.Terraform, value)
+		}
+
+		for _, value := range []string{
+			"marketplace_region='us-east-1'",
+			"bucket='nuon-marketplace-123456789012-ccexample0000000000000000a'",
+			"marketplace_name='nuon-marketplace-ccexample0000000000000000a'",
+			"events_role_name='nuon-marketplace-events-ccexample0000000000000000a'",
+			`aws s3api create-bucket --bucket "$bucket" --region "$marketplace_region"`,
+			"aws s3api put-bucket-ownership-controls",
+			`"ObjectOwnership":"BucketOwnerEnforced"`,
+			"aws s3api put-public-access-block",
+			"BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=false,RestrictPublicBuckets=false",
+			"aws s3api put-bucket-encryption",
+			`"SSEAlgorithm":"AES256"`,
+			"aws s3api put-bucket-policy",
+			`"Sid": "PublicQuickLaunchTemplates"`,
+			`"Resource": "arn:aws:s3:::nuon-marketplace-123456789012-ccexample0000000000000000a/pkg/*"`,
+			"aws events create-connection",
+			"aws events update-connection",
+			"--authorization-type API_KEY",
+			`"ApiKeyName": "X-Nuon-Marketplace-Token"`,
+			"aws events create-api-destination",
+			"aws events update-api-destination",
+			"--invocation-endpoint 'https://api.example.com/v1/aws-marketplace/events/ccexample0000000000000000a'",
+			"--http-method POST --invocation-rate-limit-per-second 10",
+			"aws iam create-role --role-name \"$events_role_name\"",
+			"events.amazonaws.com",
+			"--policy-name invoke-api-destination",
+			"events:InvokeApiDestination",
+			"aws events put-rule",
+			`"source": [`,
+			"aws.agreement-marketplace",
+			"Purchase Agreement Created - Proposer",
+			"Purchase Agreement Ended - Proposer",
+			"aws events put-targets",
+			"MaximumEventAgeInSeconds: 86400, MaximumRetryAttempts: 185",
+		} {
+			assert.Contains(t, got.CLI, value)
+		}
+		for _, line := range strings.Split(got.CLI, "\n") {
+			if strings.HasPrefix(line, "aws events ") || strings.Contains(line, " aws events ") || strings.Contains(line, "$(aws events ") {
+				assert.Contains(t, line, `--region "$marketplace_region"`)
+			}
+			if strings.Contains(line, "aws s3api ") {
+				assert.Contains(t, line, `--region "$marketplace_region"`)
+			}
+		}
+
+		assert.Contains(t, got.CLI, apiKey["ApiKeyValue"].(string))
+
+		if shell, err := exec.LookPath("bash"); err == nil {
+			syntax := exec.Command(shell, "-n")
+			syntax.Stdin = strings.NewReader(got.CLI)
+			output, err := syntax.CombinedOutput()
+			assert.NoError(t, err, string(output))
+		}
+	}
+}
+
+func TestAWSNonMarketplaceCLIOmitsMarketplaceResources(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	issuer, err := oidcissuer.New("https://api.example.com", key, "example-key")
+	require.NoError(t, err)
+	svc := &service{issuer: issuer, jwks: issuer.PublicJWKS()}
+	connection := &app.CloudConnection{
+		ID: "cc_example", OrgID: "org_example", Platform: app.CloudPlatformAWS, TargetID: "123456789012",
+		DefaultRegion: "us-east-1", Preset: app.CloudConnectionPresetStacks,
+	}
+	got := svc.setup(connection)
+	assert.NotContains(t, got.CLI, "aws events")
+	assert.NotContains(t, got.CLI, "aws s3api")
 }

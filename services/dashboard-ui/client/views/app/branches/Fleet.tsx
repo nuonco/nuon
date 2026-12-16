@@ -1,4 +1,3 @@
-import { CreateInstallButton } from '@/components/apps/CreateInstall'
 import { CreateBranchButton } from '@/components/branches/CreateBranchModal'
 import { AppFleet } from '@/components/fleet/AppFleet'
 import { ListPage } from '@/components/layout/ListPage'
@@ -33,9 +32,7 @@ export const Fleet = () => {
         description="Installs grouped by app branch and install group, with rollout, health, and runner state."
         createAction={<CreateBranchButton variant="primary" />}
       >
-        <AppFleet
-          emptyAction={app?.runner_config ? <CreateInstallButton /> : undefined}
-        />
+        <AppFleet emptyAction={<CreateBranchButton />} />
       </ListPage>
     </>
   )

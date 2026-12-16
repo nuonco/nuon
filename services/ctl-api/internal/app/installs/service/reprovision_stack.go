@@ -54,6 +54,10 @@ func (s *service) ReprovisionInstallStack(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
+	if app.IsAWSMarketplaceInstall(install) {
+		ctx.Error(installhelpers.NewAWSMarketplaceStackWorkflowError(install.ID))
+		return
+	}
 
 	if req.RequestID != "" {
 		hashReq := req

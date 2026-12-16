@@ -30,8 +30,35 @@ func (m AppWorkflowType) Pointer() *AppWorkflowType {
 
 const (
 
-	// AppWorkflowTypeProvision captures enum value "provision"
-	AppWorkflowTypeProvision AppWorkflowType = "provision"
+	// AppWorkflowTypeActionWorkflowRun captures enum value "action_workflow_run"
+	AppWorkflowTypeActionWorkflowRun AppWorkflowType = "action_workflow_run"
+
+	// AppWorkflowTypeAppBranchConfigUpdate captures enum value "app_branch_config_update"
+	AppWorkflowTypeAppBranchConfigUpdate AppWorkflowType = "app_branch_config_update"
+
+	// AppWorkflowTypeAppBranchesComponentRepoUpdate captures enum value "app_branches_component_repo_update"
+	AppWorkflowTypeAppBranchesComponentRepoUpdate AppWorkflowType = "app_branches_component_repo_update"
+
+	// AppWorkflowTypeAppBranchesConfigRepoUpdate captures enum value "app_branches_config_repo_update"
+	AppWorkflowTypeAppBranchesConfigRepoUpdate AppWorkflowType = "app_branches_config_repo_update"
+
+	// AppWorkflowTypeAppBranchesManualUpdate captures enum value "app_branches_manual_update"
+	AppWorkflowTypeAppBranchesManualUpdate AppWorkflowType = "app_branches_manual_update"
+
+	// AppWorkflowTypeAppConfigBuild captures enum value "app_config_build"
+	AppWorkflowTypeAppConfigBuild AppWorkflowType = "app_config_build"
+
+	// AppWorkflowTypeAppInstallSync captures enum value "app_install_sync"
+	AppWorkflowTypeAppInstallSync AppWorkflowType = "app_install_sync"
+
+	// AppWorkflowTypeComponentDisabled captures enum value "component_disabled"
+	AppWorkflowTypeComponentDisabled AppWorkflowType = "component_disabled"
+
+	// AppWorkflowTypeComponentEnabled captures enum value "component_enabled"
+	AppWorkflowTypeComponentEnabled AppWorkflowType = "component_enabled"
+
+	// AppWorkflowTypeDeployComponents captures enum value "deploy_components"
+	AppWorkflowTypeDeployComponents AppWorkflowType = "deploy_components"
 
 	// AppWorkflowTypeDeprovision captures enum value "deprovision"
 	AppWorkflowTypeDeprovision AppWorkflowType = "deprovision"
@@ -39,71 +66,44 @@ const (
 	// AppWorkflowTypeDeprovisionSandbox captures enum value "deprovision_sandbox"
 	AppWorkflowTypeDeprovisionSandbox AppWorkflowType = "deprovision_sandbox"
 
-	// AppWorkflowTypeManualDeploy captures enum value "manual_deploy"
-	AppWorkflowTypeManualDeploy AppWorkflowType = "manual_deploy"
+	// AppWorkflowTypeDriftRun captures enum value "drift_run"
+	AppWorkflowTypeDriftRun AppWorkflowType = "drift_run"
+
+	// AppWorkflowTypeDriftRunReprovisionSandbox captures enum value "drift_run_reprovision_sandbox"
+	AppWorkflowTypeDriftRunReprovisionSandbox AppWorkflowType = "drift_run_reprovision_sandbox"
 
 	// AppWorkflowTypeInputUpdate captures enum value "input_update"
 	AppWorkflowTypeInputUpdate AppWorkflowType = "input_update"
 
-	// AppWorkflowTypeDeployComponents captures enum value "deploy_components"
-	AppWorkflowTypeDeployComponents AppWorkflowType = "deploy_components"
+	// AppWorkflowTypeManualDeploy captures enum value "manual_deploy"
+	AppWorkflowTypeManualDeploy AppWorkflowType = "manual_deploy"
+
+	// AppWorkflowTypeProvision captures enum value "provision"
+	AppWorkflowTypeProvision AppWorkflowType = "provision"
+
+	// AppWorkflowTypeRecoverHelmRelease captures enum value "recover_helm_release"
+	AppWorkflowTypeRecoverHelmRelease AppWorkflowType = "recover_helm_release"
+
+	// AppWorkflowTypeReprovision captures enum value "reprovision"
+	AppWorkflowTypeReprovision AppWorkflowType = "reprovision"
+
+	// AppWorkflowTypeReprovisionSandbox captures enum value "reprovision_sandbox"
+	AppWorkflowTypeReprovisionSandbox AppWorkflowType = "reprovision_sandbox"
+
+	// AppWorkflowTypeReprovisionStack captures enum value "reprovision_stack"
+	AppWorkflowTypeReprovisionStack AppWorkflowType = "reprovision_stack"
+
+	// AppWorkflowTypeRunbookRun captures enum value "runbook_run"
+	AppWorkflowTypeRunbookRun AppWorkflowType = "runbook_run"
+
+	// AppWorkflowTypeSyncSecrets captures enum value "sync_secrets"
+	AppWorkflowTypeSyncSecrets AppWorkflowType = "sync_secrets"
 
 	// AppWorkflowTypeTeardownComponent captures enum value "teardown_component"
 	AppWorkflowTypeTeardownComponent AppWorkflowType = "teardown_component"
 
 	// AppWorkflowTypeTeardownComponents captures enum value "teardown_components"
 	AppWorkflowTypeTeardownComponents AppWorkflowType = "teardown_components"
-
-	// AppWorkflowTypeReprovisionSandbox captures enum value "reprovision_sandbox"
-	AppWorkflowTypeReprovisionSandbox AppWorkflowType = "reprovision_sandbox"
-
-	// AppWorkflowTypeDriftRunReprovisionSandbox captures enum value "drift_run_reprovision_sandbox"
-	AppWorkflowTypeDriftRunReprovisionSandbox AppWorkflowType = "drift_run_reprovision_sandbox"
-
-	// AppWorkflowTypeActionWorkflowRun captures enum value "action_workflow_run"
-	AppWorkflowTypeActionWorkflowRun AppWorkflowType = "action_workflow_run"
-
-	// AppWorkflowTypeSyncSecrets captures enum value "sync_secrets"
-	AppWorkflowTypeSyncSecrets AppWorkflowType = "sync_secrets"
-
-	// AppWorkflowTypeDriftRun captures enum value "drift_run"
-	AppWorkflowTypeDriftRun AppWorkflowType = "drift_run"
-
-	// AppWorkflowTypeAppBranchesManualUpdate captures enum value "app_branches_manual_update"
-	AppWorkflowTypeAppBranchesManualUpdate AppWorkflowType = "app_branches_manual_update"
-
-	// AppWorkflowTypeAppBranchesConfigRepoUpdate captures enum value "app_branches_config_repo_update"
-	AppWorkflowTypeAppBranchesConfigRepoUpdate AppWorkflowType = "app_branches_config_repo_update"
-
-	// AppWorkflowTypeAppBranchesComponentRepoUpdate captures enum value "app_branches_component_repo_update"
-	AppWorkflowTypeAppBranchesComponentRepoUpdate AppWorkflowType = "app_branches_component_repo_update"
-
-	// AppWorkflowTypeAppBranchConfigUpdate captures enum value "app_branch_config_update"
-	AppWorkflowTypeAppBranchConfigUpdate AppWorkflowType = "app_branch_config_update"
-
-	// AppWorkflowTypeAppInstallSync captures enum value "app_install_sync"
-	AppWorkflowTypeAppInstallSync AppWorkflowType = "app_install_sync"
-
-	// AppWorkflowTypeReprovision captures enum value "reprovision"
-	AppWorkflowTypeReprovision AppWorkflowType = "reprovision"
-
-	// AppWorkflowTypeReprovisionStack captures enum value "reprovision_stack"
-	AppWorkflowTypeReprovisionStack AppWorkflowType = "reprovision_stack"
-
-	// AppWorkflowTypeAppConfigBuild captures enum value "app_config_build"
-	AppWorkflowTypeAppConfigBuild AppWorkflowType = "app_config_build"
-
-	// AppWorkflowTypeRunbookRun captures enum value "runbook_run"
-	AppWorkflowTypeRunbookRun AppWorkflowType = "runbook_run"
-
-	// AppWorkflowTypeComponentEnabled captures enum value "component_enabled"
-	AppWorkflowTypeComponentEnabled AppWorkflowType = "component_enabled"
-
-	// AppWorkflowTypeComponentDisabled captures enum value "component_disabled"
-	AppWorkflowTypeComponentDisabled AppWorkflowType = "component_disabled"
-
-	// AppWorkflowTypeRecoverHelmRelease captures enum value "recover_helm_release"
-	AppWorkflowTypeRecoverHelmRelease AppWorkflowType = "recover_helm_release"
 )
 
 // for schema
@@ -111,7 +111,7 @@ var appWorkflowTypeEnum []any
 
 func init() {
 	var res []AppWorkflowType
-	if err := json.Unmarshal([]byte(`["provision","deprovision","deprovision_sandbox","manual_deploy","input_update","deploy_components","teardown_component","teardown_components","reprovision_sandbox","drift_run_reprovision_sandbox","action_workflow_run","sync_secrets","drift_run","app_branches_manual_update","app_branches_config_repo_update","app_branches_component_repo_update","app_branch_config_update","app_install_sync","reprovision","reprovision_stack","app_config_build","runbook_run","component_enabled","component_disabled","recover_helm_release"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["action_workflow_run","app_branch_config_update","app_branches_component_repo_update","app_branches_config_repo_update","app_branches_manual_update","app_config_build","app_install_sync","component_disabled","component_enabled","deploy_components","deprovision","deprovision_sandbox","drift_run","drift_run_reprovision_sandbox","input_update","manual_deploy","provision","recover_helm_release","reprovision","reprovision_sandbox","reprovision_stack","runbook_run","sync_secrets","teardown_component","teardown_components"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

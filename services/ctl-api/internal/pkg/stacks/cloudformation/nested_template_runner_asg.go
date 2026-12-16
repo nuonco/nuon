@@ -79,16 +79,16 @@ func (a *Templates) getRunnerASGNestedStack(inp *stacks.TemplateInput, t tagBuil
 		params["RunnerEnvVars"] = inp.RunnerEnvVars
 	}
 
+	if _, ok := tmpl.Parameters["RunnerInitScriptChecksum"]; ok {
+		params["RunnerInitScriptChecksum"] = inp.RunnerInitScriptChecksum
+	}
+
 	// Older runner templates don't declare these and CloudFormation rejects unknown parameters, so drop them there.
-	_, hasAutoUpdateParam := tmpl.Parameters["RunnerAmiAutoUpdate"]
-	_, hasImageIDParam := tmpl.Parameters["RunnerAmiId"]
-	if hasAutoUpdateParam && hasImageIDParam {
-		if inp.AppCfg.RunnerConfig.ImageAutoUpdate {
-			params["RunnerAmiAutoUpdate"] = "true"
-		}
-		if inp.AppCfg.RunnerConfig.ImageID != "" {
-			params["RunnerAmiId"] = inp.AppCfg.RunnerConfig.ImageID
-		}
+	if _, ok := tmpl.Parameters["RunnerAmiAutoUpdate"]; ok && inp.AppCfg.RunnerConfig.ImageAutoUpdate {
+		params["RunnerAmiAutoUpdate"] = "true"
+	}
+	if _, ok := tmpl.Parameters["RunnerAmiId"]; ok && inp.AppCfg.RunnerConfig.ImageID != "" {
+		params["RunnerAmiId"] = inp.AppCfg.RunnerConfig.ImageID
 	}
 
 	_, supportsTelemetryIngress := tmpl.Outputs["TelemetryEndpoint"]
@@ -135,11 +135,18 @@ func (a *Templates) getRunnerParameters(inp *stacks.TemplateInput) map[string]cl
 		"RunnerInstanceType":   a.runnerInstanceTypeParameter(inp, tmplParams["InstanceType"]),
 		"RunnerRootVolumeSize": a.runnerRootVolumeSizeParameter(tmplParams["RootVolumeSize"]),
 	}
-	if _, ok := tmplParams["RunnerImage"]; ok {
-		params["RunnerImage"] = cloudformation.Parameter{
+	if image, ok := tmplParams["RunnerImage"]; ok {
+		param := cloudformation.Parameter{
 			Type:        "String",
 			Description: generics.ToPtr("Runner container image, pulled by the instance. The image carries the runner binary."),
 		}
+		if inp.MarketplaceCompile {
+			param.Default = image.Default
+			if inp.MarketplaceRunnerImage != "" {
+				param.Default = inp.MarketplaceRunnerImage
+			}
+		}
+		params["RunnerImage"] = param
 	}
 	return params
 }

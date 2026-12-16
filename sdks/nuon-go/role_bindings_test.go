@@ -3,6 +3,7 @@ package nuon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,7 +17,7 @@ import (
 
 func TestRoleBindingsHTTP(t *testing.T) {
 	assignment := &models.AccountBindingAssignment{RoleID: "role-acme", Scope: &models.PermissionsBindingScope{Kind: "app", ID: "app-acme"}}
-	const definition = `{"id":"role-acme","org_id":"org-acme","system_key":null,"title":"Reader","description":"Read app","permissions":["app.inspect"],"scopes":["app"],"managed":true,"workload_only":true}`
+	const definition = `{"id":"role-acme","org_id":"org-acme","system_key":null,"title":"Reader","description":"Read app","permissions":["app.read"],"scopes":["app"],"managed":true,"workload_only":true}`
 	const binding = `{"id":"binding-acme","org_id":"org-acme","principal_type":"account","principal_id":"account-acme","role_id":"role-acme","scope_kind":"app","scope_id":"app-acme","source":"explicit","role":` + definition + `}`
 	const body = `{"role_id":"role-acme","scope":{"kind":"app","id":"app-acme"}}`
 	for name, tc := range map[string]struct {
@@ -268,7 +269,7 @@ func TestAccountAccessHTTPErrors(t *testing.T) {
 				calls++
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tc.status)
-				fmt.Fprintf(w, `{"error":"access update failed","description":"review access","code":%q,"binding_index":2,"required_permission":"app.inspect","user_error":true}`, tc.code)
+				fmt.Fprintf(w, `{"error":"access update failed","description":"review access","code":%q,"binding_index":2,"required_permission":"app.read","user_error":true}`, tc.code)
 			}))
 			defer server.Close()
 			c, err := New(WithURL(server.URL), WithHTTPTransport(server.Client().Transport))
@@ -276,15 +277,22 @@ func TestAccountAccessHTTPErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			result, etag, err := c.SetAccountAccess(context.Background(), "account-acme", `"reviewed"`, &models.AccountSetAccountAccessRequest{Bindings: []*models.AccountAccessAssignment{}})
-			apiErr, ok := err.(interface {
+			var apiErr interface {
 				IsCode(int) bool
 				GetPayload() *models.ServiceAccessErrorResponse
-			})
-			if !ok || !apiErr.IsCode(tc.status) {
+			}
+			if !errors.As(err, &apiErr) || !apiErr.IsCode(tc.status) {
 				t.Fatalf("unexpected error: %T %v", err, err)
 			}
+			userErr, ok := ToUserError(err)
+			if !ok || userErr.Description != "review access" {
+				t.Fatalf("lost user error: %#v", userErr)
+			}
+			if tc.status == http.StatusForbidden && !IsForbidden(err) || tc.status == http.StatusBadRequest && !IsBadRequest(err) {
+				t.Fatalf("lost error classification: %v", err)
+			}
 			payload := apiErr.GetPayload()
-			if payload.Code != tc.code || payload.BindingIndex != 2 || payload.RequiredPermission != "app.inspect" || payload.Description != "review access" || !payload.UserError {
+			if payload.Code != tc.code || payload.BindingIndex != 2 || payload.RequiredPermission != "app.read" || payload.Description != "review access" || !payload.UserError {
 				t.Fatalf("lost structured error details: %#v", payload)
 			}
 			if calls != 1 || result != nil || etag != "" {

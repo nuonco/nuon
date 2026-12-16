@@ -30,11 +30,11 @@ func (m ConfigsOCIRegistryType) Pointer() *ConfigsOCIRegistryType {
 
 const (
 
-	// ConfigsOCIRegistryTypeEcr captures enum value "ecr"
-	ConfigsOCIRegistryTypeEcr ConfigsOCIRegistryType = "ecr"
-
 	// ConfigsOCIRegistryTypeAcr captures enum value "acr"
 	ConfigsOCIRegistryTypeAcr ConfigsOCIRegistryType = "acr"
+
+	// ConfigsOCIRegistryTypeEcr captures enum value "ecr"
+	ConfigsOCIRegistryTypeEcr ConfigsOCIRegistryType = "ecr"
 
 	// ConfigsOCIRegistryTypeGar captures enum value "gar"
 	ConfigsOCIRegistryTypeGar ConfigsOCIRegistryType = "gar"
@@ -51,7 +51,7 @@ var configsOCIRegistryTypeEnum []any
 
 func init() {
 	var res []ConfigsOCIRegistryType
-	if err := json.Unmarshal([]byte(`["ecr","acr","gar","private_oci","public_oci"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["acr","ecr","gar","private_oci","public_oci"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

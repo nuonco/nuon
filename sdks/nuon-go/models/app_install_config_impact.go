@@ -30,20 +30,20 @@ func (m AppInstallConfigImpact) Pointer() *AppInstallConfigImpact {
 
 const (
 
-	// AppInstallConfigImpactStackConfig captures enum value "stack_config"
-	AppInstallConfigImpactStackConfig AppInstallConfigImpact = "stack_config"
+	// AppInstallConfigImpactBreakGlass captures enum value "break_glass"
+	AppInstallConfigImpactBreakGlass AppInstallConfigImpact = "break_glass"
 
 	// AppInstallConfigImpactPermissions captures enum value "permissions"
 	AppInstallConfigImpactPermissions AppInstallConfigImpact = "permissions"
 
-	// AppInstallConfigImpactBreakGlass captures enum value "break_glass"
-	AppInstallConfigImpactBreakGlass AppInstallConfigImpact = "break_glass"
+	// AppInstallConfigImpactRunnerConfig captures enum value "runner_config"
+	AppInstallConfigImpactRunnerConfig AppInstallConfigImpact = "runner_config"
 
 	// AppInstallConfigImpactSecrets captures enum value "secrets"
 	AppInstallConfigImpactSecrets AppInstallConfigImpact = "secrets"
 
-	// AppInstallConfigImpactRunnerConfig captures enum value "runner_config"
-	AppInstallConfigImpactRunnerConfig AppInstallConfigImpact = "runner_config"
+	// AppInstallConfigImpactStackConfig captures enum value "stack_config"
+	AppInstallConfigImpactStackConfig AppInstallConfigImpact = "stack_config"
 )
 
 // for schema
@@ -51,7 +51,7 @@ var appInstallConfigImpactEnum []any
 
 func init() {
 	var res []AppInstallConfigImpact
-	if err := json.Unmarshal([]byte(`["stack_config","permissions","break_glass","secrets","runner_config"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["break_glass","permissions","runner_config","secrets","stack_config"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

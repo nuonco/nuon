@@ -1,6 +1,7 @@
 package activities
 
 import (
+	"github.com/go-playground/validator/v10"
 	"go.uber.org/fx"
 	"gorm.io/gorm"
 
@@ -19,6 +20,7 @@ import (
 type Params struct {
 	fx.In
 
+	V                       *validator.Validate
 	DB                      *gorm.DB `name:"psql"`
 	Helpers                 *helpers.Helpers
 	AppsHelpers             *appshelpers.Helpers
@@ -33,6 +35,7 @@ type Params struct {
 }
 
 type Activities struct {
+	v                       *validator.Validate
 	db                      *gorm.DB
 	helpers                 *helpers.Helpers
 	appsHelpers             *appshelpers.Helpers
@@ -48,6 +51,7 @@ type Activities struct {
 
 func New(params Params) *Activities {
 	return &Activities{
+		v:                       params.V,
 		cfg:                     params.Cfg,
 		db:                      params.DB,
 		helpers:                 params.Helpers,

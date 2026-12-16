@@ -30,8 +30,8 @@ func (m V1HookPhase) Pointer() *V1HookPhase {
 
 const (
 
-	// V1HookPhaseUnknown captures enum value "Unknown"
-	V1HookPhaseUnknown V1HookPhase = "Unknown"
+	// V1HookPhaseFailed captures enum value "Failed"
+	V1HookPhaseFailed V1HookPhase = "Failed"
 
 	// V1HookPhaseRunning captures enum value "Running"
 	V1HookPhaseRunning V1HookPhase = "Running"
@@ -39,8 +39,8 @@ const (
 	// V1HookPhaseSucceeded captures enum value "Succeeded"
 	V1HookPhaseSucceeded V1HookPhase = "Succeeded"
 
-	// V1HookPhaseFailed captures enum value "Failed"
-	V1HookPhaseFailed V1HookPhase = "Failed"
+	// V1HookPhaseUnknown captures enum value "Unknown"
+	V1HookPhaseUnknown V1HookPhase = "Unknown"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var v1HookPhaseEnum []any
 
 func init() {
 	var res []V1HookPhase
-	if err := json.Unmarshal([]byte(`["Unknown","Running","Succeeded","Failed"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["Failed","Running","Succeeded","Unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

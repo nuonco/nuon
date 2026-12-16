@@ -30,11 +30,11 @@ func (m AppOrgInviteStatus) Pointer() *AppOrgInviteStatus {
 
 const (
 
-	// AppOrgInviteStatusPending captures enum value "pending"
-	AppOrgInviteStatusPending AppOrgInviteStatus = "pending"
-
 	// AppOrgInviteStatusAccepted captures enum value "accepted"
 	AppOrgInviteStatusAccepted AppOrgInviteStatus = "accepted"
+
+	// AppOrgInviteStatusPending captures enum value "pending"
+	AppOrgInviteStatusPending AppOrgInviteStatus = "pending"
 
 	// AppOrgInviteStatusRevoked captures enum value "revoked"
 	AppOrgInviteStatusRevoked AppOrgInviteStatus = "revoked"
@@ -45,7 +45,7 @@ var appOrgInviteStatusEnum []any
 
 func init() {
 	var res []AppOrgInviteStatus
-	if err := json.Unmarshal([]byte(`["pending","accepted","revoked"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["accepted","pending","revoked"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

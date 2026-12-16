@@ -18,6 +18,8 @@ const (
 	AppRepositoryTypeAWSECR AppRepositoryType = "aws-ecr"
 )
 
+const AppRepositoryRegistryIDNuon = "nuon"
+
 type AppRepository struct {
 	ID          string                `gorm:"primary_key;check:id_checker,char_length(id)=26" json:"id,omitzero" temporaljson:"id,omitzero,omitempty"`
 	CreatedByID string                `json:"created_by_id,omitzero" gorm:"not null;default:null" temporaljson:"created_by_id,omitzero,omitempty"`
@@ -37,6 +39,10 @@ type AppRepository struct {
 	RepositoryArn  string
 	RepositoryURI  string
 	Region         string
+}
+
+func (a *AppRepository) InNuonRegistry() bool {
+	return a.RegistryID == AppRepositoryRegistryIDNuon
 }
 
 func (a *AppRepository) BeforeCreate(tx *gorm.DB) error {

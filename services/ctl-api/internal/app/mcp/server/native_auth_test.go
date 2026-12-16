@@ -67,7 +67,7 @@ func (p *nativeProbe) RegisterMCPTools(server *mcp.Server) {
 			return api.MCPJSONResult(map[string]string{"id": acct.ID})
 		})
 	guard.MCPTool(server, api.MCPReadTool("inspect", "Inspect", "Inspect one app"),
-		guard.MCPResolve(guard.RequirementDescription{Kind: "point", Operations: []permissions.OperationID{permissions.AppInspect}}, func(ctx context.Context, in nativeProbeInput, authority *authz.Authority) (*authz.AccessContext, error) {
+		guard.MCPResolve(guard.RequirementDescription{Kind: "point", Operations: []permissions.OperationID{permissions.AppReadOp}}, func(ctx context.Context, in nativeProbeInput, authority *authz.Authority) (*authz.AccessContext, error) {
 			orgID, err := cctx.OrgIDFromContext(ctx)
 			if err != nil {
 				return nil, err
@@ -76,7 +76,7 @@ func (p *nativeProbe) RegisterMCPTools(server *mcp.Server) {
 			if err != nil {
 				return nil, err
 			}
-			return authority.Require(authz.Requirement{Operation: permissions.AppInspect, Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
+			return authority.Require(authz.Requirement{Operation: permissions.AppReadOp, Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
 				Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: a.OrgID, ID: a.ID}, AppID: a.ID,
 			}}})
 		}), func(ctx context.Context, _ *mcp.CallToolRequest, _ nativeProbeInput) (*mcp.CallToolResult, any, error) {
@@ -84,7 +84,7 @@ func (p *nativeProbe) RegisterMCPTools(server *mcp.Server) {
 			if err != nil {
 				return nil, nil, err
 			}
-			target, err := access.Target(permissions.AppInspect)
+			target, err := access.Target(permissions.AppReadOp)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -96,14 +96,14 @@ func (p *nativeProbe) RegisterMCPTools(server *mcp.Server) {
 			name = "list"
 		}
 		guard.MCPTool(server, api.MCPReadTool(name, "List", "Read scoped apps"),
-			guard.MCPResolve(guard.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.AppInspect}}, func(ctx context.Context, _ struct{}, authority *authz.Authority) (*authz.AccessContext, error) {
+			guard.MCPResolve(guard.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.AppReadOp}}, func(ctx context.Context, _ struct{}, authority *authz.Authority) (*authz.AccessContext, error) {
 				orgID, _ := cctx.OrgIDFromContext(ctx)
 				resources, err := authz.NewResources(p.db.WithContext(ctx).Model(&app.App{}).
 					Select("id, org_id, id AS app_id, NULL AS install_id, NULL AS runner_job_id, NULL AS runner_id"), permissions.KindApp, orgID)
 				if err != nil {
 					return nil, err
 				}
-				return authority.RequireCollection(permissions.AppInspect, resources)
+				return authority.RequireCollection(permissions.AppReadOp, resources)
 			}), func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 				if consumed {
 					access, err := guard.MCPAccess(ctx)
@@ -230,13 +230,10 @@ func (s *MCPTestSuite) TestNativeBearerConstructors() {
 				})
 			}
 			require.Zero(t, probe.undeclared.Load())
-			tx := s.deps.DB.Begin()
-			require.NoError(t, tx.Error)
-			defer tx.Rollback()
-			require.NoError(t, tx.Unscoped().Where(migrations.MigrationModel{Name: authz.NativeCutoverMigration}).Delete(&migrations.MigrationModel{}).Error)
-			server.db = tx
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
 			rr := httptest.NewRecorder()
-			server.httpServer.Handler.ServeHTTP(rr, httptest.NewRequest("GET", "/readyz", nil))
+			server.httpServer.Handler.ServeHTTP(rr, httptest.NewRequestWithContext(ctx, "GET", "/readyz", nil))
 			require.Equal(t, 503, rr.Code)
 		})
 	}
@@ -259,11 +256,7 @@ func (s *MCPTestSuite) TestNativeCutoverReadiness() {
 			rr := httptest.NewRecorder()
 			server := &Server{db: tx}
 			server.readyHandler(rr, httptest.NewRequest("GET", "/readyz", nil))
-			if status == migrations.MigrationStatusApplied {
-				require.Equal(t, 200, rr.Code)
-			} else {
-				require.Equal(t, 503, rr.Code)
-			}
+			require.Equal(t, 200, rr.Code)
 			for _, employee := range []bool{false, true} {
 				t.Run(fmt.Sprintf("employee=%t", employee), func(t *testing.T) {
 					lc := fxtest.NewLifecycle(t)
@@ -378,13 +371,13 @@ func (s *MCPTestSuite) TestToolPermissionMetadata() {
 		always, conditional []permissions.OperationID
 	}{
 		"whoami":                 {kind: "identity"},
-		"list_installs":          {kind: "collection", always: []permissions.OperationID{permissions.InstallInspect}},
+		"list_installs":          {kind: "collection", always: []permissions.OperationID{permissions.InstallReadOp}},
 		"run_runbook":            {kind: "point", always: []permissions.OperationID{permissions.InstallExecute}},
-		"get_workflow":           {kind: "all", always: []permissions.OperationID{permissions.WorkflowInspect}},
+		"get_workflow":           {kind: "all", always: []permissions.OperationID{permissions.WorkflowRead}},
 		"cancel_workflow":        {kind: "all", always: []permissions.OperationID{permissions.InstallExecute}},
 		"approve_step":           {kind: "dynamic", always: []permissions.OperationID{permissions.InstallExecute}, conditional: []permissions.OperationID{permissions.InstallConfigure, permissions.ActionAdhocExecute, permissions.AppAutomationManage}},
-		"get_runbook":            {kind: "dynamic", conditional: []permissions.OperationID{permissions.InstallRunbookInspect, permissions.RunbookInspect}},
-		"get_workflow_step_logs": {kind: "dynamic", always: []permissions.OperationID{permissions.WorkflowInspect}, conditional: []permissions.OperationID{permissions.LogStreamRead}},
+		"get_runbook":            {kind: "dynamic", conditional: []permissions.OperationID{permissions.InstallRunbookRead, permissions.RunbookRead}},
+		"get_workflow_step_logs": {kind: "dynamic", always: []permissions.OperationID{permissions.WorkflowRead}, conditional: []permissions.OperationID{permissions.LogStreamRead}},
 	} {
 		s.Run(name, func() {
 			description, ok := descriptions[name]

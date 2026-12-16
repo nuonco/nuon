@@ -19,6 +19,7 @@ const (
 	OperationTeardown    OperationType = "teardown"
 	OperationReprovision OperationType = "reprovision"
 	OperationTrigger     OperationType = "trigger"
+	OperationSyncSecrets OperationType = "sync_secrets"
 )
 
 var ValidOperations = []OperationType{
@@ -28,6 +29,7 @@ var ValidOperations = []OperationType{
 	OperationDeploy,
 	OperationTeardown,
 	OperationTrigger,
+	OperationSyncSecrets,
 }
 
 // AppOperationRoleRule represents a single rule mapping principal + operation -> role

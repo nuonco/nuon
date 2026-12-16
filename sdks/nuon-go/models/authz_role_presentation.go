@@ -19,8 +19,14 @@ import (
 // swagger:model authz.RolePresentation
 type AuthzRolePresentation struct {
 
+	// exclusions
+	Exclusions []string `json:"exclusions,omitempty"`
+
 	// grid
 	Grid *AuthzRoleGridPlacement `json:"grid,omitempty"`
+
+	// summary
+	Summary string `json:"summary,omitempty"`
 }
 
 // Validate validates this authz role presentation

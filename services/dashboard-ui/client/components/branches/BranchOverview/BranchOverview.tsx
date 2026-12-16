@@ -1017,7 +1017,7 @@ export const BranchOverview = ({
 
   return (
     <div className="flex flex-col gap-8 p-4 md:p-6">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4" data-tour="branch.overview">
         <div className="flex flex-col gap-3">
           {rollout ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

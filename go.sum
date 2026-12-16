@@ -1647,6 +1647,8 @@ github.com/auth0/go-jwt-middleware/v2 v2.3.1 h1:lbDyWE9aLydb3zrank+Gufb9qGJN9u//
 github.com/auth0/go-jwt-middleware/v2 v2.3.1/go.mod h1:mqVr0gdB5zuaFyQFWMJH/c/2hehNjbYUD4i8Dpyf+Hc=
 github.com/avast/retry-go v3.0.0+incompatible h1:4SOWQ7Qs+oroOTQOYnAHqelpCO0biHSxpiH9JdtuBj0=
 github.com/avast/retry-go v3.0.0+incompatible/go.mod h1:XtSnn+n/sHqQIpZ10K1qAevBhOOCWBLXXy3hyiqqBrY=
+github.com/aws/aws-sdk-go v1.55.5 h1:KKUZBfBoyqy5d3swXyiC7Q76ic40rYcbqH7qjh59kzU=
+github.com/aws/aws-sdk-go v1.55.5/go.mod h1:eRwEWoyTWFMVYVQzKMNHWP5/RV4xIUGMQfXQHfHkpNU=
 github.com/aws/aws-sdk-go v1.55.8 h1:JRmEUbU52aJQZ2AjX4q4Wu7t4uZjOu71uyNmaWlUkJQ=
 github.com/aws/aws-sdk-go v1.55.8/go.mod h1:ZkViS9AqA6otK+JBBNH2++sx1sgxrPKcSzPPvQkUtXk=
 github.com/aws/aws-sdk-go-v2 v1.47.3 h1:HRoT/MkNi3bjO5xF4dCzLzvVmkvRGHj3/cLINDnJejk=
@@ -1687,6 +1689,14 @@ github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.19.25 h1:2pQEbwf+/6EDb
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.19.25/go.mod h1:KvT6NCcQ0EZ+ZkVRrlBMt04Po3ok23YELEp7WimhLhM=
 github.com/aws/aws-sdk-go-v2/service/kms v1.61.4 h1:vW7497x7W6ucLJAqDt96jIdO4+IWLMB3p98UubwjdqM=
 github.com/aws/aws-sdk-go-v2/service/kms v1.61.4/go.mod h1:Vz59N7x42VGLXZ5dGL9b10QhrU4GQv7MqnO7wc8bl9U=
+github.com/aws/aws-sdk-go-v2/service/marketplaceagreement v1.30.2 h1:hn2rdswqww360GDAe7bkGa+OWSGSXhMaVXHKKovOPSo=
+github.com/aws/aws-sdk-go-v2/service/marketplaceagreement v1.30.2/go.mod h1:sEdHWfW5ZhMCjXr1Y9u8A9TqE4OIKeDoh//En071+hQ=
+github.com/aws/aws-sdk-go-v2/service/marketplacecatalog v1.53.0 h1:6tftyDZw6O3eqgOITyNHyKn8iAwA/HcrrPgalk80cg4=
+github.com/aws/aws-sdk-go-v2/service/marketplacecatalog v1.53.0/go.mod h1:48j3ZlEBuCVrZB7rq/9RAiYWvTMQGw3fjRMLFHS2oOM=
+github.com/aws/aws-sdk-go-v2/service/marketplacedeployment v1.19.4 h1:VZQAYNjzmOMiV3tDIZezgmSklCJMMQ2pBrQLYUyMHAw=
+github.com/aws/aws-sdk-go-v2/service/marketplacedeployment v1.19.4/go.mod h1:y+hqusq8AjN7Mmql+9RcUGzwq3jDRlLTHcmKkC6ZQMQ=
+github.com/aws/aws-sdk-go-v2/service/marketplacemetering v1.46.3 h1:m/kDAZp6j3xmi0Di+V0Eg1l5sIModtBrnPpHA0pLTZ0=
+github.com/aws/aws-sdk-go-v2/service/marketplacemetering v1.46.3/go.mod h1:Fmb0SDxdIK+wBPIFlE5xs2YTHbiO+wHuel7quzzdQzk=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.61.0 h1:W3+0Cbc9awFBr9Yt7nFUkvB4N4e7vVIGtKD1qDttXn4=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.61.0/go.mod h1:Wa3q5R2uwIfIL3HZH+vG1/P9y7CjjfzTgcz5IWXlsZs=
 github.com/aws/aws-sdk-go-v2/service/s3 v1.102.2 h1:ie4ElCmUKS26pzrZcIk/lmt4yWjAqLLcawstyQCh298=
@@ -4363,6 +4373,8 @@ sigs.k8s.io/aws-iam-authenticator v0.6.8 h1:ZkS9jTDnjs45wX60NMH1k7K7c9bKQhwQT6W1
 sigs.k8s.io/aws-iam-authenticator v0.6.8/go.mod h1:LZ5NbdpOTOTfu2RrX3sJfpfOABHrPRyQnfQTh+p01SA=
 sigs.k8s.io/aws-iam-authenticator v0.7.24 h1:C15/T2qwbqP4xwbLqv8FMBg5zGBpT9gN/xFkrNn1kRo=
 sigs.k8s.io/aws-iam-authenticator v0.7.24/go.mod h1:OAyb9pCr7RM7BWANgc70HGq8QH51rc8ESd+huy8g2yg=
+sigs.k8s.io/aws-iam-authenticator v0.7.25 h1:KjVVcjDpSUJ6H3mRhR2oGH+ydpezoTDqMHP34jnbseU=
+sigs.k8s.io/aws-iam-authenticator v0.7.25/go.mod h1:rGHh1e9gkGHXpatZphJ5X8WP4UMywmwEdC8hgLrv2ho=
 sigs.k8s.io/controller-runtime v0.23.1 h1:TjJSM80Nf43Mg21+RCy3J70aj/W6KyvDtOlpKf+PupE=
 sigs.k8s.io/controller-runtime v0.23.1/go.mod h1:B6COOxKptp+YaUT5q4l6LqUJTRpizbgf9KSRNdQGns0=
 sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730 h1:IpInykpT6ceI+QxKBbEflcR5EXP7sU1kvOlxwZh5txg=

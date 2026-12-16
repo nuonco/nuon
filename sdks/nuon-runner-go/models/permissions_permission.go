@@ -30,23 +30,23 @@ func (m PermissionsPermission) Pointer() *PermissionsPermission {
 
 const (
 
-	// PermissionsPermissionUnknown captures enum value "unknown"
-	PermissionsPermissionUnknown PermissionsPermission = "unknown"
-
 	// PermissionsPermissionAll captures enum value "all"
 	PermissionsPermissionAll PermissionsPermission = "all"
 
 	// PermissionsPermissionCreate captures enum value "create"
 	PermissionsPermissionCreate PermissionsPermission = "create"
 
+	// PermissionsPermissionDelete captures enum value "delete"
+	PermissionsPermissionDelete PermissionsPermission = "delete"
+
 	// PermissionsPermissionRead captures enum value "read"
 	PermissionsPermissionRead PermissionsPermission = "read"
 
+	// PermissionsPermissionUnknown captures enum value "unknown"
+	PermissionsPermissionUnknown PermissionsPermission = "unknown"
+
 	// PermissionsPermissionUpdate captures enum value "update"
 	PermissionsPermissionUpdate PermissionsPermission = "update"
-
-	// PermissionsPermissionDelete captures enum value "delete"
-	PermissionsPermissionDelete PermissionsPermission = "delete"
 )
 
 // for schema
@@ -54,7 +54,7 @@ var permissionsPermissionEnum []any
 
 func init() {
 	var res []PermissionsPermission
-	if err := json.Unmarshal([]byte(`["unknown","all","create","read","update","delete"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["all","create","delete","read","unknown","update"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -144,10 +144,12 @@ export const DashboardPreferencesProvider = ({
       resetPreferences: () => {
         writeStoredShowIds(undefined)
         setStoredShowIds(undefined)
-        setStatusBarEnabled(true)
-        setIsStatusBarEnabledState(true)
-        setInstallsTabEnabled(true)
-        setIsInstallsTabEnabledState(true)
+        const statusBarDefault = statusBarAutoEnabled ?? true
+        const installsTabDefault = installsTabAutoEnabled ?? false
+        setStatusBarEnabled(statusBarDefault)
+        setIsStatusBarEnabledState(statusBarDefault)
+        setInstallsTabEnabled(installsTabDefault)
+        setIsInstallsTabEnabledState(installsTabDefault)
         setDiffViewer(DEFAULT_DIFF_VIEWER)
         setDiffWrap(DEFAULT_DIFF_WRAP)
         setDiffView(DEFAULT_DIFF_VIEW)
@@ -157,6 +159,8 @@ export const DashboardPreferencesProvider = ({
     }),
     [
       showIds,
+      installsTabAutoEnabled,
+      statusBarAutoEnabled,
       isInstallsTabEnabled,
       isStatusBarEnabled,
       diffViewer,

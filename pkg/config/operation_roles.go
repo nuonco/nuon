@@ -37,6 +37,8 @@ const (
 	OperationTeardown OperationType = "teardown"
 	// for actions
 	OperationTrigger OperationType = "trigger"
+	// sandbox secret sync
+	OperationSyncSecrets OperationType = "sync_secrets"
 )
 
 type ValidOperations []OperationType
@@ -56,6 +58,7 @@ var validOperations ValidOperations = []OperationType{
 	OperationDeploy,
 	OperationTeardown,
 	OperationTrigger,
+	OperationSyncSecrets,
 }
 
 // OperationRolesConfig defines role assignments for operations at the app level
@@ -226,8 +229,8 @@ func (r OperationRoleRule) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Long("Identifier for the entity: 'nuon::component:name', 'nuon::sandbox', or 'nuon::action:name'. Supports wildcards like 'nuon::component:*'").
 		Examples("nuon::component:database", "nuon::sandbox", "nuon::action:healthcheck").
 		Field("operation").Short("operation type").
-		Long("Type of operation: provision, deprovision, update, reprovision, or trigger").
-		Examples("deploy", "provision", "deprovision").
+		Long("Type of operation: provision, deprovision, reprovision, deploy, teardown, trigger, or sync_secrets. sync_secrets is only valid for principal nuon::sandbox").
+		Examples("deploy", "provision", "sync_secrets").
 		Field("role").Short("IAM role name").
 		Long("Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs").
 		Example("{{.nuon.install.id}}-maintenance")
@@ -240,6 +243,16 @@ func (r *OperationRoleRule) Validate() error {
 
 	if !slices.Contains(validOperations, r.Operation) {
 		return fmt.Errorf("operation must be one of: %s", validOperations.String())
+	}
+
+	if r.Operation == OperationSyncSecrets {
+		principalType, principalName, err := r.ParsePrincipal()
+		if err != nil {
+			return err
+		}
+		if PrincipalType(principalType) != PrincipalTypeSandbox || principalName != "" {
+			return fmt.Errorf("operation %q is only valid for principal nuon::sandbox", r.Operation)
+		}
 	}
 
 	if strings.TrimSpace(r.RoleName) == "" {
@@ -311,8 +324,8 @@ type EntityOperationRole struct {
 func (e EntityOperationRole) JSONSchemaExtend(schema *jsonschema.Schema) {
 	NewSchemaBuilder(schema).
 		Field("operation").Short("operation type").
-		Long("Type of operation: provision, deprovision, update, reprovision, or trigger").
-		Examples("provision", "deploy", "deprovision").
+		Long("Sandbox: provision, deprovision, reprovision, or sync_secrets. Components: deploy or teardown. sync_secrets is only valid on the sandbox").
+		Examples("provision", "deploy", "sync_secrets").
 		Field("role").Short("IAM role name").
 		Long("Name of the IAM role to use for this operation (not ARN). Role must exist in install stack outputs").
 		Examples("{{.nuon.install.id}}-maintenance", "{{.nuon.install.id}}-provision")

@@ -16,17 +16,6 @@ func TestObject(t *testing.T) {
 	assert.Equal(t, "org_one:stack/install_one", StackObject("org_one", "install_one"))
 }
 
-// Only one ":" so CanPerform's parent fallback resolves to the org, not a kind.
-func TestObjectParentIsTheOrg(t *testing.T) {
-	const org = "org_one"
-	obj := Object(org, KindStack, "install_one")
-
-	set := Set(NewSet())
-	require.NoError(t, set.Add(map[string]*string{org: PermissionAll.ToStrPtr()}))
-
-	assert.NoError(t, set.CanPerform(obj, PermissionRead))
-}
-
 func TestBindingScopeMatching(t *testing.T) {
 	catalog, err := DefaultCatalog()
 	require.NoError(t, err)
@@ -40,23 +29,23 @@ func TestBindingScopeMatching(t *testing.T) {
 		target    Target
 		want      MatchReason
 	}{
-		"exact install":                            {BindingScope{KindInstall, "install_one"}, InstallInspect, install("org_one", "app_one", "install_one"), ReasonMatched},
-		"sibling install":                          {BindingScope{KindInstall, "install_one"}, InstallInspect, install("org_one", "app_one", "install_two"), ReasonNoGrant},
-		"app descendant":                           {BindingScope{KindApp, "app_one"}, InstallInspect, install("org_one", "app_one", "install_two"), ReasonMatched},
-		"sibling app":                              {BindingScope{KindApp, "app_one"}, InstallInspect, install("org_one", "app_two", "install_two"), ReasonNoGrant},
-		"org descendant":                           {BindingScope{KindOrg, "org_one"}, InstallInspect, install("org_one", "app_two", "install_two"), ReasonMatched},
-		"foreign tenant same ids":                  {BindingScope{KindOrg, "*"}, InstallInspect, install("org_two", "app_one", "install_one"), ReasonNoGrant},
-		"install wildcard future resource":         {BindingScope{KindInstall, "*"}, InstallInspect, install("org_one", "app_two", "install_future"), ReasonMatched},
+		"exact install":                            {BindingScope{KindInstall, "install_one"}, InstallReadOp, install("org_one", "app_one", "install_one"), ReasonMatched},
+		"sibling install":                          {BindingScope{KindInstall, "install_one"}, InstallReadOp, install("org_one", "app_one", "install_two"), ReasonNoGrant},
+		"app descendant":                           {BindingScope{KindApp, "app_one"}, InstallReadOp, install("org_one", "app_one", "install_two"), ReasonMatched},
+		"sibling app":                              {BindingScope{KindApp, "app_one"}, InstallReadOp, install("org_one", "app_two", "install_two"), ReasonNoGrant},
+		"org descendant":                           {BindingScope{KindOrg, "org_one"}, InstallReadOp, install("org_one", "app_two", "install_two"), ReasonMatched},
+		"foreign tenant same ids":                  {BindingScope{KindOrg, "*"}, InstallReadOp, install("org_two", "app_one", "install_one"), ReasonNoGrant},
+		"install wildcard future resource":         {BindingScope{KindInstall, "*"}, InstallReadOp, install("org_one", "app_two", "install_future"), ReasonMatched},
 		"shared install scope reads logs":          {BindingScope{KindInstall, "install_one"}, LogStreamRead, stream, ReasonMatched},
 		"sibling logs":                             {BindingScope{KindInstall, "install_two"}, LogStreamRead, stream, ReasonNoGrant},
-		"no upward permission":                     {BindingScope{KindInstall, "install_one"}, AppInspect, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindApp, "org_one", "app_one"}, AppID: "app_one"}}, ReasonNoGrant},
-		"scoped binding inspects its org":          {BindingScope{KindInstall, "install_one"}, OrgInspect, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindOrg, "org_one", "org_one"}}}, ReasonMatched},
+		"no upward permission":                     {BindingScope{KindInstall, "install_one"}, AppReadOp, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindApp, "org_one", "app_one"}, AppID: "app_one"}}, ReasonNoGrant},
+		"scoped binding inspects its org":          {BindingScope{KindInstall, "install_one"}, OrgReadOp, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindOrg, "org_one", "org_one"}}}, ReasonMatched},
 		"scoped binding reads org features":        {BindingScope{KindApp, "app_one"}, OrgFeaturesRead, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindOrg, "org_one", "org_one"}}}, ReasonMatched},
-		"scoped binding not another org":           {BindingScope{KindInstall, "*"}, OrgInspect, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindOrg, "org_two", "org_two"}}}, ReasonNoGrant},
-		"scoped binding no other org reads":        {BindingScope{KindInstall, "install_one"}, OrgMembersRead, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindOrg, "org_one", "org_one"}}}, ReasonNoGrant},
+		"scoped binding not another org":           {BindingScope{KindInstall, "*"}, OrgReadOp, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindOrg, "org_two", "org_two"}}}, ReasonNoGrant},
+		"scoped binding no other org reads":        {BindingScope{KindInstall, "install_one"}, MemberRead, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindOrg, "org_one", "org_one"}}}, ReasonNoGrant},
 		"missing ancestry does not match wildcard": {BindingScope{KindInstall, "*"}, LogStreamRead, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindLogStream, "org_one", "stream_one"}}}, ReasonNoGrant},
-		"invalid ancestry":                         {BindingScope{KindInstall, "*"}, InstallInspect, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindInstall, "org_one", "install_one"}, InstallID: "install_one"}}, ReasonInvalidTarget},
-		"wildcard target":                          {BindingScope{KindInstall, "*"}, InstallInspect, install("org_one", "app_one", "*"), ReasonInvalidTarget},
+		"invalid ancestry":                         {BindingScope{KindInstall, "*"}, InstallReadOp, Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindInstall, "org_one", "install_one"}, InstallID: "install_one"}}, ReasonInvalidTarget},
+		"wildcard target":                          {BindingScope{KindInstall, "*"}, InstallReadOp, install("org_one", "app_one", "*"), ReasonInvalidTarget},
 		"bundle is not an operation":               {BindingScope{KindInstall, "install_one"}, OperationID(InstallRead), install("org_one", "app_one", "install_one"), ReasonInvalidPermission},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -79,7 +68,7 @@ func TestBindingScopeMatching(t *testing.T) {
 func TestBindingUnionKeepsOperationScopePairs(t *testing.T) {
 	catalog, err := DefaultCatalog()
 	require.NoError(t, err)
-	read, err := catalog.Compile("org_one", BindingScope{KindInstall, "install_one"}, InstallInspect.Ref())
+	read, err := catalog.Compile("org_one", BindingScope{KindInstall, "install_one"}, InstallReadOp.Ref())
 	require.NoError(t, err)
 	deploy, err := catalog.Compile("org_one", BindingScope{KindInstall, "install_two"}, InstallExecute.Ref())
 	require.NoError(t, err)
@@ -88,10 +77,10 @@ func TestBindingUnionKeepsOperationScopePairs(t *testing.T) {
 		id        string
 		allowed   bool
 	}{
-		"read A":          {InstallInspect, "install_one", true},
+		"read A":          {InstallReadOp, "install_one", true},
 		"deploy B":        {InstallExecute, "install_two", true},
 		"cannot deploy A": {InstallExecute, "install_one", false},
-		"cannot read B":   {InstallInspect, "install_two", false},
+		"cannot read B":   {InstallReadOp, "install_two", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, grants := range [][]*CompiledGrant{{read, deploy}, {deploy, read}} {
@@ -107,9 +96,9 @@ func TestBindingUnionKeepsOperationScopePairs(t *testing.T) {
 			}
 		})
 	}
-	readB, err := catalog.Compile("org_one", BindingScope{KindInstall, "install_two"}, InstallInspect.Ref())
+	readB, err := catalog.Compile("org_one", BindingScope{KindInstall, "install_two"}, InstallReadOp.Ref())
 	require.NoError(t, err)
-	scopes, err := catalog.QueryScopes(InstallInspect, KindInstall, "org_one", []*CompiledGrant{read, readB})
+	scopes, err := catalog.QueryScopes(InstallReadOp, KindInstall, "org_one", []*CompiledGrant{read, readB})
 	require.NoError(t, err)
 	assert.Equal(t, []BindingScope{{KindInstall, "install_one"}, {KindInstall, "install_two"}}, scopes)
 }

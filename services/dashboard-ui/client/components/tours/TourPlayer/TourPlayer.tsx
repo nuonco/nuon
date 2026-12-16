@@ -16,7 +16,9 @@ import {
   resolveAnchor,
   stepsForRole,
   type TTour,
+  type TTourCloseMethod,
   type TTourCloseReason,
+  type TTourPlayerEvent,
   type TTourRole,
   type TTourStep,
 } from '@/lib/tours'
@@ -26,7 +28,8 @@ export interface ITourPlayer {
   tour: TTour
   role: TTourRole
   isOpen: boolean
-  onClose: (reason: TTourCloseReason) => void
+  onClose: (reason: TTourCloseReason, method: TTourCloseMethod) => void
+  onEvent?: (event: TTourPlayerEvent) => void
 }
 
 type TRect = { top: number; left: number; width: number; height: number }
@@ -113,6 +116,21 @@ const placePopover = (
   }
 }
 
+const scrollTargetIntoView = (el: Element) => {
+  const hidden: { node: Element; top: number; left: number }[] = []
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node)
+    if (overflowX === 'hidden' || overflowY === 'hidden') {
+      hidden.push({ node, top: node.scrollTop, left: node.scrollLeft })
+    }
+  }
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  hidden.forEach(({ node, top, left }) => {
+    node.scrollTop = top
+    node.scrollLeft = left
+  })
+}
+
 const StepShortcut = ({ shortcut }: { shortcut: string }) => {
   const mod = useMemo(() => (isMac() ? '⌘' : 'Ctrl'), [])
   const isChord = shortcut.includes('mod')
@@ -130,7 +148,13 @@ const StepShortcut = ({ shortcut }: { shortcut: string }) => {
   )
 }
 
-export const TourPlayer = ({ tour, role, isOpen, onClose }: ITourPlayer) => {
+export const TourPlayer = ({
+  tour,
+  role,
+  isOpen,
+  onClose,
+  onEvent,
+}: ITourPlayer) => {
   const steps = useMemo(() => stepsForRole(tour, role), [tour, role])
   const [index, setIndex] = useState(0)
   const [direction, setDirection] = useState<1 | -1>(1)
@@ -144,12 +168,16 @@ export const TourPlayer = ({ tour, role, isOpen, onClose }: ITourPlayer) => {
   const nextRef = useRef<HTMLButtonElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const onEventRef = useRef(onEvent)
+  onEventRef.current = onEvent
+  const viewedRef = useRef<number | null>(null)
 
   const step = steps[index]
   const isLast = index === steps.length - 1
 
   useEffect(() => {
     if (isOpen) {
+      viewedRef.current = null
       setIndex(0)
       setDirection(1)
     }
@@ -157,7 +185,7 @@ export const TourPlayer = ({ tour, role, isOpen, onClose }: ITourPlayer) => {
 
   const next = useCallback(() => {
     if (isLast) {
-      onCloseRef.current('completed')
+      onCloseRef.current('completed', 'finish')
       return
     }
     setDirection(1)
@@ -166,25 +194,50 @@ export const TourPlayer = ({ tour, role, isOpen, onClose }: ITourPlayer) => {
 
   const back = useCallback(() => {
     if (index === 0) return
+    onEventRef.current?.({
+      type: 'step_back',
+      stepIndex: index,
+      stepCount: steps.length,
+      stepTarget: steps[index]?.target,
+    })
     setDirection(-1)
     setIndex((i) => i - 1)
-  }, [index])
+  }, [index, steps])
 
-  const dismiss = useCallback(() => onCloseRef.current('dismissed'), [])
+  const dismiss = useCallback(
+    (method: TTourCloseMethod) => onCloseRef.current('dismissed', method),
+    []
+  )
 
   useEffect(() => {
     if (!isOpen || !step) return
     setTarget(null)
     setRect(null)
-    if (!step.target) return
+
+    const reportView = () => {
+      if (viewedRef.current === index) return
+      viewedRef.current = index
+      onEventRef.current?.({
+        type: 'step_view',
+        stepIndex: index,
+        stepCount: steps.length,
+        stepTarget: step.target,
+      })
+    }
+
+    if (!step.target) {
+      reportView()
+      return
+    }
 
     let frame = 0
     let raf = 0
     const find = () => {
       const el = resolveAnchor(step.target)
       if (el) {
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        scrollTargetIntoView(el)
         setTarget(el)
+        reportView()
         return
       }
       frame += 1
@@ -192,9 +245,16 @@ export const TourPlayer = ({ tour, role, isOpen, onClose }: ITourPlayer) => {
         raf = requestAnimationFrame(find)
         return
       }
+      onEventRef.current?.({
+        type: 'step_skip',
+        reason: 'target_missing',
+        stepIndex: index,
+        stepCount: steps.length,
+        stepTarget: step.target,
+      })
       const skipTo = index + direction
       if (skipTo < 0 || skipTo >= steps.length) {
-        if (direction === 1) onCloseRef.current('completed')
+        if (direction === 1) onCloseRef.current('completed', 'no_steps_left')
         return
       }
       setIndex(skipTo)
@@ -234,7 +294,7 @@ export const TourPlayer = ({ tour, role, isOpen, onClose }: ITourPlayer) => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        dismiss()
+        dismiss('escape')
       } else if (e.key === 'ArrowRight') {
         e.preventDefault()
         next()
@@ -294,7 +354,7 @@ export const TourPlayer = ({ tour, role, isOpen, onClose }: ITourPlayer) => {
             size="sm"
             aria-label="Exit tour"
             className="!px-1"
-            onClick={dismiss}
+            onClick={() => dismiss('close_button')}
           >
             <Icon variant="XIcon" size={14} />
           </Button>

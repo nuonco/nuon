@@ -157,6 +157,60 @@ func GetRoleForSandbox(
 	return roleSelection, operation, nil
 }
 
+func GetRoleForSecretSync(
+	l *zap.Logger,
+	appCfg *app.AppConfig,
+	stack *app.InstallStack,
+	installState *state.State,
+	runtimeRole string,
+	legacyAzureRoleFallback bool,
+	legacyGCPRoleFallback bool,
+) (*RoleSelection, error) {
+	selectionCtx := &SelectionContext{
+		Operation:     app.OperationSyncSecrets,
+		PrincipalType: principal.TypeSandbox,
+		PrincipalName: "",
+		RuntimeRole:   runtimeRole,
+		EntityRoles: EntityOperationRoleMapFromHstore(
+			appCfg.SandboxConfig.OperationRoles,
+		),
+		MatrixRules:  appCfg.OperationRoleConfig.Rules,
+		DefaultRole:  appCfg.PermissionsConfig.ProvisionRole.Name,
+		AppConfig:    appCfg,
+		StackOutputs: &stack.InstallStackOutputs,
+		InstallState: installState,
+
+		LegacyAzureRoleFallback: legacyAzureRoleFallback,
+		LegacyGCPRoleFallback:   legacyGCPRoleFallback,
+	}
+
+	roleSelection, err := SelectRole(selectionCtx, l)
+	if err != nil {
+		if selectionCtx.RuntimeRole != "" {
+			return nil, fmt.Errorf("unable to use requested role %q: %w", selectionCtx.RuntimeRole, err)
+		}
+
+		var selErr *SelectionError
+		var failedTrace []app.InstallRoleSelectionRecord
+		if errors.As(err, &selErr) {
+			failedTrace = selErr.Trace
+		}
+
+		l.Warn("dynamic role selection failed, falling back to default role",
+			zap.Error(err),
+			zap.String("default_role", selectionCtx.DefaultRole),
+		)
+
+		roleSelection, err = SelectDefaultRole(selectionCtx)
+		if err != nil {
+			return nil, fmt.Errorf("unable to get default role: %w", err)
+		}
+		roleSelection.Trace = append(failedTrace, roleSelection.Trace...)
+	}
+
+	return roleSelection, nil
+}
+
 // GetRoleForAction selects the role for an action workflow trigger operation.
 func GetRoleForAction(
 	l *zap.Logger,

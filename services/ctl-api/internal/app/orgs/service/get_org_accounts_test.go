@@ -93,7 +93,7 @@ func (s *GetOrgAccountsTestSuite) TestGetOrgAccounts() {
 			ctx, org := s.service.Seeder.EnsureOrg(cctx.SetAccountContext(context.Background(), caller), s.T())
 			require.NoError(s.T(), s.orgsService.authzClient.EnsureStandardRoles(ctx, org.ID))
 			definition := app.RoleDefinition{OrgID: org.ID, Title: "Acme member directory", Description: "Member metadata only",
-				Permissions: []permissions.PermissionRef{permissions.OrgMembersRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+				Permissions: []permissions.PermissionRef{permissions.MemberRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
 			require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&definition).Error)
 			require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID,
 				PrincipalType: app.BindingPrincipalAccount, PrincipalID: caller.ID, RoleID: definition.ID,
@@ -146,8 +146,7 @@ func (s *GetOrgAccountsTestSuite) TestGetOrgAccounts() {
 func (s *GetOrgAccountsTestSuite) TestGetOrgAccountsRequiresNativeAuthority() {
 	ctx, caller := s.service.Seeder.EnsureAccount(context.Background(), s.T())
 	ctx, org := s.service.Seeder.EnsureOrg(ctx, s.T())
-	require.NoError(s.T(), s.orgsService.authzClient.CreateOrgRoles(ctx, org.ID))
-	require.NoError(s.T(), s.orgsService.authzClient.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, caller.ID))
+	s.service.Seeder.CreateLegacyOrgAdmin(ctx, s.T(), org.ID, caller.ID)
 	router := tests.NewTestRouter(tests.RouterOptions{L: s.service.L, DB: s.service.DB, TestOrg: org, TestAcc: caller, NativeAuth: true})
 	require.NoError(s.T(), s.orgsService.RegisterPublicRoutes(router))
 	for _, route := range []string{"accounts", "members"} {

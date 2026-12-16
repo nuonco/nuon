@@ -164,6 +164,16 @@ export type TApp = components['schemas']['app.App'] & {
   default_labels?: Record<string, string>
 }
 export type TAppConfig = components['schemas']['app.AppConfig']
+export type TAWSMarketplaceListing =
+  components['schemas']['service.AWSMarketplaceListing']
+export type TAWSMarketplaceDeliveryOption =
+  components['schemas']['service.AWSMarketplaceDeliveryOption']
+export type TAWSMarketplaceDrift =
+  components['schemas']['service.AWSMarketplaceDrift']
+export type TAWSMarketplaceChangeSet =
+  components['schemas']['app.AppAWSMarketplaceChangeSet']
+export type TAWSMarketplaceManagedListing =
+  components['schemas']['app.AppAWSMarketplaceListing']
 export type TAppInputConfig = components['schemas']['app.AppInputConfig']
 export type TAppInput = components['schemas']['app.AppInput']
 export type TAppRunnerConfig = components['schemas']['app.AppRunnerConfig']
@@ -512,6 +522,8 @@ export type TBuild = TComponentBuild & {
 
 export type TOrg = components['schemas']['app.Org']
 export type TOrgInvite = components['schemas']['app.OrgInvite']
+export type TOrgInviteBinding = components['schemas']['app.OrgInviteBinding']
+export type TResourceKind = components['schemas']['permissions.ResourceKind']
 // Hand-written mirror of app.OrgFeatureInfo: the generated schema lags until
 // the next SDK regen, and the dashboard reads `deprecated` before then.
 export type TOrgFeatureInfo = {
@@ -883,6 +895,14 @@ export type TVCSConnectionReposResponse = {
   total_count: number
 }
 
+export type TCloudConnectionPreset =
+  | 'stacks'
+  | 'ecr'
+  | 'gar'
+  | 'acr'
+  | 'custom'
+  | 'aws-marketplace-seller'
+
 export type TCloudConnection = {
   id: string
   org_id: string
@@ -902,7 +922,7 @@ export type TCloudConnection = {
   last_verified_at?: string
   verification_requested_at?: string
   verification_in_progress: boolean
-  preset: 'stacks' | 'ecr' | 'gar' | 'acr' | 'custom'
+  preset: TCloudConnectionPreset
   used_by: { installs: number; image_repositories?: number }
   setup: {
     issuer_url: string
@@ -914,7 +934,7 @@ export type TCloudConnection = {
     terraform: string
     cli: string
     cloudformation?: string
-    preset: 'stacks' | 'ecr' | 'gar' | 'acr' | 'custom'
+    preset: TCloudConnectionPreset
   }
 }
 
@@ -1154,14 +1174,8 @@ export type TRoleContext =
   | 'api_token'
   | 'oidc_trust_policy'
 
-export interface TCreateServiceAccountBody {
-  name: string
-  role: string
-}
-
-export interface TUpdateServiceAccountRoleBody {
-  role: string
-}
+export type TCreateServiceAccountBody =
+  components['schemas']['service.CreateServiceAccountRequest']
 
 export interface TUpdateServiceAccountBody {
   name: string

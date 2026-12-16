@@ -39,8 +39,8 @@ type service struct {
 var _ api.Service = (*service)(nil)
 
 func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
-	require.NativeRoute(ge, require.Collection(permissions.PolicyReportInspect, s.reportResources)).GET("/v1/policy-reports", s.GetPolicyReports)
-	policyReports := require.NativeRoute(ge, require.Point(permissions.PolicyReportInspect, s.reportTarget)).Group("/v1/policy-reports")
+	require.NativeRoute(ge, require.Collection(permissions.PolicyReportRead, s.reportResources)).GET("/v1/policy-reports", s.GetPolicyReports)
+	policyReports := require.NativeRoute(ge, require.Point(permissions.PolicyReportRead, s.reportTarget)).Group("/v1/policy-reports")
 	{
 		policyReports.GET("/:report_id", s.GetPolicyReport)
 		policyReports.GET("/:report_id/export", s.ExportPolicyReport)

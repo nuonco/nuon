@@ -29,7 +29,7 @@ func (h *Helpers) IsOrgAdmin(acct *app.Account, orgID string) bool {
 // RequireOrgAdmin loads the request's org and account and ensures the account
 // is an org admin for that org.
 func (h *Helpers) RequireOrgAdmin(ctx *gin.Context) (*app.Org, error) {
-	return h.RequireOrgOperation(ctx, permissions.OrgMemberRoleUpdate)
+	return h.RequireOrgOperation(ctx, permissions.MemberRoleUpdate)
 }
 
 func (h *Helpers) RequireOrgOperation(ctx *gin.Context, operation permissions.OperationID) (*app.Org, error) {

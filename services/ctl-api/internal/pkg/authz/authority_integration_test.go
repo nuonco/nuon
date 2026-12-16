@@ -35,7 +35,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
+func (s *AuthzIntegrationTestSuite) TestNativeRequestAuthority() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -44,26 +44,22 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 	sibling := s.deps.Seeder.CreateApp(ctx, t)
 	foreignOrg := s.deps.Seeder.CreateOrg(ctx, t)
 	foreignApp := s.deps.Seeder.CreateApp(cctx.SetOrgIDContext(ctx, foreignOrg.ID), t)
-	require.NoError(t, s.deps.Client.CreateOrgRoles(ctx, org.ID))
-	require.NoError(t, s.deps.Client.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, principal.ID))
+	s.deps.Seeder.CreateLegacyOrgAdmin(ctx, t, org.ID, principal.ID)
 	require.NoError(t, s.deps.DB.WithContext(ctx).Preload("Roles.Org").Preload("Roles.Policies").First(principal).Error)
-	legacy, err := s.deps.Client.LoadAccountPermissions(ctx, principal)
-	require.NoError(t, err)
-	require.NoError(t, legacy.CanPerform(org.ID, permissions.PermissionAll, false))
-	principal.Authority = legacy
+	require.Equal(t, permissions.PermissionAll, principal.AllPermissions[org.ID])
 	identity := authz.Identity{AccountID: principal.ID, CredentialID: "authenticated_token", OrgID: org.ID}
 	empty, err := s.deps.Client.LoadAuthority(ctx, identity)
 	require.NoError(t, err)
 	point := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
 		Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: a.ID}, AppID: a.ID,
 	}}
-	require.False(t, empty.Check(permissions.AppInspect, point).Matched)
+	require.False(t, empty.Check(permissions.AppReadOp, point).Matched)
 	binding := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
 		RoleID: ids[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: a.ID, Source: app.BindingSourceCustomer}
 	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&binding).Error)
 	authority, err := s.deps.Client.LoadAuthority(ctx, identity)
 	require.NoError(t, err)
-	require.True(t, authority.Check(permissions.AppInspect, point).Matched)
+	require.True(t, authority.Check(permissions.AppReadOp, point).Matched)
 	resolve := func(c *gin.Context) (permissions.Target, error) {
 		resolved, err := applookup.ByRef(c.Request.Context(), s.deps.DB, org.ID, c.Param("app_id"))
 		if err != nil {
@@ -79,30 +75,30 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 		rules     []guard.Rule
 		status    int
 	}{
-		"selected app":       {authority, a.ID, []guard.Rule{guard.Point(permissions.AppInspect, resolve)}, http.StatusOK},
-		"canonical app name": {authority, a.Name, []guard.Rule{guard.Point(permissions.AppInspect, resolve)}, http.StatusOK},
+		"selected app":       {authority, a.ID, []guard.Rule{guard.Point(permissions.AppReadOp, resolve)}, http.StatusOK},
+		"canonical app name": {authority, a.Name, []guard.Rule{guard.Point(permissions.AppReadOp, resolve)}, http.StatusOK},
 		"all selected": {authority, a.ID, []guard.Rule{guard.All(func(*gin.Context) ([]authz.Requirement, error) {
-			return []authz.Requirement{{Operation: permissions.AppInspect, Target: point}}, nil
+			return []authz.Requirement{{Operation: permissions.AppReadOp, Target: point}}, nil
 		})}, http.StatusOK},
-		"sibling app":            {authority, sibling.ID, []guard.Rule{guard.Point(permissions.AppInspect, resolve)}, http.StatusNotFound},
-		"foreign app":            {authority, foreignApp.ID, []guard.Rule{guard.Point(permissions.AppInspect, resolve)}, http.StatusNotFound},
-		"unresolved app":         {authority, "missing", []guard.Rule{guard.Point(permissions.AppInspect, resolve)}, http.StatusNotFound},
+		"sibling app":            {authority, sibling.ID, []guard.Rule{guard.Point(permissions.AppReadOp, resolve)}, http.StatusNotFound},
+		"foreign app":            {authority, foreignApp.ID, []guard.Rule{guard.Point(permissions.AppReadOp, resolve)}, http.StatusNotFound},
+		"unresolved app":         {authority, "missing", []guard.Rule{guard.Point(permissions.AppReadOp, resolve)}, http.StatusNotFound},
 		"wrong operation":        {authority, a.ID, []guard.Rule{guard.Point(permissions.AppDelete, resolve)}, http.StatusNotFound},
 		"org not implied":        {authority, a.ID, []guard.Rule{guard.Organization(permissions.OrgUpdate)}, http.StatusForbidden},
-		"any org not implied":    {authority, a.ID, []guard.Rule{guard.AnyOrganization(permissions.AppInspect, permissions.OrgUpdate)}, http.StatusForbidden},
+		"any org not implied":    {authority, a.ID, []guard.Rule{guard.AnyOrganization(permissions.AppReadOp, permissions.OrgUpdate)}, http.StatusForbidden},
 		"empty org alternatives": {authority, a.ID, []guard.Rule{guard.AnyOrganization()}, http.StatusForbidden},
-		"no native grants":       {empty, a.ID, []guard.Rule{guard.Point(permissions.AppInspect, resolve)}, http.StatusNotFound},
-		"missing native":         {nil, a.ID, []guard.Rule{guard.Point(permissions.AppInspect, resolve)}, http.StatusForbidden},
+		"no native grants":       {empty, a.ID, []guard.Rule{guard.Point(permissions.AppReadOp, resolve)}, http.StatusNotFound},
+		"missing native":         {nil, a.ID, []guard.Rule{guard.Point(permissions.AppReadOp, resolve)}, http.StatusForbidden},
 		"missing rules":          {authority, a.ID, nil, http.StatusInternalServerError},
 		"missing resolver":       {authority, a.ID, []guard.Rule{{}}, http.StatusInternalServerError},
-		"nil point resolver":     {authority, a.ID, []guard.Rule{guard.Point(permissions.AppInspect, nil)}, http.StatusInternalServerError},
+		"nil point resolver":     {authority, a.ID, []guard.Rule{guard.Point(permissions.AppReadOp, nil)}, http.StatusInternalServerError},
 		"empty all": {authority, a.ID, []guard.Rule{guard.All(func(*gin.Context) ([]authz.Requirement, error) {
 			return nil, nil
 		})}, http.StatusNotFound},
 		"all must pass": {authority, a.ID, []guard.Rule{guard.All(func(*gin.Context) ([]authz.Requirement, error) {
 			other := point
 			other.ID, other.AppID = sibling.ID, sibling.ID
-			return []authz.Requirement{{Operation: permissions.AppInspect, Target: point}, {Operation: permissions.AppInspect, Target: other}}, nil
+			return []authz.Requirement{{Operation: permissions.AppReadOp, Target: point}, {Operation: permissions.AppReadOp, Target: other}}, nil
 		})}, http.StatusNotFound},
 	} {
 		s.Run(name, func() {
@@ -124,7 +120,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 				called = true
 				access, err := guard.Access(c)
 				require.NoError(t, err)
-				checked, err := access.Target(permissions.AppInspect)
+				checked, err := access.Target(permissions.AppReadOp)
 				require.NoError(t, err)
 				c.JSON(http.StatusOK, gin.H{"id": checked.ID})
 			})
@@ -145,8 +141,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 	require.NoError(t, s.deps.DB.WithContext(ctx).Delete(&binding).Error)
 	revoked, err := s.deps.Client.LoadAuthority(ctx, identity)
 	require.NoError(t, err)
-	require.False(t, revoked.Check(permissions.AppInspect, point).Matched)
-	require.NoError(t, legacy.CanPerform(org.ID, permissions.PermissionAll, false))
+	require.False(t, revoked.Check(permissions.AppReadOp, point).Matched)
 	var retained int64
 	require.NoError(t, s.deps.DB.Model(&app.AccountRole{}).Where(app.AccountRole{AccountID: principal.ID}).Count(&retained).Error)
 	require.EqualValues(t, 1, retained)
@@ -162,15 +157,15 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 		requestCtx = context.WithValue(requestCtx, keys.TokenIDCtxKey, identity.CredentialID)
 		c.Request = c.Request.WithContext(authz.WithAuthority(requestCtx, orgAuthority))
 	})
-	parent := guard.NativeRoute(router, guard.Organization(permissions.OrgInspect))
-	guard.NativeRoute(parent, guard.Point(permissions.AppInspect, resolve)).GET("/v1/apps/:app_id", func(c *gin.Context) {
+	parent := guard.NativeRoute(router, guard.Organization(permissions.OrgReadOp))
+	guard.NativeRoute(parent, guard.Point(permissions.AppReadOp, resolve)).GET("/v1/apps/:app_id", func(c *gin.Context) {
 		access, err := guard.Access(c)
 		require.NoError(t, err)
 		require.Len(t, access.Requirements(), 2)
-		checkedOrg, err := access.Target(permissions.OrgInspect)
+		checkedOrg, err := access.Target(permissions.OrgReadOp)
 		require.NoError(t, err)
 		require.Equal(t, org.ID, checkedOrg.ID)
-		checkedApp, err := access.Target(permissions.AppInspect)
+		checkedApp, err := access.Target(permissions.AppReadOp)
 		require.NoError(t, err)
 		c.JSON(http.StatusOK, gin.H{"id": checkedApp.ID})
 	})
@@ -180,7 +175,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeRequestAuthority() {
 	require.JSONEq(t, `{"id":"`+a.ID+`"}`, rr.Body.String())
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeCollectionConsumption() {
+func (s *AuthzIntegrationTestSuite) TestNativeCollectionConsumption() {
 	t := s.T()
 	ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -229,7 +224,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeCollectionConsumption() {
 				return authz.NewResources(s.deps.DB.WithContext(c.Request.Context()).Model(&app.App{}).
 					Select("id, org_id, id AS app_id, NULL AS install_id, NULL AS runner_job_id, NULL AS runner_id"), permissions.KindApp, org.ID)
 			}
-			guard.NativeRoute(router, guard.Collection(permissions.AppInspect, resources)).GET("/apps", func(c *gin.Context) {
+			guard.NativeRoute(router, guard.Collection(permissions.AppReadOp, resources)).GET("/apps", func(c *gin.Context) {
 				filter := guard.CollectionScope(c, clause.Column{Name: "id"})
 				query := s.deps.DB.WithContext(c.Request.Context()).Model(&app.App{})
 				if tc.consume == "subquery" {
@@ -285,7 +280,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeCollectionConsumption() {
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeWorkflowCollection() {
+func (s *AuthzIntegrationTestSuite) TestNativeWorkflowCollection() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -323,7 +318,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeWorkflowCollection() {
 				return
 			}
 			require.NoError(t, err)
-			selection, err := authority.Select(permissions.WorkflowInspect, resources)
+			selection, err := authority.Select(permissions.WorkflowRead, resources)
 			require.NoError(t, err)
 			var ids []string
 			require.NoError(t, s.deps.DB.WithContext(ctx).Model(&app.Workflow{}).
@@ -334,7 +329,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeWorkflowCollection() {
 	}
 }
 
-func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
+func (s *AuthzIntegrationTestSuite) TestNativeBearerAdmission() {
 	t := s.T()
 	ctx, principal := s.deps.Seeder.EnsureAccount(context.Background(), t)
 	ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
@@ -342,8 +337,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
 	sibling := s.deps.Seeder.CreateApp(ctx, t)
 	foreign := s.deps.Seeder.CreateOrg(ctx, t)
 	definitions := s.standardRoleIDs(ctx, org.ID)
-	require.NoError(t, s.deps.Client.CreateOrgRoles(ctx, org.ID))
-	require.NoError(t, s.deps.Client.AddAccountOrgRole(ctx, app.RoleTypeOrgAdmin, org.ID, principal.ID))
+	s.deps.Seeder.CreateLegacyOrgAdmin(ctx, t, org.ID, principal.ID)
 	binding := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: principal.ID,
 		RoleID: definitions[roles.AppReader], ScopeKind: permissions.KindApp, ScopeID: a.ID, Source: app.BindingSourceCustomer}
 	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&binding).Error)
@@ -380,7 +374,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
 		"associated logs":             {runnerAuthority, permissions.KindLogStream, permissions.LogStreamAppend, "log_stream_id", []string{*job.LogStreamID}},
 		"assigned jobs":               {runnerAuthority, permissions.KindRunnerJob, permissions.RunnerJobClaim, "id", []string{job.ID}},
 		"claim is not report":         {runnerAuthority, permissions.KindRunnerJob, permissions.RunnerJobReport, "id", nil},
-		"job reads assigned runner":   {jobAuthority, permissions.KindRunner, permissions.RunnerInspect, "runner_id", []string{job.RunnerID}},
+		"job reads assigned runner":   {jobAuthority, permissions.KindRunner, permissions.RunnerRead, "runner_id", []string{job.RunnerID}},
 		"job reads runner templates":  {jobAuthority, permissions.KindRunner, permissions.RunnerSandboxConfigRead, "runner_id", []string{job.RunnerID}},
 		"job cannot control a runner": {jobAuthority, permissions.KindRunner, permissions.RunnerControl, "runner_id", nil},
 	} {
@@ -436,7 +430,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
 				}
 				return permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: selected.OrgID, ID: selected.ID}, AppID: selected.ID}}, nil
 			}
-			guard.NativeRoute(router, guard.Point(permissions.AppInspect, resolve)).GET("/apps/:app_id", func(c *gin.Context) { c.JSON(200, gin.H{"allowed": true}) })
+			guard.NativeRoute(router, guard.Point(permissions.AppReadOp, resolve)).GET("/apps/:app_id", func(c *gin.Context) { c.JSON(200, gin.H{"allowed": true}) })
 			guard.NativeRoute(router, guard.Point(permissions.RunnerHealthReport, func(c *gin.Context) (permissions.Target, error) {
 				var runner app.Runner
 				err := s.deps.DB.WithContext(c.Request.Context()).Where(app.Runner{ID: c.Param("runner_id"), OrgID: org.ID}).Take(&runner).Error
@@ -491,7 +485,7 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
 				orgmw.New(orgmw.Params{DB: tx, AuthzClient: authz.New(authz.Params{DB: tx})}).Handler(),
 				apisurface.New(apisurface.Params{}).Handler(surface),
 			}})
-			guard.NativeRoute(revokedRouter, guard.Point(permissions.AppInspect, resolve)).GET("/apps/:app_id", func(c *gin.Context) { t.Error("revoked handler ran") })
+			guard.NativeRoute(revokedRouter, guard.Point(permissions.AppReadOp, resolve)).GET("/apps/:app_id", func(c *gin.Context) { t.Error("revoked handler ran") })
 			r := httptest.NewRequest("GET", "/apps/"+a.ID, nil)
 			r.Header.Set("Authorization", "Bearer "+token.Token)
 			r.Header.Set("X-Nuon-Org-ID", org.ID)
@@ -509,5 +503,4 @@ func (s *EnsureStackInstallRoleTestSuite) TestNativeBearerAdmission() {
 	loaded, err := client.FetchNativeAccount(ctx, principal.ID)
 	require.NoError(t, err)
 	require.Empty(t, loaded.OrgIDs, "legacy admin must not restore native membership")
-	require.Nil(t, loaded.Authority)
 }

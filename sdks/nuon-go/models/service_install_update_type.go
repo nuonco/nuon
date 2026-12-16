@@ -36,11 +36,11 @@ const (
 	// ServiceInstallUpdateTypeInputs captures enum value "inputs"
 	ServiceInstallUpdateTypeInputs ServiceInstallUpdateType = "inputs"
 
-	// ServiceInstallUpdateTypeStack captures enum value "stack"
-	ServiceInstallUpdateTypeStack ServiceInstallUpdateType = "stack"
-
 	// ServiceInstallUpdateTypeInstallConfig captures enum value "install_config"
 	ServiceInstallUpdateTypeInstallConfig ServiceInstallUpdateType = "install_config"
+
+	// ServiceInstallUpdateTypeStack captures enum value "stack"
+	ServiceInstallUpdateTypeStack ServiceInstallUpdateType = "stack"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var serviceInstallUpdateTypeEnum []any
 
 func init() {
 	var res []ServiceInstallUpdateType
-	if err := json.Unmarshal([]byte(`["app_config","inputs","stack","install_config"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app_config","inputs","install_config","stack"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

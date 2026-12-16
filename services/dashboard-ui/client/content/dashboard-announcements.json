@@ -1,14 +1,14 @@
 {
   "announcements": [
     {
-      "id": "fleet-view-deploys-045",
-      "title": "Fleet View, Install Reconciliation, and Private Registries",
-      "date": "November 23, 2026",
-      "description": "See every customer cloud deployment of your app, redeploy only what changed, and pull private images through cloud connections.",
+      "id": "app-roles-path-filters-046",
+      "title": "App Roles, Path Filters, and Runbook Lifecycle Actions",
+      "date": "December 11, 2026",
+      "description": "Give teammates access to one app, start app branch runs only for the files that matter, and run lifecycle actions from runbook steps.",
       "ctaText": "Learn more",
-      "ctaUrl": "https://docs.nuon.co/updates/045-fleet-view-reconciliation-private-registries",
-      "image": "/images/announcements/nuon-changelog-045.png",
-      "imageDark": "/images/announcements/nuon-changelog-045.png",
+      "ctaUrl": "https://docs.nuon.co/updates/046-app-roles-path-filters",
+      "image": "/images/announcements/nuon-changelog-046.png",
+      "imageDark": "/images/announcements/nuon-changelog-046.png",
       "dismissible": false
     },
     {

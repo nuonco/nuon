@@ -30,6 +30,9 @@ Each surface is a separate HTTP listener (defaults in `internal/config.go`). Run
 | nuonctl MCP | 8091 | `RegisterMCPTools` on `nuonctl_mcp_services` | Bearer + employee | Employee-only nuonctl MCP |
 | Stack API | 8093 | `RegisterStackRoutes` | Stack phone-home | Install stack callbacks |
 
+The OCI registry runs separately with `go run . api-registry` on 8094, with cleanup on 8095. See
+[internal/pkg/ociregistry/README.md](internal/pkg/ociregistry/README.md).
+
 Health: `/livez`, `/readyz` on each Gin server. Despite the method name, most authenticated customer routes live on the
 public server via `RegisterPublicRoutes` at `/v1/*`. `RegisterAuthRoutes` is for the auth listener, not org-scoped API
 auth.
@@ -180,8 +183,8 @@ behind a proxy keep working. Do not move that path onto `RegistryScope` or `Conn
 
 Stateless Streamable HTTP MCP at port 8088 (`internal/app/mcp/server/`). Employee-only nuonctl MCP is a second listener in the same `api` process on port 8091 (`NewNuonctl`). Standalone: `go run . api-mcp` and `go run . nuonctl-mcp-api`.
 
-- Auth: Bearer, `require.Read` / `require.Write`, org via per-request `X-Nuon-Org-ID`
-- Register with `api.MCPReadTool` / `api.MCPWriteTool`
+- Auth: Bearer, native permission check through `require.MCPTool` + `require.MCPResolve`, org via per-request `X-Nuon-Org-ID`
+- Register with `require.MCPTool(server, api.MCPReadTool|api.MCPWriteTool(...), resolver, handler)`
 - No durable session; prefer org header in multi-replica
 - Timestamps: UTC RFC3339 `Z`
 - HTTP API schema: do not read `PublicAPIURL` for this. The CLI proxy points clients at `{APIURL}/oapi/v3`

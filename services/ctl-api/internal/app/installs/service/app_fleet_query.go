@@ -66,6 +66,12 @@ type fleetFilters struct {
 	group        *string
 }
 
+func (f fleetFilters) active() bool {
+	return f.search != "" || len(f.labels) > 0 || len(f.health) > 0 ||
+		f.runnerStatus != "" || f.rollout != "" || f.componentID != "" ||
+		f.branchID != nil || f.group != nil
+}
+
 func parseFleetFilters(ctx *gin.Context) (fleetFilters, error) {
 	f := fleetFilters{
 		search:       strings.TrimSpace(ctx.Query("q")),

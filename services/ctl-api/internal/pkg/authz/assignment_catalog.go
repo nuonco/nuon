@@ -36,7 +36,9 @@ type RoleAssignmentMetadata struct {
 }
 
 type RolePresentation struct {
-	Grid *RoleGridPlacement `json:"grid,omitempty"`
+	Grid       *RoleGridPlacement `json:"grid,omitempty"`
+	Summary    string             `json:"summary,omitempty"`
+	Exclusions []string           `json:"exclusions,omitempty" extensions:"x-omitempty"`
 }
 
 type RoleGridPlacement struct {
@@ -49,16 +51,64 @@ type RolePermissionDetails struct {
 	Operations []permissions.OperationDefinition `json:"operations"`
 }
 
-var standardRoleGrid = map[roles.Key]RoleGridPlacement{
-	roles.OrgReader:     {Row: "org", Column: "reader"},
-	roles.OrgEditor:     {Row: "org", Column: "editor"},
-	roles.OrgAdmin:      {Row: "org", Column: "admin"},
-	roles.AppReader:     {Row: "app", Column: "reader"},
-	roles.AppEditor:     {Row: "app", Column: "editor"},
-	roles.AppAdmin:      {Row: "app", Column: "admin"},
-	roles.InstallReader: {Row: "install", Column: "reader"},
-	roles.InstallEditor: {Row: "install", Column: "editor"},
-	roles.InstallAdmin:  {Row: "install", Column: "admin"},
+// Help users choose between roles:
+//
+//   - Summarize the work the role enables in one short sentence.
+//   - If the role adds just one capability over another role, name it.
+//   - List only surprising exclusions, such as app deletion for App Admin.
+//   - Aim for at most three short exclusions. Omit them if none stand out.
+//   - Describe what this role omits. Other bindings may grant it.
+//   - Recheck the copy against expanded permissions whenever bundles change.
+var standardRolePresentation = map[roles.Key]RolePresentation{
+	roles.OrgReader: {
+		Grid:       &RoleGridPlacement{Row: "org", Column: "reader"},
+		Summary:    "View org resources, apps and installs, and start Slack connections.",
+		Exclusions: []string{"Changing app or install configuration", "Running deployments", "Managing access"},
+	},
+	roles.OrgEditor: {
+		Grid:    &RoleGridPlacement{Row: "org", Column: "editor"},
+		Summary: "Create and operate apps and installs, control runners, and manage Slack, webhooks and external triggers.",
+		Exclusions: []string{
+			"Deleting apps or removing install records",
+			"Managing org settings, access or API tokens",
+			"Managing cloud and source control connections or image repositories",
+			"Running ad hoc actions or notebook cells",
+		},
+	},
+	roles.OrgAdmin: {
+		Grid:    &RoleGridPlacement{Row: "org", Column: "admin"},
+		Summary: "Manage the org, its resources, integrations, credentials and access.",
+	},
+	roles.AppReader: {
+		Grid:       &RoleGridPlacement{Row: "app", Column: "reader"},
+		Summary:    "View app configuration, branches, builds and installs.",
+		Exclusions: []string{"Changing configuration", "Starting builds or deployments"},
+	},
+	roles.AppEditor: {
+		Grid:       &RoleGridPlacement{Row: "app", Column: "editor"},
+		Summary:    "Configure apps, sync branches, run builds, create installs and deploy to them.",
+		Exclusions: []string{"Creating or deleting apps", "Removing install records", "Running ad hoc actions or notebook cells"},
+	},
+	roles.AppAdmin: {
+		Grid:       &RoleGridPlacement{Row: "app", Column: "admin"},
+		Summary:    "Everything in App Editor, plus deleting or forgetting install and installed component records.",
+		Exclusions: []string{"Creating or deleting apps", "Running ad hoc actions or notebook cells", "Managing access"},
+	},
+	roles.InstallReader: {
+		Grid:       &RoleGridPlacement{Row: "install", Column: "reader"},
+		Summary:    "View install inputs, state, releases, workflows, logs and runner health.",
+		Exclusions: []string{"Changing inputs", "Running deployments or controlling runners"},
+	},
+	roles.InstallEditor: {
+		Grid:       &RoleGridPlacement{Row: "install", Column: "editor"},
+		Summary:    "Configure installs, deploy builds, run configured actions and control workflows and runners.",
+		Exclusions: []string{"Creating installs", "Removing install records", "Running ad hoc actions or notebook cells"},
+	},
+	roles.InstallAdmin: {
+		Grid:       &RoleGridPlacement{Row: "install", Column: "admin"},
+		Summary:    "Everything in Install Editor, plus deleting or forgetting install and installed component records.",
+		Exclusions: []string{"Creating installs", "Changing app configuration", "Running ad hoc actions or notebook cells"},
+	},
 }
 
 type assignmentCatalogRow struct {
@@ -111,10 +161,10 @@ func (c *Client) loadAssignmentCatalog(ctx context.Context, orgID string, catalo
 		return nil, "", err
 	}
 	state, err := json.Marshal(struct {
-		Revision     string                          `json:"revision"`
-		Rows         []assignmentCatalogRow          `json:"rows"`
-		Presentation map[roles.Key]RoleGridPlacement `json:"presentation"`
-	}{Revision: catalog.Revision(), Rows: rows, Presentation: standardRoleGrid})
+		Revision     string                         `json:"revision"`
+		Rows         []assignmentCatalogRow         `json:"rows"`
+		Presentation map[roles.Key]RolePresentation `json:"presentation"`
+	}{Revision: catalog.Revision(), Rows: rows, Presentation: standardRolePresentation})
 	if err != nil {
 		return nil, "", err
 	}
@@ -174,8 +224,13 @@ func assignmentMetadata(catalog *permissions.Catalog, definition app.RoleDefinit
 	if definition.SystemKey != nil {
 		if template, err := roles.Lookup(*definition.SystemKey); err == nil {
 			standard = template
-			if grid, ok := standardRoleGrid[template.Key]; ok && definition.Managed && !definition.WorkloadOnly {
+			if presentation, ok := standardRolePresentation[template.Key]; ok && definition.Managed && !definition.WorkloadOnly {
+				grid := *presentation.Grid
 				metadata.Presentation = &RolePresentation{Grid: &grid}
+				if slices.Equal(definition.Permissions, template.Permissions) && slices.Equal(definition.Scopes, template.Scopes) {
+					metadata.Presentation.Summary = presentation.Summary
+					metadata.Presentation.Exclusions = slices.Clone(presentation.Exclusions)
+				}
 			}
 		}
 	}

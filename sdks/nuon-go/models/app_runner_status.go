@@ -30,11 +30,29 @@ func (m AppRunnerStatus) Pointer() *AppRunnerStatus {
 
 const (
 
+	// AppRunnerStatusActive captures enum value "active"
+	AppRunnerStatusActive AppRunnerStatus = "active"
+
+	// AppRunnerStatusAwaitingDashHeartbeat captures enum value "awaiting-heartbeat"
+	AppRunnerStatusAwaitingDashHeartbeat AppRunnerStatus = "awaiting-heartbeat"
+
+	// AppRunnerStatusAwaitingDashInstallDashStackDashRun captures enum value "awaiting-install-stack-run"
+	AppRunnerStatusAwaitingDashInstallDashStackDashRun AppRunnerStatus = "awaiting-install-stack-run"
+
+	// AppRunnerStatusDeprovisioned captures enum value "deprovisioned"
+	AppRunnerStatusDeprovisioned AppRunnerStatus = "deprovisioned"
+
+	// AppRunnerStatusDeprovisioning captures enum value "deprovisioning"
+	AppRunnerStatusDeprovisioning AppRunnerStatus = "deprovisioning"
+
+	// AppRunnerStatusDisabled captures enum value "disabled"
+	AppRunnerStatusDisabled AppRunnerStatus = "disabled"
+
 	// AppRunnerStatusError captures enum value "error"
 	AppRunnerStatusError AppRunnerStatus = "error"
 
-	// AppRunnerStatusActive captures enum value "active"
-	AppRunnerStatusActive AppRunnerStatus = "active"
+	// AppRunnerStatusOffline captures enum value "offline"
+	AppRunnerStatusOffline AppRunnerStatus = "offline"
 
 	// AppRunnerStatusPending captures enum value "pending"
 	AppRunnerStatusPending AppRunnerStatus = "pending"
@@ -42,26 +60,8 @@ const (
 	// AppRunnerStatusProvisioning captures enum value "provisioning"
 	AppRunnerStatusProvisioning AppRunnerStatus = "provisioning"
 
-	// AppRunnerStatusDeprovisioning captures enum value "deprovisioning"
-	AppRunnerStatusDeprovisioning AppRunnerStatus = "deprovisioning"
-
-	// AppRunnerStatusDeprovisioned captures enum value "deprovisioned"
-	AppRunnerStatusDeprovisioned AppRunnerStatus = "deprovisioned"
-
 	// AppRunnerStatusReprovisioning captures enum value "reprovisioning"
 	AppRunnerStatusReprovisioning AppRunnerStatus = "reprovisioning"
-
-	// AppRunnerStatusOffline captures enum value "offline"
-	AppRunnerStatusOffline AppRunnerStatus = "offline"
-
-	// AppRunnerStatusAwaitingDashInstallDashStackDashRun captures enum value "awaiting-install-stack-run"
-	AppRunnerStatusAwaitingDashInstallDashStackDashRun AppRunnerStatus = "awaiting-install-stack-run"
-
-	// AppRunnerStatusAwaitingDashHeartbeat captures enum value "awaiting-heartbeat"
-	AppRunnerStatusAwaitingDashHeartbeat AppRunnerStatus = "awaiting-heartbeat"
-
-	// AppRunnerStatusDisabled captures enum value "disabled"
-	AppRunnerStatusDisabled AppRunnerStatus = "disabled"
 
 	// AppRunnerStatusUnknown captures enum value "unknown"
 	AppRunnerStatusUnknown AppRunnerStatus = "unknown"
@@ -72,7 +72,7 @@ var appRunnerStatusEnum []any
 
 func init() {
 	var res []AppRunnerStatus
-	if err := json.Unmarshal([]byte(`["error","active","pending","provisioning","deprovisioning","deprovisioned","reprovisioning","offline","awaiting-install-stack-run","awaiting-heartbeat","disabled","unknown"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["active","awaiting-heartbeat","awaiting-install-stack-run","deprovisioned","deprovisioning","disabled","error","offline","pending","provisioning","reprovisioning","unknown"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

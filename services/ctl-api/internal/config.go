@@ -13,7 +13,9 @@ import (
 	"github.com/nuonco/nuon/pkg/services/config"
 	"github.com/nuonco/nuon/pkg/urlpolicy"
 	"github.com/nuonco/nuon/pkg/workflows/worker"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/ociregistrytoken"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgfeatures"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/urlprefix"
 )
 
 //nolint:gochecknoinits
@@ -31,6 +33,11 @@ func init() {
 	config.RegisterDefault("slack_http_port", "8089")
 	config.RegisterDefault("mcp_http_port", "8088")
 	config.RegisterDefault("nuonctl_mcp_http_port", "8091")
+	config.RegisterDefault("embedded_registry_enabled", false)
+	config.RegisterDefault("embedded_registry_http_port", "8094")
+	config.RegisterDefault("embedded_registry_internal_http_port", "8095")
+	config.RegisterDefault("embedded_registry_drain_timeout", "5m")
+	config.RegisterDefault("embedded_registry_storage_region", "us-west-2")
 	// Slack secrets: dev-only insecure defaults so the slack-libs FX module
 	// (statejwt.New) and signing.Middleware construction don't fail boot
 	// when no SLACK_* env is set. Prod overrides via env. Same pattern as
@@ -213,6 +220,7 @@ func init() {
 	config.RegisterDefault("allowed_hosts_runner_bootstrap", []string{})
 	config.RegisterDefault("allowed_hosts_stack_templates", []string{})
 	config.RegisterDefault("allowed_hosts_config_fetch", []string{})
+	config.RegisterDefault("aws_marketplace_nested_template_url_prefixes", []string{DefaultAWSMarketplaceNestedTemplateURLPrefix})
 
 	// OAuth 2.0 authorization server (used by MCP clients)
 	config.RegisterDefault("oauth_dcr_enabled", true) // allow dynamic client registration (RFC 7591)
@@ -241,7 +249,17 @@ func init() {
 
 	config.RegisterDefault("cors_allow_all_origins", false)
 	config.RegisterDefault("cors_allow_loopback_origins", false)
+
+	config.RegisterDefault("control_plane_build_isolation", BuildIsolationInProcess)
+	config.RegisterDefault("control_plane_build_cpu", "2")
+	config.RegisterDefault("control_plane_build_memory", "4Gi")
+	config.RegisterDefault("control_plane_build_ephemeral_storage", "20Gi")
 }
+
+const (
+	BuildIsolationInProcess = "in-process"
+	BuildIsolationPod       = "pod"
+)
 
 type Config struct {
 	worker.Config `config:",squash"`
@@ -420,6 +438,11 @@ type Config struct {
 	AllowedHostsStackTemplates  []string `config:"allowed_hosts_stack_templates"`
 	AllowedHostsConfigFetch     []string `config:"allowed_hosts_config_fetch"`
 
+	// Prefixes the Nuon VPC and runner nested templates of an AWS Marketplace stack must be
+	// served from. Setting it replaces the default, so keep the default entry to still allow
+	// the Nuon-published templates.
+	AWSMarketplaceNestedTemplateURLPrefixes []string `config:"aws_marketplace_nested_template_url_prefixes"`
+
 	URLPolicy *urlpolicy.Policy `config:"-" validate:"-"`
 
 	// OAuth 2.0 authorization server (MCP clients)
@@ -460,6 +483,24 @@ type Config struct {
 	EnableSupportUsers         bool          `config:"enable_support_users"`
 
 	RunnerPlanRegistryCredentials bool `config:"runner_plan_registry_credentials"`
+
+	// ControlPlaneBuildIsolation selects where control-plane builds that run
+	// customer code execute: in-process or in an isolated Kubernetes pod.
+	ControlPlaneBuildIsolation string `config:"control_plane_build_isolation" validate:"oneof=in-process pod"`
+	ControlPlaneBuildImage     string `config:"control_plane_build_image"`
+	// ControlPlaneBuildRunnerAPIURL is the runner API URL as the executor sees
+	// it; empty uses RunnerAPIURL.
+	ControlPlaneBuildRunnerAPIURL   string `config:"control_plane_build_runner_api_url"`
+	ControlPlaneBuildNamespace      string `config:"control_plane_build_namespace"`
+	ControlPlaneBuildServiceAccount string `config:"control_plane_build_service_account"`
+	ControlPlaneBuildRuntimeClass   string `config:"control_plane_build_runtime_class"`
+	// ControlPlaneBuildNodeSelector is a comma-separated key=value list.
+	ControlPlaneBuildNodeSelector string `config:"control_plane_build_node_selector"`
+	// ControlPlaneBuildTolerations is a comma-separated list of key[=value]:effect.
+	ControlPlaneBuildTolerations      string `config:"control_plane_build_tolerations"`
+	ControlPlaneBuildCPU              string `config:"control_plane_build_cpu"`
+	ControlPlaneBuildMemory           string `config:"control_plane_build_memory"`
+	ControlPlaneBuildEphemeralStorage string `config:"control_plane_build_ephemeral_storage"`
 
 	// ForcedEnabledFeatures lists flags this deployment pins on for every org: they
 	// resolve enabled regardless of the stored per-org value and cannot be toggled off.
@@ -682,8 +723,8 @@ type Config struct {
 	// Blob storage configuration. Provider selects the backend: "s3" (default,
 	// AWS-hosted installs) or "gcs" (self-hosted control-plane installs on GCP,
 	// where BlobStorageBucket is a native GCS bucket rather than S3).
-	BlobStorageBucket string `config:"blob_storage_bucket" validate:"required"`
-	BlobStorageRegion string `config:"blob_storage_region" validate:"required"`
+	BlobStorageBucket string `config:"blob_storage_bucket" validate:"required_unless=BlobStorageProvider filesystem"`
+	BlobStorageRegion string `config:"blob_storage_region" validate:"required_unless=BlobStorageProvider filesystem"`
 
 	AppBundleStorageProvider          string        `config:"app_bundle_storage_provider" validate:"omitempty,oneof=s3 gcs"`
 	AppBundleStorageBucket            string        `config:"app_bundle_storage_bucket"`
@@ -694,7 +735,21 @@ type Config struct {
 	AppBundleStorageGCSServiceAccount string        `config:"app_bundle_storage_gcs_service_account"`
 	AppBundleGrantTTL                 time.Duration `config:"app_bundle_grant_ttl"`
 
-	BlobStorageProvider string `config:"blob_storage_provider" validate:"required,oneof=s3 gcs"`
+	EmbeddedRegistryEnabled               bool          `config:"embedded_registry_enabled"`
+	EmbeddedRegistryURL                   string        `config:"embedded_registry_url"`
+	EmbeddedRegistryInternalURL           string        `config:"embedded_registry_internal_url"`
+	EmbeddedRegistryTokenSecret           string        `config:"embedded_registry_token_secret"`
+	EmbeddedRegistryHTTPPort              string        `config:"embedded_registry_http_port"`
+	EmbeddedRegistryInternalHTTPPort      string        `config:"embedded_registry_internal_http_port"`
+	EmbeddedRegistryDrainTimeout          time.Duration `config:"embedded_registry_drain_timeout"`
+	EmbeddedRegistryStoragePath           string        `config:"embedded_registry_storage_path"`
+	EmbeddedRegistryStorageBucket         string        `config:"embedded_registry_storage_bucket"`
+	EmbeddedRegistryStorageRegion         string        `config:"embedded_registry_storage_region"`
+	EmbeddedRegistryStorageEndpoint       string        `config:"embedded_registry_storage_endpoint"`
+	EmbeddedRegistryStorageForcePathStyle bool          `config:"embedded_registry_storage_force_path_style"`
+
+	BlobStorageProvider string `config:"blob_storage_provider" validate:"required,oneof=s3 gcs filesystem"`
+	BlobStoragePath     string `config:"blob_storage_path" validate:"required_if=BlobStorageProvider filesystem"`
 
 	// Enqueuer worker pool size — how many signals can be enqueued in parallel.
 	EnqueuerMaxWorkers int `config:"enqueuer_max_workers"`
@@ -717,6 +772,28 @@ type Config struct {
 	GCPLegacyRoleFallback bool `config:"gcp_legacy_role_fallback"`
 
 	LegacyImageAuthEnabled bool `config:"legacy_image_auth_enabled"`
+}
+
+func (c *Config) EmbeddedRegistryHost() (host string, plainHTTP bool, err error) {
+	return registryHost("embedded_registry_url", c.EmbeddedRegistryURL)
+}
+
+func (c *Config) EmbeddedRegistryInternalHost() (host string, plainHTTP bool, err error) {
+	if c.EmbeddedRegistryInternalURL == "" {
+		return c.EmbeddedRegistryHost()
+	}
+	return registryHost("embedded_registry_internal_url", c.EmbeddedRegistryInternalURL)
+}
+
+func registryHost(name, rawURL string) (host string, plainHTTP bool, err error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", false, fmt.Errorf("invalid %s: %w", name, err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") != "" {
+		return "", false, fmt.Errorf("%s must look like https://registry.example.com, got %q", name, rawURL)
+	}
+	return u.Host, u.Scheme == "http", nil
 }
 
 func (c *Config) IsAWS() bool {
@@ -850,6 +927,8 @@ func validateRunnerIdentityConfig(cfg *Config) error {
 	return nil
 }
 
+const DefaultAWSMarketplaceNestedTemplateURLPrefix = "https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/"
+
 var (
 	builtinRunnerBootstrapHosts = []string{
 		"https://raw.githubusercontent.com/nuonco/runner/",
@@ -944,7 +1023,28 @@ func NewConfig() (*Config, error) {
 	}
 	cfg.URLPolicy = urlPolicy
 
+	if err := urlprefix.Validate(cfg.AWSMarketplaceNestedTemplateURLPrefixes); err != nil {
+		return nil, fmt.Errorf("invalid aws_marketplace_nested_template_url_prefixes: %w", err)
+	}
+
+	if err := validateBuildIsolationConfig(&cfg); err != nil {
+		return nil, err
+	}
+
+	if cfg.EmbeddedRegistryEnabled {
+		if _, _, err := cfg.EmbeddedRegistryHost(); err != nil {
+			return nil, err
+		}
+		if _, _, err := cfg.EmbeddedRegistryInternalHost(); err != nil {
+			return nil, err
+		}
+		if _, err := ociregistrytoken.New(cfg.EmbeddedRegistryTokenSecret); err != nil {
+			return nil, err
+		}
+	}
+
 	switch {
+	case cfg.EmbeddedRegistryEnabled:
 	case cfg.IsGCP():
 		if cfg.ManagementGARRepositoryURL == "" {
 			return nil, fmt.Errorf("management_gar_repository_url is required when cloud_provider=gcp")
@@ -963,4 +1063,20 @@ func NewConfig() (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+func validateBuildIsolationConfig(cfg *Config) error {
+	if cfg.ControlPlaneBuildIsolation == BuildIsolationPod {
+		if cfg.ControlPlaneBuildImage == "" || cfg.ControlPlaneBuildNamespace == "" || cfg.ControlPlaneBuildServiceAccount == "" {
+			return fmt.Errorf("control_plane_build_image, control_plane_build_namespace, and control_plane_build_service_account are required when control_plane_build_isolation=pod")
+		}
+	}
+	return nil
+}
+
+func (c *Config) BuildExecutorRunnerAPIURL() string {
+	if c.ControlPlaneBuildRunnerAPIURL != "" {
+		return c.ControlPlaneBuildRunnerAPIURL
+	}
+	return c.RunnerAPIURL
 }

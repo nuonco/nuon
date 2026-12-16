@@ -30,6 +30,33 @@ func (m RolesKey) Pointer() *RolesKey {
 
 const (
 
+	// RolesKeyAppAdmin captures enum value "app_admin"
+	RolesKeyAppAdmin RolesKey = "app_admin"
+
+	// RolesKeyAppEditor captures enum value "app_editor"
+	RolesKeyAppEditor RolesKey = "app_editor"
+
+	// RolesKeyAppReader captures enum value "app_reader"
+	RolesKeyAppReader RolesKey = "app_reader"
+
+	// RolesKeyInstallAdmin captures enum value "install_admin"
+	RolesKeyInstallAdmin RolesKey = "install_admin"
+
+	// RolesKeyInstallEditor captures enum value "install_editor"
+	RolesKeyInstallEditor RolesKey = "install_editor"
+
+	// RolesKeyInstallReader captures enum value "install_reader"
+	RolesKeyInstallReader RolesKey = "install_reader"
+
+	// RolesKeyJobInstall captures enum value "job_install"
+	RolesKeyJobInstall RolesKey = "job_install"
+
+	// RolesKeyJobRunner captures enum value "job_runner"
+	RolesKeyJobRunner RolesKey = "job_runner"
+
+	// RolesKeyLogStream captures enum value "log_stream"
+	RolesKeyLogStream RolesKey = "log_stream"
+
 	// RolesKeyOrgAdmin captures enum value "org_admin"
 	RolesKeyOrgAdmin RolesKey = "org_admin"
 
@@ -39,23 +66,8 @@ const (
 	// RolesKeyOrgReader captures enum value "org_reader"
 	RolesKeyOrgReader RolesKey = "org_reader"
 
-	// RolesKeyAppReader captures enum value "app_reader"
-	RolesKeyAppReader RolesKey = "app_reader"
-
-	// RolesKeyAppEditor captures enum value "app_editor"
-	RolesKeyAppEditor RolesKey = "app_editor"
-
-	// RolesKeyAppAdmin captures enum value "app_admin"
-	RolesKeyAppAdmin RolesKey = "app_admin"
-
-	// RolesKeyInstallReader captures enum value "install_reader"
-	RolesKeyInstallReader RolesKey = "install_reader"
-
-	// RolesKeyInstallEditor captures enum value "install_editor"
-	RolesKeyInstallEditor RolesKey = "install_editor"
-
-	// RolesKeyInstallAdmin captures enum value "install_admin"
-	RolesKeyInstallAdmin RolesKey = "install_admin"
+	// RolesKeyPhoneHome captures enum value "phone_home"
+	RolesKeyPhoneHome RolesKey = "phone_home"
 
 	// RolesKeyRunner captures enum value "runner"
 	RolesKeyRunner RolesKey = "runner"
@@ -66,23 +78,11 @@ const (
 	// RolesKeyRunnerJob captures enum value "runner_job"
 	RolesKeyRunnerJob RolesKey = "runner_job"
 
-	// RolesKeyJobRunner captures enum value "job_runner"
-	RolesKeyJobRunner RolesKey = "job_runner"
-
-	// RolesKeyJobInstall captures enum value "job_install"
-	RolesKeyJobInstall RolesKey = "job_install"
-
 	// RolesKeyStack captures enum value "stack"
 	RolesKeyStack RolesKey = "stack"
 
 	// RolesKeyTelemetryCollector captures enum value "telemetry_collector"
 	RolesKeyTelemetryCollector RolesKey = "telemetry_collector"
-
-	// RolesKeyPhoneHome captures enum value "phone_home"
-	RolesKeyPhoneHome RolesKey = "phone_home"
-
-	// RolesKeyLogStream captures enum value "log_stream"
-	RolesKeyLogStream RolesKey = "log_stream"
 )
 
 // for schema
@@ -90,7 +90,7 @@ var rolesKeyEnum []any
 
 func init() {
 	var res []RolesKey
-	if err := json.Unmarshal([]byte(`["org_admin","org_editor","org_reader","app_reader","app_editor","app_admin","install_reader","install_editor","install_admin","runner","runner_install","runner_job","job_runner","job_install","stack","telemetry_collector","phone_home","log_stream"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app_admin","app_editor","app_reader","install_admin","install_editor","install_reader","job_install","job_runner","log_stream","org_admin","org_editor","org_reader","phone_home","runner","runner_install","runner_job","stack","telemetry_collector"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

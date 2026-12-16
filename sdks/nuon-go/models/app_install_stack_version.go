@@ -101,6 +101,12 @@ type AppInstallStackVersion struct {
 	// root template needs, so there is no link to offer.
 	QuickLinkURL string `json:"quick_link_url,omitempty"`
 
+	// runner init script checksum
+	RunnerInitScriptChecksum string `json:"runner_init_script_checksum,omitempty"`
+
+	// runner init script url
+	RunnerInitScriptURL string `json:"runner_init_script_url,omitempty"`
+
 	// runs
 	Runs []*AppInstallStackVersionRun `json:"runs"`
 

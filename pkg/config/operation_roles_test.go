@@ -189,6 +189,25 @@ func TestOperationRoleRule_Validate(t *testing.T) {
 			errorContains: "role name cannot be empty",
 		},
 		{
+			name: "sync secrets on sandbox",
+			rule: OperationRoleRule{
+				Principal: "nuon::sandbox",
+				Operation: OperationSyncSecrets,
+				RoleName:  "secrets_role",
+			},
+			expectError: false,
+		},
+		{
+			name: "sync secrets on a component",
+			rule: OperationRoleRule{
+				Principal: "nuon::component:database",
+				Operation: OperationSyncSecrets,
+				RoleName:  "secrets_role",
+			},
+			expectError:   true,
+			errorContains: "only valid for principal nuon::sandbox",
+		},
+		{
 			name: "invalid principal",
 			rule: OperationRoleRule{
 				Principal: "invalid::component:db",

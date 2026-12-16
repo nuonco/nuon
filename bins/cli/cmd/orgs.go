@@ -22,6 +22,9 @@ func (c *cli) orgsCmd() *cobra.Command {
 		connectionID string
 		userID       string
 		role         string
+		roleID       string
+		scopeKind    string
+		scopeID      string
 	)
 
 	orgsCmd := &cobra.Command{
@@ -195,11 +198,15 @@ func (c *cli) orgsCmd() *cobra.Command {
 		Long:  "Invite a user by email to org",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.orgs
-			return svc.CreateInvite(cmd.Context(), email, role, PrintJSON)
+			return svc.CreateInvite(cmd.Context(), email, role, roleID, scopeKind, scopeID, PrintJSON)
 		}),
 	}
 	createInviteCmd.Flags().StringVarP(&email, "email", "e", "", "Email of user to invite")
-	createInviteCmd.Flags().StringVar(&role, "role", "", "The org role to grant (org_admin or org_read_only; defaults to org_admin)")
+	createInviteCmd.Flags().StringVar(&role, "role", "", "The role to grant: a standard role key from nuon roles catalog, such as app_editor, with --scope-kind and --scope-id. Without a scope it takes the legacy org_admin or org_read_only preset for the whole org (default org_admin)")
+	createInviteCmd.Flags().StringVar(&roleID, "role-id", "", "The role ID to grant, from the ID column of nuon roles catalog (each org has its own IDs for the standard roles)")
+	createInviteCmd.Flags().StringVar(&scopeKind, "scope-kind", "", "The scope kind, one of the role's SCOPES in nuon roles catalog, such as org, app, or install")
+	createInviteCmd.Flags().StringVar(&scopeID, "scope-id", "", "The app or install ID, or the current org ID for org scope. Use * to cover every resource of that kind in the org, including ones created later")
+	createInviteCmd.MarkFlagsMutuallyExclusive("role", "role-id")
 	orgsCmd.AddCommand(createInviteCmd)
 
 	updateUserRoleCmd := &cobra.Command{

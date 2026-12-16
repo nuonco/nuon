@@ -6,7 +6,6 @@ const DISABLED: ITourContext = {
   tours: [],
   progress: {},
   role: 'org_read_only',
-  startBlocker: () => undefined,
   start: () => undefined,
 }
 

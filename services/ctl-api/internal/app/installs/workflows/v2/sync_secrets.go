@@ -50,6 +50,7 @@ func SyncSecrets(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsRes
 		InstallID:      installID,
 		WorkflowStepID: "",
 		SandboxMode:    false,
+		Role:           flw.Role,
 	}, flw.PlanOnly, WithSkippable(false))
 	if err != nil {
 		return nil, err

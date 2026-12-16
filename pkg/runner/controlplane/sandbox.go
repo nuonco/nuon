@@ -32,8 +32,16 @@ func isSandboxableBuildHandler(handler jobs.JobHandler) bool {
 	}
 }
 
+type planJSONClient interface {
+	GetJobPlanJSON(ctx context.Context, jobID string) (string, error)
+}
+
 func (e *Executor) getSandboxMode(ctx context.Context, jobID string) (*plantypes.SandboxMode, error) {
-	planJSON, err := e.client.GetJobPlanJSON(ctx, jobID)
+	planClient, ok := e.client.(planJSONClient)
+	if !ok {
+		return nil, nil
+	}
+	planJSON, err := planClient.GetJobPlanJSON(ctx, jobID)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get job plan: %w", err)
 	}

@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/generateworkflowsteps"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/generics"
 	signaldb "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal/db"
@@ -76,6 +78,9 @@ func (s *Helpers) prepareInstallWorkflow(ctx context.Context,
 	role string,
 	request *app.WorkflowRequest,
 ) (*app.Workflow, string, error) {
+	if err := s.checkAWSMarketplaceStackWorkflow(ctx, installID, workflowType); err != nil {
+		return nil, "", err
+	}
 	if err := s.CheckInstallRunnerForWorkflow(ctx, installID, workflowType, metadata); err != nil {
 		return nil, "", err
 	}
@@ -174,6 +179,30 @@ func (s *Helpers) insertInstallWorkflow(ctx context.Context, installWorkflow *ap
 	)
 
 	return installWorkflow, nil
+}
+
+// checkAWSMarketplaceStackWorkflow rejects stack reprovisions on AWS Marketplace
+// installs, whose stack is owned by the buyer's CloudFormation and can only be
+// updated there.
+func (s *Helpers) checkAWSMarketplaceStackWorkflow(ctx context.Context, installID string, workflowType app.WorkflowType) error {
+	if workflowType != app.WorkflowTypeReprovisionStack {
+		return nil
+	}
+	var install app.Install
+	if err := s.db.WithContext(ctx).Select("id", "labels").Where(app.Install{ID: installID}).First(&install).Error; err != nil {
+		return errors.Wrap(err, "unable to get install")
+	}
+	if app.IsAWSMarketplaceInstall(&install) {
+		return NewAWSMarketplaceStackWorkflowError(install.ID)
+	}
+	return nil
+}
+
+func NewAWSMarketplaceStackWorkflowError(installID string) error {
+	return stderr.ErrUser{
+		Err:         fmt.Errorf("install %s is an AWS Marketplace install", installID),
+		Description: "This is an AWS Marketplace install: " + app.AWSMarketplaceStackUpdateHint + ".",
+	}
 }
 
 // CheckInstallRunnerForWorkflow returns the conflict that creating this

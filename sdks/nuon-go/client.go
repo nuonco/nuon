@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/go-openapi/runtime"
 	httptransport "github.com/go-openapi/runtime/client"
 	"github.com/go-playground/validator/v10"
 
@@ -31,6 +33,7 @@ type Client interface {
 
 	// org invites and users
 	CreateOrgInvite(ctx context.Context, req *models.ServiceCreateOrgInviteRequest) (*models.AppOrgInvite, error)
+	CreateScopedOrgInvite(ctx context.Context, req *models.ServiceCreateScopedOrgInviteRequest) (*models.AppOrgInvite, error)
 	UpdateOrgAccountRole(ctx context.Context, accountID string, req *models.ServiceUpdateOrgAccountRoleRequest) (*models.AppAccount, error)
 	GetOrgInvites(ctx context.Context, query *models.GetPaginatedQuery) ([]*models.AppOrgInvite, bool, error)
 	GetOrgMembers(ctx context.Context, query *models.GetPaginatedQuery) ([]*models.AppOrgMember, bool, error)
@@ -104,6 +107,21 @@ type Client interface {
 	GetAppBundle(ctx context.Context, appID, bundleID string) (*models.ServiceBundleResponse, error)
 	CreateAppBundle(ctx context.Context, appID string, req *models.ServiceCreateBundleRequest) (*models.ServiceBundleResponse, error)
 	CreateAppBundleDownloadGrant(ctx context.Context, appID, bundleID string) (*models.ServiceDownloadGrantResponse, error)
+
+	GetAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID, bucket, region, keyPrefix, agreementCheckURL string, w io.Writer) error
+	StageAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID string, req *models.ServiceStageAWSMarketplacePackageRequest) (*models.ServiceAWSMarketplaceStagedPackage, error)
+	CreateAppAWSMarketplaceContainerVersion(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceContainerVersionRequest) (*models.AwsmarketplaceChangeSet, error)
+	GetAppAWSMarketplaceRunnerImage(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceRunnerImageTarget, error)
+	CreateAppAWSMarketplaceRunnerImage(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceRunnerImageRequest) (*models.ServiceAWSMarketplaceRunnerImageRecorded, error)
+	GetAppAWSMarketplaceChangeSet(ctx context.Context, appID, changeSetID string) (*models.AwsmarketplaceChangeSet, error)
+	GetAppAWSMarketplaceChangeSets(ctx context.Context, appID string, query *models.GetPaginatedQuery) ([]*models.AppAppAWSMarketplaceChangeSet, bool, error)
+	GetAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceListing, error)
+	CreateAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.AppAppAWSMarketplaceListing, error)
+	PublishAppAWSMarketplaceListing(ctx context.Context, appID string) (*models.AppAppAWSMarketplaceListing, error)
+	GetAppAWSMarketplaceTemplateRevisions(ctx context.Context, appID string) ([]*models.AppAppAWSMarketplaceTemplateRevision, error)
+	RetireAppAWSMarketplaceTemplateRevision(ctx context.Context, appID, revisionID string) (*models.AppAppAWSMarketplaceTemplateRevision, error)
+	GetInstallAWSMarketplaceTemplate(ctx context.Context, installID string) (*models.ServiceAWSMarketplaceInstallTemplate, error)
+	EnrollAWSMarketplaceSubscription(ctx context.Context, appID string, req *models.ServiceEnrollAWSMarketplaceSubscriptionRequest) (*models.ServiceAWSMarketplaceEnrollment, error)
 
 	// app branch methods
 	GetOrgBranches(ctx context.Context) ([]*models.AppAppBranch, error)
@@ -412,6 +430,7 @@ type Client interface {
 	GetInstallRunbooks(ctx context.Context, installID string) ([]*models.AppInstallRunbook, error)
 	GetInstallRunbook(ctx context.Context, installID, runbookID string) (*models.AppInstallRunbook, error)
 	CreateInstallRunbookRun(ctx context.Context, installID, runbookID string, requestID ...string) (*models.AppInstallRunbookRun, error)
+	CreateInstallRunbookRunWithRequest(ctx context.Context, installID, runbookID string, req *models.ServiceCreateRunbookRunRequest) (*models.AppInstallRunbookRun, error)
 	GetInstallRunbookRun(ctx context.Context, installID, runID string) (*models.AppInstallRunbookRun, error)
 	GetInstallRunbookRuns(ctx context.Context, installID, runbookIDOrName string, query *models.GetPaginatedQuery) ([]*models.AppInstallRunbookRun, bool, error)
 }
@@ -461,6 +480,7 @@ func New(opts ...clientOption) (*client, error) {
 	}
 
 	transport := httptransport.New(apiURL.Host, apiURL.Path, []string{apiURL.Scheme})
+	transport.Consumers["application/zip"] = runtime.ByteStreamConsumer()
 	appTransport := &appTransport{
 		authToken: c.APIToken,
 		orgID:     c.OrgID,

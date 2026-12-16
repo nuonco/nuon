@@ -47,6 +47,9 @@ func TestAppConfigDiff_RootFields(t *testing.T) {
 			count := len(v)
 			c.RegistryRetention = &RegistryRetention{RetainCount: &count}
 		}},
+		"AWSMarketplace": {"aws_marketplace", func(c *AppConfig, v string) {
+			c.AWSMarketplace = &AWSMarketplaceConfig{SaaSProductID: v}
+		}},
 		"Stack": {"stack", func(c *AppConfig, v string) { c.Stack.Description = v }},
 		"OperationRoles": {"operation_roles", func(c *AppConfig, v string) {
 			c.OperationRoles = &OperationRolesConfig{Type: OperationRuleConfigTypeMatrix, RuleMatrix: []*OperationRoleRule{{Principal: "nuon::component:*", Operation: OperationDeploy, RoleName: v}}}

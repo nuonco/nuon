@@ -30,35 +30,32 @@ func (m AppActionWorkflowTriggerType) Pointer() *AppActionWorkflowTriggerType {
 
 const (
 
-	// AppActionWorkflowTriggerTypeManual captures enum value "manual"
-	AppActionWorkflowTriggerTypeManual AppActionWorkflowTriggerType = "manual"
+	// AppActionWorkflowTriggerTypeAdhoc captures enum value "adhoc"
+	AppActionWorkflowTriggerTypeAdhoc AppActionWorkflowTriggerType = "adhoc"
 
 	// AppActionWorkflowTriggerTypeCron captures enum value "cron"
 	AppActionWorkflowTriggerTypeCron AppActionWorkflowTriggerType = "cron"
 
-	// AppActionWorkflowTriggerTypeAdhoc captures enum value "adhoc"
-	AppActionWorkflowTriggerTypeAdhoc AppActionWorkflowTriggerType = "adhoc"
+	// AppActionWorkflowTriggerTypeManual captures enum value "manual"
+	AppActionWorkflowTriggerTypeManual AppActionWorkflowTriggerType = "manual"
 
-	// AppActionWorkflowTriggerTypePreDashDeployDashComponent captures enum value "pre-deploy-component"
-	AppActionWorkflowTriggerTypePreDashDeployDashComponent AppActionWorkflowTriggerType = "pre-deploy-component"
+	// AppActionWorkflowTriggerTypePostDashDeployDashAllDashComponents captures enum value "post-deploy-all-components"
+	AppActionWorkflowTriggerTypePostDashDeployDashAllDashComponents AppActionWorkflowTriggerType = "post-deploy-all-components"
 
 	// AppActionWorkflowTriggerTypePostDashDeployDashComponent captures enum value "post-deploy-component"
 	AppActionWorkflowTriggerTypePostDashDeployDashComponent AppActionWorkflowTriggerType = "post-deploy-component"
 
-	// AppActionWorkflowTriggerTypePreDashTeardownDashComponent captures enum value "pre-teardown-component"
-	AppActionWorkflowTriggerTypePreDashTeardownDashComponent AppActionWorkflowTriggerType = "pre-teardown-component"
+	// AppActionWorkflowTriggerTypePostDashDeprovision captures enum value "post-deprovision"
+	AppActionWorkflowTriggerTypePostDashDeprovision AppActionWorkflowTriggerType = "post-deprovision"
 
-	// AppActionWorkflowTriggerTypePostDashTeardownDashComponent captures enum value "post-teardown-component"
-	AppActionWorkflowTriggerTypePostDashTeardownDashComponent AppActionWorkflowTriggerType = "post-teardown-component"
+	// AppActionWorkflowTriggerTypePostDashDeprovisionDashSandbox captures enum value "post-deprovision-sandbox"
+	AppActionWorkflowTriggerTypePostDashDeprovisionDashSandbox AppActionWorkflowTriggerType = "post-deprovision-sandbox"
 
-	// AppActionWorkflowTriggerTypePreDashSecretsDashSync captures enum value "pre-secrets-sync"
-	AppActionWorkflowTriggerTypePreDashSecretsDashSync AppActionWorkflowTriggerType = "pre-secrets-sync"
+	// AppActionWorkflowTriggerTypePostDashDisableDashComponent captures enum value "post-disable-component"
+	AppActionWorkflowTriggerTypePostDashDisableDashComponent AppActionWorkflowTriggerType = "post-disable-component"
 
-	// AppActionWorkflowTriggerTypePostDashSecretsDashSync captures enum value "post-secrets-sync"
-	AppActionWorkflowTriggerTypePostDashSecretsDashSync AppActionWorkflowTriggerType = "post-secrets-sync"
-
-	// AppActionWorkflowTriggerTypePreDashProvision captures enum value "pre-provision"
-	AppActionWorkflowTriggerTypePreDashProvision AppActionWorkflowTriggerType = "pre-provision"
+	// AppActionWorkflowTriggerTypePostDashEnableDashComponent captures enum value "post-enable-component"
+	AppActionWorkflowTriggerTypePostDashEnableDashComponent AppActionWorkflowTriggerType = "post-enable-component"
 
 	// AppActionWorkflowTriggerTypePostDashProvision captures enum value "post-provision"
 	AppActionWorkflowTriggerTypePostDashProvision AppActionWorkflowTriggerType = "post-provision"
@@ -66,65 +63,68 @@ const (
 	// AppActionWorkflowTriggerTypePostDashProvisionDashSandbox captures enum value "post-provision-sandbox"
 	AppActionWorkflowTriggerTypePostDashProvisionDashSandbox AppActionWorkflowTriggerType = "post-provision-sandbox"
 
-	// AppActionWorkflowTriggerTypePreDashReprovision captures enum value "pre-reprovision"
-	AppActionWorkflowTriggerTypePreDashReprovision AppActionWorkflowTriggerType = "pre-reprovision"
-
 	// AppActionWorkflowTriggerTypePostDashReprovision captures enum value "post-reprovision"
 	AppActionWorkflowTriggerTypePostDashReprovision AppActionWorkflowTriggerType = "post-reprovision"
-
-	// AppActionWorkflowTriggerTypePreDashDeprovision captures enum value "pre-deprovision"
-	AppActionWorkflowTriggerTypePreDashDeprovision AppActionWorkflowTriggerType = "pre-deprovision"
-
-	// AppActionWorkflowTriggerTypePostDashDeprovision captures enum value "post-deprovision"
-	AppActionWorkflowTriggerTypePostDashDeprovision AppActionWorkflowTriggerType = "post-deprovision"
-
-	// AppActionWorkflowTriggerTypePreDashDeployDashAllDashComponents captures enum value "pre-deploy-all-components"
-	AppActionWorkflowTriggerTypePreDashDeployDashAllDashComponents AppActionWorkflowTriggerType = "pre-deploy-all-components"
-
-	// AppActionWorkflowTriggerTypePostDashDeployDashAllDashComponents captures enum value "post-deploy-all-components"
-	AppActionWorkflowTriggerTypePostDashDeployDashAllDashComponents AppActionWorkflowTriggerType = "post-deploy-all-components"
-
-	// AppActionWorkflowTriggerTypePreDashTeardownDashAllDashComponents captures enum value "pre-teardown-all-components"
-	AppActionWorkflowTriggerTypePreDashTeardownDashAllDashComponents AppActionWorkflowTriggerType = "pre-teardown-all-components"
-
-	// AppActionWorkflowTriggerTypePostDashTeardownDashAllDashComponents captures enum value "post-teardown-all-components"
-	AppActionWorkflowTriggerTypePostDashTeardownDashAllDashComponents AppActionWorkflowTriggerType = "post-teardown-all-components"
-
-	// AppActionWorkflowTriggerTypePreDashDeprovisionDashSandbox captures enum value "pre-deprovision-sandbox"
-	AppActionWorkflowTriggerTypePreDashDeprovisionDashSandbox AppActionWorkflowTriggerType = "pre-deprovision-sandbox"
-
-	// AppActionWorkflowTriggerTypePostDashDeprovisionDashSandbox captures enum value "post-deprovision-sandbox"
-	AppActionWorkflowTriggerTypePostDashDeprovisionDashSandbox AppActionWorkflowTriggerType = "post-deprovision-sandbox"
-
-	// AppActionWorkflowTriggerTypePreDashReprovisionDashSandbox captures enum value "pre-reprovision-sandbox"
-	AppActionWorkflowTriggerTypePreDashReprovisionDashSandbox AppActionWorkflowTriggerType = "pre-reprovision-sandbox"
 
 	// AppActionWorkflowTriggerTypePostDashReprovisionDashSandbox captures enum value "post-reprovision-sandbox"
 	AppActionWorkflowTriggerTypePostDashReprovisionDashSandbox AppActionWorkflowTriggerType = "post-reprovision-sandbox"
 
-	// AppActionWorkflowTriggerTypePreDashUpdateDashInputs captures enum value "pre-update-inputs"
-	AppActionWorkflowTriggerTypePreDashUpdateDashInputs AppActionWorkflowTriggerType = "pre-update-inputs"
+	// AppActionWorkflowTriggerTypePostDashSecretsDashSync captures enum value "post-secrets-sync"
+	AppActionWorkflowTriggerTypePostDashSecretsDashSync AppActionWorkflowTriggerType = "post-secrets-sync"
+
+	// AppActionWorkflowTriggerTypePostDashTeardownDashAllDashComponents captures enum value "post-teardown-all-components"
+	AppActionWorkflowTriggerTypePostDashTeardownDashAllDashComponents AppActionWorkflowTriggerType = "post-teardown-all-components"
+
+	// AppActionWorkflowTriggerTypePostDashTeardownDashComponent captures enum value "post-teardown-component"
+	AppActionWorkflowTriggerTypePostDashTeardownDashComponent AppActionWorkflowTriggerType = "post-teardown-component"
 
 	// AppActionWorkflowTriggerTypePostDashUpdateDashInputs captures enum value "post-update-inputs"
 	AppActionWorkflowTriggerTypePostDashUpdateDashInputs AppActionWorkflowTriggerType = "post-update-inputs"
 
-	// AppActionWorkflowTriggerTypeRoleDashEnabled captures enum value "role-enabled"
-	AppActionWorkflowTriggerTypeRoleDashEnabled AppActionWorkflowTriggerType = "role-enabled"
+	// AppActionWorkflowTriggerTypePreDashDeployDashAllDashComponents captures enum value "pre-deploy-all-components"
+	AppActionWorkflowTriggerTypePreDashDeployDashAllDashComponents AppActionWorkflowTriggerType = "pre-deploy-all-components"
 
-	// AppActionWorkflowTriggerTypeRoleDashDisabled captures enum value "role-disabled"
-	AppActionWorkflowTriggerTypeRoleDashDisabled AppActionWorkflowTriggerType = "role-disabled"
+	// AppActionWorkflowTriggerTypePreDashDeployDashComponent captures enum value "pre-deploy-component"
+	AppActionWorkflowTriggerTypePreDashDeployDashComponent AppActionWorkflowTriggerType = "pre-deploy-component"
 
-	// AppActionWorkflowTriggerTypePreDashEnableDashComponent captures enum value "pre-enable-component"
-	AppActionWorkflowTriggerTypePreDashEnableDashComponent AppActionWorkflowTriggerType = "pre-enable-component"
+	// AppActionWorkflowTriggerTypePreDashDeprovision captures enum value "pre-deprovision"
+	AppActionWorkflowTriggerTypePreDashDeprovision AppActionWorkflowTriggerType = "pre-deprovision"
 
-	// AppActionWorkflowTriggerTypePostDashEnableDashComponent captures enum value "post-enable-component"
-	AppActionWorkflowTriggerTypePostDashEnableDashComponent AppActionWorkflowTriggerType = "post-enable-component"
+	// AppActionWorkflowTriggerTypePreDashDeprovisionDashSandbox captures enum value "pre-deprovision-sandbox"
+	AppActionWorkflowTriggerTypePreDashDeprovisionDashSandbox AppActionWorkflowTriggerType = "pre-deprovision-sandbox"
 
 	// AppActionWorkflowTriggerTypePreDashDisableDashComponent captures enum value "pre-disable-component"
 	AppActionWorkflowTriggerTypePreDashDisableDashComponent AppActionWorkflowTriggerType = "pre-disable-component"
 
-	// AppActionWorkflowTriggerTypePostDashDisableDashComponent captures enum value "post-disable-component"
-	AppActionWorkflowTriggerTypePostDashDisableDashComponent AppActionWorkflowTriggerType = "post-disable-component"
+	// AppActionWorkflowTriggerTypePreDashEnableDashComponent captures enum value "pre-enable-component"
+	AppActionWorkflowTriggerTypePreDashEnableDashComponent AppActionWorkflowTriggerType = "pre-enable-component"
+
+	// AppActionWorkflowTriggerTypePreDashProvision captures enum value "pre-provision"
+	AppActionWorkflowTriggerTypePreDashProvision AppActionWorkflowTriggerType = "pre-provision"
+
+	// AppActionWorkflowTriggerTypePreDashReprovision captures enum value "pre-reprovision"
+	AppActionWorkflowTriggerTypePreDashReprovision AppActionWorkflowTriggerType = "pre-reprovision"
+
+	// AppActionWorkflowTriggerTypePreDashReprovisionDashSandbox captures enum value "pre-reprovision-sandbox"
+	AppActionWorkflowTriggerTypePreDashReprovisionDashSandbox AppActionWorkflowTriggerType = "pre-reprovision-sandbox"
+
+	// AppActionWorkflowTriggerTypePreDashSecretsDashSync captures enum value "pre-secrets-sync"
+	AppActionWorkflowTriggerTypePreDashSecretsDashSync AppActionWorkflowTriggerType = "pre-secrets-sync"
+
+	// AppActionWorkflowTriggerTypePreDashTeardownDashAllDashComponents captures enum value "pre-teardown-all-components"
+	AppActionWorkflowTriggerTypePreDashTeardownDashAllDashComponents AppActionWorkflowTriggerType = "pre-teardown-all-components"
+
+	// AppActionWorkflowTriggerTypePreDashTeardownDashComponent captures enum value "pre-teardown-component"
+	AppActionWorkflowTriggerTypePreDashTeardownDashComponent AppActionWorkflowTriggerType = "pre-teardown-component"
+
+	// AppActionWorkflowTriggerTypePreDashUpdateDashInputs captures enum value "pre-update-inputs"
+	AppActionWorkflowTriggerTypePreDashUpdateDashInputs AppActionWorkflowTriggerType = "pre-update-inputs"
+
+	// AppActionWorkflowTriggerTypeRoleDashDisabled captures enum value "role-disabled"
+	AppActionWorkflowTriggerTypeRoleDashDisabled AppActionWorkflowTriggerType = "role-disabled"
+
+	// AppActionWorkflowTriggerTypeRoleDashEnabled captures enum value "role-enabled"
+	AppActionWorkflowTriggerTypeRoleDashEnabled AppActionWorkflowTriggerType = "role-enabled"
 )
 
 // for schema
@@ -132,7 +132,7 @@ var appActionWorkflowTriggerTypeEnum []any
 
 func init() {
 	var res []AppActionWorkflowTriggerType
-	if err := json.Unmarshal([]byte(`["manual","cron","adhoc","pre-deploy-component","post-deploy-component","pre-teardown-component","post-teardown-component","pre-secrets-sync","post-secrets-sync","pre-provision","post-provision","post-provision-sandbox","pre-reprovision","post-reprovision","pre-deprovision","post-deprovision","pre-deploy-all-components","post-deploy-all-components","pre-teardown-all-components","post-teardown-all-components","pre-deprovision-sandbox","post-deprovision-sandbox","pre-reprovision-sandbox","post-reprovision-sandbox","pre-update-inputs","post-update-inputs","role-enabled","role-disabled","pre-enable-component","post-enable-component","pre-disable-component","post-disable-component"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["adhoc","cron","manual","post-deploy-all-components","post-deploy-component","post-deprovision","post-deprovision-sandbox","post-disable-component","post-enable-component","post-provision","post-provision-sandbox","post-reprovision","post-reprovision-sandbox","post-secrets-sync","post-teardown-all-components","post-teardown-component","post-update-inputs","pre-deploy-all-components","pre-deploy-component","pre-deprovision","pre-deprovision-sandbox","pre-disable-component","pre-enable-component","pre-provision","pre-reprovision","pre-reprovision-sandbox","pre-secrets-sync","pre-teardown-all-components","pre-teardown-component","pre-update-inputs","role-disabled","role-enabled"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

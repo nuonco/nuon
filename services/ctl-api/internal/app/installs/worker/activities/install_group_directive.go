@@ -151,7 +151,7 @@ func (a *Activities) RecomputeInstallConfigDiff(ctx context.Context, req Recompu
 	if err := a.helpers.SaveInstallConfigDiffBlob(ctx, req.InstallAppConfigVersionID, diff); err != nil {
 		return nil, err
 	}
-	if diff != nil && diff.StackChanged {
+	if diff != nil && diff.StackChanged && !app.IsAWSMarketplaceInstall(&install) {
 		var version app.InstallAppConfigVersion
 		if err := a.db.WithContext(ctx).First(&version, "id = ?", req.InstallAppConfigVersionID).Error; err != nil {
 			return nil, fmt.Errorf("unable to get install config update: %w", err)

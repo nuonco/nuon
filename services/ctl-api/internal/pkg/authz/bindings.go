@@ -153,9 +153,12 @@ func (s *bindingScopeLoader) validate(binding app.RoleBinding) error {
 	case permissions.KindRunner:
 		return s.validateRunner(id)
 	case permissions.KindRunnerJob:
-		job, err := bindingResource[app.RunnerJob](s, id, "id", "runner_id")
+		job, err := bindingResource[app.RunnerJob](s, id, "id", "runner_id", "executor")
 		if err != nil {
 			return err
+		}
+		if job.RunnerID == "" && job.Executor == app.RunnerJobExecutorControlPlane {
+			return nil
 		}
 		return s.validateRunner(job.RunnerID)
 	case permissions.KindPhoneHome:

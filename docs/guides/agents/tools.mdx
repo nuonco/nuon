@@ -4,7 +4,7 @@ description: "Control-plane tools available to LLM clients via MCP."
 keywords: ["MCP", "tools", "agents", "whoami", "list_installs"]
 ---
 
-Writes are hidden from the stdio proxy unless `--allow-writes` is set. Setup examples always include that flag. HTTP MCP lists writes when the identity has [Admin](/concepts/access-control) (`org_admin`).
+Seeing a tool in an MCP client doesn't mean you can run it. Nuon checks your account's [role assignments](/concepts/access-control) when you call a tool.
 
 Timestamps in tool JSON are UTC (Zulu) RFC3339 and end in `Z` (for example `2026-09-04T04:23:00Z`). If you name a calendar day, clock time, or age, convert that UTC instant to the local machine’s timezone first. Do not say “today” or “yesterday” from the UTC date digits. That calendar day can be a day ahead of local time.
 
@@ -22,7 +22,7 @@ For prompts to paste into a client, see [Sample queries](/guides/agents/sample-q
 | Skills | `list_skills`, `load_skill` | |
 | Apps | `list_apps`, `get_app`, `get_app_allowed_hosts`, `get_app_config_schema`, `list_app_branches`, `get_app_branch`, `list_app_branch_runs`, `get_app_branch_run`, `list_app_branch_preview_sources` | `preview_app_branch` |
 | Components | `list_components`, `get_component`, `list_builds`, `get_build` | |
-| Installs | `list_installs`, `install_summary`, `get_install`, `get_install_readme`, `get_install_health`, `list_install_resources`, `list_install_components`, `get_install_inputs`, `list_available_roles`, `list_workflows`, `get_workflow`, `get_workflow_step`, `watch_workflow`, `get_pending_approvals`, `get_approval_plan_diff`, `list_deploys`, `get_deploy` | `update_install_inputs`, `deploy_install_components`, `reprovision_install`, `reprovision_sandbox`, `deprovision_install`, `deprovision_sandbox`, `approve_step`, `approve_all`, `reject_step`, `retry_step`, `skip_step`, `cancel_workflow` |
+| Installs | `list_installs`, `install_summary`, `get_install`, `get_install_readme`, `get_install_health`, `list_install_resources`, `list_install_components`, `get_install_inputs`, `list_available_roles`, `list_workflows`, `get_workflow`, `get_workflow_step`, `watch_workflow`, `get_pending_approvals`, `get_approval_plan_diff`, `list_deploys`, `get_deploy` | `update_install_inputs`, `deploy_install_components`, `sync_secrets`, `reprovision_install`, `reprovision_sandbox`, `deprovision_install`, `deprovision_sandbox`, `approve_step`, `approve_all`, `reject_step`, `retry_step`, `skip_step`, `cancel_workflow` |
 | Actions | `list_install_actions`, `get_action` | `run_action` |
 | Logs | `get_workflow_step_logs`, `get_deploy_logs`, `get_build_logs` | |
 | Runbooks | `list_runbooks`, `get_runbook` | `run_runbook` |
@@ -49,7 +49,7 @@ When you need the HTTP API calls you can make, fetch the OpenAPI schema at `{api
 
 ## Writes
 
-Mutating tools are prefixed with `WRITE OPERATION:` in their descriptions. The stdio proxy hides them unless you pass `--allow-writes`. The identity still needs [Admin](/concepts/access-control) (`org_admin`), not Read-only.
+Descriptions of tools that make changes start with `WRITE OPERATION:`. The stdio proxy hides these tools unless you pass `--allow-writes`. This flag doesn't grant permissions. For example, to deploy to an install, your account needs a role such as Install Editor on that install. If your client connects to HTTP MCP directly, choose **Admin** on the Nuon consent screen when you authorize it. The default, **Read only**, blocks every write tool, whatever roles you have. Choosing Admin doesn't add permissions: your role assignments still decide which tools succeed.
 
 ### Destructive tools
 
@@ -62,6 +62,7 @@ These tools carry the MCP `destructiveHint` annotation. The annotation is adviso
 | `reprovision_install` | No |
 | `reprovision_sandbox` | No |
 | `deploy_install_components` | No |
+| `sync_secrets` | No |
 | `approve_step` | No |
 | `reject_step` | No |
 | `cancel_workflow` | No |

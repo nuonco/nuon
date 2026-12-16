@@ -30,11 +30,14 @@ func (m AppWorkflowStepResponseType) Pointer() *AppWorkflowStepResponseType {
 
 const (
 
-	// AppWorkflowStepResponseTypeDeny captures enum value "deny"
-	AppWorkflowStepResponseTypeDeny AppWorkflowStepResponseType = "deny"
-
 	// AppWorkflowStepResponseTypeApprove captures enum value "approve"
 	AppWorkflowStepResponseTypeApprove AppWorkflowStepResponseType = "approve"
+
+	// AppWorkflowStepResponseTypeAutoDashApprove captures enum value "auto-approve"
+	AppWorkflowStepResponseTypeAutoDashApprove AppWorkflowStepResponseType = "auto-approve"
+
+	// AppWorkflowStepResponseTypeDeny captures enum value "deny"
+	AppWorkflowStepResponseTypeDeny AppWorkflowStepResponseType = "deny"
 
 	// AppWorkflowStepResponseTypeDenyDashSkipDashCurrent captures enum value "deny-skip-current"
 	AppWorkflowStepResponseTypeDenyDashSkipDashCurrent AppWorkflowStepResponseType = "deny-skip-current"
@@ -44,9 +47,6 @@ const (
 
 	// AppWorkflowStepResponseTypeRetry captures enum value "retry"
 	AppWorkflowStepResponseTypeRetry AppWorkflowStepResponseType = "retry"
-
-	// AppWorkflowStepResponseTypeAutoDashApprove captures enum value "auto-approve"
-	AppWorkflowStepResponseTypeAutoDashApprove AppWorkflowStepResponseType = "auto-approve"
 )
 
 // for schema
@@ -54,7 +54,7 @@ var appWorkflowStepResponseTypeEnum []any
 
 func init() {
 	var res []AppWorkflowStepResponseType
-	if err := json.Unmarshal([]byte(`["deny","approve","deny-skip-current","deny-skip-current-and-dependents","retry","auto-approve"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["approve","auto-approve","deny","deny-skip-current","deny-skip-current-and-dependents","retry"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

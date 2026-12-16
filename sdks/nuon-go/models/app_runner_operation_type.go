@@ -30,6 +30,9 @@ func (m AppRunnerOperationType) Pointer() *AppRunnerOperationType {
 
 const (
 
+	// AppRunnerOperationTypeDeprovision captures enum value "deprovision"
+	AppRunnerOperationTypeDeprovision AppRunnerOperationType = "deprovision"
+
 	// AppRunnerOperationTypeProvision captures enum value "provision"
 	AppRunnerOperationTypeProvision AppRunnerOperationType = "provision"
 
@@ -38,9 +41,6 @@ const (
 
 	// AppRunnerOperationTypeReprovision captures enum value "reprovision"
 	AppRunnerOperationTypeReprovision AppRunnerOperationType = "reprovision"
-
-	// AppRunnerOperationTypeDeprovision captures enum value "deprovision"
-	AppRunnerOperationTypeDeprovision AppRunnerOperationType = "deprovision"
 )
 
 // for schema
@@ -48,7 +48,7 @@ var appRunnerOperationTypeEnum []any
 
 func init() {
 	var res []AppRunnerOperationType
-	if err := json.Unmarshal([]byte(`["provision","provision_service_account","reprovision","deprovision"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["deprovision","provision","provision_service_account","reprovision"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

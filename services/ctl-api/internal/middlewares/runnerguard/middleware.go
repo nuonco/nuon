@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
+	runnercontrolplane "github.com/nuonco/nuon/pkg/runner/controlplane"
 	"github.com/nuonco/nuon/pkg/shortid"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
@@ -51,6 +53,14 @@ func (m *Middleware) JobHandler() gin.HandlerFunc {
 		jobAccount := prefixErr == nil && prefix == JobPrefix
 		method := ctx.Request.Method
 		path := ctx.FullPath()
+		if isControlPlaneJobRoute(path) {
+			if !jobAccount || acct.Subject != ctx.Param("job_id") {
+				deny(ctx, "control-plane job routes require the job token")
+				return
+			}
+			ctx.Next()
+			return
+		}
 		if isJobTokenExchange(method, path) {
 			if jobAccount {
 				deny(ctx, "job token cannot claim a job")
@@ -98,9 +108,17 @@ func (m *Middleware) InstallHandler() gin.HandlerFunc {
 		runnerID := acct.Subject
 		if prefix == JobPrefix {
 			var job app.RunnerJob
-			if err := m.db.WithContext(ctx.Request.Context()).Select("id", "runner_id").
+			if err := m.db.WithContext(ctx.Request.Context()).Select("id", "runner_id", "executor").
 				Where(app.RunnerJob{ID: acct.Subject}).Take(&job).Error; err != nil {
 				notFound(ctx, err)
+				return
+			}
+			if job.RunnerID == "" && job.Executor == app.RunnerJobExecutorControlPlane {
+				if isControlPlaneJobRoute(ctx.FullPath()) && ctx.Param("job_id") == job.ID {
+					ctx.Next()
+					return
+				}
+				notFound(ctx, fmt.Errorf("control-plane job %s", job.ID))
 				return
 			}
 			runnerID = job.RunnerID
@@ -346,6 +364,10 @@ func jobIDFromPath(ctx *gin.Context) string {
 		return id
 	}
 	return ctx.Param("runner_job_id")
+}
+
+func isControlPlaneJobRoute(path string) bool {
+	return path == runnercontrolplane.RouteJob || strings.HasPrefix(path, runnercontrolplane.RouteJob+"/")
 }
 
 func isJobTokenExchange(method, path string) bool {

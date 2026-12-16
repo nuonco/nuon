@@ -1,0 +1,179 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateStack",
+        "cloudformation:UpdateStack",
+        "cloudformation:DeleteStack",
+        "cloudformation:DescribeStacks",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStackResources",
+        "cloudformation:ListStackResources",
+        "cloudformation:GetTemplate"
+      ],
+      "Resource": "arn:aws:cloudformation:*:*:stack/*/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:GetTemplateSummary",
+        "s3:GetObject",
+        "logs:DescribeLogGroups",
+        "logs:DescribeIndexPolicies",
+        "logs:DescribeResourcePolicies",
+        "ec2:Describe*",
+        "ec2:CreateVpc",
+        "ec2:DeleteVpc",
+        "ec2:ModifyVpcAttribute",
+        "ec2:*Subnet*",
+        "ec2:*InternetGateway",
+        "ec2:*Address",
+        "ec2:*NatGateway",
+        "ec2:*RouteTable",
+        "ec2:*Route",
+        "ec2:*SecurityGroup*",
+        "ec2:*LaunchTemplate*",
+        "ec2:*ManagedPrefixList*",
+        "ec2:RunInstances",
+        "ec2:*Tags",
+        "autoscaling:*AutoScalingGroup",
+        "autoscaling:*Tags",
+        "autoscaling:Describe*",
+        "elasticloadbalancing:*",
+        "route53resolver:*Firewall*",
+        "route53resolver:*Tag*",
+        "route53:*HostedZone",
+        "route53:GetChange",
+        "route53:*TagsForResource",
+        "eks:*AccessEntry*",
+        "eks:*AccessPolic*",
+        "eks:*TagResource",
+        "kms:CreateKey",
+        "kms:DescribeKey",
+        "kms:EnableKeyRotation",
+        "kms:*KeyPolicy",
+        "kms:ScheduleKeyDeletion",
+        "kms:*TagResource",
+        "kms:*Alias",
+        "secretsmanager:GetRandomPassword"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:GetRole",
+        "iam:*TagRole",
+        "iam:*RolePolic*",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:*RolePermissionsBoundary"
+      ],
+      "Resource": [
+        "arn:aws:iam::*:role/inl*",
+        "arn:aws:iam::*:role/run*",
+        "arn:aws:iam::*:role/nuon-setup-guard-*",
+        "arn:aws:iam::*:role/nuon-deprovision-*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": [
+        "arn:aws:iam::*:role/inl*",
+        "arn:aws:iam::*:role/run*",
+        "arn:aws:iam::*:role/nuon-setup-guard-*",
+        "arn:aws:iam::*:role/nuon-deprovision-*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": [
+            "lambda.amazonaws.com",
+            "ec2.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "arn:aws:iam::*:role/aws-service-role/*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": [
+            "autoscaling.amazonaws.com",
+            "elasticloadbalancing.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iam:*Polic*",
+      "Resource": [
+        "arn:aws:iam::*:policy/inl*",
+        "arn:aws:iam::*:policy/*-workload-boundary"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iam:*InstanceProfile",
+      "Resource": "arn:aws:iam::*:instance-profile/*--runner-profile"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "lambda:*Function*",
+        "lambda:GetRuntimeManagementConfig",
+        "lambda:*TagResource"
+      ],
+      "Resource": [
+        "arn:aws:lambda:*:*:function:inl*",
+        "arn:aws:lambda:*:*:function:nuon-setup-guard-*",
+        "arn:aws:lambda:*:*:function:nuon-deprovision-*",
+        "arn:aws:lambda:*:*:function:*-RunnerPhoneHome-*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "logs:*LogGroup",
+        "logs:*LogStream*",
+        "logs:PutRetentionPolicy",
+        "logs:*Tag*",
+        "logs:GetDataProtectionPolicy"
+      ],
+      "Resource": "arn:aws:logs:*:*:log-group:runner-*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:CreateSecret",
+        "secretsmanager:DeleteSecret",
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:GetSecretValue",
+        "secretsmanager:PutSecretValue",
+        "secretsmanager:UpdateSecret",
+        "secretsmanager:*TagResource",
+        "secretsmanager:ReplicateSecretToRegions",
+        "secretsmanager:RemoveRegionsFromReplication"
+      ],
+      "Resource": [
+        "arn:aws:secretsmanager:*:*:secret:marketplace-deployment!*",
+        "arn:aws:secretsmanager:*:*:secret:nuon/inl*",
+        "arn:aws:secretsmanager:*:*:secret:inl*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
+      "Resource": "arn:aws:ssm:*:*:parameter/aws/service/ami-amazon-linux-latest/*"
+    }
+  ]
+}

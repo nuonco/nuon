@@ -1,6 +1,7 @@
 import { validateTour, type TTour } from '@/lib/tours'
 import appBranches from './app-branches.json'
 import dashboardIntro from './dashboard-intro.json'
+import fleetView from './fleet-view.json'
 import groupApprovals from './group-approvals.json'
 
 const load = (json: unknown) => {
@@ -13,6 +14,7 @@ export const TOURS: TTour[] = [
   load(dashboardIntro),
   load(appBranches),
   load(groupApprovals),
+  load(fleetView),
 ]
 
 export const tourById = (id: string | null) =>

@@ -1,33 +1,54 @@
-import { useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { Banner } from '@/components/common/Banner'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
-import { Input } from '@/components/common/form/Input'
-import { Label } from '@/components/common/form/Label'
-import { Select } from '@/components/common/form/Select'
+import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
+import { FormInput } from '@/components/common/form/FormInput'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import type { TAPIError, TOrgInvite } from '@/types'
+import { inviteError } from '@/utils/invite-bindings'
+import {
+  RoleScopeFields,
+  roleScopeBlocked,
+  splitRoleScopeSources,
+  type IRoleScopeSources,
+} from '../RoleScopeFields'
+import { inviteUserSchema, type InviteUserValues } from './schema'
 
 export const InviteUserModal = ({
+  orgId,
   isPending,
   isResendPending,
   error,
   invites,
-  roleOptions,
   onSubmit,
   onResend,
   ...props
 }: {
+  orgId: string
   isPending: boolean
   isResendPending?: boolean
   error: TAPIError | null
   invites?: TOrgInvite[]
-  roleOptions: { value: string; label: string; description?: string }[]
-  onSubmit: (params: { email: string; roleType: string }) => void
+  onSubmit: (values: InviteUserValues) => void
   onResend?: (inviteId: string) => void
-} & Omit<IModal, 'onSubmit'>) => {
-  const [email, setEmail] = useState('')
-  const [roleType, setRoleType] = useState('org_admin')
+} & IRoleScopeSources &
+  Omit<IModal, 'onSubmit'>) => {
+  const [sources, modalProps] = splitRoleScopeSources(props)
+  const form = useForm({
+    defaultValues: {
+      email: '',
+      roleId: '',
+      scopeKind: 'org',
+      scopeId: orgId,
+    } as InviteUserValues,
+    validators: { onMount: inviteUserSchema, onChange: inviteUserSchema },
+    onSubmit: ({ value }) => onSubmit(value),
+  })
+
+  const canSubmit = useStore(form.store, (s) => s.canSubmit)
+  const email = useStore(form.store, (s) => s.values.email)
+  const values = useStore(form.store, (s) => s.values)
 
   const normalizedEmail = email.trim().toLowerCase()
   const matchedInvite = normalizedEmail
@@ -42,7 +63,7 @@ export const InviteUserModal = ({
     ? {
         children: isResendPending ? (
           <span className="flex items-center gap-2">
-            <Icon variant="Loading" /> Resending...
+            <Icon variant="Loading" /> Resending invite
           </span>
         ) : (
           <span className="flex items-center gap-2">
@@ -51,14 +72,13 @@ export const InviteUserModal = ({
           </span>
         ),
         disabled: isResendPending,
-        onClick: () =>
-          matchedInvite.id && onResend?.(matchedInvite.id),
+        onClick: () => matchedInvite.id && onResend?.(matchedInvite.id),
         variant: 'primary' as const,
       }
     : {
         children: isPending ? (
           <span className="flex items-center gap-2">
-            <Icon variant="Loading" /> Inviting...
+            <Icon variant="Loading" /> Inviting user
           </span>
         ) : (
           <span className="flex items-center gap-2">
@@ -66,8 +86,8 @@ export const InviteUserModal = ({
             Invite user
           </span>
         ),
-        disabled: !email || isPending,
-        onClick: () => onSubmit({ email, roleType }),
+        disabled: !canSubmit || isPending || roleScopeBlocked(values, sources),
+        onClick: () => form.handleSubmit(),
         variant: 'primary' as const,
       }
 
@@ -80,42 +100,58 @@ export const InviteUserModal = ({
         </Text>
       }
       primaryActionTrigger={primaryActionTrigger}
-      {...props}
+      {...modalProps}
     >
-      <div className="flex flex-col gap-6">
-        {error ? (
-          <Banner theme="error">
-            {error?.error || 'Unable to invite user to organization'}
-          </Banner>
-        ) : null}
+      <form
+        autoComplete="off"
+        noValidate
+        onSubmit={(e) => e.preventDefault()}
+        className="flex flex-col gap-6"
+      >
+        <FormErrorBanner error={inviteError(error)} fallback="Invite failed" />
         {matchedInvite ? (
           <Banner theme="info">
             {email} already has a pending invite. Resend it to send another
-            email.
+            email, or revoke it and invite again to change their access.
           </Banner>
         ) : null}
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="invite-email">
-            Email address of the user you want to invite
-          </Label>
-          <Input
-            id="invite-email"
-            placeholder="user@email.com"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
+
+        <form.Field name="email">
+          {(field) => (
+            <FormInput
+              field={field}
+              id="invite-email"
+              placeholder="user@example.com"
+              type="email"
+              disabled={isPending}
+              labelProps={{ labelText: 'Email address' }}
+            />
+          )}
+        </form.Field>
+
         {matchedInvite ? null : (
-          <Select
-            value={roleType}
-            onChange={(value) => setRoleType(value)}
-            options={roleOptions}
-            labelProps={{ labelText: 'Role' }}
-          />
+          <form.Field name="roleId">
+            {(roleField) => (
+              <form.Field name="scopeKind">
+                {(scopeKindField) => (
+                  <form.Field name="scopeId">
+                    {(scopeIdField) => (
+                      <RoleScopeFields
+                        orgId={orgId}
+                        roleField={roleField}
+                        scopeKindField={scopeKindField}
+                        scopeIdField={scopeIdField}
+                        disabled={isPending}
+                        {...sources}
+                      />
+                    )}
+                  </form.Field>
+                )}
+              </form.Field>
+            )}
+          </form.Field>
         )}
-      </div>
+      </form>
     </Modal>
   )
 }
