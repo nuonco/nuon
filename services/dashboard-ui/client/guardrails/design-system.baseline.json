@@ -240,7 +240,6 @@
   "skeleton": {
     "components/actions/ActionCard/ActionCard.tsx": 3,
     "components/admin/shared/AdminOrgFeaturesPanel/AdminOrgFeaturesPanel.tsx": 2,
-    "components/api-tokens/CreateApiToken/CreateApiToken.tsx": 1,
     "components/approvals/plan-diffs/app-config/AppConfigDiff.tsx": 5,
     "components/approvals/plan-diffs/install-group/InstallGroupDiff.tsx": 5,
     "components/apps/AppInstallSyncsTimeline/AppInstallSyncsTimeline.tsx": 1,
@@ -298,7 +297,6 @@
     "components/runners/RunnerRecentActivity/RunnerRecentActivity.tsx": 2,
     "components/sandbox/SandboxCard/SandboxCard.tsx": 1,
     "components/sandbox/SandboxConfigContextTooltip/SandboxConfigContextTooltip.tsx": 1,
-    "components/service-accounts/CreateServiceAccount/CreateServiceAccount.tsx": 1,
     "components/spotlight/Spotlight/SpotlightModal.tsx": 6,
     "components/stacks/InstallStack/InstallStack.tsx": 2,
     "components/stacks/InstallStackVersions/InstallStackVersions.tsx": 2,
@@ -715,7 +713,6 @@
     "components/runners/RunnerCard/RunnerCard.tsx": 1,
     "components/sandbox/SandboxCard/SandboxCard.tsx": 1,
     "components/sandbox/SandboxRunSwitcher/SandboxRunMenu.tsx": 1,
-    "components/service-accounts/ChangeServiceAccountRole/ChangeServiceAccountRoleContainer.tsx": 1,
     "components/service-accounts/DeleteServiceAccount/DeleteServiceAccountContainer.tsx": 1,
     "components/service-accounts/RenameServiceAccount/RenameServiceAccountContainer.tsx": 1,
     "components/service-accounts/ServiceAccountsTable/ServiceAccountsTable.tsx": 1,
