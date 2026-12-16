@@ -159,3 +159,35 @@ Outputs:
 `)
 	require.NoError(t, ValidateNestedTemplateSecretParams("custom-dns.yaml", validResourceOnly, []string{"RootDomain"}))
 }
+
+func TestNestedSensitiveParametersRequireNoEcho(t *testing.T) {
+	root, err := json.Marshal(map[string]any{
+		"Resources": map[string]any{
+			"Db": map[string]any{
+				"Type": "AWS::CloudFormation::Stack",
+				"Properties": map[string]any{
+					"Parameters": map[string]any{
+						"Password":  map[string]any{"Fn::Sub": "{{resolve:secretsmanager:${MarketplaceSecretArn}:SecretString:input_db_password}}"},
+						"InstallId": map[string]any{"Fn::Sub": "{{resolve:secretsmanager:${MarketplaceSecretArn}:SecretString:install_id}}"},
+						"Name":      map[string]any{"Fn::Sub": "{{resolve:secretsmanager:${MarketplaceSecretArn}:SecretString:input_db_password_name}}"},
+					},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	sensitive, err := NestedStackSensitiveParameters(root, []string{"input_db_password"})
+	require.NoError(t, err)
+	require.Equal(t, map[string][]string{"Db": {"Password"}}, sensitive)
+
+	missing := []byte(`
+Parameters:
+  Password:
+    Type: String
+`)
+	require.ErrorContains(t, ValidateNestedTemplateNoEcho("db.yaml", missing, sensitive["Db"]), "NoEcho")
+
+	set := []byte(`{"Parameters": {"Password": {"Type": "String", "NoEcho": true}}}`)
+	require.NoError(t, ValidateNestedTemplateNoEcho("db.json", set, sensitive["Db"]))
+}

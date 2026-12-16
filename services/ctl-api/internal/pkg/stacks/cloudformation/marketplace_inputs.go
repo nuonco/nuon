@@ -48,6 +48,78 @@ func NestedStackSecretParameters(rootTemplateJSON []byte) (map[string][]string, 
 	return out, nil
 }
 
+// NestedStackSensitiveParameters returns, per nested stack, the parameters that
+// receive one of the given secret keys.
+func NestedStackSensitiveParameters(rootTemplateJSON []byte, secretKeys []string) (map[string][]string, error) {
+	all, err := NestedStackSecretParameters(rootTemplateJSON)
+	if err != nil || len(secretKeys) == 0 {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(rootTemplateJSON, &doc); err != nil {
+		return nil, err
+	}
+	resources, _ := doc["Resources"].(map[string]any)
+	out := map[string][]string{}
+	for logicalID, params := range all {
+		rsrc, _ := resources[logicalID].(map[string]any)
+		props, _ := rsrc["Properties"].(map[string]any)
+		values, _ := props["Parameters"].(map[string]any)
+		for _, param := range params {
+			raw, err := json.Marshal(values[param])
+			if err != nil {
+				return nil, err
+			}
+			for _, key := range secretKeys {
+				if strings.Contains(string(raw), ":SecretString:"+key+"}}") {
+					out[logicalID] = append(out[logicalID], param)
+					break
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// ValidateNestedTemplateNoEcho requires NoEcho on nested parameters that carry
+// secret inputs, or CloudFormation shows the resolved value on the nested stack.
+func ValidateNestedTemplateNoEcho(nestedName string, templateBytes []byte, sensitiveParams []string) error {
+	if len(sensitiveParams) == 0 {
+		return nil
+	}
+	var root yaml.Node
+	if err := yaml.Unmarshal(templateBytes, &root); err != nil {
+		return fmt.Errorf("parse nested template %s: %w", nestedName, err)
+	}
+	params := yamlMapValue(yamlDocument(&root), "Parameters")
+	for _, param := range sensitiveParams {
+		noEcho := yamlMapValue(yamlMapValue(params, param), "NoEcho")
+		if noEcho == nil || !strings.EqualFold(strings.TrimSpace(noEcho.Value), "true") {
+			return fmt.Errorf("nested template %q parameter %q receives a secret input and must set NoEcho: true", nestedName, param)
+		}
+	}
+	return nil
+}
+
+func yamlDocument(root *yaml.Node) *yaml.Node {
+	if root == nil || len(root.Content) == 0 {
+		return nil
+	}
+	return root.Content[0]
+}
+
+func yamlMapValue(node *yaml.Node, key string) *yaml.Node {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return node.Content[i+1]
+		}
+	}
+	return nil
+}
+
 func containsDynamicSecretResolve(v any) bool {
 	switch node := v.(type) {
 	case string:
