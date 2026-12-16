@@ -32,10 +32,13 @@ export const ApiTokensTable = ({
   data,
   isLoading,
   pagination,
+  forAccount = false,
 }: {
   data: TToken[]
   isLoading: boolean
   pagination: { hasNext: boolean; offset: number; limit: number }
+  // One account's tokens: its name and live access are already on the page.
+  forAccount?: boolean
 }) => {
   const columns: ColumnDef<TToken>[] = useMemo(
     () => [
@@ -68,7 +71,9 @@ export const ApiTokensTable = ({
       {
         header: 'Role',
         accessorKey: 'account_role',
-        cell: (props) => <Text variant="body">{props.getValue<string>() || '—'}</Text>,
+        cell: (props) => (
+          <Text variant="body">{props.getValue<string>() || '—'}</Text>
+        ),
       },
       {
         header: 'Created',
@@ -96,15 +101,36 @@ export const ApiTokensTable = ({
   return (
     <Table<TToken>
       tableId="api-tokens"
-      columns={columns}
+      columns={
+        forAccount
+          ? columns.filter(
+              (column) =>
+                column.id !== 'account' &&
+                !(
+                  'accessorKey' in column &&
+                  column.accessorKey === 'account_role'
+                )
+            )
+          : columns
+      }
       data={data}
       isLoading={isLoading}
       pagination={pagination}
+      enableSearch={!forAccount}
       searchPlaceholder="Search tokens"
-      emptyStateProps={{
-        emptyTitle: 'No API tokens yet',
-        emptyMessage: 'Create a token to access the Nuon API for this org.',
-      }}
+      emptyStateProps={
+        forAccount
+          ? {
+              emptyTitle: 'No tokens yet',
+              emptyMessage:
+                'Issue a token when a system needs to authenticate as this account.',
+            }
+          : {
+              emptyTitle: 'No API tokens yet',
+              emptyMessage:
+                'Create a token to access the Nuon API for this org.',
+            }
+      }
     />
   )
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
@@ -8,7 +8,7 @@ import { useOrg } from '@/hooks/use-org'
 import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { createToken } from '@/lib'
-import type { TAccount } from '@/types'
+import type { TAccount, TServiceAccount } from '@/types'
 import { CreateServiceAccountTokenModal } from './ServiceAccountToken'
 
 // Takes an account ID and a label rather than a TAccount, so callers that only know
@@ -34,6 +34,7 @@ export const CreateServiceAccountTokenModalContainer = ({
   const { org } = useOrg()
   const { removeModal } = useSurfaces()
   const { addToast } = useToast()
+  const queryClient = useQueryClient()
   const [createdToken, setCreatedToken] = useState<string | null>(null)
 
   const { mutate, isPending, error } = useMutation({
@@ -55,6 +56,7 @@ export const CreateServiceAccountTokenModalContainer = ({
       }),
     onSuccess: (data) => {
       setCreatedToken(data?.token ?? null)
+      queryClient.invalidateQueries({ queryKey: ['tokens', org?.id] })
       onCreated?.()
       addToast(
         <Toast heading="Token created" theme="success">
@@ -88,12 +90,14 @@ export const CreateServiceAccountTokenModalContainer = ({
 export const CreateServiceAccountTokenButton = ({
   account,
   ...props
-}: { account: TAccount } & Omit<IButtonAsButton, 'children'>) => {
+}: {
+  account: TAccount | TServiceAccount
+} & Omit<IButtonAsButton, 'children'>) => {
   const { addModal } = useSurfaces()
   const modal = (
     <CreateServiceAccountTokenModalContainer
       accountId={account.id || ''}
-      identity={account.email || account.id || ''}
+      identity={account.name || account.email || account.id || ''}
     />
   )
 
@@ -104,7 +108,7 @@ export const CreateServiceAccountTokenButton = ({
       onClick={() => addModal(modal)}
       {...props}
     >
-      Create token
+      Issue token
       {props?.isMenuButton ? <Icon variant="KeyIcon" /> : null}
     </Button>
   )

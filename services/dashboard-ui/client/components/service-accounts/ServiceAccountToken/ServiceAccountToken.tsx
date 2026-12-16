@@ -73,16 +73,16 @@ export const CreateServiceAccountTokenModal = ({
       heading={
         <Text flex className="gap-4" variant="h3" weight="strong">
           <Icon variant="KeyIcon" size="24" />
-          Create token
+          Issue token
         </Text>
       }
       primaryActionTrigger={{
         children: isPending ? (
           <span className="flex items-center gap-2">
-            <Icon variant="Loading" /> Creating token
+            <Icon variant="Loading" /> Issuing token
           </span>
         ) : (
-          'Create token'
+          'Issue token'
         ),
         disabled: isPending,
         onClick: () => onSubmit({ duration, invalidate }),
@@ -93,12 +93,14 @@ export const CreateServiceAccountTokenModal = ({
       <div className="flex flex-col gap-6">
         {error ? (
           <Banner theme="error">
-            {error?.error || 'Unable to create token'}
+            {error?.error || 'Unable to issue token'}
           </Banner>
         ) : null}
 
         <Text>
-          Create a token for <strong>{accountIdentity}</strong>.
+          Issue a token for <strong>{accountIdentity}</strong>. It acts with
+          this account&apos;s current access, and keeps following it when that
+          access changes.
         </Text>
 
         <Select

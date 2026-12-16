@@ -85,9 +85,6 @@ const EditAccessModalContainer = ({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['org-accounts', org?.id] })
       queryClient.invalidateQueries({ queryKey: ['service-accounts', org?.id] })
-      queryClient.invalidateQueries({
-        queryKey: ['service-account', org?.id, accountId],
-      })
       addToast(
         <Toast heading="Access updated" theme="success">
           <Text>Updated access for {accountLabel}.</Text>
