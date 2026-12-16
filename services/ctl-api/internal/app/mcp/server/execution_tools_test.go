@@ -79,7 +79,7 @@ func (s *MCPTestSuite) TestNativeConfiguredExecution() {
 		require.NoError(t, s.deps.DB.WithContext(ctx).Create(binding).Error)
 		return binding
 	}
-	reader := grant(permissions.KindInstall, install.ID, permissions.InstallActionInspect, permissions.InstallRunbookInspect)
+	reader := grant(permissions.KindInstall, install.ID, permissions.InstallActionRead, permissions.InstallRunbookRead)
 	router := tests.NewTestRouter(tests.RouterOptions{L: zap.NewNop(), DB: s.deps.DB, TestOrg: org, TestAcc: acct, NativeAuth: true})
 	for _, svc := range []api.Service{s.deps.Actions, s.deps.Runbooks, s.deps.Notebooks} {
 		require.NoError(t, svc.RegisterPublicRoutes(router))
@@ -195,7 +195,7 @@ func (s *MCPTestSuite) TestNativeConfiguredExecution() {
 	denied(session, "run_action", actionArgs)
 	request("POST", base+"/actions/runs", actionBody, 404)
 	request("POST", base+"/runbooks/"+runbook.ID+"/runs", runbookBody, 404)
-	grant(permissions.KindApp, a.ID, permissions.RunbookInspect, permissions.ActionInspect)
+	grant(permissions.KindApp, a.ID, permissions.RunbookRead, permissions.ActionRead)
 	identityCall(t, session, "get_runbook", map[string]any{"runbook_id": runbook.ID})
 	request("GET", "/v1/apps/"+a.ID+"/actions/"+actionConfig.ActionWorkflowID, nil, 200)
 	require.NoError(t, s.deps.DB.Delete(reader).Error)
@@ -209,7 +209,7 @@ func (s *MCPTestSuite) TestNativeConfiguredExecution() {
 	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount,
 		PrincipalID: acct.ID, RoleID: editor.ID, ScopeKind: permissions.KindInstall, ScopeID: install.ID, Source: app.BindingSourceCustomer}).Error)
 	request("POST", base+"/notebooks", map[string]string{"name": "acme"}, 404)
-	grant(permissions.KindInstall, install.ID, permissions.NotebookCreate, permissions.NotebookUpdate, permissions.NotebookInspect)
+	grant(permissions.KindInstall, install.ID, permissions.NotebookCreate, permissions.NotebookUpdate, permissions.NotebookRead)
 	s.deps.TC.(*temporalclient.MockClient).EXPECT().ExecuteWorkflowInNamespace(gomock.Any(), "installs", gomock.Any(), "Queue", gomock.Any()).Return(nil, errors.New("test Temporal unavailable"))
 	rr := request("POST", base+"/notebooks", map[string]string{"name": "acme"}, 201)
 	var notebook app.Notebook
@@ -254,7 +254,7 @@ func (s *MCPTestSuite) TestNativeConfiguredExecution() {
 	for _, path := range paths {
 		request("GET", path, nil, 404)
 	}
-	grant(permissions.KindOrg, org.ID, permissions.InstallActionInspect, permissions.InstallRunbookInspect)
+	grant(permissions.KindOrg, org.ID, permissions.InstallActionRead, permissions.InstallRunbookRead)
 	for _, path := range paths {
 		request("GET", path, nil, 200)
 	}

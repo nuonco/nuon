@@ -48,7 +48,7 @@ func (s *AppConfigsTestSuite) TestNativeAppAdmissionAndFanout() {
 		}
 		bind(kind, id, refs...)
 	}
-	grant(permissions.KindApp, s.testApp.ID, permissions.AppInspect, permissions.AppConfigWrite, permissions.AppConfigApply, permissions.AppBranchDelete)
+	grant(permissions.KindApp, s.testApp.ID, permissions.AppReadOp, permissions.AppConfigWrite, permissions.AppConfigApply, permissions.AppBranchDelete)
 	grant(permissions.KindInstall, first.ID, permissions.InstallConfigure)
 	svc := s.service.AppsService
 	router := tests.NewTestRouter(tests.RouterOptions{L: svc.l, DB: svc.db, AdditionalMiddlewares: []gin.HandlerFunc{

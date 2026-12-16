@@ -103,8 +103,8 @@ func (s *MCPTestSuite) TestNativeResourceConsumers() {
 		require.NoError(t, s.deps.DB.WithContext(ctx).Create(binding).Error)
 		return binding
 	}
-	reader := grant(permissions.KindInstall, install.ID, permissions.RunnerJobInspect, permissions.RunnerInspect,
-		permissions.LogStreamRead, permissions.TerraformRead, permissions.QueueInspect, permissions.PolicyReportInspect, permissions.WorkflowInspect)
+	reader := grant(permissions.KindInstall, install.ID, permissions.RunnerJobReadOp, permissions.RunnerRead,
+		permissions.LogStreamRead, permissions.TerraformRead, permissions.QueueRead, permissions.PolicyReportRead, permissions.WorkflowRead)
 	router := tests.NewTestRouter(tests.RouterOptions{L: zap.NewNop(), DB: s.deps.DB, TestOrg: org, TestAcc: acct, NativeAuth: true})
 	for _, svc := range []api.Service{s.deps.Runners, s.deps.Queues, s.deps.Reports, s.deps.Bundles} {
 		require.NoError(t, svc.RegisterPublicRoutes(router))
@@ -205,7 +205,7 @@ func (s *MCPTestSuite) TestNativeResourceConsumers() {
 	require.NoError(t, s.deps.DB.Delete(reader).Error)
 	denied("get_deploy_logs", map[string]any{"deploy_id": deploy.ID})
 	request("GET", "/v1/runner-jobs/"+job.ID, nil, 404)
-	jobReader := grant(permissions.KindRunnerJob, job.ID, permissions.RunnerJobInspect, permissions.LogStreamRead)
+	jobReader := grant(permissions.KindRunnerJob, job.ID, permissions.RunnerJobReadOp, permissions.LogStreamRead)
 	identityCall(t, session, "get_deploy_logs", map[string]any{"deploy_id": deploy.ID})
 	request("GET", "/v1/runner-jobs/"+job.ID, nil, 200)
 	denied("get_workflow_step_logs", map[string]any{"step_id": step.ID})
@@ -213,7 +213,7 @@ func (s *MCPTestSuite) TestNativeResourceConsumers() {
 	grant(permissions.KindLogStream, *buildJob.LogStreamID, permissions.LogStreamRead)
 	identityCall(t, session, "get_build_logs", map[string]any{"build_id": build.ID})
 	historyReader := grant(permissions.KindInstall, install.ID, permissions.LogStreamRead,
-		permissions.RunnerInspect, permissions.RunnerJobInspect, permissions.PolicyReportInspect, permissions.TerraformRead, permissions.TerraformCreate)
+		permissions.RunnerRead, permissions.RunnerJobReadOp, permissions.PolicyReportRead, permissions.TerraformRead, permissions.TerraformCreate)
 	request("GET", "/v1/log-streams/"+*job.LogStreamID, nil, 200)
 	for _, ancestor := range []any{deploy, ic, &group} {
 		require.NoError(t, s.deps.DB.Delete(ancestor).Error)
@@ -302,7 +302,7 @@ func (s *MCPTestSuite) TestNativeResourceConsumers() {
 		q := app.Queue{OrgID: &org.ID, OwnerType: ownerType, OwnerID: tc.id, Name: "acme-history", MaxInFlight: 1, MaxDepth: 10}
 		require.NoError(t, s.deps.DB.WithContext(ctx).Create(&q).Error)
 		request("GET", "/v1/queues/"+q.ID, nil, 404)
-		binding := grant(permissions.KindApp, a.ID, permissions.QueueInspect)
+		binding := grant(permissions.KindApp, a.ID, permissions.QueueRead)
 		request("GET", "/v1/queues/"+q.ID, nil, 200)
 		require.NoError(t, s.deps.DB.Delete(tc.owner).Error)
 		request("GET", "/v1/queues/"+q.ID, nil, 200)
