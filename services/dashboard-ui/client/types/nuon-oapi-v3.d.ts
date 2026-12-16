@@ -365,6 +365,34 @@ export interface paths {
      */
     post: operations["PublishAppAWSMarketplaceListing"];
   };
+  "/v1/apps/{app_id}/aws-marketplace/runner-image": {
+    /**
+     * get where the app's AWS Marketplace runner image is copied from and to
+     * @description Returns the runner image the control plane currently ships, the AWS Marketplace repository a seller copies it into by default, and the runner image last recorded for the app's Marketplace installs.
+     */
+    get: operations["GetAppAWSMarketplaceRunnerImage"];
+  };
+  "/v1/apps/{app_id}/aws-marketplace/runner-images": {
+    /**
+     * record the runner image a seller copied into AWS Marketplace
+     * @description Records a runner image the seller copied into their AWS Marketplace container product, and points the runners of the app's Marketplace installs at it. Call this only after the container version that includes the image is published, because AWS Marketplace images cannot be pulled until the version's change set succeeds. Runners switch the next time their container restarts. Installs that are not from AWS Marketplace keep the control plane's runner image.
+     */
+    post: operations["CreateAppAWSMarketplaceRunnerImage"];
+  };
+  "/v1/apps/{app_id}/aws-marketplace/template-revisions": {
+    /**
+     * list AWS Marketplace Quick Launch template revisions
+     * @description Returns the CloudFormation templates the app's Quick Launch delivery option lists, newest first, with how many installs run each one. Templates stay listed until they are retired.
+     */
+    get: operations["GetAppAWSMarketplaceTemplateRevisions"];
+  };
+  "/v1/apps/{app_id}/aws-marketplace/template-revisions/{revision_id}/retire": {
+    /**
+     * retire an AWS Marketplace Quick Launch template revision
+     * @description Removes a template from the app's Quick Launch delivery option through an AWS Marketplace change set. Buyers can no longer launch or update stacks from it. The newest revision cannot be retired.
+     */
+    post: operations["RetireAppAWSMarketplaceTemplateRevision"];
+  };
   "/v1/apps/{app_id}/branches": {
     /**
      * get app branches
@@ -1943,6 +1971,13 @@ export interface paths {
      * @description Returns the values AWS Marketplace stores in the buyer's deployment parameter secret, including a phone home token for the install's latest stack version. Calling it again returns the same token while it is valid.
      */
     post: operations["CreateInstallAWSMarketplaceDeploymentParameters"];
+  };
+  "/v1/installs/{install_id}/aws-marketplace-template": {
+    /**
+     * get the AWS Marketplace template revision an install runs
+     * @description Returns the Quick Launch template revision the install's CloudFormation stack last reported, the newest listed revision, and a CloudFormation console link that updates the stack to the newest revision when it runs an older one.
+     */
+    get: operations["GetInstallAWSMarketplaceTemplate"];
   };
   "/v1/installs/{install_id}/components": {
     /**
@@ -4263,6 +4298,41 @@ export interface components {
       status_description?: string;
       updated_at?: string;
     };
+    "app.AppAWSMarketplaceRunnerImage": {
+      app_id?: string;
+      created_at?: string;
+      created_by_id?: string;
+      digest?: string;
+      id?: string;
+      org_id?: string;
+      repository?: string;
+      source_digest?: string;
+      source_image?: string;
+      tag?: string;
+      updated_at?: string;
+    };
+    "app.AppAWSMarketplaceTemplateRevision": {
+      app_config_id?: string;
+      app_id?: string;
+      change_set_id?: string;
+      created_at?: string;
+      created_by_id?: string;
+      delivery_option_id?: string;
+      id?: string;
+      install_count?: number;
+      key_prefix?: string;
+      marketplace_template_url?: string;
+      newest?: boolean;
+      org_id?: string;
+      package_hash?: string;
+      retire_change_set_id?: string;
+      retired_at?: string;
+      saas_product_id?: string;
+      status?: string;
+      template_url?: string;
+      title?: string;
+      updated_at?: string;
+    };
     "app.AppBranch": {
       app_id?: string;
       configs?: components["schemas"]["app.AppBranchConfig"][];
@@ -5466,6 +5536,13 @@ export interface components {
       app_runner_config?: components["schemas"]["app.AppRunnerConfig"];
       app_sandbox_config?: components["schemas"]["app.AppSandboxConfig"];
       aws_account?: components["schemas"]["app.AWSAccount"];
+      /**
+       * @description AWSMarketplaceLicenseARN is the license AWS granted the buyer for a
+       * Marketplace install. It is recorded for reference; installs are still keyed
+       * by agreement ID.
+       */
+      aws_marketplace_license_arn?: string;
+      aws_marketplace_template?: components["schemas"]["app.InstallAWSMarketplaceTemplate"];
       azure_account?: components["schemas"]["app.AzureAccount"];
       cloud_connection?: components["schemas"]["app.CloudConnection"];
       cloud_connection_id?: string;
@@ -5573,6 +5650,13 @@ export interface components {
       /** @description WorkflowID is populated by handlers that create a workflow. Not persisted. */
       workflow_id?: string;
       workflows?: components["schemas"]["app.Workflow"][];
+    };
+    "app.InstallAWSMarketplaceTemplate": {
+      key_prefix?: string;
+      region?: string;
+      reported_at?: string;
+      revision_id?: string;
+      stack_id?: string;
     };
     "app.InstallActionWorkflow": {
       action_workflow?: components["schemas"]["app.ActionWorkflow"];
@@ -6325,7 +6409,7 @@ export interface components {
       updated_at?: string;
     };
     /** @enum {string} */
-    "app.ManagedServiceAccountPurpose": "stack" | "telemetry_collector" | "phone_home" | "runner_job" | "runner" | "log_stream";
+    "app.ManagedServiceAccountPurpose": "stack" | "telemetry_collector" | "phone_home" | "runner_job" | "runner" | "log_stream" | "aws_marketplace";
     "app.Notebook": {
       cell_count?: number;
       cells?: components["schemas"]["app.NotebookCell"][];
@@ -6836,11 +6920,6 @@ export interface components {
       org_id?: string;
       policies?: components["schemas"]["app.Policy"][];
       role_type?: components["schemas"]["app.RoleType"];
-      /**
-       * @description display + assignability metadata; the single source of truth read by
-       * GET /v1/roles and every role picker. Managed roles are kept in sync
-       * with standardOrgRoles by the authz reconciler.
-       */
       title?: string;
       updated_at?: string;
       version?: number;
@@ -8447,11 +8526,11 @@ export interface components {
     /** @enum {string} */
     "permissions.OperationDomain": "apps" | "installs" | "runners" | "actions" | "infrastructure" | "triggers" | "integrations" | "access" | "observability" | "organization";
     /** @enum {string} */
-    "permissions.OperationID": "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "runner.read" | "runner.control" | "runner.settings.update" | "runner.token.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secret.read" | "app.secret.manage" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.sandbox_build.read" | "app.sandbox_build.create" | "component.read" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.component.build_all" | "component.build.create" | "component.build.read" | "component.build.cancel" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack_connection.read" | "slack_connection.start" | "slack_connection.delete" | "slack_subscription.manage" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.read" | "app.read" | "install.read" | "install.create" | "install.configure" | "install.execute" | "runner_job.read" | "runner_job.cancel" | "log_stream.append" | "workflow.read" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.read" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.read" | "queue.graph.read" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "action.read" | "action.create" | "action.update" | "action.delete" | "action.config.write" | "install.action.read" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.read" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.write" | "install.runbook.read" | "notebook.read" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "org.update" | "org.delete" | "org.telemetry.update" | "member.read" | "member.join" | "member.remove" | "member.role.update" | "invite.read" | "invite.create" | "invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "webhook.read" | "webhook.create" | "webhook.update" | "webhook.delete" | "onboarding.manage" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credential.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete";
+    "permissions.OperationID": "org.update" | "org.delete" | "org.telemetry.update" | "member.read" | "member.join" | "member.remove" | "member.role.update" | "invite.read" | "invite.create" | "invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "webhook.read" | "webhook.create" | "webhook.update" | "webhook.delete" | "onboarding.manage" | "runner.read" | "runner.control" | "runner.settings.update" | "runner.token.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "action.read" | "action.create" | "action.update" | "action.delete" | "action.config.write" | "install.action.read" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.read" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.write" | "install.runbook.read" | "notebook.read" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack_connection.read" | "slack_connection.start" | "slack_connection.delete" | "slack_subscription.manage" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secret.read" | "app.secret.manage" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.sandbox_build.read" | "app.sandbox_build.create" | "component.read" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.component.build_all" | "component.build.create" | "component.build.read" | "component.build.cancel" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.read" | "app.read" | "install.read" | "install.create" | "install.configure" | "install.execute" | "runner_job.read" | "runner_job.cancel" | "log_stream.append" | "workflow.read" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.read" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.read" | "queue.graph.read" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credential.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete";
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
     /** @enum {string} */
-    "permissions.ResourceKind": "workflow" | "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job";
+    "permissions.ResourceKind": "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "workflow" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job";
     "permissions.Set": {
       [key: string]: components["schemas"]["permissions.Permission"];
     };
@@ -8995,6 +9074,13 @@ export interface components {
     };
     /** @enum {string} */
     "service.AWSMarketplaceEnrollmentStatus": "ready" | "pending" | "setup_incomplete" | "addon_required" | "region_required";
+    "service.AWSMarketplaceInstallTemplate": {
+      current?: components["schemas"]["app.AppAWSMarketplaceTemplateRevision"];
+      latest?: components["schemas"]["app.AppAWSMarketplaceTemplateRevision"];
+      reported?: components["schemas"]["app.InstallAWSMarketplaceTemplate"];
+      up_to_date?: boolean;
+      update_url?: string;
+    };
     "service.AWSMarketplaceListing": {
       app_config_id?: string;
       auto_publish_templates?: boolean;
@@ -9031,6 +9117,18 @@ export interface components {
       submitted_hash?: string;
       submitted_product_id?: string;
       template_url?: string;
+    };
+    "service.AWSMarketplaceRunnerImageRecorded": {
+      runner_image?: components["schemas"]["app.AppAWSMarketplaceRunnerImage"];
+      updated_runner_groups?: number;
+    };
+    "service.AWSMarketplaceRunnerImageTarget": {
+      container_product_id?: string;
+      latest?: components["schemas"]["app.AppAWSMarketplaceRunnerImage"];
+      repository?: string;
+      repository_prefix?: string;
+      source_repository?: string;
+      source_tag?: string;
     };
     "service.AWSMarketplaceStagedPackage": {
       bucket?: string;
@@ -9483,6 +9581,13 @@ export interface components {
       images?: string[];
       release_notes?: string;
       version?: string;
+    };
+    "service.CreateAWSMarketplaceRunnerImageRequest": {
+      digest?: string;
+      repository?: string;
+      source_digest?: string;
+      source_image?: string;
+      tag?: string;
     };
     "service.CreateActionWorkflowConfigRequest": {
       app_config_id: string;
@@ -14373,6 +14478,172 @@ export interface operations {
     };
   };
   /**
+   * get where the app's AWS Marketplace runner image is copied from and to
+   * @description Returns the runner image the control plane currently ships, the AWS Marketplace repository a seller copies it into by default, and the runner image last recorded for the app's Marketplace installs.
+   */
+  GetAppAWSMarketplaceRunnerImage: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceRunnerImageTarget"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * record the runner image a seller copied into AWS Marketplace
+   * @description Records a runner image the seller copied into their AWS Marketplace container product, and points the runners of the app's Marketplace installs at it. Call this only after the container version that includes the image is published, because AWS Marketplace images cannot be pulled until the version's change set succeeds. Runners switch the next time their container restarts. Installs that are not from AWS Marketplace keep the control plane's runner image.
+   */
+  CreateAppAWSMarketplaceRunnerImage: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.CreateAWSMarketplaceRunnerImageRequest"];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceRunnerImageRecorded"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * list AWS Marketplace Quick Launch template revisions
+   * @description Returns the CloudFormation templates the app's Quick Launch delivery option lists, newest first, with how many installs run each one. Templates stay listed until they are retired.
+   */
+  GetAppAWSMarketplaceTemplateRevisions: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.AppAWSMarketplaceTemplateRevision"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * retire an AWS Marketplace Quick Launch template revision
+   * @description Removes a template from the app's Quick Launch delivery option through an AWS Marketplace change set. Buyers can no longer launch or update stacks from it. The newest revision cannot be retired.
+   */
+  RetireAppAWSMarketplaceTemplateRevision: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description template revision ID */
+        revision_id: string;
+      };
+    };
+    responses: {
+      /** @description Accepted */
+      202: {
+        content: {
+          "application/json": components["schemas"]["app.AppAWSMarketplaceTemplateRevision"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
    * get app branches
    * @description Returns all branches for the provided app.
    */
@@ -17835,6 +18106,8 @@ export interface operations {
         s3_bucket_region: string;
         /** @description key prefix of the nested templates, ending with / */
         s3_key_prefix?: string;
+        /** @description URL the deprovision hook calls to recheck the buyer's agreement */
+        agreement_check_url?: string;
       };
       path: {
         /** @description app ID */
@@ -26405,6 +26678,56 @@ export interface operations {
       201: {
         content: {
           "application/json": components["schemas"]["service.AWSMarketplaceDeploymentParameters"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * get the AWS Marketplace template revision an install runs
+   * @description Returns the Quick Launch template revision the install's CloudFormation stack last reported, the newest listed revision, and a CloudFormation console link that updates the stack to the newest revision when it runs an older one.
+   */
+  GetInstallAWSMarketplaceTemplate: {
+    parameters: {
+      path: {
+        /** @description install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceInstallTemplate"];
         };
       };
       /** @description Bad Request */
