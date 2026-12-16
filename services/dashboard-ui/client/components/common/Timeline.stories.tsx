@@ -469,3 +469,12 @@ export const UsageExamples = () => (
     </div>
   </div>
 )
+
+export const Loading = () => (
+  <Timeline
+    events={[]}
+    eventCount={4}
+    isLoading
+    pagination={{ offset: 0, limit: 10, hasNext: false }}
+  />
+)

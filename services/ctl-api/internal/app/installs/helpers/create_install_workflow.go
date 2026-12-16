@@ -13,6 +13,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/generics"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/driftresolution"
 	signaldb "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal/db"
 )
 
@@ -84,7 +85,6 @@ func (s *Helpers) prepareInstallWorkflow(ctx context.Context,
 	if err := s.CheckInstallRunnerForWorkflow(ctx, installID, workflowType, metadata); err != nil {
 		return nil, "", err
 	}
-
 	approvalOption := app.InstallApprovalOptionPrompt
 	installConfig, err := s.GetLatestInstallConfig(ctx, installID)
 	if err != nil {
@@ -97,7 +97,10 @@ func (s *Helpers) prepareInstallWorkflow(ctx context.Context,
 
 	metadata["install_id"] = installID
 	var install app.Install
-	if res := s.db.WithContext(ctx).Where("id = ?", installID).First(&install); res.Error == nil && install.Name != "" {
+	if err := s.db.WithContext(ctx).Select("org_id", "name").Where(app.Install{ID: installID}).First(&install).Error; err != nil {
+		return nil, "", errors.Wrap(err, "unable to get install")
+	}
+	if install.Name != "" {
 		metadata[app.WorkflowMetadataKeyOwnerName] = install.Name
 	}
 
@@ -124,6 +127,7 @@ func (s *Helpers) prepareInstallWorkflow(ctx context.Context,
 	}
 
 	installWorkflow := app.Workflow{
+		OrgID:     install.OrgID,
 		Type:      workflowType,
 		OwnerID:   installID,
 		OwnerType: "installs",
@@ -164,9 +168,43 @@ func (s *Helpers) rolloutGroupInstallApprovalOption(ctx context.Context, workflo
 }
 
 func (s *Helpers) insertInstallWorkflow(ctx context.Context, installWorkflow *app.Workflow, installName string) (*app.Workflow, error) {
-	res := s.db.WithContext(ctx).Create(installWorkflow)
-	if res.Error != nil {
-		return nil, errors.Wrap(res.Error, "unable to create install workflow")
+	metadata := workflowMetadataMap(installWorkflow)
+	db := s.db.WithContext(ctx)
+	create := func(tx *gorm.DB) error {
+		return errors.Wrap(tx.Create(installWorkflow).Error, "unable to create install workflow")
+	}
+	guard := installWorkflow.Type == app.WorkflowTypeReconcile
+	if !guard && DeploysToInstall(installWorkflow.Type, metadata, installWorkflow.PlanOnly) {
+		enabled, err := s.featuresClient.OrgHasFeature(ctx, installWorkflow.OrgID, app.OrgFeatureReconcile)
+		if err != nil {
+			return nil, err
+		}
+		guard = enabled
+		if !enabled {
+			if err := s.checkActiveReconcile(ctx, installWorkflow.OwnerID, false); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if guard {
+		err := db.Transaction(func(tx *gorm.DB) error {
+			install, err := driftresolution.LockInstall(ctx, tx, installWorkflow.OwnerID)
+			if err != nil {
+				return err
+			}
+			if installWorkflow.Type != app.WorkflowTypeReconcile && install.EffectiveReconcileMode() != app.InstallReconcileModeOff {
+				return reconcileModeConflict(install.ID, install.ReconcileMode)
+			}
+			if err := s.WithDB(tx).checkActiveReconcile(ctx, install.ID, true); err != nil {
+				return err
+			}
+			return create(tx)
+		})
+		if err != nil {
+			return nil, err
+		}
+	} else if err := create(db); err != nil {
+		return nil, err
 	}
 
 	cctx.GetLogger(ctx, s.l).Info("flow telemetry",

@@ -5,6 +5,7 @@ import { getOrg } from '@/lib/ctl-api/orgs/get-org'
 import {
   installPathnameSuffix,
   isNewInstallIAEnabled,
+  usesReconcileHistory,
 } from '@/lib/install-path'
 import { queryClient } from '@/lib/query-client'
 
@@ -77,6 +78,26 @@ export const redirectNestedInstallRoute = async ({
   if (!install.app_id || install.app_id === params.appId) return null
   return redirect(
     `/${params.orgId}/apps/${install.app_id}/installs/${params.installId}${tail}`
+  )
+}
+
+export const redirectDeploymentsRoute = async ({
+  params,
+}: LoaderFunctionArgs) => {
+  const { orgId, appId, installId } = params
+  if (!orgId || !appId || !installId) return null
+  const org = await queryClient.ensureQueryData({
+    queryKey: ['org', orgId],
+    queryFn: () => getOrg({ orgId }),
+  })
+  if (!org.features?.reconcile) return null
+  const install = await queryClient.fetchQuery({
+    queryKey: ['install', orgId, installId],
+    queryFn: () => getInstall({ orgId, installId }),
+  })
+  if (!usesReconcileHistory(org.features, install.reconcile_mode)) return null
+  return redirect(
+    `/${orgId}/apps/${install.app_id || appId}/installs/${installId}/reconcile/history`
   )
 }
 

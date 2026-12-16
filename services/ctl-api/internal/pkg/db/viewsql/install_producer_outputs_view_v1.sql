@@ -50,6 +50,7 @@ CROSS JOIN LATERAL (
     SELECT ro.outputs
     FROM install_run_outputs_view_v1 ro
     WHERE ro.owner_type = p.owner_type AND ro.owner_id = p.source_id
+    OFFSET 0
 ) merged
 UNION ALL
 SELECT

@@ -1,4 +1,14 @@
-import type { TDriftedObject } from '@/types/ctl-api.types'
+import type {
+  TDriftedObject,
+  TInstallResourceSyncStatusResource,
+} from '@/types/ctl-api.types'
+
+export const isStackSetupPending = (stack?: TInstallResourceSyncStatusResource) =>
+  stack?.category === 'changes-not-applied' &&
+  !stack.applied_config_id &&
+  !stack.stack?.applied_version_id &&
+  !stack.stack?.desired_version_id &&
+  !stack.stack?.desired_version_status
 
 // Reserved prefix for auto-generated per-component install-level override
 // inputs (Helm values, Terraform vars, enabled toggle, ...). Must match the Go

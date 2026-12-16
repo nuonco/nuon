@@ -37,6 +37,7 @@ func TestWorkflowTypeRequiresLiveInstallRunner(t *testing.T) {
 		WorkflowTypeComponentEnabled,
 		WorkflowTypeComponentDisabled,
 		WorkflowTypeRecoverHelmRelease,
+		WorkflowTypeReconcile,
 	}
 	for _, wt := range live {
 		if !wt.RequiresLiveInstallRunner() {
