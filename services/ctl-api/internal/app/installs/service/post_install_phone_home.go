@@ -416,6 +416,9 @@ func (s *service) updateInstallPhoneHome(ctx context.Context, stackVersion *app.
 			zap.String("install_id", installID),
 		)
 	}
+	if err := s.helpers.RecordMarketplaceTemplate(ctx, installID, map[string]any(*req)); err != nil {
+		s.l.Warn("unable to record aws marketplace template", zap.String("install_id", installID), zap.Error(err))
+	}
 
 	ctx = cctx.SetOrgIDContext(ctx, stackVersion.OrgID)
 	ctx = cctx.SetAccountIDContext(ctx, stackVersion.CreatedByID)

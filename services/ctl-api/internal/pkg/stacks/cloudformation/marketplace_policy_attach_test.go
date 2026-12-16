@@ -12,6 +12,7 @@ import (
 
 // requireNoUnpinnedPolicyAttach mirrors the AWS Marketplace template scan: every allow
 // statement that can attach or put a policy must pin it with iam:PolicyARN or
+// iam:PermissionsBoundary, and iam:CreateRole or a put action is only pinned by
 // iam:PermissionsBoundary.
 func requireNoUnpinnedPolicyAttach(t *testing.T, resources map[string]any) {
 	t.Helper()
@@ -32,11 +33,16 @@ func requireNoUnpinnedPolicyAttach(t *testing.T, resources map[string]any) {
 	for _, d := range docs {
 		for _, raw := range d.(map[string]any)["Statement"].([]any) {
 			stmt := raw.(map[string]any)
-			if stmt["Effect"] != "Allow" || hasAttachScopingCondition(stmt) {
+			policyARN, boundary := attachScopingKeys(stmt)
+			if stmt["Effect"] != "Allow" || boundary {
 				continue
 			}
+			flaggedActions := append(append([]string{}, unboundableAttachActions...), boundedAttachActions...)
+			if policyARN {
+				flaggedActions = policyARNUnpinnedActions
+			}
 			for _, a := range extractStringList(stmt["Action"]) {
-				for _, flagged := range append(append([]string{}, unboundableAttachActions...), boundedAttachActions...) {
+				for _, flagged := range flaggedActions {
 					require.False(t, actionPatternMatches(a, flagged), "unpinned %s in %v", a, stmt)
 				}
 			}
@@ -130,7 +136,7 @@ func TestPinsPolicyAttachGrantsToWorkloadBoundary(t *testing.T) {
 							map[string]any{
 								"Sid":      "Roles",
 								"Effect":   "Allow",
-								"Action":   []any{"iam:CreateRole", "iam:AttachRolePolicy", "iam:PutRolePolicy"},
+								"Action":   []any{"iam:CreateRole", "iam:TagRole", "iam:AttachRolePolicy", "iam:PutRolePolicy"},
 								"Resource": roleARN,
 								"Condition": map[string]any{
 									"StringEquals": map[string]any{"aws:ResourceTag/team": "acme"},
@@ -153,20 +159,21 @@ func TestPinsPolicyAttachGrantsToWorkloadBoundary(t *testing.T) {
 
 	got := compile(t, resources)
 	requireNoUnpinnedPolicyAttach(t, got)
+	requireNoDependencyCycle(t, got)
 
 	stmts := got["ProvisionRole"].(map[string]any)["Properties"].(map[string]any)["Policies"].([]any)[0].(map[string]any)["PolicyDocument"].(map[string]any)["Statement"].([]any)
 	require.Len(t, stmts, 3)
 
 	rest := stmts[0].(map[string]any)
 	require.Equal(t, "Roles", rest["Sid"])
-	require.Equal(t, "iam:CreateRole", rest["Action"])
+	require.Equal(t, "iam:TagRole", rest["Action"])
 
 	pinned := stmts[1].(map[string]any)
 	require.Equal(t, "RolesBounded", pinned["Sid"])
-	require.Equal(t, []any{"iam:AttachRolePolicy", "iam:PutRolePolicy"}, pinned["Action"])
+	require.Equal(t, []any{"iam:CreateRole", "iam:AttachRolePolicy", "iam:PutRolePolicy"}, pinned["Action"])
 	eq := pinned["Condition"].(map[string]any)["StringEquals"].(map[string]any)
 	require.Equal(t, "acme", eq["aws:ResourceTag/team"])
-	require.Equal(t, workloadBoundaryARN(), eq["iam:PermissionsBoundary"])
+	require.Equal(t, map[string]any{"Ref": workloadBoundaryID}, eq["iam:PermissionsBoundary"])
 
 	untouched := stmts[2].(map[string]any)
 	require.NotContains(t, untouched["Condition"].(map[string]any), "StringEquals")
@@ -186,7 +193,156 @@ func TestPinsPolicyAttachGrantsToWorkloadBoundary(t *testing.T) {
 		}
 	}
 	require.NotNil(t, folded)
-	require.Equal(t, []string{"iam:AttachRolePolicy", "iam:PutRolePolicy"}, extractStringList(folded["Action"]))
+	require.Equal(t, []string{"iam:AttachRolePolicy", "iam:CreateRole", "iam:PutRolePolicy"}, extractStringList(folded["Action"]))
+	require.Equal(t, workloadBoundaryARN(), folded["Condition"].(map[string]any)["StringEquals"].(map[string]any)["iam:PermissionsBoundary"])
+	require.False(t, referencesLogicalID(boundary, workloadBoundaryID), "the boundary must not reference itself")
+}
+
+func TestPinsCreateRoleInSharedPoliciesToBoundaryRef(t *testing.T) {
+	const id = "mpinstall0000000000000000a"
+	createRole := map[string]any{
+		"Effect":   "Allow",
+		"Action":   "iam:CreateRole",
+		"Resource": "arn:aws:iam::*:role/" + id + "-*",
+	}
+	resources := map[string]any{
+		"PhoneHomeFunction": phoneHomeFixture(id),
+		"SharedPolicy": map[string]any{
+			"Type": "AWS::IAM::ManagedPolicy",
+			"Properties": map[string]any{
+				"ManagedPolicyName": id + "-shared",
+				"PolicyDocument":    map[string]any{"Version": "2012-10-17", "Statement": []any{createRole}},
+			},
+		},
+		"InlinePolicy": map[string]any{
+			"Type": "AWS::IAM::Policy",
+			"Properties": map[string]any{
+				"PolicyName":     "inline",
+				"Roles":          []any{map[string]any{"Ref": "ProvisionRole"}},
+				"PolicyDocument": map[string]any{"Version": "2012-10-17", "Statement": []any{createRole}},
+			},
+		},
+		"ProvisionRole": map[string]any{
+			"Type": "AWS::IAM::Role",
+			"Properties": map[string]any{
+				"RoleName":          id + "-provision",
+				"ManagedPolicyArns": []any{map[string]any{"Ref": "SharedPolicy"}},
+			},
+		},
+	}
+
+	got := compile(t, resources)
+	requireNoUnpinnedPolicyAttach(t, got)
+	requireNoDependencyCycle(t, got)
+
+	for _, policyID := range []string{"SharedPolicy", "InlinePolicy"} {
+		stmt := got[policyID].(map[string]any)["Properties"].(map[string]any)["PolicyDocument"].(map[string]any)["Statement"].([]any)[0].(map[string]any)
+		require.Equal(t, "iam:CreateRole", stmt["Action"], policyID)
+		require.Equal(t, map[string]any{"StringEquals": map[string]any{"iam:PermissionsBoundary": map[string]any{"Ref": workloadBoundaryID}}}, stmt["Condition"], policyID)
+	}
+	require.Equal(t, map[string]any{"Ref": workloadBoundaryID}, got["ProvisionRole"].(map[string]any)["Properties"].(map[string]any)["PermissionsBoundary"])
+	require.False(t, referencesLogicalID(got[workloadBoundaryID], workloadBoundaryID), "the boundary must not reference itself")
+}
+
+func TestWorstCaseBoundaryRefIsTheFullARN(t *testing.T) {
+	require.Equal(t, renderWorstCaseSub(workloadBoundaryARN()["Fn::Sub"]), worstCaseRefString(workloadBoundaryID))
+	require.Greater(t, len(worstCaseRefString(workloadBoundaryID)), 64+len("-workload-boundary"))
+}
+
+// requireNoDependencyCycle fails when the template's resources depend on each other in a
+// loop through Ref, Fn::GetAtt, Fn::Sub variables, or DependsOn, which CloudFormation rejects.
+func requireNoDependencyCycle(t *testing.T, resources map[string]any) {
+	t.Helper()
+	deps := map[string]map[string]bool{}
+	for id, raw := range resources {
+		deps[id] = map[string]bool{}
+		rsrc, _ := raw.(map[string]any)
+		for _, dep := range extractAnyList(rsrc["DependsOn"]) {
+			if s, ok := dep.(string); ok {
+				deps[id][s] = true
+			}
+		}
+		collectResourceDeps(rsrc["Properties"], resources, deps[id])
+	}
+
+	const (
+		unvisited = iota
+		visiting
+		done
+	)
+	state := map[string]int{}
+	var visit func(id string, path []string)
+	visit = func(id string, path []string) {
+		switch state[id] {
+		case visiting:
+			require.Failf(t, "circular dependency", "%s -> %s", strings.Join(path, " -> "), id)
+			return
+		case done:
+			return
+		}
+		state[id] = visiting
+		for _, dep := range sortedKeys(deps[id]) {
+			visit(dep, append(path, id))
+		}
+		state[id] = done
+	}
+	for _, id := range sortedKeys(deps) {
+		visit(id, nil)
+	}
+}
+
+func collectResourceDeps(v any, resources map[string]any, out map[string]bool) {
+	add := func(name string) {
+		name = strings.SplitN(name, ".", 2)[0]
+		if _, ok := resources[name]; ok {
+			out[name] = true
+		}
+	}
+	switch node := v.(type) {
+	case map[string]any:
+		if ref, ok := node["Ref"].(string); ok && len(node) == 1 {
+			add(ref)
+			return
+		}
+		if getAtt, ok := node["Fn::GetAtt"]; ok && len(node) == 1 {
+			switch g := getAtt.(type) {
+			case []any:
+				if len(g) > 0 {
+					if name, ok := g[0].(string); ok {
+						add(name)
+					}
+				}
+			case string:
+				add(g)
+			}
+			return
+		}
+		if sub, ok := node["Fn::Sub"]; ok && len(node) == 1 {
+			body := ""
+			switch s := sub.(type) {
+			case string:
+				body = s
+			case []any:
+				if len(s) > 0 {
+					body, _ = s[0].(string)
+				}
+				if len(s) > 1 {
+					collectResourceDeps(s[1], resources, out)
+				}
+			}
+			for _, m := range subVarPattern.FindAllStringSubmatch(body, -1) {
+				add(m[1])
+			}
+			return
+		}
+		for _, child := range node {
+			collectResourceDeps(child, resources, out)
+		}
+	case []any:
+		for _, child := range node {
+			collectResourceDeps(child, resources, out)
+		}
+	}
 }
 
 func TestRejectsUnpinnablePolicyAttachGrants(t *testing.T) {
@@ -311,10 +467,112 @@ func TestNegatedPolicyARNConditionDoesNotPinAttach(t *testing.T) {
 		"Resource":  "*",
 		"Condition": map[string]any{"StringNotEquals": map[string]any{"iam:PolicyARN": "arn:aws:iam::aws:policy/AdministratorAccess"}},
 	}
-	require.False(t, hasAttachScopingCondition(stmt))
+	policyARN, boundary := attachScopingKeys(stmt)
+	require.False(t, policyARN)
+	require.False(t, boundary)
 
 	stmt["Condition"] = map[string]any{"ArnLike": map[string]any{"iam:PolicyARN": "arn:aws:iam::*:policy/acme-*"}}
-	require.True(t, hasAttachScopingCondition(stmt))
+	policyARN, boundary = attachScopingKeys(stmt)
+	require.True(t, policyARN)
+	require.False(t, boundary)
+}
+
+func TestSplitsCreateRoleOutOfPolicyARNScopedStatements(t *testing.T) {
+	const id = "mpinstall0000000000000000a"
+	roleARN := "arn:aws:iam::*:role/" + id + "-*"
+	policyARN := map[string]any{"ArnLike": map[string]any{"iam:PolicyARN": "arn:aws:iam::*:policy/acme-*"}}
+	resources := map[string]any{
+		"PhoneHomeFunction": phoneHomeFixture(id),
+		"Role": roleWithStatements(
+			map[string]any{
+				"Sid":      "Attach",
+				"Effect":   "Allow",
+				"Action":   []any{"iam:AttachRolePolicy", "iam:CreateRole"},
+				"Resource": roleARN,
+				"Condition": map[string]any{
+					"ArnLike":      policyARN["ArnLike"],
+					"StringEquals": map[string]any{"aws:ResourceTag/team": "acme"},
+				},
+			},
+			map[string]any{
+				"Effect":    "Allow",
+				"Action":    []any{"iam:PutRolePolicy", "iam:CreateRole"},
+				"Resource":  roleARN,
+				"Condition": policyARN,
+			},
+			map[string]any{
+				"Effect":    "Allow",
+				"Action":    []any{"iam:AttachRolePolicy", "iam:AttachGroupPolicy", "iam:DetachRolePolicy"},
+				"Resource":  roleARN,
+				"Condition": policyARN,
+			},
+		),
+	}
+	resources["Role"].(map[string]any)["Properties"].(map[string]any)["RoleName"] = id + "-provision"
+
+	got := compile(t, resources)
+	requireNoUnpinnedPolicyAttach(t, got)
+	requireNoDependencyCycle(t, got)
+
+	stmts := got["Role"].(map[string]any)["Properties"].(map[string]any)["Policies"].([]any)[0].(map[string]any)["PolicyDocument"].(map[string]any)["Statement"].([]any)
+	require.Len(t, stmts, 4)
+	boundaryRef := map[string]any{"Ref": workloadBoundaryID}
+
+	attach := stmts[0].(map[string]any)
+	require.Equal(t, "Attach", attach["Sid"])
+	require.Equal(t, "iam:AttachRolePolicy", attach["Action"])
+	require.Equal(t, policyARN["ArnLike"], attach["Condition"].(map[string]any)["ArnLike"])
+	require.NotContains(t, attach["Condition"].(map[string]any)["StringEquals"], "iam:PermissionsBoundary")
+
+	createRole := stmts[1].(map[string]any)
+	require.Equal(t, "AttachBounded", createRole["Sid"])
+	require.Equal(t, "iam:CreateRole", createRole["Action"])
+	require.Equal(t, map[string]any{
+		"StringEquals": map[string]any{"aws:ResourceTag/team": "acme", "iam:PermissionsBoundary": boundaryRef},
+	}, createRole["Condition"])
+
+	puts := stmts[2].(map[string]any)
+	require.Equal(t, []any{"iam:PutRolePolicy", "iam:CreateRole"}, puts["Action"])
+	require.Equal(t, map[string]any{"StringEquals": map[string]any{"iam:PermissionsBoundary": boundaryRef}}, puts["Condition"])
+
+	untouched := stmts[3].(map[string]any)
+	require.Equal(t, []any{"iam:AttachRolePolicy", "iam:AttachGroupPolicy", "iam:DetachRolePolicy"}, untouched["Action"])
+	require.Equal(t, policyARN, untouched["Condition"])
+}
+
+func TestKeepsStatementsPinnedToABoundary(t *testing.T) {
+	stmt := map[string]any{
+		"Effect":    "Allow",
+		"Action":    []any{"iam:CreateRole", "iam:AttachRolePolicy"},
+		"Resource":  "*",
+		"Condition": map[string]any{"StringEquals": map[string]any{"iam:PermissionsBoundary": "arn:aws:iam::*:policy/acme-boundary"}},
+	}
+	keep, attach, err := unscopedAttachActions("Role", stmt)
+	require.NoError(t, err)
+	require.Empty(t, keep)
+	require.Empty(t, attach)
+}
+
+func TestRejectsWildcardsCoveringCreateRole(t *testing.T) {
+	for name, tc := range map[string]struct {
+		action    string
+		condition map[string]any
+		covered   string
+	}{
+		"create wildcard":   {action: "iam:Create*", covered: "iam:CreateRole"},
+		"role wildcard":     {action: "iam:*Role", covered: "iam:CreateRole"},
+		"service wildcard":  {action: "iam:*", covered: "iam:AttachRolePolicy, iam:AttachUserPolicy, iam:CreateRole, iam:PutRolePolicy, iam:PutUserPolicy, iam:AttachGroupPolicy, iam:PutGroupPolicy"},
+		"policy arn scoped": {action: "iam:*", condition: map[string]any{"ArnLike": map[string]any{"iam:PolicyARN": "arn:aws:iam::*:policy/acme-*"}}, covered: "iam:CreateRole, iam:PutRolePolicy, iam:PutUserPolicy"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stmt := map[string]any{"Effect": "Allow", "Action": tc.action, "Resource": "*"}
+			if tc.condition != nil {
+				stmt["Condition"] = tc.condition
+			}
+			_, _, err := unscopedAttachActions("Role", stmt)
+			require.EqualError(t, err, "Role grants "+tc.action+", which covers "+tc.covered+"; AWS Marketplace templates must list these actions explicitly so they can be pinned to the workload permissions boundary")
+		})
+	}
 }
 
 func TestStackRegionOutsideResourcesAndOutputs(t *testing.T) {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/transport"
+	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
@@ -33,6 +34,7 @@ type AppBundlesServiceTestDeps struct {
 	L                 *zap.Logger
 	Seeder            *testseed.Seeder
 	AppBundlesService *service
+	RunnersHelpers    *runnershelpers.Helpers
 }
 
 type AppBundlesServiceTestSuite struct {

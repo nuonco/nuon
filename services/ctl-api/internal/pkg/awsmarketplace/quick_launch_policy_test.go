@@ -115,6 +115,10 @@ func TestQuickLaunchPolicyCoversInstallStack(t *testing.T) {
 	cases["lambda:InvokeFunction|deprovision"] = "arn:aws:lambda:" + region + ":" + account + ":function:nuon-deprovision-" + stackGUID
 	cases["iam:CreateRole|setup-guard"] = "arn:aws:iam::" + account + ":role/nuon-setup-guard-" + stackGUID
 	cases["iam:PassRole|deprovision"] = "arn:aws:iam::" + account + ":role/nuon-deprovision-" + stackGUID
+	cases["lambda:CreateFunction|identity-snapshot"] = "arn:aws:lambda:" + region + ":" + account + ":function:nuon-setup-guard-" + stackGUID + "-identity"
+	cases["iam:CreateRole|identity-snapshot"] = "arn:aws:iam::" + account + ":role/nuon-setup-guard-" + stackGUID + "-identity"
+	cases["iam:PassRole|identity-snapshot"] = "arn:aws:iam::" + account + ":role/nuon-setup-guard-" + stackGUID + "-identity"
+	cases["secretsmanager:GetSecretValue|identity-snapshot"] = "arn:aws:secretsmanager:" + region + ":" + account + ":secret:nuon/" + install + "/stack-identity-" + stackGUID + "-AbCdEf"
 	cases["iam:CreateRole|unnamed-role"] = "arn:aws:iam::" + account + ":role/" + install + "-" + strings.Repeat("A", 64-len(install)-1)
 	cases["iam:PassRole|unnamed-role"] = "arn:aws:iam::" + account + ":role/" + install + "-WorkerRole"
 	for _, stack := range stackNames {
