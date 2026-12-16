@@ -6,7 +6,21 @@ export type TRoleAssignment = {
   title: string
   scope: string
   scopeId?: string
+  // One-line scope for lists, such as "App" or "All installs". Lists leave IDs to detail views.
+  summary: string
   readOnly: boolean
+  // Lower ranks list first, so compact lists lead with the broadest access.
+  rank: number
+}
+
+// Org Admin, then other org-wide roles, then every app or install, then one resource.
+export function assignmentRank(
+  systemKey?: string,
+  kind?: string,
+  id?: string
+): number {
+  if (kind === 'org') return systemKey === 'org_admin' ? 0 : 1
+  return id === '*' ? 2 : 3
 }
 
 export const isReadOnlyBinding = (binding: TRoleBinding) =>
@@ -18,6 +32,17 @@ export function formatWildcardScope(kind: string): string {
     return `All ${kind}s · current and future`
   }
   return `${humanize(kind)} · All of this kind`
+}
+
+export function compactScope(kind?: string, id?: string): string {
+  if (!kind) return 'Scope unavailable'
+  if (kind === 'org') return 'Org-wide'
+  if (id === '*') {
+    return kind === 'app' || kind === 'install'
+      ? `All ${kind}s`
+      : `All ${humanize(kind).toLowerCase()}`
+  }
+  return humanize(kind)
 }
 
 export function roleAssignments(
@@ -44,7 +69,9 @@ export function roleAssignments(
               ? binding.org_id
               : undefined
             : scopeId,
+        summary: compactScope(kind, scopeId),
         readOnly: isReadOnlyBinding(binding),
+        rank: assignmentRank(binding?.role?.system_key, kind, scopeId),
       }
     })
   }
@@ -55,7 +82,9 @@ export function roleAssignments(
       role.title ||
       (role.role_type ? roleTitle(role.role_type) : 'Unknown role'),
     scope: 'Legacy role · Scope unavailable',
+    summary: 'Legacy role',
     readOnly: false,
+    rank: role.role_type === 'org_admin' ? 0 : 1,
   }))
 }
 

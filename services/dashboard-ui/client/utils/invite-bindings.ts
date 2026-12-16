@@ -5,7 +5,12 @@ import type {
   TResourceKind,
   TRoleDefinitionView,
 } from '@/types'
-import { formatWildcardScope, type TRoleAssignment } from './role-bindings'
+import {
+  assignmentRank,
+  compactScope,
+  formatWildcardScope,
+  type TRoleAssignment,
+} from './role-bindings'
 import { humanize } from './string-utils'
 
 export type TInviteScopeKind = Extract<TResourceKind, 'org' | 'app' | 'install'>
@@ -19,8 +24,7 @@ const SCOPE_LABELS: Record<TInviteScopeKind, string> = {
 }
 
 const INELIGIBLE_REASONS: Record<string, string> = {
-  insufficient_grant_authority:
-    'You can only invite with roles you hold org-wide.',
+  insufficient_grant_authority: 'You can only grant roles you hold org-wide.',
   invalid_definition: 'This role definition is invalid.',
 }
 
@@ -43,12 +47,18 @@ export function inviteRoleOptions(roles: TRoleDefinitionView[]) {
   })
 }
 
+export const supportsScope = (
+  role: TRoleDefinitionView | undefined,
+  kind: TInviteScopeKind
+) => (role?.assignment?.supported_scopes ?? role?.scopes ?? []).includes(kind)
+
 export function inviteScopeOptions(role?: TRoleDefinitionView) {
-  const supported = role?.assignment?.supported_scopes ?? role?.scopes ?? []
-  return SCOPE_KINDS.filter((kind) => supported.includes(kind)).map((kind) => ({
-    value: kind,
-    label: SCOPE_LABELS[kind],
-  }))
+  return SCOPE_KINDS.filter((kind) => supportsScope(role, kind)).map(
+    (kind) => ({
+      value: kind,
+      label: SCOPE_LABELS[kind],
+    })
+  )
 }
 
 export const defaultInviteScopeKind = (
@@ -75,6 +85,8 @@ export function inviteBindingSummary(
           ? formatWildcardScope(kind)
           : (SCOPE_LABELS[kind as TInviteScopeKind] ?? humanize(kind)),
     scopeId: kind === 'org' || id === '*' ? undefined : id,
+    summary: compactScope(kind, id),
+    rank: assignmentRank(role?.system_key, kind, id),
   }
 }
 
@@ -96,7 +108,9 @@ export function inviteAssignments(
           key: 'legacy',
           title: roleTitle(invite.role_type),
           scope: 'Org-wide',
+          summary: 'Org-wide',
           readOnly: false,
+          rank: invite.role_type === 'org_admin' ? 0 : 1,
         },
       ]
     : []
