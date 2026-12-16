@@ -53,7 +53,7 @@ func (a *Activities) RecordInstallDesiredConfig(ctx context.Context, input *Reco
 		return nil, fmt.Errorf("unable to look up install config update: %w", err)
 	}
 	if err == nil {
-		if err := a.enqueueDesiredConfigSignal(ctx, input); err != nil {
+		if err := a.enqueueDesiredConfigSignal(ctx, input, existing.ID); err != nil {
 			return nil, err
 		}
 		return &RecordInstallDesiredConfigOutput{InstallAppConfigVersionID: existing.ID}, nil
@@ -83,14 +83,14 @@ func (a *Activities) RecordInstallDesiredConfig(ctx context.Context, input *Reco
 		a.l.Warn("unable to save config diff blob", zap.Error(err))
 	}
 
-	if err := a.enqueueDesiredConfigSignal(ctx, input); err != nil {
+	if err := a.enqueueDesiredConfigSignal(ctx, input, update.ID); err != nil {
 		return nil, err
 	}
 
 	return &RecordInstallDesiredConfigOutput{InstallAppConfigVersionID: update.ID}, nil
 }
 
-func (a *Activities) enqueueDesiredConfigSignal(ctx context.Context, input *RecordInstallDesiredConfigInput) error {
+func (a *Activities) enqueueDesiredConfigSignal(ctx context.Context, input *RecordInstallDesiredConfigInput, versionID string) error {
 	queue, err := a.queueClient.GetQueueByOwnerAndName(ctx, input.InstallID, "installs", queuenames.InstallSignalsQueueName)
 	if err != nil {
 		return fmt.Errorf("unable to find install signals queue: %w", err)
@@ -98,12 +98,13 @@ func (a *Activities) enqueueDesiredConfigSignal(ctx context.Context, input *Reco
 	if _, err := a.queueClient.EnqueueSignal(ctx, &queueclient.EnqueueSignalRequest{
 		QueueID: queue.ID,
 		Signal: &updateappconfig.Signal{
-			InstallID:      input.InstallID,
-			NewAppConfigID: input.NewAppConfigID,
-			AppBranchRunID: input.AppBranchRunID,
-			InstallGroupID: input.InstallGroupID,
-			TriggeredBy:    "app-branch",
-			Metadata:       map[string]string{"source": "app-branch", "rollout": "desired-only"},
+			InstallAppConfigVersionID: versionID,
+			InstallID:                 input.InstallID,
+			NewAppConfigID:            input.NewAppConfigID,
+			AppBranchRunID:            input.AppBranchRunID,
+			InstallGroupID:            input.InstallGroupID,
+			TriggeredBy:               "app-branch",
+			Metadata:                  map[string]string{"source": "app-branch", "rollout": "desired-only"},
 		},
 		OwnerID:   input.InstallID,
 		OwnerType: "installs",

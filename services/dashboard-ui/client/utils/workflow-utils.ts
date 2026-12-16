@@ -314,6 +314,11 @@ export function getStepBadge(
 ): TBadgeCfg {
   return getStepBadges(step, isApprovalPrompt, planOnly)[0] ?? {}
 }
+
+export function retryStepName(name?: string) {
+  return name?.replace(/\s+\(retry \d+\)$/, '')
+}
+
 /**
  * A step's logical "kind" — stable across retry attempts. Retrying a step
  * creates a new step row that shares the same group and name as the prior

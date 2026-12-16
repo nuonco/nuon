@@ -46,6 +46,12 @@ func (a *AppInputConfig) Indexes(db *gorm.DB) []migrations.Index {
 				"org_id",
 			},
 		},
+		{
+			Name:         indexes.Name(db, &AppInputConfig{}, "active_app_config"),
+			Columns:      []string{"app_config_id", "created_at DESC", "id DESC"},
+			Option:       "WHERE deleted_at = 0",
+			Concurrently: true,
+		},
 	}
 }
 

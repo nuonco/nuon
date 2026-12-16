@@ -59,7 +59,7 @@ func (p *Planner) createActionWorkflowRunPlan(ctx workflow.Context, runID string
 
 	// step 2 - interpolate all variables in the set
 	l.Debug("fetching install state")
-	state, err := activities.AwaitGetInstallStateByInstallID(ctx, run.InstallID)
+	state, err := activities.AwaitGetInstallState(ctx, activities.PlanStateRequest(run.InstallID, run.InstallWorkflow))
 	if err != nil {
 		l.Error("unable to get install state", zap.Error(err))
 		return nil, nil, errors.Wrap(err, "unable to get install state")
