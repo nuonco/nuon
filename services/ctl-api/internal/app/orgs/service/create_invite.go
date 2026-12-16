@@ -77,7 +77,7 @@ func (s *service) createOrgInvite(ctx *gin.Context, scoped bool) {
 		return
 	}
 
-	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgInviteCreate); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.InviteCreate); err != nil {
 		ctx.Error(err)
 		return
 	}

@@ -1,21 +1,21 @@
 package permissions
 
 const (
-	CloudConnectionRead    OperationID = "cloud_connection.read"
-	CloudConnectionCreate  OperationID = "cloud_connection.create"
-	CloudConnectionDelete  OperationID = "cloud_connection.delete"
-	CloudConnectionVerify  OperationID = "cloud_connection.verify"
-	ImageRepositoryRead    OperationID = "image_repository.read"
-	ImageRepositoryCreate  OperationID = "image_repository.create"
-	ImageRepositoryDelete  OperationID = "image_repository.delete"
-	VCSConnectionRead      OperationID = "vcs_connection.read"
-	VCSConnectionCreate    OperationID = "vcs_connection.create"
-	VCSConnectionDelete    OperationID = "vcs_connection.delete"
-	VCSWebhookSubscribe    OperationID = "vcs_webhook.subscribe"
-	SlackRead              OperationID = "slack.read"
-	SlackConnect           OperationID = "slack.connect"
-	SlackDisconnect        OperationID = "slack.disconnect"
-	SlackSubscriptionWrite OperationID = "slack.subscription.write"
+	CloudConnectionRead     OperationID = "cloud_connection.read"
+	CloudConnectionCreate   OperationID = "cloud_connection.create"
+	CloudConnectionDelete   OperationID = "cloud_connection.delete"
+	CloudConnectionVerify   OperationID = "cloud_connection.verify"
+	ImageRepositoryRead     OperationID = "image_repository.read"
+	ImageRepositoryCreate   OperationID = "image_repository.create"
+	ImageRepositoryDelete   OperationID = "image_repository.delete"
+	VCSConnectionRead       OperationID = "vcs_connection.read"
+	VCSConnectionCreate     OperationID = "vcs_connection.create"
+	VCSConnectionDelete     OperationID = "vcs_connection.delete"
+	VCSWebhookSubscribe     OperationID = "vcs_webhook.subscribe"
+	SlackConnectionRead     OperationID = "slack_connection.read"
+	SlackConnectionStart    OperationID = "slack_connection.start"
+	SlackConnectionDelete   OperationID = "slack_connection.delete"
+	SlackSubscriptionManage OperationID = "slack_subscription.manage"
 )
 
 func IntegrationDefinitions() []OperationDefinition {
@@ -32,9 +32,9 @@ func IntegrationDefinitions() []OperationDefinition {
 		{ID: VCSConnectionCreate, Domain: DomainIntegrations, Title: "Connect VCS", Description: "Connect a provider installation to the selected org after the existing provider ownership check.", Scopes: org, Targets: org},
 		{ID: VCSConnectionDelete, Domain: DomainIntegrations, Title: "Delete VCS connections", Description: "Delete organization connections and optionally uninstall the provider app, preserving existing shared-installation effects.", Scopes: org, Targets: org},
 		{ID: VCSWebhookSubscribe, Domain: DomainIntegrations, Title: "Subscribe VCS webhooks", Description: "Enable provider event delivery for a connection and its configured automation.", Scopes: org, Targets: org},
-		{ID: SlackRead, Domain: DomainIntegrations, Title: "Read Slack integration", Description: "Read organization installations, provider channels, links and notification subscriptions.", Scopes: org, Targets: org},
-		{ID: SlackConnect, Domain: DomainIntegrations, Title: "Connect Slack", Description: "Issue the signed OAuth state used to connect a Slack installation to the organization.", Scopes: org, Targets: org},
-		{ID: SlackDisconnect, Domain: DomainIntegrations, Title: "Disconnect Slack", Description: "Remove an organization's Slack installation link and its existing subscription cleanup.", Scopes: org, Targets: org},
-		{ID: SlackSubscriptionWrite, Domain: DomainIntegrations, Title: "Manage Slack subscriptions", Description: "Create, update and delete organization event delivery subscriptions, including their resource filters.", Scopes: org, Targets: org},
+		{ID: SlackConnectionRead, Domain: DomainIntegrations, Title: "Read Slack integration", Description: "Read organization installations, provider channels, links and notification subscriptions.", Scopes: org, Targets: org},
+		{ID: SlackConnectionStart, Domain: DomainIntegrations, Title: "Connect Slack", Description: "Issue the signed OAuth state used to connect a Slack installation to the organization.", Scopes: org, Targets: org},
+		{ID: SlackConnectionDelete, Domain: DomainIntegrations, Title: "Disconnect Slack", Description: "Remove an organization's Slack installation link and its existing subscription cleanup.", Scopes: org, Targets: org},
+		{ID: SlackSubscriptionManage, Domain: DomainIntegrations, Title: "Manage Slack subscriptions", Description: "Create, update and delete organization event delivery subscriptions, including their resource filters.", Scopes: org, Targets: org},
 	}
 }

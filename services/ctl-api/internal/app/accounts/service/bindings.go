@@ -44,9 +44,9 @@ func (s *service) ListRoleDefinitions(ctx *gin.Context) {
 }
 
 func (s *service) bindingPrincipal(ctx *gin.Context, write bool) (*app.Org, *app.Account, error) {
-	memberOperation, serviceOperation := permissions.OrgMembersRead, permissions.ServiceAccountsRead
+	memberOperation, serviceOperation := permissions.MemberRead, permissions.ServiceAccountsRead
 	if write {
-		memberOperation, serviceOperation = permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate
+		memberOperation, serviceOperation = permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate
 	}
 	org, err := cctx.OrgFromContext(ctx)
 	if err != nil {

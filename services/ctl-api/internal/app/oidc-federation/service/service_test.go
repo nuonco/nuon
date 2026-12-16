@@ -89,10 +89,10 @@ func (s *OIDCFederationTestSuite) TestNativePolicyAdmission() {
 					_, caller := s.deps.Seeder.EnsureAccount(s.ctx, t)
 					op := route.op
 					if tc.wrong {
-						op = permissions.OrgInspect
+						op = permissions.OrgReadOp
 					}
 					definition := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme federation manager", Description: "Reader plus one federation operation",
-						Permissions: []permissions.PermissionRef{permissions.OrgRead.Ref(), permissions.SlackConnect.Ref(), op.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+						Permissions: []permissions.PermissionRef{permissions.OrgRead.Ref(), permissions.SlackConnectionStart.Ref(), op.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
 					require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(&definition).Error)
 					require.NoError(t, s.deps.DB.WithContext(s.ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
 						PrincipalID: caller.ID, RoleID: definition.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)

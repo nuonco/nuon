@@ -207,7 +207,7 @@ export function roleRisks(role?: TRoleDefinitionView) {
   if (!operations.some((op) => op.domain)) {
     for (const [id, description] of [
       ['org.delete', 'Can delete the org.'],
-      ['org.member.role.update', 'Can change who has access.'],
+      ['member.role.update', 'Can change who has access.'],
     ] as const) {
       if (
         role?.assignment?.operations?.includes(id) &&

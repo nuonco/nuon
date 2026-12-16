@@ -22,16 +22,16 @@ func (s *OrgsTestSuite) TestNativeOrgWebhooks() {
 		foreign bool
 		status  int
 	}{
-		"read":                 {permissions.OrgWebhooksRead, http.MethodGet, false, http.StatusOK},
-		"create":               {permissions.OrgWebhookCreate, http.MethodPost, false, http.StatusCreated},
-		"update":               {permissions.OrgWebhookUpdate, http.MethodPatch, false, http.StatusOK},
-		"delete":               {permissions.OrgWebhookDelete, http.MethodDelete, false, http.StatusNoContent},
-		"create cannot read":   {permissions.OrgWebhookCreate, http.MethodGet, false, http.StatusForbidden},
-		"read cannot create":   {permissions.OrgWebhooksRead, http.MethodPost, false, http.StatusForbidden},
-		"read cannot update":   {permissions.OrgWebhooksRead, http.MethodPatch, false, http.StatusForbidden},
-		"update cannot delete": {permissions.OrgWebhookUpdate, http.MethodDelete, false, http.StatusForbidden},
-		"foreign update":       {permissions.OrgWebhookUpdate, http.MethodPatch, true, http.StatusNotFound},
-		"foreign delete":       {permissions.OrgWebhookDelete, http.MethodDelete, true, http.StatusNotFound},
+		"read":                 {permissions.WebhookRead, http.MethodGet, false, http.StatusOK},
+		"create":               {permissions.WebhookCreate, http.MethodPost, false, http.StatusCreated},
+		"update":               {permissions.WebhookUpdate, http.MethodPatch, false, http.StatusOK},
+		"delete":               {permissions.WebhookDelete, http.MethodDelete, false, http.StatusNoContent},
+		"create cannot read":   {permissions.WebhookCreate, http.MethodGet, false, http.StatusForbidden},
+		"read cannot create":   {permissions.WebhookRead, http.MethodPost, false, http.StatusForbidden},
+		"read cannot update":   {permissions.WebhookRead, http.MethodPatch, false, http.StatusForbidden},
+		"update cannot delete": {permissions.WebhookUpdate, http.MethodDelete, false, http.StatusForbidden},
+		"foreign update":       {permissions.WebhookUpdate, http.MethodPatch, true, http.StatusNotFound},
+		"foreign delete":       {permissions.WebhookDelete, http.MethodDelete, true, http.StatusNotFound},
 	} {
 		s.Run(name, func() {
 			t := s.T()

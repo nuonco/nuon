@@ -101,7 +101,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	ge.GET("/v1/aws-marketplace/launch", s.AWSMarketplaceLaunch)
 	ge.POST("/v1/aws-marketplace/launch", s.AWSMarketplaceLaunch)
 
-	org := require.NativeRoute(ge, require.Collection(permissions.InstallInspect, s.installCollection))
+	org := require.NativeRoute(ge, require.Collection(permissions.InstallReadOp, s.installCollection))
 
 	// get all installs across orgs
 	org.GET("/v1/installs", s.GetOrgInstalls)
@@ -112,23 +112,23 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	// get / create installs for an app
 	apps := ge.Group("/v1/apps/:app_id")
 	{
-		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/installs", s.GetAppInstalls)
+		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/installs", s.GetAppInstalls)
 		s.POST(require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)), "/installs", s.CreateInstall, api.APIContextTypePublic, true) // Deprecated
 		require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/aws-marketplace/enroll", s.EnrollAWSMarketplaceSubscription)
 
-		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/fleet", s.GetAppFleet)
-		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallInspect, s.installCollection)).GET("/fleet/installs", s.GetAppFleetInstalls)
+		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet", s.GetAppFleet)
+		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet/installs", s.GetAppFleetInstalls)
 	}
 
 	// deprecated sandbox run route
 	s.GET(require.NativeRoute(ge, require.Point(permissions.InstallHistoryRead, s.installHistoryTarget)), "/v1/installs/sandbox-runs/:run_id", s.GetInstallSandboxRun, api.APIContextTypePublic, true) // Deprecated
 
 	s.POST(require.NativeRoute(ge, require.All(s.installWorkflowRetryRequirements).Describe(workflowDescription(workflowContinue))), "/v1/installs/:install_id/retry-workflow", s.RetryWorkflow, api.APIContextTypePublic, true)
-	require.NativeRoute(ge, s.installWorkflowsParent(), require.Collection(permissions.WorkflowInspect, s.workflowCollection)).GET("/v1/installs/:install_id/workflows", s.GetWorkflows)
+	require.NativeRoute(ge, s.installWorkflowsParent(), require.Collection(permissions.WorkflowRead, s.workflowCollection)).GET("/v1/installs/:install_id/workflows", s.GetWorkflows)
 
 	installs := ge.Group("/v1/installs/:install_id")
 	{
-		s.installRoute(installs, permissions.InstallInspect).GET("", s.GetInstall)
+		s.installRoute(installs, permissions.InstallReadOp).GET("", s.GetInstall)
 		s.installRoute(installs, permissions.InstallConfigure).PATCH("", s.UpdateInstall)
 		s.installRoute(installs, permissions.InstallAdminister, permissions.InstallExecute).DELETE("", s.DeleteInstall)
 		s.installRoute(installs, permissions.InstallConfigure).POST("/labels", s.AddInstallLabels)
@@ -196,13 +196,13 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		// install components
 		components := installs.Group("/components")
 		{
-			s.installRoute(components, permissions.InstallInspect).GET("", s.GetInstallComponents)
+			s.installRoute(components, permissions.InstallReadOp).GET("", s.GetInstallComponents)
 			s.installRoute(components, permissions.InstallExecute).POST("/teardown-all", s.TeardownInstallComponents)
 			s.installRoute(components, permissions.InstallExecute).POST("/deploy-all", s.DeployInstallComponents)
 
 			component := components.Group("/:component_id")
 			{
-				s.installRoute(component, permissions.InstallInspect).GET("", s.GetInstallComponent)
+				s.installRoute(component, permissions.InstallReadOp).GET("", s.GetInstallComponent)
 				s.installRoute(component, permissions.InstallExecute).POST("/teardown", s.TeardownInstallComponent)
 				s.installRoute(component, permissions.InstallConfigure).POST("/toggle", s.ToggleInstallComponent)
 				s.installRoute(component, permissions.InstallAdminister).POST("/forget", s.ForgetInstallComponent)
@@ -230,7 +230,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		{
 			action := actions.Group("/:action_id")
 			{
-				s.installRoute(action, permissions.InstallActionInspect).GET("/outputs", s.GetInstallActionWorkflowOutputs)
+				s.installRoute(action, permissions.InstallActionRead).GET("/outputs", s.GetInstallActionWorkflowOutputs)
 			}
 		}
 
@@ -245,7 +245,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		}
 
 		// install runner group
-		s.installRoute(installs, permissions.InstallInspect).GET("/runner-group", s.GetInstallRunnerGroup)
+		s.installRoute(installs, permissions.InstallReadOp).GET("/runner-group", s.GetInstallRunnerGroup)
 		s.installRoute(installs, permissions.TelemetrySettingsRead).GET("/telemetry", s.GetInstallTelemetrySettings)
 		s.installRoute(installs, permissions.InstallCollectorManage).POST("/telemetry/collector", s.EnsureInstallTelemetryCollector)
 		s.installRoute(installs, permissions.InstallConfigRead).GET("/telemetry/collector", s.GetInstallTelemetryCollector)
@@ -288,7 +288,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployments/:workflow_id", s.GetInstallDeployment)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployments/:workflow_id/source-diff", s.GetInstallDeploymentSourceDiff)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployment-summaries", s.GetInstallDeploymentSummaries)
-		s.installRoute(installs, permissions.InstallInspect).GET("/overview", s.GetInstallOverview)
+		s.installRoute(installs, permissions.InstallReadOp).GET("/overview", s.GetInstallOverview)
 		s.installRoute(installs, permissions.InstallExecute).POST("/resolve-drift", s.ResolveInstallDrift)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/activity", s.GetInstallActivity)
 		s.installRoute(installs, permissions.InstallConfigRead).GET("/updates", s.GetInstallUpdates)
@@ -308,7 +308,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	require.NativeRoute(ge, require.Point(permissions.InstallConfigRead, s.installHistoryTarget)).GET("/v1/installs/stacks/:stack_id", s.GetInstallStackByStackID)
 
 	// org-level workflow queries (must be registered before /:workflow_id group)
-	workflowLists := require.NativeRoute(ge, require.Collection(permissions.WorkflowInspect, s.workflowCollection))
+	workflowLists := require.NativeRoute(ge, require.Collection(permissions.WorkflowRead, s.workflowCollection))
 	workflowLists.GET("/v1/workflows/pending-approvals", s.GetOrgPendingApprovals)
 	workflowLists.GET("/v1/workflows", s.GetOrgWorkflows)
 	require.NativeRoute(ge, require.Collection(permissions.InstallExecute, s.workflowCollection)).POST("/v1/workflows/cancel", s.CancelWorkflows)

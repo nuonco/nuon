@@ -228,7 +228,7 @@ describe('role catalog presentation', () => {
       (r) => r.code === 'configuration_authoring'
     )
     expect(risks.map((r) => r.sources.sort())).toEqual([
-      ['action.config.create', 'app.config.write', 'runbook.config.create'],
+      ['action.config.write', 'app.config.write', 'runbook.config.write'],
     ])
     // Listed once, under the earliest domain any source belongs to.
     expect(risks[0].domain).toBe('apps')
@@ -274,6 +274,6 @@ describe('role catalog presentation', () => {
           permission_details: { operations: legacy },
         },
       }).map((r) => r.code)
-    ).toEqual(['org.delete', 'org.member.role.update'])
+    ).toEqual(['org.delete', 'member.role.update'])
   })
 })

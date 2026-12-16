@@ -20,21 +20,21 @@ func TestRouteMetadata(t *testing.T) {
 	}{
 		"identity": {IdentityRoute, `[{"kind":"identity"}]`},
 		"organization": {func(r gin.IRouter) *gin.RouterGroup {
-			return NativeRoute(r, Organization(permissions.OrgInspect))
-		}, `[{"kind":"organization","operations":["org.inspect"]}]`},
+			return NativeRoute(r, Organization(permissions.OrgReadOp))
+		}, `[{"kind":"organization","operations":["org.read"]}]`},
 		"alternatives": {func(r gin.IRouter) *gin.RouterGroup {
-			return NativeRoute(r, AnyOrganization(permissions.AppInspect, permissions.OrgInspect))
-		}, `[{"kind":"any_organization","operations":["app.inspect","org.inspect"]}]`},
+			return NativeRoute(r, AnyOrganization(permissions.AppReadOp, permissions.OrgReadOp))
+		}, `[{"kind":"any_organization","operations":["app.read","org.read"]}]`},
 		"nested point and collection": {func(r gin.IRouter) *gin.RouterGroup {
-			parent := NativeRoute(r, Point(permissions.AppInspect, func(*gin.Context) (permissions.Target, error) {
+			parent := NativeRoute(r, Point(permissions.AppReadOp, func(*gin.Context) (permissions.Target, error) {
 				t.Fatal("metadata executed a resolver")
 				return permissions.Target{}, nil
 			}))
-			return NativeRoute(parent, Collection(permissions.InstallInspect, func(*gin.Context) (*authz.Resources, error) {
+			return NativeRoute(parent, Collection(permissions.InstallReadOp, func(*gin.Context) (*authz.Resources, error) {
 				t.Fatal("metadata executed a collection query")
 				return nil, nil
 			}))
-		}, `[{"kind":"point","operations":["app.inspect"]},{"kind":"collection","operations":["install.inspect"]}]`},
+		}, `[{"kind":"point","operations":["app.read"]},{"kind":"collection","operations":["install.read"]}]`},
 		"dynamic": {func(r gin.IRouter) *gin.RouterGroup {
 			return NativeRoute(r, All(func(*gin.Context) ([]authz.Requirement, error) {
 				t.Fatal("metadata executed a dynamic resolver")

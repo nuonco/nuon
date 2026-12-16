@@ -65,12 +65,12 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 		runbooks := apps.Group("/runbooks")
 		{
 			s.appRoute(runbooks, permissions.RunbookCreate).POST("", s.CreateRunbook)
-			s.appRoute(runbooks, permissions.RunbookInspect).GET("", s.GetRunbooks)
-			s.appRoute(runbooks, permissions.RunbookInspect).GET("/:runbook_id", s.GetRunbook)
+			s.appRoute(runbooks, permissions.RunbookRead).GET("", s.GetRunbooks)
+			s.appRoute(runbooks, permissions.RunbookRead).GET("/:runbook_id", s.GetRunbook)
 			s.appRoute(runbooks, permissions.RunbookUpdate).PATCH("/:runbook_id", s.UpdateRunbook)
 			s.appRoute(runbooks, permissions.RunbookDelete).DELETE("/:runbook_id", s.DeleteRunbook)
-			s.appRoute(runbooks, permissions.RunbookConfigCreate).POST("/:runbook_id/configs", s.CreateRunbookConfig)
-			s.appRoute(runbooks, permissions.RunbookInspect).GET("/:runbook_id/configs", s.GetRunbookConfigs)
+			s.appRoute(runbooks, permissions.RunbookConfigWrite).POST("/:runbook_id/configs", s.CreateRunbookConfig)
+			s.appRoute(runbooks, permissions.RunbookRead).GET("/:runbook_id/configs", s.GetRunbookConfigs)
 		}
 	}
 
@@ -78,8 +78,8 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	{
 		installRunbooks := installs.Group("/runbooks")
 		{
-			s.installRoute(installRunbooks, permissions.InstallRunbookInspect).GET("", s.GetInstallRunbooks)
-			s.installRoute(installRunbooks, permissions.InstallRunbookInspect).GET("/:runbook_id", s.GetInstallRunbook)
+			s.installRoute(installRunbooks, permissions.InstallRunbookRead).GET("", s.GetInstallRunbooks)
+			s.installRoute(installRunbooks, permissions.InstallRunbookRead).GET("/:runbook_id", s.GetInstallRunbook)
 			s.installRoute(installRunbooks, permissions.InstallExecute).POST("/:runbook_id/runs", s.CreateRunbookRun)
 		}
 

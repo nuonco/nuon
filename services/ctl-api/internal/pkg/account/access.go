@@ -112,9 +112,9 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 	canManage := func(operation permissions.OperationID) bool {
 		return authority.Check(operation, permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}}}).Matched
 	}
-	memberOp, serviceOp := permissions.OrgMembersRead, permissions.ServiceAccountsRead
+	memberOp, serviceOp := permissions.MemberRead, permissions.ServiceAccountsRead
 	if write {
-		memberOp, serviceOp = permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate
+		memberOp, serviceOp = permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate
 	}
 	if !canManage(memberOp) && !canManage(serviceOp) {
 		return nil, stderr.ErrAuthorization{Err: fmt.Errorf("account access inspection is not authorized"), Description: "organization access denied"}
@@ -133,7 +133,7 @@ func (c *Client) accessSnapshot(ctx context.Context, orgID, accountID string, wr
 	if len(bindings) == 0 && !write {
 		return nil, gorm.ErrRecordNotFound
 	}
-	inspectOp, manageOp := memberOp, permissions.OrgMemberRoleUpdate
+	inspectOp, manageOp := memberOp, permissions.MemberRoleUpdate
 	if principal.AccountType == app.AccountTypeService {
 		inspectOp, manageOp = serviceOp, permissions.ServiceAccountRoleUpdate
 	}
@@ -270,14 +270,14 @@ func (c *Client) accessScopes(orgID string, bindings []app.RoleBinding, lock boo
 	for _, resource := range apps {
 		parents[resource.ID] = true
 		entry := accessScope{valid: true}
-		if canRead(permissions.AppInspect, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: orgID, ID: resource.ID}, AppID: resource.ID}) {
+		if canRead(permissions.AppReadOp, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: orgID, ID: resource.ID}, AppID: resource.ID}) {
 			entry.label = resource.Name
 		}
 		result[permissions.BindingScope{Kind: permissions.KindApp, ID: resource.ID}] = entry
 	}
 	for _, resource := range installs {
 		entry := accessScope{valid: parents[resource.AppID]}
-		if entry.valid && canRead(permissions.InstallInspect, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindInstall, OrgID: orgID, ID: resource.ID}, AppID: resource.AppID, InstallID: resource.ID}) {
+		if entry.valid && canRead(permissions.InstallReadOp, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindInstall, OrgID: orgID, ID: resource.ID}, AppID: resource.AppID, InstallID: resource.ID}) {
 			entry.label = resource.Name
 		}
 		result[permissions.BindingScope{Kind: permissions.KindInstall, ID: resource.ID}] = entry
@@ -305,7 +305,7 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 	var result *AccountAccess
 	err := c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		client := c.withDB(tx)
-		if err := client.authzClient.RequireAnyOrgOperation(ctx, orgID, permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate); err != nil {
+		if err := client.authzClient.RequireAnyOrgOperation(ctx, orgID, permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate); err != nil {
 			return err
 		}
 		if err := lockOrgMembership(tx, orgID); err != nil {
@@ -315,7 +315,7 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 		if err := tx.Where(app.RoleBinding{OrgID: orgID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: accountID}).Take(&membership).Error; err != nil {
 			return err
 		}
-		authority, err := client.bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
+		authority, err := client.bindingManager(ctx, orgID, accountID, permissions.MemberRoleUpdate)
 		if err != nil {
 			var denied stderr.ErrAuthorization
 			if !errors.As(err, &denied) {
@@ -325,7 +325,7 @@ func (c *Client) SetAccountAccess(ctx context.Context, orgID, accountID, ifMatch
 			if err := tx.Select("account_type").Where(app.Account{ID: accountID}).Take(&target).Error; err != nil {
 				return err
 			}
-			required := permissions.OrgMemberRoleUpdate
+			required := permissions.MemberRoleUpdate
 			if target.AccountType == app.AccountTypeService {
 				required = permissions.ServiceAccountRoleUpdate
 			}

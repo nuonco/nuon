@@ -72,14 +72,14 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	require.NativeRoute(ge, require.Organization(permissions.RolesRead)).GET("/v1/roles", s.ListRoles)
 	require.NativeRoute(ge, require.Organization(permissions.RolesRead)).GET("/v1/role-definitions", s.ListRoleDefinitions)
 	bindings := ge.Group("/v1/accounts/:account_id/bindings")
-	require.NativeRoute(bindings, require.AnyOrganization(permissions.OrgMembersRead, permissions.ServiceAccountsRead)).GET("", s.ListAccountBindings)
-	bindingWrites := require.NativeRoute(bindings, require.AnyOrganization(permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate))
+	require.NativeRoute(bindings, require.AnyOrganization(permissions.MemberRead, permissions.ServiceAccountsRead)).GET("", s.ListAccountBindings)
+	bindingWrites := require.NativeRoute(bindings, require.AnyOrganization(permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate))
 	bindingWrites.POST("", s.GrantAccountBinding)
 	bindingWrites.PATCH("/:binding_id", s.ReplaceAccountBinding)
 	bindingWrites.DELETE("/:binding_id", s.RevokeAccountBinding)
 	access := ge.Group("/v1/accounts/:account_id/access")
-	require.NativeRoute(access, require.AnyOrganization(permissions.OrgMembersRead, permissions.ServiceAccountsRead)).GET("", s.GetAccountAccess)
-	require.NativeRoute(access, require.AnyOrganization(permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate)).PUT("", s.SetAccountAccess)
+	require.NativeRoute(access, require.AnyOrganization(permissions.MemberRead, permissions.ServiceAccountsRead)).GET("", s.GetAccountAccess)
+	require.NativeRoute(access, require.AnyOrganization(permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate)).PUT("", s.SetAccountAccess)
 
 	// service accounts
 	serviceAccounts := ge.Group("/v1/service-accounts")

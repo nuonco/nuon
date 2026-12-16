@@ -11,7 +11,7 @@
         }
       ]
     },
-    "action.config.create": {
+    "action.config.write": {
       "title": "Configure action code",
       "description": "Author executable action configuration and its automatic triggers for an app.",
       "domain": "actions",
@@ -32,7 +32,7 @@
       "description": "Delete app action definitions and their existing cleanup effects.",
       "domain": "actions"
     },
-    "action.inspect": {
+    "action.read": {
       "title": "Inspect action definitions",
       "description": "Read app action definitions, labels and executable configuration, including embedded records.",
       "domain": "actions"
@@ -67,12 +67,12 @@
       "description": "Create branches and update their metadata without dispatching branch runs.",
       "domain": "apps"
     },
-    "app.build.create": {
+    "app.sandbox_build.create": {
       "title": "Create sandbox builds",
       "description": "Build an app sandbox artifact without applying it to installs.",
       "domain": "apps"
     },
-    "app.build.read": {
+    "app.sandbox_build.read": {
       "title": "Read sandbox builds",
       "description": "Read app sandbox builds and their embedded metadata.",
       "domain": "apps"
@@ -92,7 +92,7 @@
       "description": "Read publish status and metadata for app bundles.",
       "domain": "apps"
     },
-    "app.components.build": {
+    "app.component.build_all": {
       "title": "Build all app components",
       "description": "Dispatch builds for the admitted app component set; each component additionally requires build creation authority.",
       "domain": "apps"
@@ -128,17 +128,17 @@
       "description": "Delete apps and clean up their components and installs under the existing lifecycle constraints. Requires organization-wide authority.",
       "domain": "apps"
     },
-    "app.inspect": {
+    "app.read": {
       "title": "Inspect app",
       "description": "Read the app inspection response.",
       "domain": "apps"
     },
-    "app.secrets.read": {
+    "app.secret.read": {
       "title": "Read app secrets",
       "description": "Read the existing app secret listing response.",
       "domain": "apps"
     },
-    "app.secrets.write": {
+    "app.secret.manage": {
       "title": "Write app secrets",
       "description": "Create and delete app secrets.",
       "domain": "apps"
@@ -193,7 +193,7 @@
       "description": "Delete component definitions after existing active-config and install-use constraints permit cleanup.",
       "domain": "apps"
     },
-    "component.inspect": {
+    "component.read": {
       "title": "Inspect components",
       "description": "Read component responses including embedded dependencies, configuration and builds.",
       "domain": "apps"
@@ -203,12 +203,12 @@
       "description": "Update component metadata and labels.",
       "domain": "apps"
     },
-    "component_build.cancel": {
+    "component.build.cancel": {
       "title": "Cancel component builds",
       "description": "Cancel the queue signal of an existing component build.",
       "domain": "apps"
     },
-    "component_build.inspect": {
+    "component.build.read": {
       "title": "Inspect component builds",
       "description": "Read component build responses including embedded job metadata.",
       "domain": "apps"
@@ -248,7 +248,7 @@
       "description": "Read organization image repository assignments and their embedded cloud connections.",
       "domain": "integrations"
     },
-    "install.action.inspect": {
+    "install.action.read": {
       "title": "Inspect install actions",
       "description": "Read installed actions, runs and steps with their existing embedded configuration, jobs and log metadata.",
       "domain": "actions"
@@ -300,12 +300,12 @@
       "description": "Read deploys, sandbox and stack runs, events and their existing embedded records. Retained standalone records without live ancestry require org-wide authority.",
       "domain": "installs"
     },
-    "install.inspect": {
+    "install.read": {
       "title": "Inspect install",
       "description": "Read the install inspection response, including embedded metadata.",
       "domain": "installs"
     },
-    "install.runbook.inspect": {
+    "install.runbook.read": {
       "title": "Inspect install runbooks",
       "description": "Read installed runbooks, rendered configuration and runs with their embedded workflows.",
       "domain": "actions"
@@ -346,7 +346,7 @@
         }
       ]
     },
-    "notebook.inspect": {
+    "notebook.read": {
       "title": "Inspect notebooks",
       "description": "Read install notebooks, executable cells and runs with their execution and log linkage.",
       "domain": "actions"
@@ -382,12 +382,12 @@
       "description": "Change user-manageable organization features subject to existing feature eligibility.",
       "domain": "organization"
     },
-    "org.inspect": {
+    "org.read": {
       "title": "Inspect org",
       "description": "Read the org inspection response. App and install bindings also grant it for their org.",
       "domain": "organization"
     },
-    "org.invite.create": {
+    "invite.create": {
       "title": "Invite org members",
       "description": "Create or resend invitations for existing assignable team roles.",
       "domain": "access",
@@ -398,17 +398,17 @@
         }
       ]
     },
-    "org.invite.revoke": {
+    "invite.revoke": {
       "title": "Revoke org invites",
       "description": "Revoke pending invitations.",
       "domain": "access"
     },
-    "org.invites.read": {
+    "invite.read": {
       "title": "Read org invites",
       "description": "Read organization invitations and their roles.",
       "domain": "access"
     },
-    "org.member.add": {
+    "member.join": {
       "title": "Add org membership",
       "description": "Use the existing self-membership endpoint, including its org-admin assignment.",
       "domain": "access",
@@ -419,12 +419,12 @@
         }
       ]
     },
-    "org.member.remove": {
+    "member.remove": {
       "title": "Remove org members",
       "description": "Remove a member's organization bindings and clean up their organization credentials.",
       "domain": "access"
     },
-    "org.member.role.update": {
+    "member.role.update": {
       "title": "Change member roles",
       "description": "Change other members' role assignments while retaining at least one org admin.",
       "domain": "access",
@@ -435,7 +435,7 @@
         }
       ]
     },
-    "org.members.read": {
+    "member.read": {
       "title": "Read org members",
       "description": "Read organization accounts and member role metadata.",
       "domain": "access"
@@ -455,22 +455,22 @@
       "description": "Update organization metadata and settings.",
       "domain": "organization"
     },
-    "org.webhook.create": {
+    "webhook.create": {
       "title": "Create org webhooks",
       "description": "Create webhook delivery destinations for organization events.",
       "domain": "integrations"
     },
-    "org.webhook.delete": {
+    "webhook.delete": {
       "title": "Delete org webhooks",
       "description": "Delete organization webhook delivery configuration.",
       "domain": "integrations"
     },
-    "org.webhook.update": {
+    "webhook.update": {
       "title": "Update org webhooks",
       "description": "Change organization webhook destinations and event subscriptions.",
       "domain": "integrations"
     },
-    "org.webhooks.read": {
+    "webhook.read": {
       "title": "Read org webhooks",
       "description": "Read organization webhook configuration and destinations.",
       "domain": "integrations"
@@ -480,7 +480,7 @@
       "description": "Read aggregate policy results across an app, including its installs; not available at install scope.",
       "domain": "observability"
     },
-    "policy_report.inspect": {
+    "policy_report.read": {
       "title": "Inspect policy reports",
       "description": "Read and export reports for verified build, deploy and sandbox-run owners.",
       "domain": "observability"
@@ -490,7 +490,7 @@
       "description": "Read recursive execution graphs that can cross queue ownership boundaries within the org.",
       "domain": "observability"
     },
-    "queue.inspect": {
+    "queue.read": {
       "title": "Inspect queues",
       "description": "Read queues, status and signals under their verified owner, including existing embedded signal payloads.",
       "domain": "installs"
@@ -500,7 +500,7 @@
       "description": "List the org's roles and assignment contexts.",
       "domain": "access"
     },
-    "runbook.config.create": {
+    "runbook.config.write": {
       "title": "Configure runbook code",
       "description": "Author executable runbook steps and automatic triggers for an app.",
       "domain": "actions",
@@ -521,7 +521,7 @@
       "description": "Delete an app runbook subject to existing reference constraints.",
       "domain": "actions"
     },
-    "runbook.inspect": {
+    "runbook.read": {
       "title": "Inspect runbook definitions",
       "description": "Read app runbooks and their executable configuration, steps and inputs.",
       "domain": "actions"
@@ -541,7 +541,7 @@
       "description": "Shut down processes and manage runner instances, including restart, update and VM shutdown.",
       "domain": "runners"
     },
-    "runner.inspect": {
+    "runner.read": {
       "title": "Inspect runners",
       "description": "Read runners, settings, processes, health and heartbeats under the runner group's verified org or install owner.",
       "domain": "runners"
@@ -556,7 +556,7 @@
       "description": "Update the owned runner group's settings, affecting its current and future runners.",
       "domain": "runners"
     },
-    "runner.tokens.prune": {
+    "runner.token.prune": {
       "title": "Prune runner credentials",
       "description": "Revoke old credentials for an owned runner using the existing token retention rules.",
       "domain": "runners"
@@ -566,7 +566,7 @@
       "description": "Cancel an existing job, subject to its state constraints.",
       "domain": "runners"
     },
-    "runner_job.inspect": {
+    "runner_job.read": {
       "title": "Inspect job",
       "description": "Read the job inspection response, including assigned jobs on the runner protocol.",
       "domain": "runners"
@@ -608,22 +608,22 @@
       "description": "Rename user-managed service accounts in the org.",
       "domain": "access"
     },
-    "slack.connect": {
+    "slack_connection.start": {
       "title": "Connect Slack",
       "description": "Issue the signed OAuth state used to connect a Slack installation to the organization.",
       "domain": "integrations"
     },
-    "slack.disconnect": {
+    "slack_connection.delete": {
       "title": "Disconnect Slack",
       "description": "Remove an organization's Slack installation link and its existing subscription cleanup.",
       "domain": "integrations"
     },
-    "slack.read": {
+    "slack_connection.read": {
       "title": "Read Slack integration",
       "description": "Read organization installations, provider channels, links and notification subscriptions.",
       "domain": "integrations"
     },
-    "slack.subscription.write": {
+    "slack_subscription.manage": {
       "title": "Manage Slack subscriptions",
       "description": "Create, update and delete organization event delivery subscriptions, including their resource filters.",
       "domain": "integrations"
@@ -711,7 +711,7 @@
         }
       ]
     },
-    "trigger.credentials.manage": {
+    "trigger.credential.manage": {
       "title": "Manage trigger credentials",
       "description": "Manage trigger URLs and signing secrets that allow incoming events to start automation.",
       "domain": "triggers",
@@ -799,7 +799,7 @@
       "description": "Enable provider event delivery for a connection and its configured automation.",
       "domain": "integrations"
     },
-    "workflow.inspect": {
+    "workflow.read": {
       "title": "Inspect workflow",
       "description": "Read workflows and their steps, approvals and plan contents.",
       "domain": "installs"
@@ -824,52 +824,52 @@
         "column": "reader"
       },
       "operations": [
-        "action.inspect",
+        "action.read",
         "app.branch.read",
-        "app.build.read",
+        "app.sandbox_build.read",
         "app.bundle.read",
         "app.config.read",
-        "app.inspect",
-        "app.secrets.read",
+        "app.read",
+        "app.secret.read",
         "cloud_connection.read",
         "component.config.read",
-        "component.inspect",
-        "component_build.inspect",
+        "component.read",
+        "component.build.read",
         "execution.config.read",
         "helm.release.read",
         "image_repository.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.config.read",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.state.read",
         "log_stream.read",
-        "notebook.inspect",
+        "notebook.read",
         "org.features.read",
-        "org.inspect",
-        "org.invites.read",
-        "org.members.read",
+        "org.read",
+        "invite.read",
+        "member.read",
         "org.stats.read",
-        "org.webhooks.read",
+        "webhook.read",
         "policy_analytics.read",
-        "policy_report.inspect",
+        "policy_report.read",
         "queue.graph.read",
-        "queue.inspect",
+        "queue.read",
         "role.read",
-        "runbook.inspect",
+        "runbook.read",
         "runner.component_health.read",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
-        "runner_job.inspect",
-        "slack.connect",
-        "slack.read",
+        "runner_job.read",
+        "slack_connection.start",
+        "slack_connection.read",
         "stack.config.read",
         "telemetry.settings.read",
         "terraform.read",
         "trigger.read",
         "vcs_connection.read",
-        "workflow.inspect"
+        "workflow.read"
       ]
     },
     {
@@ -891,28 +891,28 @@
         "column": "editor"
       },
       "operations": [
-        "action.config.create",
+        "action.config.write",
         "action.create",
         "action.delete",
-        "action.inspect",
+        "action.read",
         "action.update",
         "app.automation.manage",
         "app.branch.delete",
         "app.branch.read",
         "app.branch.write",
-        "app.build.create",
-        "app.build.read",
+        "app.sandbox_build.create",
+        "app.sandbox_build.read",
         "app.bundle.create",
         "app.bundle.download",
         "app.bundle.read",
-        "app.components.build",
+        "app.component.build_all",
         "app.config.apply",
         "app.config.read",
         "app.config.write",
         "app.create",
-        "app.inspect",
-        "app.secrets.read",
-        "app.secrets.write",
+        "app.read",
+        "app.secret.read",
+        "app.secret.manage",
         "app.update",
         "cloud_connection.read",
         "component.build.create",
@@ -920,65 +920,65 @@
         "component.config.write",
         "component.create",
         "component.delete",
-        "component.inspect",
+        "component.read",
         "component.update",
-        "component_build.cancel",
-        "component_build.inspect",
+        "component.build.cancel",
+        "component.build.read",
         "execution.config.read",
         "helm.release.read",
         "image_repository.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.config.read",
         "install.configure",
         "install.create",
         "install.execute",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.state.read",
         "log_stream.read",
-        "notebook.inspect",
+        "notebook.read",
         "onboarding.manage",
         "org.features.read",
-        "org.inspect",
-        "org.invites.read",
-        "org.members.read",
+        "org.read",
+        "invite.read",
+        "member.read",
         "org.stats.read",
-        "org.webhook.create",
-        "org.webhook.delete",
-        "org.webhook.update",
-        "org.webhooks.read",
+        "webhook.create",
+        "webhook.delete",
+        "webhook.update",
+        "webhook.read",
         "policy_analytics.read",
-        "policy_report.inspect",
+        "policy_report.read",
         "queue.graph.read",
-        "queue.inspect",
+        "queue.read",
         "role.read",
-        "runbook.config.create",
+        "runbook.config.write",
         "runbook.create",
         "runbook.delete",
-        "runbook.inspect",
+        "runbook.read",
         "runbook.update",
         "runner.component_health.read",
         "runner.control",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
-        "runner_job.inspect",
-        "slack.connect",
-        "slack.disconnect",
-        "slack.read",
-        "slack.subscription.write",
+        "runner_job.read",
+        "slack_connection.start",
+        "slack_connection.delete",
+        "slack_connection.read",
+        "slack_subscription.manage",
         "stack.config.read",
         "telemetry.settings.read",
         "terraform.read",
         "trigger.create",
-        "trigger.credentials.manage",
+        "trigger.credential.manage",
         "trigger.delete",
         "trigger.dispatch.retry",
         "trigger.read",
         "trigger.replay",
         "trigger.update",
         "vcs_connection.read",
-        "workflow.inspect"
+        "workflow.read"
       ]
     },
     {
@@ -995,30 +995,30 @@
       },
       "operations": [
         "action.adhoc.execute",
-        "action.config.create",
+        "action.config.write",
         "action.create",
         "action.delete",
-        "action.inspect",
+        "action.read",
         "action.run.logs.delete",
         "action.update",
         "app.automation.manage",
         "app.branch.delete",
         "app.branch.read",
         "app.branch.write",
-        "app.build.create",
-        "app.build.read",
+        "app.sandbox_build.create",
+        "app.sandbox_build.read",
         "app.bundle.create",
         "app.bundle.download",
         "app.bundle.read",
-        "app.components.build",
+        "app.component.build_all",
         "app.config.apply",
         "app.config.read",
         "app.config.write",
         "app.create",
         "app.delete",
-        "app.inspect",
-        "app.secrets.read",
-        "app.secrets.write",
+        "app.read",
+        "app.secret.read",
+        "app.secret.manage",
         "app.update",
         "cloud_connection.create",
         "cloud_connection.delete",
@@ -1029,10 +1029,10 @@
         "component.config.write",
         "component.create",
         "component.delete",
-        "component.inspect",
+        "component.read",
         "component.update",
-        "component_build.cancel",
-        "component_build.inspect",
+        "component.build.cancel",
+        "component.build.read",
         "execution.config.read",
         "helm.release.delete",
         "helm.release.read",
@@ -1040,7 +1040,7 @@
         "image_repository.create",
         "image_repository.delete",
         "image_repository.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.administer",
         "install.collector.manage",
         "install.config.read",
@@ -1048,62 +1048,62 @@
         "install.create",
         "install.execute",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.runner.bootstrap",
         "install.state.read",
         "log_stream.read",
         "notebook.create",
         "notebook.delete",
         "notebook.execute",
-        "notebook.inspect",
+        "notebook.read",
         "notebook.update",
         "onboarding.manage",
         "org.delete",
         "org.features.read",
         "org.features.update",
-        "org.inspect",
-        "org.invite.create",
-        "org.invite.revoke",
-        "org.invites.read",
-        "org.member.add",
-        "org.member.remove",
-        "org.member.role.update",
-        "org.members.read",
+        "org.read",
+        "invite.create",
+        "invite.revoke",
+        "invite.read",
+        "member.join",
+        "member.remove",
+        "member.role.update",
+        "member.read",
         "org.stats.read",
         "org.telemetry.update",
         "org.update",
-        "org.webhook.create",
-        "org.webhook.delete",
-        "org.webhook.update",
-        "org.webhooks.read",
+        "webhook.create",
+        "webhook.delete",
+        "webhook.update",
+        "webhook.read",
         "policy_analytics.read",
-        "policy_report.inspect",
+        "policy_report.read",
         "queue.graph.read",
-        "queue.inspect",
+        "queue.read",
         "role.read",
-        "runbook.config.create",
+        "runbook.config.write",
         "runbook.create",
         "runbook.delete",
-        "runbook.inspect",
+        "runbook.read",
         "runbook.update",
         "runner.component_health.read",
         "runner.control",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
         "runner.settings.update",
-        "runner.tokens.prune",
+        "runner.token.prune",
         "runner_job.cancel",
-        "runner_job.inspect",
+        "runner_job.read",
         "service_account.create",
         "service_account.delete",
         "service_account.read",
         "service_account.role.update",
         "service_account.update",
-        "slack.connect",
-        "slack.disconnect",
-        "slack.read",
-        "slack.subscription.write",
+        "slack_connection.start",
+        "slack_connection.delete",
+        "slack_connection.read",
+        "slack_subscription.manage",
         "stack.config.read",
         "telemetry.settings.read",
         "telemetry.token.create",
@@ -1117,7 +1117,7 @@
         "token.delete",
         "token.read",
         "trigger.create",
-        "trigger.credentials.manage",
+        "trigger.credential.manage",
         "trigger.delete",
         "trigger.dispatch.retry",
         "trigger.read",
@@ -1131,7 +1131,7 @@
         "vcs_connection.delete",
         "vcs_connection.read",
         "vcs_webhook.subscribe",
-        "workflow.inspect"
+        "workflow.read"
       ]
     },
     {
@@ -1152,39 +1152,39 @@
         "column": "reader"
       },
       "operations": [
-        "action.inspect",
+        "action.read",
         "app.branch.read",
-        "app.build.read",
+        "app.sandbox_build.read",
         "app.bundle.read",
         "app.config.read",
-        "app.inspect",
-        "app.secrets.read",
+        "app.read",
+        "app.secret.read",
         "component.config.read",
-        "component.inspect",
-        "component_build.inspect",
+        "component.read",
+        "component.build.read",
         "helm.release.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.config.read",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.state.read",
         "log_stream.read",
-        "notebook.inspect",
+        "notebook.read",
         "org.features.read",
-        "org.inspect",
+        "org.read",
         "policy_analytics.read",
-        "policy_report.inspect",
-        "queue.inspect",
-        "runbook.inspect",
+        "policy_report.read",
+        "queue.read",
+        "runbook.read",
         "runner.component_health.read",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
-        "runner_job.inspect",
+        "runner_job.read",
         "stack.config.read",
         "telemetry.settings.read",
         "terraform.read",
-        "workflow.inspect"
+        "workflow.read"
       ]
     },
     {
@@ -1206,68 +1206,68 @@
         "column": "editor"
       },
       "operations": [
-        "action.config.create",
+        "action.config.write",
         "action.create",
         "action.delete",
-        "action.inspect",
+        "action.read",
         "action.update",
         "app.automation.manage",
         "app.branch.delete",
         "app.branch.read",
         "app.branch.write",
-        "app.build.create",
-        "app.build.read",
+        "app.sandbox_build.create",
+        "app.sandbox_build.read",
         "app.bundle.create",
         "app.bundle.download",
         "app.bundle.read",
-        "app.components.build",
+        "app.component.build_all",
         "app.config.apply",
         "app.config.read",
         "app.config.write",
-        "app.inspect",
-        "app.secrets.read",
-        "app.secrets.write",
+        "app.read",
+        "app.secret.read",
+        "app.secret.manage",
         "app.update",
         "component.build.create",
         "component.config.read",
         "component.config.write",
         "component.create",
         "component.delete",
-        "component.inspect",
+        "component.read",
         "component.update",
-        "component_build.cancel",
-        "component_build.inspect",
+        "component.build.cancel",
+        "component.build.read",
         "helm.release.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.config.read",
         "install.configure",
         "install.create",
         "install.execute",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.state.read",
         "log_stream.read",
-        "notebook.inspect",
+        "notebook.read",
         "org.features.read",
-        "org.inspect",
+        "org.read",
         "policy_analytics.read",
-        "policy_report.inspect",
-        "queue.inspect",
-        "runbook.config.create",
+        "policy_report.read",
+        "queue.read",
+        "runbook.config.write",
         "runbook.create",
         "runbook.delete",
-        "runbook.inspect",
+        "runbook.read",
         "runbook.update",
         "runner.component_health.read",
         "runner.control",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
-        "runner_job.inspect",
+        "runner_job.read",
         "stack.config.read",
         "telemetry.settings.read",
         "terraform.read",
-        "workflow.inspect"
+        "workflow.read"
       ]
     },
     {
@@ -1289,69 +1289,69 @@
         "column": "admin"
       },
       "operations": [
-        "action.config.create",
+        "action.config.write",
         "action.create",
         "action.delete",
-        "action.inspect",
+        "action.read",
         "action.update",
         "app.automation.manage",
         "app.branch.delete",
         "app.branch.read",
         "app.branch.write",
-        "app.build.create",
-        "app.build.read",
+        "app.sandbox_build.create",
+        "app.sandbox_build.read",
         "app.bundle.create",
         "app.bundle.download",
         "app.bundle.read",
-        "app.components.build",
+        "app.component.build_all",
         "app.config.apply",
         "app.config.read",
         "app.config.write",
-        "app.inspect",
-        "app.secrets.read",
-        "app.secrets.write",
+        "app.read",
+        "app.secret.read",
+        "app.secret.manage",
         "app.update",
         "component.build.create",
         "component.config.read",
         "component.config.write",
         "component.create",
         "component.delete",
-        "component.inspect",
+        "component.read",
         "component.update",
-        "component_build.cancel",
-        "component_build.inspect",
+        "component.build.cancel",
+        "component.build.read",
         "helm.release.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.administer",
         "install.config.read",
         "install.configure",
         "install.create",
         "install.execute",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.state.read",
         "log_stream.read",
-        "notebook.inspect",
+        "notebook.read",
         "org.features.read",
-        "org.inspect",
+        "org.read",
         "policy_analytics.read",
-        "policy_report.inspect",
-        "queue.inspect",
-        "runbook.config.create",
+        "policy_report.read",
+        "queue.read",
+        "runbook.config.write",
         "runbook.create",
         "runbook.delete",
-        "runbook.inspect",
+        "runbook.read",
         "runbook.update",
         "runner.component_health.read",
         "runner.control",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
-        "runner_job.inspect",
+        "runner_job.read",
         "stack.config.read",
         "telemetry.settings.read",
         "terraform.read",
-        "workflow.inspect"
+        "workflow.read"
       ]
     },
     {
@@ -1374,26 +1374,26 @@
       },
       "operations": [
         "helm.release.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.config.read",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.state.read",
         "log_stream.read",
-        "notebook.inspect",
+        "notebook.read",
         "org.features.read",
-        "org.inspect",
-        "policy_report.inspect",
-        "queue.inspect",
+        "org.read",
+        "policy_report.read",
+        "queue.read",
         "runner.component_health.read",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
-        "runner_job.inspect",
+        "runner_job.read",
         "stack.config.read",
         "telemetry.settings.read",
         "terraform.read",
-        "workflow.inspect"
+        "workflow.read"
       ]
     },
     {
@@ -1417,29 +1417,29 @@
       },
       "operations": [
         "helm.release.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.config.read",
         "install.configure",
         "install.execute",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.state.read",
         "log_stream.read",
-        "notebook.inspect",
+        "notebook.read",
         "org.features.read",
-        "org.inspect",
-        "policy_report.inspect",
-        "queue.inspect",
+        "org.read",
+        "policy_report.read",
+        "queue.read",
         "runner.component_health.read",
         "runner.control",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
-        "runner_job.inspect",
+        "runner_job.read",
         "stack.config.read",
         "telemetry.settings.read",
         "terraform.read",
-        "workflow.inspect"
+        "workflow.read"
       ]
     },
     {
@@ -1463,30 +1463,30 @@
       },
       "operations": [
         "helm.release.read",
-        "install.action.inspect",
+        "install.action.read",
         "install.administer",
         "install.config.read",
         "install.configure",
         "install.execute",
         "install.history.read",
-        "install.inspect",
-        "install.runbook.inspect",
+        "install.read",
+        "install.runbook.read",
         "install.state.read",
         "log_stream.read",
-        "notebook.inspect",
+        "notebook.read",
         "org.features.read",
-        "org.inspect",
-        "policy_report.inspect",
-        "queue.inspect",
+        "org.read",
+        "policy_report.read",
+        "queue.read",
         "runner.component_health.read",
         "runner.control",
-        "runner.inspect",
+        "runner.read",
         "runner.sandbox_config.read",
-        "runner_job.inspect",
+        "runner_job.read",
         "stack.config.read",
         "telemetry.settings.read",
         "terraform.read",
-        "workflow.inspect"
+        "workflow.read"
       ]
     }
   ]
