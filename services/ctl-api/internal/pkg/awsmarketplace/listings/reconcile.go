@@ -106,6 +106,19 @@ func Reconcile(ctx context.Context, d ReconcileDeps, appID, ownedChangeSetID str
 		}
 	}
 
+	other, err := PendingProductChangeSet(ctx, d.DB, appID, listing.SaaSProductID)
+	if err != nil {
+		return nil, err
+	}
+	if other != nil {
+		if _, err := RefreshChangeSet(ctx, d.DB, d.L, catalog, other, 0); err != nil {
+			return nil, err
+		}
+		if !other.Status.Terminal() {
+			return &ReconcileResult{Next: NextWait, ChangeSetID: ownedChangeSetID}, nil
+		}
+	}
+
 	return steady(ctx, d, catalog, listing, mp.Listing)
 }
 

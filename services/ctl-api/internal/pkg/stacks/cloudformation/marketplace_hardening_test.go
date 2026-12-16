@@ -37,11 +37,11 @@ func TestBoundaryDeniesControlPlaneRolesAndLambdas(t *testing.T) {
 	require.Equal(t, "Deny", roles["Effect"])
 	require.Subset(t, extractStringList(roles["Action"]), []string{"sts:AssumeRole", "iam:PassRole", "iam:PutRole*", "iam:Update*", "iam:DeleteRole*", "iam:AttachRolePolicy"})
 	require.ElementsMatch(t, []string{
-		"arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-runner-instance",
-		"arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-phone-home",
-		"arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-setup-guard-*",
-		"arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-deprovision-*",
-		"arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-install*",
+		"arn:${AWS::Partition}:iam::*:role/*-runner-instance",
+		"arn:${AWS::Partition}:iam::*:role/*-phone-home",
+		"arn:${AWS::Partition}:iam::*:role/*-subnet-validator-role",
+		"arn:${AWS::Partition}:iam::*:role/nuon-setup-guard-*",
+		"arn:${AWS::Partition}:iam::*:role/nuon-deprovision-*",
 	}, subStrings(t, roles["Resource"].([]any)[:5]))
 
 	lambdas := boundaryStatement(t, boundary, "DenyControlPlaneLambdas")
@@ -51,9 +51,10 @@ func TestBoundaryDeniesControlPlaneRolesAndLambdas(t *testing.T) {
 		"lambda:RemovePermission", "lambda:DeleteFunction*", "lambda:PutFunction*", "lambda:Invoke*",
 	}, extractStringList(lambdas["Action"]))
 	require.ElementsMatch(t, []string{
-		"arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:nuon-setup-guard-*",
-		"arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:nuon-deprovision-*",
-		"arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:*-RunnerPhoneHome-*",
+		"arn:${AWS::Partition}:lambda:*:*:function:nuon-setup-guard-*",
+		"arn:${AWS::Partition}:lambda:*:*:function:nuon-deprovision-*",
+		"arn:${AWS::Partition}:lambda:*:*:function:*-RunnerPhoneHome-*",
+		"arn:${AWS::Partition}:lambda:*:*:function:*-subnet-validator*",
 	}, subStrings(t, lambdas["Resource"]))
 }
 

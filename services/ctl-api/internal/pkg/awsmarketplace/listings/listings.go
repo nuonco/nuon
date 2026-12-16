@@ -12,6 +12,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
 
 const (
@@ -23,6 +24,18 @@ const (
 	UpdateTokenPrefix  = "nuon-lst-"
 	PublishTokenPrefix = "nuon-pub-"
 )
+
+const namesOtherListingBranchSQL = `app_configs.app_branch_id IS NOT NULL AND EXISTS (
+	SELECT 1 FROM app_aws_marketplace_configs claim
+	WHERE claim.app_config_id = app_configs.id
+		AND claim.deleted_at = 0
+		AND claim.listing_branch IS NOT NULL
+		AND claim.listing_branch != ''
+		AND claim.listing_branch IS DISTINCT FROM (
+			SELECT branch.name FROM app_branches branch
+			WHERE branch.id = app_configs.app_branch_id AND branch.deleted_at = 0
+		)
+)`
 
 func Get(ctx context.Context, db *gorm.DB, appID string) (*app.AppAWSMarketplaceListing, error) {
 	var listing app.AppAWSMarketplaceListing
@@ -36,15 +49,32 @@ func Get(ctx context.Context, db *gorm.DB, appID string) (*app.AppAWSMarketplace
 	return &listing, nil
 }
 
-// CurrentConfig returns the aws_marketplace config of the app's latest synced
-// config. Previews of unmerged pull requests never count, and when the latest
-// config dropped aws_marketplace the app has none, even if an older one had it.
+// CurrentConfig returns the aws_marketplace config that drives the app's
+// listing. Previews of unmerged pull requests never count.
+//
+// A branch owns the listing when the newest config on that branch sets
+// aws_marketplace.listing_branch to the branch's own name. The owning branch's
+// newest config drives the listing, so a branch that syncs more recently cannot
+// take it over, and naming another branch only points at that branch's own
+// claim. When no branch owns the listing, the latest synced config drives it,
+// except a config that names a listing branch other than its own, which never
+// does. When that latest config dropped aws_marketplace the app has none, even
+// if an older one had it.
 func CurrentConfig(ctx context.Context, db *gorm.DB, appID string) (*app.AppAWSMarketplaceConfig, error) {
+	owned, err := listingBranchConfig(ctx, db, appID)
+	if err != nil {
+		return nil, err
+	}
+	if owned != nil {
+		return owned, nil
+	}
 	var appCfg app.AppConfig
 	if err := db.WithContext(ctx).
+		Scopes(scopes.WithDisableViews).
 		Where(app.AppConfig{AppID: appID, Status: app.AppConfigStatusActive}).
 		Where("labels->>'source' IS NULL OR labels->>'source' != ?", string(app.AppBranchRunTypeGitPreview)).
-		Order("created_at DESC").
+		Where("NOT (" + namesOtherListingBranchSQL + ")").
+		Order("created_at DESC, id DESC").
 		First(&appCfg).Error; err != nil {
 		return nil, fmt.Errorf("unable to get latest app config for app %s: %w", appID, err)
 	}
@@ -55,6 +85,56 @@ func CurrentConfig(ctx context.Context, db *gorm.DB, appID string) (*app.AppAWSM
 		return nil, fmt.Errorf("app config %s has no aws_marketplace config: %w", appCfg.ID, err)
 	}
 	return &cfg, nil
+}
+
+func listingBranchConfig(ctx context.Context, db *gorm.DB, appID string) (*app.AppAWSMarketplaceConfig, error) {
+	newestPerBranch := db.Model(&app.AppConfig{}).
+		Select("DISTINCT ON (app_branch_id) id").
+		Where(app.AppConfig{AppID: appID, Status: app.AppConfigStatusActive}).
+		Where("app_branch_id IS NOT NULL").
+		Where("labels->>'source' IS NULL OR labels->>'source' != ?", string(app.AppBranchRunTypeGitPreview)).
+		Order("app_branch_id, created_at DESC, id DESC")
+
+	var cfgs []app.AppAWSMarketplaceConfig
+	if err := db.WithContext(ctx).
+		Joins("JOIN app_configs ON app_configs.id = app_aws_marketplace_configs.app_config_id AND app_configs.deleted_at = 0").
+		Joins("JOIN app_branches ON app_branches.id = app_configs.app_branch_id AND app_branches.deleted_at = 0").
+		Where(app.AppAWSMarketplaceConfig{AppID: appID}).
+		Where("app_aws_marketplace_configs.listing_branch = app_branches.name").
+		Where("app_configs.id IN (?)", newestPerBranch).
+		Order("app_configs.created_at DESC, app_configs.id DESC").
+		Limit(1).
+		Find(&cfgs).Error; err != nil {
+		return nil, fmt.Errorf("unable to get listing branch config for app %s: %w", appID, err)
+	}
+	if len(cfgs) == 0 {
+		return nil, nil
+	}
+	return &cfgs[0], nil
+}
+
+// DrivesListing reports whether a synced config should trigger a listing
+// reconcile: only the owning branch's newest config when a branch owns the
+// listing, otherwise any config except one that names another branch as the
+// listing branch.
+func DrivesListing(ctx context.Context, db *gorm.DB, appID, appConfigID string) (bool, error) {
+	owned, err := listingBranchConfig(ctx, db, appID)
+	if err != nil {
+		return false, err
+	}
+	if owned != nil {
+		return owned.AppConfigID == appConfigID, nil
+	}
+	var namesOther int64
+	if err := db.WithContext(ctx).
+		Scopes(scopes.WithDisableViews).
+		Model(&app.AppConfig{}).
+		Where(app.AppConfig{ID: appConfigID, AppID: appID}).
+		Where(namesOtherListingBranchSQL).
+		Count(&namesOther).Error; err != nil {
+		return false, fmt.Errorf("unable to check listing branch of app config %s: %w", appConfigID, err)
+	}
+	return namesOther == 0, nil
 }
 
 func IsPreviewConfig(ctx context.Context, db *gorm.DB, appConfigID string) (bool, error) {
@@ -120,6 +200,29 @@ func PendingListingChangeSet(ctx context.Context, db *gorm.DB, appID string) (*a
 		Find(&cs)
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to get pending listing change set: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return nil, nil
+	}
+	return &cs, nil
+}
+
+// PendingProductChangeSet returns the newest change set of any kind on the
+// product that AWS has not finished. AWS Marketplace runs one change set per
+// product at a time, so starting another while it runs fails.
+func PendingProductChangeSet(ctx context.Context, db *gorm.DB, appID, productID string) (*app.AppAWSMarketplaceChangeSet, error) {
+	if productID == "" {
+		return nil, nil
+	}
+	var cs app.AppAWSMarketplaceChangeSet
+	res := db.WithContext(ctx).
+		Where(app.AppAWSMarketplaceChangeSet{AppID: appID, EntityID: productID}).
+		Where("status NOT IN ?", terminalChangeSetStatuses).
+		Order("created_at DESC, id DESC").
+		Limit(1).
+		Find(&cs)
+	if res.Error != nil {
+		return nil, fmt.Errorf("unable to get pending change set of product %s: %w", productID, res.Error)
 	}
 	if res.RowsAffected == 0 {
 		return nil, nil
