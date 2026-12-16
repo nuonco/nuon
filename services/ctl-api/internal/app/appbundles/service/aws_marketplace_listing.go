@@ -164,7 +164,7 @@ func (s *service) startListingCreate(ctx context.Context, catalog awsmarketplace
 	id, err := catalog.StartChangeSet(ctx, cs.Name, awsmarketplace.ChangeSetRequestToken(listings.CreateTokenPrefix, listing.ID, changes), changes)
 	if err != nil {
 		if !awsmarketplace.IsValidation(err) {
-			return err
+			return marketplaceCatalogError(err)
 		}
 		if derr := s.db.WithContext(context.WithoutCancel(ctx)).Delete(listing).Error; derr != nil {
 			s.l.Warn("unable to clear aws marketplace listing after a rejected create", zap.String("app_id", listing.AppID), zap.Error(derr))

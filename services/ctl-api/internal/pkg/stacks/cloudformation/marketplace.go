@@ -1,6 +1,8 @@
 package cloudformation
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -240,6 +242,9 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 				return nil, fmt.Errorf("template contains truncated sentinel prefix %q; do not slice install/runner identities in stack templates", prefix)
 			}
 		}
+	}
+	if count := countUniqueDynamicReferences(doc); count > maxDynamicReferences {
+		return nil, fmt.Errorf("template has %d unique dynamic references, over the %d CloudFormation limit", count, maxDynamicReferences)
 	}
 	return encoded, nil
 }
@@ -769,11 +774,11 @@ func addWorkloadBoundary(resources map[string]any) error {
 							"sts:AssumeRole",
 						},
 						"Resource": []any{
-							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-runner-instance"},
-							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-phone-home"},
-							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-setup-guard-*"},
-							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-deprovision-*"},
-							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-install*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::*:role/*-runner-instance"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::*:role/*-phone-home"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::*:role/*-subnet-validator-role"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::*:role/nuon-setup-guard-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::*:role/nuon-deprovision-*"},
 							boundaryARN,
 						},
 					},
@@ -786,9 +791,10 @@ func addWorkloadBoundary(resources map[string]any) error {
 							"lambda:PutFunction*", "lambda:Invoke*",
 						},
 						"Resource": []any{
-							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:nuon-setup-guard-*"},
-							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:nuon-deprovision-*"},
-							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:*-RunnerPhoneHome-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:*:function:nuon-setup-guard-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:*:function:nuon-deprovision-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:*:function:*-RunnerPhoneHome-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:*:function:*-subnet-validator*"},
 						},
 					},
 				),
@@ -1523,4 +1529,217 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+const (
+	maxDynamicReferences = 60
+	dynamicRefPrefix     = "{{resolve:"
+)
+
+func countUniqueDynamicReferences(v any) int {
+	refs := map[string]struct{}{}
+	collectDynamicReferences(v, refs)
+	return len(refs)
+}
+
+func collectDynamicReferences(v any, refs map[string]struct{}) {
+	switch node := v.(type) {
+	case string:
+		for _, ref := range extractDynamicReferences(node) {
+			refs[ref] = struct{}{}
+		}
+	case map[string]any:
+		if len(node) == 1 {
+			if sub, ok := node["Fn::Sub"]; ok {
+				collectSubDynamicReferences(sub, refs)
+				return
+			}
+			if join, ok := node["Fn::Join"]; ok {
+				if joined, ok := renderJoin(join, refs); ok {
+					for _, ref := range extractDynamicReferences(joined) {
+						refs[ref] = struct{}{}
+					}
+					return
+				}
+			}
+		}
+		for k, child := range node {
+			for _, ref := range extractDynamicReferences(k) {
+				refs[ref] = struct{}{}
+			}
+			collectDynamicReferences(child, refs)
+		}
+	case map[string]string:
+		for k, child := range node {
+			for _, ref := range extractDynamicReferences(k) {
+				refs[ref] = struct{}{}
+			}
+			for _, ref := range extractDynamicReferences(child) {
+				refs[ref] = struct{}{}
+			}
+		}
+	case []any:
+		for _, child := range node {
+			collectDynamicReferences(child, refs)
+		}
+	case []string:
+		for _, child := range node {
+			for _, ref := range extractDynamicReferences(child) {
+				refs[ref] = struct{}{}
+			}
+		}
+	}
+}
+
+func renderJoin(join any, refs map[string]struct{}) (string, bool) {
+	args, ok := join.([]any)
+	if !ok || len(args) != 2 {
+		return "", false
+	}
+	parts, ok := args[1].([]any)
+	if !ok {
+		return "", false
+	}
+	delimiter, ok := args[0].(string)
+	if !ok {
+		return "", false
+	}
+
+	rendered := make([]string, 0, len(parts))
+	for _, part := range parts {
+		switch p := part.(type) {
+		case string:
+			rendered = append(rendered, p)
+			continue
+		case map[string]any:
+			if nested, ok := p["Fn::Join"]; ok && len(p) == 1 {
+				if joined, ok := renderJoin(nested, refs); ok {
+					rendered = append(rendered, joined)
+					continue
+				}
+			}
+		}
+		collectDynamicReferences(part, refs)
+		encoded, _ := json.Marshal(part)
+		sum := sha256.Sum256(encoded)
+		rendered = append(rendered, "${"+hex.EncodeToString(sum[:8])+"}")
+	}
+	return strings.Join(rendered, delimiter), true
+}
+
+func collectSubDynamicReferences(sub any, refs map[string]struct{}) {
+	switch s := sub.(type) {
+	case string:
+		for _, ref := range extractDynamicReferences(s) {
+			refs[ref] = struct{}{}
+		}
+	case []any:
+		if len(s) == 0 {
+			return
+		}
+		var localVars map[string]string
+		if len(s) > 1 {
+			if rawVars, ok := s[1].(map[string]any); ok {
+				localVars = make(map[string]string, len(rawVars))
+				body, _ := s[0].(string)
+				for k, v := range rawVars {
+					if !subVarReferenced(body, k) {
+						continue
+					}
+					for _, ref := range extractDynamicReferences(k) {
+						refs[ref] = struct{}{}
+					}
+					collectDynamicReferences(v, refs)
+					switch val := v.(type) {
+					case string:
+						localVars[k] = val
+					case map[string]any:
+						if len(val) == 1 {
+							if refName, ok := val["Ref"].(string); ok {
+								localVars[k] = "${" + refName + "}"
+							}
+						}
+					}
+				}
+			} else {
+				for _, child := range s[1:] {
+					collectDynamicReferences(child, refs)
+				}
+			}
+		}
+		if body, ok := s[0].(string); ok {
+			expanded := expandLocalSubVars(body, localVars)
+			for _, ref := range extractDynamicReferences(expanded) {
+				refs[ref] = struct{}{}
+			}
+		} else {
+			collectDynamicReferences(s[0], refs)
+		}
+	default:
+		collectDynamicReferences(sub, refs)
+	}
+}
+
+func subVarReferenced(body, name string) bool {
+	for _, match := range subVarPattern.FindAllStringSubmatch(body, -1) {
+		if match[1] == name {
+			return true
+		}
+	}
+	return false
+}
+
+func expandLocalSubVars(body string, localVars map[string]string) string {
+	if len(localVars) == 0 || !strings.Contains(body, "${") {
+		return body
+	}
+	return subVarPattern.ReplaceAllStringFunc(body, func(match string) string {
+		key := match[2 : len(match)-1]
+		if val, ok := localVars[key]; ok {
+			return val
+		}
+		return match
+	})
+}
+
+func extractDynamicReferences(s string) []string {
+	var refs []string
+	for pos := 0; pos < len(s); {
+		rel := strings.Index(s[pos:], dynamicRefPrefix)
+		if rel < 0 {
+			break
+		}
+		start := pos + rel
+		j := start + len(dynamicRefPrefix)
+		found := false
+		for j < len(s) {
+			if strings.HasPrefix(s[j:], "}}") {
+				if j > start+len(dynamicRefPrefix) {
+					refs = append(refs, s[start:j+2])
+				}
+				pos = j + 2
+				found = true
+				break
+			}
+			if strings.HasPrefix(s[j:], dynamicRefPrefix) {
+				pos = j
+				found = true
+				break
+			}
+			if strings.HasPrefix(s[j:], "${") {
+				end := strings.IndexByte(s[j+2:], '}')
+				if end < 0 {
+					j = len(s)
+					break
+				}
+				j += 2 + end + 1
+				continue
+			}
+			j++
+		}
+		if !found {
+			pos = start + len(dynamicRefPrefix)
+		}
+	}
+	return refs
 }
