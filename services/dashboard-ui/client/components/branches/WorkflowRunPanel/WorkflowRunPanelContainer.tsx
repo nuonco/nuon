@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback } from 'react'
 import { useParams } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/common/Button'
@@ -8,33 +8,21 @@ import { useNewAppIA } from '@/hooks/use-new-app-ia'
 import { useOrg } from '@/hooks/use-org'
 import { usePanelDeepLinks } from '@/hooks/use-panel-deep-links'
 import { useReplaceSearchParams } from '@/hooks/use-replace-search-params'
-import { useSearchParamState } from '@/hooks/use-search-param-state'
 import { withPanelKey, withoutPanelKey } from '@/providers/surfaces-provider'
 import { getBranchWorkflowRun } from '@/lib'
-import { isActiveStepStatus } from '@/components/branches/shared/step-status'
 import { getRunTitle } from '@/components/branches/shared/run-title'
-import { scrollElementIntoView } from '@/utils/scroll'
-import type { TInstallWorkflowStep } from '@/types'
 import { WorkflowRunPanel } from './WorkflowRunPanel'
+import {
+  filterWorkflowPanelSteps,
+  useWorkflowRunSteps,
+} from './use-workflow-run-steps'
 
 interface IWorkflowRunPanelContainer extends IPanel {
   onClose: () => void
   runId?: string
 }
 
-const INTERNAL_STEP_NAMES = new Set([
-  'check ignored changes',
-  'setup preview',
-  'preview install impact',
-])
-
-export const filterWorkflowPanelSteps = (steps: TInstallWorkflowStep[]) =>
-  steps.filter(
-    (step) =>
-      step.owner_type !== 'components' &&
-      step.execution_type !== 'hidden' &&
-      !INTERNAL_STEP_NAMES.has(step.name)
-  )
+export { filterWorkflowPanelSteps }
 
 export const WorkflowRunPanelContainer = ({
   onClose,
@@ -48,12 +36,6 @@ export const WorkflowRunPanelContainer = ({
   const branchId = params.branchId as string
   const runId = runIdProp ?? (params.runId as string)
 
-  const [urlStepId, setUrlStepId] = useSearchParamState('step', {
-    clearOnUnmount: true,
-  })
-  const stepDetailRef = useRef<HTMLDivElement>(null)
-  const pendingScrollRef = useRef(false)
-
   const { data: run, isLoading } = useQuery({
     placeholderData: keepPreviousData,
     queryKey: ['branch-run', orgId, appId, branchId, runId],
@@ -62,47 +44,22 @@ export const WorkflowRunPanelContainer = ({
     refetchInterval: 5000,
   })
 
-  const steps = filterWorkflowPanelSteps(run?.steps || [])
-  const activeStep = steps.find((step) =>
-    isActiveStepStatus(step.status?.status)
-  )
-  const urlStep = urlStepId
-    ? (steps.find((s) => s.id === urlStepId) ?? null)
-    : null
-  const selectedStep = urlStep ?? activeStep ?? steps[0] ?? null
-  const selectedStepId = selectedStep?.id ?? null
+  const stepsState = useWorkflowRunSteps(run)
   const branchRun = run?.app_branch_runs?.at(0)
-
-  useEffect(() => {
-    if (pendingScrollRef.current) {
-      scrollElementIntoView(stepDetailRef.current, { block: 'start' })
-      pendingScrollRef.current = false
-    }
-  }, [selectedStepId])
-
-  const handleJumpToActive = () => {
-    if (!activeStep) return
-    if (selectedStepId === activeStep.id) {
-      scrollElementIntoView(stepDetailRef.current, { block: 'start' })
-      return
-    }
-    pendingScrollRef.current = true
-    setUrlStepId(activeStep.id ?? null)
-  }
 
   return (
     <WorkflowRunPanel
       {...props}
       onClose={onClose}
       isLoading={isLoading}
-      steps={steps}
-      selectedStep={selectedStep}
-      activeStep={activeStep}
-      onSelectStep={(step) => setUrlStepId(step?.id ?? null)}
-      onJumpToActive={handleJumpToActive}
+      steps={stepsState.steps}
+      selectedStep={stepsState.selectedStep}
+      activeStep={stepsState.activeStep}
+      onSelectStep={stepsState.onSelectStep}
+      onJumpToActive={stepsState.onJumpToActive}
       appBranchId={branchId}
       appBranchRunId={branchRun?.id}
-      stepDetailRef={stepDetailRef}
+      stepDetailRef={stepsState.stepDetailRef}
       runTitle={getRunTitle(run)}
       status={run?.status?.status || 'unknown'}
     />
