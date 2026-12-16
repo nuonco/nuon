@@ -219,7 +219,7 @@ func (s *CompleteOrganizationStepTestSuite) TestAttachExistingOrgUsesNativeMembe
 			ctx, acct := s.service.Seeder.EnsureAccount(t.Context(), t)
 			ctx, org := s.service.Seeder.EnsureOrg(ctx, t)
 			if tc.member {
-				s.grant(ctx, acct, org, permissions.OrgInspect)
+				s.grant(ctx, acct, org, permissions.OrgReadOp)
 			}
 			token := s.service.Seeder.CreateToken(ctx, t, acct, time.Now().Add(time.Hour))
 			require.NoError(t, s.service.DB.Model(token).Update("token_type", tc.tokenType).Error)

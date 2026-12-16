@@ -40,7 +40,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	tokens := ge.Group("/v1/tokens")
 	{
 		require.NativeRoute(require.NotFederatedTokenRoute(tokens, "create API tokens"), require.Organization(permissions.TokenCreate)).POST("", s.CreateToken)
-		require.NativeRoute(tokens, require.Organization(permissions.TokensRead)).GET("", s.ListTokens)
+		require.NativeRoute(tokens, require.Organization(permissions.TokenRead)).GET("", s.ListTokens)
 		require.NativeRoute(tokens, require.Organization(permissions.TokenDelete)).DELETE("/:token_id", s.DeleteToken)
 	}
 

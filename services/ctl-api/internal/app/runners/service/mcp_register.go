@@ -16,7 +16,7 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			"to its log stream and returns log records from ClickHouse. Returns newest logs first by default. "+
 			"Use the cursor for pagination when has_more is true. "+
 			"If the step has no log stream yet, logs is empty and message says so. That is not a workflow failure.",
-	), require.MCPResolve(require.RequirementDescription{Kind: "dynamic", Operations: []permissions.OperationID{permissions.WorkflowInspect}, Conditional: []require.ConditionalOperation{
+	), require.MCPResolve(require.RequirementDescription{Kind: "dynamic", Operations: []permissions.OperationID{permissions.WorkflowRead}, Conditional: []require.ConditionalOperation{
 		{Operation: permissions.LogStreamRead, When: "the workflow step has a linked log stream"},
 	}}, s.stepLogsAccess), s.mcpGetWorkflowStepLogs)
 

@@ -50,7 +50,7 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 		return
 	}
 
-	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate); err != nil {
 		ctx.Error(err)
 		return
 	}
@@ -91,7 +91,7 @@ func (s *service) UpdateOrgAccountRole(ctx *gin.Context) {
 		return
 	}
 
-	operation := permissions.OrgMemberRoleUpdate
+	operation := permissions.MemberRoleUpdate
 	if target.AccountType == app.AccountTypeService {
 		operation = permissions.ServiceAccountRoleUpdate
 	}

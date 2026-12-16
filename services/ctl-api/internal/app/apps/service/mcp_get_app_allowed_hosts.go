@@ -14,7 +14,7 @@ type mcpGetAppAllowedHostsInput struct {
 }
 
 func (s *service) mcpGetAppAllowedHosts(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetAppAllowedHostsInput) (*mcp.CallToolResult, any, error) {
-	if _, err := s.checkedMCPApp(ctx, permissions.AppInspect); err != nil {
+	if _, err := s.checkedMCPApp(ctx, permissions.AppReadOp); err != nil {
 		return nil, nil, err
 	}
 
