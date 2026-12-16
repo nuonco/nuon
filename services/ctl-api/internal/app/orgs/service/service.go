@@ -78,26 +78,26 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		// update your current org
 		current := orgs.Group("/current")
 		{
-			require.NativeRoute(current, require.Organization(permissions.OrgInspect)).GET("", s.GetOrg)
+			require.NativeRoute(current, require.Organization(permissions.OrgReadOp)).GET("", s.GetOrg)
 			require.NativeRoute(current, require.Organization(permissions.OrgDelete)).DELETE("", s.DeleteOrg)
 			require.NativeRoute(current, require.Organization(permissions.OrgUpdate)).PATCH("", s.UpdateOrg)
 			require.NativeRoute(current, require.Organization(permissions.OrgTelemetryUpdate)).PATCH("/telemetry", s.UpdateOrgTelemetry)
-			require.NativeRoute(current, require.Organization(permissions.OrgMemberAdd)).POST("/user", s.CreateUser)
-			require.NativeRoute(current, require.AnyOrganization(permissions.OrgMemberRemove, permissions.ServiceAccountDelete)).POST("/remove-user", s.RemoveUser)
+			require.NativeRoute(current, require.Organization(permissions.MemberJoin)).POST("/user", s.CreateUser)
+			require.NativeRoute(current, require.AnyOrganization(permissions.MemberRemove, permissions.ServiceAccountDelete)).POST("/remove-user", s.RemoveUser)
 
 			// accounts
-			require.NativeRoute(current, require.Organization(permissions.OrgMembersRead)).GET("/accounts", s.GetOrgAccounts)
-			require.NativeRoute(current, require.Organization(permissions.OrgMembersRead)).GET("/members", s.GetOrgMembers)
-			require.NativeRoute(current, require.AnyOrganization(permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate)).PATCH("/accounts/:account_id/role", s.UpdateOrgAccountRole)
+			require.NativeRoute(current, require.Organization(permissions.MemberRead)).GET("/accounts", s.GetOrgAccounts)
+			require.NativeRoute(current, require.Organization(permissions.MemberRead)).GET("/members", s.GetOrgMembers)
+			require.NativeRoute(current, require.AnyOrganization(permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate)).PATCH("/accounts/:account_id/role", s.UpdateOrgAccountRole)
 
 			// invites
 			invites := current.Group("/invites")
 			{
-				require.NativeRoute(invites, require.Organization(permissions.OrgInvitesRead)).GET("", s.GetOrgInvites)
-				require.NativeRoute(invites, require.Organization(permissions.OrgInviteCreate)).POST("", s.CreateOrgInvite)
-				require.NativeRoute(invites, require.Organization(permissions.OrgInviteCreate)).POST("/scoped", s.CreateScopedOrgInvite)
-				require.NativeRoute(invites, require.Organization(permissions.OrgInviteCreate)).POST("/:invite_id/resend", s.ResendOrgInvite)
-				require.NativeRoute(invites, require.Organization(permissions.OrgInviteRevoke)).POST("/:invite_id/revoke", s.RevokeOrgInvite)
+				require.NativeRoute(invites, require.Organization(permissions.InviteRead)).GET("", s.GetOrgInvites)
+				require.NativeRoute(invites, require.Organization(permissions.InviteCreate)).POST("", s.CreateOrgInvite)
+				require.NativeRoute(invites, require.Organization(permissions.InviteCreate)).POST("/scoped", s.CreateScopedOrgInvite)
+				require.NativeRoute(invites, require.Organization(permissions.InviteCreate)).POST("/:invite_id/resend", s.ResendOrgInvite)
+				require.NativeRoute(invites, require.Organization(permissions.InviteRevoke)).POST("/:invite_id/revoke", s.RevokeOrgInvite)
 			}
 
 			require.NativeRoute(current, require.Organization(permissions.OrgStatsRead)).GET("/stats", s.GetOrgStats)
@@ -107,10 +107,10 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 			require.NativeRoute(current, require.Organization(permissions.OrgFeaturesUpdate)).PATCH("/features", s.UpdateOrgFeatures) // requires user-managed-features flag
 
 			// webhooks
-			require.NativeRoute(current, require.Organization(permissions.OrgWebhooksRead)).GET("/webhooks", s.GetCurrentOrgWebhooks)
-			require.NativeRoute(current, require.Organization(permissions.OrgWebhookCreate)).POST("/webhooks", s.CreateCurrentOrgWebhook)
-			require.NativeRoute(current, require.Organization(permissions.OrgWebhookUpdate)).PATCH("/webhooks/:webhook_id", s.UpdateCurrentOrgWebhook)
-			require.NativeRoute(current, require.Organization(permissions.OrgWebhookDelete)).DELETE("/webhooks/:webhook_id", s.DeleteCurrentOrgWebhook)
+			require.NativeRoute(current, require.Organization(permissions.WebhookRead)).GET("/webhooks", s.GetCurrentOrgWebhooks)
+			require.NativeRoute(current, require.Organization(permissions.WebhookCreate)).POST("/webhooks", s.CreateCurrentOrgWebhook)
+			require.NativeRoute(current, require.Organization(permissions.WebhookUpdate)).PATCH("/webhooks/:webhook_id", s.UpdateCurrentOrgWebhook)
+			require.NativeRoute(current, require.Organization(permissions.WebhookDelete)).DELETE("/webhooks/:webhook_id", s.DeleteCurrentOrgWebhook)
 		}
 	}
 
@@ -179,7 +179,7 @@ func (s *service) RegisterInternalRoutes(api *gin.Engine) error {
 }
 
 func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
-	require.NativeRoute(api, require.Organization(permissions.OrgInspect)).GET("/v1/orgs/current", s.GetOrg)
+	require.NativeRoute(api, require.Organization(permissions.OrgReadOp)).GET("/v1/orgs/current", s.GetOrg)
 	return nil
 }
 

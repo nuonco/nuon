@@ -71,7 +71,7 @@ func (s *service) GetWorkflowQueuePosition(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	selection, err := authority.Select(permissions.WorkflowInspect, resources)
+	selection, err := authority.Select(permissions.WorkflowRead, resources)
 	if err != nil {
 		ctx.Error(err)
 		return

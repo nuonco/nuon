@@ -160,7 +160,7 @@ func (c *Client) manageBindings(ctx context.Context, orgID, accountID, source st
 		return stderr.ErrAuthorization{Err: fmt.Errorf("cannot change your own bindings"), Description: "cannot change your own bindings"}
 	}
 	return c.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		authority, err := c.withDB(tx).bindingManager(ctx, orgID, accountID, permissions.OrgMemberRoleUpdate)
+		authority, err := c.withDB(tx).bindingManager(ctx, orgID, accountID, permissions.MemberRoleUpdate)
 		if err != nil {
 			return err
 		}

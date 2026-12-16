@@ -13,20 +13,20 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		"list_apps",
 		"List apps",
 		"List apps in the current org with their components. Returns app name, ID, description, and associated components."+apiPkg.MCPListToolHint,
-	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.AppInspect}}, s.mcpAppsAccess), s.mcpListApps)
+	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.AppReadOp}}, s.mcpAppsAccess), s.mcpListApps)
 
 	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_app",
 		"Get app",
 		"Get an app by name or ID. Returns full app details including components, sandbox configs, and org info. Accepts either the app name or ID.",
-	), appMCPResolver(s, permissions.AppInspect, func(in mcpGetAppInput) string { return in.App }), s.mcpGetApp)
+	), appMCPResolver(s, permissions.AppReadOp, func(in mcpGetAppInput) string { return in.App }), s.mcpGetApp)
 
 	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_app_allowed_hosts",
 		"Get app allowed hosts",
 		"Get the URL prefixes this control plane allows in an app's config, by category (runner_api, public_api, runner_bootstrap, stack_templates, config_fetch). "+
 			"A category with restricted=false accepts any URL. Use this to explain or avoid a sync rejected because a config URL is not allowed. Pass the app name or ID.",
-	), appMCPResolver(s, permissions.AppInspect, func(in mcpGetAppAllowedHostsInput) string { return in.App }), s.mcpGetAppAllowedHosts)
+	), appMCPResolver(s, permissions.AppReadOp, func(in mcpGetAppAllowedHostsInput) string { return in.App }), s.mcpGetAppAllowedHosts)
 
 	require.MCPIdentityTool(server, apiPkg.MCPReadTool(
 		"get_app_config_schema",

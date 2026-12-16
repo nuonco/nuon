@@ -14,7 +14,7 @@ type mcpGetAppInput struct {
 }
 
 func (s *service) mcpGetApp(ctx context.Context, _ *mcp.CallToolRequest, in mcpGetAppInput) (*mcp.CallToolResult, any, error) {
-	a, err := s.checkedMCPApp(ctx, permissions.AppInspect)
+	a, err := s.checkedMCPApp(ctx, permissions.AppReadOp)
 	if err != nil {
 		return nil, nil, err
 	}

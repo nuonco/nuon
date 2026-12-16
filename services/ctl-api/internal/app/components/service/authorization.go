@@ -35,7 +35,7 @@ func (s *service) resolveComponent(ctx context.Context, authority *authz.Authori
 	if i := slices.IndexFunc(candidates, func(c app.Component) bool { return c.ID == ref }); i >= 0 {
 		candidates = candidates[i : i+1]
 	}
-	c, err := require.VisibleMatch(authority, permissions.ComponentInspect, candidates, func(c app.Component) permissions.Target {
+	c, err := require.VisibleMatch(authority, permissions.ComponentRead, candidates, func(c app.Component) permissions.Target {
 		return componentTarget(&c)
 	})
 	if err != nil {
@@ -219,13 +219,13 @@ func (s *service) collection(builds bool) func(*gin.Context) (*authz.Resources, 
 // appComponentsParent admits an app's component lists to readers of the app or
 // of at least one of its components.
 func (s *service) appComponentsParent() require.Rule {
-	return require.ParentOrChild(permissions.AppInspect, func(ctx *gin.Context) (permissions.Target, error) {
+	return require.ParentOrChild(permissions.AppReadOp, func(ctx *gin.Context) (permissions.Target, error) {
 		a, err := s.routeApp(ctx)
 		if err != nil {
 			return permissions.Target{}, err
 		}
 		return applookup.Target(a), nil
-	}, permissions.ComponentInspect, s.collection(false), func(ctx *gin.Context, selection *authz.Selection) (permissions.Target, error) {
+	}, permissions.ComponentRead, s.collection(false), func(ctx *gin.Context, selection *authz.Selection) (permissions.Target, error) {
 		orgID, err := cctx.OrgIDFromContext(ctx)
 		if err != nil {
 			return permissions.Target{}, err
@@ -242,13 +242,13 @@ func (s *service) appComponentsParent() require.Rule {
 // componentBuildsParent admits a component's build lists to readers of the
 // component or of at least one of its builds.
 func (s *service) componentBuildsParent() require.Rule {
-	return require.ParentOrChild(permissions.ComponentInspect, func(ctx *gin.Context) (permissions.Target, error) {
+	return require.ParentOrChild(permissions.ComponentRead, func(ctx *gin.Context) (permissions.Target, error) {
 		c, err := s.routeComponent(ctx)
 		if err != nil {
 			return permissions.Target{}, err
 		}
 		return componentTarget(c), nil
-	}, permissions.ComponentBuildInspect, s.collection(true), func(ctx *gin.Context, selection *authz.Selection) (permissions.Target, error) {
+	}, permissions.ComponentBuildRead, s.collection(true), func(ctx *gin.Context, selection *authz.Selection) (permissions.Target, error) {
 		orgID, err := cctx.OrgIDFromContext(ctx)
 		if err != nil {
 			return permissions.Target{}, err

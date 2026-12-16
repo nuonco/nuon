@@ -28,7 +28,7 @@ func (s *service) mcpRunbookAccess(ctx context.Context, installRef, appID, runbo
 		if err != nil {
 			return nil, err
 		}
-		operation := permissions.InstallRunbookInspect
+		operation := permissions.InstallRunbookRead
 		if execute {
 			operation = permissions.InstallExecute
 		}
@@ -45,7 +45,7 @@ func (s *service) mcpRunbookAccess(ctx context.Context, installRef, appID, runbo
 		if i := slices.IndexFunc(candidates, func(r app.Runbook) bool { return r.ID == runbookRef }); i >= 0 {
 			candidates = candidates[i : i+1]
 		}
-		runbook, err = require.VisibleMatch(authority, permissions.RunbookInspect, candidates, func(r app.Runbook) permissions.Target {
+		runbook, err = require.VisibleMatch(authority, permissions.RunbookRead, candidates, func(r app.Runbook) permissions.Target {
 			return permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
 				Scope: permissions.Scope{Kind: permissions.KindOperation, OrgID: r.OrgID, ID: r.ID}, AppID: r.AppID,
 			}}
@@ -63,7 +63,7 @@ func (s *service) mcpRunbookAccess(ctx context.Context, installRef, appID, runbo
 	if runbook.ID != "" {
 		target.Scope.Kind, target.Scope.ID = permissions.KindOperation, runbook.ID
 	}
-	return authority.Require(authz.Requirement{Operation: permissions.RunbookInspect, Target: target})
+	return authority.Require(authz.Requirement{Operation: permissions.RunbookRead, Target: target})
 }
 
 func (s *service) mcpListAccess(ctx context.Context, in mcpListRunbooksInput, authority *authz.Authority) (*authz.AccessContext, error) {

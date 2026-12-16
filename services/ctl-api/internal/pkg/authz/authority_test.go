@@ -15,7 +15,7 @@ import (
 func TestNativeAuthority(t *testing.T) {
 	catalog, err := permissions.DefaultCatalog()
 	require.NoError(t, err)
-	grant, err := catalog.Compile("org_one", permissions.BindingScope{Kind: permissions.KindApp, ID: "app_one"}, permissions.AppInspect.Ref())
+	grant, err := catalog.Compile("org_one", permissions.BindingScope{Kind: permissions.KindApp, ID: "app_one"}, permissions.AppReadOp.Ref())
 	require.NoError(t, err)
 	authority := &Authority{identity: Identity{AccountID: "account_one", CredentialID: "token_one", OrgID: "org_one"},
 		catalog: catalog, grants: []*permissions.CompiledGrant{grant}}
@@ -31,17 +31,17 @@ func TestNativeAuthority(t *testing.T) {
 		requirements []Requirement
 		allowed      bool
 	}{
-		"selected app":            {authority, []Requirement{{permissions.AppInspect, target}}, true},
-		"sibling app":             {authority, []Requirement{{permissions.AppInspect, sibling}}, false},
-		"foreign org":             {authority, []Requirement{{permissions.AppInspect, foreign}}, false},
+		"selected app":            {authority, []Requirement{{permissions.AppReadOp, target}}, true},
+		"sibling app":             {authority, []Requirement{{permissions.AppReadOp, sibling}}, false},
+		"foreign org":             {authority, []Requirement{{permissions.AppReadOp, foreign}}, false},
 		"wrong operation":         {authority, []Requirement{{permissions.AppDelete, target}}, false},
 		"unknown operation":       {authority, []Requirement{{"app.unknown", target}}, false},
-		"unresolved target":       {authority, []Requirement{{permissions.AppInspect, permissions.Target{}}}, false},
-		"all targets required":    {authority, []Requirement{{permissions.AppInspect, target}, {permissions.AppInspect, sibling}}, false},
+		"unresolved target":       {authority, []Requirement{{permissions.AppReadOp, permissions.Target{}}}, false},
+		"all targets required":    {authority, []Requirement{{permissions.AppReadOp, target}, {permissions.AppReadOp, sibling}}, false},
 		"empty target set":        {authority, nil, false},
-		"missing authority":       {nil, []Requirement{{permissions.AppInspect, target}}, false},
-		"empty native grants":     {&Authority{identity: authority.identity, catalog: catalog}, []Requirement{{permissions.AppInspect, target}}, false},
-		"uninitialized authority": {&Authority{}, []Requirement{{permissions.AppInspect, target}}, false},
+		"missing authority":       {nil, []Requirement{{permissions.AppReadOp, target}}, false},
+		"empty native grants":     {&Authority{identity: authority.identity, catalog: catalog}, []Requirement{{permissions.AppReadOp, target}}, false},
+		"uninitialized authority": {&Authority{}, []Requirement{{permissions.AppReadOp, target}}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			access, err := tc.authority.Require(tc.requirements...)
