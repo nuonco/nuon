@@ -64,9 +64,11 @@ export const StepTooltipContent = ({
     <div className="flex w-64 flex-col gap-2 py-1 text-left">
       <div className="flex flex-col gap-1">
         <Status status={status}>{stepStatusLabel(step)}</Status>
-        {step.status?.status_human_description ? (
+        {step.status?.composite_error?.message ||
+        step.status?.status_human_description ? (
           <Text variant="subtext" theme="neutral">
-            {step.status.status_human_description}
+            {step.status.composite_error?.message ||
+              step.status.status_human_description}
           </Text>
         ) : null}
       </div>

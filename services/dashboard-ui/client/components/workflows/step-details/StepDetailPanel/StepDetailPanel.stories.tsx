@@ -33,3 +33,19 @@ export const Default = () => (
     <div>Step content goes here</div>
   </StepDetailPanel>
 )
+
+export const HistoricalFailure = () => (
+  <StepDetailPanel
+    step={{
+      ...mockStep,
+      status: { status: 'failed-pending-retry', history: [] },
+    }}
+    readOnly
+    panelId="history"
+    panelKey="step-1"
+    isVisible
+    onClose={noop}
+  >
+    <div>Image not found in the registry.</div>
+  </StepDetailPanel>
+)

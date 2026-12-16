@@ -291,6 +291,15 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/deployment-summaries", s.GetInstallDeploymentSummaries)
 		s.installRoute(installs, permissions.InstallReadOp).GET("/overview", s.GetInstallOverview)
 		s.installRoute(installs, permissions.InstallExecute).POST("/resolve-drift", s.ResolveInstallDrift)
+		s.installRoute(installs, permissions.InstallReadOp).GET("/reconcile", s.GetInstallReconcile)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/cycles", s.GetInstallReconcileHistory)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/cycles/:cycle_id", s.GetInstallReconcileCycle)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/resources/:resource_id/attempts", s.GetInstallReconcileResourceAttempts)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile/cycles", s.StartInstallReconcile)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile/cycles/:cycle_id/retry", s.RetryInstallReconcileCycle)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile/cycles/:cycle_id/restart", s.RestartInstallReconcileCycle)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile/cycles/:cycle_id/cancel", s.CancelInstallReconcileCycle)
+		s.installRoute(installs, permissions.InstallExecute).PATCH("/reconcile", s.SetInstallReconcileMode)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/activity", s.GetInstallActivity)
 		s.installRoute(installs, permissions.InstallConfigRead).GET("/updates", s.GetInstallUpdates)
 		s.installRoute(installs, permissions.InstallConfigRead).GET("/config-versions", s.GetInstallConfigVersions)
@@ -451,7 +460,7 @@ func New(params Params) (*service, error) {
 		mw:                   params.MW,
 		componentHelpers:     params.ComponentHelpers,
 		helpers:              params.Helpers,
-		syncStatus:           syncstatus.New(params.DB, params.Helpers, params.BlobService, params.L),
+		syncStatus:           syncstatus.New(params.DB, params.Helpers, params.BlobService, params.L).WithCanceller(params.FlowsClient),
 		accountsHelpers:      params.AccountsHelpers,
 		acctClient:           params.AcctClient,
 		queueClient:          params.QueueClient,
