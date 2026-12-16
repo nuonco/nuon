@@ -164,6 +164,30 @@ func (s *AppBundlesServiceTestSuite) TestCreateAppAWSMarketplaceListing() {
 	}
 }
 
+func (s *AppBundlesServiceTestSuite) TestEnqueueAfterSyncForAutoPublish() {
+	for _, tc := range []struct {
+		name        string
+		autoPublish bool
+		want        int64
+	}{
+		{name: "auto publish off", want: 0},
+		{name: "auto publish on", autoPublish: true, want: 1},
+	} {
+		s.Run(tc.name, func() {
+			mp := &app.AppAWSMarketplaceConfig{SellerCloudConnectionID: "cc-acme", SaaSProductID: "prod-acme", AutoPublishTemplates: tc.autoPublish}
+			appID := s.seedListingApp(listingSetup{marketplace: mp, queue: true})
+
+			s.Require().NoError(marketplacelisting.EnqueueIfManaged(s.ctx, s.service.DB, s.service.AppBundlesService.queueClient, appID, mp.AppConfigID))
+
+			var q app.Queue
+			s.Require().NoError(s.service.DB.Where(app.Queue{OwnerID: appID, OwnerType: "apps"}).First(&q).Error)
+			var queued int64
+			s.Require().NoError(s.service.DB.Model(&app.QueueSignal{}).Where(app.QueueSignal{QueueID: q.ID, Type: marketplacelisting.SignalType}).Count(&queued).Error)
+			s.Equal(tc.want, queued)
+		})
+	}
+}
+
 func (s *AppBundlesServiceTestSuite) TestCreateAppAWSMarketplaceListingOrphanedCreate() {
 	orphan := &app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusCreating}
 	appID := s.seedListingApp(listingSetup{
