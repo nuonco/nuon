@@ -26,3 +26,17 @@ export const NotFound = () => (
     path={appPath('/branches/br-1/pull-requests/999')}
   />
 )
+
+export const QueuedRuns = () => (
+  <InstallView
+    fixture={appFixture('pull-request-queue')}
+    path={appPath('/branches/br-1/pull-requests/482')}
+  />
+)
+
+export const RunDetail = () => (
+  <InstallView
+    fixture={appFixture('pull-request')}
+    path={appPath('/branches/br-1/pull-requests/482/runs/wf-pr-482')}
+  />
+)
