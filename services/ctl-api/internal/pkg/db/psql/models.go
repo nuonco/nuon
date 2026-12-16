@@ -215,6 +215,7 @@ func AllModels() []any {
 		&app.InstallRunbookRun{},
 
 		// install workflows
+		&app.InstallReconcileCycle{},
 		&app.Workflow{},
 		&app.WorkflowStepGroup{},
 		&app.WorkflowStep{},

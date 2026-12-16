@@ -12,11 +12,13 @@ import { PolicyViolations } from './PolicyViolations'
 
 export const StepBanner = ({
   step,
+  readOnly,
   planOnly = false,
   onDismiss,
   onViewDetails,
 }: {
   step: TWorkflowStep
+  readOnly?: boolean
   planOnly?: boolean
   onDismiss?: () => void
   onViewDetails?: () => void
@@ -51,7 +53,7 @@ export const StepBanner = ({
 
   return (
     <div className="flex flex-col gap-2">
-      {hasApproval && !planOnly && !isTerminal ? (
+      {!readOnly && hasApproval && !planOnly && !isTerminal ? (
         <ApprovalBanner step={step} />
       ) : bannerCfg ? (
         <div className="flex flex-col gap-2">
@@ -81,7 +83,7 @@ export const StepBanner = ({
                     View details
                   </Button>
                 ) : null}
-                {bannerCfg.theme === 'error' ? (
+                {!readOnly && bannerCfg.theme === 'error' ? (
                   <StepButtons buttonSize="md" step={step} />
                 ) : null}
               </div>

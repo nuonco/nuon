@@ -81,6 +81,9 @@ const (
 	// AppWorkflowTypeProvision captures enum value "provision"
 	AppWorkflowTypeProvision AppWorkflowType = "provision"
 
+	// AppWorkflowTypeReconcile captures enum value "reconcile"
+	AppWorkflowTypeReconcile AppWorkflowType = "reconcile"
+
 	// AppWorkflowTypeRecoverHelmRelease captures enum value "recover_helm_release"
 	AppWorkflowTypeRecoverHelmRelease AppWorkflowType = "recover_helm_release"
 
@@ -111,7 +114,7 @@ var appWorkflowTypeEnum []any
 
 func init() {
 	var res []AppWorkflowType
-	if err := json.Unmarshal([]byte(`["action_workflow_run","app_branch_config_update","app_branches_component_repo_update","app_branches_config_repo_update","app_branches_manual_update","app_config_build","app_install_sync","component_disabled","component_enabled","deploy_components","deprovision","deprovision_sandbox","drift_run","drift_run_reprovision_sandbox","input_update","manual_deploy","provision","recover_helm_release","reprovision","reprovision_sandbox","reprovision_stack","runbook_run","sync_secrets","teardown_component","teardown_components"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["action_workflow_run","app_branch_config_update","app_branches_component_repo_update","app_branches_config_repo_update","app_branches_manual_update","app_config_build","app_install_sync","component_disabled","component_enabled","deploy_components","deprovision","deprovision_sandbox","drift_run","drift_run_reprovision_sandbox","input_update","manual_deploy","provision","reconcile","recover_helm_release","reprovision","reprovision_sandbox","reprovision_stack","runbook_run","sync_secrets","teardown_component","teardown_components"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

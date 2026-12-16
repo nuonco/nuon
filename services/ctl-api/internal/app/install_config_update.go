@@ -41,7 +41,8 @@ type InstallAppConfigVersion struct {
 	WorkflowID *string   `json:"workflow_id,omitempty" temporaljson:"workflow_id,omitzero,omitempty"`
 	Workflow   *Workflow `json:"workflow,omitempty" temporaljson:"workflow,omitzero,omitempty"`
 
-	Diff *blobstore.Blob `json:"diff,omitempty" temporaljson:"diff,omitzero,omitempty"`
+	Diff            *blobstore.Blob         `json:"diff,omitempty" temporaljson:"diff,omitzero,omitempty"`
+	ResourceChanges *InstallResourceChanges `gorm:"type:jsonb;serializer:json;default:null" json:"-" temporaljson:"-"`
 
 	Metadata map[string]string `json:"metadata,omitempty" gorm:"type:jsonb;default:null;serializer:json" temporaljson:"metadata,omitzero,omitempty"`
 
