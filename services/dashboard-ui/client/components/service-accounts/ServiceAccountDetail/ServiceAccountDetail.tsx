@@ -83,7 +83,7 @@ export const ServiceAccountDetail = ({
               ) : (
                 owner.name
               )}
-              . Change its access from there.
+              . Its access can&apos;t be changed.
             </Banner>
           ) : null}
 
