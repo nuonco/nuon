@@ -1,6 +1,6 @@
 import { Navigate, useParams } from 'react-router'
 import { PageTitle } from '@/components/navigation/PageTitle'
-import { PullRequestPage } from '@/components/pull-requests/PullRequestPage'
+import { PullRequestLayout } from '@/components/pull-requests/PullRequestLayout'
 import { useApp } from '@/hooks/use-app'
 import { useOrg } from '@/hooks/use-org'
 import { usePRPreviewUI } from '@/hooks/use-pr-preview-ui'
@@ -23,5 +23,5 @@ export const PullRequest = () => {
     )
   }
 
-  return <PullRequestPage />
+  return <PullRequestLayout />
 }

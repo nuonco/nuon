@@ -3,6 +3,7 @@ export default {
 }
 
 import type { ReactNode } from 'react'
+import { Badge } from '@/components/common/Badge'
 import { WorkflowApprovalsContext } from '@/providers/workflow-approvals-provider'
 import { WorkflowTimeline } from './WorkflowTimeline'
 import type { TInstall, TInstallGroupRun, TWorkflow } from '@/types'
@@ -378,6 +379,24 @@ export const Loading = () => (
       orgId="org-123"
       installId="inst-456"
       isLoading
+    />
+  </ApprovalsProvider>
+)
+
+export const WithTitleAddon = () => (
+  <ApprovalsProvider>
+    <WorkflowTimeline
+      workflows={[previewBranchRunWorkflow, branchRunWorkflow]}
+      pagination={{ hasNext: false, offset: 0, limit: 10 }}
+      orgId="org-123"
+      getWorkflowHref={(workflow) => `/runs/${workflow.id}`}
+      renderTitleAddon={(workflow) =>
+        workflow.id === previewBranchRunWorkflow.id ? (
+          <Badge size="sm" theme="warn">
+            Outdated
+          </Badge>
+        ) : null
+      }
     />
   </ApprovalsProvider>
 )
