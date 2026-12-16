@@ -743,6 +743,12 @@ func (st *installResourceSyncStatusState) stackResource() *InstallResourceSyncSt
 		res.Category = InstallResourceSyncStatusCategoryInSync
 		res.Reason = "stack state drift is not scanned"
 	}
+	if app.IsAWSMarketplaceInstall(st.install) &&
+		(res.Category == InstallResourceSyncStatusCategoryChangesNotApplied || res.Category == InstallResourceSyncStatusCategoryStateDriftDetected) {
+		res.Category = InstallResourceSyncStatusCategoryUnknown
+		res.Reason = "This is an AWS Marketplace install: " + app.AWSMarketplaceStackUpdateHint + "."
+		res.DriftCauses = nil
+	}
 	return &res
 }
 

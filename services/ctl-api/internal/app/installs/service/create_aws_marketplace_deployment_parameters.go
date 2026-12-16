@@ -84,6 +84,10 @@ func (s *service) CreateInstallAWSMarketplaceDeploymentParameters(ctx *gin.Conte
 		ctx.Error(err)
 		return
 	}
+	if err := s.helpers.RequireAWSMarketplace(ctx, install.OrgID); err != nil {
+		ctx.Error(err)
+		return
+	}
 	params, err := s.buildMarketplaceDeploymentParameters(ctx, install, req.AgreementID)
 	if err != nil {
 		ctx.Error(err)
@@ -103,7 +107,8 @@ func (s *service) buildMarketplaceDeploymentParameters(ctx *gin.Context, install
 	var runners []app.Runner
 	if err := s.db.WithContext(ctx).
 		Joins("JOIN runner_groups ON runner_groups.id = runners.runner_group_id").
-		Where("runner_groups.owner_id = ?", install.ID).
+		Where("runner_groups.owner_id = ? AND runner_groups.owner_type = ? AND runner_groups.deleted_at = 0", install.ID, "installs").
+		Where("runners.org_id = ?", install.OrgID).
 		Order("runners.created_at desc").
 		Limit(1).
 		Find(&runners).Error; err != nil {

@@ -28,8 +28,11 @@ func (s *Service) MarketplaceListingCreate(ctx context.Context, appID string, wa
 		ui.Printf("\nAWS Marketplace scans the Quick Launch template before the product exists, which takes about 15 minutes.\nStatus: nuon marketplace listing status --app-id %s\n", appID)
 		return nil
 	}
-	if err := s.waitMarketplaceChangeSet(ctx, appID, listing.CreateChangeSetID, timeout, true); err != nil {
-		return err
+	if cs, err := s.waitMarketplaceChangeSet(ctx, appID, listing.CreateChangeSetID, timeout, asJSON); err != nil {
+		if cs != nil && !asJSON {
+			_ = renderChangeSet(cs, false)
+		}
+		return ui.PrintError(err)
 	}
 	return s.MarketplaceListingStatus(ctx, appID, asJSON)
 }
