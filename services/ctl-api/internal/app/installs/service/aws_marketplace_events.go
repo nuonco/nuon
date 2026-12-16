@@ -63,7 +63,12 @@ func (s *service) HandleAWSMarketplaceEvent(ctx *gin.Context) {
 	}
 
 	cctx.SetOrgIDGinContext(ctx, connection.OrgID)
-	cctx.SetAccountIDGinContext(ctx, connection.CreatedByID)
+	account, err := s.acctClient.EnsureAWSMarketplace(ctx, connection.OrgID)
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	cctx.SetAccountIDGinContext(ctx, account.ID)
 
 	l := s.l.With(
 		zap.String("connection_id", connectionID),
