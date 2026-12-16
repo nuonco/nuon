@@ -945,11 +945,17 @@ func newURLPolicy(cfg *Config) (*urlpolicy.Policy, error) {
 
 // MarketplacePublicBaseURL is the base URL AWS Marketplace and its buyers call.
 func (c *Config) MarketplacePublicBaseURL() string {
+	if c == nil {
+		return ""
+	}
 	return c.publicURLOr(c.MarketplacePublicURL)
 }
 
 // OIDCIssuerBaseURL is the issuer for clouds that fetch the signing keys themselves.
 func (c *Config) OIDCIssuerBaseURL() string {
+	if c == nil {
+		return ""
+	}
 	return c.publicURLOr(c.OIDCIssuerURL)
 }
 

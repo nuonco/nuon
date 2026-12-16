@@ -34,4 +34,12 @@ func TestMarketplacePublicBaseURL(t *testing.T) {
 			t.Fatalf("got %q", got)
 		}
 	})
+
+	t.Run("nil config", func(t *testing.T) {
+		t.Parallel()
+		var cfg *Config
+		if cfg.MarketplacePublicBaseURL() != "" || cfg.OIDCIssuerBaseURL() != "" {
+			t.Fatal("expected empty URLs")
+		}
+	})
 }
