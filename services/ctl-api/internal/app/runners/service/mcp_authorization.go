@@ -56,7 +56,7 @@ func (s *service) stepLogsAccess(ctx context.Context, in mcpGetWorkflowStepLogsI
 	if err != nil {
 		return nil, err
 	}
-	requirements := []authz.Requirement{{Operation: permissions.WorkflowInspect, Target: workflow}}
+	requirements := []authz.Requirement{{Operation: permissions.WorkflowRead, Target: workflow}}
 	if step.StepTargetID != "" && stepTargetHasLogs(step.StepTargetType) {
 		id, err := s.resolveStepLogStream(ctx, orgID, step.StepTargetType, step.StepTargetID)
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {

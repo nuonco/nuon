@@ -157,7 +157,7 @@ func (s *service) issueStaticToken(ctx *gin.Context, orgID string, caller *app.A
 // @Deprecated				true
 // @Router					/v1/account/static-tokens [GET]
 func (s *service) ListStaticTokens(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgOperation(ctx, permissions.TokensRead)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.TokenRead)
 	if err != nil {
 		ctx.Error(err)
 		return

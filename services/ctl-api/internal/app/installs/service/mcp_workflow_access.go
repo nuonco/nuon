@@ -47,7 +47,7 @@ func workflowMCPResolver[In any](s *service, mode workflowAccess, refs func(In) 
 }
 
 func workflowMCPCollection[In any](s *service) require.MCPRule[In] {
-	return require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.WorkflowInspect}}, func(ctx context.Context, _ In, authority *authz.Authority) (*authz.AccessContext, error) {
+	return require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.WorkflowRead}}, func(ctx context.Context, _ In, authority *authz.Authority) (*authz.AccessContext, error) {
 		orgID, err := require.Org(ctx)
 		if err != nil {
 			return nil, err
@@ -56,6 +56,6 @@ func workflowMCPCollection[In any](s *service) require.MCPRule[In] {
 		if err != nil {
 			return nil, err
 		}
-		return authority.RequireCollection(permissions.WorkflowInspect, resources)
+		return authority.RequireCollection(permissions.WorkflowRead, resources)
 	})
 }

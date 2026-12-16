@@ -70,8 +70,8 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 		notebooks := installs.Group("/notebooks")
 		{
 			s.installRoute(notebooks, permissions.NotebookCreate).POST("", s.CreateNotebook)
-			s.installRoute(notebooks, permissions.NotebookInspect).GET("", s.GetNotebooks)
-			s.installRoute(notebooks, permissions.NotebookInspect).GET("/:notebook_id", s.GetNotebook)
+			s.installRoute(notebooks, permissions.NotebookRead).GET("", s.GetNotebooks)
+			s.installRoute(notebooks, permissions.NotebookRead).GET("/:notebook_id", s.GetNotebook)
 			s.installRoute(notebooks, permissions.NotebookUpdate).PATCH("/:notebook_id", s.UpdateNotebook)
 			s.installRoute(notebooks, permissions.NotebookDelete).DELETE("/:notebook_id", s.DeleteNotebook)
 
@@ -82,10 +82,10 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 				s.installRoute(cells, permissions.NotebookDelete).DELETE("/:cell_id", s.DeleteCell)
 				s.installRoute(cells, permissions.NotebookUpdate).PUT("/reorder", s.ReorderCells)
 				s.installRoute(cells, permissions.NotebookExecute).POST("/:cell_id/runs", s.RunCell)
-				s.installRoute(cells, permissions.NotebookInspect).GET("/:cell_id/runs", s.GetCellRuns)
+				s.installRoute(cells, permissions.NotebookRead).GET("/:cell_id/runs", s.GetCellRuns)
 			}
 
-			s.installRoute(notebooks, permissions.NotebookInspect).GET("/:notebook_id/runs/:run_id", s.GetCellRun)
+			s.installRoute(notebooks, permissions.NotebookRead).GET("/:notebook_id/runs/:run_id", s.GetCellRun)
 		}
 	}
 

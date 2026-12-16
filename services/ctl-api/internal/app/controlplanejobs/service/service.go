@@ -25,7 +25,7 @@ func New(params controlplanejob.ActivityParams) *service {
 }
 
 func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
-	s.jobRoute(api, permissions.RunnerJobInspect).GET(runnercontrolplane.RouteJob, s.GetJob)
+	s.jobRoute(api, permissions.RunnerJobReadOp).GET(runnercontrolplane.RouteJob, s.GetJob)
 
 	plans := s.jobRoute(api, permissions.RunnerJobPlanRead)
 	plans.GET(runnercontrolplane.RouteCompositePlan, s.GetJobCompositePlan)
