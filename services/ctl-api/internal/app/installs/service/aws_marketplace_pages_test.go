@@ -2,11 +2,13 @@ package service
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 )
 
 func TestMarketplaceLaunchSteps(t *testing.T) {
@@ -93,4 +95,57 @@ func TestMarketplacePageTemplateEscapes(t *testing.T) {
 	require.NoError(t, marketplacePageTemplate.Execute(&buf, views[1]))
 	require.Contains(t, buf.String(), `name="input.tenant"`)
 	require.Contains(t, buf.String(), `value="us-west-2"`)
+}
+
+func TestMarketplaceRegionsAreDefaultEnabled(t *testing.T) {
+	known := map[string]bool{}
+	for _, r := range app.CloudPlatformAWS.Regions() {
+		known[r.Value] = true
+	}
+	optIn := []string{"af-south-1", "ap-east-1", "ap-south-2", "ap-southeast-3", "ap-southeast-4", "ca-west-1", "eu-south-1", "eu-south-2", "eu-central-2", "il-central-1", "me-south-1", "me-central-1"}
+	seen := map[string]bool{}
+	for _, r := range marketplaceRegions {
+		require.True(t, known[r.Code], "%s is not a known AWS region", r.Code)
+		require.NotContains(t, optIn, r.Code)
+		require.NotContains(t, r.Code, "gov")
+		require.False(t, seen[r.Code], "%s is listed twice", r.Code)
+		seen[r.Code] = true
+	}
+	require.Len(t, marketplaceRegions, 17)
+}
+
+func TestMarketplaceMissingBuyerInputs(t *testing.T) {
+	cfg := &app.AppAWSMarketplaceConfig{BuyerInputs: []string{"tenant", "team", "secret", "note"}}
+	appInputs := []app.AppInput{
+		{Name: "tenant", DisplayName: "Tenant name", Required: true},
+		{Name: "team", Required: true},
+		{Name: "secret", Required: true, Sensitive: true},
+		{Name: "note"},
+		{Name: "vendor_only", Required: true},
+	}
+	blank, set := "", "acme"
+
+	err := marketplaceMissingBuyerInputs(cfg, appInputs, map[string]*string{"tenant": &blank})
+	var inputsErr marketplaceInputsRequiredError
+	require.ErrorAs(t, err, &inputsErr)
+	require.Equal(t, "Enter a value for Tenant name, team.", inputsErr.Error())
+	var userErr stderr.ErrUser
+	require.ErrorAs(t, err, &userErr, "the JSON enroll endpoint must still answer 400")
+
+	require.NoError(t, marketplaceMissingBuyerInputs(cfg, appInputs, map[string]*string{"tenant": &set, "team": &set}))
+}
+
+func TestMarketplaceRegionFormKeepsSubmission(t *testing.T) {
+	page := &marketplacePage{
+		View: "region", Title: "t", Status: 400, Region: "eu-west-2", Regions: marketplaceRegions,
+		Message: "Enter a value for Tenant name.",
+		Inputs:  []app.AppInput{{Name: "tenant", DisplayName: "Tenant name", Required: true}, {Name: "team", Default: "platform"}},
+	}
+	var buf bytes.Buffer
+	require.NoError(t, marketplacePageTemplate.Execute(&buf, page))
+	out := buf.String()
+	require.Contains(t, out, `role="alert">Enter a value for Tenant name.</p>`)
+	require.Contains(t, out, `<option value="eu-west-2" selected>`)
+	require.Equal(t, 1, strings.Count(out, " selected>"))
+	require.Contains(t, out, `name="input.team" value="platform"`)
 }
