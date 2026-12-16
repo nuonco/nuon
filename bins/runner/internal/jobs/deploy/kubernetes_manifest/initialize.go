@@ -11,6 +11,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/render"
 	pkgctx "github.com/nuonco/nuon/pkg/runner/ctx"
+	"github.com/nuonco/nuon/pkg/runner/managedregistry"
 	ociarchive "github.com/nuonco/nuon/pkg/runner/oci/archive"
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
 )
@@ -45,6 +46,9 @@ func (h *handler) Initialize(ctx context.Context, job *models.AppRunnerJob, jobE
 	l.Info("unpacking archive...",
 		zap.String("repository", h.state.srcCfg.Repository),
 		zap.String("tag", h.state.srcTag))
+	if err := managedregistry.Resolve(ctx, h.apiClient, job.ID, h.state.srcCfg); err != nil {
+		return fmt.Errorf("unable to resolve registry credentials: %w", err)
+	}
 	if err := h.state.arch.Unpack(ctx, h.state.srcCfg, h.state.srcTag); err != nil {
 		return fmt.Errorf("unable to unpack archive: %w", err)
 	}

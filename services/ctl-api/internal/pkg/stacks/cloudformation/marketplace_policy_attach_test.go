@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nuonco/nuon/pkg/appbundle"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,7 +36,7 @@ func requireNoUnpinnedPolicyAttach(t *testing.T, resources map[string]any) {
 				continue
 			}
 			for _, a := range extractStringList(stmt["Action"]) {
-				for _, flagged := range append([]string{unboundableAttachAction}, boundedAttachActions...) {
+				for _, flagged := range append(append([]string{}, unboundableAttachActions...), boundedAttachActions...) {
 					require.False(t, actionPatternMatches(a, flagged), "unpinned %s in %v", a, stmt)
 				}
 			}
@@ -190,6 +192,7 @@ func TestPinsPolicyAttachGrantsToWorkloadBoundary(t *testing.T) {
 func TestRejectsUnpinnablePolicyAttachGrants(t *testing.T) {
 	for name, action := range map[string]string{
 		"group attach":     "iam:AttachGroupPolicy",
+		"group put":        "iam:PutGroupPolicy",
 		"service wildcard": "iam:*",
 		"verb wildcard":    "iam:Attach*",
 	} {
@@ -199,7 +202,7 @@ func TestRejectsUnpinnablePolicyAttachGrants(t *testing.T) {
 				"Role":              roleWithInlinePolicy([]string{action}),
 			}})
 			require.NoError(t, err)
-			_, err = ToMarketplaceTemplate(raw, nil, nil)
+			_, err = ToMarketplaceTemplate(raw, []MarketplaceIdentity{{Sentinel: "mpinstall0000000000000000a", SecretKey: "install_id"}}, nil)
 			require.ErrorContains(t, err, action)
 		})
 	}
@@ -264,10 +267,10 @@ func TestBoundaryKeepsSensitiveActionsAwayFromBroadResources(t *testing.T) {
 		}
 	}
 	require.NotNil(t, terminate)
-	require.Equal(t, "*", terminate["Resource"])
+	require.Equal(t, "arn:aws:ec2:*:*:instance/*", terminate["Resource"])
 	require.Contains(t, terminate["Condition"].(map[string]any)["StringEquals"], "aws:ResourceTag/install.acme.example.com/id")
 	require.NotNil(t, launch)
-	require.Equal(t, "*", launch["Resource"])
+	require.Equal(t, []any{"arn:aws:ec2:*:*:instance/*", "arn:aws:ec2:*:*:volume/*"}, launch["Resource"])
 }
 
 func roleWithStatements(statements ...any) map[string]any {
@@ -299,4 +302,49 @@ func TestDropSubsumedStatements(t *testing.T) {
 	require.True(t, wildcardPatternCovers("iam:delete*", "iam:deleterole*"))
 	require.False(t, wildcardPatternCovers("iam:deleterole?", "iam:deleterole*"))
 	require.False(t, wildcardPatternCovers("arn:aws:s3:::abc*", "arn:aws:s3:::*abc"))
+}
+
+func TestNegatedPolicyARNConditionDoesNotPinAttach(t *testing.T) {
+	stmt := map[string]any{
+		"Effect":    "Allow",
+		"Action":    "iam:AttachRolePolicy",
+		"Resource":  "*",
+		"Condition": map[string]any{"StringNotEquals": map[string]any{"iam:PolicyARN": "arn:aws:iam::aws:policy/AdministratorAccess"}},
+	}
+	require.False(t, hasAttachScopingCondition(stmt))
+
+	stmt["Condition"] = map[string]any{"ArnLike": map[string]any{"iam:PolicyARN": "arn:aws:iam::*:policy/acme-*"}}
+	require.True(t, hasAttachScopingCondition(stmt))
+}
+
+func TestStackRegionOutsideResourcesAndOutputs(t *testing.T) {
+	region := appbundle.StackRegionPlaceholder
+	compileDoc := func(doc map[string]any) (map[string]any, error) {
+		doc["Resources"] = map[string]any{"PhoneHomeFunction": phoneHomeFixture("mpinstall0000000000000000a")}
+		raw, err := json.Marshal(doc)
+		require.NoError(t, err)
+		out, err := ToMarketplaceTemplate(raw, nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		var got map[string]any
+		require.NoError(t, json.Unmarshal(out, &got))
+		return got, nil
+	}
+
+	got, err := compileDoc(map[string]any{
+		"Description": "Acme in " + region,
+		"Outputs": map[string]any{"Azs": map[string]any{
+			"Description": "Zones in " + region,
+			"Value":       map[string]any{"Fn::Join": []any{",", map[string]any{"Fn::GetAZs": region}}},
+		}},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Acme in the stack region", got["Description"])
+	out := got["Outputs"].(map[string]any)["Azs"].(map[string]any)
+	require.Equal(t, "Zones in the stack region", out["Description"])
+	require.Equal(t, map[string]any{"Fn::GetAZs": map[string]any{"Ref": "AWS::Region"}}, out["Value"].(map[string]any)["Fn::Join"].([]any)[1])
+
+	_, err = compileDoc(map[string]any{"Mappings": map[string]any{"M": map[string]any{"k": map[string]any{"v": region}}}})
+	require.ErrorContains(t, err, "Mappings references the stack region")
 }

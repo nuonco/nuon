@@ -30,6 +30,8 @@ type marketplaceNestedTemplate struct {
 	key          string
 	source       string
 	contentsHash string
+	custom       bool
+	data         []byte
 }
 
 // @ID			GetAppConfigAWSMarketplacePackage
@@ -44,6 +46,7 @@ type marketplaceNestedTemplate struct {
 // @Param			s3_bucket_name		query	string	true	"bucket the nested templates are uploaded to"
 // @Param			s3_bucket_region	query	string	true	"region of that bucket"
 // @Param			s3_key_prefix		query	string	false	"key prefix of the nested templates, ending with /"
+// @Param			agreement_check_url	query	string	false	"URL the deprovision hook calls to recheck the buyer's agreement"
 // @Success		200	{file}	file
 // @Failure		400	{object}	stderr.ErrResponse
 // @Failure		404	{object}	stderr.ErrResponse
@@ -106,6 +109,7 @@ func (s *service) marketplaceNestedTemplates(cfg *app.AppConfig) ([]marketplaceN
 			key:          nestedTemplateKey("custom-"+stack.Name, source),
 			source:       source,
 			contentsHash: stack.ContentsHash,
+			custom:       true,
 		})
 	}
 
@@ -130,18 +134,25 @@ type marketplacePackageFile struct {
 func (s *service) marketplacePackageFiles(ctx context.Context, root []byte, nested []marketplaceNestedTemplate) ([]marketplacePackageFile, error) {
 	files := []marketplacePackageFile{{key: marketplaceRootTemplateKey, data: root}}
 	for _, n := range nested {
-		data, err := publishactivities.FetchStackAsset(ctx, n.source, s.cfg.AWSCloudFormationStackTemplateBaseURL, publishactivities.MaxStackAssetBytes)
-		if err != nil {
-			return nil, fmt.Errorf("fetch nested template %s: %w", n.key, err)
+		if n.data == nil {
+			return nil, fmt.Errorf("nested template %s was not checked when the template was compiled", n.key)
 		}
-		if n.contentsHash != "" {
-			if actual := fmt.Sprintf("%x", sha256.Sum256(data)); !strings.EqualFold(actual, n.contentsHash) {
-				return nil, fmt.Errorf("nested template %s content hash mismatch: expected %s, got %s", n.key, n.contentsHash, actual)
-			}
-		}
-		files = append(files, marketplacePackageFile{key: n.key, data: data})
+		files = append(files, marketplacePackageFile{key: n.key, data: n.data})
 	}
 	return files, nil
+}
+
+func (s *service) fetchMarketplaceNestedTemplate(ctx context.Context, n marketplaceNestedTemplate) ([]byte, error) {
+	data, err := publishactivities.FetchStackAsset(ctx, n.source, s.cfg.AWSCloudFormationStackTemplateBaseURL, publishactivities.MaxStackAssetBytes)
+	if err != nil {
+		return nil, fmt.Errorf("fetch nested template %s: %w", n.key, err)
+	}
+	if n.contentsHash != "" {
+		if actual := fmt.Sprintf("%x", sha256.Sum256(data)); !strings.EqualFold(actual, n.contentsHash) {
+			return nil, fmt.Errorf("nested template %s content hash mismatch: expected %s, got %s", n.key, n.contentsHash, actual)
+		}
+	}
+	return data, nil
 }
 
 func (s *service) marketplacePackageArchive(ctx *gin.Context, root []byte, nested []marketplaceNestedTemplate) ([]byte, error) {

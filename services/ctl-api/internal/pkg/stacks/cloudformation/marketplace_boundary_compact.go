@@ -13,7 +13,12 @@ var (
 	secretResolvePattern = regexp.MustCompile(`\{\{resolve:secretsmanager:[^}]+\}\}`)
 )
 
-func stripSupersededRoleBoundaries(doc, resources map[string]any) {
+// stripSupersededRoleBoundaries removes the vendor's permissions boundaries from the
+// template's roles, since every role gets the workload boundary instead. Removing a
+// boundary lifts a role to whatever its own policies grant, so only a boundary that
+// allows everything (Action "*" on Resource "*", no condition, no Deny) can go: a narrower
+// one, or one this compiler cannot read, is rejected rather than silently widened.
+func stripSupersededRoleBoundaries(doc, resources map[string]any) error {
 	superseded := map[string]bool{}
 	for _, id := range sortedKeys(resources) {
 		rsrc, ok := resources[id].(map[string]any)
@@ -24,12 +29,22 @@ func stripSupersededRoleBoundaries(doc, resources map[string]any) {
 		if props == nil {
 			continue
 		}
-		pb, ok := props["PermissionsBoundary"].(map[string]any)
+		pb, ok := props["PermissionsBoundary"]
 		if !ok {
 			continue
 		}
-		if ref, ok := pb["Ref"].(string); ok && ref != "" && ref != "WorkloadPermissionBoundary" {
-			superseded[ref] = true
+		refs := 0
+		for _, ref := range collectRefs(pb) {
+			if ref == "AWS::NoValue" {
+				continue
+			}
+			refs++
+			if ref != workloadBoundaryID {
+				superseded[ref] = true
+			}
+		}
+		if refs == 0 && !isNoValueRef(pb) {
+			return fmt.Errorf("role %s has a permissions boundary that is not a managed policy in this template, so a Marketplace template cannot check it: drop the boundary or define it as a managed policy that allows every action on every resource", id)
 		}
 		delete(props, "PermissionsBoundary")
 	}
@@ -37,15 +52,22 @@ func stripSupersededRoleBoundaries(doc, resources map[string]any) {
 	for _, policyID := range sortedKeys(superseded) {
 		rsrc, ok := resources[policyID].(map[string]any)
 		if !ok || rsrc["Type"] != "AWS::IAM::ManagedPolicy" {
-			continue
+			return fmt.Errorf("permissions boundary %s is not a managed policy in this template, so a Marketplace template cannot check it: drop the boundary or define it as a managed policy that allows every action on every resource", policyID)
+		}
+		props, _ := rsrc["Properties"].(map[string]any)
+		if hasDenyStatement(props["PolicyDocument"]) {
+			return fmt.Errorf("permissions boundary %s has Deny statements, which a Marketplace template cannot keep: every role gets the workload boundary instead, so move the denies into the role's own policies", policyID)
+		}
+		if !allowsEverything(props["PolicyDocument"]) {
+			return fmt.Errorf("permissions boundary %s is narrower than every action on every resource, which a Marketplace template cannot keep: every role gets the workload boundary instead, so removing it would grant the role more than the boundary allows. Drop the boundary and put the limits in the role's own policies", policyID)
 		}
 		referenced := referencesLogicalID(doc["Outputs"], policyID)
 		if !referenced {
-			for otherID, other := range resources {
+			for _, otherID := range sortedKeys(resources) {
 				if otherID == policyID {
 					continue
 				}
-				if referencesLogicalID(other, policyID) {
+				if referencesLogicalID(resources[otherID], policyID) {
 					referenced = true
 					break
 				}
@@ -55,6 +77,70 @@ func stripSupersededRoleBoundaries(doc, resources map[string]any) {
 			delete(resources, policyID)
 		}
 	}
+	return nil
+}
+
+func isNoValueRef(v any) bool {
+	node, _ := v.(map[string]any)
+	ref, _ := node["Ref"].(string)
+	return len(node) == 1 && ref == "AWS::NoValue"
+}
+
+func allowsEverything(document any) bool {
+	for _, stmt := range allowStatements(document) {
+		st, _ := stmt.(map[string]any)
+		if st["Condition"] != nil || st["NotAction"] != nil || st["NotResource"] != nil {
+			continue
+		}
+		if listHasStar(st["Action"]) && listHasStar(st["Resource"]) {
+			return true
+		}
+	}
+	return false
+}
+
+func listHasStar(v any) bool {
+	for _, item := range extractAnyList(v) {
+		if s, ok := item.(string); ok && s == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+func collectRefs(v any) []string {
+	var out []string
+	switch node := v.(type) {
+	case map[string]any:
+		if ref, ok := node["Ref"].(string); ok {
+			return []string{ref}
+		}
+		for _, k := range sortedKeys(node) {
+			out = append(out, collectRefs(node[k])...)
+		}
+	case []any:
+		for _, child := range node {
+			out = append(out, collectRefs(child)...)
+		}
+	}
+	return out
+}
+
+func hasDenyStatement(document any) bool {
+	doc, _ := document.(map[string]any)
+	var raw []any
+	switch st := doc["Statement"].(type) {
+	case []any:
+		raw = st
+	case map[string]any:
+		raw = []any{st}
+	}
+	for _, item := range raw {
+		if stmt, ok := item.(map[string]any); ok && stmt["Effect"] == "Deny" {
+			return true
+		}
+	}
+	return false
 }
 
 func referencesLogicalID(v any, target string) bool {
@@ -128,6 +214,21 @@ func worstCaseRenderedValue(v any) any {
 				}
 				return left
 			}
+			if join, ok := node["Fn::Join"].([]any); ok && len(join) == 2 {
+				sep, _ := join[0].(string)
+				if parts, ok := join[1].([]any); ok {
+					rendered := make([]string, len(parts))
+					for i, part := range parts {
+						rendered[i] = fmt.Sprint(worstCaseRenderedValue(part))
+					}
+					return strings.Join(rendered, sep)
+				}
+			}
+			for _, fn := range []string{"Fn::GetAtt", "Fn::ImportValue", "Fn::FindInMap", "Fn::Select", "Fn::GetAZs", "Fn::Base64"} {
+				if _, exists := node[fn]; exists {
+					return strings.Repeat("a", worstCaseIntrinsicLen)
+				}
+			}
 		}
 		out := make(map[string]any, len(node))
 		for k, val := range node {
@@ -196,18 +297,33 @@ func worstCaseRefString(name string) string {
 	}
 }
 
+// worstCaseIntrinsicLen bounds what an attribute or lookup renders to in a policy,
+// such as a role or bucket ARN with a long path.
+const worstCaseIntrinsicLen = 160
+
 type parsedAllowStmt struct {
 	actions   []string
 	resources []any
 	condition map[string]any
 }
 
-func compactBoundaryStatements(raw []any) []any {
+// compactBoundaryStatements merges the roles' allow statements into as few statements
+// as fit an IAM managed policy. Merging is exact except inside the install's own
+// namespace: actions are only widened (svc:*, prefix wildcards on write verbs) on
+// resources whose ARN names the install, or under a condition that pins the install.
+// Get is never folded, because some Get actions return data (s3:GetObject,
+// secretsmanager:GetSecretValue).
+func compactBoundaryStatements(raw []any) ([]any, error) {
 	parsed := make([]parsedAllowStmt, 0, len(raw))
 	for _, item := range raw {
 		stmt, ok := item.(map[string]any)
 		if !ok {
 			continue
+		}
+		for _, key := range []string{"NotAction", "NotResource", "NotPrincipal"} {
+			if _, exists := stmt[key]; exists {
+				return nil, fmt.Errorf("a role policy statement uses %s, which a Marketplace workload boundary cannot express: list the actions and resources it allows instead", key)
+			}
 		}
 		actions := extractStringList(stmt["Action"])
 		resources := extractAnyList(stmt["Resource"])
@@ -234,7 +350,7 @@ func compactBoundaryStatements(raw []any) []any {
 	var conditioned []parsedAllowStmt
 
 	for _, st := range parsed {
-		if st.condition != nil && !canFoldConditionedToScopedARN(st) {
+		if st.condition != nil {
 			conditioned = append(conditioned, st)
 			continue
 		}
@@ -258,27 +374,8 @@ func compactBoundaryStatements(raw []any) []any {
 	}
 
 	starActions := compactUncondStarActions(uncondStarSet)
-	starLookup := map[string]bool{}
-	for _, a := range starActions {
-		starLookup[a] = true
-	}
 	coveredByStar := func(action string) bool {
-		if starLookup["*"] || starLookup[action] {
-			return true
-		}
-		svc, verb, ok := splitIAMAction(action)
-		if !ok {
-			return false
-		}
-		if starLookup[svc+":*"] {
-			return true
-		}
-		for _, pfx := range []string{"Describe", "List", "Get"} {
-			if strings.HasPrefix(verb, pfx) && starLookup[svc+":"+pfx+"*"] {
-				return true
-			}
-		}
-		return false
+		return actionCoveredByList(action, starActions)
 	}
 
 	var out []any
@@ -286,72 +383,55 @@ func compactBoundaryStatements(raw []any) []any {
 		out = append(out, buildAllowStatement(starActions, []any{"*"}, nil))
 	}
 
-	disjointActions := map[string]bool{}
-	var disjointResources []any
-	broadActions := map[string]bool{}
-	var broadResources []any
-	otherGroups := map[string][]any{}
-	otherGroupActions := map[string][]string{}
-	uncondCoveredResourceActions := map[string][]string{}
+	installActions := map[string]bool{}
+	var installResources []any
+	exactGroups := map[string][]any{}
+	exactGroupActions := map[string][]string{}
+	uncondResourceActions := map[string][]string{}
 
 	for _, rk := range sortedKeys(scopedByKey) {
 		entry := scopedByKey[rk]
 		arnSvc := arnServiceOf(entry.resource)
-		var remainingOther []string
-		var resourceAllActions []string
-		for a := range entry.actions {
+		installScoped := isInstallScopedResource(entry.resource)
+		var remaining []string
+		for _, a := range sortedKeys(entry.actions) {
 			if coveredByStar(a) {
 				continue
 			}
-			resourceAllActions = append(resourceAllActions, a)
+			uncondResourceActions[rk] = append(uncondResourceActions[rk], a)
 			svc, _, ok := splitIAMAction(a)
-			switch {
-			case ok && svc != "iam" && arnSvc != "" && svc == arnSvc && isNamedResource(entry.resource):
-				disjointActions[a] = true
-				disjointResources = append(disjointResources, entry.resource)
-			case ok && svc != "iam" && arnSvc != "" && svc == arnSvc:
-				broadActions[a] = true
-				broadResources = append(broadResources, entry.resource)
-			default:
-				remainingOther = append(remainingOther, a)
+			if ok && installScoped && svc != "iam" && arnSvc != "" && svc == arnSvc {
+				installActions[a] = true
+				installResources = append(installResources, entry.resource)
+				continue
 			}
+			remaining = append(remaining, a)
 		}
-		if len(resourceAllActions) > 0 {
-			uncondCoveredResourceActions[rk] = compactScopedActions(setFromSlice(resourceAllActions))
-		}
-		if len(remainingOther) > 0 {
-			compacted := compactScopedActions(setFromSlice(remainingOther))
+		if len(remaining) > 0 {
+			compacted := compactExactActions(setFromSlice(remaining))
 			gk := strings.Join(compacted, ",")
-			otherGroupActions[gk] = compacted
-			otherGroups[gk] = append(otherGroups[gk], entry.resource)
+			exactGroupActions[gk] = compacted
+			exactGroups[gk] = append(exactGroups[gk], entry.resource)
 		}
 	}
 
-	if len(disjointActions) > 0 {
+	if len(installActions) > 0 {
 		out = append(out, buildAllowStatement(
-			compactScopedActions(disjointActions),
-			collapseInstallResources(disjointResources),
+			compactScopedActions(installActions),
+			collapseInstallResources(installResources),
 			nil,
 		))
 	}
-	if len(broadActions) > 0 {
+	for _, gk := range sortedKeys(exactGroups) {
 		out = append(out, buildAllowStatement(
-			compactBroadActions(broadActions),
-			dedupeAnySlice(broadResources),
-			nil,
-		))
-	}
-	for _, gk := range sortedKeys(otherGroups) {
-		out = append(out, buildAllowStatement(
-			otherGroupActions[gk],
-			collapseInstallResources(otherGroups[gk]),
+			exactGroupActions[gk],
+			collapseInstallResources(exactGroups[gk]),
 			nil,
 		))
 	}
 
 	coveredByUncondScoped := func(action string, resource any) bool {
-		patterns := uncondCoveredResourceActions[canonicalJSONKey(resource)]
-		return actionCoveredByList(action, patterns)
+		return actionCoveredByList(action, uncondResourceActions[canonicalJSONKey(resource)])
 	}
 
 	type singleEqGroup struct {
@@ -390,7 +470,7 @@ func compactBoundaryStatements(raw []any) []any {
 			continue
 		}
 
-		if len(acts) == 1 {
+		if len(acts) == 1 && allInstallScopedResources(st.resources) {
 			if condKey, vals, ok := extractMergeableServiceCondition(st.condition); ok {
 				mk := acts[0] + "|" + condKey
 				grp, exists := singleEqMerged[mk]
@@ -410,16 +490,16 @@ func compactBoundaryStatements(raw []any) []any {
 			}
 		}
 
-		ck := canonicalJSONKey(st.condition)
+		resources := dedupeAnySlice(st.resources)
+		ck := canonicalJSONKey(st.condition) + "|" + canonicalJSONKey(resources)
 		b, exists := condBuckets[ck]
 		if !exists {
-			b = &condBucket{cond: st.condition, actions: map[string]bool{}}
+			b = &condBucket{cond: st.condition, actions: map[string]bool{}, resources: resources}
 			condBuckets[ck] = b
 		}
 		for _, a := range acts {
 			b.actions[a] = true
 		}
-		b.resources = append(b.resources, st.resources...)
 	}
 
 	for _, mk := range sortedKeys(singleEqMerged) {
@@ -431,29 +511,37 @@ func compactBoundaryStatements(raw []any) []any {
 		}
 		out = append(out, buildAllowStatement(
 			[]string{grp.action},
-			collapseOrStarResources(grp.resSlice),
+			collapseInstallResources(grp.resSlice),
 			map[string]any{"StringEquals": map[string]any{grp.condKey: condVal}},
 		))
 	}
 
+	// A statement pinned by several keys on "*" folds into a "*" statement pinned by
+	// just one of them, only when that one key is an aws:ResourceTag key that alone pins
+	// the install. The folded actions then apply to every resource the install tags
+	// rather than the narrower set the extra keys selected, the same scope
+	// compactScopedActions already widens to.
 	singleKeyStarBuckets := map[string]*condBucket{}
 	for _, ck := range sortedKeys(condBuckets) {
 		b := condBuckets[ck]
-		if hasWildcardResource(b.resources) {
-			if k, valKey, ok := singleStringEqualsPair(b.cond); ok {
-				singleKeyStarBuckets[k+"="+valKey] = b
-			}
+		if !hasWildcardResource(b.resources) {
+			continue
+		}
+		if k, valKey, ok := singleStringEqualsPair(b.cond); ok && isInstallScopedCondition(b.cond) {
+			singleKeyStarBuckets[k+"="+valKey] = b
 		}
 	}
-
 	for _, ck := range sortedKeys(condBuckets) {
 		b := condBuckets[ck]
+		if !hasWildcardResource(b.resources) {
+			continue
+		}
 		eqMap, ok := onlyStringEqualsMap(b.cond)
 		if !ok || len(eqMap) <= 1 {
 			continue
 		}
-		for k, v := range eqMap {
-			if parent, exists := singleKeyStarBuckets[k+"="+canonicalJSONKey(v)]; exists && parent != b {
+		for _, k := range sortedKeys(eqMap) {
+			if parent, exists := singleKeyStarBuckets[k+"="+canonicalJSONKey(eqMap[k])]; exists && parent != b {
 				for a := range b.actions {
 					parent.actions[a] = true
 				}
@@ -465,14 +553,56 @@ func compactBoundaryStatements(raw []any) []any {
 
 	for _, ck := range sortedKeys(condBuckets) {
 		b := condBuckets[ck]
-		out = append(out, buildAllowStatement(
-			compactScopedActions(b.actions),
-			collapseOrStarResources(b.resources),
-			b.cond,
-		))
+		actions := compactExactActions(b.actions)
+		if isInstallScopedCondition(b.cond) {
+			actions = compactScopedActions(b.actions)
+		}
+		resources := []any{"*"}
+		if !hasWildcardResource(b.resources) {
+			resources = collapseInstallResources(b.resources)
+		}
+		out = append(out, buildAllowStatement(actions, resources, b.cond))
 	}
 
-	return dropSubsumedStatements(out)
+	return dropSubsumedStatements(out), nil
+}
+
+func allInstallScopedResources(resources []any) bool {
+	for _, r := range resources {
+		if !isInstallScopedResource(r) {
+			return false
+		}
+	}
+	return len(resources) > 0
+}
+
+const resourceTagKeyPrefix = "aws:ResourceTag/"
+
+// isInstallScopedCondition reports whether a condition can only match resources that
+// already carry the install's tag. It must be a StringEquals over aws:ResourceTag keys
+// alone, with one key pinned to a single exact value naming the install. Anything the
+// caller can supply or influence (aws:RequestTag, aws:PrincipalTag), and any wildcard
+// operator, would not confine a widened action to the install.
+func isInstallScopedCondition(cond map[string]any) bool {
+	eq, ok := onlyStringEqualsMap(cond)
+	if !ok {
+		return false
+	}
+	pinned := false
+	for key, v := range eq {
+		if !strings.HasPrefix(key, resourceTagKeyPrefix) {
+			return false
+		}
+		encoded := canonicalJSONKey(v)
+		if _, isList := v.([]any); !isList && containsInstallPlaceholder(encoded) && !strings.ContainsAny(encoded, "*?") {
+			pinned = true
+		}
+	}
+	return pinned
+}
+
+func containsInstallPlaceholder(s string) bool {
+	return findInstallPlaceholder(s) != ""
 }
 
 // dropSubsumedStatements removes an allow statement when a single unconditioned allow
@@ -638,12 +768,12 @@ func compactUncondStarActions(actions map[string]bool) []string {
 			}
 		}
 		// List and Describe only return metadata; some Get actions return data
-		// (s3:GetObject, secretsmanager:GetSecretValue), so a lone Get stays exact.
+		// (s3:GetObject, secretsmanager:GetSecretValue), so Get stays exact.
 		metadataOnly := !strings.HasSuffix(bk, ":Get")
-		if len(list) >= 2 || hasPrefixWild || metadataOnly {
+		if hasPrefixWild || metadataOnly {
 			keep[bk+"*"] = true
 		} else {
-			keep[list[0]] = true
+			keep = addAll(keep, list)
 		}
 	}
 	return sortedKeys(keep)
@@ -684,40 +814,44 @@ func compactScopedActions(actions map[string]bool) []string {
 	return sortedKeys(keep)
 }
 
-// compactBroadActions only folds read verbs. Widening a write action to svc:* next to
-// resources that are not install scoped fails the AWS Marketplace template scan, which
-// judges every action in a statement against the broadest resource in it.
-func compactBroadActions(actions map[string]bool) []string {
-	readBuckets := map[string][]string{}
-	keep := map[string]bool{}
-	for a := range actions {
-		svc, verb, ok := splitIAMAction(a)
-		if !ok {
-			keep[a] = true
-			continue
-		}
-		matched := ""
-		for _, pfx := range []string{"Describe", "List", "Get"} {
-			if strings.HasPrefix(verb, pfx) {
-				matched = pfx
-				break
-			}
-		}
-		if matched == "" {
-			keep[a] = true
-			continue
-		}
-		bk := svc + ":" + matched
-		readBuckets[bk] = append(readBuckets[bk], a)
+// compactExactActions folds only List and Describe, which return metadata, and IAM
+// verbs that compactIAMVerbPrefixes treats as equivalent. Nothing else is widened.
+func compactExactActions(actions map[string]bool) []string {
+	if actions["*"] {
+		return []string{"*"}
 	}
-	for bk, list := range readBuckets {
-		if len(list) >= 2 {
-			keep[bk+"*"] = true
-		} else {
-			keep[list[0]] = true
+	keep := map[string]bool{}
+	var iamActions []string
+	for _, a := range sortedKeys(actions) {
+		svc, verb, ok := splitIAMAction(a)
+		switch {
+		case !ok || verb == "*":
+			keep[a] = true
+		case svc == "iam":
+			iamActions = append(iamActions, a)
+		case strings.HasPrefix(verb, "Describe"):
+			keep[svc+":Describe*"] = true
+		case strings.HasPrefix(verb, "List"):
+			keep[svc+":List*"] = true
+		default:
+			keep[a] = true
+		}
+	}
+	compactIAMVerbPrefixes(iamActions, keep)
+	for _, a := range sortedKeys(keep) {
+		svc, verb, ok := splitIAMAction(a)
+		if ok && verb != "*" && keep[svc+":*"] {
+			delete(keep, a)
 		}
 	}
 	return sortedKeys(keep)
+}
+
+func addAll(set map[string]bool, items []string) map[string]bool {
+	for _, item := range items {
+		set[item] = true
+	}
+	return set
 }
 
 // isNamedResource reports whether an ARN pins part of the resource name, as opposed to
@@ -727,7 +861,7 @@ func isNamedResource(r any) bool {
 	if !ok {
 		return false
 	}
-	parts := strings.SplitN(pattern, ":", 6)
+	parts := splitARN(pattern, 6)
 	if len(parts) < 6 {
 		return false
 	}
@@ -746,7 +880,7 @@ func isInstallScopedResource(r any) bool {
 	if !ok {
 		return false
 	}
-	parts := strings.SplitN(pattern, ":", 6)
+	parts := splitARN(pattern, 6)
 	return len(parts) == 6 && findInstallPlaceholder(parts[5]) != ""
 }
 
@@ -759,7 +893,8 @@ func compactIAMVerbPrefixes(actions []string, keep map[string]bool) {
 			continue
 		}
 		matched := ""
-		for _, pfx := range []string{"CreatePolicy", "Delete", "Tag", "Untag", "UpdateRole", "Get", "List"} {
+		// Delete is never folded: iam:Delete* includes DeleteRolePermissionsBoundary.
+		for _, pfx := range []string{"CreatePolicy", "Tag", "Untag", "UpdateRole", "Get", "List"} {
 			if strings.HasPrefix(verb, pfx) {
 				matched = pfx
 				break
@@ -778,20 +913,6 @@ func compactIAMVerbPrefixes(actions []string, keep map[string]bool) {
 			keep[list[0]] = true
 		}
 	}
-}
-
-// collapseOrStarResources is used for conditioned statements, where the condition does the
-// scoping. ARNs that only name a resource type add nothing there but length.
-func collapseOrStarResources(resources []any) []any {
-	if hasWildcardResource(resources) {
-		return []any{"*"}
-	}
-	for _, r := range resources {
-		if isNamedResource(r) {
-			return collapseInstallResources(resources)
-		}
-	}
-	return []any{"*"}
 }
 
 func hasWildcardResource(resources []any) bool {
@@ -822,7 +943,7 @@ func collapseInstallResources(resources []any) []any {
 			passthrough = append(passthrough, r)
 			continue
 		}
-		parts := strings.SplitN(pattern, ":", 6)
+		parts := splitARN(pattern, 6)
 		if len(parts) < 6 {
 			passthrough = append(passthrough, r)
 			continue
@@ -888,6 +1009,26 @@ func sharedResourceTypePrefix(rests []string, token string) string {
 	return common
 }
 
+// splitARN splits an ARN into at most n fields on the colons between them, skipping
+// colons inside substitutions such as ${AWS::Region}.
+func splitARN(pattern string, n int) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(pattern); i++ {
+		switch {
+		case strings.HasPrefix(pattern[i:], "${"):
+			depth++
+			i++
+		case pattern[i] == '}' && depth > 0:
+			depth--
+		case pattern[i] == ':' && depth == 0 && len(parts) < n-1:
+			parts = append(parts, pattern[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, pattern[start:])
+}
+
 func findInstallPlaceholder(rest string) string {
 	for _, candidate := range []string{"${MarketplaceInstallId}", "${AWS::StackName}"} {
 		if strings.Contains(rest, candidate) {
@@ -930,36 +1071,11 @@ func arnServiceOf(r any) string {
 	if !ok {
 		return ""
 	}
-	parts := strings.SplitN(pat, ":", 4)
+	parts := splitARN(pat, 4)
 	if len(parts) < 3 || strings.Contains(parts[2], "$") || parts[2] == "*" {
 		return ""
 	}
 	return parts[2]
-}
-
-func canFoldConditionedToScopedARN(st parsedAllowStmt) bool {
-	if len(st.resources) == 0 || len(st.actions) == 0 {
-		return false
-	}
-	targetSvc := ""
-	for _, r := range st.resources {
-		svc := arnServiceOf(r)
-		if svc == "" || svc == "iam" || svc == "sts" || !isInstallScopedResource(r) {
-			return false
-		}
-		if targetSvc == "" {
-			targetSvc = svc
-		} else if svc != targetSvc {
-			return false
-		}
-	}
-	for _, a := range st.actions {
-		svc, _, ok := splitIAMAction(a)
-		if !ok || svc != targetSvc {
-			return false
-		}
-	}
-	return true
 }
 
 func extractMergeableServiceCondition(cond map[string]any) (string, []string, bool) {
@@ -1001,12 +1117,8 @@ func singleStringEqualsPair(cond map[string]any) (string, string, bool) {
 }
 
 func actionCoveredByList(action string, patterns []string) bool {
-	svc, _, hasSvc := splitIAMAction(action)
 	for _, p := range patterns {
-		if p == "*" || p == action {
-			return true
-		}
-		if hasSvc && p == svc+":*" {
+		if wildcardPatternCovers(strings.ToLower(p), strings.ToLower(action)) {
 			return true
 		}
 	}

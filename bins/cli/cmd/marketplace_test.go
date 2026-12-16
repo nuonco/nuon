@@ -26,6 +26,16 @@ func TestMarketplaceListingCommandSurface(t *testing.T) {
 			require.Error(t, guardReadOnly(cmd))
 		}
 	}
+	for _, path := range [][]string{{"marketplace", "change-set"}, {"marketplace", "package"}} {
+		cmd, _, err := root.Find(path)
+		require.NoError(t, err)
+		require.NoError(t, guardReadOnly(cmd))
+	}
+	for _, name := range []string{"stage", "release", "enroll"} {
+		cmd, _, err := root.Find([]string{"marketplace", name})
+		require.NoError(t, err)
+		require.Error(t, guardReadOnly(cmd))
+	}
 	create, _, err := root.Find([]string{"marketplace", "listing", "create"})
 	require.NoError(t, err)
 	require.NotNil(t, create.Flags().Lookup("wait"))

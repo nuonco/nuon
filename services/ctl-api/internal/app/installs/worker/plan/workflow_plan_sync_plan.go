@@ -1,6 +1,8 @@
 package plan
 
 import (
+	"strings"
+
 	"go.temporal.io/sdk/workflow"
 	"go.uber.org/zap"
 
@@ -23,29 +25,13 @@ const (
 )
 
 func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanRequest) (*plantypes.SyncOCIPlan, error) {
-	mpRes, mpErr := activities.MaybeResolveMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
-		InstallID:       req.InstallID,
-		InstallDeployID: req.InstallDeployID,
-	})
-	if mpErr == nil && mpRes != nil && mpRes.Resolved {
-		return &plantypes.SyncOCIPlan{
-			Src: &configs.OCIRegistryRepository{
-				Plugin:      "oci",
-				Repository:  mpRes.Outputs.Repository,
-				LoginServer: app.AWSMarketplaceECRDomain,
-			},
-			SrcTag: mpRes.Outputs.Digest,
-			Dst: &configs.OCIRegistryRepository{
-				Plugin:      "oci",
-				Repository:  mpRes.Outputs.Repository,
-				LoginServer: app.AWSMarketplaceECRDomain,
-			},
-			DstTag: mpRes.Outputs.Tag,
-			SandboxMode: &plantypes.SandboxMode{
-				Enabled: true,
-				Outputs: map[string]any{"image": mpRes.Outputs},
-			},
-		}, nil
+	// Every caller resolves the marketplace artifact before requesting a sync plan;
+	// executions started before this version still replay the resolve here.
+	if workflow.GetVersion(ctx, "sync-plan-skip-marketplace-resolve", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		pln, err := p.marketplaceSyncPlan(ctx, req)
+		if err != nil || pln != nil {
+			return pln, err
+		}
 	}
 
 	deploy, err := activities.AwaitGetDeployByDeployID(ctx, req.InstallDeployID)
@@ -107,6 +93,38 @@ func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanReques
 		SrcCfg:    srcCfg,
 		DstCfg:    dstCfg,
 	})
+}
+
+func (p *Planner) marketplaceSyncPlan(ctx workflow.Context, req *CreateSyncPlanRequest) (*plantypes.SyncOCIPlan, error) {
+	mpRes, mpErr := activities.MaybeResolveMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
+		InstallID:       req.InstallID,
+		InstallDeployID: req.InstallDeployID,
+	})
+	if mpErr != nil {
+		return nil, errors.Wrap(mpErr, "unable to resolve aws marketplace artifact")
+	}
+	if mpRes != nil && mpRes.Resolved {
+		loginServer, _, _ := strings.Cut(mpRes.Outputs.Repository, "/")
+		return &plantypes.SyncOCIPlan{
+			Src: &configs.OCIRegistryRepository{
+				Plugin:      "oci",
+				Repository:  mpRes.Outputs.Repository,
+				LoginServer: loginServer,
+			},
+			SrcTag: mpRes.Outputs.Digest,
+			Dst: &configs.OCIRegistryRepository{
+				Plugin:      "oci",
+				Repository:  mpRes.Outputs.Repository,
+				LoginServer: loginServer,
+			},
+			DstTag: mpRes.Outputs.Tag,
+			SandboxMode: &plantypes.SandboxMode{
+				Enabled: true,
+				Outputs: map[string]any{"image": mpRes.Outputs},
+			},
+		}, nil
+	}
+	return nil, nil
 }
 
 // RenderSyncOCIPlanInput carries the already-loaded data a sync OCI plan is rendered from.

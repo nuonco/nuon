@@ -12,8 +12,13 @@ import (
 )
 
 // EnqueueIfManaged reconciles the listing after a sync, when Nuon manages a
-// listing for the app.
-func EnqueueIfManaged(ctx context.Context, db *gorm.DB, qc *queueclient.Client, appID string) error {
+// listing for the app. Previews of unmerged pull requests never touch the live
+// listing.
+func EnqueueIfManaged(ctx context.Context, db *gorm.DB, qc *queueclient.Client, appID, appConfigID string) error {
+	preview, err := listings.IsPreviewConfig(ctx, db, appConfigID)
+	if err != nil || preview {
+		return err
+	}
 	listing, err := listings.Get(ctx, db, appID)
 	if err != nil || listing == nil {
 		return err
