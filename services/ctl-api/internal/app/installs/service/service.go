@@ -413,6 +413,7 @@ func (s *service) RegisterInternalRoutes(api *gin.Engine) error {
 
 func (s *service) RegisterRunnerRoutes(engine *gin.Engine) error {
 	s.POST(engine, "/v1/installs/:install_id/phone-home/:phone_home_id", s.InstallPhoneHomeRunner, api.APIContextTypeRunner, true)
+	s.POST(engine, "/v1/installs/:install_id/phone-home/:phone_home_id/deprovision", s.InstallPhoneHomeDeprovision, api.APIContextTypeRunner, false)
 	s.installRoute(engine, permissions.TelemetrySettingsRead).
 		GET("/v1/installs/:install_id/telemetry/collector-settings", s.GetInstallTelemetryCollectorSettings)
 	s.installRoute(engine, permissions.TelemetryTokenCreate).
