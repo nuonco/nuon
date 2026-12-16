@@ -20,7 +20,7 @@ const SCOPE_LABELS: Record<TInviteScopeKind, string> = {
 
 const INELIGIBLE_REASONS: Record<string, string> = {
   insufficient_grant_authority:
-    'You can only invite with roles you hold org-wide.',
+    'You can only grant roles you hold org-wide.',
   invalid_definition: 'This role definition is invalid.',
 }
 
