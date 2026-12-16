@@ -15,16 +15,16 @@ func TestCatalogScopeContract(t *testing.T) {
 		members     []PermissionRef
 		wantError   string
 	}{
-		"narrow nested bundle":               {[]ResourceKind{KindInstall}, []ResourceKind{KindInstall}, []PermissionRef{InstallInspect.Ref(), LogStreamRead.Ref()}, ""},
-		"parent bypasses nested restriction": {[]ResourceKind{KindOrg}, []ResourceKind{KindInstall}, []PermissionRef{InstallInspect.Ref(), LogStreamRead.Ref()}, "cannot include"},
-		"incompatible mixed operations":      {[]ResourceKind{KindLogStream}, []ResourceKind{KindLogStream}, []PermissionRef{InstallInspect.Ref(), LogStreamRead.Ref()}, "cannot include"},
+		"narrow nested bundle":               {[]ResourceKind{KindInstall}, []ResourceKind{KindInstall}, []PermissionRef{InstallReadOp.Ref(), LogStreamRead.Ref()}, ""},
+		"parent bypasses nested restriction": {[]ResourceKind{KindOrg}, []ResourceKind{KindInstall}, []PermissionRef{InstallReadOp.Ref(), LogStreamRead.Ref()}, "cannot include"},
+		"incompatible mixed operations":      {[]ResourceKind{KindLogStream}, []ResourceKind{KindLogStream}, []PermissionRef{InstallReadOp.Ref(), LogStreamRead.Ref()}, "cannot include"},
 		"missing member":                     {[]ResourceKind{KindInstall}, []ResourceKind{KindInstall}, []PermissionRef{"missing.operation"}, "unknown permission"},
 		"cycle":                              {[]ResourceKind{KindInstall}, []ResourceKind{KindInstall}, []PermissionRef{"test:outer"}, "cycle"},
 		"empty bundle":                       {[]ResourceKind{KindInstall}, []ResourceKind{KindInstall}, nil, "requires scopes and members"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			operations := []OperationDefinition{
-				{ID: InstallInspect, Title: "Inspect", Description: "Inspect install", Scopes: []ResourceKind{KindOrg, KindApp, KindInstall}, Targets: []ResourceKind{KindInstall}},
+				{ID: InstallReadOp, Title: "Inspect", Description: "Inspect install", Scopes: []ResourceKind{KindOrg, KindApp, KindInstall}, Targets: []ResourceKind{KindInstall}},
 				{ID: LogStreamRead, Title: "Logs", Description: "Read logs", Scopes: []ResourceKind{KindOrg, KindApp, KindInstall, KindLogStream}, Targets: []ResourceKind{KindLogStream}},
 			}
 			bundles := []BundleDefinition{
@@ -39,12 +39,12 @@ func TestCatalogScopeContract(t *testing.T) {
 			require.NoError(t, err)
 			grant, err := catalog.Compile("org_one", BindingScope{KindInstall, "install_one"}, "test:outer")
 			require.NoError(t, err)
-			assert.Equal(t, []OperationID{InstallInspect, LogStreamRead}, grant.Operations())
+			assert.Equal(t, []OperationID{InstallReadOp, LogStreamRead}, grant.Operations())
 			_, err = catalog.Compile("org_one", BindingScope{KindOrg, "org_one"}, "test:outer")
 			require.ErrorContains(t, err, "unsupported permission")
 			operations[0].Scopes[0] = KindLogStream
 			bundles[1].Members[0] = "missing.operation"
-			assert.Equal(t, []OperationID{InstallInspect, LogStreamRead}, grant.Operations())
+			assert.Equal(t, []OperationID{InstallReadOp, LogStreamRead}, grant.Operations())
 			_, err = catalog.Compile("org_one", BindingScope{KindInstall, "install_two"}, "test:outer")
 			require.NoError(t, err)
 		})
@@ -66,9 +66,9 @@ func TestCatalogBindingValidation(t *testing.T) {
 		"unknown kind":                     {"org_one", BindingScope{"unknown", "one"}, []PermissionRef{InstallRead.Ref()}},
 		"empty references":                 {"org_one", BindingScope{KindInstall, "one"}, nil},
 		"unknown reference":                {"org_one", BindingScope{KindInstall, "one"}, []PermissionRef{"missing:bundle"}},
-		"legacy bundle is not native":      {"org_one", BindingScope{KindInstall, "one"}, []PermissionRef{"install.read"}},
-		"mixed install and logs at stream": {"org_one", BindingScope{KindLogStream, "one"}, []PermissionRef{InstallInspect.Ref(), LogStreamRead.Ref()}},
-		"runner read at job":               {"org_one", BindingScope{KindRunnerJob, "job_one"}, []PermissionRef{RunnerInspect.Ref()}},
+		"legacy bundle is not native":      {"org_one", BindingScope{KindInstall, "one"}, []PermissionRef{"install.write"}},
+		"mixed install and logs at stream": {"org_one", BindingScope{KindLogStream, "one"}, []PermissionRef{InstallReadOp.Ref(), LogStreamRead.Ref()}},
+		"runner read at job":               {"org_one", BindingScope{KindRunnerJob, "job_one"}, []PermissionRef{RunnerRead.Ref()}},
 		"runner templates at job":          {"org_one", BindingScope{KindRunnerJob, "job_one"}, []PermissionRef{RunnerSandboxConfigRead.Ref()}},
 		"app automation at install":        {"org_one", BindingScope{KindInstall, "install_one"}, []PermissionRef{AppAutomationManage.Ref()}},
 	} {
@@ -84,7 +84,7 @@ func TestCatalogBindingValidation(t *testing.T) {
 		"bundle namespace":      {"install:read", []ResourceKind{KindInstall}},
 		"undotted operation":    {"read", []ResourceKind{KindInstall}},
 		"empty segment":         {"install..read", []ResourceKind{KindInstall}},
-		"unimplemented matcher": {InstallInspect, []ResourceKind{KindLogStream}},
+		"unimplemented matcher": {InstallReadOp, []ResourceKind{KindLogStream}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := NewCatalog([]OperationDefinition{{ID: tc.id, Title: "Inspect", Description: "Inspect install", Scopes: tc.scopes, Targets: []ResourceKind{KindInstall}}}, nil)
@@ -116,16 +116,16 @@ func TestCatalogSnapshot(t *testing.T) {
 			refs[0].Scopes[0], refs[0].Members[0] = "bad", "bad"
 			assert.Equal(t, reordered.Operations(), shared.Operations())
 			assert.Equal(t, reordered.Bundles(), shared.Bundles())
-			grant, err := shared.Compile("org_one", BindingScope{KindInstall, "install_one"}, InstallInspect.Ref())
+			grant, err := shared.Compile("org_one", BindingScope{KindInstall, "install_one"}, InstallReadOp.Ref())
 			require.NoError(t, err)
 			grant.Operations()[0] = InstallExecute
-			scopes, err := shared.QueryScopes(InstallInspect, KindInstall, "org_one", []*CompiledGrant{grant})
+			scopes, err := shared.QueryScopes(InstallReadOp, KindInstall, "org_one", []*CompiledGrant{grant})
 			require.NoError(t, err)
 			scopes[0].ID = "install_two"
-			scopes, err = shared.QueryScopes(InstallInspect, KindInstall, "org_one", []*CompiledGrant{grant})
+			scopes, err = shared.QueryScopes(InstallReadOp, KindInstall, "org_one", []*CompiledGrant{grant})
 			require.NoError(t, err)
 			assert.Equal(t, []BindingScope{{KindInstall, "install_one"}}, scopes)
-			assert.Equal(t, []OperationID{InstallInspect}, grant.Operations())
+			assert.Equal(t, []OperationID{InstallReadOp}, grant.Operations())
 		})
 	}
 }
@@ -133,13 +133,13 @@ func TestCatalogSnapshot(t *testing.T) {
 func TestCatalogRejectsInvalidAuthority(t *testing.T) {
 	catalog, err := DefaultCatalog()
 	require.NoError(t, err)
-	grant, err := catalog.Compile("org_one", BindingScope{KindInstall, "install_one"}, InstallInspect.Ref())
+	grant, err := catalog.Compile("org_one", BindingScope{KindInstall, "install_one"}, InstallReadOp.Ref())
 	require.NoError(t, err)
 	operations := catalog.Operations()
 	operations[0].Description += " revised"
 	other, err := NewCatalog(operations, catalog.Bundles())
 	require.NoError(t, err)
-	stale, err := other.Compile("org_one", BindingScope{KindInstall, "install_one"}, InstallInspect.Ref())
+	stale, err := other.Compile("org_one", BindingScope{KindInstall, "install_one"}, InstallReadOp.Ref())
 	require.NoError(t, err)
 	for name, tc := range map[string]struct {
 		grants []*CompiledGrant
@@ -152,7 +152,7 @@ func TestCatalogRejectsInvalidAuthority(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			target := Target{ResolvedTarget: ResolvedTarget{Scope: Scope{KindInstall, "org_one", "install_one"}, AppID: "app_one", InstallID: "install_one"}}
-			assert.Equal(t, tc.want, catalog.Match(Check{Operation: InstallInspect, Target: target, Grants: tc.grants}).Reason)
+			assert.Equal(t, tc.want, catalog.Match(Check{Operation: InstallReadOp, Target: target, Grants: tc.grants}).Reason)
 		})
 	}
 }

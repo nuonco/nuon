@@ -62,7 +62,7 @@ type RolePermissionDetails struct {
 var standardRolePresentation = map[roles.Key]RolePresentation{
 	roles.OrgReader: {
 		Grid:       &RoleGridPlacement{Row: "org", Column: "reader"},
-		Summary:    "View org resources, apps and installs, and connect Slack.",
+		Summary:    "View org resources, apps and installs, and start Slack connections.",
 		Exclusions: []string{"Changing app or install configuration", "Running deployments", "Managing access"},
 	},
 	roles.OrgEditor: {
@@ -87,11 +87,11 @@ var standardRolePresentation = map[roles.Key]RolePresentation{
 	roles.AppEditor: {
 		Grid:       &RoleGridPlacement{Row: "app", Column: "editor"},
 		Summary:    "Configure apps, sync branches, run builds, create installs and deploy to them.",
-		Exclusions: []string{"Creating or deleting apps", "Deleting or forgetting install records", "Running ad hoc actions or notebook cells"},
+		Exclusions: []string{"Creating or deleting apps", "Removing install records", "Running ad hoc actions or notebook cells"},
 	},
 	roles.AppAdmin: {
 		Grid:       &RoleGridPlacement{Row: "app", Column: "admin"},
-		Summary:    "Everything in App Editor, plus deleting or forgetting install and component records.",
+		Summary:    "Everything in App Editor, plus deleting or forgetting install and installed component records.",
 		Exclusions: []string{"Creating or deleting apps", "Running ad hoc actions or notebook cells", "Managing access"},
 	},
 	roles.InstallReader: {
@@ -102,11 +102,11 @@ var standardRolePresentation = map[roles.Key]RolePresentation{
 	roles.InstallEditor: {
 		Grid:       &RoleGridPlacement{Row: "install", Column: "editor"},
 		Summary:    "Configure installs, deploy builds, run configured actions and control workflows and runners.",
-		Exclusions: []string{"Creating installs", "Deleting or forgetting install records", "Running ad hoc actions or notebook cells"},
+		Exclusions: []string{"Creating installs", "Removing install records", "Running ad hoc actions or notebook cells"},
 	},
 	roles.InstallAdmin: {
 		Grid:       &RoleGridPlacement{Row: "install", Column: "admin"},
-		Summary:    "Everything in Install Editor, plus deleting or forgetting install and component records.",
+		Summary:    "Everything in Install Editor, plus deleting or forgetting install and installed component records.",
 		Exclusions: []string{"Creating installs", "Changing app configuration", "Running ad hoc actions or notebook cells"},
 	},
 }

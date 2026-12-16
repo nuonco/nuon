@@ -704,7 +704,7 @@ func (s *GetRunnerJobsCtlAPITestSuite) TestRunnerScopedJobCollections() {
 	require.NoError(t, s.service.DB.Model(s.testRunnerGrp).Update("owner_type", "orgs").Error)
 	require.NoError(t, s.service.DB.Where(app.RoleBinding{PrincipalID: s.testAcc.ID}).Delete(&app.RoleBinding{}).Error)
 	role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme runner reader",
-		Permissions: []permissions.PermissionRef{permissions.RunnerInspect.Ref(), permissions.RunnerJobInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindRunner}}
+		Permissions: []permissions.PermissionRef{permissions.RunnerRead.Ref(), permissions.RunnerJobReadOp.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindRunner}}
 	require.NoError(t, s.service.DB.WithContext(ctx).Create(&role).Error)
 	require.NoError(t, s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
 		PrincipalID: s.testAcc.ID, RoleID: role.ID, ScopeKind: permissions.KindRunner, ScopeID: s.testRunner.ID, Source: app.BindingSourceCustomer}).Error)

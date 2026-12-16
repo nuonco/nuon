@@ -12,13 +12,13 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		"list_install_actions",
 		"List install actions",
 		"List actions available on an install (name or ID). Returns action workflow IDs and names that can be inspected with get_action or run with run_action.",
-	), permissions.InstallActionInspect, func(in *mcpListInstallActionsInput) *string { return &in.Install }, s.mcpListInstallActions)
+	), permissions.InstallActionRead, func(in *mcpListInstallActionsInput) *string { return &in.Install }, s.mcpListInstallActions)
 
 	installMCPTool(s, server, apiPkg.MCPReadTool(
 		"get_action",
 		"Get action",
 		"Get an install action by action_id (action_workflow_id). Pass install as name or ID. Returns whether it can be triggered manually and the install-pinned action_workflow_config_id.",
-	), permissions.InstallActionInspect, func(in *mcpGetActionInput) *string { return &in.Install }, s.mcpGetAction)
+	), permissions.InstallActionRead, func(in *mcpGetActionInput) *string { return &in.Install }, s.mcpGetAction)
 
 	installMCPTool(s, server, apiPkg.MCPWriteTool(
 		"run_action",

@@ -35,8 +35,8 @@ func (s *ComponentsServiceTestSuite) TestNativeComponentAndBuildCollections() {
 	require.NoError(t, s.deps.DB.WithContext(s.ctx).Model(cmp).Update("labels", map[string]string{"visible": "yes"}).Error)
 	require.NoError(t, s.deps.DB.WithContext(s.ctx).Model(sibling).Update("labels", map[string]string{"hidden": "yes"}).Error)
 	require.NoError(t, s.deps.DB.Where(app.RoleBinding{PrincipalID: s.testAcc.ID}).Delete(&app.RoleBinding{}).Error)
-	s.grantNative(permissions.KindComponent, cmp.ID, permissions.ComponentInspect)
-	s.grantNative(permissions.KindComponentBuild, visibleBuild.ID, permissions.ComponentBuildInspect)
+	s.grantNative(permissions.KindComponent, cmp.ID, permissions.ComponentRead)
+	s.grantNative(permissions.KindComponentBuild, visibleBuild.ID, permissions.ComponentBuildRead)
 	for name, tc := range map[string]struct {
 		path   string
 		status int
@@ -96,7 +96,7 @@ func (s *ComponentsServiceTestSuite) TestNativeBuildAllChecksCompleteSet() {
 	t := s.T()
 	cmp := s.getSeededComponent(app.ComponentTypeHelmChart)
 	require.NoError(t, s.deps.DB.Where(app.RoleBinding{PrincipalID: s.testAcc.ID}).Delete(&app.RoleBinding{}).Error)
-	s.grantNative(permissions.KindApp, s.testApp.ID, permissions.AppComponentsBuild)
+	s.grantNative(permissions.KindApp, s.testApp.ID, permissions.AppComponentBuildAll)
 	s.grantNative(permissions.KindComponent, cmp.ID, permissions.ComponentBuildCreate)
 	var before int64
 	require.NoError(t, s.deps.DB.Model(&app.ComponentBuild{}).Where(app.ComponentBuild{OrgID: s.testOrg.ID}).Count(&before).Error)
@@ -128,7 +128,7 @@ func (s *ComponentsServiceTestSuite) TestNativeBuildAncestryUsesForeignKeys() {
 	connection := s.deps.Seeder.CreateHelmComponentConfigConnection(s.ctx, t, second.ID, config.ID)
 	build := s.deps.Seeder.CreateComponentBuild(s.ctx, t, connection.ID)
 	require.NoError(t, s.deps.DB.Where(app.RoleBinding{PrincipalID: s.testAcc.ID}).Delete(&app.RoleBinding{}).Error)
-	s.grantNative(permissions.KindApp, first.AppID, permissions.ComponentBuildInspect, permissions.ComponentBuildCancel)
+	s.grantNative(permissions.KindApp, first.AppID, permissions.ComponentBuildRead, permissions.ComponentBuildCancel)
 	for name, tc := range map[string]struct{ method, path string }{
 		"inspect": {http.MethodGet, "/v1/components/builds/" + build.ID},
 		"cancel":  {http.MethodPost, fmt.Sprintf("/v1/apps/%s/components/%s/builds/%s/cancel", second.AppID, second.ID, build.ID)},
