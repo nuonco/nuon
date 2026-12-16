@@ -17,7 +17,7 @@ import { RoleStep } from './RoleStep'
 const noop = () => {}
 
 const base = {
-  accountEmail: 'alex@example.com',
+  accountLabel: 'alex@example.com',
   orgId: 'org-acme',
   access: accountAccess,
   roles: accessRoles,
@@ -144,7 +144,7 @@ export const ReviewRoleAndScope = () => (
 export const ReviewWithCautions = () => (
   <ModalStory>
     <AccessReview
-      accountEmail={base.accountEmail}
+      accountLabel={base.accountLabel}
       roles={accessRoles}
       rows={[
         toOrgEditor,

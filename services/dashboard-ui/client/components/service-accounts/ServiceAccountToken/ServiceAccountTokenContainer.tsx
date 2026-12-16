@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
@@ -8,8 +8,11 @@ import { useOrg } from '@/hooks/use-org'
 import { useToast } from '@/hooks/use-toast'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { createToken } from '@/lib'
-import type { TAccount } from '@/types'
-import { CreateServiceAccountTokenModal } from './ServiceAccountToken'
+import type { TAccount, TServiceAccount } from '@/types'
+import {
+  CreateServiceAccountTokenModal,
+  type TIssueTokenValues,
+} from './ServiceAccountToken'
 
 // Takes an account ID and a label rather than a TAccount, so callers that only know
 // the ID — the install stack tab — can use it. The mutation never needed more.
@@ -17,7 +20,7 @@ interface ICreateServiceAccountToken {
   accountId: string
   identity: string
   defaultDuration?: string
-  // Labels the token on the org's API tokens page, which matters when the account's
+  // Prefills the token name shown on the API tokens page, which matters when the account's
   // identity is an opaque ID, as an install stack's is.
   tokenName?: string
   onCreated?: () => void
@@ -34,27 +37,23 @@ export const CreateServiceAccountTokenModalContainer = ({
   const { org } = useOrg()
   const { removeModal } = useSurfaces()
   const { addToast } = useToast()
+  const queryClient = useQueryClient()
   const [createdToken, setCreatedToken] = useState<string | null>(null)
 
   const { mutate, isPending, error } = useMutation({
-    mutationFn: ({
-      duration,
-      invalidate,
-    }: {
-      duration: string
-      invalidate: boolean
-    }) =>
+    mutationFn: ({ name, duration, invalidate }: TIssueTokenValues) =>
       createToken({
         body: {
           account_id: accountId,
           duration,
           invalidate,
-          ...(tokenName ? { name: tokenName } : {}),
+          ...(name ? { name } : {}),
         },
         orgId: org.id,
       }),
     onSuccess: (data) => {
       setCreatedToken(data?.token ?? null)
+      queryClient.invalidateQueries({ queryKey: ['tokens', org?.id] })
       onCreated?.()
       addToast(
         <Toast heading="Token created" theme="success">
@@ -74,11 +73,12 @@ export const CreateServiceAccountTokenModalContainer = ({
   return (
     <CreateServiceAccountTokenModal
       accountIdentity={identity}
+      defaultName={tokenName}
       defaultDuration={defaultDuration}
       isPending={isPending}
       error={error}
       createdToken={createdToken}
-      onSubmit={({ duration, invalidate }) => mutate({ duration, invalidate })}
+      onSubmit={mutate}
       onDone={() => removeModal(props.modalId)}
       {...props}
     />
@@ -88,12 +88,14 @@ export const CreateServiceAccountTokenModalContainer = ({
 export const CreateServiceAccountTokenButton = ({
   account,
   ...props
-}: { account: TAccount } & Omit<IButtonAsButton, 'children'>) => {
+}: {
+  account: TAccount | TServiceAccount
+} & Omit<IButtonAsButton, 'children'>) => {
   const { addModal } = useSurfaces()
   const modal = (
     <CreateServiceAccountTokenModalContainer
       accountId={account.id || ''}
-      identity={account.email || account.id || ''}
+      identity={account.name || account.email || account.id || ''}
     />
   )
 
@@ -104,7 +106,7 @@ export const CreateServiceAccountTokenButton = ({
       onClick={() => addModal(modal)}
       {...props}
     >
-      Create token
+      Issue token
       {props?.isMenuButton ? <Icon variant="KeyIcon" /> : null}
     </Button>
   )
