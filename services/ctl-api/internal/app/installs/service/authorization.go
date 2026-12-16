@@ -45,7 +45,7 @@ func (s *service) installRoute(router gin.IRouter, operations ...permissions.Ope
 // appInstallsParent admits an app's install lists to readers of the app or of
 // at least one of its installs.
 func (s *service) appInstallsParent() require.Rule {
-	return require.ParentOrChild(permissions.AppInspect, func(ctx *gin.Context) (permissions.Target, error) {
+	return require.ParentOrChild(permissions.AppReadOp, func(ctx *gin.Context) (permissions.Target, error) {
 		orgID, err := cctx.OrgIDFromContext(ctx)
 		if err != nil {
 			return permissions.Target{}, err
@@ -55,7 +55,7 @@ func (s *service) appInstallsParent() require.Rule {
 			return permissions.Target{}, err
 		}
 		return applookup.Target(a), nil
-	}, permissions.InstallInspect, s.installCollection, func(ctx *gin.Context, selection *authz.Selection) (permissions.Target, error) {
+	}, permissions.InstallReadOp, s.installCollection, func(ctx *gin.Context, selection *authz.Selection) (permissions.Target, error) {
 		orgID, err := cctx.OrgIDFromContext(ctx)
 		if err != nil {
 			return permissions.Target{}, err
@@ -73,7 +73,7 @@ func (s *service) appInstallsParent() require.Rule {
 // installWorkflowsParent admits an install's workflow list to readers of the
 // install or of at least one of its workflows.
 func (s *service) installWorkflowsParent() require.Rule {
-	return require.ParentOrChild(permissions.InstallInspect, func(ctx *gin.Context) (permissions.Target, error) {
+	return require.ParentOrChild(permissions.InstallReadOp, func(ctx *gin.Context) (permissions.Target, error) {
 		orgID, err := cctx.OrgIDFromContext(ctx)
 		if err != nil {
 			return permissions.Target{}, err
@@ -83,7 +83,7 @@ func (s *service) installWorkflowsParent() require.Rule {
 			return permissions.Target{}, err
 		}
 		return installlookup.Target(ctx.Request.Context(), s.db, install)
-	}, permissions.WorkflowInspect, s.workflowCollection, func(ctx *gin.Context, selection *authz.Selection) (permissions.Target, error) {
+	}, permissions.WorkflowRead, s.workflowCollection, func(ctx *gin.Context, selection *authz.Selection) (permissions.Target, error) {
 		orgID, err := cctx.OrgIDFromContext(ctx)
 		if err != nil {
 			return permissions.Target{}, err

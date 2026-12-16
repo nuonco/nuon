@@ -108,7 +108,7 @@ func (s *service) accountAccessError(ctx *gin.Context, err error) {
 // @Failure 500 {object} stderr.ErrResponse
 // @Router /v1/service-accounts/{account_id} [get]
 func (s *service) GetServiceAccount(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountsRead)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountRead)
 	if err != nil {
 		ctx.Error(err)
 		return

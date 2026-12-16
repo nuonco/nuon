@@ -33,7 +33,7 @@ func (s *service) mcpGetBuild(ctx context.Context, _ *mcp.CallToolRequest, in mc
 	if err != nil {
 		return nil, nil, err
 	}
-	target, err := access.Target(permissions.ComponentBuildInspect)
+	target, err := access.Target(permissions.ComponentBuildRead)
 	if err != nil {
 		return nil, nil, err
 	}
