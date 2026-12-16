@@ -17,7 +17,7 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		"list_components",
 		"List components",
 		"List components in the org. Optionally filter by app_id. Returns component name, ID, type, and app association."+apiPkg.MCPListToolHint,
-	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.ComponentInspect}}, func(ctx context.Context, in mcpListComponentsInput, authority *authz.Authority) (*authz.AccessContext, error) {
+	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.ComponentRead}}, func(ctx context.Context, in mcpListComponentsInput, authority *authz.Authority) (*authz.AccessContext, error) {
 		orgID, err := require.Org(ctx)
 		if err != nil {
 			return nil, err
@@ -26,14 +26,14 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		return authority.RequireCollection(permissions.ComponentInspect, resources)
+		return authority.RequireCollection(permissions.ComponentRead, resources)
 	}), s.mcpListComponents)
 
 	require.MCPTool(server, apiPkg.MCPReadTool(
 		"get_component",
 		"Get component",
 		"Get a component by name or ID. Returns full component details including configs, dependencies, and app info. Accepts either the component name or ID.",
-	), require.MCPResolve(require.RequirementDescription{Kind: "point", Operations: []permissions.OperationID{permissions.ComponentInspect}}, func(ctx context.Context, in mcpGetComponentInput, authority *authz.Authority) (*authz.AccessContext, error) {
+	), require.MCPResolve(require.RequirementDescription{Kind: "point", Operations: []permissions.OperationID{permissions.ComponentRead}}, func(ctx context.Context, in mcpGetComponentInput, authority *authz.Authority) (*authz.AccessContext, error) {
 		orgID, err := require.Org(ctx)
 		if err != nil {
 			return nil, err
@@ -42,15 +42,15 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		return authority.Require(authz.Requirement{Operation: permissions.ComponentInspect, Target: componentTarget(c)})
+		return authority.Require(authz.Requirement{Operation: permissions.ComponentRead, Target: componentTarget(c)})
 	}), s.mcpGetComponent)
 
 	require.MCPTool(server, apiPkg.MCPReadTool(
 		"list_builds",
 		"List builds",
 		"List the 20 most recent builds for a component. Returns build ID, status, git ref, and timestamp.",
-	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.ComponentBuildInspect},
-		Conditional: []require.ConditionalOperation{{Operation: permissions.ComponentInspect, When: "the caller can read none of the component's builds"}}}, func(ctx context.Context, in mcpListBuildsInput, authority *authz.Authority) (*authz.AccessContext, error) {
+	), require.MCPResolve(require.RequirementDescription{Kind: "collection", Operations: []permissions.OperationID{permissions.ComponentBuildRead},
+		Conditional: []require.ConditionalOperation{{Operation: permissions.ComponentRead, When: "the caller can read none of the component's builds"}}}, func(ctx context.Context, in mcpListBuildsInput, authority *authz.Authority) (*authz.AccessContext, error) {
 		orgID, err := require.Org(ctx)
 		if err != nil {
 			return nil, err
@@ -59,7 +59,7 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		access, err := authority.RequireCollection(permissions.ComponentBuildInspect, resources)
+		access, err := authority.RequireCollection(permissions.ComponentBuildRead, resources)
 		if err != nil {
 			return nil, err
 		}
@@ -69,9 +69,9 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			Joins("JOIN apps ON apps.id = components.app_id AND apps.org_id = components.org_id AND apps.deleted_at = 0").Take(&c).Error; err != nil {
 			return nil, err
 		}
-		requirement := authz.Requirement{Operation: permissions.ComponentInspect, Target: componentTarget(&c)}
+		requirement := authz.Requirement{Operation: permissions.ComponentRead, Target: componentTarget(&c)}
 		if !authority.Check(requirement.Operation, requirement.Target).Matched {
-			probe, err := authority.Select(permissions.ComponentBuildInspect, resources)
+			probe, err := authority.Select(permissions.ComponentBuildRead, resources)
 			if err != nil {
 				return nil, err
 			}
@@ -79,7 +79,7 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 			if err != nil {
 				return nil, err
 			}
-			requirement = authz.Requirement{Operation: permissions.ComponentBuildInspect, Target: target}
+			requirement = authz.Requirement{Operation: permissions.ComponentBuildRead, Target: target}
 		}
 		return access.Require(requirement)
 	}), s.mcpListBuilds)
@@ -88,7 +88,7 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		"get_build",
 		"Get build",
 		"Get build details by ID including status, git ref, source image ref, and log stream ID for log fetching.",
-	), require.MCPResolve(require.RequirementDescription{Kind: "point", Operations: []permissions.OperationID{permissions.ComponentBuildInspect}}, func(ctx context.Context, in mcpGetBuildInput, authority *authz.Authority) (*authz.AccessContext, error) {
+	), require.MCPResolve(require.RequirementDescription{Kind: "point", Operations: []permissions.OperationID{permissions.ComponentBuildRead}}, func(ctx context.Context, in mcpGetBuildInput, authority *authz.Authority) (*authz.AccessContext, error) {
 		orgID, err := require.Org(ctx)
 		if err != nil {
 			return nil, err
@@ -97,6 +97,6 @@ func (s *service) RegisterMCPTools(server *mcp.Server) {
 		if err != nil {
 			return nil, err
 		}
-		return authority.Require(authz.Requirement{Operation: permissions.ComponentBuildInspect, Target: target})
+		return authority.Require(authz.Requirement{Operation: permissions.ComponentBuildRead, Target: target})
 	}), s.mcpGetBuild)
 }

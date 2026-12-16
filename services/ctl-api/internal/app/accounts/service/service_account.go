@@ -50,7 +50,7 @@ func (s *service) resolveServiceAccountRole(ctx *gin.Context, orgID, role string
 // @Success				200	{object}	[]app.Role
 // @Router					/v1/roles [GET]
 func (s *service) ListRoles(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgOperation(ctx, permissions.RolesRead)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.RoleRead)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -300,7 +300,7 @@ func (s *service) searchServiceAccounts(ctx context.Context, org *app.Org, scope
 // @Success				200	{object}	[]ServiceAccount
 // @Router					/v1/service-accounts [GET]
 func (s *service) ListServiceAccounts(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountsRead)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountRead)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -431,7 +431,7 @@ func (s *service) ListServiceAccounts(ctx *gin.Context) {
 // @Success				200	{array}		string
 // @Router					/v1/service-accounts/purposes [GET]
 func (s *service) ListServiceAccountPurposes(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountsRead)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.ServiceAccountRead)
 	if err != nil {
 		ctx.Error(err)
 		return

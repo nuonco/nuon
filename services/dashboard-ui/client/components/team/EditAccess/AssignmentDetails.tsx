@@ -271,11 +271,7 @@ export function AccessNotes({
   const [showAllRisks, setShowAllRisks] = useState(false)
   if (!risks.length && !exclusions.length && !scopeWarning) return null
   const visible = showAllRisks ? risks.length : Math.min(risks.length, 3)
-  const shownGroups = risksByDomain(
-    risksByDomain(risks)
-      .flatMap((group) => group.risks)
-      .slice(0, visible)
-  )
+  const shownGroups = risksByDomain(risks, visible)
   const hidden = risks.length - visible
   return (
     <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[6.5rem_minmax(0,11rem)_1fr] sm:gap-y-4">

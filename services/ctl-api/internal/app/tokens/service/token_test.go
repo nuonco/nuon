@@ -624,16 +624,16 @@ func (s *TokensServiceTestSuite) TestNativeTokenAdmission() {
 		expired   bool
 		status    int
 	}{
-		"metadata permission":      {permissions.TokensRead, "GET", app.TokenTypeNuon, false, false, 200},
-		"read cannot issue":        {permissions.TokensRead, "POST", app.TokenTypeNuon, false, false, 403},
-		"read cannot revoke":       {permissions.TokensRead, "DELETE", app.TokenTypeNuon, false, false, 403},
+		"metadata permission":      {permissions.TokenRead, "GET", app.TokenTypeNuon, false, false, 200},
+		"read cannot issue":        {permissions.TokenRead, "POST", app.TokenTypeNuon, false, false, 403},
+		"read cannot revoke":       {permissions.TokenRead, "DELETE", app.TokenTypeNuon, false, false, 403},
 		"issue with native grant":  {permissions.TokenCreate, "POST", app.TokenTypeNuon, false, false, 201},
 		"revoke with native grant": {permissions.TokenDelete, "DELETE", app.TokenTypeNuon, false, false, 204},
 		"foreign subject rejected": {permissions.TokenCreate, "POST", app.TokenTypeNuon, true, false, 403},
 		"foreign token hidden":     {permissions.TokenDelete, "DELETE", app.TokenTypeNuon, true, false, 404},
 		"federated cannot issue":   {permissions.TokenCreate, "POST", app.TokenTypeFederated, false, false, 403},
 		"read-only cannot issue":   {permissions.TokenCreate, "POST", app.TokenTypeOAuth, false, false, 403},
-		"expired cannot read":      {permissions.TokensRead, "GET", app.TokenTypeNuon, false, true, 401},
+		"expired cannot read":      {permissions.TokenRead, "GET", app.TokenTypeNuon, false, true, 401},
 	} {
 		s.Run(name, func() {
 			t := s.T()

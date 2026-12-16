@@ -10,8 +10,8 @@ import (
 
 func (s *service) RegisterMCPTools(server *mcp.Server) {
 	readDescription := require.RequirementDescription{Kind: "dynamic", Conditional: []require.ConditionalOperation{
-		{Operation: permissions.InstallRunbookInspect, When: "install is supplied"},
-		{Operation: permissions.RunbookInspect, When: "install is omitted"},
+		{Operation: permissions.InstallRunbookRead, When: "install is supplied"},
+		{Operation: permissions.RunbookRead, When: "install is omitted"},
 	}}
 	require.MCPTool(server, apiPkg.MCPReadTool(
 		"list_runbooks",

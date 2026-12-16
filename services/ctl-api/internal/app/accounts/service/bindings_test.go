@@ -259,7 +259,7 @@ func (s *AccountsServiceTestSuite) TestNativeBindingReadCapabilities() {
 	require.NoError(s.T(), s.service.AccountsService.acctClient.AddOrgRole(s.ctx, s.testOrg.ID, member.ID, app.RoleTypeOrgReadOnly))
 	svc, err := s.service.AccountsService.acctClient.CreateOrgServiceAccount(s.ctx, s.testOrg.ID, domains.NewAccountID(), "acme", app.RoleTypeOrgReadOnly)
 	require.NoError(s.T(), err)
-	for name, operation := range map[string]permissions.OperationID{"members": permissions.OrgMembersRead, "service accounts": permissions.ServiceAccountsRead} {
+	for name, operation := range map[string]permissions.OperationID{"members": permissions.MemberRead, "service accounts": permissions.ServiceAccountRead} {
 		s.Run(name, func() {
 			_, caller := s.service.Seeder.EnsureAccount(context.Background(), s.T())
 			definition := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme scoped access", Description: "Test target-specific account access",
@@ -272,7 +272,7 @@ func (s *AccountsServiceTestSuite) TestNativeBindingReadCapabilities() {
 			for _, target := range []*app.Account{member, svc} {
 				rr := s.makeRequest(http.MethodGet, "/v1/accounts/"+target.ID+"/bindings", nil)
 				want := http.StatusForbidden
-				if (operation == permissions.ServiceAccountsRead) == (target.AccountType == app.AccountTypeService) {
+				if (operation == permissions.ServiceAccountRead) == (target.AccountType == app.AccountTypeService) {
 					want = http.StatusOK
 				}
 				require.Equal(s.T(), want, rr.Code, rr.Body.String())
@@ -287,7 +287,7 @@ func (s *AccountsServiceTestSuite) TestNativeBindingsRetainInvalidDefinitions() 
 			s.makeOrgAdmin()
 			_, member := s.service.Seeder.EnsureAccount(context.Background(), s.T())
 			definition := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme retired role", Description: "Retired test definition",
-				Permissions: []permissions.PermissionRef{permissions.OrgMembersRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+				Permissions: []permissions.PermissionRef{permissions.MemberRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
 			require.NoError(s.T(), s.service.DB.WithContext(s.ctx).Create(&definition).Error)
 			binding := app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: member.ID,
 				RoleID: definition.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}
@@ -369,12 +369,12 @@ func (s *AccountsServiceTestSuite) TestNativeBindingRevocationCapabilities() {
 		last      bool
 		stale     bool
 	}{
-		"member manager on member":   {permissions.OrgMemberRoleUpdate, false, http.StatusNoContent, false, false},
-		"member manager on service":  {permissions.OrgMemberRoleUpdate, true, http.StatusForbidden, false, false},
+		"member manager on member":   {permissions.MemberRoleUpdate, false, http.StatusNoContent, false, false},
+		"member manager on service":  {permissions.MemberRoleUpdate, true, http.StatusForbidden, false, false},
 		"service manager on service": {permissions.ServiceAccountRoleUpdate, true, http.StatusNoContent, false, false},
 		"service manager on member":  {permissions.ServiceAccountRoleUpdate, false, http.StatusForbidden, false, false},
-		"reader cannot revoke":       {permissions.OrgMembersRead, false, http.StatusForbidden, false, false},
-		"last member binding":        {permissions.OrgMemberRoleUpdate, false, http.StatusBadRequest, true, false},
+		"reader cannot revoke":       {permissions.MemberRead, false, http.StatusForbidden, false, false},
+		"last member binding":        {permissions.MemberRoleUpdate, false, http.StatusBadRequest, true, false},
 		"last service binding":       {permissions.ServiceAccountRoleUpdate, true, http.StatusBadRequest, true, false},
 		"last beside stale binding":  {permissions.ServiceAccountRoleUpdate, true, http.StatusBadRequest, true, true},
 	} {
@@ -452,12 +452,12 @@ func (s *AccountsServiceTestSuite) TestNativeBindingForeignAccountsAreNotFound()
 		method    string
 		path      string
 	}{
-		"member manager revokes foreign service binding": {permissions.OrgMemberRoleUpdate, http.MethodDelete, servicePath},
-		"member manager revokes foreign human binding":   {permissions.OrgMemberRoleUpdate, http.MethodDelete, humanPath},
+		"member manager revokes foreign service binding": {permissions.MemberRoleUpdate, http.MethodDelete, servicePath},
+		"member manager revokes foreign human binding":   {permissions.MemberRoleUpdate, http.MethodDelete, humanPath},
 		"service manager revokes foreign human binding":  {permissions.ServiceAccountRoleUpdate, http.MethodDelete, humanPath},
-		"member reader lists foreign service bindings":   {permissions.OrgMembersRead, http.MethodGet, path.Dir(servicePath)},
-		"service reader lists foreign human bindings":    {permissions.ServiceAccountsRead, http.MethodGet, path.Dir(humanPath)},
-		"member manager revokes missing account":         {permissions.OrgMemberRoleUpdate, http.MethodDelete, "/v1/accounts/acc00000000000000000000000/bindings/rbd00000000000000000000000"},
+		"member reader lists foreign service bindings":   {permissions.MemberRead, http.MethodGet, path.Dir(servicePath)},
+		"service reader lists foreign human bindings":    {permissions.ServiceAccountRead, http.MethodGet, path.Dir(humanPath)},
+		"member manager revokes missing account":         {permissions.MemberRoleUpdate, http.MethodDelete, "/v1/accounts/acc00000000000000000000000/bindings/rbd00000000000000000000000"},
 	} {
 		s.Run(name, func() {
 			t := s.T()
@@ -551,7 +551,7 @@ func (s *AccountsServiceTestSuite) TestAccountAccessHTTP() {
 	require.Len(t, principal.RoleBindings, 1)
 	serviceReader := s.service.Seeder.CreateAccount(s.ctx, t)
 	definition := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme service account reader", Description: "Service account inventory only",
-		Permissions: []permissions.PermissionRef{permissions.ServiceAccountsRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+		Permissions: []permissions.PermissionRef{permissions.ServiceAccountRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
 	require.NoError(t, s.service.DB.WithContext(s.ctx).Create(&definition).Error)
 	require.NoError(t, s.service.DB.WithContext(s.ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
 		PrincipalID: serviceReader.ID, RoleID: definition.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
@@ -570,7 +570,7 @@ func (s *AccountsServiceTestSuite) TestAccountAccessHTTP() {
 	var wrongTypeFailure map[string]any
 	require.NoError(t, json.Unmarshal(wrongType.Body.Bytes(), &wrongTypeFailure))
 	require.Equal(t, "missing_management_permission", wrongTypeFailure["code"])
-	require.Equal(t, string(permissions.OrgMemberRoleUpdate), wrongTypeFailure["required_permission"])
+	require.Equal(t, string(permissions.MemberRoleUpdate), wrongTypeFailure["required_permission"])
 	s.useBearerAccount(serviceReader)
 	detail = s.makeRequest(http.MethodGet, "/v1/service-accounts/"+service.ID, nil)
 	require.Equal(t, http.StatusOK, detail.Code, detail.Body.String())
