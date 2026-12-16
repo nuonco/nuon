@@ -22,9 +22,7 @@ func (c *cli) orgsCmd() *cobra.Command {
 		connectionID string
 		userID       string
 		role         string
-		roleID       string
-		scopeKind    string
-		scopeID      string
+		inviteTarget roleScopeFlags
 	)
 
 	orgsCmd := &cobra.Command{
@@ -195,18 +193,14 @@ func (c *cli) orgsCmd() *cobra.Command {
 	createInviteCmd := &cobra.Command{
 		Use:   "invite",
 		Short: "Invite a user to org",
-		Long:  "Invite a user by email to org",
+		Long:  "Invite a user by email with a Nuon role (--role or --role-id) and a scope flag (--org, --app-id, --install-id, --all-apps, or --all-installs).\n\nCompatibility: omitting scope flags accepts org-wide presets (org_admin or org_read_only; default org_admin).",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.orgs
-			return svc.CreateInvite(cmd.Context(), email, role, roleID, scopeKind, scopeID, PrintJSON)
+			return svc.CreateInvite(cmd.Context(), email, inviteTarget.role, inviteTarget.roleID, inviteTarget.scopeInput(cmd), PrintJSON)
 		}),
 	}
 	createInviteCmd.Flags().StringVarP(&email, "email", "e", "", "Email of user to invite")
-	createInviteCmd.Flags().StringVar(&role, "role", "", "The role to grant: a standard role key from nuon roles catalog, such as app_editor, with --scope-kind and --scope-id. Without a scope it takes the legacy org_admin or org_read_only preset for the whole org (default org_admin)")
-	createInviteCmd.Flags().StringVar(&roleID, "role-id", "", "The role ID to grant, from the ID column of nuon roles catalog (each org has its own IDs for the standard roles)")
-	createInviteCmd.Flags().StringVar(&scopeKind, "scope-kind", "", "The scope kind, one of the role's SCOPES in nuon roles catalog, such as org, app, or install")
-	createInviteCmd.Flags().StringVar(&scopeID, "scope-id", "", "The app or install ID, or the current org ID for org scope. Use * to cover every resource of that kind in the org, including ones created later")
-	createInviteCmd.MarkFlagsMutuallyExclusive("role", "role-id")
+	inviteTarget.bind(createInviteCmd, false, false)
 	orgsCmd.AddCommand(createInviteCmd)
 
 	updateUserRoleCmd := &cobra.Command{
@@ -278,7 +272,7 @@ func (c *cli) apiTokensCmd() *cobra.Command {
 	createCmd.Flags().StringVarP(&name, "name", "n", "", "A human-friendly name to identify the token")
 	createCmd.MarkFlagRequired("name")
 	createCmd.Flags().StringVar(&duration, "duration", "8760h", "How long the token is valid (Go duration, e.g. 720h)")
-	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org role granted to the token (see 'nuon roles list')")
+	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org preset granted to the token (org_admin or org_read_only)")
 	createCmd.Flags().BoolVar(&personal, "personal", false, "(deprecated) Issue the token against your own account instead of a dedicated service account")
 	apiTokensCmd.AddCommand(createCmd)
 
@@ -363,7 +357,7 @@ Example (GitHub Actions, main branch of acme/app only):
 	createCmd.MarkFlagRequired("audience")
 	createCmd.Flags().StringArrayVar(&claims, "claim", nil, "A claim condition as claim=pattern (repeatable; a sub condition is required)")
 	createCmd.MarkFlagRequired("claim")
-	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org role granted to exchanged tokens (see 'nuon roles list')")
+	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org preset granted to exchanged tokens (org_admin or org_read_only)")
 	createCmd.Flags().Int64Var(&ttl, "ttl", 0, "Lifetime of exchanged tokens in seconds (default 3600, max 86400)")
 	trustPoliciesCmd.AddCommand(createCmd)
 

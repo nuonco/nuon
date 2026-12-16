@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"github.com/spf13/cobra"
+
+	"github.com/nuonco/nuon/bins/cli/internal/ui"
 )
 
 func (c *cli) serviceAccountsCmd() *cobra.Command {
@@ -9,6 +11,7 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 		id             string
 		name           string
 		role           string
+		createTarget   roleScopeFlags
 		bindingsFile   string
 		offset         int
 		limit          int
@@ -47,22 +50,27 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 	createCmd := &cobra.Command{
 		Use:         "create",
 		Short:       "Create a service account for the current org",
-		Long:        "Create a service account using either a convenience --role or --bindings-file. The bindings file is a JSON array of {\"role_id\":\"...\",\"scope\":{\"kind\":\"app\",\"id\":\"...\"}} assignments. Scoped creation assigns only those bindings, without a temporary org-wide role.",
+		Long:        "Create a service account with a scoped Nuon role (--role or --role-id with a scope flag) or multiple assignments via --bindings-file.\n\nCompatibility: omitting scope flags with --role accepts org-wide presets (org_admin or org_read_only).",
 		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.serviceAccounts
+			scope := createTarget.scopeInput(cmd)
 			if cmd.Flags().Changed("bindings-file") {
+				if scope.Any() {
+					return ui.PrintError(&ui.CLIUserError{Msg: "--bindings-file cannot be combined with scope flags"})
+				}
 				return svc.CreateScopedServiceAccount(cmd.Context(), name, bindingsFile, PrintJSON)
 			}
-			return svc.CreateServiceAccount(cmd.Context(), name, role, PrintJSON)
+			if scope.Any() || createTarget.roleID != "" {
+				return svc.CreateScopedServiceAccountWithBinding(cmd.Context(), name, createTarget.role, createTarget.roleID, scope, PrintJSON)
+			}
+			return svc.CreateServiceAccount(cmd.Context(), name, createTarget.role, PrintJSON)
 		}),
 	}
 	createCmd.Flags().StringVarP(&name, "name", "n", "", "A human-friendly name for the service account")
 	createCmd.MarkFlagRequired("name")
-	createCmd.Flags().StringVar(&role, "role", "", "The role to grant the service account (see `nuon service-accounts roles list`)")
-	createCmd.Flags().StringVar(&bindingsFile, "bindings-file", "", "Path to a JSON array of scoped role assignments (see nuon roles catalog)")
-	createCmd.MarkFlagsOneRequired("role", "bindings-file")
-	createCmd.MarkFlagsMutuallyExclusive("role", "bindings-file")
+	createCmd.Flags().StringVar(&bindingsFile, "bindings-file", "", "Path to a JSON array of scoped role assignments")
+	createTarget.bind(createCmd, true, false, "bindings-file")
 	serviceAccountsCmd.AddCommand(createCmd)
 
 	updateNameCmd := &cobra.Command{
@@ -89,7 +97,7 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 	}
 	updateRoleCmd.Flags().StringVar(&id, "id", "", "The ID of the service account")
 	updateRoleCmd.MarkFlagRequired("id")
-	updateRoleCmd.Flags().StringVar(&role, "role", "", "The role to grant the service account (see `nuon service-accounts roles list`)")
+	updateRoleCmd.Flags().StringVar(&role, "role", "", "The org preset to grant the service account (org_admin or org_read_only)")
 	updateRoleCmd.MarkFlagRequired("role")
 	serviceAccountsCmd.AddCommand(updateRoleCmd)
 
