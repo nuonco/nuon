@@ -31,8 +31,9 @@ type IdempotentInstallWorkflowRequest struct {
 }
 
 type IdempotentInstallWorkflowHooks struct {
-	Prepare     func(tx *gorm.DB) (map[string]string, error)
-	AfterCreate func(tx *gorm.DB, wf *app.Workflow) error
+	Prepare      func(tx *gorm.DB) (map[string]string, error)
+	BeforeCreate func(tx *gorm.DB, wf *app.Workflow) error
+	AfterCreate  func(tx *gorm.DB, wf *app.Workflow) error
 }
 
 func (h *Helpers) RunIdempotentInstallWorkflow(ctx context.Context, req IdempotentInstallWorkflowRequest, hooks *IdempotentInstallWorkflowHooks) (*app.Workflow, bool, error) {
@@ -141,6 +142,11 @@ func (h *Helpers) attemptIdempotentInstallWorkflow(ctx context.Context, install 
 		})
 		if err != nil {
 			return err
+		}
+		if hooks != nil && hooks.BeforeCreate != nil {
+			if err := hooks.BeforeCreate(tx, preparedWorkflow); err != nil {
+				return err
+			}
 		}
 		createdWorkflow, err := h.WithDB(tx).insertInstallWorkflow(ctx, preparedWorkflow, installName)
 		if err != nil {

@@ -30,7 +30,7 @@ export const NEW_INSTALL_CONFIGURATION_TABS: TNavLink[] = [
   { path: '/state', text: 'State' },
 ]
 
-const NewInstallSectionLayout = ({
+export const NewInstallSectionLayout = ({
   path,
   tabs,
   title,

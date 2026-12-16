@@ -1,7 +1,10 @@
 package driftdetected
 
 import (
+	"time"
+
 	"github.com/pkg/errors"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
@@ -9,8 +12,7 @@ import (
 
 // SignalType is the queue signal type for a drift-detected notification.
 //
-// This signal is purely a notification carrier: its Execute() is a no-op. The
-// queue dispatcher emits its lifecycle events (started / succeeded) via the
+// The queue dispatcher emits its lifecycle events (started / succeeded) via the
 // shared lifecycle hook machinery, and the interests classifier maps those
 // events onto the resource:components / resource:sandboxes axis with
 // event:drift.detected slug. Subscribers can opt in via the per-resource
@@ -76,10 +78,20 @@ func (s *Signal) Validate(ctx workflow.Context) error {
 	return nil
 }
 
-// Execute is intentionally a no-op. The signal exists purely so the queue
-// dispatcher emits lifecycle events that the interests classifier can map onto
-// the drift_detected slug. Subscribers receive the notification through the
-// usual webhook / Slack hook plumbing — there's no business logic to run here.
-func (s *Signal) Execute(_ workflow.Context) error {
+func (s *Signal) Execute(ctx workflow.Context) error {
+	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		ScheduleToCloseTimeout: 30 * time.Second,
+		StartToCloseTimeout:    15 * time.Second,
+		RetryPolicy:            &temporal.RetryPolicy{MaximumAttempts: 2},
+	})
+	if err := workflow.ExecuteActivity(actCtx, "NotifyReconcileDriftDetected", map[string]string{
+		"workflow_step_id": s.WorkflowStepID,
+		"install_id":       s.InstallID,
+		"owner_id":         s.OwnerID,
+		"owner_type":       s.OwnerType,
+	}).Get(ctx, nil); err != nil {
+		workflow.GetLogger(ctx).Warn("unable to notify reconcile of drift",
+			"install_id", s.InstallID, "error", err)
+	}
 	return nil
 }

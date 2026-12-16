@@ -8,16 +8,19 @@ import { useOrg } from '@/hooks/use-org'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { useToast } from '@/hooks/use-toast'
 import { useWorkflowActions } from '@/hooks/use-workflow-actions'
-import { cancelWorkflow } from '@/lib'
+import { cancelReconcileCycle, cancelWorkflow } from '@/lib'
+import { invalidateReconcile } from '@/hooks/use-install-reconcile'
 import type { TAPIError, TWorkflow } from '@/types'
 import { CancelWorkflowModal } from './CancelWorkflow'
 
 interface ICancelWorkflow {
   workflow: TWorkflow
+  cycle?: { installId: string; id: string }
 }
 
 export const CancelWorkflowModalContainer = ({
   workflow,
+  cycle,
   ...props
 }: ICancelWorkflow & Omit<IModal, 'onSubmit'>) => {
   const { org } = useOrg()
@@ -31,7 +34,12 @@ export const CancelWorkflowModalContainer = ({
     error,
   } = useMutation<unknown, TAPIError>({
     mutationFn: () =>
-      cancelWorkflow({ orgId: org.id, workflowId: workflow.id }),
+      cycle
+        ? cancelReconcileCycle(org.id, cycle.installId, cycle.id, workflow.id)
+        : cancelWorkflow({ orgId: org.id, workflowId: workflow.id }),
+    onSettled: () => {
+      if (cycle) invalidateReconcile(queryClient, org.id, cycle.installId)
+    },
     onSuccess: () => {
       addToast(
         <Toast heading={`${workflow.name} was cancelled.`} theme="success">
@@ -69,11 +77,14 @@ export const CancelWorkflowModalContainer = ({
 
 export const CancelWorkflowButton = ({
   workflow,
+  cycle,
   children,
   ...props
 }: ICancelWorkflow & IButtonAsButton) => {
   const { addModal } = useSurfaces()
-  const modal = <CancelWorkflowModalContainer workflow={workflow} />
+  const modal = (
+    <CancelWorkflowModalContainer workflow={workflow} cycle={cycle} />
+  )
   const { canShowCancel } = useWorkflowActions(workflow, false)
 
   return canShowCancel ? (
