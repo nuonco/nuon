@@ -366,7 +366,7 @@ func QuickLaunchTemplateChange(productID, deliveryOptionID, templateURL string, 
 }
 
 // FulfillmentURLChange points the first plain SaaS URL delivery option that
-// still has a stale fulfillment URL at the plane. AWS Marketplace rejects an
+// still has a stale fulfillment or launch URL at the plane. AWS Marketplace rejects an
 // UpdateDeliveryOptions document that carries more than one option, so each
 // option is updated in its own change set.
 func FulfillmentURLChange(productID string, entity map[string]any, urls DeliveryURLs) (Change, bool) {
@@ -375,15 +375,30 @@ func FulfillmentURLChange(productID string, entity map[string]any, urls Delivery
 	}
 	for _, other := range saasURLDeliveryOptions(entity) {
 		id, _ := other["Id"].(string)
-		if current, _ := other["FulfillmentUrl"].(string); id == "" || current == urls.FulfillmentURL {
+		fulfillment, _ := other["FulfillmentUrl"].(string)
+		launch, _ := other["LaunchUrl"].(string)
+		staleLaunch := launch != "" && urls.LaunchURL != "" && launch != urls.LaunchURL
+		if id == "" || fulfillment == urls.FulfillmentURL && !staleLaunch {
 			continue
+		}
+		// UpdateDeliveryOptions replaces the option's details, so the fields
+		// this change does not own are carried over from the live option.
+		details := map[string]any{"FulfillmentUrl": urls.FulfillmentURL}
+		if v, ok := other["UsageInstructions"]; ok {
+			details["UsageInstructions"] = v
+		}
+		if launch != "" {
+			details["LaunchUrl"] = launch
+			if urls.LaunchURL != "" {
+				details["LaunchUrl"] = urls.LaunchURL
+			}
 		}
 		return Change{
 			ChangeType: "UpdateDeliveryOptions",
 			EntityType: saasProductEntityType,
 			EntityID:   productID,
 			Details: map[string]any{"DeliveryOptions": []any{
-				map[string]any{"Id": id, "Details": map[string]any{"SaaSUrlDeliveryOptionDetails": map[string]any{"FulfillmentUrl": urls.FulfillmentURL}}},
+				map[string]any{"Id": id, "Details": map[string]any{"SaaSUrlDeliveryOptionDetails": details}},
 			}},
 		}, true
 	}

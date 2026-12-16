@@ -44,9 +44,14 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 
 	var install app.Install
 	if err := a.db.WithContext(ctx).
-		Where(app.Install{ID: req.InstallID}).
-		First(&install).Error; err != nil {
+		Table("installs").
+		Select("id", "org_id", "app_id", "app_config_id", "labels").
+		Where("id = ? AND deleted_at = 0", req.InstallID).
+		Scan(&install).Error; err != nil {
 		return nil, fmt.Errorf("unable to get install: %w", err)
+	}
+	if install.ID == "" {
+		return nil, fmt.Errorf("install %s not found", req.InstallID)
 	}
 	if !app.IsAWSMarketplaceInstall(&install) {
 		return &ResolveMarketplaceOCIArtifactResponse{}, nil
@@ -118,12 +123,15 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 	}
 
 	installState, err := a.GetInstallState(ctx, &GetInstallStateRequest{InstallID: install.ID})
-	if err != nil || installState == nil {
+	if err != nil {
+		return nil, fmt.Errorf("unable to get install state: %w", err)
+	}
+	if installState == nil {
 		return &ResolveMarketplaceOCIArtifactResponse{}, nil
 	}
 	stateData, err := installState.AsMap()
 	if err != nil {
-		return &ResolveMarketplaceOCIArtifactResponse{}, nil
+		return nil, fmt.Errorf("unable to read install state: %w", err)
 	}
 	ecrRepo, err := render.RenderV2("{{.nuon.sandbox.outputs.ecr.repository_url}}", stateData)
 	if err == nil && strings.TrimSpace(ecrRepo) != "" {
@@ -132,19 +140,23 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 
 	client := orgregistry.New(a.v, a.db, a.cfg)
 	orgRepo, err := client.Repository(ctx, install.AppID)
-	if err != nil || orgRepo == nil || strings.TrimSpace(orgRepo.Repository) == "" {
+	if err != nil {
+		return nil, fmt.Errorf("unable to get org registry repository: %w", err)
+	}
+	if strings.TrimSpace(orgRepo.Repository) == "" {
 		return &ResolveMarketplaceOCIArtifactResponse{}, nil
 	}
 
+	repository := orgRepo.LoginServer + "/" + orgRepo.Repository
 	tag := generics.FirstNonEmptyString(build.SourceDigest, build.ID)
-	ref := orgRepo.Repository + ":" + build.ID
+	ref := repository + ":" + build.ID
 	if strings.HasPrefix(build.SourceDigest, "sha256:") {
-		ref = orgRepo.Repository + "@" + build.SourceDigest
+		ref = repository + "@" + build.SourceDigest
 	}
 	return &ResolveMarketplaceOCIArtifactResponse{
 		Resolved: true,
 		Outputs: state.OCIArtifactOutputs{
-			Repository: orgRepo.Repository,
+			Repository: repository,
 			Tag:        tag,
 			Ref:        ref,
 			DisplayTag: build.ID,

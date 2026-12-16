@@ -57,9 +57,10 @@ func (l AWSMarketplaceListingConfig) JSONSchemaExtend(schema *jsonschema.Schema)
 		Field("long_description").Short("listing description").
 		Long("Full description shown on the product page.").
 		Field("logo_url").Short("listing logo URL").
-		Long("HTTPS URL of the product logo.").
+		Long("Required. HTTPS URL of the product logo in a publicly readable Amazon S3 object, which AWS Marketplace requires.").
+		Example("https://acme-assets.s3.amazonaws.com/logo.png").
 		Field("highlights").Short("listing highlights").
-		Long("Up to three short bullets shown on the product page.").
+		Long("Required. One to three short bullets shown on the product page.").
 		Field("categories").Short("listing categories").
 		Long("One to three AWS Marketplace categories, such as Infrastructure Software.").
 		Example([]string{"Infrastructure Software"}).
@@ -72,7 +73,7 @@ func (l AWSMarketplaceListingConfig) JSONSchemaExtend(schema *jsonschema.Schema)
 		Long("limited shows the listing only to accounts in allowlist. public is a separate change that AWS reviews, and is applied with nuon marketplace listing publish.").
 		Example("limited").
 		Field("allowlist").Short("buyer accounts allowed while limited").
-		Long("12-digit AWS account IDs that can see and subscribe to a limited listing.").
+		Long("12-digit AWS account IDs that can see and subscribe to a limited listing. A limited listing needs at least one.").
 		Field("pricing").Short("listing pricing").
 		Long("Pricing model for the listing. Only contract is supported, with a price of zero.")
 }
@@ -111,13 +112,11 @@ func (l *AWSMarketplaceListingConfig) Validate() error {
 	if strings.TrimSpace(l.LongDescription) == "" {
 		return awsMarketplaceListingErr("long_description is required")
 	}
-	if l.LogoURL != "" {
-		if err := requireHTTPSURL(l.LogoURL); err != nil {
-			return awsMarketplaceListingErr(fmt.Sprintf("logo_url %s", err))
-		}
+	if err := requireS3URL(l.LogoURL); err != nil {
+		return awsMarketplaceListingErr(fmt.Sprintf("logo_url %s", err))
 	}
-	if len(l.Highlights) > 3 {
-		return awsMarketplaceListingErr("highlights allows at most three entries")
+	if len(l.Highlights) == 0 || len(l.Highlights) > 3 {
+		return awsMarketplaceListingErr("highlights needs one to three entries")
 	}
 	if len(l.Categories) == 0 || len(l.Categories) > 3 {
 		return awsMarketplaceListingErr("categories needs one to three entries")
@@ -134,6 +133,11 @@ func (l *AWSMarketplaceListingConfig) Validate() error {
 		if !awsMarketplaceAccountIDPattern.MatchString(account) {
 			return awsMarketplaceListingErr(fmt.Sprintf("allowlist entry %q must be a 12-digit AWS account ID", account))
 		}
+	}
+	// AWS cannot clear a product's buyer targeting, so an emptied allowlist
+	// would leave every account that was on it able to subscribe.
+	if l.Visibility != AWSMarketplaceListingVisibilityPublic && len(l.Allowlist) == 0 {
+		return awsMarketplaceListingErr("allowlist needs at least one account while visibility is limited")
 	}
 	return l.Pricing.validate()
 }
@@ -160,6 +164,21 @@ func (p AWSMarketplaceListingPricing) validate() error {
 		if d.Price12Month != 0 {
 			return awsMarketplaceListingErr(fmt.Sprintf("dimension %q price_12_months must be 0, paid pricing is not supported yet", d.Key))
 		}
+	}
+	return nil
+}
+
+var awsMarketplaceS3HostPattern = regexp.MustCompile(`^([a-z0-9.-]+\.)?s3([.-][a-z0-9-]+)*\.amazonaws\.com$`)
+
+// requireS3URL checks for the publicly readable S3 object AWS Marketplace
+// requires for a listing logo.
+func requireS3URL(raw string) error {
+	if err := requireHTTPSURL(raw); err != nil {
+		return err
+	}
+	u, _ := url.Parse(raw)
+	if !awsMarketplaceS3HostPattern.MatchString(strings.ToLower(u.Hostname())) {
+		return fmt.Errorf("must be an Amazon S3 URL")
 	}
 	return nil
 }
