@@ -27,7 +27,9 @@ const DeleteApiTokenModalContainer = ({
       queryClient.invalidateQueries({ queryKey: ['tokens', org?.id] })
       addToast(
         <Toast heading="Token deleted" theme="success">
-          <Text>{tokenLabel(token)} was deleted and can no longer access the API.</Text>
+          <Text>
+            {tokenLabel(token)} was deleted and can no longer access the API.
+          </Text>
         </Toast>
       )
       removeModal(props.modalId)
@@ -44,6 +46,7 @@ const DeleteApiTokenModalContainer = ({
   return (
     <DeleteApiTokenModal
       tokenName={tokenLabel(token)}
+      tokenId={token.id}
       isPending={isPending}
       error={error}
       onSubmit={() => mutate()}
