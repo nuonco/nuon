@@ -81,7 +81,9 @@ func TestAWSMarketplaceSellerSetup(t *testing.T) {
 	require.NoError(t, err)
 	issuer, err := oidcissuer.New("https://api.example.com", key, "example-key")
 	require.NoError(t, err)
-	svc := &service{issuer: issuer, jwks: issuer.PublicJWKS()}
+	federated, err := oidcissuer.New("https://oidc.example.com", key, "example-key")
+	require.NoError(t, err)
+	svc := &service{issuer: issuer, federatedIssuer: federated, marketplaceURL: "https://marketplace.example.com", jwks: issuer.PublicJWKS()}
 	connection := &app.CloudConnection{
 		ID: "ccexample0000000000000000a", OrgID: "org_example", Platform: app.CloudPlatformAWS, TargetID: "123456789012",
 		Principal: "arn:aws:iam::123456789012:role/nuon-marketplace-seller", DefaultRegion: "us-east-1",
@@ -90,6 +92,7 @@ func TestAWSMarketplaceSellerSetup(t *testing.T) {
 
 	for _, existing := range []bool{false, true} {
 		got := svc.setupWithPrincipal(connection, existing)
+		assert.Equal(t, "https://oidc.example.com", got.IssuerURL)
 		policy, err := json.Marshal(got.PermissionsPolicy)
 		require.NoError(t, err)
 		for _, action := range []string{
@@ -115,7 +118,7 @@ func TestAWSMarketplaceSellerSetup(t *testing.T) {
 		assert.Contains(t, template, "Rules")
 
 		destination := resources["NuonMarketplaceEventsDestination"].(map[string]any)["Properties"].(map[string]any)
-		assert.Equal(t, "https://api.example.com/v1/aws-marketplace/events/ccexample0000000000000000a", destination["InvocationEndpoint"])
+		assert.Equal(t, "https://marketplace.example.com/v1/aws-marketplace/events/ccexample0000000000000000a", destination["InvocationEndpoint"])
 		apiKey := resources["NuonMarketplaceEventsConnection"].(map[string]any)["Properties"].(map[string]any)["AuthParameters"].(map[string]any)["ApiKeyAuthParameters"].(map[string]any)
 		assert.Equal(t, "X-Nuon-Marketplace-Token", apiKey["ApiKeyName"])
 		assert.True(t, cloudconnections.VerifyMarketplaceEventsToken(issuer, connection.ID, apiKey["ApiKeyValue"].(string)))
@@ -150,7 +153,7 @@ func TestAWSMarketplaceSellerSetup(t *testing.T) {
 			`"ApiKeyName": "X-Nuon-Marketplace-Token"`,
 			"aws events create-api-destination",
 			"aws events update-api-destination",
-			"--invocation-endpoint 'https://api.example.com/v1/aws-marketplace/events/ccexample0000000000000000a'",
+			"--invocation-endpoint 'https://marketplace.example.com/v1/aws-marketplace/events/ccexample0000000000000000a'",
 			"--http-method POST --invocation-rate-limit-per-second 10",
 			"aws iam create-role --role-name \"$events_role_name\"",
 			"events.amazonaws.com",

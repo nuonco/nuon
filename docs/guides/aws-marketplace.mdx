@@ -358,9 +358,13 @@ before it can be deleted cleanly.
 
 ## Self-hosted control planes
 
-If your control plane's API sits behind an IP allowlist, allow these public paths on the API host. AWS and buyer
-accounts call them from addresses you don't control:
+If your control plane's API sits behind an IP allowlist, AWS and buyer accounts still need to reach some of its paths
+from addresses you don't control:
 
-- `/v1/aws-marketplace/*` for fulfillment, launch and agreement events
-- `/.well-known/*` for the OIDC discovery document that AWS reads when Nuon assumes the seller role
-- `/v1/installs/*/phone-home/*` for the stack's phone home from the buyer account
+- `/v1/aws-marketplace/*` for fulfillment, launch, the agreement check and agreement events
+- `/.well-known/openid-configuration` and `/.well-known/jwks.json`, which AWS reads when Nuon assumes the seller role
+- `/v1/installs/*/phone-home/*` for the stack's phone home and uninstall callbacks from the buyer account
+
+Allow these paths on the API host, or serve the first two from dedicated hosts. See
+[Keep the API private](/guides/byoc/optional#keep-the-api-private). For phone home, set `public_api_url` in
+`runner.toml` to your runner API host.

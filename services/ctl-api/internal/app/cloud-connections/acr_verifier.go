@@ -37,7 +37,7 @@ func (v *providerVerifier) verifyACR(ctx context.Context, connection *app.CloudC
 	}()
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	credential, err := ACRCredential(v.issuer, connection, Subject(connection))
+	credential, err := ACRCredential(IssuerFor(connection, v.issuer, v.federatedIssuer), connection, Subject(connection))
 	if err != nil {
 		return VerificationResult{}, err
 	}
@@ -58,7 +58,7 @@ func (v *providerVerifier) verifyACR(ctx context.Context, connection *app.CloudC
 			return VerificationResult{}, err
 		}
 	}
-	foreign, err := ACRCredential(v.issuer, connection, ForeignSubject)
+	foreign, err := ACRCredential(IssuerFor(connection, v.issuer, v.federatedIssuer), connection, ForeignSubject)
 	if err != nil {
 		return VerificationResult{}, err
 	}
