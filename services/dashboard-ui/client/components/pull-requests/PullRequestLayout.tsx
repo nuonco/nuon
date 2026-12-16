@@ -8,10 +8,12 @@ import {
 } from '@tanstack/react-query'
 import { BackLink } from '@/components/common/BackLink'
 import { Text } from '@/components/common/Text'
+import { DetailPage } from '@/components/layout/DetailPage'
 import { PageSection } from '@/components/layout/PageSection'
 import { ProviderError } from '@/components/layout/ProviderError'
 import { Breadcrumbs } from '@/components/navigation/Breadcrumb'
 import { PageTitle } from '@/components/navigation/PageTitle'
+import { Panel } from '@/components/surfaces/Panel'
 import { Toast } from '@/components/surfaces/Toast'
 import { useApp } from '@/hooks/use-app'
 import { useBranch } from '@/hooks/use-branch'
@@ -22,19 +24,33 @@ import { getBranchWorkflowRuns, getPreviewSources, triggerBranchRun } from '@/li
 import type { TAPIError, TAppBranchPreviewConfig } from '@/types'
 import { latestBranchConfig } from '@/utils/branch-utils'
 import { EditPreviewConfigModal } from './EditPreviewConfigModal'
-import { PullRequestConfigChanges } from './PullRequestConfigChanges'
-import { pullRequestRuns, toPlaygroundPullRequest } from './map-pull-request'
-import { PullRequestPreview } from './PullRequestPreview'
+import {
+  pullRequestRuns,
+  previewConfigStatus,
+  toPlaygroundPullRequest,
+} from './map-pull-request'
+import {
+  countPreviewRuns,
+  isActivePreviewRun,
+  isOutdatedPreviewRun,
+} from './preview-run-state'
+import { PullRequestInstallChanges } from './PullRequestInstallChanges'
+import { PullRequestHeader } from './PullRequestHeader'
+import { PullRequestOverview } from './PullRequestOverview'
+import { PullRequestRuns } from './PullRequestRuns'
 import { RerunPreviewModal } from './RerunPreviewModal'
 
 const RUN_LIMIT = 100
 
-export const PullRequestPage = () => {
+const RERUN_BLOCKED =
+  'A preview for this commit is already queued or running.'
+
+export const PullRequestLayout = () => {
   const { org } = useOrg()
   const { app } = useApp()
   const { branch } = useBranch()
   const { addToast } = useToast()
-  const { addModal } = useSurfaces()
+  const { addModal, addPanel } = useSurfaces()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const params = useParams()
@@ -43,6 +59,7 @@ export const PullRequestPage = () => {
   const branchId = params.branchId ?? ''
   const prNumber = Number(params.number)
   const basePath = `/${orgId}/apps/${appId}/branches/${branchId}`
+  const pullRequestPath = `${basePath}/pull-requests/${params.number}`
   const currentConfig = latestBranchConfig(branch)
   const vcs =
     currentConfig?.connected_github_vcs_config ??
@@ -89,6 +106,17 @@ export const PullRequestPage = () => {
   )
   const latestWorkflow = previewWorkflows[0]
   const latestRun = latestWorkflow?.app_branch_runs?.[0]
+  const counts = useMemo(
+    () => countPreviewRuns(previewWorkflows, source?.head_sha),
+    [previewWorkflows, source?.head_sha]
+  )
+  const rerunBlocked =
+    !!latestWorkflow &&
+    isActivePreviewRun(latestWorkflow) &&
+    !isOutdatedPreviewRun(latestWorkflow, source?.head_sha)
+  const needsInput =
+    previewConfigStatus(currentConfig?.preview_config, latestRun) ===
+    'needs-input'
 
   const pullRequest =
     source && Number.isFinite(prNumber)
@@ -154,6 +182,20 @@ export const PullRequestPage = () => {
     },
   })
 
+  const onEditConfig = () => {
+    if (!pullRequest) return
+    addModal(
+      <EditPreviewConfigModal
+        pullRequest={pullRequest}
+        orgId={orgId}
+        appId={appId}
+        branchId={branchId}
+        configId={currentConfig?.id}
+        onSave={(override) => trigger.mutateAsync(override)}
+      />
+    )
+  }
+
   const title = Number.isFinite(prNumber) ? `#${prNumber}` : 'Pull request'
   const backLink = (
     <BackLink onClick={() => navigate(`${basePath}/pull-requests`)} />
@@ -169,6 +211,18 @@ export const PullRequestPage = () => {
     )
   }
 
+  if (!sources.isPending && !source) {
+    return (
+      <PageSection>
+        <PageTitle segments={[title, app?.name]} />
+        {backLink}
+        <Text variant="body" theme="neutral">
+          Pull request #{params.number} is not open against this branch.
+        </Text>
+      </PageSection>
+    )
+  }
+
   return (
     <>
       <PageTitle segments={[title, app?.name]} />
@@ -179,65 +233,70 @@ export const PullRequestPage = () => {
           { path: `/${orgId}/apps/${appId}`, text: app?.name },
           { path: basePath, text: branch?.name },
           { path: `${basePath}/pull-requests`, text: 'Pull requests' },
-          {
-            path: `${basePath}/pull-requests/${prNumber}`,
-            text: title,
-          },
+          { path: pullRequestPath, text: title },
         ]}
       />
-      {sources.isPending ? (
-        <PullRequestPreview basePath={basePath} isLoading backLink={backLink} />
-      ) : !source ? (
-        <PageSection>
-          {backLink}
-          <Text variant="body" theme="neutral">
-            Pull request #{params.number} is not open against this branch.
-          </Text>
-        </PageSection>
-      ) : (
-        <PullRequestPreview
+      <DetailPage
+        className="flex-1"
+        header={
+          <PullRequestHeader
+            source={source}
+            repo={vcs?.repo}
+            baseRef={vcs?.branch}
+            backLink={backLink}
+            counts={counts}
+            needsInput={needsInput}
+            rerunDisabledReason={rerunBlocked ? RERUN_BLOCKED : undefined}
+            isLoading={sources.isPending}
+            onEditConfig={onEditConfig}
+            onRerun={() =>
+              addModal(
+                <RerunPreviewModal
+                  prNumber={prNumber}
+                  onConfirm={() => trigger.mutateAsync(undefined)}
+                />
+              )
+            }
+            onViewHistory={() =>
+              addPanel(
+                <Panel
+                  heading="Preview history"
+                  panelKey="history-preview-history"
+                  size="half"
+                >
+                  <PullRequestRuns
+                    workflows={previewWorkflows}
+                    headSha={source?.head_sha}
+                    orgId={orgId}
+                    pullRequestPath={pullRequestPath}
+                    isLoading={runs.isPending}
+                  />
+                </Panel>,
+                'history-preview-history'
+              )
+            }
+          />
+        }
+      >
+        <PullRequestOverview
           source={source}
           workflows={previewWorkflows}
           repo={vcs?.repo}
           baseRef={vcs?.branch}
-          branchConfig={currentConfig?.preview_config}
-          basePath={basePath}
+          pullRequestPath={pullRequestPath}
           orgId={orgId}
           appId={appId}
-          backLink={backLink}
           isLoading={runs.isPending}
+          needsInput={needsInput}
+          onEditConfig={onEditConfig}
           changes={
-            latestRun?.id ? (
-              <PullRequestConfigChanges
-                branchId={branchId}
-                appBranchRunId={latestRun.id}
-              />
-            ) : null
-          }
-          onEditConfig={() =>
-            pullRequest
-              ? addModal(
-                  <EditPreviewConfigModal
-                    pullRequest={pullRequest}
-                    orgId={orgId}
-                    appId={appId}
-                    branchId={branchId}
-                    configId={currentConfig?.id}
-                    onSave={(override) => trigger.mutateAsync(override)}
-                  />
-                )
-              : undefined
-          }
-          onRerun={() =>
-            addModal(
-              <RerunPreviewModal
-                prNumber={prNumber}
-                onConfirm={() => trigger.mutateAsync(undefined)}
-              />
-            )
+            <PullRequestInstallChanges
+              workflow={latestWorkflow}
+              branchId={branchId}
+            />
           }
         />
-      )}
+      </DetailPage>
     </>
   )
 }
