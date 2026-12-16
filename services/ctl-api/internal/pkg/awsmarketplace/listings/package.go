@@ -11,6 +11,7 @@ import (
 	"io"
 	"path"
 	"sort"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -45,9 +46,14 @@ type Bucket interface {
 }
 
 type StageRequest struct {
-	Submit            bool
+	Submit bool
+	// Force submits even when the package is already the newest template.
 	Force             bool
 	AgreementCheckURL string
+	// RetireUnused makes room at the Quick Launch template limit by retiring,
+	// in the same change set, the oldest listed templates no install reports
+	// running.
+	RetireUnused bool
 }
 
 type StagedPackage struct {
@@ -84,6 +90,9 @@ func (m *LatestPackage) submittedTo(hash, productID string) bool {
 func ResolveSubmission(ctx context.Context, db *gorm.DB, appID, productID string, m *LatestPackage) error {
 	if m == nil {
 		return nil
+	}
+	if err := requireIDs(map[string]string{"app ID": appID}); err != nil {
+		return err
 	}
 	if m.SubmittedHash != "" {
 		rejected, err := changeSetRejected(ctx, db, appID, m.ChangeSetID)
@@ -207,6 +216,9 @@ func Stage(ctx context.Context, d StageDeps, mp *app.AppAWSMarketplaceConfig, re
 		marker.SubmittedHash, marker.SubmittedProductID, marker.ChangeSetID = latest.SubmittedHash, latest.SubmittedProductID, latest.ChangeSetID
 	}
 	if req.Submit {
+		if err := refreshTemplateChangeSets(ctx, d, catalog, mp); err != nil {
+			return nil, err
+		}
 		if err := ResolveSubmission(ctx, d.DB, mp.AppID, mp.SaaSProductID, &marker); err != nil {
 			return nil, err
 		}
@@ -232,6 +244,9 @@ func Stage(ctx context.Context, d StageDeps, mp *app.AppAWSMarketplaceConfig, re
 	submit := req.Submit && (marker.SubmittedHash != hash || req.Force)
 	var entity map[string]any
 	var revision string
+	var add *awsmarketplace.DeploymentTemplate
+	var reuse *app.AppAWSMarketplaceTemplateRevision
+	var retire []*app.AppAWSMarketplaceTemplateRevision
 	if req.Submit {
 		entity, revision, err = catalog.DescribeEntityRevision(ctx, mp.SaaSProductID)
 		if err != nil {
@@ -244,11 +259,80 @@ func Stage(ctx context.Context, d StageDeps, mp *app.AppAWSMarketplaceConfig, re
 		if err != nil {
 			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
 		}
+		revs, live, err := SyncRevisions(ctx, d.DB, RevisionScope{
+			OrgID:            mp.OrgID,
+			AppID:            mp.AppID,
+			CreatedByID:      d.CreatedByID,
+			ProductID:        mp.SaaSProductID,
+			DeliveryOptionID: mp.DeliveryOptionID,
+		}, entity)
+		if err != nil {
+			return nil, err
+		}
+		active := activeRevision(revs, mp.SaaSProductID, hash)
+		// A live revision of this package that is no longer the newest is a
+		// rollback: it is published again so buyers launch it, and the newer
+		// template can then be retired.
+		current := active != nil && (active.Newest || active.Status == app.AWSMarketplaceTemplateRevisionStatusPending)
+		if active != nil && !current {
+			submit = true
+		}
+		switch {
+		case submit && current && !req.Force:
+			if match {
+				submit = false
+				marker.SubmittedHash, marker.SubmittedProductID, marker.ChangeSetID = hash, mp.SaaSProductID, active.ChangeSetID
+				if err := writeLatestPackage(context.WithoutCancel(ctx), bucket, marker); err != nil {
+					return nil, err
+				}
+			}
+		case submit:
+			add = &awsmarketplace.DeploymentTemplate{TemplateURL: out.TemplateURL}
+			if current && active.Status == app.AWSMarketplaceTemplateRevisionStatusPending {
+				// AWS returns the existing change set for a repeated request
+				// token, so a forced retry of a stale change set needs its own.
+				reuse = active
+				revision += "\x00" + active.ChangeSetID
+			} else {
+				reuse = failedRevision(revs, mp.SaaSProductID, hash)
+			}
+			if reuse != nil {
+				add.Title = reuse.Title
+			} else {
+				base, err := AppTemplateTitleBase(ctx, d.DB, mp.AppID)
+				if err != nil {
+					return nil, err
+				}
+				add.Title = NextTemplateTitle(base, time.Now(), live, revs)
+			}
+			if over := len(live) + 1 - awsmarketplace.MaxQuickLaunchTemplates; req.RetireUnused && over > 0 {
+				if err := CountInstalls(ctx, d.DB, mp.OrgID, mp.AppID, revs); err != nil {
+					return nil, err
+				}
+				if unused := unusedRevisions(revs, mp.SaaSProductID, over); len(unused) == over {
+					retire = unused
+				}
+			}
+		}
 		submit = submit || !match
 	}
 
 	if submit {
-		change, deliveryOptionID, err := awsmarketplace.QuickLaunchTemplateChange(mp.SaaSProductID, mp.DeliveryOptionID, out.TemplateURL, urls, entity)
+		retireTitles := make([]string, 0, len(retire))
+		for _, r := range retire {
+			retireTitles = append(retireTitles, r.Title)
+		}
+		change, deliveryOptionID, err := awsmarketplace.QuickLaunchTemplateChangeRetiring(mp.SaaSProductID, mp.DeliveryOptionID, add, retireTitles, urls, entity)
+		var limit *awsmarketplace.TemplateLimitError
+		if errors.As(err, &limit) {
+			desc := fmt.Sprintf("the Quick Launch delivery option already lists %d templates, the AWS Marketplace limit: retire an old revision with `nuon marketplace templates retire <revision-id>` (list them with `nuon marketplace templates list`), then publish again",
+				limit.Count)
+			if req.RetireUnused {
+				desc = fmt.Sprintf("the Quick Launch delivery option already lists %d templates, the AWS Marketplace limit, and installs still run every older template, so none was retired automatically: retire one with `nuon marketplace templates retire <revision-id>` (list them with `nuon marketplace templates list`), then publish again",
+					limit.Count)
+			}
+			return nil, stderr.ErrUser{Err: err, Description: desc}
+		}
 		if err != nil {
 			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
 		}
@@ -273,6 +357,30 @@ func Stage(ctx context.Context, d StageDeps, mp *app.AppAWSMarketplaceConfig, re
 			FulfillmentURL: urls.FulfillmentURL,
 			LaunchURL:      urls.LaunchURL,
 		})
+		if add != nil {
+			recordRevision(doneCtx, d, mp, reuse, &app.AppAWSMarketplaceTemplateRevision{
+				CreatedByID:      d.CreatedByID,
+				OrgID:            mp.OrgID,
+				AppID:            mp.AppID,
+				AppConfigID:      mp.AppConfigID,
+				SaaSProductID:    mp.SaaSProductID,
+				DeliveryOptionID: deliveryOptionID,
+				Title:            add.Title,
+				PackageHash:      hash,
+				KeyPrefix:        prefix,
+				TemplateURL:      out.TemplateURL,
+				ChangeSetID:      id,
+			})
+		}
+		for _, r := range retire {
+			if err := d.DB.WithContext(doneCtx).Model(r).Update("retire_change_set_id", id).Error; err != nil {
+				d.L.Warn("unable to record aws marketplace template retirement",
+					zap.String("app_id", mp.AppID),
+					zap.String("revision_id", r.ID),
+					zap.String("change_set_id", id),
+					zap.Error(err))
+			}
+		}
 		marker.SubmittedHash, marker.SubmittedProductID, marker.ChangeSetID = hash, mp.SaaSProductID, id
 		if err := writeLatestPackage(doneCtx, bucket, marker); err != nil {
 			return nil, err
@@ -305,6 +413,61 @@ func Stage(ctx context.Context, d StageDeps, mp *app.AppAWSMarketplaceConfig, re
 		}
 	}
 	return out, nil
+}
+
+var refreshedChangeSetKinds = []app.AWSMarketplaceChangeSetKind{
+	app.AWSMarketplaceChangeSetKindQuickLaunchTemplate,
+	app.AWSMarketplaceChangeSetKindQuickLaunchRetire,
+}
+
+const maxRefreshedChangeSets = 20
+
+// refreshTemplateChangeSets reads from AWS the template change sets of the
+// product that are still running in the database. Nothing follows a change set
+// started over the API to its end, so without this a change set AWS rejected
+// would keep its revision pending and its package marked submitted, and the
+// next publish would not retry it. A change set that cannot be read keeps its
+// stored status.
+func refreshTemplateChangeSets(ctx context.Context, d StageDeps, catalog awsmarketplace.CatalogClient, mp *app.AppAWSMarketplaceConfig) error {
+	if err := requireIDs(map[string]string{"app ID": mp.AppID, "product ID": mp.SaaSProductID}); err != nil {
+		return err
+	}
+	var sets []app.AppAWSMarketplaceChangeSet
+	if err := d.DB.WithContext(ctx).
+		Where(app.AppAWSMarketplaceChangeSet{AppID: mp.AppID, EntityID: mp.SaaSProductID}).
+		Where("kind IN ?", refreshedChangeSetKinds).
+		Where("status NOT IN ?", terminalChangeSetStatuses).
+		Order("created_at DESC, id DESC").
+		Limit(maxRefreshedChangeSets).
+		Find(&sets).Error; err != nil {
+		return fmt.Errorf("unable to get running template change sets: %w", err)
+	}
+	for i := range sets {
+		if _, err := RefreshChangeSet(ctx, d.DB, d.L, catalog, &sets[i], 0); err != nil {
+			d.L.Warn("unable to refresh aws marketplace change set",
+				zap.String("app_id", mp.AppID),
+				zap.String("change_set_id", sets[i].ChangeSetID),
+				zap.Error(err))
+		}
+	}
+	return nil
+}
+
+func recordRevision(ctx context.Context, d StageDeps, mp *app.AppAWSMarketplaceConfig, reuse, rev *app.AppAWSMarketplaceTemplateRevision) {
+	var err error
+	if reuse != nil {
+		err = d.DB.WithContext(ctx).Model(reuse).
+			Select("app_config_id", "delivery_option_id", "key_prefix", "template_url", "change_set_id").
+			Updates(rev).Error
+	} else {
+		err = d.DB.WithContext(ctx).Create(rev).Error
+	}
+	if err != nil {
+		d.L.Warn("unable to record aws marketplace template revision",
+			zap.String("app_id", mp.AppID),
+			zap.String("change_set_id", rev.ChangeSetID),
+			zap.Error(err))
+	}
 }
 
 // packageHash ignores the app config ID so a new config with the same stack

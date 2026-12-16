@@ -291,6 +291,9 @@ func flattenStackOutputs(o *models.AppInstallStackOutputs) map[string]any {
 		if aws.RunnerIamRoleArn != "" {
 			flat["runner_iam_role_arn"] = aws.RunnerIamRoleArn
 		}
+		if aws.WorkloadBoundaryArn != "" {
+			flat["workload_boundary_arn"] = aws.WorkloadBoundaryArn
+		}
 		if len(aws.BreakGlassRoleArns) > 0 {
 			flat["break_glass_role_arns"] = aws.BreakGlassRoleArns
 		}

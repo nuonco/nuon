@@ -406,6 +406,17 @@ func steady(ctx context.Context, d ReconcileDeps, catalog awsmarketplace.Catalog
 	if err := Backfill(ctx, d.DB, listing); err != nil {
 		return nil, err
 	}
+	if listing.QuickLaunchDeliveryOptionID != "" {
+		if _, _, err := SyncRevisions(ctx, d.DB, RevisionScope{
+			OrgID:            listing.OrgID,
+			AppID:            listing.AppID,
+			CreatedByID:      listing.CreatedByID,
+			ProductID:        listing.SaaSProductID,
+			DeliveryOptionID: listing.QuickLaunchDeliveryOptionID,
+		}, product); err != nil {
+			d.L.Warn("unable to sync aws marketplace template revisions", zap.String("app_id", listing.AppID), zap.Error(err))
+		}
+	}
 	visibility := awsmarketplace.ProductVisibility(product)
 	if desired == nil {
 		return settled(ctx, d, listing, visibility)

@@ -62,6 +62,9 @@ type AppAWSStackOutputs struct {
 
 	// vpc id
 	VpcID string `json:"vpc_id,omitempty"`
+
+	// workload boundary arn
+	WorkloadBoundaryArn string `json:"workload_boundary_arn,omitempty"`
 }
 
 // Validate validates this app a w s stack outputs
