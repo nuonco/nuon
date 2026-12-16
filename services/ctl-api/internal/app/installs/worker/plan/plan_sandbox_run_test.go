@@ -612,7 +612,7 @@ func TestGetSandboxRunTerraformVarsInstallTags(t *testing.T) {
 	t.Run("aws sandboxes get both install tag keys", func(t *testing.T) {
 		vars, err := p.getSandboxRunTerraformVars(&app.AppConfig{
 			RunnerConfig: app.AppRunnerConfig{Type: app.AppRunnerTypeAWS},
-		}, "nuon.co")
+		}, "nuon.co", nil)
 		require.NoError(t, err)
 
 		tags, ok := vars["tags"].(map[string]string)
@@ -626,7 +626,7 @@ func TestGetSandboxRunTerraformVarsInstallTags(t *testing.T) {
 	t.Run("gcp sandboxes get the install label", func(t *testing.T) {
 		vars, err := p.getSandboxRunTerraformVars(&app.AppConfig{
 			RunnerConfig: app.AppRunnerConfig{Type: app.AppRunnerTypeGCP},
-		}, "nuon.co")
+		}, "nuon.co", nil)
 		require.NoError(t, err)
 
 		// gcp label keys can't contain dots or slashes
@@ -634,6 +634,32 @@ func TestGetSandboxRunTerraformVarsInstallTags(t *testing.T) {
 		require.True(t, ok, "labels var should be a string map, got %T", vars["labels"])
 		assert.Equal(t, "{{.nuon.install.id}}", labels["nuon-install-id"])
 	})
+}
+
+func TestGetSandboxRunTerraformVarsWorkloadBoundary(t *testing.T) {
+	p := &Planner{}
+	awsCfg := &app.AppConfig{RunnerConfig: app.AppRunnerConfig{Type: app.AppRunnerTypeAWS}}
+
+	t.Run("injects the boundary when the stack reports one", func(t *testing.T) {
+		vars, err := p.getSandboxRunTerraformVars(awsCfg, "nuon.co", &app.AWSStackOutputs{
+			WorkloadBoundaryARN: "arn:aws:iam::123456789012:policy/acme-workload-boundary",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "{{.nuon.install_stack.outputs.workload_boundary_arn}}", vars["workload_boundary_arn"])
+	})
+
+	t.Run("omits the boundary when the stack has none", func(t *testing.T) {
+		for name, outputs := range map[string]*app.AWSStackOutputs{
+			"nil outputs":    nil,
+			"empty boundary": {Region: "us-west-2"},
+		} {
+			vars, err := p.getSandboxRunTerraformVars(awsCfg, "nuon.co", outputs)
+			require.NoError(t, err, name)
+			assert.NotContains(t, vars, "workload_boundary_arn", name)
+			assert.Contains(t, vars, "provision_iam_role_arn", name)
+		}
+	})
+
 }
 
 func TestRenderSandboxRunPlanPoliciesFromInstallACV(t *testing.T) {

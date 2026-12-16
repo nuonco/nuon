@@ -18,6 +18,17 @@ const MarketplaceSecretParam = "NuonInstallSecretArn"
 
 const phoneHomeURLEnvVar = "NUON_PHONE_HOME_URL"
 
+const (
+	MarketplaceTemplateKeyPrefixProp = "aws_marketplace_template_key_prefix"
+	MarketplaceStackIDProp           = "aws_marketplace_stack_id"
+)
+
+const (
+	MarketplaceS3BucketNameParam   = "MPS3BucketName"
+	MarketplaceS3BucketRegionParam = "MPS3BucketRegion"
+	MarketplaceS3KeyPrefixParam    = "MPS3KeyPrefix"
+)
+
 // MarketplaceIdentity maps a sentinel rendered into the template to the key of the buyer
 // secret that carries the real value.
 type MarketplaceIdentity struct {
@@ -49,18 +60,18 @@ func (p *MarketplacePackage) validate() error {
 
 func (p *MarketplacePackage) parameters() map[string]any {
 	return map[string]any{
-		"MPS3BucketName": map[string]any{
+		MarketplaceS3BucketNameParam: map[string]any{
 			"Type":           "String",
 			"Default":        p.S3BucketName,
 			"AllowedPattern": `^[0-9a-z][0-9a-z.-]*[0-9a-z]$`,
 			"Description":    "S3 bucket that holds the nested templates. Set by AWS Marketplace.",
 		},
-		"MPS3BucketRegion": map[string]any{
+		MarketplaceS3BucketRegionParam: map[string]any{
 			"Type":        "String",
 			"Default":     p.S3BucketRegion,
 			"Description": "Region of the bucket that holds the nested templates. Set by AWS Marketplace.",
 		},
-		"MPS3KeyPrefix": map[string]any{
+		MarketplaceS3KeyPrefixParam: map[string]any{
 			"Type":           "String",
 			"Default":        p.S3KeyPrefix,
 			"AllowedPattern": `^([0-9a-zA-Z!_.*'()-]+/)*$`,
@@ -109,7 +120,7 @@ func literalTemplateURL(v any) (string, bool) {
 
 // ToMarketplaceTemplate turns a template rendered against sentinel identities into one
 // static template for every buyer. Each sentinel becomes a secretsmanager dynamic reference
-// against MarketplaceSecretParam.
+// against the copy of MarketplaceSecretParam that IdentitySnapshot takes at create.
 //
 // CloudFormation resolves those references in resource properties but not in custom resource
 // properties or in the tags of a nested stack resource, so install-scoped nested stack tags are
@@ -189,6 +200,9 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	if err := m.nameUnnamedRoles(resources); err != nil {
 		return nil, err
 	}
+	if err := scopeRunnerRolePolicies(doc, resources, m.installSentinel()); err != nil {
+		return nil, err
+	}
 	for _, logicalID := range sortedKeys(resources) {
 		if m.contains(logicalID) {
 			return nil, fmt.Errorf("resource logical ID %q contains an install identity", logicalID)
@@ -208,6 +222,9 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	if err := addSetupGuard(resources, pkg); err != nil {
 		return nil, err
 	}
+	if err := addIdentitySnapshot(resources); err != nil {
+		return nil, err
+	}
 	if err := addDeprovision(resources); err != nil {
 		return nil, err
 	}
@@ -217,8 +234,15 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	if err := boundPolicyAttachGrants(resources); err != nil {
 		return nil, err
 	}
+	if err := moveInlinePolicyOverflow(resources); err != nil {
+		return nil, err
+	}
+	reportMarketplaceTemplate(resources, pkg)
 	gateOnSetupGuard(resources)
 	deprovisionFirst(resources)
+	if err := validateResourceLimits("marketplace template", resources, worstCasePolicyDocumentChars); err != nil {
+		return nil, err
+	}
 
 	for _, section := range []string{"Outputs", "Metadata", "Conditions", "Rules", "Mappings"} {
 		if m.containsAny(doc[section]) {
@@ -495,8 +519,8 @@ func (m marketplaceRewriter) moveURLToFunctionEnv(resources map[string]any, logi
 
 	// The stock script reads its bearer token from the JSON secret named by
 	// NUON_PHONE_HOME_SECRET_ARN, under the key named by NUON_PHONE_HOME_ID.
-	vars["NUON_PHONE_HOME_SECRET_ARN"] = map[string]any{"Ref": MarketplaceSecretParam}
-	vars["NUON_PHONE_HOME_SECRET_REGION"] = secretRegion()
+	vars["NUON_PHONE_HOME_SECRET_ARN"] = identitySecretARN()
+	vars["NUON_PHONE_HOME_SECRET_REGION"] = map[string]any{"Ref": "AWS::Region"}
 	vars["NUON_PHONE_HOME_ID"] = MarketplacePhoneHomeTokenSecretKey
 	if err := grantSecretRead(resources, fnID, fnProps); err != nil {
 		return false, err
@@ -530,7 +554,7 @@ func grantSecretRead(resources map[string]any, fnID string, fnProps map[string]a
 				map[string]any{
 					"Effect":   "Allow",
 					"Action":   "secretsmanager:GetSecretValue",
-					"Resource": map[string]any{"Ref": MarketplaceSecretParam},
+					"Resource": identitySecretARN(),
 				},
 			},
 		},
@@ -626,9 +650,7 @@ func (m marketplaceRewriter) subWithExisting(body string, existing map[string]an
 		if !strings.Contains(body, id.Sentinel) {
 			continue
 		}
-		target := map[string]any{
-			"Fn::Sub": fmt.Sprintf("{{resolve:secretsmanager:${%s}:SecretString:%s}}", MarketplaceSecretParam, id.SecretKey),
-		}
+		target := identitySecretRef(id.SecretKey)
 		base := subVarName(id.SecretKey)
 		name := base
 		for suffix := 2; ; suffix++ {
@@ -831,12 +853,24 @@ func addWorkloadBoundary(resources map[string]any) error {
 	return nil
 }
 
+func reportMarketplaceTemplate(resources map[string]any, pkg *MarketplacePackage) {
+	php, _ := resources["PhoneHomeProps"].(map[string]any)
+	props, _ := php["Properties"].(map[string]any)
+	if props == nil {
+		return
+	}
+	props[MarketplaceStackIDProp] = map[string]any{"Ref": "AWS::StackId"}
+	if pkg != nil {
+		props[MarketplaceTemplateKeyPrefixProp] = map[string]any{"Ref": MarketplaceS3KeyPrefixParam}
+	}
+}
+
 // controlPlaneRoles are the roles of the Lambdas this compiler adds or wires to the
 // deployment secret. They read that secret, which holds the phone-home token, so their
 // grants stay out of the workload boundary and the boundary is not applied to them:
 // a role Terraform creates must never be able to read the secret.
 func controlPlaneRoles(resources map[string]any) map[string]bool {
-	roles := map[string]bool{setupGuardRoleID: true, deprovisionRoleID: true}
+	roles := map[string]bool{setupGuardRoleID: true, deprovisionRoleID: true, identitySnapshotRoleID: true}
 	for _, logicalID := range sortedKeys(resources) {
 		rsrc, _ := resources[logicalID].(map[string]any)
 		if rsrc["Type"] != "AWS::Lambda::Function" {
@@ -1116,7 +1150,8 @@ def handler(event, context):
 
 def check(event, context):
     req_type = event.get("RequestType")
-    if req_type == "Delete":
+    # On update the shared secret may already belong to another install, so only Create is checked.
+    if req_type != "Create":
         cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "setup-guard")
         return
     arn = os.environ["NUON_SECRET_ARN"]
@@ -1137,33 +1172,32 @@ def check(event, context):
         reason = REGION_MISMATCH % (expected_region, expected_region, actual_region)
         cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=reason)
         return
-    if req_type == "Create":
-        tags = {x["Key"]: x["Value"] for x in meta.get("Tags", [])}
-        raw = tags.get("expirationDate")
-        if raw:
-            expires = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-            if expires < datetime.datetime.now(datetime.timezone.utc):
-                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=EXPIRED % expires.strftime("%Y-%m-%d %H:%M UTC"))
-                return
-        check_url = os.environ.get("NUON_AGREEMENT_CHECK_URL", "")
-        if check_url:
-            headers = {"Content-Type": "application/json"}
-            if values.get("phone_home_token"):
-                headers["Authorization"] = "Bearer " + values["phone_home_token"]
-            body = json.dumps({"install_id": install_id, "agreement_id": values.get("agreement_id", "")}).encode("utf-8")
-            req = urllib.request.Request(check_url, data=body, method="POST", headers=headers)
-            try:
-                with urllib.request.urlopen(req, timeout=15) as resp:
-                    result = json.loads(resp.read())
-            except Exception:
-                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=UNVERIFIED)
-                return
-            if result.get("status") == "unknown":
-                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=UNVERIFIED)
-                return
-            if not result.get("active"):
-                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=ENDED)
-                return
+    tags = {x["Key"]: x["Value"] for x in meta.get("Tags", [])}
+    raw = tags.get("expirationDate")
+    if raw:
+        expires = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if expires < datetime.datetime.now(datetime.timezone.utc):
+            cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=EXPIRED % expires.strftime("%Y-%m-%d %H:%M UTC"))
+            return
+    check_url = os.environ.get("NUON_AGREEMENT_CHECK_URL", "")
+    if check_url:
+        headers = {"Content-Type": "application/json"}
+        if values.get("phone_home_token"):
+            headers["Authorization"] = "Bearer " + values["phone_home_token"]
+        body = json.dumps({"install_id": install_id, "agreement_id": values.get("agreement_id", "")}).encode("utf-8")
+        req = urllib.request.Request(check_url, data=body, method="POST", headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                result = json.loads(resp.read())
+        except Exception:
+            cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=UNVERIFIED)
+            return
+        if result.get("status") == "unknown":
+            cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=UNVERIFIED)
+            return
+        if not result.get("active"):
+            cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=ENDED)
+            return
     cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "setup-guard")
 `
 
@@ -1417,7 +1451,7 @@ func addDeprovision(resources map[string]any) error {
 							map[string]any{
 								"Effect":   "Allow",
 								"Action":   "secretsmanager:GetSecretValue",
-								"Resource": map[string]any{"Ref": MarketplaceSecretParam},
+								"Resource": identitySecretARN(),
 							},
 							map[string]any{
 								"Effect": "Allow",
@@ -1451,8 +1485,8 @@ func addDeprovision(resources map[string]any) error {
 			"Environment": map[string]any{
 				"Variables": map[string]any{
 					"NUON_DEPROVISION_URL": appendToSub(phoneHomeURL, "/deprovision"),
-					"NUON_SECRET_ARN":      map[string]any{"Ref": MarketplaceSecretParam},
-					"NUON_SECRET_REGION":   secretRegion(),
+					"NUON_SECRET_ARN":      identitySecretARN(),
+					"NUON_SECRET_REGION":   map[string]any{"Ref": "AWS::Region"},
 				},
 			},
 		},

@@ -84,15 +84,11 @@ func (a *Templates) getRunnerASGNestedStack(inp *stacks.TemplateInput, t tagBuil
 	}
 
 	// Older runner templates don't declare these and CloudFormation rejects unknown parameters, so drop them there.
-	_, hasAutoUpdateParam := tmpl.Parameters["RunnerAmiAutoUpdate"]
-	_, hasImageIDParam := tmpl.Parameters["RunnerAmiId"]
-	if hasAutoUpdateParam && hasImageIDParam {
-		if inp.AppCfg.RunnerConfig.ImageAutoUpdate {
-			params["RunnerAmiAutoUpdate"] = "true"
-		}
-		if inp.AppCfg.RunnerConfig.ImageID != "" {
-			params["RunnerAmiId"] = inp.AppCfg.RunnerConfig.ImageID
-		}
+	if _, ok := tmpl.Parameters["RunnerAmiAutoUpdate"]; ok && inp.AppCfg.RunnerConfig.ImageAutoUpdate {
+		params["RunnerAmiAutoUpdate"] = "true"
+	}
+	if _, ok := tmpl.Parameters["RunnerAmiId"]; ok && inp.AppCfg.RunnerConfig.ImageID != "" {
+		params["RunnerAmiId"] = inp.AppCfg.RunnerConfig.ImageID
 	}
 
 	_, supportsTelemetryIngress := tmpl.Outputs["TelemetryEndpoint"]

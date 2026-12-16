@@ -45,7 +45,7 @@ func TestQuickLaunchTemplateChange(t *testing.T) {
 	entity := entityFixture(t)
 	newURL := "https://acme-pkg.s3.us-east-1.amazonaws.com/pkg/abc/template.json"
 
-	change, id, err := QuickLaunchTemplateChange("prod-acme", "", newURL, DeliveryURLs{}, entity)
+	change, id, err := QuickLaunchTemplateChange("prod-acme", "", &DeploymentTemplate{Title: "Acme 2026-12-16", TemplateURL: newURL}, DeliveryURLs{}, entity)
 	require.NoError(t, err)
 	assert.Equal(t, "do-quicklaunch", id)
 	assert.Equal(t, "UpdateDeliveryOptions", change.ChangeType)
@@ -80,12 +80,16 @@ func TestQuickLaunchTemplateChange(t *testing.T) {
 	assert.Equal(t, "https://example.com/launch", opt.Details.SaaS.LaunchURL)
 	assert.Equal(t, "https://example.com/fulfill", opt.Details.SaaS.FulfillmentURL)
 	assert.Equal(t, "Subscribe, then launch.", opt.Details.SaaS.UsageInstructions)
-	require.Len(t, opt.Details.SaaS.DeploymentTemplates, 1)
+	require.Len(t, opt.Details.SaaS.DeploymentTemplates, 2)
 	tpl := opt.Details.SaaS.DeploymentTemplates[0]
 	assert.Equal(t, newURL, tpl.CloudFormationDetails.TemplateURL)
 	assert.Equal(t, "nuon-install", tpl.CloudFormationDetails.DefaultStackName)
-	assert.Equal(t, "Acme install", tpl.Title)
+	assert.Equal(t, "Acme 2026-12-16", tpl.Title)
 	assert.Equal(t, `{"Version":"2012-10-17"}`, tpl.IamPolicy)
+	kept := opt.Details.SaaS.DeploymentTemplates[1]
+	assert.Equal(t, "Acme install", kept.Title)
+	assert.Contains(t, kept.CloudFormationDetails.TemplateURL, "/old/template.json")
+	assert.Equal(t, "nuon-install", kept.CloudFormationDetails.DefaultStackName)
 	assert.NotContains(t, string(raw), "Visibility")
 	assert.NotContains(t, string(raw), "QuickLaunchEnabled")
 
@@ -106,7 +110,7 @@ func TestQuickLaunchTemplateChangeDeliveryURLs(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, match)
 
-	change, _, err := QuickLaunchTemplateChange("prod-acme", "", "https://acme-pkg.s3.amazonaws.com/t.json", urls, entity)
+	change, _, err := QuickLaunchTemplateChange("prod-acme", "", nil, urls, entity)
 	require.NoError(t, err)
 	raw, err := json.Marshal(change.Details)
 	require.NoError(t, err)
@@ -125,6 +129,7 @@ func TestQuickLaunchTemplateChangeDeliveryURLs(t *testing.T) {
 	assert.Equal(t, urls.FulfillmentURL, quick.Details.SaaS["FulfillmentUrl"])
 	assert.Equal(t, urls.LaunchURL, quick.Details.SaaS["LaunchUrl"])
 	assert.Equal(t, "Subscribe, then launch.", quick.Details.SaaS["UsageInstructions"])
+	require.Len(t, quick.Details.SaaS["DeploymentTemplates"], 1)
 
 	plain, ok := FulfillmentURLChange("prod-acme", entity, urls)
 	require.True(t, ok)
@@ -184,10 +189,10 @@ func TestFulfillmentURLChangeKeepsLaunchURLAndUsage(t *testing.T) {
 
 func TestQuickLaunchTemplateChangeErrors(t *testing.T) {
 	entity := entityFixture(t)
-	_, _, err := QuickLaunchTemplateChange("prod-acme", "do-missing", "https://x", DeliveryURLs{}, entity)
+	_, _, err := QuickLaunchTemplateChange("prod-acme", "do-missing", &DeploymentTemplate{TemplateURL: "https://x"}, DeliveryURLs{}, entity)
 	assert.ErrorContains(t, err, "do-missing")
 
-	_, _, err = QuickLaunchTemplateChange("prod-acme", "", "https://x", DeliveryURLs{}, map[string]any{})
+	_, _, err = QuickLaunchTemplateChange("prod-acme", "", nil, DeliveryURLs{}, map[string]any{})
 	assert.ErrorContains(t, err, "enable Quick Launch")
 
 	_, err = DeliveryURLsMatch(map[string]any{}, "", DeliveryURLs{})

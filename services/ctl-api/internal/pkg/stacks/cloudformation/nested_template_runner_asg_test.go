@@ -228,9 +228,15 @@ func TestGetRunnerASGNestedStack_ImageParameters(t *testing.T) {
 			runnerTemplate: mockRunnerASGTemplateYAML,
 			runnerCfg:      app.AppRunnerConfig{ImageAutoUpdate: true, ImageID: "ami-0abc123"},
 		},
-		"template missing one parameter ignores both fields": {
+		"template without RunnerAmiId still gets auto-update": {
 			runnerTemplate: strings.Replace(runnerTemplateWithImageParams, "RunnerAmiId:", "OtherAmiId:", 1),
 			runnerCfg:      app.AppRunnerConfig{ImageAutoUpdate: true, ImageID: "ami-0abc123"},
+			wantAutoUpdate: "true",
+		},
+		"template without RunnerAmiAutoUpdate still gets the pinned image": {
+			runnerTemplate: strings.Replace(runnerTemplateWithImageParams, "RunnerAmiAutoUpdate:", "OtherAutoUpdate:", 1),
+			runnerCfg:      app.AppRunnerConfig{ImageAutoUpdate: true, ImageID: "ami-0abc123"},
+			wantImageID:    "ami-0abc123",
 		},
 		"unset fields leave the template defaults": {
 			runnerTemplate: runnerTemplateWithImageParams,

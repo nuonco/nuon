@@ -3956,6 +3956,7 @@ export interface components {
       runner_iam_role_arn?: string;
       runner_subnet?: string;
       vpc_id?: string;
+      workload_boundary_arn?: string;
     };
     "app.Account": {
       account_type?: components["schemas"]["app.AccountType"];

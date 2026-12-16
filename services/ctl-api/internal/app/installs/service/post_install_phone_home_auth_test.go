@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
@@ -134,6 +135,134 @@ func (s *InstallsServiceTestSuite) TestAuthorizePhoneHomeRejectsPreviousToken() 
 	)
 	assert.Equal(s.T(), phoneHomeRejectWrongAccount, reason)
 	assert.Error(s.T(), err)
+}
+
+func (s *InstallsServiceTestSuite) seedMarketplaceInstall() *app.Install {
+	install := s.createTestInstall()
+	labelSet := labels.Labels{app.InstallLabelAWSMarketplace: "true"}
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).
+		Model(&app.Install{ID: install.ID}).
+		Update("labels", labelSet).Error)
+	install.Labels = labelSet
+	return install
+}
+
+func (s *InstallsServiceTestSuite) seedStackVersionWithToken(install *app.Install) (*app.InstallStackVersion, *app.Token) {
+	stackVersion := s.deps.Seeder.CreateInstallStackVersion(
+		s.ctx, s.T(), install.ID, install.InstallStack.ID, install.AppConfigID,
+	)
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).
+		Model(stackVersion).
+		Update("status", app.NewCompositeStatus(s.ctx, app.InstallStackVersionStatusPendingUser)).Error)
+
+	client := account.New(account.Params{
+		DB:          s.deps.DB,
+		AuthzClient: authz.New(authz.Params{DB: s.deps.DB}),
+	})
+	token, err := client.IssuePhoneHomeToken(s.ctx, stackVersion.ID, time.Hour)
+	require.NoError(s.T(), err)
+	stackVersion.PhoneHomeTokenID = token.ID
+
+	return stackVersion, token
+}
+
+func (s *InstallsServiceTestSuite) requirePhoneHomeAuthFeatureOff() {
+	enabled, err := s.installsService.featuresClient.OrgHasFeature(s.ctx, s.testOrg.ID, app.OrgFeaturePhoneHomeAuth)
+	require.NoError(s.T(), err)
+	require.False(s.T(), enabled, "the org must not have phone-home-auth enabled")
+}
+
+func (s *InstallsServiceTestSuite) TestAuthorizePhoneHomeEnforcesMarketplaceWithoutOrgFeature() {
+	s.requirePhoneHomeAuthFeatureOff()
+	install := s.seedMarketplaceInstall()
+	stackVersion, token := s.seedStackVersionWithToken(install)
+
+	reason, err := s.installsService.authorizePhoneHome(s.ctx, install, stackVersion, "")
+	assert.Equal(s.T(), phoneHomeRejectMissingToken, reason)
+	assert.Error(s.T(), err)
+
+	reason, err = s.installsService.authorizePhoneHome(s.ctx, install, stackVersion, "Bearer not-the-token")
+	assert.Equal(s.T(), phoneHomeRejectUnknownToken, reason)
+	assert.Error(s.T(), err)
+
+	reason, err = s.installsService.authorizePhoneHome(s.ctx, install, stackVersion, "Bearer "+token.Token)
+	assert.Equal(s.T(), phoneHomeAuthOK, reason)
+	assert.NoError(s.T(), err)
+}
+
+func (s *InstallsServiceTestSuite) TestAuthorizePhoneHomeRejectsMarketplaceVersionWithoutCredential() {
+	s.requirePhoneHomeAuthFeatureOff()
+	install := s.seedMarketplaceInstall()
+	stackVersion := s.deps.Seeder.CreateInstallStackVersion(
+		s.ctx, s.T(), install.ID, install.InstallStack.ID, install.AppConfigID,
+	)
+
+	reason, err := s.installsService.authorizePhoneHome(s.ctx, install, stackVersion, "")
+	assert.Equal(s.T(), phoneHomeRejectNoCredential, reason)
+	assert.Error(s.T(), err)
+}
+
+func (s *InstallsServiceTestSuite) TestAuthorizePhoneHomeAcceptsMarketplaceStackOnPreviousParameters() {
+	s.requirePhoneHomeAuthFeatureOff()
+	install := s.seedMarketplaceInstall()
+	previous, previousToken := s.seedStackVersionWithToken(install)
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).
+		Model(previous).
+		Update("status", app.NewCompositeStatus(s.ctx, app.InstallStackVersionStatusActive)).Error)
+	_, _ = s.seedStackVersionWithToken(install)
+
+	reason, err := s.installsService.authorizePhoneHome(s.ctx, install, previous, "Bearer "+previousToken.Token)
+	assert.Equal(s.T(), phoneHomeAuthOK, reason)
+	assert.NoError(s.T(), err)
+}
+
+func (s *InstallsServiceTestSuite) TestAuthorizePhoneHomeReportsExpiredMarketplaceVersion() {
+	s.requirePhoneHomeAuthFeatureOff()
+	install := s.seedMarketplaceInstall()
+	stackVersion := s.deps.Seeder.CreateInstallStackVersion(
+		s.ctx, s.T(), install.ID, install.InstallStack.ID, install.AppConfigID,
+	)
+	stackVersion.Status = app.NewCompositeStatus(s.ctx, app.InstallStackVersionStatusExpired)
+
+	reason, err := s.installsService.authorizePhoneHome(s.ctx, install, stackVersion, "Bearer stale-token")
+	assert.Equal(s.T(), phoneHomeRejectVersionExpired, reason)
+	var conflict stderr.ErrConflict
+	assert.ErrorAs(s.T(), err, &conflict)
+}
+
+func (s *InstallsServiceTestSuite) TestAuthorizePhoneHomeSkipsNonMarketplaceWithoutOrgFeature() {
+	s.requirePhoneHomeAuthFeatureOff()
+	install := s.createTestInstall()
+	stackVersion, token := s.seedStackVersionWithToken(install)
+
+	for _, header := range []string{"", "Bearer not-the-token", "Bearer " + token.Token} {
+		reason, err := s.installsService.authorizePhoneHome(s.ctx, install, stackVersion, header)
+		assert.Equal(s.T(), phoneHomeAuthSkipped, reason)
+		assert.NoError(s.T(), err)
+	}
+}
+
+func (s *InstallsServiceTestSuite) TestInstallPhoneHomeRouteRejectsMarketplaceWithoutToken() {
+	s.requirePhoneHomeAuthFeatureOff()
+	install := s.seedMarketplaceInstall()
+	stackVersion, _ := s.seedStackVersionWithToken(install)
+
+	router := tests.NewTestRouter(tests.RouterOptions{L: s.deps.L, DB: s.deps.DB})
+	require.NoError(s.T(), s.installsService.RegisterPublicRoutes(router))
+
+	req := httptest.NewRequest(http.MethodPost,
+		"/v1/installs/"+install.ID+"/phone-home/"+stackVersion.PhoneHomeID,
+		bytes.NewBufferString(`{"request_type":"Create"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+
+	assert.Equal(s.T(), http.StatusUnauthorized, rr.Code, rr.Body.String())
+	assert.Contains(s.T(), rr.Body.String(), "phone home authentication failed")
+
+	var reloaded app.InstallStackVersion
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Where(app.InstallStackVersion{ID: stackVersion.ID}).Take(&reloaded).Error)
+	assert.Equal(s.T(), app.InstallStackVersionStatusPendingUser, reloaded.Status.Status)
 }
 
 // A version made ineligible loses its account; becoming eligible again must

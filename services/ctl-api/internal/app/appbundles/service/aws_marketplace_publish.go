@@ -121,7 +121,11 @@ func (s *service) StageAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 }
 
 func (s *service) stageMarketplacePackage(ctx context.Context, cfg *app.AppConfig, mp *app.AppAWSMarketplaceConfig, req StageAWSMarketplacePackageRequest) (*AWSMarketplaceStagedPackage, error) {
-	staged, err := listings.Stage(ctx, s.marketplacePackager.StageDeps(cfg, mp), mp, listings.StageRequest(req))
+	staged, err := listings.Stage(ctx, s.marketplacePackager.StageDeps(cfg, mp), mp, listings.StageRequest{
+		Submit:            req.Submit,
+		Force:             req.Force,
+		AgreementCheckURL: req.AgreementCheckURL,
+	})
 	if err != nil {
 		return nil, err
 	}
