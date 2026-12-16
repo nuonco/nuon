@@ -24,7 +24,7 @@ const (
 
 func workflowDescription(mode workflowAccess) require.RequirementDescription {
 	if mode == workflowInspect {
-		return require.RequirementDescription{Kind: "all", Operations: []permissions.OperationID{permissions.WorkflowInspect}}
+		return require.RequirementDescription{Kind: "all", Operations: []permissions.OperationID{permissions.WorkflowRead}}
 	}
 	description := require.RequirementDescription{Kind: "all", Operations: []permissions.OperationID{permissions.InstallExecute}}
 	if mode == workflowContinue {
@@ -115,7 +115,7 @@ func (s *service) workflowRequirements(ctx context.Context, workflow *app.Workfl
 	}
 	operation := permissions.InstallExecute
 	if mode == workflowInspect {
-		operation = permissions.WorkflowInspect
+		operation = permissions.WorkflowRead
 	}
 	requirements := []authz.Requirement{{Operation: operation, Target: target}}
 	if mode == workflowInspect || mode == workflowCancel {

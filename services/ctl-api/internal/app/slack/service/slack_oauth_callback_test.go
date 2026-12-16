@@ -24,7 +24,7 @@ func (s *SlackServiceTestSuite) TestOAuthStateTarget() {
 			ctx, acct := s.deps.Seeder.EnsureAccount(t.Context(), t)
 			ctx, org := s.deps.Seeder.EnsureOrg(ctx, t)
 			_, other := s.deps.Seeder.EnsureOrg(ctx, t)
-			s.grant(ctx, acct, org, permissions.SlackConnect)
+			s.grant(ctx, acct, org, permissions.SlackConnectionStart)
 			token := s.deps.Seeder.CreateToken(ctx, t, acct, time.Now().Add(time.Hour))
 			rr := s.request(s.router(s.svc), http.MethodGet, "/v1/orgs/"+org.ID+"/slack/install-url", nil, token.Token, org.ID)
 			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())

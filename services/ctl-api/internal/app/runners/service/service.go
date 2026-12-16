@@ -109,18 +109,18 @@ const (
 var _ apiPkg.Service = (*service)(nil)
 
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
-	require.NativeRoute(api, require.Collection(permissions.RunnerJobInspect, s.jobResources)).GET("/v1/runner-jobs", s.ListRunnerJobsCtlAPI)
-	jobs := s.jobRoute(api, permissions.RunnerJobInspect)
+	require.NativeRoute(api, require.Collection(permissions.RunnerJobReadOp, s.jobResources)).GET("/v1/runner-jobs", s.ListRunnerJobsCtlAPI)
+	jobs := s.jobRoute(api, permissions.RunnerJobReadOp)
 	jobs.GET("/v1/runner-jobs/:runner_job_id/plan", s.GetRunnerJobPlanPublic)
 	jobs.GET("/v1/runner-jobs/:runner_job_id/composite-plan", s.GetRunnerJobCompositePlanPublic)
 	s.jobRoute(api, permissions.RunnerJobCancel).POST("/v1/runner-jobs/:runner_job_id/cancel", s.CancelRunnerJob)
 	jobs.GET("/v1/runner-jobs/:runner_job_id", s.GetRunnerJobPublic)
 
-	runners := s.runnerRoute(api, permissions.RunnerInspect).Group("/v1/runners/:runner_id")
+	runners := s.runnerRoute(api, permissions.RunnerRead).Group("/v1/runners/:runner_id")
 	{
 		runners.GET("", s.GetRunnerCtlAPI)
 		runners.GET("/connected", s.GetRunnerConnectStatus)
-		require.NativeRoute(runners, require.Collection(permissions.RunnerJobInspect, s.jobResources)).GET("/jobs", s.GetRunnerJobsCtlAPI)
+		require.NativeRoute(runners, require.Collection(permissions.RunnerJobReadOp, s.jobResources)).GET("/jobs", s.GetRunnerJobsCtlAPI)
 		runners.GET("/recent-health-checks", s.GetRunnerRecentHealthChecks)
 		runners.GET("/latest-heart-beat", s.GetRunnerLatestHeartBeat)
 		runners.GET("/heart-beats/latest", s.GetLatestRunnerHeartBeatFromView)
@@ -141,7 +141,7 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	control.POST("/mng/shutdown", s.MngShutDown)
 	control.POST("/mng/update", s.MngUpdate)
 	control.POST("/mng/restart", s.MngRestart)
-	s.runnerRoute(api, permissions.RunnerTokensPrune).POST("/v1/runners/:runner_id/prune-tokens", s.PruneTokens)
+	s.runnerRoute(api, permissions.RunnerTokenPrune).POST("/v1/runners/:runner_id/prune-tokens", s.PruneTokens)
 	s.runnerRoute(api, permissions.RunnerSettingsUpdate).PATCH("/v1/runners/:runner_id/settings", s.UpdateRunnerSettings)
 
 	tfWorkspacePath := "/v1/terraform-workspaces"
@@ -313,7 +313,7 @@ func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
 	s.runnerTelemetryRoute(api).POST("/v1/telemetry/access-token", s.CreateTelemetryAccessToken)
 
 	runners := api.Group("/v1/runners/:runner_id")
-	runnerRoutes := s.runnerRoute(runners, permissions.RunnerInspect)
+	runnerRoutes := s.runnerRoute(runners, permissions.RunnerRead)
 	health := s.runnerRoute(runners, permissions.RunnerHealthReport)
 	health.POST("/health-checks", s.CreateRunnerHealthCheck)
 	health.POST("/heart-beats", s.CreateRunnerHeartBeat)
@@ -333,7 +333,7 @@ func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
 	telemetry.POST("/traces", s.OtelWriteTraces)
 	telemetry.POST("/metrics", s.OtelWriteMetrics)
 	s.workloadJobRoute(runners, permissions.RunnerJobClaim).POST("/jobs/:job_id/token", s.ClaimRunnerJobToken)
-	jobByRunner := s.workloadJobRoute(runners, permissions.RunnerJobInspect)
+	jobByRunner := s.workloadJobRoute(runners, permissions.RunnerJobReadOp)
 	jobByRunner.GET("/jobs/:job_id", s.GetRunnerJobV2)
 	s.workloadJobRoute(runners, permissions.RunnerJobPlanRead).GET("/jobs/:job_id/plan", s.GetRunnerJobPlanV2)
 	s.workloadJobRoute(runners, permissions.RunnerJobReport).PATCH("/jobs/:job_id", s.UpdateRunnerJobV2)
@@ -359,7 +359,7 @@ func (s *service) RegisterRunnerRoutes(api *gin.Engine) error {
 	processes.POST("/processes/:process_id/shutdowns/:shutdown_id/complete", s.CompleteRunnerProcessShutdown)
 	processes.POST("/processes/:process_id/terminating", s.ReportRunnerProcessTerminating)
 
-	jobRoutes := s.workloadJobRoute(api, permissions.RunnerJobInspect)
+	jobRoutes := s.workloadJobRoute(api, permissions.RunnerJobReadOp)
 	jobRoutes.GET("/v1/runner-jobs/:runner_job_id", s.GetRunnerJob)
 	plans := s.workloadJobRoute(api, permissions.RunnerJobPlanRead)
 	plans.GET("/v1/runner-jobs/:runner_job_id/plan", s.GetRunnerJobPlan)
