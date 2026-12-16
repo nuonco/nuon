@@ -4225,6 +4225,7 @@ export interface components {
       grace_period?: string;
       id?: string;
       listing?: components["schemas"]["config.AWSMarketplaceListingConfig"];
+      listing_branch?: string;
       org_id?: string;
       package_bucket_name?: string;
       package_bucket_region?: string;

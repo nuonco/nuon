@@ -41,12 +41,27 @@ func ValidateMarketplaceCustomNestedTemplate(name string, templateBytes []byte) 
 	return nil
 }
 
+// NestedTemplateKind says which Nuon nested template is being validated.
+type NestedTemplateKind string
+
+const (
+	NestedTemplateVPC    NestedTemplateKind = "vpc"
+	NestedTemplateRunner NestedTemplateKind = "runner"
+)
+
+// protectedNestedRoleSuffixes are the role names DenyRunnerAndBoundaryChanges protects. A role
+// in a Nuon nested template gets no workload permissions boundary, so it must be one the
+// boundary denies changes to.
+var protectedNestedRoleSuffixes = []string{"-runner-instance", "-subnet-validator-role"}
+
+const minRunnerTemplateURL = "https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/v0.7.1/runner/asg/stack.yaml"
+
 // ValidateMarketplaceNuonNestedTemplate checks the VPC and runner nested templates, which
 // may create roles, for roles the Quick Launch role cannot create. identityParams are the
-// template parameters the root passes the bare install or runner ID to. An unnamed role
-// gets a name under the root stack's, which the Quick Launch role reaches through
-// role/nuon-install* when the buyer uses the stack name the fulfillment page gives.
-func ValidateMarketplaceNuonNestedTemplate(name string, templateBytes []byte, identityParams []string) error {
+// template parameters the root passes the bare install or runner ID to. Every role must be
+// named after one of them: the Quick Launch role cannot reach a role CloudFormation names
+// after the buyer's stack, because the buyer may rename the stack.
+func ValidateMarketplaceNuonNestedTemplate(kind NestedTemplateKind, name string, templateBytes []byte, identityParams []string) error {
 	resources, err := marketplaceNestedResources(name, templateBytes)
 	if err != nil {
 		return err
@@ -78,10 +93,16 @@ func ValidateMarketplaceNuonNestedTemplate(name string, templateBytes []byte, id
 		}
 		roleName, ok := props["RoleName"]
 		if !ok || isNoValue(roleName) {
-			continue
+			if kind == NestedTemplateRunner {
+				return fmt.Errorf("runner nested template %q leaves role %q unnamed, so a buyer who renames the stack cannot launch it: use runner template v0.7.1 or later (runner_nested_template_url = %s)", name, logicalID, minRunnerTemplateURL)
+			}
+			return fmt.Errorf("%s nested template %q leaves role %q unnamed, so a buyer who renames the stack cannot launch it: %s", kind, name, logicalID, hint)
 		}
 		if !nameStartsWithParam(roleName, params) {
 			return fmt.Errorf("nested template %q role %q is not named after the install or runner ID, so the AWS Marketplace Quick Launch role cannot create it: %s", name, logicalID, hint)
+		}
+		if !nameEndsWithSuffix(roleName, protectedNestedRoleSuffixes) {
+			return fmt.Errorf("nested template %q role %q must be named with one of the suffixes %s: Nuon attaches no permissions boundary to roles in nested templates, so only roles the boundary denies changes to are allowed", name, logicalID, strings.Join(protectedNestedRoleSuffixes, ", "))
 		}
 	}
 	return nil
@@ -135,6 +156,35 @@ func nameStartsWithParam(v any, params map[string]bool) bool {
 	first, _ := parts[0].(map[string]any)
 	ref, _ := first["Ref"].(string)
 	return len(first) == 1 && params[ref]
+}
+
+func nameEndsWithSuffix(v any, suffixes []string) bool {
+	node, ok := v.(map[string]any)
+	if !ok || len(node) != 1 {
+		return false
+	}
+	var tail string
+	if sub, ok := node["Fn::Sub"]; ok {
+		body, ok := literalSub(sub)
+		if !ok {
+			return false
+		}
+		tail = body
+	} else if join, ok := node["Fn::Join"].([]any); ok && len(join) == 2 {
+		parts, _ := join[1].([]any)
+		if len(parts) == 0 {
+			return false
+		}
+		tail, _ = parts[len(parts)-1].(string)
+	} else {
+		return false
+	}
+	for _, suffix := range suffixes {
+		if strings.HasSuffix(tail, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 type nestedResource struct {
