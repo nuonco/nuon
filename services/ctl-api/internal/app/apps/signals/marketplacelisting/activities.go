@@ -68,7 +68,7 @@ func NewActivities(params ActivitiesParams) *Activities {
 				d := packager.StageDeps(cfg, mp)
 				d.CreatedByID = mp.CreatedByID
 				d.KeepAgreementCheckURL = true
-				return listings.Stage(ctx, d, mp, listings.StageRequest{Submit: true})
+				return listings.Stage(ctx, d, mp, listings.StageRequest{Submit: true, RetireUnused: true})
 			},
 			FinalAttempt: func(ctx context.Context) bool {
 				info := activity.GetInfo(ctx)
