@@ -219,6 +219,9 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	}
 	gateOnSetupGuard(resources)
 	deprovisionFirst(resources)
+	if err := validateResourceLimits("marketplace template", resources); err != nil {
+		return nil, err
+	}
 
 	for _, section := range []string{"Outputs", "Metadata", "Conditions", "Rules", "Mappings"} {
 		if m.containsAny(doc[section]) {

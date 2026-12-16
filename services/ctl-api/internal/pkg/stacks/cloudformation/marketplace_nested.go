@@ -79,6 +79,13 @@ func ValidateMarketplaceNuonNestedTemplate(kind NestedTemplateKind, name string,
 		sort.Strings(options)
 		hint = "set RoleName to " + strings.Join(options, " or ")
 	}
+	bodies := make(map[string]any, len(resources))
+	for logicalID, rsrc := range resources {
+		bodies[logicalID] = rsrc.body
+	}
+	if err := validateInlinePolicySizes(bodies); err != nil {
+		return fmt.Errorf("nested template %q: %w", name, err)
+	}
 	for _, logicalID := range sortedKeys(resources) {
 		rsrc := resources[logicalID]
 		if err := checkNestedResourceType(name, logicalID, rsrc.typ); err != nil {
@@ -215,6 +222,9 @@ func marketplaceNestedResources(name string, templateBytes []byte) (map[string]n
 	rawResources, _ := doc["Resources"].(map[string]any)
 	if rawResources == nil {
 		return nil, fmt.Errorf("parse nested template %q: no Resources section", name)
+	}
+	if err := validateResourceCount(fmt.Sprintf("nested template %q", name), rawResources); err != nil {
+		return nil, err
 	}
 	resources := make(map[string]nestedResource, len(rawResources))
 	for logicalID, r := range rawResources {
