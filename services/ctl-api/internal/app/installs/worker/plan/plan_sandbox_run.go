@@ -413,6 +413,27 @@ func (p *Planner) getSandboxRunEnvVars(appCfg *app.AppConfig) map[string]string 
 	return envVars
 }
 
+func sandboxAWSInstallTags(appCfg *app.AppConfig) map[string]string {
+	tags := map[string]string{
+		"install.nuon.co/id": "{{.nuon.install.id}}",
+		"NUON_INSTALL_ID":    "{{.nuon.install.id}}",
+	}
+	if appCfg == nil {
+		return tags
+	}
+	mp := appCfg.AWSMarketplaceConfig
+	if mp.ID == "" && mp.SaaSProductID == "" && mp.ResourceTagDomain == "" {
+		return tags
+	}
+	domain := mp.ResourceTagDomainOrDefault()
+	installKey := mp.InstallTagKey()
+	tags = map[string]string{installKey: "{{.nuon.install.id}}"}
+	if domain == config.DefaultAWSMarketplaceResourceTagDomain {
+		tags["NUON_INSTALL_ID"] = "{{.nuon.install.id}}"
+	}
+	return tags
+}
+
 func (p *Planner) getSandboxRunTerraformVars(appCfg *app.AppConfig, rootDomain string, awsOutputs *app.AWSStackOutputs) (map[string]any, error) {
 	vars := make(map[string]any, 0)
 
@@ -432,11 +453,7 @@ func (p *Planner) getSandboxRunTerraformVars(appCfg *app.AppConfig, rootDomain s
 			"provision_iam_role_arn":   "{{.nuon.install_stack.outputs.provision_iam_role_arn}}",
 			"deprovision_iam_role_arn": "{{.nuon.install_stack.outputs.deprovision_iam_role_arn}}",
 			"maintenance_iam_role_arn": "{{.nuon.install_stack.outputs.maintenance_iam_role_arn}}",
-			// install.nuon.co/id is what everything else tags with; NUON_INSTALL_ID is the old key
-			"tags": map[string]string{
-				"install.nuon.co/id": "{{.nuon.install.id}}",
-				"NUON_INSTALL_ID":    "{{.nuon.install.id}}",
-			},
+			"tags":                     sandboxAWSInstallTags(appCfg),
 		}
 	case app.AppRunnerTypeGCP:
 		builtin = map[string]any{
