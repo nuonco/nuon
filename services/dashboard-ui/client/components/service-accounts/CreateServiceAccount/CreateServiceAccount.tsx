@@ -1,13 +1,15 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { Icon } from '@/components/common/Icon'
-import { Skeleton } from '@/components/common/Skeleton'
 import { Text } from '@/components/common/Text'
-import { Label } from '@/components/common/form/Label'
 import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
 import { FormInput } from '@/components/common/form/FormInput'
-import { FormSelect } from '@/components/common/form/FormSelect'
-import { type SelectOption } from '@/components/common/form/Select'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
+import {
+  RoleScopeFields,
+  roleScopeUnavailable,
+  splitRoleScopeSources,
+  type IRoleScopeSources,
+} from '@/components/team/RoleScopeFields'
 import type { TAPIError } from '@/types'
 import {
   createServiceAccountSchema,
@@ -15,27 +17,25 @@ import {
 } from './schema'
 
 export const CreateServiceAccountModal = ({
-  roleOptions,
-  rolesLoading,
+  orgId,
   isPending,
   error,
   onSubmit,
   ...props
 }: {
-  roleOptions: SelectOption[]
-  rolesLoading?: boolean
+  orgId: string
   isPending: boolean
   error: TAPIError | null
   onSubmit: (params: CreateServiceAccountValues) => void
-} & Omit<IModal, 'onSubmit'>) => {
-  const defaultRole = roleOptions.some((o) => o.value === 'org_read_only')
-    ? 'org_read_only'
-    : (roleOptions[0]?.value ?? 'org_read_only')
-
+} & IRoleScopeSources &
+  Omit<IModal, 'onSubmit'>) => {
+  const [sources, modalProps] = splitRoleScopeSources(props)
   const form = useForm({
     defaultValues: {
       name: '',
-      role: defaultRole,
+      roleId: '',
+      scopeKind: 'org',
+      scopeId: orgId,
     } as CreateServiceAccountValues,
     validators: {
       onMount: createServiceAccountSchema,
@@ -45,6 +45,7 @@ export const CreateServiceAccountModal = ({
   })
 
   const canSubmit = useStore(form.store, (s) => s.canSubmit)
+  const scopeKind = useStore(form.store, (s) => s.values.scopeKind)
 
   return (
     <Modal
@@ -62,11 +63,12 @@ export const CreateServiceAccountModal = ({
         ) : (
           'Create service account'
         ),
-        disabled: !canSubmit || isPending,
+        disabled:
+          !canSubmit || isPending || roleScopeUnavailable(scopeKind, sources),
         onClick: () => form.handleSubmit(),
         variant: 'primary',
       }}
-      {...props}
+      {...modalProps}
     >
       <form
         autoComplete="off"
@@ -80,7 +82,8 @@ export const CreateServiceAccountModal = ({
         />
 
         <Text>
-          Service accounts are non-human identities for automating access to the Nuon API.
+          Service accounts are non-human identities for automating access to the
+          Nuon API. You can issue tokens for it after it is created.
         </Text>
 
         <form.Field name="name">
@@ -96,27 +99,26 @@ export const CreateServiceAccountModal = ({
           )}
         </form.Field>
 
-        {rolesLoading ? (
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="service-account-role">
-              <Text variant="body" className="font-medium">
-                Role
-              </Text>
-            </Label>
-            <Skeleton height="36px" />
-          </div>
-        ) : (
-          <form.Field name="role">
-            {(field) => (
-              <FormSelect
-                field={field}
-                options={roleOptions}
-                disabled={isPending}
-                labelProps={{ labelText: 'Role' }}
-              />
-            )}
-          </form.Field>
-        )}
+        <form.Field name="roleId">
+          {(roleField) => (
+            <form.Field name="scopeKind">
+              {(scopeKindField) => (
+                <form.Field name="scopeId">
+                  {(scopeIdField) => (
+                    <RoleScopeFields
+                      orgId={orgId}
+                      roleField={roleField}
+                      scopeKindField={scopeKindField}
+                      scopeIdField={scopeIdField}
+                      disabled={isPending}
+                      {...sources}
+                    />
+                  )}
+                </form.Field>
+              )}
+            </form.Field>
+          )}
+        </form.Field>
       </form>
     </Modal>
   )

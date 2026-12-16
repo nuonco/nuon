@@ -1174,10 +1174,8 @@ export type TRoleContext =
   | 'api_token'
   | 'oidc_trust_policy'
 
-export interface TCreateServiceAccountBody {
-  name: string
-  role: string
-}
+export type TCreateServiceAccountBody =
+  components['schemas']['service.CreateServiceAccountRequest']
 
 export interface TUpdateServiceAccountRoleBody {
   role: string
