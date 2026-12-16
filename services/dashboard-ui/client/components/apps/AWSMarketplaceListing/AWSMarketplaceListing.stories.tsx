@@ -46,6 +46,7 @@ const healthy: TAWSMarketplaceListing = {
   latest_package: {
     hash: '9c1f4e2ab7d04f6e8a1b',
     submitted_hash: '9c1f4e2ab7d04f6e8a1b',
+    submitted_product_id: 'prod-abc123example',
     app_config_id: 'appcfg123',
     template_url: 'https://example.s3.amazonaws.com/pkg/stack.yaml',
   },

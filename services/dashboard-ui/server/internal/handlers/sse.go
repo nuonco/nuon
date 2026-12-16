@@ -75,6 +75,9 @@ func sseAuth(c *gin.Context, cfg *internal.Config, l *zap.Logger) (nuon.Client, 
 type sseEvent struct {
 	Name string
 	Data []byte
+	// HashData, when set, is hashed for change detection instead of Data, so
+	// fields that change on every read do not resend an unchanged payload.
+	HashData []byte
 }
 
 func marshalEvent(name string, v any) (sseEvent, error) {
@@ -189,7 +192,11 @@ func runSSEStream(c *gin.Context, cfg sseStreamConfig) {
 		// secondary fetch doesn't drop updates from the ones that succeeded.
 		primaryChanged := false
 		for i, ev := range res.Events {
-			hash := sha256.Sum256(ev.Data)
+			hashData := ev.Data
+			if ev.HashData != nil {
+				hashData = ev.HashData
+			}
+			hash := sha256.Sum256(hashData)
 			hashStr := hex.EncodeToString(hash[:])
 			if hashStr == hashes[ev.Name] {
 				continue
@@ -224,9 +231,11 @@ func runSSEStream(c *gin.Context, cfg sseStreamConfig) {
 		}
 		consecutiveErrors = 0
 
-		if cfg.FinishedGracePeriod > 0 && primaryChanged {
+		if primaryChanged {
 			if res.Finished {
-				sendEvent(sseEvent{Name: "finished", Data: []byte("true")})
+				if cfg.FinishedGracePeriod > 0 {
+					sendEvent(sseEvent{Name: "finished", Data: []byte("true")})
+				}
 				if finishedAt.IsZero() {
 					finishedAt = time.Now()
 				}
@@ -235,7 +244,7 @@ func runSSEStream(c *gin.Context, cfg sseStreamConfig) {
 			}
 		}
 
-		if !finishedAt.IsZero() && time.Since(finishedAt) > cfg.FinishedGracePeriod {
+		if cfg.FinishedGracePeriod > 0 && !finishedAt.IsZero() && time.Since(finishedAt) > cfg.FinishedGracePeriod {
 			return
 		}
 

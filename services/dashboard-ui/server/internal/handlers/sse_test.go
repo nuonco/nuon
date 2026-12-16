@@ -244,10 +244,60 @@ func TestRunSSEStreamFinishedGracePeriod(t *testing.T) {
 func TestRunSSEStreamNoFinishedWithoutGracePeriod(t *testing.T) {
 	body := runScriptedStream(t, []sseScriptStep{
 		{res: sseFetchResult{Events: []sseEvent{event("builds", `[1]`)}, Finished: true}},
-	}, nil)
+	}, func(cfg *sseStreamConfig) {
+		cfg.FinishedPollInterval = time.Millisecond
+	})
 
 	if strings.Contains(body, "event: finished") {
 		t.Errorf("timeline streams (no grace period) must not emit finished\nbody:\n%s", body)
+	}
+}
+
+func TestRunSSEStreamFinishedPollIntervalWithoutGracePeriod(t *testing.T) {
+	finished := sseScriptStep{res: sseFetchResult{Events: []sseEvent{event("listing", `{"status":"limited"}`)}, Finished: true}}
+	body := runScriptedStream(t, []sseScriptStep{finished, finished, finished}, func(cfg *sseStreamConfig) {
+		cfg.PollInterval = time.Hour
+		cfg.FinishedPollInterval = time.Millisecond
+	})
+
+	if got := strings.Count(body, "event: listing\n"); got != 1 {
+		t.Errorf("listing events = %d, want 1\nbody:\n%s", got, body)
+	}
+	if strings.Contains(body, "event: finished") {
+		t.Errorf("streams without a grace period must not emit finished\nbody:\n%s", body)
+	}
+}
+
+func TestRunSSEStreamHashData(t *testing.T) {
+	withHash := func(data, hash string) sseScriptStep {
+		return sseScriptStep{res: sseFetchResult{Events: []sseEvent{{Name: "listing", Data: []byte(data), HashData: []byte(hash)}}}}
+	}
+	body := runScriptedStream(t, []sseScriptStep{
+		withHash(`{"v":1,"checked_at":"a"}`, `{"v":1}`),
+		withHash(`{"v":1,"checked_at":"b"}`, `{"v":1}`),
+		withHash(`{"v":2,"checked_at":"c"}`, `{"v":2}`),
+	}, nil)
+
+	if got := strings.Count(body, "event: listing\n"); got != 2 {
+		t.Errorf("listing events = %d, want 2\nbody:\n%s", got, body)
+	}
+	if strings.Contains(body, `"checked_at":"b"`) {
+		t.Errorf("payload that only changed checked_at was resent\nbody:\n%s", body)
+	}
+}
+
+func TestWithoutCheckedAt(t *testing.T) {
+	a := withoutCheckedAt([]byte(`{"status":"limited","checked_at":"2026-01-01T00:00:00Z"}`))
+	b := withoutCheckedAt([]byte(`{"checked_at":"2026-01-01T00:00:15Z","status":"limited"}`))
+	c := withoutCheckedAt([]byte(`{"status":"in_progress","checked_at":"2026-01-01T00:00:30Z"}`))
+	if string(a) != string(b) {
+		t.Errorf("payloads differing only in checked_at hash differently: %s vs %s", a, b)
+	}
+	if string(a) == string(c) {
+		t.Errorf("payloads with different status hash the same: %s", a)
+	}
+	if withoutCheckedAt([]byte(`not json`)) != nil {
+		t.Errorf("invalid json must fall back to hashing the payload")
 	}
 }
 

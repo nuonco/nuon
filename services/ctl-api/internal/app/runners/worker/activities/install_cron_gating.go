@@ -83,13 +83,17 @@ func (a *Activities) toggleInstallCronsState(
 		ectx := cctx.SetOrgIDContext(ctx, candidate.orgID)
 		ectx = cctx.SetAccountIDContext(ectx, candidate.accountID)
 
-		toggleResp, err := a.emitterClient.ToggleCronEmittersForOwner(ectx, &emitterclient.ToggleCronEmittersForOwnerRequest{
+		toggleReq := &emitterclient.ToggleCronEmittersForOwnerRequest{
 			OwnerID:    installID,
 			OwnerType:  installOwnerType,
 			FromStatus: fromStatus,
 			ToStatus:   toStatus,
 			Reason:     reason,
-		})
+		}
+		if !enable {
+			toggleReq.ExcludeNames = app.ControlPlaneInstallCronEmitters
+		}
+		toggleResp, err := a.emitterClient.ToggleCronEmittersForOwner(ectx, toggleReq)
 		if err != nil {
 			return nil, fmt.Errorf("unable to toggle cron emitters for install %s: %w", installID, err)
 		}
