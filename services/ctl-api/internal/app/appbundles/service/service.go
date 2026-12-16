@@ -10,6 +10,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/marketplacepackage"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/transport"
 	appshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
 	installshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
@@ -42,7 +43,8 @@ type service struct {
 	l              *zap.Logger
 	featuresClient *features.Features
 
-	installsHelpers *installshelpers.Helpers
+	installsHelpers     *installshelpers.Helpers
+	marketplacePackager *marketplacepackage.Packager
 }
 
 var _ api.Service = (*service)(nil)
@@ -50,7 +52,8 @@ var _ api.Service = (*service)(nil)
 func New(params Params) *service {
 	return &service{
 		db: params.DB, store: params.Store, cfg: params.Config, appsHelpers: params.AppsHelpers, queueClient: params.QueueClient, l: params.L, featuresClient: params.FeaturesClient,
-		installsHelpers: params.InstallsHelpers,
+		installsHelpers:     params.InstallsHelpers,
+		marketplacePackager: marketplacepackage.New(params.DB, params.Config, params.L, params.InstallsHelpers.MarketplaceSellerAWSConfig),
 	}
 }
 
