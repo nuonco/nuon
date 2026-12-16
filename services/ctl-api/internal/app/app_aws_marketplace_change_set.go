@@ -21,6 +21,7 @@ type AWSMarketplaceChangeSetKind string
 
 const (
 	AWSMarketplaceChangeSetKindQuickLaunchTemplate AWSMarketplaceChangeSetKind = "quick_launch_template"
+	AWSMarketplaceChangeSetKindQuickLaunchRetire   AWSMarketplaceChangeSetKind = "quick_launch_retire"
 	AWSMarketplaceChangeSetKindContainerVersion    AWSMarketplaceChangeSetKind = "container_version"
 	AWSMarketplaceChangeSetKindFulfillmentURL      AWSMarketplaceChangeSetKind = "fulfillment_url"
 	AWSMarketplaceChangeSetKindListingCreate       AWSMarketplaceChangeSetKind = "listing_create"

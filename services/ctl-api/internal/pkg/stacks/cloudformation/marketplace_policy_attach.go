@@ -11,10 +11,12 @@ import (
 // policy on another principal, because that is a path to admin. Each such grant must be
 // pinned with iam:PolicyARN or iam:PermissionsBoundary. Pinning it to the workload boundary
 // keeps it usable for every role Terraform creates (the boundary refuses roles without
-// itself) and for nothing else.
+// itself) and for nothing else. The review applies the same rule to iam:CreateRole: a role
+// created without a pinned boundary could be given any policy afterwards.
 var boundedAttachActions = []string{
 	"iam:AttachRolePolicy",
 	"iam:AttachUserPolicy",
+	"iam:CreateRole",
 	"iam:PutRolePolicy",
 	"iam:PutUserPolicy",
 }
@@ -23,31 +25,81 @@ var boundedAttachActions = []string{
 // pinned with iam:PolicyARN in the source policy.
 var unboundableAttachActions = []string{"iam:AttachGroupPolicy", "iam:PutGroupPolicy"}
 
+// policyARNUnpinnedActions are the bounded actions an iam:PolicyARN condition does not pin:
+// they create a role or put an inline policy, so the request carries no policy ARN.
+var policyARNUnpinnedActions = []string{"iam:CreateRole", "iam:PutRolePolicy", "iam:PutUserPolicy"}
+
+// workloadBoundaryARN is the boundary's ARN built from the stack name, for references
+// inside the boundary's own document, where a Ref to itself would be a circular dependency.
 func workloadBoundaryARN() map[string]any {
 	return map[string]any{
 		"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${AWS::StackName}-workload-boundary",
 	}
 }
 
-func hasAttachScopingCondition(stmt map[string]any) bool {
+func workloadBoundaryRef() map[string]any {
+	return map[string]any{"Ref": workloadBoundaryID}
+}
+
+func isAttachScopingOperator(op string) bool {
+	base := strings.ToLower(op)
+	base = strings.TrimPrefix(strings.TrimPrefix(base, "foranyvalue:"), "forallvalues:")
+	switch base {
+	case "stringequals", "stringequalsignorecase", "stringlike", "arnequals", "arnlike":
+		return true
+	}
+	return false
+}
+
+// attachScopingKeys reports whether the statement pins its grants with a positive
+// iam:PolicyARN or iam:PermissionsBoundary condition.
+func attachScopingKeys(stmt map[string]any) (policyARN, boundary bool) {
 	cond, _ := stmt["Condition"].(map[string]any)
 	for op, raw := range cond {
-		base := strings.ToLower(op)
-		base = strings.TrimPrefix(strings.TrimPrefix(base, "foranyvalue:"), "forallvalues:")
-		switch base {
-		case "stringequals", "stringequalsignorecase", "stringlike", "arnequals", "arnlike":
-		default:
+		if !isAttachScopingOperator(op) {
 			continue
 		}
 		keys, _ := raw.(map[string]any)
 		for k := range keys {
 			switch strings.ToLower(k) {
-			case "iam:policyarn", "iam:permissionsboundary":
-				return true
+			case "iam:policyarn":
+				policyARN = true
+			case "iam:permissionsboundary":
+				boundary = true
 			}
 		}
 	}
-	return false
+	return policyARN, boundary
+}
+
+// withoutPolicyARNScope drops the positive iam:PolicyARN conditions, for a statement left
+// with actions whose requests carry no policy ARN, where such a condition never matches.
+func withoutPolicyARNScope(cond any) any {
+	existing, ok := cond.(map[string]any)
+	if !ok {
+		return cond
+	}
+	out := make(map[string]any, len(existing))
+	for op, raw := range existing {
+		keys, ok := raw.(map[string]any)
+		if !ok || !isAttachScopingOperator(op) {
+			out[op] = raw
+			continue
+		}
+		copied := make(map[string]any, len(keys))
+		for k, v := range keys {
+			if !strings.EqualFold(k, "iam:PolicyARN") {
+				copied[k] = v
+			}
+		}
+		if len(copied) > 0 {
+			out[op] = copied
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func actionPatternMatches(pattern, action string) bool {
@@ -56,21 +108,34 @@ func actionPatternMatches(pattern, action string) bool {
 }
 
 // unscopedAttachActions splits an Allow statement's actions into the policy attach actions
-// that need a boundary condition and everything else. A wildcard that covers an attach
-// action is rejected: it cannot be narrowed without rewriting the rest of what it grants.
+// that need a boundary condition and everything else. An iam:PolicyARN condition pins the
+// attach actions but not the ones in policyARNUnpinnedActions, so those are still split
+// out. A wildcard that covers an action needing the boundary is rejected: it cannot be
+// narrowed without rewriting the rest of what it grants.
 func unscopedAttachActions(logicalID string, stmt map[string]any) ([]string, []string, error) {
-	if stmt["Effect"] != "Allow" || hasAttachScopingCondition(stmt) {
+	if stmt["Effect"] != "Allow" {
 		return nil, nil, nil
+	}
+	policyARN, boundary := attachScopingKeys(stmt)
+	if boundary {
+		return nil, nil, nil
+	}
+	needsBoundary := boundedAttachActions
+	var unboundable []string
+	if policyARN {
+		needsBoundary = policyARNUnpinnedActions
+	} else {
+		unboundable = unboundableAttachActions
 	}
 	var keep, attach []string
 	for _, a := range extractStringList(stmt["Action"]) {
-		for _, u := range unboundableAttachActions {
+		for _, u := range unboundable {
 			if strings.EqualFold(a, u) {
 				return nil, nil, fmt.Errorf("%s grants %s without an iam:PolicyARN condition, which AWS Marketplace rejects", logicalID, u)
 			}
 		}
 		exact := ""
-		for _, candidate := range boundedAttachActions {
+		for _, candidate := range needsBoundary {
 			if strings.EqualFold(a, candidate) {
 				exact = candidate
 				break
@@ -81,10 +146,14 @@ func unscopedAttachActions(logicalID string, stmt map[string]any) ([]string, []s
 			continue
 		}
 		if strings.ContainsAny(a, "*?") {
-			for _, candidate := range append(append([]string{}, unboundableAttachActions...), boundedAttachActions...) {
+			var covered []string
+			for _, candidate := range append(append([]string{}, needsBoundary...), unboundable...) {
 				if actionPatternMatches(a, candidate) {
-					return nil, nil, fmt.Errorf("%s grants %s, which covers %s; list the IAM actions explicitly so the policy attach grant can be pinned to the workload boundary", logicalID, a, candidate)
+					covered = append(covered, candidate)
 				}
+			}
+			if len(covered) > 0 {
+				return nil, nil, fmt.Errorf("%s grants %s, which covers %s; AWS Marketplace templates must list these actions explicitly so they can be pinned to the workload permissions boundary", logicalID, a, strings.Join(covered, ", "))
 			}
 		}
 		keep = append(keep, a)
@@ -160,7 +229,7 @@ func boundPolicyAttachInDocument(logicalID string, doc map[string]any, boundaryA
 			bound[k] = v
 		}
 		bound["Action"] = actionValue(attach)
-		bound["Condition"] = withPermissionsBoundary(stmt["Condition"], boundaryARN)
+		bound["Condition"] = withPermissionsBoundary(withoutPolicyARNScope(stmt["Condition"]), boundaryARN)
 		if len(keep) > 0 {
 			rest := make(map[string]any, len(stmt))
 			for k, v := range stmt {
@@ -182,7 +251,7 @@ func boundPolicyAttachInDocument(logicalID string, doc map[string]any, boundaryA
 // workload boundary to that boundary. The boundary itself is handled when it is built,
 // where the grants are folded into one statement to stay under the managed policy limit.
 func boundPolicyAttachGrants(resources map[string]any) error {
-	boundaryARN := workloadBoundaryARN()
+	boundaryARN := workloadBoundaryRef()
 	for _, id := range sortedKeys(resources) {
 		if id == workloadBoundaryID {
 			continue

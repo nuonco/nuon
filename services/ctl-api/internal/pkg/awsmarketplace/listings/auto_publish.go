@@ -113,6 +113,10 @@ func recordAutoPublishFailure(ctx context.Context, d AutoPublishDeps, mp *app.Ap
 	ctx = context.WithoutCancel(ctx)
 	now := time.Now()
 	id := AutoPublishChangeSetPrefix + mp.AppConfigID
+	reason := err.Error()
+	if userErr := (stderr.ErrUser{}); errors.As(err, &userErr) && userErr.Description != "" {
+		reason = userErr.Description
+	}
 	txErr := d.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Unscoped().
 			Where(app.AppAWSMarketplaceChangeSet{AppID: mp.AppID, ChangeSetID: id}).
@@ -130,7 +134,7 @@ func recordAutoPublishFailure(ctx context.Context, d AutoPublishDeps, mp *app.Ap
 			Kind:               app.AWSMarketplaceChangeSetKindQuickLaunchTemplate,
 			Status:             app.AWSMarketplaceChangeSetStatusFailed,
 			FailureCode:        AutoPublishFailureCode,
-			FailureDescription: fmt.Sprintf("Nuon could not submit the Quick Launch template of app config %s automatically: %s", mp.AppConfigID, err.Error()),
+			FailureDescription: fmt.Sprintf("Nuon could not submit the Quick Launch template of app config %s automatically: %s", mp.AppConfigID, reason),
 			RefreshedAt:        &now,
 			FinishedAt:         &now,
 		})
