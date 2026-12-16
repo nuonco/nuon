@@ -34,6 +34,8 @@ type service struct {
 	db                  *gorm.DB
 	featuresClient      *features.Features
 	issuer              *oidcissuer.Issuer
+	federatedIssuer     *oidcissuer.Issuer
+	marketplaceURL      string
 	jwks                oidcissuer.JWKS
 	helpers             *cloudconnectionshelpers.Helpers
 	enqueueVerification func(context.Context, *app.CloudConnection) error
@@ -47,11 +49,17 @@ func New(params Params) (*service, error) {
 	if err != nil {
 		return nil, err
 	}
+	federatedIssuer, err := cloudconnections.FederatedIssuerFromConfig(params.Cfg)
+	if err != nil {
+		return nil, err
+	}
 	return &service{
 		RouteRegister:       apiPkg.RouteRegister{EndpointAudit: params.EndpointAudit},
 		db:                  params.DB,
 		featuresClient:      params.FeaturesClient,
 		issuer:              issuer,
+		federatedIssuer:     federatedIssuer,
+		marketplaceURL:      params.Cfg.MarketplacePublicBaseURL(),
 		jwks:                jwks,
 		helpers:             params.Helpers,
 		enqueueVerification: params.Helpers.EnqueueVerification,
