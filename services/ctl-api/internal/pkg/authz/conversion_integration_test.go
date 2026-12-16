@@ -73,7 +73,7 @@ func (s *AuthzIntegrationTestSuite) TestOfflineConversionPreservesAuthorityAndRe
 			catalog, err := permissions.DefaultCatalog()
 			require.NoError(t, err)
 			target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}}
-			require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgInspect, Grants: grants, Target: target}).Matched)
+			require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgReadOp, Grants: grants, Target: target}).Matched)
 			require.Equal(t, tc.key == roles.OrgAdmin, catalog.Match(permissions.Check{Operation: permissions.OrgUpdate, Grants: grants, Target: target}).Matched)
 			require.NoError(t, db.Where(app.AccountRole{AccountID: principal.ID}).Order("id").Find(&legacyAfter).Error)
 			require.Equal(t, legacyBefore, legacyAfter, "legacy evidence must remain unchanged")
@@ -402,7 +402,7 @@ func (s *AuthzIntegrationTestSuite) TestOfflineConversionMultiOrgAccounts() {
 				grants, err := s.deps.Client.LoadBindingGrants(ctx, orgID, principal.ID)
 				require.NoError(t, err)
 				target := permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: orgID, ID: orgID}}}
-				require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgInspect, Grants: grants, Target: target}).Matched)
+				require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgReadOp, Grants: grants, Target: target}).Matched)
 				require.Equal(t, orgID == org.ID, catalog.Match(permissions.Check{Operation: permissions.OrgUpdate, Grants: grants, Target: target}).Matched)
 			}
 		})

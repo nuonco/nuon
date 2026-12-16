@@ -78,7 +78,7 @@ func bindingCommandOutput(t *testing.T, root *cobra.Command, args ...string) (st
 
 func TestRoleBindingCommandsHTTPAndOutput(t *testing.T) {
 	const assignment = `{"role_id":"role-acme","scope":{"kind":"app","id":"app-acme"}}`
-	const definition = `{"id":"role-acme","org_id":"org-acme","system_key":"app-reader","title":"App reader","description":"Read app","permissions":["app.inspect"],"scopes":["app"],"managed":true,"workload_only":false}`
+	const definition = `{"id":"role-acme","org_id":"org-acme","system_key":"app-reader","title":"App reader","description":"Read app","permissions":["app.read"],"scopes":["app"],"managed":true,"workload_only":false}`
 	const binding = `{"id":"binding-acme","org_id":"org-acme","principal_type":"account","principal_id":"account-acme","role_id":"role-acme","scope_kind":"app","scope_id":"app-acme","source":"explicit","role":` + definition + `}`
 	for name, tc := range map[string]struct {
 		args                                    []string

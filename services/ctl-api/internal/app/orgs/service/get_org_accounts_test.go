@@ -93,7 +93,7 @@ func (s *GetOrgAccountsTestSuite) TestGetOrgAccounts() {
 			ctx, org := s.service.Seeder.EnsureOrg(cctx.SetAccountContext(context.Background(), caller), s.T())
 			require.NoError(s.T(), s.orgsService.authzClient.EnsureStandardRoles(ctx, org.ID))
 			definition := app.RoleDefinition{OrgID: org.ID, Title: "Acme member directory", Description: "Member metadata only",
-				Permissions: []permissions.PermissionRef{permissions.OrgMembersRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+				Permissions: []permissions.PermissionRef{permissions.MemberRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
 			require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&definition).Error)
 			require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID,
 				PrincipalType: app.BindingPrincipalAccount, PrincipalID: caller.ID, RoleID: definition.ID,

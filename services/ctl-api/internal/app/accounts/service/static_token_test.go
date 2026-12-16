@@ -67,11 +67,11 @@ func (s *AccountsServiceTestSuite) TestNativeTokenAliases() {
 		method    string
 		status    int
 	}{
-		"metadata grant":               {permissions.TokensRead, "GET", 200},
-		"metadata cannot revoke":       {permissions.TokensRead, "DELETE", 403},
+		"metadata grant":               {permissions.TokenRead, "GET", 200},
+		"metadata cannot revoke":       {permissions.TokenRead, "DELETE", 403},
 		"revoke dedicated identity":    {permissions.TokenDelete, "DELETE", 204},
-		"member manager cannot read":   {permissions.OrgMemberRoleUpdate, "GET", 403},
-		"member manager cannot revoke": {permissions.OrgMemberRoleUpdate, "DELETE", 403},
+		"member manager cannot read":   {permissions.MemberRoleUpdate, "GET", 403},
+		"member manager cannot revoke": {permissions.MemberRoleUpdate, "DELETE", 403},
 		"service account token alias":  {permissions.TokenCreate, "POST", 201},
 	} {
 		s.Run(name, func() {

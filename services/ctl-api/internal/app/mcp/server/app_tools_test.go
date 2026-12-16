@@ -51,9 +51,9 @@ func (s *MCPTestSuite) TestNativeAppAndComponentTools() {
 		id   string
 		op   permissions.OperationID
 	}{
-		{permissions.KindApp, a.ID, permissions.AppInspect},
-		{permissions.KindComponent, cmp.ID, permissions.ComponentInspect},
-		{permissions.KindComponentBuild, build.ID, permissions.ComponentBuildInspect},
+		{permissions.KindApp, a.ID, permissions.AppReadOp},
+		{permissions.KindComponent, cmp.ID, permissions.ComponentRead},
+		{permissions.KindComponentBuild, build.ID, permissions.ComponentBuildRead},
 		{permissions.KindApp, sibling.ID, permissions.AppConfigRead},
 	} {
 		role := app.RoleDefinition{OrgID: org.ID, Title: "Acme reader", Permissions: []permissions.PermissionRef{grant.op.Ref()}, Scopes: []permissions.ResourceKind{grant.kind}}
@@ -104,7 +104,7 @@ func (s *MCPTestSuite) TestNativeAppAndComponentTools() {
 			}
 		})
 	}
-	role := app.RoleDefinition{OrgID: org.ID, Title: "Acme reader", Permissions: []permissions.PermissionRef{permissions.ComponentInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindComponent}}
+	role := app.RoleDefinition{OrgID: org.ID, Title: "Acme reader", Permissions: []permissions.PermissionRef{permissions.ComponentRead.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindComponent}}
 	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&role).Error)
 	require.NoError(t, s.deps.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount,
 		PrincipalID: acct.ID, RoleID: role.ID, ScopeKind: permissions.KindComponent, ScopeID: siblingCmp.ID, Source: app.BindingSourceCustomer}).Error)
