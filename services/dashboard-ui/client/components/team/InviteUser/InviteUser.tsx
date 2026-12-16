@@ -9,7 +9,7 @@ import type { TAPIError, TOrgInvite } from '@/types'
 import { inviteError } from '@/utils/invite-bindings'
 import {
   RoleScopeFields,
-  roleScopeUnavailable,
+  roleScopeBlocked,
   splitRoleScopeSources,
   type IRoleScopeSources,
 } from '../RoleScopeFields'
@@ -48,7 +48,7 @@ export const InviteUserModal = ({
 
   const canSubmit = useStore(form.store, (s) => s.canSubmit)
   const email = useStore(form.store, (s) => s.values.email)
-  const scopeKind = useStore(form.store, (s) => s.values.scopeKind)
+  const values = useStore(form.store, (s) => s.values)
 
   const normalizedEmail = email.trim().toLowerCase()
   const matchedInvite = normalizedEmail
@@ -86,8 +86,7 @@ export const InviteUserModal = ({
             Invite user
           </span>
         ),
-        disabled:
-          !canSubmit || isPending || roleScopeUnavailable(scopeKind, sources),
+        disabled: !canSubmit || isPending || roleScopeBlocked(values, sources),
         onClick: () => form.handleSubmit(),
         variant: 'primary' as const,
       }

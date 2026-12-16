@@ -13,6 +13,7 @@ import {
   inviteScopeOptions,
   type TInviteScopeKind,
 } from '@/utils/invite-bindings'
+import { humanize } from '@/utils/string-utils'
 import { scopeResourceOptions } from '../scope-resource-options'
 
 export interface IRoleScopeSources {
@@ -66,24 +67,55 @@ export function splitRoleScopeSources<T extends IRoleScopeSources>({
   ]
 }
 
+export type TRoleScopeValues = {
+  roleId: string
+  scopeKind: TInviteScopeKind
+  scopeId: string
+}
+
+const scopeSupported = (role: TRoleDefinitionView | undefined, kind: string) =>
+  !role || inviteScopeOptions(role).some((option) => option.value === kind)
+
 // Submit stays blocked while roles or the selected scope's resources are loading or failed,
-// so a wildcard default never stands in for a list the user could not see.
-export function roleScopeUnavailable(
-  scopeKind: TInviteScopeKind,
+// so a wildcard default never stands in for a list the user could not see. It also stays
+// blocked when the role does not support the chosen scope, or the chosen app or install
+// is not in the list.
+export function roleScopeBlocked(
+  { roleId, scopeKind, scopeId }: TRoleScopeValues,
   {
+    roles,
     rolesLoading,
     rolesError,
+    apps,
+    installs,
     resourcesLoading,
     resourcesError,
   }: Pick<
     IRoleScopeSources,
-    'rolesLoading' | 'rolesError' | 'resourcesLoading' | 'resourcesError'
+    | 'roles'
+    | 'rolesLoading'
+    | 'rolesError'
+    | 'apps'
+    | 'installs'
+    | 'resourcesLoading'
+    | 'resourcesError'
   >
 ) {
+  if (rolesLoading || rolesError) return true
+  if (
+    !scopeSupported(
+      roles.find((role) => role.id === roleId),
+      scopeKind
+    )
+  )
+    return true
+  if (scopeKind === 'org') return false
   return (
-    !!rolesLoading ||
-    !!rolesError ||
-    (scopeKind !== 'org' && (!!resourcesLoading || !!resourcesError))
+    !!resourcesLoading ||
+    !!resourcesError ||
+    !scopeResourceOptions(scopeKind, apps, installs).some(
+      (option) => option.value === scopeId
+    )
   )
 }
 
@@ -108,6 +140,7 @@ export const RoleScopeFields = ({
   const scopeKind = scopeKindField.state.value as TInviteScopeKind
   const selectedRole = roles.find((role) => role.id === roleId)
   const scopeOptions = inviteScopeOptions(selectedRole)
+  const scopeUnsupported = !scopeSupported(selectedRole, scopeKind)
   const loadError = rolesError || (scopeKind !== 'org' && resourcesError)
   const retrying = rolesError ? rolesLoading : resourcesLoading
 
@@ -150,9 +183,14 @@ export const RoleScopeFields = ({
         onChange={(value) => {
           if (value === roleId) return
           roleField.handleChange(value)
-          setScopeKind(
-            defaultInviteScopeKind(roles.find((role) => role.id === value))
-          )
+          // Only the first choice picks a scope. Later role changes keep the scope the
+          // user chose, since a different scope grants different access; an unsupported
+          // one is flagged below instead.
+          if (!roleId) {
+            setScopeKind(
+              defaultInviteScopeKind(roles.find((role) => role.id === value))
+            )
+          }
         }}
         error={!!roleError}
         errorMessage={roleError}
@@ -163,11 +201,28 @@ export const RoleScopeFields = ({
         helperText={selectedRole?.description}
       />
 
-      {selectedRole && scopeOptions.length > 1 ? (
+      {selectedRole && (scopeOptions.length > 1 || scopeUnsupported) ? (
         <Select
           value={scopeKind}
-          options={scopeOptions}
+          options={
+            scopeUnsupported
+              ? [
+                  ...scopeOptions,
+                  {
+                    value: scopeKind,
+                    label: humanize(scopeKind),
+                    disabled: true,
+                  },
+                ]
+              : scopeOptions
+          }
           disabled={disabled}
+          error={scopeUnsupported}
+          errorMessage={
+            scopeUnsupported
+              ? `${selectedRole.title} applies to ${scopeOptions.map((o) => o.label.toLowerCase()).join(' or ')} only.`
+              : undefined
+          }
           onChange={(value) => setScopeKind(value as TInviteScopeKind)}
           labelProps={{ labelText: 'Applies to' }}
         />

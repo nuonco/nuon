@@ -3,7 +3,11 @@ import { useState, type ReactNode } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
-import { inviteInstalls, inviteRoles } from '@/lib/fixtures/invite-roles'
+import {
+  inviteApps,
+  inviteInstalls,
+  inviteRoles,
+} from '@/lib/fixtures/invite-roles'
 import { InviteUserModal } from './InviteUser'
 import type { InviteUserValues } from './schema'
 
@@ -125,4 +129,45 @@ test('same-named installs are distinguishable and searchable by app and ID, and 
   fireEvent.click(screen.getByRole('option'))
   fireEvent.click(screen.getByRole('button', { name: 'Invite user' }))
   await waitFor(() => expect(submitted?.scopeId).toBe('inst-acme-worker-prod'))
+})
+
+test('changing the role keeps the chosen scope and blocks a scope the new role does not support', async () => {
+  let submitted: InviteUserValues | undefined
+  render(
+    <InviteUserModal
+      {...base}
+      apps={inviteApps}
+      onSubmit={(value) => {
+        submitted = value
+      }}
+    />,
+    { wrapper }
+  )
+  fireEvent.change(screen.getByLabelText('Email address'), {
+    target: { value: 'person@example.com' },
+  })
+  const invite = () => screen.getByRole('button', { name: 'Invite user' })
+  choose(0, 'App Editor')
+  choose(1, 'App')
+  fireEvent.click(screen.getAllByRole('combobox')[2])
+  fireEvent.click(screen.getByRole('option', { name: /^acme-api/ }))
+
+  choose(0, 'Org Reader')
+  expect(
+    screen.getByText('Org Reader applies to organization only.')
+  ).toBeInTheDocument()
+  await waitFor(() => expect(invite()).toBeDisabled())
+
+  choose(0, 'Install Editor')
+  expect(screen.queryByText(/applies to .* only/)).toBeNull()
+  await waitFor(() => expect(invite()).toBeEnabled())
+  fireEvent.click(invite())
+  await waitFor(() =>
+    expect(submitted).toEqual({
+      email: 'person@example.com',
+      roleId: 'role-install-editor',
+      scopeKind: 'app',
+      scopeId: 'app-acme-api',
+    })
+  )
 })

@@ -6,7 +6,7 @@ import { FormInput } from '@/components/common/form/FormInput'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import {
   RoleScopeFields,
-  roleScopeUnavailable,
+  roleScopeBlocked,
   splitRoleScopeSources,
   type IRoleScopeSources,
 } from '@/components/team/RoleScopeFields'
@@ -45,7 +45,7 @@ export const CreateServiceAccountModal = ({
   })
 
   const canSubmit = useStore(form.store, (s) => s.canSubmit)
-  const scopeKind = useStore(form.store, (s) => s.values.scopeKind)
+  const values = useStore(form.store, (s) => s.values)
 
   return (
     <Modal
@@ -63,8 +63,7 @@ export const CreateServiceAccountModal = ({
         ) : (
           'Create service account'
         ),
-        disabled:
-          !canSubmit || isPending || roleScopeUnavailable(scopeKind, sources),
+        disabled: !canSubmit || isPending || roleScopeBlocked(values, sources),
         onClick: () => form.handleSubmit(),
         variant: 'primary',
       }}

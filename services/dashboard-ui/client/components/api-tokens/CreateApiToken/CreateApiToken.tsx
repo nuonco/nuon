@@ -9,7 +9,7 @@ import { FormSelect } from '@/components/common/form/FormSelect'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import {
   RoleScopeFields,
-  roleScopeUnavailable,
+  roleScopeBlocked,
   splitRoleScopeSources,
   type IRoleScopeSources,
 } from '@/components/team/RoleScopeFields'
@@ -63,7 +63,7 @@ export const CreateApiTokenModal = ({
   })
 
   const canSubmit = useStore(form.store, (s) => s.canSubmit)
-  const scopeKind = useStore(form.store, (s) => s.values.scopeKind)
+  const values = useStore(form.store, (s) => s.values)
 
   if (createdToken) {
     return (
@@ -146,7 +146,7 @@ export const CreateApiTokenModal = ({
           'Create token'
         ),
         disabled:
-          !canSubmit || isPending || roleScopeUnavailable(scopeKind, sources),
+          !canSubmit || isPending || roleScopeBlocked(values, sources),
         onClick: () => form.handleSubmit(),
         variant: 'primary',
       }}
