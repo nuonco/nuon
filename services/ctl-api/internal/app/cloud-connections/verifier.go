@@ -46,11 +46,11 @@ type cloudFormationAPI interface {
 }
 
 type providerVerifier struct {
-	issuer       *oidcissuer.Issuer
-	sellerIssuer *oidcissuer.Issuer
-	l            *zap.Logger
-	sleep        func(context.Context, time.Duration) error
-	now          func() time.Time
+	issuer          *oidcissuer.Issuer
+	federatedIssuer *oidcissuer.Issuer
+	l               *zap.Logger
+	sleep           func(context.Context, time.Duration) error
+	now             func() time.Time
 }
 
 func NewVerifier(issuer *oidcissuer.Issuer, l *zap.Logger) Verifier {
@@ -67,7 +67,7 @@ func (v *providerVerifier) Verify(ctx context.Context, connection *app.CloudConn
 	if connection.Platform != app.CloudPlatformAWS {
 		return VerificationResult{}, fmt.Errorf("only aws cloud connections are supported")
 	}
-	issuer := IssuerFor(connection, v.issuer, v.sellerIssuer)
+	issuer := IssuerFor(connection, v.issuer, v.federatedIssuer)
 	if issuer == nil {
 		return VerificationResult{}, fmt.Errorf("cloud connection OIDC issuer is unavailable")
 	}

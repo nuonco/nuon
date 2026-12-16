@@ -15,7 +15,7 @@ import (
 )
 
 func (h *Helpers) Credentials(ctx context.Context, connection *app.CloudConnection, sessionName string) (*credentials.Config, error) {
-	issuer := cloudconnections.IssuerFor(connection, h.issuer, h.sellerIssuer)
+	issuer := cloudconnections.IssuerFor(connection, h.issuer, h.federatedIssuer)
 	if issuer == nil {
 		return nil, fmt.Errorf("cloud connection OIDC issuer is unavailable")
 	}

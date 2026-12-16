@@ -24,10 +24,13 @@ func TestMarketplacePublicBaseURL(t *testing.T) {
 		}
 	})
 
-	t.Run("nil config", func(t *testing.T) {
+	t.Run("is independent of the oidc issuer", func(t *testing.T) {
 		t.Parallel()
-		var cfg *Config
-		if got := cfg.MarketplacePublicBaseURL(); got != "" {
+		cfg := &Config{PublicAPIURL: "https://api.example.com", OIDCIssuerURL: "https://oidc.example.com/"}
+		if got := cfg.MarketplacePublicBaseURL(); got != "https://api.example.com" {
+			t.Fatalf("got %q", got)
+		}
+		if got := cfg.OIDCIssuerBaseURL(); got != "https://oidc.example.com" {
 			t.Fatalf("got %q", got)
 		}
 	})

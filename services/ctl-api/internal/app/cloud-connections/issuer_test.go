@@ -28,34 +28,35 @@ func testSigningJWKS(t *testing.T) string {
 	return string(keySet)
 }
 
-func TestMarketplaceURLOnlyChangesSellerIssuer(t *testing.T) {
-	const api, marketplace = "https://api.example.com", "https://marketplace.example.com"
+func TestIssuerForConnection(t *testing.T) {
+	const api, oidc = "https://api.example.com", "https://oidc.example.com"
 	keySet := testSigningJWKS(t)
 
 	for name, test := range map[string]struct {
-		marketplaceURL string
-		sellerIssuer   string
+		issuerURL string
+		federated string
 	}{
-		"marketplace url set":   {marketplaceURL: marketplace, sellerIssuer: marketplace},
-		"marketplace url unset": {sellerIssuer: api},
+		"issuer url set":   {issuerURL: oidc, federated: oidc},
+		"issuer url unset": {federated: api},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cfg := &internal.Config{PublicAPIURL: api, MarketplacePublicURL: test.marketplaceURL, TelemetryJWKS: keySet}
+			cfg := &internal.Config{PublicAPIURL: api, OIDCIssuerURL: test.issuerURL, MarketplacePublicURL: "https://marketplace.example.com", TelemetryJWKS: keySet}
 			issuer, _, err := IssuerFromConfig(cfg)
 			require.NoError(t, err)
-			seller, err := SellerIssuerFromConfig(cfg)
+			federated, err := FederatedIssuerFromConfig(cfg)
 			require.NoError(t, err)
 
-			for _, preset := range []app.CloudConnectionPreset{
-				app.CloudConnectionPresetStacks, app.CloudConnectionPresetECR,
-				app.CloudConnectionPresetGAR, app.CloudConnectionPresetACR,
+			for _, connection := range []app.CloudConnection{
+				{Platform: app.CloudPlatformAWS, Preset: app.CloudConnectionPresetStacks},
+				{Platform: app.CloudPlatformAWS, Preset: app.CloudConnectionPresetECR},
+				{Platform: app.CloudPlatformAWS, Preset: app.CloudConnectionPresetCustom},
+				{Platform: app.CloudPlatformAWS, Preset: app.CloudConnectionPresetAWSMarketplaceSeller},
+				{Platform: app.CloudPlatformAzure, Preset: app.CloudConnectionPresetACR},
 			} {
-				require.Equal(t, api, IssuerFor(&app.CloudConnection{Preset: preset}, issuer, seller).Issuer(), preset)
+				require.Equal(t, test.federated, IssuerFor(&connection, issuer, federated).Issuer(), connection.Preset)
 			}
-			connection := &app.CloudConnection{ID: "clc1", Preset: app.CloudConnectionPresetAWSMarketplaceSeller}
-			require.Equal(t, test.sellerIssuer, IssuerFor(connection, issuer, seller).Issuer())
-
-			require.True(t, VerifyMarketplaceEventsToken(issuer, connection.ID, MarketplaceEventsToken(seller, connection)))
+			gar := &app.CloudConnection{Platform: app.CloudPlatformGCP, Preset: app.CloudConnectionPresetGAR}
+			require.Equal(t, api, IssuerFor(gar, issuer, federated).Issuer())
 		})
 	}
 }

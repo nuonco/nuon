@@ -19,7 +19,7 @@ type Helpers struct {
 	cfg              *internal.Config
 	imageAuth        *sharedactivities.Activities
 	issuer           *oidcissuer.Issuer
-	sellerIssuer     *oidcissuer.Issuer
+	federatedIssuer  *oidcissuer.Issuer
 	v                *validator.Validate
 	db               *gorm.DB
 	enqueueOrgSignal func(context.Context, orgshelpers.EnqueueOrgSignalParams) error
@@ -43,7 +43,7 @@ func New(params Params) (*Helpers, error) {
 		return nil, err
 	}
 	h.issuer = issuer
-	h.sellerIssuer, err = cloudconnections.SellerIssuerFromConfig(params.Cfg)
+	h.federatedIssuer, err = cloudconnections.FederatedIssuerFromConfig(params.Cfg)
 	if err != nil {
 		return nil, err
 	}

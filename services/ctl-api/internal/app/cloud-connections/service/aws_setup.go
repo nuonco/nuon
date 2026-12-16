@@ -13,7 +13,7 @@ import (
 
 func (s *service) awsSetup(connection *app.CloudConnection, existingPrincipal bool, repositories []string) SetupResponse {
 	response := SetupResponse{Subject: cloudconnections.Subject(connection), Audience: "sts.amazonaws.com", Preset: connection.Preset}
-	connectionIssuer := cloudconnections.IssuerFor(connection, s.issuer, s.sellerIssuer)
+	connectionIssuer := cloudconnections.IssuerFor(connection, s.issuer, s.federatedIssuer)
 	if connectionIssuer == nil {
 		return response
 	}

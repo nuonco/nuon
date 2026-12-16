@@ -121,6 +121,7 @@ func init() {
 	config.RegisterDefault("azure_runner_auth_audience", "")
 	config.RegisterDefault("public_api_url", "http://localhost:8081")
 	config.RegisterDefault("marketplace_public_url", "")
+	config.RegisterDefault("oidc_issuer_url", "")
 	config.RegisterDefault("temporal_url", "https://app.nuon.co")
 	config.RegisterDefault("telemetry_jwks", "")
 	config.RegisterDefault("telemetry_jwt_issuer", "")
@@ -467,11 +468,14 @@ type Config struct {
 	// audience. When set, runner auth accepts both, and new Azure stacks request it.
 	AzureRunnerAuthAudience string `config:"azure_runner_auth_audience"`
 	PublicAPIURL            string `config:"public_api_url" validate:"required"`
-	// MarketplacePublicURL serves AWS Marketplace callbacks and the seller connection
-	// issuer when PublicAPIURL is not reachable from AWS. Empty uses PublicAPIURL.
+	// MarketplacePublicURL serves AWS Marketplace callbacks when PublicAPIURL is not
+	// reachable from the internet. Empty uses PublicAPIURL.
 	MarketplacePublicURL string `config:"marketplace_public_url"`
-	AdminAPIURL          string `config:"admin_api_url" validate:"required"`
-	TemporalUIURL        string `config:"temporal_ui_url" validate:"required"`
+	// OIDCIssuerURL is the issuer AWS and Azure fetch signing keys from. Cloud trust
+	// policies pin it, so changing it breaks verified connections. Empty uses PublicAPIURL.
+	OIDCIssuerURL string `config:"oidc_issuer_url"`
+	AdminAPIURL   string `config:"admin_api_url" validate:"required"`
+	TemporalUIURL string `config:"temporal_ui_url" validate:"required"`
 
 	// flags for controlling the background workers
 	ForceSandboxMode           bool          `config:"force_sandbox_mode"`
@@ -918,7 +922,7 @@ func newURLPolicy(cfg *Config) (*urlpolicy.Policy, error) {
 			},
 			urlpolicy.CategoryPublicAPI: {
 				Entries:  cfg.AllowedHostsPublicAPI,
-				Builtins: nonEmpty(urlOrigin(cfg.PublicAPIURL), urlOrigin(cfg.MarketplacePublicURL)),
+				Builtins: nonEmpty(urlOrigin(cfg.PublicAPIURL)),
 			},
 			urlpolicy.CategoryRunnerBootstrap: {
 				Entries:  cfg.AllowedHostsRunnerBootstrap,
@@ -941,10 +945,16 @@ func newURLPolicy(cfg *Config) (*urlpolicy.Policy, error) {
 
 // MarketplacePublicBaseURL is the base URL AWS Marketplace and its buyers call.
 func (c *Config) MarketplacePublicBaseURL() string {
-	if c == nil {
-		return ""
-	}
-	if base := strings.TrimSpace(c.MarketplacePublicURL); base != "" {
+	return c.publicURLOr(c.MarketplacePublicURL)
+}
+
+// OIDCIssuerBaseURL is the issuer for clouds that fetch the signing keys themselves.
+func (c *Config) OIDCIssuerBaseURL() string {
+	return c.publicURLOr(c.OIDCIssuerURL)
+}
+
+func (c *Config) publicURLOr(override string) string {
+	if base := strings.TrimSpace(override); base != "" {
 		return strings.TrimRight(base, "/")
 	}
 	return strings.TrimRight(c.PublicAPIURL, "/")

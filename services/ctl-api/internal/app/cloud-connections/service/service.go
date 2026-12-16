@@ -34,7 +34,8 @@ type service struct {
 	db                  *gorm.DB
 	featuresClient      *features.Features
 	issuer              *oidcissuer.Issuer
-	sellerIssuer        *oidcissuer.Issuer
+	federatedIssuer     *oidcissuer.Issuer
+	marketplaceURL      string
 	jwks                oidcissuer.JWKS
 	helpers             *cloudconnectionshelpers.Helpers
 	enqueueVerification func(context.Context, *app.CloudConnection) error
@@ -48,7 +49,7 @@ func New(params Params) (*service, error) {
 	if err != nil {
 		return nil, err
 	}
-	sellerIssuer, err := cloudconnections.SellerIssuerFromConfig(params.Cfg)
+	federatedIssuer, err := cloudconnections.FederatedIssuerFromConfig(params.Cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +58,8 @@ func New(params Params) (*service, error) {
 		db:                  params.DB,
 		featuresClient:      params.FeaturesClient,
 		issuer:              issuer,
-		sellerIssuer:        sellerIssuer,
+		federatedIssuer:     federatedIssuer,
+		marketplaceURL:      params.Cfg.MarketplacePublicBaseURL(),
 		jwks:                jwks,
 		helpers:             params.Helpers,
 		enqueueVerification: params.Helpers.EnqueueVerification,

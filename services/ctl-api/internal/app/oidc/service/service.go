@@ -19,10 +19,10 @@ type Params struct {
 }
 
 type service struct {
-	issuer            *oidcissuer.Issuer
-	marketplaceIssuer *oidcissuer.Issuer
-	marketplaceHost   string
-	publicKeys        oidcissuer.JWKS
+	issuer          *oidcissuer.Issuer
+	federatedIssuer *oidcissuer.Issuer
+	federatedHost   string
+	publicKeys      oidcissuer.JWKS
 }
 
 var _ api.Service = (*service)(nil)
@@ -38,18 +38,18 @@ func New(params Params) (*service, error) {
 	}
 	s.issuer = issuer
 	s.publicKeys = publicKeys
-	if params.Cfg.MarketplacePublicURL == "" {
+	if params.Cfg.OIDCIssuerURL == "" {
 		return s, nil
 	}
-	marketplaceURL, err := url.Parse(params.Cfg.MarketplacePublicBaseURL())
+	issuerURL, err := url.Parse(params.Cfg.OIDCIssuerBaseURL())
 	if err != nil {
-		return nil, fmt.Errorf("parse marketplace public URL: %w", err)
+		return nil, fmt.Errorf("parse OIDC issuer URL: %w", err)
 	}
-	s.marketplaceIssuer, _, err = oidcissuer.NewFromJWKS(params.Cfg.MarketplacePublicBaseURL(), params.Cfg.TelemetryJWKS)
+	s.federatedIssuer, _, err = oidcissuer.NewFromJWKS(params.Cfg.OIDCIssuerBaseURL(), params.Cfg.TelemetryJWKS)
 	if err != nil {
-		return nil, fmt.Errorf("initialize marketplace OIDC issuer: %w", err)
+		return nil, fmt.Errorf("initialize federated OIDC issuer: %w", err)
 	}
-	s.marketplaceHost = marketplaceURL.Host
+	s.federatedHost = issuerURL.Host
 	return s, nil
 }
 

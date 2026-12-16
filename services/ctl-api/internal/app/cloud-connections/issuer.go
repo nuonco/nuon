@@ -16,11 +16,11 @@ func NewVerifierFromConfig(cfg *internal.Config, l *zap.Logger) (Verifier, error
 	if err != nil {
 		return nil, err
 	}
-	sellerIssuer, err := SellerIssuerFromConfig(cfg)
+	federatedIssuer, err := FederatedIssuerFromConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &providerVerifier{issuer: issuer, sellerIssuer: sellerIssuer, l: l, sleep: sleepWithContext, now: time.Now}, nil
+	return &providerVerifier{issuer: issuer, federatedIssuer: federatedIssuer, l: l, sleep: sleepWithContext, now: time.Now}, nil
 }
 
 func IssuerFromConfig(cfg *internal.Config) (*oidcissuer.Issuer, oidcissuer.JWKS, error) {
@@ -34,24 +34,25 @@ func IssuerFromConfig(cfg *internal.Config) (*oidcissuer.Issuer, oidcissuer.JWKS
 	return issuer, publicKeys, nil
 }
 
-// SellerIssuerFromConfig is the issuer AWS Marketplace seller connections trust.
-func SellerIssuerFromConfig(cfg *internal.Config) (*oidcissuer.Issuer, error) {
+// FederatedIssuerFromConfig is the issuer for clouds that fetch the signing keys.
+func FederatedIssuerFromConfig(cfg *internal.Config) (*oidcissuer.Issuer, error) {
 	if cfg == nil || cfg.TelemetryJWKS == "" {
 		return nil, nil
 	}
-	issuer, _, err := oidcissuer.NewFromJWKS(cfg.MarketplacePublicBaseURL(), cfg.TelemetryJWKS)
+	issuer, _, err := oidcissuer.NewFromJWKS(cfg.OIDCIssuerBaseURL(), cfg.TelemetryJWKS)
 	if err != nil {
-		return nil, fmt.Errorf("initialize marketplace seller issuer: %w", err)
+		return nil, fmt.Errorf("initialize federated cloud connection issuer: %w", err)
 	}
 	return issuer, nil
 }
 
-// IssuerFor keeps every other connection on the issuer its cloud already trusts.
-func IssuerFor(connection *app.CloudConnection, issuer, sellerIssuer *oidcissuer.Issuer) *oidcissuer.Issuer {
-	if sellerIssuer != nil && connection.Preset == app.CloudConnectionPresetAWSMarketplaceSeller {
-		return sellerIssuer
+// IssuerFor keeps GCP on the public API issuer: GCP setup uploads the signing keys, so
+// that issuer need not be reachable, and existing providers only accept it.
+func IssuerFor(connection *app.CloudConnection, issuer, federated *oidcissuer.Issuer) *oidcissuer.Issuer {
+	if federated == nil || connection.Platform == app.CloudPlatformGCP {
+		return issuer
 	}
-	return issuer
+	return federated
 }
 
 const ForeignSubject = "org:foreign:connection:foreign"
