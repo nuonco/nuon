@@ -3,6 +3,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Banner } from '@/components/common/Banner'
 import { Button } from '@/components/common/Button'
 import { Dropdown } from '@/components/common/Dropdown'
+import { ID } from '@/components/common/ID'
 import { Icon } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
 import { Menu } from '@/components/common/Menu'
@@ -57,9 +58,14 @@ export const ApiTokensTable = ({
         header: 'Name',
         accessorKey: 'name',
         cell: (props) => (
-          <Text variant="body" weight="strong">
-            {props.getValue<string>() || 'Unnamed token'}
-          </Text>
+          <div className="flex flex-col">
+            <Text variant="body" weight="strong">
+              {props.getValue<string>() || 'Unnamed token'}
+            </Text>
+            {props.row.original.id ? (
+              <ID>{props.row.original.id}</ID>
+            ) : null}
+          </div>
         ),
       },
       {

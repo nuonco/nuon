@@ -319,6 +319,31 @@ export function risksByDomain(risks: TRoleRisk[], limit = risks.length) {
 export const isAccessValid = (binding?: TAccessBinding) =>
   binding?.status === 'valid'
 
+const ROLE_UNAVAILABLE = {
+  label: 'Role unavailable',
+  reason: 'Its role no longer exists or can\u2019t be held by this account.',
+}
+
+// Why an assignment grants nothing, keyed by the access API's binding status.
+const INVALID_ACCESS: Record<string, { label: string; reason: string }> = {
+  missing_scope: {
+    label: 'Resource deleted',
+    reason: 'Its app or install no longer exists.',
+  },
+  invalid_scope: {
+    label: 'Invalid scope',
+    reason: 'Its role can\u2019t apply at this scope.',
+  },
+  invalid_role: ROLE_UNAVAILABLE,
+  missing_or_invalid_role: ROLE_UNAVAILABLE,
+}
+
+export const invalidAccess = (binding?: TAccessBinding) =>
+  INVALID_ACCESS[binding?.status ?? ''] ?? {
+    label: 'Invalid assignment',
+    reason: 'Its role or scope is no longer valid.',
+  }
+
 export function remainsEffective(
   rows: TAccessDraftRow[],
   access?: TAccountAccess
@@ -370,7 +395,8 @@ export function draftProblem(
 }
 
 export const MANAGE_REASONS: Record<string, string> = {
-  missing_management_permission: 'You need permission to change this account\u2019s access.',
+  missing_management_permission:
+    'You need permission to change this account\u2019s access.',
   self_edit_forbidden:
     'You can\u2019t change your own access. Ask another admin.',
   resource_managed_account: 'Nuon manages this account\u2019s access.',

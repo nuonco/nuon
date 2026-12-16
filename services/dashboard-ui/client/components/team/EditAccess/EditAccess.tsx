@@ -25,6 +25,7 @@ import {
   draftRequest,
   fromBinding,
   initialDraft,
+  invalidAccess,
   isAccessValid,
   MANAGE_REASONS,
   rebaseDraft,
@@ -401,8 +402,8 @@ export const EditAccessModal = ({
                 ) : null}
                 {inert ? (
                   <Text variant="subtext" theme="warn">
-                    This assignment grants no access. Its role or scope no
-                    longer exists.
+                    This assignment grants no access.{' '}
+                    {invalidAccess(row.current).reason}
                   </Text>
                 ) : null}
                 {errorRowKey === row.key ? (

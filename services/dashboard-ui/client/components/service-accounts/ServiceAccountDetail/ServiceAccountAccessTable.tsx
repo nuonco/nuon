@@ -5,9 +5,14 @@ import { ClickToCopy } from '@/components/common/ClickToCopy'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
+import { Tooltip } from '@/components/common/Tooltip'
 import { FormErrorBanner } from '@/components/common/form/FormErrorBanner'
 import type { TAccessBinding, TAccountAccess, TAPIError } from '@/types'
-import { isAccessValid, scopeSummary } from '@/utils/access-draft'
+import {
+  invalidAccess,
+  isAccessValid,
+  scopeSummary,
+} from '@/utils/access-draft'
 import { humanize } from '@/utils/string-utils'
 
 type TAccessRow = TAccessBinding & { protected: boolean }
@@ -41,9 +46,13 @@ const ScopeCell = ({ row }: { row: TAccessRow }) => {
       <div className="flex flex-wrap items-center gap-2">
         <Text variant="body">{label}</Text>
         {isAccessValid(row) ? null : (
-          <Badge size="sm" theme="warn">
-            No longer exists
-          </Badge>
+          <Tooltip
+            tipContent={`Grants no access. ${invalidAccess(row).reason}`}
+          >
+            <Badge size="sm" theme="warn">
+              {invalidAccess(row).label}
+            </Badge>
+          </Tooltip>
         )}
       </div>
       {id ? (

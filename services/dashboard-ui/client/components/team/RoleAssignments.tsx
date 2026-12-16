@@ -1,15 +1,13 @@
 import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { ContextTooltip } from '@/components/common/ContextTooltip'
+import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
 import type { TRoleAssignment } from '@/utils/role-bindings'
 
-// Lists show a few one-line roles; the full scopes and IDs live in the hover card
-// and on the account's own access view.
+// Lists show at most two one-line roles; every scope and ID lives in the details
+// card and on the account's own access view.
 const VISIBLE = 2
-
-const byBreadth = (a: TRoleAssignment, b: TRoleAssignment) =>
-  Number(b.summary === 'Org-wide') - Number(a.summary === 'Org-wide')
 
 const scopeDetail = (assignment: TRoleAssignment) =>
   assignment.scopeId
@@ -29,13 +27,13 @@ export const RoleAssignments = ({
     )
   }
 
-  const sorted = [...assignments].sort(byBreadth)
-  // Showing "+1 more" in place of the last role would save nothing.
-  const visible =
-    sorted.length <= VISIBLE + 1 ? sorted : sorted.slice(0, VISIBLE)
+  const sorted = [...assignments].sort((a, b) => a.rank - b.rank)
+  const visible = sorted.slice(0, VISIBLE)
   const hidden = sorted.length - visible.length
+  // Lists leave resource IDs out, so any row with one also gets the details card.
+  const hasDetails = hidden > 0 || visible.some((a) => a.scopeId && a.rank > 1)
 
-  const more = hidden ? (
+  const details = hasDetails ? (
     <ContextTooltip
       title="Role assignments"
       showCount
@@ -51,14 +49,25 @@ export const RoleAssignments = ({
         subtitle: scopeDetail(assignment),
       }))}
     >
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label={`Show all ${sorted.length} role assignments`}
-      >
-        +{hidden} more
-      </Button>
+      {hidden ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label={`Show all ${sorted.length} role assignments`}
+        >
+          +{hidden} more
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Show role assignment details"
+        >
+          <Icon variant="InfoIcon" />
+        </Button>
+      )}
     </ContextTooltip>
   ) : null
 
@@ -68,7 +77,6 @@ export const RoleAssignments = ({
         <li
           key={assignment.key}
           className="flex min-w-0 flex-wrap items-center gap-x-1.5"
-          title={scopeDetail(assignment)}
         >
           <Text variant="body">{assignment.title}</Text>
           <Text variant="body" theme="neutral">
@@ -79,7 +87,7 @@ export const RoleAssignments = ({
               System
             </Badge>
           ) : null}
-          {index === visible.length - 1 ? more : null}
+          {index === visible.length - 1 ? details : null}
         </li>
       ))}
     </ul>

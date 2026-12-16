@@ -96,7 +96,7 @@ const access: TAccountAccess = {
       role: role('role-install-editor', 'install_editor', 'Install Editor'),
       scope_kind: 'install',
       scope_id: 'inl0deletedinstall000000000',
-      status: 'scope_not_found',
+      status: 'missing_scope',
       source: 'customer',
       created_at: '2026-10-01T10:00:00Z',
     },

@@ -4,6 +4,7 @@ import { ClickToCopyButton } from '@/components/common/ClickToCopy'
 import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
 import { CheckboxInput } from '@/components/common/form/CheckboxInput'
+import { Input } from '@/components/common/form/Input'
 import { Select } from '@/components/common/form/Select'
 import { Modal, type IModal } from '@/components/surfaces/Modal'
 import type { TAPIError } from '@/types'
@@ -18,6 +19,7 @@ export const DURATION_OPTIONS = [
 
 export const CreateServiceAccountTokenModal = ({
   accountIdentity,
+  defaultName = '',
   defaultDuration = '8760h',
   isPending,
   error,
@@ -27,13 +29,19 @@ export const CreateServiceAccountTokenModal = ({
   ...props
 }: {
   accountIdentity: string
+  defaultName?: string
   defaultDuration?: string
   isPending: boolean
   error: TAPIError | null
   createdToken: string | null
-  onSubmit: (params: { duration: string; invalidate: boolean }) => void
+  onSubmit: (params: {
+    name: string
+    duration: string
+    invalidate: boolean
+  }) => void
   onDone: () => void
 } & Omit<IModal, 'onSubmit'>) => {
+  const [name, setName] = useState(defaultName)
   const [duration, setDuration] = useState(defaultDuration)
   const [invalidate, setInvalidate] = useState(false)
 
@@ -86,7 +94,7 @@ export const CreateServiceAccountTokenModal = ({
           'Issue token'
         ),
         disabled: isPending,
-        onClick: () => onSubmit({ duration, invalidate }),
+        onClick: () => onSubmit({ name: name.trim(), duration, invalidate }),
         variant: 'primary',
       }}
       {...props}
@@ -104,6 +112,16 @@ export const CreateServiceAccountTokenModal = ({
           access changes.
         </Text>
 
+        <Input
+          id="service-account-token-name"
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. github-actions"
+          labelProps={{ labelText: 'Name' }}
+          helperText="Optional. Tells this token apart from the account's other tokens."
+        />
+
         <Select
           value={duration}
           onChange={(value) => setDuration(value)}
@@ -118,6 +136,11 @@ export const CreateServiceAccountTokenModal = ({
             labelText: 'Invalidate existing tokens for this service account',
           }}
         />
+        <Text variant="subtext" theme="neutral">
+          {invalidate
+            ? 'Every other token for this account stops working as soon as this one is issued.'
+            : 'Existing tokens keep working, so you can switch systems over before you delete them.'}
+        </Text>
       </div>
     </Modal>
   )

@@ -6,7 +6,7 @@ import { RoleAssignments } from './RoleAssignments'
 
 afterEach(cleanup)
 
-test('shows the org-wide role first, hides the rest behind +N more, and lists all of them on hover', () => {
+test('lists broadest access first, hides the rest behind +N more, and lists all of them on hover', () => {
   // Put the Org Admin last so ordering is observable.
   const bindings = [...nativeRoleBindings.slice(1), nativeRoleBindings[0]]
   render(
@@ -17,8 +17,7 @@ test('shows the org-wide role first, hides the rest behind +N more, and lists al
   const rows = screen.getAllByRole('listitem')
   expect(rows).toHaveLength(2)
   expect(rows[0]).toHaveTextContent('Org Admin· Org-wide')
-  expect(rows[1]).toHaveTextContent('App Reader· App')
-  expect(screen.queryByText('app-acme-payments')).toBeNull()
+  expect(rows[1]).toHaveTextContent('Install Reader· All installs')
 
   const more = screen.getByRole('button', {
     name: 'Show all 4 role assignments',
@@ -32,17 +31,31 @@ test('shows the org-wide role first, hides the rest behind +N more, and lists al
   expect(screen.getByText('Runner (System)')).toBeInTheDocument()
 })
 
-test('shows three roles in full rather than trading the last one for +1 more', () => {
-  render(
+test('caps three roles at two rows, and a lone specific scope still offers its ID', () => {
+  const { unmount } = render(
     <RoleAssignments
       assignments={roleAssignments({
         role_bindings: nativeRoleBindings.slice(0, 3),
       })}
     />
   )
-  expect(screen.getAllByRole('listitem')).toHaveLength(3)
-  expect(screen.getByText('· All installs')).toBeInTheDocument()
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  expect(
+    screen.getByRole('button', { name: 'Show all 3 role assignments' })
+  ).toHaveTextContent('+1 more')
+  unmount()
+
+  render(
+    <RoleAssignments
+      assignments={roleAssignments({
+        role_bindings: [nativeRoleBindings[1]],
+      })}
+    />
+  )
+  fireEvent.focus(
+    screen.getByRole('button', { name: 'Show role assignment details' })
+  )
+  expect(screen.getByText('App · app-acme-payments')).toBeInTheDocument()
 })
 
 test('renders the authoritative empty state', () => {
@@ -69,6 +82,9 @@ test('retains a missing-role binding with its scope and system marker', () => {
   )
   const row = screen.getByRole('listitem')
   expect(row).toHaveTextContent('role-unavailable· App')
-  expect(row).toHaveAttribute('title', 'App · app-acme')
+  expect(
+    screen.getByRole('button', { name: 'Show role assignment details' })
+  ).toBeInTheDocument()
+  expect(screen.getByText('App · app-acme')).toBeInTheDocument()
   expect(screen.getByText('System')).toBeInTheDocument()
 })

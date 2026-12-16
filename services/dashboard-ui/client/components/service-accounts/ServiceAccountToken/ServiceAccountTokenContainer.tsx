@@ -17,7 +17,7 @@ interface ICreateServiceAccountToken {
   accountId: string
   identity: string
   defaultDuration?: string
-  // Labels the token on the org's API tokens page, which matters when the account's
+  // Prefills the token name shown on the API tokens page, which matters when the account's
   // identity is an opaque ID, as an install stack's is.
   tokenName?: string
   onCreated?: () => void
@@ -39,9 +39,11 @@ export const CreateServiceAccountTokenModalContainer = ({
 
   const { mutate, isPending, error } = useMutation({
     mutationFn: ({
+      name,
       duration,
       invalidate,
     }: {
+      name: string
       duration: string
       invalidate: boolean
     }) =>
@@ -50,7 +52,7 @@ export const CreateServiceAccountTokenModalContainer = ({
           account_id: accountId,
           duration,
           invalidate,
-          ...(tokenName ? { name: tokenName } : {}),
+          ...(name ? { name } : {}),
         },
         orgId: org.id,
       }),
@@ -76,11 +78,12 @@ export const CreateServiceAccountTokenModalContainer = ({
   return (
     <CreateServiceAccountTokenModal
       accountIdentity={identity}
+      defaultName={tokenName}
       defaultDuration={defaultDuration}
       isPending={isPending}
       error={error}
       createdToken={createdToken}
-      onSubmit={({ duration, invalidate }) => mutate({ duration, invalidate })}
+      onSubmit={mutate}
       onDone={() => removeModal(props.modalId)}
       {...props}
     />

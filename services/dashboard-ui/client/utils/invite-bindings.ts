@@ -6,6 +6,7 @@ import type {
   TRoleDefinitionView,
 } from '@/types'
 import {
+  assignmentRank,
   compactScope,
   formatWildcardScope,
   type TRoleAssignment,
@@ -79,6 +80,7 @@ export function inviteBindingSummary(
           : (SCOPE_LABELS[kind as TInviteScopeKind] ?? humanize(kind)),
     scopeId: kind === 'org' || id === '*' ? undefined : id,
     summary: compactScope(kind, id),
+    rank: assignmentRank(role?.system_key, kind, id),
   }
 }
 
@@ -102,6 +104,7 @@ export function inviteAssignments(
           scope: 'Org-wide',
           summary: 'Org-wide',
           readOnly: false,
+          rank: invite.role_type === 'org_admin' ? 0 : 1,
         },
       ]
     : []
