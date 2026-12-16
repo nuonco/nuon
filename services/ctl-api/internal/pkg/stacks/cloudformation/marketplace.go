@@ -149,14 +149,44 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 
 	// Quick Launch publishes one template for every region, and the setup guard
 	// pins the stack region to the one the install was registered for.
+	// Descriptions must be literal strings, so they name the region instead.
+	if d, ok := doc["Description"].(string); ok {
+		doc["Description"] = strings.ReplaceAll(d, appbundle.StackRegionPlaceholder, "the stack region")
+	}
+	if outs, ok := doc["Outputs"].(map[string]any); ok {
+		for _, o := range outs {
+			if out, ok := o.(map[string]any); ok {
+				if d, ok := out["Description"].(string); ok {
+					out["Description"] = strings.ReplaceAll(d, appbundle.StackRegionPlaceholder, "the stack region")
+				}
+			}
+		}
+	}
 	for _, section := range []string{"Resources", "Outputs"} {
 		if v, ok := doc[section]; ok {
 			doc[section] = substituteStackRegion(v)
 		}
 	}
+	for _, section := range sortedKeys(doc) {
+		if section == "Resources" || section == "Outputs" {
+			continue
+		}
+		raw, err := json.Marshal(doc[section])
+		if err != nil {
+			return nil, err
+		}
+		if strings.Contains(string(raw), appbundle.StackRegionPlaceholder) {
+			return nil, fmt.Errorf("template %s references the stack region, which only resources and outputs can resolve per region", section)
+		}
+	}
 
 	resources, _ := doc["Resources"].(map[string]any)
-	stripSupersededRoleBoundaries(doc, resources)
+	if err := stripSupersededRoleBoundaries(doc, resources); err != nil {
+		return nil, err
+	}
+	if err := m.nameUnnamedRoles(resources); err != nil {
+		return nil, err
+	}
 	for _, logicalID := range sortedKeys(resources) {
 		if m.contains(logicalID) {
 			return nil, fmt.Errorf("resource logical ID %q contains an install identity", logicalID)
@@ -164,6 +194,9 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 		rsrc, ok := resources[logicalID].(map[string]any)
 		if !ok {
 			continue
+		}
+		if err := m.checkRoleName(logicalID, rsrc); err != nil {
+			return nil, err
 		}
 		if err := m.rewriteResource(resources, logicalID, rsrc); err != nil {
 			return nil, err
@@ -243,6 +276,112 @@ func (m marketplaceRewriter) containsAny(v any) bool {
 		}
 	}
 	return false
+}
+
+const (
+	installIDSecretKey = "install_id"
+	runnerIDSecretKey  = "runner_id"
+)
+
+const maxRoleNameChars = 64
+
+// nameUnnamedRoles names every role without a RoleName <install ID>-<logical ID>.
+// CloudFormation would otherwise generate <stack>-<logical ID>-<suffix>, which the Quick
+// Launch role cannot create. IAM role names are unique regardless of case.
+func (m marketplaceRewriter) nameUnnamedRoles(resources map[string]any) error {
+	install := ""
+	for _, id := range m.identities {
+		if id.SecretKey == installIDSecretKey {
+			install = id.Sentinel
+			break
+		}
+	}
+
+	taken := map[string]string{}
+	var unnamed []string
+	for _, logicalID := range sortedKeys(resources) {
+		rsrc, ok := resources[logicalID].(map[string]any)
+		if !ok || rsrc["Type"] != "AWS::IAM::Role" {
+			continue
+		}
+		props, _ := rsrc["Properties"].(map[string]any)
+		name, ok := props["RoleName"]
+		if !ok || isNoValue(name) {
+			unnamed = append(unnamed, logicalID)
+			continue
+		}
+		if literal, ok := literalRoleName(name); ok {
+			taken[strings.ToLower(literal)] = logicalID
+		}
+	}
+	if len(unnamed) > 0 && install == "" {
+		return fmt.Errorf("role %q has no RoleName and the template has no install ID to name it after: name IAM roles {{.nuon.install.id}}-<name>", unnamed[0])
+	}
+
+	for _, logicalID := range unnamed {
+		suffix := logicalID
+		if limit := maxRoleNameChars - len(install) - 1; len(suffix) > limit {
+			suffix = suffix[:limit]
+		}
+		name := install + "-" + suffix
+		if other, ok := taken[strings.ToLower(name)]; ok {
+			return fmt.Errorf("roles %q and %q would both be named %q in a Marketplace template: give one an explicit RoleName {{.nuon.install.id}}-<name>", other, logicalID, name)
+		}
+		taken[strings.ToLower(name)] = logicalID
+
+		rsrc := resources[logicalID].(map[string]any)
+		props, _ := rsrc["Properties"].(map[string]any)
+		if props == nil {
+			props = map[string]any{}
+			rsrc["Properties"] = props
+		}
+		props["RoleName"] = name
+	}
+	return nil
+}
+
+func literalRoleName(name any) (string, bool) {
+	if literal, ok := literalTemplateURL(name); ok {
+		return literal, true
+	}
+	if sub, isMap := name.(map[string]any); isMap && len(sub) == 1 {
+		return literalSub(sub["Fn::Sub"])
+	}
+	return "", false
+}
+
+// checkRoleName rejects a role whose literal name the Quick Launch role cannot create.
+// That policy only reaches roles named after the install or runner ID, because widening
+// iam:CreateRole and iam:PassRole to every role name would let the stack role mint any
+// role in the buyer account.
+func (m marketplaceRewriter) checkRoleName(logicalID string, rsrc map[string]any) error {
+	if rsrc["Type"] != "AWS::IAM::Role" {
+		return nil
+	}
+	props, _ := rsrc["Properties"].(map[string]any)
+	literal, ok := literalRoleName(props["RoleName"])
+	if !ok {
+		return fmt.Errorf("role %q has a RoleName that is not a literal string, so a Marketplace template cannot check that the Quick Launch role may create it: name IAM roles {{.nuon.install.id}}-<name>", logicalID)
+	}
+	for _, id := range m.identities {
+		if (id.SecretKey == installIDSecretKey || id.SecretKey == runnerIDSecretKey) && strings.HasPrefix(literal, id.Sentinel) {
+			return nil
+		}
+	}
+	return fmt.Errorf("role %q is named %q, which the Marketplace Quick Launch role cannot create: name IAM roles {{.nuon.install.id}}-<name>", logicalID, literal)
+}
+
+func literalSub(sub any) (string, bool) {
+	switch s := sub.(type) {
+	case string:
+		return s, true
+	case []any:
+		if len(s) == 2 {
+			body, ok := s[0].(string)
+			return body, ok
+		}
+	}
+	return "", false
 }
 
 func (m marketplaceRewriter) rewriteResource(resources map[string]any, logicalID string, rsrc map[string]any) error {
@@ -421,6 +560,9 @@ func (m marketplaceRewriter) rewrite(v any) any {
 		body, vars := m.sub(escapeSub(node))
 		return map[string]any{"Fn::Sub": []any{body, vars}}
 	case map[string]any:
+		if az, ok := node["Fn::GetAZs"].(string); ok && len(node) == 1 && az == appbundle.StackRegionPlaceholder {
+			return map[string]any{"Fn::GetAZs": map[string]any{"Ref": "AWS::Region"}}
+		}
 		if sub, ok := node["Fn::Sub"]; ok && len(node) == 1 {
 			return map[string]any{"Fn::Sub": m.rewriteSub(sub)}
 		}
@@ -513,6 +655,9 @@ func substituteStackRegion(v any) any {
 		}
 		return map[string]any{"Fn::Sub": strings.ReplaceAll(escapeSub(node), appbundle.StackRegionPlaceholder, region)}
 	case map[string]any:
+		if az, ok := node["Fn::GetAZs"].(string); ok && len(node) == 1 && az == appbundle.StackRegionPlaceholder {
+			return map[string]any{"Fn::GetAZs": map[string]any{"Ref": "AWS::Region"}}
+		}
 		if sub, ok := node["Fn::Sub"]; ok && len(node) == 1 {
 			switch s := sub.(type) {
 			case string:
@@ -564,7 +709,9 @@ func subVarName(secretKey string) string {
 // addWorkloadBoundary is the ceiling on every role this stack creates. It allows the
 // role's own policies through, and refuses two things: a role created without this
 // boundary, and any change to the runner role or to the boundary itself. The runner
-// role lives in the nested stack and is matched by its name suffix.
+// role lives in the nested stack and is matched by its name suffix. The control-plane
+// roles and Lambdas hold the deployment secret, so the boundary also refuses changes to
+// them, assuming or passing their roles, and invoking their functions.
 const workloadBoundaryID = "WorkloadPermissionBoundary"
 
 func addWorkloadBoundary(resources map[string]any) error {
@@ -572,9 +719,9 @@ func addWorkloadBoundary(resources map[string]any) error {
 	if _, exists := resources[logicalID]; exists {
 		return fmt.Errorf("template already defines %s", logicalID)
 	}
-	stripSupersededRoleBoundaries(nil, resources)
 
-	allowed, err := boundaryAllowStatements(resources)
+	unbounded := controlPlaneRoles(resources)
+	allowed, err := boundaryAllowStatements(resources, unbounded)
 	if err != nil {
 		return err
 	}
@@ -593,13 +740,22 @@ func addWorkloadBoundary(resources map[string]any) error {
 				"Version": "2012-10-17",
 				"Statement": append(allowed,
 					map[string]any{
-						"Sid":      "DenyRoleWithoutBoundary",
-						"Effect":   "Deny",
-						"Action":   []string{"iam:CreateRole", "iam:PutRolePermissionsBoundary"},
+						"Sid":    "DenyRoleWithoutBoundary",
+						"Effect": "Deny",
+						"Action": []string{
+							"iam:CreateRole", "iam:CreateUser",
+							"iam:PutRolePermissionsBoundary", "iam:PutUserPermissionsBoundary",
+						},
 						"Resource": "*",
 						"Condition": map[string]any{
 							"StringNotEquals": map[string]any{"iam:PermissionsBoundary": boundaryARN},
 						},
+					},
+					map[string]any{
+						"Sid":      "DenyBoundaryRemoval",
+						"Effect":   "Deny",
+						"Action":   []string{"iam:DeleteRolePermissionsBoundary", "iam:DeleteUserPermissionsBoundary"},
+						"Resource": "*",
 					},
 					// Role actions never match the policy ARN and policy actions never match
 					// the role ARNs, so one statement denies exactly what two would.
@@ -608,13 +764,31 @@ func addWorkloadBoundary(resources map[string]any) error {
 						"Effect": "Deny",
 						"Action": []string{
 							"iam:AttachRolePolicy", "iam:CreatePolicyVersion", "iam:DeletePolicy*",
-							"iam:DeleteRole*", "iam:DetachRolePolicy", "iam:PutRole*",
+							"iam:DeleteRole*", "iam:DetachRolePolicy", "iam:PassRole", "iam:PutRole*",
 							"iam:SetDefaultPolicyVersion", "iam:TagRole", "iam:UntagRole", "iam:Update*",
+							"sts:AssumeRole",
 						},
 						"Resource": []any{
 							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-runner-instance"},
 							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*-phone-home"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-setup-guard-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-deprovision-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/nuon-install*"},
 							boundaryARN,
+						},
+					},
+					map[string]any{
+						"Sid":    "DenyControlPlaneLambdas",
+						"Effect": "Deny",
+						"Action": []string{
+							"lambda:UpdateFunction*", "lambda:PublishVersion", "lambda:*Alias",
+							"lambda:AddPermission", "lambda:RemovePermission", "lambda:DeleteFunction*",
+							"lambda:PutFunction*", "lambda:Invoke*",
+						},
+						"Resource": []any{
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:nuon-setup-guard-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:nuon-deprovision-*"},
+							map[string]any{"Fn::Sub": "arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:*-RunnerPhoneHome-*"},
 						},
 					},
 				),
@@ -622,7 +796,7 @@ func addWorkloadBoundary(resources map[string]any) error {
 		},
 	}
 
-	policyLen, err := policyDocumentLength(boundary)
+	policyLen, err := renderedPolicyDocumentLength(boundary)
 	if err != nil {
 		return err
 	}
@@ -638,7 +812,7 @@ func addWorkloadBoundary(resources map[string]any) error {
 
 	for _, logicalID := range sortedKeys(resources) {
 		rsrc, ok := resources[logicalID].(map[string]any)
-		if !ok || rsrc["Type"] != "AWS::IAM::Role" {
+		if !ok || rsrc["Type"] != "AWS::IAM::Role" || unbounded[logicalID] {
 			continue
 		}
 		props, _ := rsrc["Properties"].(map[string]any)
@@ -649,6 +823,30 @@ func addWorkloadBoundary(resources map[string]any) error {
 		props["PermissionsBoundary"] = map[string]any{"Ref": "WorkloadPermissionBoundary"}
 	}
 	return nil
+}
+
+// controlPlaneRoles are the roles of the Lambdas this compiler adds or wires to the
+// deployment secret. They read that secret, which holds the phone-home token, so their
+// grants stay out of the workload boundary and the boundary is not applied to them:
+// a role Terraform creates must never be able to read the secret.
+func controlPlaneRoles(resources map[string]any) map[string]bool {
+	roles := map[string]bool{setupGuardRoleID: true, deprovisionRoleID: true}
+	for _, logicalID := range sortedKeys(resources) {
+		rsrc, _ := resources[logicalID].(map[string]any)
+		if rsrc["Type"] != "AWS::Lambda::Function" {
+			continue
+		}
+		props, _ := rsrc["Properties"].(map[string]any)
+		env, _ := props["Environment"].(map[string]any)
+		vars, _ := env["Variables"].(map[string]any)
+		if _, ok := vars[phoneHomeURLEnvVar]; !ok {
+			continue
+		}
+		if role := getAttResource(props["Role"]); role != "" {
+			roles[role] = true
+		}
+	}
+	return roles
 }
 
 var boundableManagedPolicies = map[string][]any{
@@ -663,19 +861,15 @@ var boundableManagedPolicies = map[string][]any{
 
 const maxManagedPolicyChars = 6144
 
-func policyDocumentLength(policy map[string]any) (int, error) {
-	return renderedPolicyDocumentLength(policy)
-}
-
 // boundaryAllowStatements is the union of what the roles in this template are
 // allowed to do. The boundary caps every role at that union, so a role Terraform
 // creates can never exceed what the install roles already hold. AWS managed policies
 // cannot be read from the template, so a role that attaches one other than a known
 // service-role policy is rejected: a boundary cannot be derived from it.
-func boundaryAllowStatements(resources map[string]any) ([]any, error) {
+func boundaryAllowStatements(resources map[string]any, skip map[string]bool) ([]any, error) {
 	roleIDs := map[string]bool{}
 	for id, raw := range resources {
-		if rsrc, ok := raw.(map[string]any); ok && rsrc["Type"] == "AWS::IAM::Role" {
+		if rsrc, ok := raw.(map[string]any); ok && rsrc["Type"] == "AWS::IAM::Role" && !skip[id] {
 			roleIDs[id] = true
 		}
 	}
@@ -684,7 +878,7 @@ func boundaryAllowStatements(resources map[string]any) ([]any, error) {
 	attached := map[string]bool{}
 	for _, id := range sortedKeys(resources) {
 		rsrc, ok := resources[id].(map[string]any)
-		if !ok || rsrc["Type"] != "AWS::IAM::Role" {
+		if !ok || rsrc["Type"] != "AWS::IAM::Role" || skip[id] {
 			continue
 		}
 		props, _ := rsrc["Properties"].(map[string]any)
@@ -698,6 +892,13 @@ func boundaryAllowStatements(resources map[string]any) ([]any, error) {
 
 		if err := collectManagedPolicy(id, props["ManagedPolicyArns"], attached, &statements); err != nil {
 			return nil, err
+		}
+	}
+
+	for _, id := range sortedKeys(attached) {
+		rsrc, _ := resources[id].(map[string]any)
+		if rsrc["Type"] != "AWS::IAM::ManagedPolicy" {
+			return nil, fmt.Errorf("a role attaches %s, which is not a managed policy in this template: a Marketplace workload boundary can only be derived from policies it can read", id)
 		}
 	}
 
@@ -718,7 +919,7 @@ func boundaryAllowStatements(resources map[string]any) ([]any, error) {
 			}
 		}
 	}
-	return compactBoundaryStatements(dedupeStatements(statements)), nil
+	return compactBoundaryStatements(dedupeStatements(statements))
 }
 
 func collectManagedPolicy(roleID string, v any, attached map[string]bool, statements *[]any) error {
@@ -748,8 +949,57 @@ func collectManagedPolicy(roleID string, v any, attached map[string]bool, statem
 			}
 			return collectManagedPolicy(roleID, branch[2], attached, statements)
 		}
+		if arn, ok := literalManagedPolicyARN(node); ok {
+			return collectManagedPolicy(roleID, arn, attached, statements)
+		}
+		return fmt.Errorf("role %s attaches a managed policy through %s, which cannot be bounded in a Marketplace template: use Ref to a policy in the template, or inline policies", roleID, canonicalJSONKey(node))
 	}
 	return nil
+}
+
+// literalManagedPolicyARN resolves an ARN built with Fn::Sub or Fn::Join whose only
+// intrinsic is AWS::Partition, which is "aws" for every managed policy this compiler knows.
+func literalManagedPolicyARN(node map[string]any) (string, bool) {
+	if len(node) != 1 {
+		return "", false
+	}
+	var arn string
+	if sub, ok := node["Fn::Sub"]; ok {
+		body, ok := literalSub(sub)
+		if !ok {
+			return "", false
+		}
+		arn = strings.ReplaceAll(body, "${AWS::Partition}", "aws")
+		if subVarPattern.MatchString(arn) {
+			return "", false
+		}
+		return arn, true
+	}
+	join, _ := node["Fn::Join"].([]any)
+	if len(join) != 2 {
+		return "", false
+	}
+	sep, _ := join[0].(string)
+	parts, _ := join[1].([]any)
+	if len(parts) == 0 {
+		return "", false
+	}
+	strs := make([]string, 0, len(parts))
+	for _, part := range parts {
+		switch p := part.(type) {
+		case string:
+			strs = append(strs, p)
+		case map[string]any:
+			if ref, _ := p["Ref"].(string); len(p) == 1 && ref == "AWS::Partition" {
+				strs = append(strs, "aws")
+				continue
+			}
+			return "", false
+		default:
+			return "", false
+		}
+	}
+	return strings.Join(strs, sep), true
 }
 
 func policyTargetsRole(v any, roleIDs map[string]bool) bool {
@@ -805,15 +1055,24 @@ func allowStatements(document any) []any {
 	return out
 }
 
-// MarketplaceRegionSecretKey is the deployment parameter that holds the region the
-// install was registered for. The stack refuses to create anywhere else.
-const MarketplaceRegionSecretKey = "region"
-
 const (
 	setupGuardID         = "SetupGuard"
 	setupGuardFunctionID = "SetupGuardFunction"
 	setupGuardRoleID     = "SetupGuardRole"
 )
+
+// Names built from the stack GUID stay within the 64-character Lambda and IAM role
+// limits whatever the buyer names the stack.
+const (
+	setupGuardName  = "nuon-setup-guard-${StackGuid}"
+	deprovisionName = "nuon-deprovision-${StackGuid}"
+)
+
+func stackGUIDSub(body string) map[string]any {
+	return map[string]any{"Fn::Sub": []any{body, map[string]any{
+		"StackGuid": map[string]any{"Fn::Select": []any{2, map[string]any{"Fn::Split": []any{"/", map[string]any{"Ref": "AWS::StackId"}}}}},
+	}}}
+}
 
 const setupGuardCode = `import datetime
 import json
@@ -843,6 +1102,13 @@ UNVERIFIED = (
 
 
 def handler(event, context):
+    try:
+        check(event, context)
+    except Exception:
+        cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=UNVERIFIED)
+
+
+def check(event, context):
     req_type = event.get("RequestType")
     if req_type == "Delete":
         cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "setup-guard")
@@ -886,6 +1152,9 @@ def handler(event, context):
             except Exception:
                 cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=UNVERIFIED)
                 return
+            if result.get("status") == "unknown":
+                cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=UNVERIFIED)
+                return
             if not result.get("active"):
                 cfnresponse.send(event, context, cfnresponse.FAILED, {}, "setup-guard", reason=ENDED)
                 return
@@ -910,10 +1179,11 @@ func addSetupGuard(resources map[string]any, pkg *MarketplacePackage) error {
 		checkURL = derived
 	}
 
-	functionName := map[string]any{"Fn::Sub": "${AWS::StackName}-setup-guard"}
+	functionName := stackGUIDSub(setupGuardName)
 	resources[setupGuardRoleID] = map[string]any{
 		"Type": "AWS::IAM::Role",
 		"Properties": map[string]any{
+			"RoleName": stackGUIDSub(setupGuardName),
 			"AssumeRolePolicyDocument": map[string]any{
 				"Version": "2012-10-17",
 				"Statement": []any{
@@ -939,7 +1209,7 @@ func addSetupGuard(resources map[string]any, pkg *MarketplacePackage) error {
 								"Effect": "Allow",
 								"Action": []string{"logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"},
 								"Resource": map[string]any{
-									"Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-setup-guard:*",
+									"Fn::Sub": stackGUIDSub("arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/" + setupGuardName + ":*")["Fn::Sub"],
 								},
 							},
 						},
@@ -997,7 +1267,7 @@ func defaultAgreementCheckURL(resources map[string]any) (string, error) {
 	if idx := strings.Index(raw, "/v1/installs/"); idx > 0 {
 		return raw[:idx] + "/v1/aws-marketplace/agreement-check", nil
 	}
-	return "", nil
+	return "", fmt.Errorf("unable to derive the agreement check URL from the phone home URL")
 }
 
 func gateOnSetupGuard(resources map[string]any) {
@@ -1041,6 +1311,7 @@ import urllib3
 http = urllib3.PoolManager()
 POLL_SECONDS = 30
 MAX_ERRORS = 10
+DEADLINE_SECONDS = 3300
 
 
 def token():
@@ -1067,7 +1338,8 @@ def handler(event, context):
         cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "deprovision")
         return
 
-    while context.get_remaining_time_in_millis() > (POLL_SECONDS + 60) * 1000:
+    event.setdefault("NuonStartedAt", time.time())
+    while context.get_remaining_time_in_millis() > (POLL_SECONDS + 60) * 1000 and time.time() - event["NuonStartedAt"] < DEADLINE_SECONDS:
         try:
             status = deprovision(event["RequestId"])
         except Exception as e:
@@ -1089,6 +1361,10 @@ def handler(event, context):
             return
         time.sleep(POLL_SECONDS)
 
+    if time.time() - event["NuonStartedAt"] >= DEADLINE_SECONDS:
+        reason = "Nuon deprovision did not finish within the custom resource timeout; it keeps running in Nuon"
+        cfnresponse.send(event, context, cfnresponse.FAILED, {}, "deprovision", reason=reason)
+        return
     boto3.client("lambda").invoke(
         FunctionName=context.invoked_function_arn,
         InvocationType="Event",
@@ -1111,10 +1387,11 @@ func addDeprovision(resources map[string]any) error {
 		return err
 	}
 
-	functionName := map[string]any{"Fn::Sub": "${AWS::StackName}-deprovision"}
+	functionName := stackGUIDSub(deprovisionName)
 	resources[deprovisionRoleID] = map[string]any{
 		"Type": "AWS::IAM::Role",
 		"Properties": map[string]any{
+			"RoleName": stackGUIDSub(deprovisionName),
 			"AssumeRolePolicyDocument": map[string]any{
 				"Version": "2012-10-17",
 				"Statement": []any{
@@ -1140,14 +1417,14 @@ func addDeprovision(resources map[string]any) error {
 								"Effect": "Allow",
 								"Action": "lambda:InvokeFunction",
 								"Resource": map[string]any{
-									"Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-deprovision",
+									"Fn::Sub": stackGUIDSub("arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:" + deprovisionName)["Fn::Sub"],
 								},
 							},
 							map[string]any{
 								"Effect": "Allow",
 								"Action": []string{"logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"},
 								"Resource": map[string]any{
-									"Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-deprovision:*",
+									"Fn::Sub": stackGUIDSub("arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/" + deprovisionName + ":*")["Fn::Sub"],
 								},
 							},
 						},

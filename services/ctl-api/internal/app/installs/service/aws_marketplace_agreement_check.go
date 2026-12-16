@@ -34,7 +34,7 @@ func (s *service) CheckAWSMarketplaceAgreement(ctx *gin.Context) {
 	}
 	unknown := AWSMarketplaceAgreementCheck{Status: "unknown"}
 
-	token := strings.TrimSpace(strings.TrimPrefix(ctx.GetHeader("Authorization"), "Bearer "))
+	token := bearerToken(ctx.GetHeader("Authorization"))
 	if req.InstallID == "" || token == "" || !s.validInstallPhoneHomeToken(ctx, req.InstallID, token) {
 		ctx.JSON(http.StatusUnauthorized, stderr.ErrResponse{Error: "unauthorized", Description: "a valid install phone home token is required"})
 		return
@@ -42,7 +42,7 @@ func (s *service) CheckAWSMarketplaceAgreement(ctx *gin.Context) {
 
 	var install app.Install
 	if err := s.db.WithContext(ctx).Where(app.Install{ID: req.InstallID}).First(&install).Error; err != nil {
-		ctx.JSON(http.StatusOK, unknown)
+		ctx.Error(err)
 		return
 	}
 	agreementID := install.Labels[app.InstallLabelAgreementID]
@@ -53,7 +53,7 @@ func (s *service) CheckAWSMarketplaceAgreement(ctx *gin.Context) {
 
 	cfg, err := s.helpers.LatestMarketplaceConfig(ctx, install.AppID)
 	if err != nil {
-		ctx.JSON(http.StatusOK, unknown)
+		ctx.Error(err)
 		return
 	}
 	seller, err := s.helpers.MarketplaceSeller(ctx, cfg.OrgID, cfg.SellerCloudConnectionID)
@@ -90,7 +90,9 @@ func (s *service) validInstallPhoneHomeToken(ctx context.Context, installID, tok
 	err := s.db.WithContext(ctx).
 		Model(&app.InstallStackVersion{}).
 		Joins("JOIN "+tokens+" ON "+tokens+".id = "+versions+".phone_home_token_id AND "+tokens+".deleted_at = 0").
-		Where(versions+".install_id = ?", installID).
+		Where(versions+".install_id = ? AND "+versions+".deleted_at = 0", installID).
+		Where(versions+".phone_home_token_revoked_at IS NULL").
+		Where(versions+".status->>'status' <> ?", app.InstallStackVersionStatusExpired).
 		Where(tokens+".token = ? AND "+tokens+".expires_at > ?", token, time.Now()).
 		Count(&count).Error
 	return err == nil && count > 0
