@@ -281,3 +281,21 @@ Sync each app, or run `nuon apps validate` in each app config directory. Add an 
 Set `ALLOWED_HOSTS_MODE` to `enforce`, or remove it.
 </Step>
 </Steps>
+
+## Restrict AWS Marketplace Nested Templates
+
+When a vendor builds an AWS Marketplace template or package, the control plane compiles the Nuon VPC and runner nested templates (`vpc_nested_template_url` and `runner_nested_template_url` in `stack.toml`) into it. Nuon attaches the workload permissions boundary to the roles in the root template only, not to roles inside nested templates. Nested template roles must instead be named with a suffix the boundary denies changes to (`-runner-instance` or `-subnet-validator-role`), and the control plane only accepts URLs under an allowed prefix, so a nested template can't add roles the boundary doesn't protect. Custom nested stacks are not affected.
+
+| Environment variable | Default |
+| --- | --- |
+| `AWS_MARKETPLACE_NESTED_TEMPLATE_URL_PREFIXES` | `https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/` |
+
+The setting is a comma-separated list on the control plane API (`ctl-api`). Setting it replaces the default, so keep the default entry if you still want the Nuon-published templates. If you host your own copies of the templates, add the prefix they are served from.
+
+- Entries must use `https` and must not contain credentials, a query or a fragment.
+- The host must match exactly. The path must start with the entry's path at a `/` boundary, so `https://example.com/templates` allows `/templates/vpc.yaml` and does not allow `/templates-other/vpc.yaml`.
+- A template URL with credentials, a query, a fragment, `.` or `..` path segments, or a repeated `/` is rejected.
+
+This is separate from `ALLOWED_HOSTS_STACK_TEMPLATES`, which applies when an app config is synced. If you also restrict `ALLOWED_HOSTS_STACK_TEMPLATES`, a URL has to pass both.
+
+A template URL outside the list fails the compile with an error that names the field, the URL and the allowed prefixes. The control plane does not start when an entry is malformed.

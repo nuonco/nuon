@@ -122,10 +122,6 @@ func TestQuickLaunchPolicyCoversInstallStack(t *testing.T) {
 		cases["cloudformation:CreateStack|"+stack+"-nested"] = "arn:aws:cloudformation:" + region + ":" + account + ":stack/" + stack + "-VPC-1ABCDEFGHIJK/0f1e2d3c"
 		cases["lambda:CreateFunction|"+stack+"-phone-home"] = "arn:aws:lambda:" + region + ":" + account + ":function:" + stack + "-RunnerPhoneHome-AbCdEfGhIjKl"
 		cases["iam:CreatePolicy|"+stack] = "arn:aws:iam::" + account + ":policy/" + stack + "-workload-boundary"
-		if strings.HasPrefix(stack, "nuon-install") {
-			cases["iam:CreateRole|"+stack+"-unnamed-nested-role"] = "arn:aws:iam::" + account + ":role/" + stack + "-RunnerAutoScalingGroup-1ABC-RunnerInstanceRole-XYZ"
-			cases["iam:PassRole|"+stack+"-unnamed-nested-role"] = "arn:aws:iam::" + account + ":role/" + stack + "-RunnerAutoScalingGroup-1ABC-RunnerInstanceRole-XYZ"
-		}
 		cases["iam:CreateInstanceProfile|"+stack] = "arn:aws:iam::" + account + ":instance-profile/" + stack + "-RunnerAutoScalingGroup-1ABCDEFGHIJK--runner-profile"
 	}
 
@@ -141,7 +137,13 @@ func TestQuickLaunchPolicyDoesNotCoverUnprefixedRoles(t *testing.T) {
 	var policy struct{ Statement []policyStatement }
 	require.NoError(t, json.Unmarshal([]byte(quickLaunchPolicy), &policy))
 
-	for _, action := range []string{"iam:CreateRole", "iam:PassRole", "iam:UpdateAssumeRolePolicy", "iam:PutRolePolicy"} {
-		assert.False(t, policyAllows(policy.Statement, action, "arn:aws:iam::111111111111:role/acme-break-glass"), action)
+	roles := []string{
+		"arn:aws:iam::111111111111:role/acme-break-glass",
+		"arn:aws:iam::111111111111:role/nuon-install-RunnerAutoScalingGroup-1ABC-RunnerInstanceRole-XYZ",
+	}
+	for _, role := range roles {
+		for _, action := range []string{"iam:CreateRole", "iam:PassRole", "iam:UpdateAssumeRolePolicy", "iam:PutRolePolicy"} {
+			assert.False(t, policyAllows(policy.Statement, action, role), "%s on %s", action, role)
+		}
 	}
 }
