@@ -43,10 +43,32 @@ func DetectTailscaleTunnels() (TailscaleTunnels, bool) {
 	if err != nil {
 		return TailscaleTunnels{}, false
 	}
-	return parseTailscaleFunnelStatus(out)
+	return parseFunnelStatusForHost(out, tailscaleHost())
+}
+
+// tailscaleHost returns this machine's current tailnet hostname. Funnel status
+// also lists hostnames the machine used before it was renamed.
+func tailscaleHost() string {
+	out, err := exec.Command("tailscale", "status", "--json").Output()
+	if err != nil {
+		return ""
+	}
+	var st struct {
+		Self struct {
+			DNSName string `json:"DNSName"`
+		} `json:"Self"`
+	}
+	if err := json.Unmarshal(out, &st); err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(st.Self.DNSName, ".")
 }
 
 func parseTailscaleFunnelStatus(raw []byte) (TailscaleTunnels, bool) {
+	return parseFunnelStatusForHost(raw, "")
+}
+
+func parseFunnelStatusForHost(raw []byte, host string) (TailscaleTunnels, bool) {
 	var st funnelStatus
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return TailscaleTunnels{}, false
@@ -55,6 +77,9 @@ func parseTailscaleFunnelStatus(raw []byte) (TailscaleTunnels, bool) {
 	var t TailscaleTunnels
 	for hostPort, allowed := range st.AllowFunnel {
 		if !allowed {
+			continue
+		}
+		if h, _, err := net.SplitHostPort(hostPort); host != "" && err == nil && h != host {
 			continue
 		}
 		web, ok := st.Web[hostPort]
