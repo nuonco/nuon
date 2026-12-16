@@ -120,6 +120,8 @@ func init() {
 	config.RegisterDefault("stack_api_url", "http://localhost:8093")
 	config.RegisterDefault("azure_runner_auth_audience", "")
 	config.RegisterDefault("public_api_url", "http://localhost:8081")
+	config.RegisterDefault("marketplace_public_url", "")
+	config.RegisterDefault("oidc_issuer_url", "")
 	config.RegisterDefault("temporal_url", "https://app.nuon.co")
 	config.RegisterDefault("telemetry_jwks", "")
 	config.RegisterDefault("telemetry_jwt_issuer", "")
@@ -466,8 +468,14 @@ type Config struct {
 	// audience. When set, runner auth accepts both, and new Azure stacks request it.
 	AzureRunnerAuthAudience string `config:"azure_runner_auth_audience"`
 	PublicAPIURL            string `config:"public_api_url" validate:"required"`
-	AdminAPIURL             string `config:"admin_api_url" validate:"required"`
-	TemporalUIURL           string `config:"temporal_ui_url" validate:"required"`
+	// MarketplacePublicURL serves AWS Marketplace callbacks when PublicAPIURL is not
+	// reachable from the internet. Empty uses PublicAPIURL.
+	MarketplacePublicURL string `config:"marketplace_public_url"`
+	// OIDCIssuerURL is the issuer AWS and Azure fetch signing keys from. Cloud trust
+	// policies pin it, so changing it breaks verified connections. Empty uses PublicAPIURL.
+	OIDCIssuerURL string `config:"oidc_issuer_url"`
+	AdminAPIURL   string `config:"admin_api_url" validate:"required"`
+	TemporalUIURL string `config:"temporal_ui_url" validate:"required"`
 
 	// flags for controlling the background workers
 	ForceSandboxMode           bool          `config:"force_sandbox_mode"`
@@ -933,6 +941,29 @@ func newURLPolicy(cfg *Config) (*urlpolicy.Policy, error) {
 		return nil, fmt.Errorf("invalid allowed hosts config: %w", err)
 	}
 	return policy, nil
+}
+
+// MarketplacePublicBaseURL is the base URL AWS Marketplace and its buyers call.
+func (c *Config) MarketplacePublicBaseURL() string {
+	if c == nil {
+		return ""
+	}
+	return c.publicURLOr(c.MarketplacePublicURL)
+}
+
+// OIDCIssuerBaseURL is the issuer for clouds that fetch the signing keys themselves.
+func (c *Config) OIDCIssuerBaseURL() string {
+	if c == nil {
+		return ""
+	}
+	return c.publicURLOr(c.OIDCIssuerURL)
+}
+
+func (c *Config) publicURLOr(override string) string {
+	if base := strings.TrimSpace(override); base != "" {
+		return strings.TrimRight(base, "/")
+	}
+	return strings.TrimRight(c.PublicAPIURL, "/")
 }
 
 func urlOrigin(raw string) string {

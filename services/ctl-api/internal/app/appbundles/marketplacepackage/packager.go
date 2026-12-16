@@ -45,7 +45,7 @@ func (p *Packager) StageDeps(cfg *app.AppConfig, mp *app.AppAWSMarketplaceConfig
 	return listings.StageDeps{
 		DB:   p.db,
 		L:    p.l,
-		URLs: awsmarketplace.PlaneDeliveryURLs(p.cfg.PublicAPIURL),
+		URLs: awsmarketplace.PlaneDeliveryURLs(p.cfg.MarketplacePublicBaseURL()),
 		Compile: func(ctx context.Context, keyPrefix, agreementCheckURL string) ([]listings.PackageFile, error) {
 			return p.Package(ctx, cfg, &cloudformation.MarketplacePackage{
 				S3BucketName:      mp.PackageBucketName,
