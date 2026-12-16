@@ -10,12 +10,14 @@ import (
 
 	"github.com/distribution/distribution/v3/configuration"
 	"github.com/distribution/distribution/v3/registry"
+	"github.com/distribution/distribution/v3/registry/auth"
 	_ "github.com/distribution/distribution/v3/registry/storage/driver/filesystem"
 	_ "github.com/distribution/distribution/v3/registry/storage/driver/s3-aws"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/ociregistrytoken"
 )
 
 type Params struct {
@@ -40,6 +42,16 @@ func New(params Params) (*Server, error) {
 	}
 	if os.Getenv("OTEL_TRACES_EXPORTER") == "" {
 		os.Setenv("OTEL_TRACES_EXPORTER", "none")
+	}
+
+	signer, err := ociregistrytoken.New(params.Cfg.EmbeddedRegistryTokenSecret)
+	if err != nil {
+		return nil, err
+	}
+	if err := auth.Register(authName, func(map[string]any) (auth.AccessController, error) {
+		return &accessController{signer: signer}, nil
+	}); err != nil {
+		return nil, fmt.Errorf("unable to register registry auth: %w", err)
 	}
 
 	ctx := context.Background()
@@ -74,7 +86,11 @@ func New(params Params) (*Server, error) {
 }
 
 func registryConfig(cfg *internal.Config) *configuration.Configuration {
-	out := &configuration.Configuration{Storage: storageConfig(cfg)}
+	out := &configuration.Configuration{
+		Storage: storageConfig(cfg),
+		Auth:    configuration.Auth{authName: configuration.Parameters{}},
+	}
+	out.HTTP.RelativeURLs = true
 	out.Log.Level = "info"
 	out.Log.Formatter = "json"
 	out.Log.AccessLog.Disabled = true

@@ -33,6 +33,9 @@ func NewStore(params StoreParams) (Store, error) {
 	if provider == "" {
 		provider = cfg.BlobStorageProvider
 	}
+	if provider == "filesystem" {
+		return NewDisabled(), nil
+	}
 	if strings.TrimSpace(cfg.AppBundleStorageBucket) == "" {
 		if cfg.AppBundleStorageProvider != "" && cfg.AppBundleStorageProvider != cfg.BlobStorageProvider {
 			return nil, errors.New("a dedicated app bundle bucket is required when overriding the blob storage provider")
