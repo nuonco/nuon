@@ -76,8 +76,7 @@
         "arn:aws:iam::*:role/inl*",
         "arn:aws:iam::*:role/run*",
         "arn:aws:iam::*:role/nuon-setup-guard-*",
-        "arn:aws:iam::*:role/nuon-deprovision-*",
-        "arn:aws:iam::*:role/nuon-install*"
+        "arn:aws:iam::*:role/nuon-deprovision-*"
       ]
     },
     {
@@ -87,8 +86,7 @@
         "arn:aws:iam::*:role/inl*",
         "arn:aws:iam::*:role/run*",
         "arn:aws:iam::*:role/nuon-setup-guard-*",
-        "arn:aws:iam::*:role/nuon-deprovision-*",
-        "arn:aws:iam::*:role/nuon-install*"
+        "arn:aws:iam::*:role/nuon-deprovision-*"
       ],
       "Condition": {
         "StringEquals": {

@@ -55,6 +55,9 @@ type AppAppAWSMarketplaceConfig struct {
 	// listing
 	Listing *ConfigAWSMarketplaceListingConfig `json:"listing,omitempty"`
 
+	// listing branch
+	ListingBranch string `json:"listing_branch,omitempty"`
+
 	// org id
 	OrgID string `json:"org_id,omitempty"`
 
