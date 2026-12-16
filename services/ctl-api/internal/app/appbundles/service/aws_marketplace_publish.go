@@ -93,7 +93,8 @@ func (s *service) StageAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	cfg, err := s.appsHelpers.GetAppBundleAppConfig(ctx, org.ID, ctx.Param("app_id"), ctx.Param("config_id"))
+	reqCtx := ctx.Request.Context()
+	cfg, err := s.appsHelpers.GetAppBundleAppConfig(reqCtx, org.ID, ctx.Param("app_id"), ctx.Param("config_id"))
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -107,7 +108,7 @@ func (s *service) StageAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 	}
 
 	var mp app.AppAWSMarketplaceConfig
-	if err := s.db.WithContext(ctx).Where(app.AppAWSMarketplaceConfig{AppConfigID: cfg.ID}).First(&mp).Error; err != nil {
+	if err := s.db.WithContext(reqCtx).Where(app.AppAWSMarketplaceConfig{AppConfigID: cfg.ID}).First(&mp).Error; err != nil {
 		ctx.Error(stderr.ErrUser{Err: err, Description: "the app config has no aws_marketplace config"})
 		return
 	}
@@ -126,9 +127,9 @@ func (s *service) StageAppConfigAWSMarketplacePackage(ctx *gin.Context) {
 		return
 	}
 
-	staged, err := s.stageMarketplacePackage(ctx, cfg, &mp, req)
+	staged, err := s.stageMarketplacePackage(reqCtx, cfg, &mp, req)
 	if err != nil {
-		ctx.Error(err)
+		ctx.Error(marketplaceCatalogError(err))
 		return
 	}
 	ctx.JSON(http.StatusOK, staged)
@@ -219,6 +220,9 @@ func (s *service) stageMarketplacePackage(ctx context.Context, cfg *app.AppConfi
 		if err != nil {
 			return nil, err
 		}
+		if revision, err = listings.RetryRevision(ctx, s.db, cfg.AppID, mp.SaaSProductID, revision); err != nil {
+			return nil, err
+		}
 		match, err := awsmarketplace.QuickLaunchURLsMatch(entity, mp.DeliveryOptionID, urls)
 		if err != nil {
 			return nil, stderr.ErrUser{Err: err, Description: err.Error()}
@@ -235,9 +239,10 @@ func (s *service) stageMarketplacePackage(ctx context.Context, cfg *app.AppConfi
 		if err != nil {
 			return nil, err
 		}
+		doneCtx := context.WithoutCancel(ctx)
 		out.ChangeSetID = id
 		out.DeliveryOptionID = deliveryOptionID
-		s.recordMarketplaceChangeSet(ctx, &app.AppAWSMarketplaceChangeSet{
+		s.recordMarketplaceChangeSet(doneCtx, &app.AppAWSMarketplaceChangeSet{
 			OrgID:          cfg.OrgID,
 			AppID:          cfg.AppID,
 			AppConfigID:    cfg.ID,
@@ -251,7 +256,7 @@ func (s *service) stageMarketplacePackage(ctx context.Context, cfg *app.AppConfi
 			LaunchURL:      urls.LaunchURL,
 		})
 		marker.SubmittedHash, marker.SubmittedProductID, marker.ChangeSetID = hash, mp.SaaSProductID, id
-		if err := writeMarketplaceLatestPackage(ctx, s3c, mp.PackageBucketName, marker); err != nil {
+		if err := writeMarketplaceLatestPackage(doneCtx, s3c, mp.PackageBucketName, marker); err != nil {
 			return nil, err
 		}
 	} else if change, ok := awsmarketplace.FulfillmentURLChange(mp.SaaSProductID, entity, urls); req.Submit && ok {
@@ -261,7 +266,7 @@ func (s *service) stageMarketplacePackage(ctx context.Context, cfg *app.AppConfi
 			return nil, err
 		}
 		out.ChangeSetID = id
-		s.recordMarketplaceChangeSet(ctx, &app.AppAWSMarketplaceChangeSet{
+		s.recordMarketplaceChangeSet(context.WithoutCancel(ctx), &app.AppAWSMarketplaceChangeSet{
 			OrgID:          cfg.OrgID,
 			AppID:          cfg.AppID,
 			AppConfigID:    cfg.ID,
@@ -375,7 +380,8 @@ func (s *service) CreateAppAWSMarketplaceContainerVersion(ctx *gin.Context) {
 		ctx.Error(stderr.ErrUser{Err: fmt.Errorf("invalid version %q", req.Version), Description: "version must be letters, digits, dots, dashes or underscores"})
 		return
 	}
-	mp, catalog, err := s.marketplaceCatalog(ctx)
+	reqCtx := ctx.Request.Context()
+	mp, catalog, err := s.marketplaceCatalog(reqCtx, ctx.Param("app_id"))
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -393,13 +399,18 @@ func (s *service) CreateAppAWSMarketplaceContainerVersion(ctx *gin.Context) {
 		ctx.Error(stderr.ErrUser{Err: err, Description: err.Error()})
 		return
 	}
-	token := sha256.Sum256([]byte(mp.ContainerProductID + "\x00" + req.Version))
-	id, err := catalog.StartChangeSet(ctx, "nuon-container-"+req.Version, "nuon-cv-"+hex.EncodeToString(token[:])[:28], []awsmarketplace.Change{change})
+	revision, err := listings.RetryRevision(reqCtx, s.db, mp.AppID, mp.ContainerProductID, "")
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
-	s.recordMarketplaceChangeSet(ctx, &app.AppAWSMarketplaceChangeSet{
+	token := awsmarketplace.ChangeRequestToken("nuon-cv-", revision, change)
+	id, err := catalog.StartChangeSet(reqCtx, "nuon-container-"+req.Version, token, []awsmarketplace.Change{change})
+	if err != nil {
+		ctx.Error(marketplaceCatalogError(err))
+		return
+	}
+	s.recordMarketplaceChangeSet(context.WithoutCancel(reqCtx), &app.AppAWSMarketplaceChangeSet{
 		OrgID:       mp.OrgID,
 		AppID:       mp.AppID,
 		AppConfigID: mp.AppConfigID,
@@ -427,23 +438,54 @@ func (s *service) CreateAppAWSMarketplaceContainerVersion(ctx *gin.Context) {
 // @Failure		500	{object}	stderr.ErrResponse
 // @Router			/v1/apps/{app_id}/aws-marketplace/change-sets/{change_set_id} [get]
 func (s *service) GetAppAWSMarketplaceChangeSet(ctx *gin.Context) {
-	_, catalog, err := s.marketplaceCatalog(ctx)
+	org, err := cctx.OrgFromContext(ctx)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
-	cs, err := catalog.DescribeChangeSet(ctx, ctx.Param("change_set_id"))
+	reqCtx := ctx.Request.Context()
+	var cs app.AppAWSMarketplaceChangeSet
+	if err := s.db.WithContext(reqCtx).
+		Where(app.AppAWSMarketplaceChangeSet{OrgID: org.ID, AppID: ctx.Param("app_id"), ChangeSetID: ctx.Param("change_set_id")}).
+		First(&cs).Error; err != nil {
+		ctx.Error(fmt.Errorf("unable to get aws marketplace change set: %w", err))
+		return
+	}
+	catalog, err := s.changeSetCatalog(reqCtx, &cs, nil)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
-	ctx.JSON(http.StatusOK, cs)
+	live, err := listings.RefreshChangeSet(reqCtx, s.db, s.l, catalog, &cs, 0)
+	if err == nil && live == nil {
+		live, err = catalog.DescribeChangeSet(reqCtx, cs.ChangeSetID)
+	}
+	if err != nil {
+		ctx.Error(marketplaceCatalogError(err))
+		return
+	}
+	if unsettledListingChangeSet(&cs) {
+		s.settleListingChangeSets(reqCtx, catalog, cs.AppID)
+	}
+	ctx.JSON(http.StatusOK, live)
 }
 
-func (s *service) marketplaceCatalog(ctx *gin.Context) (*app.AppAWSMarketplaceConfig, awsmarketplace.CatalogClient, error) {
-	mp, err := s.installsHelpers.LatestMarketplaceConfig(ctx, ctx.Param("app_id"))
+func marketplaceCatalogError(err error) error {
+	switch {
+	case awsmarketplace.IsResourceInUse(err):
+		return stderr.ErrConflict{Err: err, Description: "AWS Marketplace is still processing another change set for this product; wait for it to finish and try again"}
+	case awsmarketplace.IsValidation(err):
+		return stderr.ErrUser{Err: err, Description: err.Error()}
+	case awsmarketplace.IsNotFound(err):
+		return stderr.ErrNotFound{Err: err, Description: err.Error()}
+	}
+	return err
+}
+
+func (s *service) marketplaceCatalog(ctx context.Context, appID string) (*app.AppAWSMarketplaceConfig, awsmarketplace.CatalogClient, error) {
+	mp, err := s.installsHelpers.LatestMarketplaceConfig(ctx, appID)
 	if err != nil {
-		mp, err = listings.LatestSellerConfig(ctx, s.db, ctx.Param("app_id"))
+		mp, err = listings.LatestSellerConfig(ctx, s.db, appID)
 	}
 	if err != nil {
 		return nil, nil, stderr.ErrUser{Err: err, Description: "the app has no aws_marketplace config with a seller connection"}

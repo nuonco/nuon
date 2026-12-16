@@ -44,7 +44,9 @@ export const failedRunbookStep = (connection: TCloudConnection) =>
         : (connection.preset === 'stacks' &&
               /CloudFormation/i.test(connection.status_message || '')) ||
             (connection.preset === 'ecr' &&
-              /ECR/i.test(connection.status_message || ''))
+              /ECR/i.test(connection.status_message || '')) ||
+            (connection.preset === 'aws-marketplace-seller' &&
+              /aws-marketplace:/i.test(connection.status_message || ''))
           ? 3
           : 2
 
@@ -61,6 +63,10 @@ export const ConnectionPolicies = ({
   const isGCP = connection.platform === 'gcp'
   const isAzure = connection.platform === 'azure'
   const isImage = isImagePreset(connection.preset)
+  const hasPermissionsStep =
+    connection.preset === 'stacks' ||
+    connection.preset === 'aws-marketplace-seller' ||
+    isImage
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <section
@@ -99,7 +105,7 @@ export const ConnectionPolicies = ({
           </CodeBlock>
         </Expand>
       </section>
-      {connection.preset === 'stacks' || isImage ? (
+      {hasPermissionsStep ? (
         <section
           id="runbook-step-3"
           className="flex min-w-0 flex-col gap-3 scroll-mt-6"

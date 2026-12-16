@@ -2,14 +2,17 @@ package helpers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/aws/credentials"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 )
 
@@ -62,18 +65,16 @@ func (h *Helpers) MarketplaceSellerAWSConfig(ctx context.Context, orgID, connect
 }
 
 // LatestMarketplaceConfig returns the AWS Marketplace settings from the app's
-// most recent config that declares a SaaS product and seller connection.
+// current config when it declares a SaaS product and seller connection.
 func (h *Helpers) LatestMarketplaceConfig(ctx context.Context, appID string) (*app.AppAWSMarketplaceConfig, error) {
-	var cfg app.AppAWSMarketplaceConfig
-	if err := h.db.WithContext(ctx).
-		Where(app.AppAWSMarketplaceConfig{AppID: appID}).
-		Where("saas_product_id IS NOT NULL AND saas_product_id != ''").
-		Where("seller_cloud_connection_id IS NOT NULL AND seller_cloud_connection_id != ''").
-		Order("created_at DESC").
-		First(&cfg).Error; err != nil {
-		return nil, fmt.Errorf("app %s has no aws_marketplace config with a saas_product_id and seller_cloud_connection_id: %w", appID, err)
+	cfg, err := listings.CurrentConfig(ctx, h.db, appID)
+	if err != nil {
+		return nil, err
 	}
-	return &cfg, nil
+	if cfg.SaaSProductID == "" || cfg.SellerCloudConnectionID == "" {
+		return nil, fmt.Errorf("app %s has no aws_marketplace config with a saas_product_id and seller_cloud_connection_id: %w", appID, gorm.ErrRecordNotFound)
+	}
+	return cfg, nil
 }
 
 // MarketplaceConfigsForProduct returns the current Marketplace config of each
@@ -123,6 +124,16 @@ func MarketplaceInstallLabels(agreementID, accountID, status string) map[string]
 // SuspendMarketplaceInstall stops automatic approvals so nothing new is applied
 // in the buyer's account after their agreement ends.
 func (h *Helpers) SuspendMarketplaceInstall(ctx context.Context, install *app.Install, status string) error {
+	if _, saved := install.Labels[app.InstallLabelPreSuspendApproval]; !saved {
+		var cfg app.InstallConfig
+		err := h.db.WithContext(ctx).Where(app.InstallConfig{InstallID: install.ID}).First(&cfg).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("unable to get install config: %w", err)
+		}
+		if cfg.ApprovalOption != "" {
+			install.Labels.Merge(map[string]string{app.InstallLabelPreSuspendApproval: string(cfg.ApprovalOption)})
+		}
+	}
 	if err := h.db.WithContext(ctx).
 		Model(&app.InstallConfig{}).
 		Where(app.InstallConfig{InstallID: install.ID}).

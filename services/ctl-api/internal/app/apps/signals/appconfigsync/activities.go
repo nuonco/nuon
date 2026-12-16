@@ -171,7 +171,7 @@ func (a *Activities) finalizeAppConfigSync(ctx context.Context, req *FinalizeApp
 		}
 	}
 
-	if err := marketplacelisting.EnqueueIfManaged(ctx, a.deps.DB, a.queueClient, req.AppID); err != nil {
+	if err := marketplacelisting.EnqueueIfManaged(ctx, a.deps.DB, a.queueClient, req.AppID, req.AppConfigID); err != nil {
 		a.l.Warn("unable to enqueue aws marketplace listing reconcile",
 			zap.String("app_id", req.AppID),
 			zap.Error(err))

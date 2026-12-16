@@ -52,16 +52,6 @@ func (a *Activities) CheckAWSMarketplaceAgreement(ctx context.Context, req Check
 	if err != nil {
 		return nil, err
 	}
-	if helpers.MarketplaceAgreementEnded(&install) {
-		// Suspension and grace scheduling are separate writes, so a suspended
-		// install may still be missing its grace emitter.
-		status := install.Labels[app.InstallLabelAgreementStatus]
-		result, err := a.helpers.EndMarketplaceAgreement(ctx, &install, cfg, agreementID, status)
-		if err != nil {
-			return nil, err
-		}
-		return &CheckAWSMarketplaceAgreementResponse{Result: result, Status: status}, nil
-	}
 	seller, err := a.helpers.MarketplaceSeller(ctx, cfg.OrgID, cfg.SellerCloudConnectionID)
 	if err != nil {
 		return nil, err
@@ -71,8 +61,17 @@ func (a *Activities) CheckAWSMarketplaceAgreement(ctx context.Context, req Check
 		return nil, err
 	}
 	if !awsmarketplace.IsEndedStatus(agreement.Status) {
+		if helpers.MarketplaceAgreementEnded(&install) {
+			if err := a.helpers.ReactivateMarketplaceInstall(ctx, &install, agreementID, agreement.Status); err != nil {
+				return nil, err
+			}
+			return &CheckAWSMarketplaceAgreementResponse{Result: "reactivated", Status: agreement.Status}, nil
+		}
 		return &CheckAWSMarketplaceAgreementResponse{Result: "active", Status: agreement.Status}, nil
 	}
+	// Suspension and grace scheduling are separate writes, so a suspended
+	// install may still be missing its grace emitter, or have one that fired
+	// without starting the teardown.
 	result, err := a.helpers.EndMarketplaceAgreement(ctx, &install, cfg, agreementID, agreement.Status)
 	if err != nil {
 		return nil, err

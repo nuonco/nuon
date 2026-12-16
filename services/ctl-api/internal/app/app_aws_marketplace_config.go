@@ -25,6 +25,7 @@ const (
 	InstallLabelBuyerAccountID     = "aws-marketplace-account-id"
 	InstallLabelAgreementStatus    = "marketplace-agreement"
 	InstallLabelLegacyAgreementKey = "aws_marketplace_agreement_id"
+	InstallLabelPreSuspendApproval = "marketplace-pre-suspend-approval"
 )
 
 var nonOCIRepoLeafChars = regexp.MustCompile(`[^a-z0-9._-]+`)
@@ -58,9 +59,18 @@ type AppAWSMarketplaceConfig struct {
 	Listing *config.AWSMarketplaceListingConfig `json:"listing,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"listing,omitempty"`
 }
 
+// AWSMarketplaceAgreementCheckEmitter is the hourly install cron that rechecks the
+// buyer's agreement with AWS.
+const AWSMarketplaceAgreementCheckEmitter = "aws-marketplace-agreement-check"
+
+// ControlPlaneInstallCronEmitters only call AWS from the control plane, so they keep
+// running while the install's runner is offline or disabled.
+var ControlPlaneInstallCronEmitters = []string{AWSMarketplaceAgreementCheckEmitter}
+
 // DefaultAWSMarketplaceGracePeriod is how long an install keeps running after its
-// agreement ends when the app sets no grace_period, so a buyer who cancels by
-// mistake can resubscribe.
+// agreement ends when the app sets no grace_period. AWS can still reinstate the
+// same agreement in that window; subscribing again creates a new agreement and a
+// new install.
 const DefaultAWSMarketplaceGracePeriod = 7 * 24 * time.Hour
 
 func (a *AppAWSMarketplaceConfig) GracePeriodDuration() time.Duration {
@@ -83,6 +93,14 @@ func (a *AppAWSMarketplaceConfig) Indexes(db *gorm.DB) []migrations.Index {
 		{
 			Name:    indexes.Name(db, &AppAWSMarketplaceConfig{}, "app_config_id"),
 			Columns: []string{"app_config_id"},
+		},
+		{
+			Name:    indexes.Name(db, &AppAWSMarketplaceConfig{}, "saas_product_id"),
+			Columns: []string{"saas_product_id"},
+		},
+		{
+			Name:    indexes.Name(db, &AppAWSMarketplaceConfig{}, "app_id_created_at"),
+			Columns: []string{"app_id", "created_at DESC"},
 		},
 	}
 }

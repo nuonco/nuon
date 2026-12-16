@@ -320,5 +320,9 @@ func (m *Migrations) All() []migrations.Migration {
 			Name: "161-scoped-invite-bindings",
 			Fn:   m.Migration161ScopedInviteBindings,
 		},
+		migrations.Migration{
+			Name: "162-dedupe-app-aws-marketplace-configs",
+			Fn:   m.Migration162DedupeAppAWSMarketplaceConfigs,
+		},
 	)
 }

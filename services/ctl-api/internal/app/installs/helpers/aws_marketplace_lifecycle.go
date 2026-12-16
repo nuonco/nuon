@@ -17,13 +17,14 @@ import (
 	emitterclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/emitter/client"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/queuenames"
 	queuesignal "github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/request"
 )
 
 const (
 	MarketplaceGraceSignalType          = "aws-marketplace-grace-expired"
 	MarketplaceAgreementCheckSignalType = "aws-marketplace-agreement-check"
 
-	marketplaceAgreementCheckEmitter  = "aws-marketplace-agreement-check"
+	marketplaceAgreementCheckEmitter  = app.AWSMarketplaceAgreementCheckEmitter
 	marketplaceAgreementCheckSchedule = "0 * * * *"
 )
 
@@ -37,21 +38,42 @@ func (h *Helpers) EndMarketplaceAgreement(ctx context.Context, install *app.Inst
 	} else if err := h.SuspendMarketplaceInstall(ctx, install, status); err != nil {
 		return "", err
 	}
-	if err := h.scheduleMarketplaceGraceExpiry(ctx, install.ID, agreementID, time.Now().Add(cfg.GracePeriodDuration())); err != nil {
+	if err := h.scheduleMarketplaceGraceExpiry(ctx, install, agreementID, time.Now().Add(cfg.GracePeriodDuration())); err != nil {
 		return "", err
 	}
 	return result, nil
 }
 
-func (h *Helpers) scheduleMarketplaceGraceExpiry(ctx context.Context, installID, agreementID string, at time.Time) error {
-	q, err := h.installSignalsQueue(ctx, installID)
+func marketplaceGraceEmitterName(agreementID string) string {
+	return "aws-marketplace-grace-" + agreementID
+}
+
+// scheduleMarketplaceGraceExpiry is idempotent while a grace timer is pending. A
+// timer that already fired without starting a teardown means the expiry failed
+// after its retries, so it fires again right away instead of waiting for a new
+// grace period.
+func (h *Helpers) scheduleMarketplaceGraceExpiry(ctx context.Context, install *app.Install, agreementID string, at time.Time) error {
+	q, err := h.installSignalsQueue(ctx, install.ID)
 	if err != nil {
 		return err
 	}
-	name := "aws-marketplace-grace-" + agreementID
-	exists, err := h.emitterExists(ctx, q.ID, name)
-	if err != nil || exists {
+	name := marketplaceGraceEmitterName(agreementID)
+	existing, err := h.findEmitter(ctx, q.ID, name)
+	if err != nil {
 		return err
+	}
+	if existing != nil {
+		if !existing.Fired {
+			return nil
+		}
+		wf, err := h.MarketplaceDeprovisionWorkflow(ctx, install, agreementID)
+		if err != nil || wf != nil {
+			return err
+		}
+		if err := h.removeEmitter(ctx, existing); err != nil {
+			return err
+		}
+		at = time.Now()
 	}
 	if _, err := h.emitterClient.CreateEmitter(queueOwnerContext(ctx, q), &emitterclient.CreateEmitterRequest{
 		QueueID:     q.ID,
@@ -61,11 +83,96 @@ func (h *Helpers) scheduleMarketplaceGraceExpiry(ctx context.Context, installID,
 		ScheduledAt: &at,
 		SignalType:  MarketplaceGraceSignalType,
 		SignalTemplate: queuesignal.NewRaw(MarketplaceGraceSignalType, map[string]any{
-			"install_id":   installID,
+			"install_id":   install.ID,
 			"agreement_id": agreementID,
 		}),
 	}); err != nil {
 		return fmt.Errorf("unable to schedule grace period expiry: %w", err)
+	}
+	return nil
+}
+
+// ReactivateMarketplaceInstall undoes SuspendMarketplaceInstall when AWS reports
+// the agreement live again. It drops the grace timer, so an agreement that ends
+// later gets a full grace period.
+func (h *Helpers) ReactivateMarketplaceInstall(ctx context.Context, install *app.Install, agreementID, status string) error {
+	approval := app.InstallApprovalOptionApproveAll
+	if saved := app.InstallApprovalOption(install.Labels[app.InstallLabelPreSuspendApproval]); saved == app.InstallApprovalOptionPrompt {
+		approval = saved
+	}
+	if err := h.db.WithContext(ctx).
+		Model(&app.InstallConfig{}).
+		Where(app.InstallConfig{InstallID: install.ID}).
+		Update("approval_option", approval).Error; err != nil {
+		return fmt.Errorf("unable to set install approval option: %w", err)
+	}
+	install.Labels.RemoveKeys([]string{app.InstallLabelPreSuspendApproval})
+	if err := h.SetMarketplaceAgreementStatus(ctx, install, status); err != nil {
+		return err
+	}
+	return h.deleteInstallEmitter(ctx, install.ID, marketplaceGraceEmitterName(agreementID))
+}
+
+// DeleteMarketplaceAgreementCheck stops the hourly agreement check once the
+// install is being torn down or forgotten.
+func (h *Helpers) DeleteMarketplaceAgreementCheck(ctx context.Context, installID string) error {
+	return h.deleteInstallEmitter(ctx, installID, marketplaceAgreementCheckEmitter)
+}
+
+// MarketplaceDeprovisionRequest is the idempotency key of the teardown an ended
+// agreement starts.
+func MarketplaceDeprovisionRequest(agreementID string) (string, string, error) {
+	hash, err := request.Hash(map[string]string{"agreement_id": agreementID})
+	if err != nil {
+		return "", "", err
+	}
+	return "aws-marketplace-deprovision-" + agreementID, hash, nil
+}
+
+// MarketplaceDeprovisionWorkflow returns the teardown already started for the
+// agreement, or nil when there is none.
+func (h *Helpers) MarketplaceDeprovisionWorkflow(ctx context.Context, install *app.Install, agreementID string) (*app.Workflow, error) {
+	requestID, _, err := MarketplaceDeprovisionRequest(agreementID)
+	if err != nil {
+		return nil, err
+	}
+	wf, err := h.lookupIdempotentWorkflow(ctx, install, IdempotentInstallWorkflowRequest{
+		WorkflowType: app.WorkflowTypeDeprovision,
+		RequestID:    requestID,
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("unable to look up aws marketplace deprovision: %w", err)
+	}
+	return wf, nil
+}
+
+func (h *Helpers) deleteInstallEmitter(ctx context.Context, installID, name string) error {
+	var q app.Queue
+	err := h.db.WithContext(ctx).
+		Where(app.Queue{OwnerID: installID, Name: queuenames.InstallSignalsQueueName}).
+		First(&q).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("unable to find install signals queue: %w", err)
+	}
+	existing, err := h.findEmitter(ctx, q.ID, name)
+	if err != nil || existing == nil {
+		return err
+	}
+	return h.removeEmitter(ctx, existing)
+}
+
+func (h *Helpers) removeEmitter(ctx context.Context, em *app.QueueEmitter) error {
+	if _, err := h.emitterClient.StopEmitter(ctx, em.ID); err != nil {
+		return fmt.Errorf("unable to stop %s emitter: %w", em.Name, err)
+	}
+	if err := h.emitterClient.DeleteEmitter(ctx, em.ID); err != nil {
+		return fmt.Errorf("unable to delete %s emitter: %w", em.Name, err)
 	}
 	return nil
 }
@@ -78,8 +185,8 @@ func (h *Helpers) EnsureMarketplaceAgreementCheck(ctx context.Context, installID
 	if err != nil {
 		return err
 	}
-	exists, err := h.emitterExists(ctx, q.ID, marketplaceAgreementCheckEmitter)
-	if err != nil || exists {
+	existing, err := h.findEmitter(ctx, q.ID, marketplaceAgreementCheckEmitter)
+	if err != nil || existing != nil {
 		return err
 	}
 	if _, err := h.emitterClient.CreateEmitter(queueOwnerContext(ctx, q), &emitterclient.CreateEmitterRequest{
@@ -120,18 +227,18 @@ func queueOwnerContext(ctx context.Context, q *app.Queue) context.Context {
 	return ctx
 }
 
-func (h *Helpers) emitterExists(ctx context.Context, queueID, name string) (bool, error) {
+func (h *Helpers) findEmitter(ctx context.Context, queueID, name string) (*app.QueueEmitter, error) {
 	var existing app.QueueEmitter
 	err := h.db.WithContext(ctx).
 		Where(app.QueueEmitter{QueueID: queueID, Name: name}).
 		First(&existing).Error
 	if err == nil {
-		return true, nil
+		return &existing, nil
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
+		return nil, nil
 	}
-	return false, fmt.Errorf("unable to check %s emitter: %w", name, err)
+	return nil, fmt.Errorf("unable to check %s emitter: %w", name, err)
 }
 
 func MarketplaceAgreementEnded(install *app.Install) bool {

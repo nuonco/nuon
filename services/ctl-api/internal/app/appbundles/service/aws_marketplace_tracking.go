@@ -5,16 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/pkg/config"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	cloudconnections "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
@@ -100,8 +104,45 @@ func (s *service) recordMarketplaceChangeSet(ctx context.Context, cs *app.AppAWS
 }
 
 func (s *service) refreshMarketplaceChangeSet(ctx context.Context, catalog awsmarketplace.CatalogClient, cs *app.AppAWSMarketplaceChangeSet) error {
-	_, err := listings.RefreshChangeSet(ctx, s.db, s.l, catalog, cs, marketplaceChangeSetRefreshInterval)
-	return err
+	if cs.Status.Terminal() || cs.ID == "" {
+		return nil
+	}
+	previous := cs.RefreshedAt
+	claimedAt, claimed, err := s.claimMarketplaceChangeSetRefresh(ctx, cs)
+	if err != nil || !claimed {
+		return err
+	}
+	if _, err := listings.RefreshChangeSet(ctx, s.db, s.l, catalog, cs, 0); err != nil {
+		s.releaseMarketplaceChangeSetRefresh(context.WithoutCancel(ctx), cs, claimedAt, previous)
+		return err
+	}
+	return nil
+}
+
+func (s *service) claimMarketplaceChangeSetRefresh(ctx context.Context, cs *app.AppAWSMarketplaceChangeSet) (time.Time, bool, error) {
+	// Postgres keeps microseconds; the release matches on the exact stored value.
+	now := time.Now().Truncate(time.Microsecond)
+	res := s.db.WithContext(ctx).
+		Model(&app.AppAWSMarketplaceChangeSet{}).
+		Where(app.AppAWSMarketplaceChangeSet{ID: cs.ID}).
+		Where("refreshed_at IS NULL OR refreshed_at < ?", now.Add(-marketplaceChangeSetRefreshInterval)).
+		Update("refreshed_at", now)
+	if res.Error != nil {
+		return now, false, fmt.Errorf("unable to claim refresh of change set %s: %w", cs.ChangeSetID, res.Error)
+	}
+	return now, res.RowsAffected > 0, nil
+}
+
+// releaseMarketplaceChangeSetRefresh undoes a claim whose read from AWS
+// failed, so the next request reads again instead of serving the stored
+// status until the claim expires.
+func (s *service) releaseMarketplaceChangeSetRefresh(ctx context.Context, cs *app.AppAWSMarketplaceChangeSet, claimedAt time.Time, previous *time.Time) {
+	if err := s.db.WithContext(ctx).
+		Model(&app.AppAWSMarketplaceChangeSet{}).
+		Where(app.AppAWSMarketplaceChangeSet{ID: cs.ID, RefreshedAt: &claimedAt}).
+		Update("refreshed_at", previous).Error; err != nil {
+		s.l.Warn("unable to release aws marketplace change set refresh", zap.String("change_set_id", cs.ChangeSetID), zap.Error(err))
+	}
 }
 
 // @ID			GetAppAWSMarketplaceChangeSets
@@ -139,28 +180,98 @@ func (s *service) GetAppAWSMarketplaceChangeSets(ctx *gin.Context) {
 		ctx.Error(err)
 		return
 	}
-	s.refreshPendingChangeSets(ctx, sets)
+	s.refreshPendingChangeSets(ctx.Request.Context(), sets)
 	ctx.JSON(http.StatusOK, sets)
 }
 
-func (s *service) refreshPendingChangeSets(ctx *gin.Context, sets []app.AppAWSMarketplaceChangeSet) {
-	var catalog awsmarketplace.CatalogClient
+func (s *service) refreshPendingChangeSets(ctx context.Context, sets []app.AppAWSMarketplaceChangeSet) {
+	catalogs := map[string]awsmarketplace.CatalogClient{}
+	var settleCatalog awsmarketplace.CatalogClient
 	for i := range sets {
-		if sets[i].Status.Terminal() {
+		cs := &sets[i]
+		running := !cs.Status.Terminal()
+		if !running && !unsettledListingChangeSet(cs) {
 			continue
 		}
-		if catalog == nil {
-			_, c, err := s.marketplaceCatalog(ctx)
-			if err != nil {
-				s.l.Warn("unable to refresh aws marketplace change sets", zap.Error(err))
-				return
-			}
-			catalog = c
+		catalog, err := s.changeSetCatalog(ctx, cs, catalogs)
+		if err != nil {
+			s.l.Warn("unable to refresh aws marketplace change set", zap.String("change_set_id", cs.ChangeSetID), zap.Error(err))
+			continue
 		}
-		if err := s.refreshMarketplaceChangeSet(ctx, catalog, &sets[i]); err != nil {
-			s.l.Warn("unable to refresh aws marketplace change set", zap.String("change_set_id", sets[i].ChangeSetID), zap.Error(err))
+		if running {
+			if err := s.refreshMarketplaceChangeSet(ctx, catalog, cs); err != nil {
+				s.l.Warn("unable to refresh aws marketplace change set", zap.String("change_set_id", cs.ChangeSetID), zap.Error(err))
+				continue
+			}
+		}
+		if settleCatalog == nil && unsettledListingChangeSet(cs) {
+			settleCatalog = catalog
 		}
 	}
+	if settleCatalog != nil {
+		s.settleListingChangeSets(ctx, settleCatalog, sets[0].AppID)
+	}
+}
+
+func unsettledListingChangeSet(cs *app.AppAWSMarketplaceChangeSet) bool {
+	return cs.Kind.IsListing() && cs.Status.Terminal() && cs.SettledAt == nil
+}
+
+// settleListingChangeSets records finished listing change sets on the app's
+// listing. No worker follows a publish change set to its end, so a change set
+// read is often the first to see it finish.
+func (s *service) settleListingChangeSets(ctx context.Context, catalog awsmarketplace.CatalogClient, appID string) {
+	listing, err := listings.Get(ctx, s.db, appID)
+	if err == nil && listing != nil {
+		err = listings.SettleFinished(ctx, s.db, catalog, listing)
+	}
+	if err != nil {
+		s.l.Warn("unable to settle aws marketplace listing change sets", zap.String("app_id", appID), zap.Error(err))
+	}
+}
+
+// changeSetCatalog reads a change set through the seller connection of the app
+// config that started it, because the app may have switched seller accounts
+// after it started. Change sets without a recorded config use the current one.
+func (s *service) changeSetCatalog(ctx context.Context, cs *app.AppAWSMarketplaceChangeSet, catalogs map[string]awsmarketplace.CatalogClient) (awsmarketplace.CatalogClient, error) {
+	connectionID, err := s.changeSetSellerConnectionID(ctx, cs)
+	if err != nil {
+		return nil, err
+	}
+	if catalog, ok := catalogs[connectionID]; ok {
+		return catalog, nil
+	}
+	sellerCfg, err := s.installsHelpers.MarketplaceSellerAWSConfig(ctx, cs.OrgID, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	catalog := awsmarketplace.NewCatalog(sellerCfg)
+	if catalogs != nil {
+		catalogs[connectionID] = catalog
+	}
+	return catalog, nil
+}
+
+func (s *service) changeSetSellerConnectionID(ctx context.Context, cs *app.AppAWSMarketplaceChangeSet) (string, error) {
+	if cs.AppConfigID != "" {
+		var mp app.AppAWSMarketplaceConfig
+		res := s.db.WithContext(ctx).
+			Select("seller_cloud_connection_id").
+			Where(app.AppAWSMarketplaceConfig{OrgID: cs.OrgID, AppID: cs.AppID, AppConfigID: cs.AppConfigID}).
+			Limit(1).
+			Find(&mp)
+		if res.Error != nil {
+			return "", fmt.Errorf("unable to get aws marketplace config for app config %s: %w", cs.AppConfigID, res.Error)
+		}
+		if mp.SellerCloudConnectionID != "" {
+			return mp.SellerCloudConnectionID, nil
+		}
+	}
+	current, err := listings.LatestSellerConfig(ctx, s.db, cs.AppID)
+	if err != nil {
+		return "", stderr.ErrUser{Err: err, Description: "the app has no aws_marketplace config with a seller connection"}
+	}
+	return current.SellerCloudConnectionID, nil
 }
 
 // @ID			GetAppAWSMarketplaceListing
@@ -178,20 +289,21 @@ func (s *service) refreshPendingChangeSets(ctx *gin.Context, sets []app.AppAWSMa
 // @Router			/v1/apps/{app_id}/aws-marketplace/listing [get]
 func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 	appID := ctx.Param("app_id")
-	mp, err := s.installsHelpers.LatestMarketplaceConfig(ctx, appID)
+	reqCtx := ctx.Request.Context()
+	mp, err := s.installsHelpers.LatestMarketplaceConfig(reqCtx, appID)
 	if err != nil {
-		mp, err = listings.LatestSellerConfig(ctx, s.db, appID)
+		mp, err = listings.LatestSellerConfig(reqCtx, s.db, appID)
 	}
 	if err != nil {
 		ctx.Error(stderr.ErrUser{Err: err, Description: "the app has no aws_marketplace config with a seller connection"})
 		return
 	}
-	managed, err := listings.Get(ctx, s.db, appID)
+	managed, err := listings.Get(reqCtx, s.db, appID)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
-	latestCfg, err := listings.LatestSellerConfig(ctx, s.db, appID)
+	latestCfg, err := listings.LatestSellerConfig(reqCtx, s.db, appID)
 	if err != nil {
 		latestCfg = mp
 	}
@@ -216,12 +328,20 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 	}
 
 	var conn app.CloudConnection
-	if err := s.db.WithContext(ctx).Select("id", "status", "status_message").First(&conn, "id = ? AND org_id = ?", mp.SellerCloudConnectionID, mp.OrgID).Error; err == nil {
+	connErr := s.db.WithContext(reqCtx).
+		Select("id", "platform", "preset", "status", "status_message").
+		Where(app.CloudConnection{ID: mp.SellerCloudConnectionID, OrgID: mp.OrgID}).
+		First(&conn).Error
+	switch {
+	case connErr == nil:
 		out.SellerConnectionStatus, out.SellerConnectionMessage = string(conn.Status), conn.StatusMessage
+	case !errors.Is(connErr, gorm.ErrRecordNotFound):
+		ctx.Error(fmt.Errorf("unable to get seller cloud connection: %w", connErr))
+		return
 	}
 
 	var latest app.AppAWSMarketplaceChangeSet
-	err = s.db.WithContext(ctx).
+	err = s.db.WithContext(reqCtx).
 		Where(app.AppAWSMarketplaceChangeSet{OrgID: mp.OrgID, AppID: mp.AppID}).
 		Order("created_at DESC, id DESC").
 		First(&latest).Error
@@ -233,30 +353,48 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 		return
 	}
 
-	sellerCfg, err := s.installsHelpers.MarketplaceSellerAWSConfig(ctx, mp.OrgID, mp.SellerCloudConnectionID)
-	if err != nil {
-		out.LiveError = err.Error()
+	respondSellerUnusable := func(liveError string) {
+		out.LiveError = liveError
 		out.Status, out.StatusDescription = marketplaceListingStatus(out)
 		if out.Status == AWSMarketplaceListingStatusUnknown {
 			out.StatusDescription = "The seller connection could not be used to read the listing from AWS Marketplace."
 		}
 		ctx.JSON(http.StatusOK, out)
+	}
+	if msg := sellerConnectionProblem(connErr, &conn); msg != "" {
+		respondSellerUnusable(msg)
+		return
+	}
+	sellerCfg, err := s.installsHelpers.MarketplaceSellerAWSConfig(reqCtx, mp.OrgID, mp.SellerCloudConnectionID)
+	if err != nil {
+		if !isUpstreamError(err) {
+			ctx.Error(err)
+			return
+		}
+		respondSellerUnusable(cloudconnections.AssumeRoleErrorMessage(err))
 		return
 	}
 	catalog := awsmarketplace.NewCatalog(sellerCfg)
 
 	if out.LatestChangeSet != nil {
-		if rerr := s.refreshMarketplaceChangeSet(ctx, catalog, out.LatestChangeSet); rerr != nil {
-			s.l.Warn("unable to refresh aws marketplace change set", zap.String("change_set_id", latest.ChangeSetID), zap.Error(rerr))
+		changeSetCatalog, cerr := s.changeSetCatalog(reqCtx, out.LatestChangeSet, map[string]awsmarketplace.CatalogClient{mp.SellerCloudConnectionID: catalog})
+		if cerr == nil {
+			cerr = s.refreshMarketplaceChangeSet(reqCtx, changeSetCatalog, out.LatestChangeSet)
+		}
+		if cerr != nil {
+			s.l.Warn("unable to refresh aws marketplace change set", zap.String("change_set_id", latest.ChangeSetID), zap.Error(cerr))
 		}
 	}
 	if managed != nil {
-		if serr := listings.SettleCreate(ctx, s.db, s.l, catalog, managed); serr != nil {
+		if serr := listings.SettleCreate(reqCtx, s.db, s.l, catalog, managed, marketplaceChangeSetRefreshInterval); serr != nil {
 			s.l.Warn("unable to settle aws marketplace listing create", zap.String("app_id", appID), zap.Error(serr))
 		}
+		if serr := listings.SettleFinished(reqCtx, s.db, catalog, managed); serr != nil {
+			s.l.Warn("unable to settle aws marketplace listing change sets", zap.String("app_id", appID), zap.Error(serr))
+		}
 		if out.LatestChangeSet != nil {
-			if serr := listings.SettlePublish(ctx, s.db, managed, out.LatestChangeSet); serr != nil {
-				s.l.Warn("unable to settle aws marketplace listing publish", zap.String("app_id", appID), zap.Error(serr))
+			if rerr := s.db.WithContext(reqCtx).Where(app.AppAWSMarketplaceChangeSet{ID: out.LatestChangeSet.ID}).First(out.LatestChangeSet).Error; rerr != nil {
+				s.l.Warn("unable to reload aws marketplace change set", zap.String("change_set_id", out.LatestChangeSet.ChangeSetID), zap.Error(rerr))
 			}
 		}
 		if out.SaaSProductID == "" {
@@ -267,7 +405,7 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 		}
 	}
 
-	if pkg, perr := latestMarketplacePackage(ctx, sellerCfg, mp); perr != nil {
+	if pkg, perr := latestMarketplacePackage(reqCtx, sellerCfg, mp); perr != nil {
 		s.l.Warn("unable to read latest aws marketplace package", zap.Error(perr))
 	} else {
 		out.LatestPackage = pkg
@@ -278,17 +416,44 @@ func (s *service) GetAppAWSMarketplaceListing(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, out)
 		return
 	}
-	entity, err := catalog.DescribeEntity(ctx, out.SaaSProductID)
+	entity, err := catalog.DescribeEntity(reqCtx, out.SaaSProductID)
 	if err != nil {
-		out.LiveError = err.Error()
+		if !isUpstreamError(err) {
+			ctx.Error(err)
+			return
+		}
+		out.LiveError = marketplaceAWSErrorMessage(err)
 	} else {
 		applyMarketplaceEntity(out, entity, urls)
 		if managed != nil && managed.SaaSProductID != "" && latestCfg.Listing != nil {
-			out.Drift = append(out.Drift, s.managedListingDrift(ctx, catalog, managed, latestCfg.Listing, entity, urls)...)
+			out.Drift = append(out.Drift, s.managedListingDrift(reqCtx, catalog, managed, latestCfg.Listing, entity, urls)...)
 		}
 	}
 	out.Status, out.StatusDescription = marketplaceListingStatus(out)
 	ctx.JSON(http.StatusOK, out)
+}
+
+func sellerConnectionProblem(lookupErr error, conn *app.CloudConnection) string {
+	switch {
+	case lookupErr != nil:
+		return "The seller cloud connection does not exist in this org."
+	case conn.Preset != app.CloudConnectionPresetAWSMarketplaceSeller:
+		return "The seller cloud connection is not an aws-marketplace-seller connection."
+	case conn.Platform != app.CloudPlatformAWS || conn.Status != app.CloudConnectionStatusVerified:
+		return "The seller cloud connection is not verified. Finish its setup, then try again."
+	}
+	return ""
+}
+
+func isUpstreamError(err error) bool {
+	var apiErr smithy.APIError
+	var opErr *smithy.OperationError
+	return errors.As(err, &apiErr) || errors.As(err, &opErr) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+}
+
+func marketplaceAWSErrorMessage(err error) string {
+	return strings.TrimPrefix(cloudconnections.VerificationErrorMessage(err), "Verification failed: ")
 }
 
 func (s *service) managedListingDrift(ctx context.Context, catalog awsmarketplace.CatalogClient, managed *app.AppAWSMarketplaceListing, desired *config.AWSMarketplaceListingConfig, product map[string]any, urls awsmarketplace.DeliveryURLs) []AWSMarketplaceDrift {
@@ -326,11 +491,19 @@ func latestMarketplacePackage(ctx context.Context, sellerCfg aws.Config, mp *app
 	return &AWSMarketplaceListingPackage{
 		Hash:               latest.Hash,
 		AppConfigID:        latest.AppConfigID,
-		TemplateURL:        latest.TemplateURL,
+		TemplateURL:        httpsURLOrEmpty(latest.TemplateURL),
 		SubmittedHash:      latest.SubmittedHash,
 		SubmittedProductID: latest.SubmittedProductID,
 		ChangeSetID:        latest.ChangeSetID,
 	}, nil
+}
+
+func httpsURLOrEmpty(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	return raw
 }
 
 func applyMarketplaceEntity(out *AWSMarketplaceListing, entity map[string]any, urls awsmarketplace.DeliveryURLs) {
