@@ -1,0 +1,19 @@
+{
+	admin off
+	auto_https off
+}
+
+:8100 {
+	handle_path /api/* {
+		reverse_proxy ctl-api:8081
+	}
+	handle_path /runner/* {
+		reverse_proxy ctl-api:8083
+	}
+	handle /v2/* {
+		reverse_proxy registry:8094
+	}
+	handle {
+		respond 404
+	}
+}

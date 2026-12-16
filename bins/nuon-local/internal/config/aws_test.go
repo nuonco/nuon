@@ -45,7 +45,7 @@ func clearAWSEnv(t *testing.T) {
 	}
 }
 
-func TestEnsureEnvFailsWithoutAWSSettings(t *testing.T) {
+func TestEnsureEnvFailsWithPartialAWSSettings(t *testing.T) {
 	clearAWSEnv(t)
 	tmp := t.TempDir()
 	paths := Paths{
@@ -53,7 +53,7 @@ func TestEnsureEnvFailsWithoutAWSSettings(t *testing.T) {
 		EnvFile:  filepath.Join(tmp, "state", ".env"),
 	}
 
-	err := EnsureEnv(paths, EnvOptions{DisableTailscale: true})
+	err := EnsureEnv(paths, EnvOptions{DisableTailscale: true, AWSAccountID: "12345"})
 	if err == nil {
 		t.Fatal("expected error when AWS settings are missing")
 	}

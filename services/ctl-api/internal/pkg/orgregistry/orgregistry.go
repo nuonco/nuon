@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"go.uber.org/zap"
@@ -19,12 +20,15 @@ import (
 	"github.com/nuonco/nuon/pkg/plugins/configs"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/ociregistrytoken"
 )
 
 const (
 	garUsername      = "oauth2accesstoken"
 	garScope         = "https://www.googleapis.com/auth/cloud-platform"
 	garReadOnlyScope = "https://www.googleapis.com/auth/cloud-platform.read-only"
+
+	nuonTokenTTL = 2 * time.Hour
 )
 
 func garTokenScope(push bool) string {
@@ -53,12 +57,22 @@ func New(v *validator.Validate, db *gorm.DB, cfg *internal.Config) *Client {
 }
 
 func (c *Client) Repository(ctx context.Context, appID string) (*configs.OCIRegistryRepository, error) {
+	return c.repository(ctx, appID, c.cfg.EmbeddedRegistryHost)
+}
+
+func (c *Client) InternalRepository(ctx context.Context, appID string) (*configs.OCIRegistryRepository, error) {
+	return c.repository(ctx, appID, c.cfg.EmbeddedRegistryInternalHost)
+}
+
+type nuonHostFunc func() (host string, plainHTTP bool, err error)
+
+func (c *Client) repository(ctx context.Context, appID string, nuonHost nuonHostFunc) (*configs.OCIRegistryRepository, error) {
 	repo, err := c.appRepository(ctx, appID)
 	if err != nil {
 		return nil, err
 	}
 
-	loginServer, repository, err := splitRepositoryURI(repo.RepositoryURI)
+	loginServer, repository, err := location(repo, nuonHost)
 	if err != nil {
 		return nil, err
 	}
@@ -73,15 +87,20 @@ func (c *Client) Repository(ctx context.Context, appID string) (*configs.OCIRegi
 }
 
 func (c *Client) Matches(ctx context.Context, appID string, cfg *configs.OCIRegistryRepository) (bool, error) {
-	expected, err := c.Repository(ctx, appID)
+	repo, err := c.appRepository(ctx, appID)
 	if err != nil {
 		return false, err
 	}
-	if cfg == nil {
-		return false, nil
+	for _, nuonHost := range []nuonHostFunc{c.cfg.EmbeddedRegistryHost, c.cfg.EmbeddedRegistryInternalHost} {
+		loginServer, repository, err := location(repo, nuonHost)
+		if err != nil {
+			return false, err
+		}
+		if cfg != nil && strings.TrimPrefix(cfg.LoginServer, "https://") == loginServer && cfg.Repository == repository {
+			return true, nil
+		}
 	}
-	return strings.TrimPrefix(cfg.LoginServer, "https://") == expected.LoginServer &&
-		cfg.Repository == expected.Repository, nil
+	return false, nil
 }
 
 // GAR cannot scope a token below the registry, so a GCP control plane still
@@ -95,13 +114,15 @@ func (c *Client) Mint(ctx context.Context, orgID, appID string, push bool) (*Cre
 		return nil, fmt.Errorf("app repository %s does not belong to org %s", repo.ID, orgID)
 	}
 
-	loginServer, repository, err := splitRepositoryURI(repo.RepositoryURI)
+	loginServer, repository, err := location(repo, c.cfg.EmbeddedRegistryHost)
 	if err != nil {
 		return nil, err
 	}
 
 	var cred *Credential
 	switch {
+	case repo.InNuonRegistry():
+		cred, err = c.mintNuon(repository, push)
 	case c.cfg.IsGCP():
 		cred, err = c.mintGAR(ctx, push)
 	case c.cfg.IsAzure():
@@ -113,7 +134,7 @@ func (c *Client) Mint(ctx context.Context, orgID, appID string, push bool) (*Cre
 		return nil, err
 	}
 
-	cred.ServerAddress = loginServer
+	cred.ServerAddress = strings.TrimPrefix(loginServer, "http://")
 	cred.Repository = repository
 	return cred, nil
 }
@@ -126,6 +147,44 @@ func (c *Client) appRepository(ctx context.Context, appID string) (*app.AppRepos
 		return nil, fmt.Errorf("unable to get app repository for app %s: %w", appID, err)
 	}
 	return &repo, nil
+}
+
+func (c *Client) InNuonRegistry(ctx context.Context, appID string) (bool, error) {
+	repo, err := c.appRepository(ctx, appID)
+	if err != nil {
+		return false, err
+	}
+	return repo.InNuonRegistry(), nil
+}
+
+func location(repo *app.AppRepository, nuonHost nuonHostFunc) (loginServer, repository string, err error) {
+	if !repo.InNuonRegistry() {
+		return splitRepositoryURI(repo.RepositoryURI)
+	}
+	host, plainHTTP, err := nuonHost()
+	if err != nil {
+		return "", "", err
+	}
+	if plainHTTP {
+		host = "http://" + host
+	}
+	return host, repo.RepositoryName, nil
+}
+
+func (c *Client) mintNuon(repository string, push bool) (*Credential, error) {
+	signer, err := ociregistrytoken.New(c.cfg.EmbeddedRegistryTokenSecret)
+	if err != nil {
+		return nil, err
+	}
+	actions := []string{ociregistrytoken.ActionPull}
+	if push {
+		actions = append(actions, ociregistrytoken.ActionPush)
+	}
+	token, err := signer.Issue(repository, nuonTokenTTL, actions...)
+	if err != nil {
+		return nil, err
+	}
+	return &Credential{Username: ociregistrytoken.Username, Password: token}, nil
 }
 
 func (c *Client) mintECR(ctx context.Context, repo *app.AppRepository, push bool) (*Credential, error) {

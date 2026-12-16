@@ -20,6 +20,7 @@ func (a *Activities) Get(ctx context.Context, req GetRequest) (*app.App, error) 
 	currentApp := app.App{}
 	res := a.db.WithContext(ctx).
 		Preload("Org").
+		Preload("Repository").
 		Preload("Installs").
 		Preload("Installs.InstallSandboxRuns", func(db *gorm.DB) *gorm.DB {
 			return db.Order("install_sandbox_runs.created_at DESC").Limit(1)

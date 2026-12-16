@@ -43,6 +43,9 @@ func LoadInitInputs(paths Paths) (InitInputs, error) {
 	}
 
 	vals := parseEnvValues(envData)
+	if vals[embeddedRegistryKey] == "true" {
+		delete(vals, "MANAGEMENT_ACCOUNT_ID")
+	}
 	in := InitInputs{
 		AWSAccountID:         vals["MANAGEMENT_ACCOUNT_ID"],
 		AWSRegion:            vals["AWS_REGION"],

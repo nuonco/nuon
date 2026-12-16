@@ -9,6 +9,8 @@ networks:
 volumes:
   postgres:
   clickhouse:
+  registry:
+  blobs:
 
 services:
   postgres:
@@ -77,7 +79,7 @@ services:
       - clickhouse:/var/lib/clickhouse
       - ./clickhouse/config.d/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
     healthcheck:
-      test: ["CMD-SHELL", "clickhouse-client --password ${CLICKHOUSE_PASSWORD} --query 'SELECT 1'"]
+      test: ["CMD-SHELL", "clickhouse-client --host clickhouse --password ${CLICKHOUSE_PASSWORD} --query 'SELECT 1'"]
       interval: 2s
       timeout: 5s
       retries: 20
@@ -95,6 +97,7 @@ services:
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     volumes:
       - ${HOME}/.aws:/root/.aws:ro
+      - blobs:/data/blobs
     depends_on:
       postgres:
         condition: service_healthy
@@ -130,6 +133,7 @@ services:
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     volumes:
       - ${HOME}/.aws:/root/.aws:ro
+      - blobs:/data/blobs
     depends_on:
       ctl-api-startup:
         condition: service_completed_successfully
@@ -149,9 +153,32 @@ services:
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     volumes:
       - ${HOME}/.aws:/root/.aws:ro
+      - blobs:/data/blobs
     depends_on:
       ctl-api-startup:
         condition: service_completed_successfully
+
+  registry:
+    image: ${CTL_API_IMAGE:-public.ecr.aws/p7e3r5y0/ctl-api:main}
+    platform: linux/amd64
+    command: ["api-registry"]
+    profiles: ["embedded-registry"]
+    ports:
+      - "127.0.0.1:8094:8094"
+      - "127.0.0.1:8095:8095"
+    env_file:
+      - ${NUON_LOCAL_ENV_FILE}
+    volumes:
+      - registry:/data/registry
+
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "127.0.0.1:8100:8100"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - ctl-api
 
   dashboard-ui:
     image: ${DASHBOARD_UI_IMAGE:-public.ecr.aws/p7e3r5y0/dashboard-ui:main}
