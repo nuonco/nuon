@@ -868,7 +868,22 @@ const previewPullRequestRun = {
       group_idx: 4,
       group_retry_idx: 0,
       finished: true,
-      status: { status: 'success' },
+      execution_type: 'approval',
+      install_workflow_id: 'wf-pr-482',
+      approval: { id: 'apr-pr-482', response: { type: 'approve' } },
+      status: {
+        status: 'success',
+        metadata: {
+          installs: [
+            {
+              install_id: 'inst-staging',
+              install_name: 'staging',
+              new_app_config_id: 'bcfg-1',
+              old_app_config_id: 'bcfg-0',
+            },
+          ],
+        },
+      },
     },
   ],
   app_branch_runs: [
@@ -917,6 +932,61 @@ const previewPullRequestRun = {
     },
   ],
 }
+
+const queuedPullRequestRun = {
+  ...previewPullRequestRun,
+  id: 'wf-pr-482-queued',
+  created_at: '2026-10-04T16:30:00Z',
+  started_at: undefined,
+  finished: false,
+  finished_at: undefined,
+  status: { status: 'pending', status_human_description: 'Waiting to start.' },
+  steps: [],
+  app_branch_runs: [
+    {
+      ...previewPullRequestRun.app_branch_runs[0],
+      id: 'brun-pr-482-queued',
+      created_at: '2026-10-04T16:30:00Z',
+      started_at: undefined,
+      completed_at: undefined,
+      status: 'pending',
+    },
+  ],
+}
+
+const outdatedPullRequestRun = {
+  ...previewPullRequestRun,
+  id: 'wf-pr-482-outdated',
+  created_at: '2026-10-04T16:20:00Z',
+  finished: false,
+  finished_at: undefined,
+  status: { status: 'building', status_human_description: 'building 2 components' },
+  steps: previewPullRequestRun.steps.map((step, index) => ({
+    ...step,
+    finished: index < 3,
+    status: { status: index < 3 ? 'success' : index === 3 ? 'building' : 'pending' },
+  })),
+  app_branch_runs: [
+    {
+      ...previewPullRequestRun.app_branch_runs[0],
+      id: 'brun-pr-482-outdated',
+      created_at: '2026-10-04T16:20:00Z',
+      completed_at: undefined,
+      status: 'running',
+      head_sha: '1111111111111111111111111111111111111111',
+      vcs_connection_commit: {
+        ...previewPullRequestRun.app_branch_runs[0].vcs_connection_commit,
+        sha: '1111111111111111111111111111111111111111',
+        message: 'Widen the worker pool to 4',
+      },
+    },
+  ],
+}
+
+const pullRequestRuns = (state: string) =>
+  state === 'pull-request-queue'
+    ? [queuedPullRequestRun, outdatedPullRequestRun, previewPullRequestRun]
+    : [previewPullRequestRun]
 
 const branchWithPreviewConfig = (branch: {
   configs?: Array<Record<string, unknown>>
@@ -1075,7 +1145,7 @@ export const appFixture = (state: string): TFixture =>
       if (init?.method === 'POST') return ok(previewPullRequestRun)
       if (params.get('limit') === '100') {
         if (state === 'pull-request-loading') return pendingReply()
-        return ok([previewPullRequestRun], true)
+        return ok(pullRequestRuns(state), true)
       }
       if (rollout === 'loading' || catalogOf(state, 'runs') === 'loading') return pendingReply()
       if (rollout === 'no-runs' || rollout === 'no-plan' || catalogOf(state, 'runs') === 'empty') return ok([], true)
@@ -1083,6 +1153,10 @@ export const appFixture = (state: string): TFixture =>
       return ok([latest, olderRun], true)
     }
     if (path.includes('/comparison')) return ok(runComparison)
+    const pullRequestRun = pullRequestRuns('pull-request-queue').find((run) =>
+      path.endsWith(`/runs/${run.id}`)
+    )
+    if (pullRequestRun) return ok(pullRequestRun)
     if (path.endsWith('/runs/wf-run-1') || path.endsWith('/runs/wf-run-0')) {
       if (path.endsWith('wf-run-0')) return ok(olderRun)
       return ok(rollout === 'succeeded' ? workflowRun : current.run)
@@ -1129,7 +1203,71 @@ export const appFixture = (state: string): TFixture =>
         old_config_id: 'bcfg-0',
         summary: { has_changed: true, added: 1, removed: 0, changed: 3, unchanged: 8 },
         changed: 'components,inputs,actions',
-        diff: { key: 'root', children: [] },
+        diff: state.startsWith('pull-request')
+          ? {
+              key: 'root',
+              children: [
+                {
+                  key: 'components',
+                  children: [
+                    {
+                      key: 'component.api',
+                      children: [
+                        {
+                          key: 'image_tag',
+                          diff: {
+                            op: 'change',
+                            before: '1.4.0',
+                            after: '1.5.0',
+                          },
+                        },
+                      ],
+                    },
+                    {
+                      key: 'component.worker',
+                      children: [
+                        {
+                          key: 'replicas',
+                          diff: { op: 'change', before: '2', after: '4' },
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  key: 'inputs',
+                  children: [
+                    {
+                      key: 'input.worker_pool_size',
+                      children: [
+                        {
+                          key: 'default',
+                          diff: { op: 'change', before: '4', after: '8' },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }
+          : { key: 'root', children: [] },
+      })
+    }
+    if (
+      state.startsWith('pull-request') &&
+      path.includes('/approvals/') &&
+      path.endsWith('/contents')
+    ) {
+      return ok({
+        install_group: 'preview',
+        installs: [
+          {
+            install_id: 'inst-staging',
+            install_name: 'staging',
+            new_app_config_id: 'bcfg-1',
+            old_app_config_id: 'bcfg-0',
+          },
+        ],
       })
     }
     if (path.includes('/configs/') && path.includes('/apps/')) {
