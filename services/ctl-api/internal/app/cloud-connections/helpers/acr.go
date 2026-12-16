@@ -14,7 +14,7 @@ func (h *Helpers) ACRAuthorization(ctx context.Context, orgID string, cfg *app.A
 	if err != nil || connection == nil {
 		return nil, err
 	}
-	credential, err := cloudconnections.ACRCredential(h.issuer, connection, cloudconnections.Subject(connection))
+	credential, err := cloudconnections.ACRCredential(cloudconnections.IssuerFor(connection, h.issuer, h.federatedIssuer), connection, cloudconnections.Subject(connection))
 	if err != nil {
 		return nil, err
 	}

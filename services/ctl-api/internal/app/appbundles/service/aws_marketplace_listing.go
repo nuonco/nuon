@@ -102,7 +102,7 @@ func (s *service) CreateAppAWSMarketplaceListing(ctx *gin.Context) {
 		})
 		return
 	}
-	urls := awsmarketplace.PlaneDeliveryURLs(s.cfg.PublicAPIURL)
+	urls := awsmarketplace.PlaneDeliveryURLs(s.cfg.MarketplacePublicBaseURL())
 	if err := awsmarketplace.ValidateCreateListing(mp.Listing, urls); err != nil {
 		ctx.Error(stderr.ErrUser{Err: err, Description: err.Error()})
 		return
