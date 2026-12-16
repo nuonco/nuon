@@ -46,15 +46,15 @@ func (s *SlackServiceTestSuite) TestNativeCapabilities() {
 		op           permissions.OperationID
 		status       int
 	}{
-		"connect":             {http.MethodGet, "/install-url", permissions.SlackConnect, http.StatusOK},
-		"installations":       {http.MethodGet, "/installations", permissions.SlackRead, http.StatusOK},
-		"channels":            {http.MethodGet, "/installations/:installation/channels?cursor=acme-cursor&limit=7", permissions.SlackRead, http.StatusOK},
-		"links":               {http.MethodGet, "/org-links", permissions.SlackRead, http.StatusOK},
-		"disconnect":          {http.MethodDelete, "/org-links/:link", permissions.SlackDisconnect, http.StatusNoContent},
-		"subscriptions":       {http.MethodGet, "/channel-subscriptions", permissions.SlackRead, http.StatusOK},
-		"create subscription": {http.MethodPost, "/channel-subscriptions", permissions.SlackSubscriptionWrite, http.StatusCreated},
-		"update subscription": {http.MethodPatch, "/channel-subscriptions/:sub", permissions.SlackSubscriptionWrite, http.StatusOK},
-		"delete subscription": {http.MethodDelete, "/channel-subscriptions/:sub", permissions.SlackSubscriptionWrite, http.StatusNoContent},
+		"connect":             {http.MethodGet, "/install-url", permissions.SlackConnectionStart, http.StatusOK},
+		"installations":       {http.MethodGet, "/installations", permissions.SlackConnectionRead, http.StatusOK},
+		"channels":            {http.MethodGet, "/installations/:installation/channels?cursor=acme-cursor&limit=7", permissions.SlackConnectionRead, http.StatusOK},
+		"links":               {http.MethodGet, "/org-links", permissions.SlackConnectionRead, http.StatusOK},
+		"disconnect":          {http.MethodDelete, "/org-links/:link", permissions.SlackConnectionDelete, http.StatusNoContent},
+		"subscriptions":       {http.MethodGet, "/channel-subscriptions", permissions.SlackConnectionRead, http.StatusOK},
+		"create subscription": {http.MethodPost, "/channel-subscriptions", permissions.SlackSubscriptionManage, http.StatusCreated},
+		"update subscription": {http.MethodPatch, "/channel-subscriptions/:sub", permissions.SlackSubscriptionManage, http.StatusOK},
+		"delete subscription": {http.MethodDelete, "/channel-subscriptions/:sub", permissions.SlackSubscriptionManage, http.StatusNoContent},
 	} {
 		s.Run(name, func() {
 			for scenario, tc := range map[string]struct{ wrongCapability, foreignTarget, wrongPath, readOnly bool }{
@@ -68,9 +68,9 @@ func (s *SlackServiceTestSuite) TestNativeCapabilities() {
 					_, other := s.deps.Seeder.EnsureOrg(ctx, t)
 					op := route.op
 					if tc.wrongCapability {
-						op = permissions.SlackRead
+						op = permissions.SlackConnectionRead
 						if route.op == op {
-							op = permissions.SlackSubscriptionWrite
+							op = permissions.SlackSubscriptionManage
 						}
 					}
 					s.grant(ctx, acct, org, op)

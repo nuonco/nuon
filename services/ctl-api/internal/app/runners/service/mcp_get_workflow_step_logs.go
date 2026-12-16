@@ -35,7 +35,7 @@ func (s *service) mcpGetWorkflowStepLogs(ctx context.Context, _ *mcp.CallToolReq
 	if err != nil {
 		return nil, nil, err
 	}
-	workflow, err := access.Target(permissions.WorkflowInspect)
+	workflow, err := access.Target(permissions.WorkflowRead)
 	if err != nil {
 		return nil, nil, err
 	}

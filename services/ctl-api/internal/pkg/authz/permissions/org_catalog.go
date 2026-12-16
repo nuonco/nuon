@@ -1,46 +1,46 @@
 package permissions
 
 const (
-	OrgUpdate           OperationID = "org.update"
-	OrgDelete           OperationID = "org.delete"
-	OrgTelemetryUpdate  OperationID = "org.telemetry.update"
-	OrgMembersRead      OperationID = "org.members.read"
-	OrgMemberAdd        OperationID = "org.member.add"
-	OrgMemberRemove     OperationID = "org.member.remove"
-	OrgMemberRoleUpdate OperationID = "org.member.role.update"
-	OrgInvitesRead      OperationID = "org.invites.read"
-	OrgInviteCreate     OperationID = "org.invite.create"
-	OrgInviteRevoke     OperationID = "org.invite.revoke"
-	OrgStatsRead        OperationID = "org.stats.read"
-	OrgFeaturesRead     OperationID = "org.features.read"
-	OrgFeaturesUpdate   OperationID = "org.features.update"
-	OrgWebhooksRead     OperationID = "org.webhooks.read"
-	OrgWebhookCreate    OperationID = "org.webhook.create"
-	OrgWebhookUpdate    OperationID = "org.webhook.update"
-	OrgWebhookDelete    OperationID = "org.webhook.delete"
-	OnboardingManage    OperationID = "onboarding.manage"
+	OrgUpdate          OperationID = "org.update"
+	OrgDelete          OperationID = "org.delete"
+	OrgTelemetryUpdate OperationID = "org.telemetry.update"
+	MemberRead         OperationID = "member.read"
+	MemberJoin         OperationID = "member.join"
+	MemberRemove       OperationID = "member.remove"
+	MemberRoleUpdate   OperationID = "member.role.update"
+	InviteRead         OperationID = "invite.read"
+	InviteCreate       OperationID = "invite.create"
+	InviteRevoke       OperationID = "invite.revoke"
+	OrgStatsRead       OperationID = "org.stats.read"
+	OrgFeaturesRead    OperationID = "org.features.read"
+	OrgFeaturesUpdate  OperationID = "org.features.update"
+	WebhookRead        OperationID = "webhook.read"
+	WebhookCreate      OperationID = "webhook.create"
+	WebhookUpdate      OperationID = "webhook.update"
+	WebhookDelete      OperationID = "webhook.delete"
+	OnboardingManage   OperationID = "onboarding.manage"
 )
 
 func OrgDefinitions() []OperationDefinition {
 	org := []ResourceKind{KindOrg}
 	return []OperationDefinition{
-		{ID: OnboardingManage, Domain: DomainOrganization, Title: "Complete onboarding", Description: "Create and configure apps and installs through the account's onboarding session in this org, including queued setup work.", Scopes: org, Targets: org},
-		{ID: OrgUpdate, Domain: DomainOrganization, Title: "Update org", Description: "Update organization metadata and settings.", Scopes: org, Targets: org},
-		{ID: OrgDelete, Domain: DomainOrganization, Title: "Delete org", Description: "Delete an org and clean up its resources once deletion requirements are met.", Cautions: []OperationCaution{cautionOrgDeletion}, Scopes: org, Targets: org},
-		{ID: OrgTelemetryUpdate, Domain: DomainObservability, Title: "Update org telemetry", Description: "Change organization telemetry and relay settings.", Scopes: org, Targets: org},
-		{ID: OrgMembersRead, Domain: DomainAccess, Title: "Read org members", Description: "Read organization accounts and member role metadata.", Scopes: org, Targets: org},
-		{ID: OrgMemberAdd, Domain: DomainAccess, Title: "Add org membership", Description: "Use the existing self-membership endpoint, including its org-admin assignment.", Cautions: []OperationCaution{cautionAdminAccess}, Scopes: org, Targets: org},
-		{ID: OrgMemberRemove, Domain: DomainAccess, Title: "Remove org members", Description: "Remove a member's organization bindings and clean up their organization credentials.", Scopes: org, Targets: org},
-		{ID: OrgMemberRoleUpdate, Domain: DomainAccess, Title: "Change member roles", Description: "Change other members' role assignments while retaining at least one org admin.", Cautions: []OperationCaution{cautionAdminAccess}, Scopes: org, Targets: org},
-		{ID: OrgInvitesRead, Domain: DomainAccess, Title: "Read org invites", Description: "Read organization invitations and their roles.", Scopes: org, Targets: org},
-		{ID: OrgInviteCreate, Domain: DomainAccess, Title: "Invite org members", Description: "Create or resend invitations for existing assignable team roles.", Cautions: []OperationCaution{cautionAdminAccess}, Scopes: org, Targets: org},
-		{ID: OrgInviteRevoke, Domain: DomainAccess, Title: "Revoke org invites", Description: "Revoke pending invitations.", Scopes: org, Targets: org},
-		{ID: OrgStatsRead, Domain: DomainOrganization, Title: "Read org statistics", Description: "Read organization-wide app and install aggregates.", Scopes: org, Targets: org},
-		{ID: OrgFeaturesRead, Domain: DomainOrganization, Title: "Read org features", Description: "Read available and enabled organization features. App and install bindings also grant it for their org.", Scopes: []ResourceKind{KindOrg, KindApp, KindInstall}, Targets: org},
-		{ID: OrgFeaturesUpdate, Domain: DomainOrganization, Title: "Update org features", Description: "Change user-manageable organization features subject to existing feature eligibility.", Scopes: org, Targets: org},
-		{ID: OrgWebhooksRead, Domain: DomainIntegrations, Title: "Read org webhooks", Description: "Read organization webhook configuration and destinations.", Scopes: org, Targets: org},
-		{ID: OrgWebhookCreate, Domain: DomainIntegrations, Title: "Create org webhooks", Description: "Create webhook delivery destinations for organization events.", Scopes: org, Targets: org},
-		{ID: OrgWebhookUpdate, Domain: DomainIntegrations, Title: "Update org webhooks", Description: "Change organization webhook destinations and event subscriptions.", Scopes: org, Targets: org},
-		{ID: OrgWebhookDelete, Domain: DomainIntegrations, Title: "Delete org webhooks", Description: "Delete organization webhook delivery configuration.", Scopes: org, Targets: org},
+		{ID: OnboardingManage, Domain: DomainOrganization, Title: "Complete onboarding", Description: "Create and configure apps and installs through the org onboarding flow.", Scopes: org, Targets: org},
+		{ID: OrgUpdate, Domain: DomainOrganization, Title: "Update org", Description: "Change org name, metadata and general settings.", Scopes: org, Targets: org},
+		{ID: OrgDelete, Domain: DomainOrganization, Title: "Delete org", Description: "Delete the org and its remaining resources after deleting all its apps.", Cautions: []OperationCaution{cautionOrgDeletion}, Scopes: org, Targets: org},
+		{ID: OrgTelemetryUpdate, Domain: DomainObservability, Title: "Update org telemetry", Description: "Change org telemetry and relay settings.", Scopes: org, Targets: org},
+		{ID: MemberRead, Domain: DomainAccess, Title: "Read members", Description: "Read org members and their assigned roles.", Scopes: org, Targets: org},
+		{ID: MemberJoin, Domain: DomainAccess, Title: "Join the org as an admin", Description: "Add your own account as an Org Admin. You must also be allowed to grant that role.", Cautions: []OperationCaution{cautionAdminAccess}, Scopes: org, Targets: org},
+		{ID: MemberRemove, Domain: DomainAccess, Title: "Remove members", Description: "Remove a member's org access and revoke their org credentials.", Scopes: org, Targets: org},
+		{ID: MemberRoleUpdate, Domain: DomainAccess, Title: "Change member roles", Description: "Change other members' role assignments while keeping at least one Org Admin.", Cautions: []OperationCaution{cautionAdminAccess}, Scopes: org, Targets: org},
+		{ID: InviteRead, Domain: DomainAccess, Title: "Read invites", Description: "Read invitation status, assigned roles and scopes.", Scopes: org, Targets: org},
+		{ID: InviteCreate, Domain: DomainAccess, Title: "Invite members", Description: "Invite people with roles and scopes you can grant, or resend pending invitations.", Cautions: []OperationCaution{cautionAdminAccess}, Scopes: org, Targets: org},
+		{ID: InviteRevoke, Domain: DomainAccess, Title: "Revoke invites", Description: "Cancel pending org invitations so they can no longer be accepted.", Scopes: org, Targets: org},
+		{ID: OrgStatsRead, Domain: DomainOrganization, Title: "Read org statistics", Description: "Read org-wide app and install counts and usage summaries.", Scopes: org, Targets: org},
+		{ID: OrgFeaturesRead, Domain: DomainOrganization, Title: "Read org features", Description: "Read available and enabled org feature flags. App and install bindings also grant this for their org.", Scopes: []ResourceKind{KindOrg, KindApp, KindInstall}, Targets: org},
+		{ID: OrgFeaturesUpdate, Domain: DomainOrganization, Title: "Update org features", Description: "Enable or disable self-service org feature flags.", Scopes: org, Targets: org},
+		{ID: WebhookRead, Domain: DomainTriggers, Title: "Read webhooks", Description: "Read org webhook destinations and event subscriptions.", Scopes: org, Targets: org},
+		{ID: WebhookCreate, Domain: DomainTriggers, Title: "Create webhooks", Description: "Create outbound webhook destinations for org events.", Scopes: org, Targets: org},
+		{ID: WebhookUpdate, Domain: DomainTriggers, Title: "Update webhooks", Description: "Change outbound webhook destinations and event subscriptions.", Scopes: org, Targets: org},
+		{ID: WebhookDelete, Domain: DomainTriggers, Title: "Delete webhooks", Description: "Remove outbound webhook destinations and stop event delivery to them.", Scopes: org, Targets: org},
 	}
 }

@@ -179,7 +179,7 @@ func (s *service) CreateOIDCTrustPolicy(ctx *gin.Context) {
 // @Failure				403	{object}	stderr.ErrResponse
 // @Router					/v1/oidc/trust-policies [GET]
 func (s *service) ListOIDCTrustPolicies(ctx *gin.Context) {
-	org, err := s.requireOrgOperation(ctx, permissions.TrustPoliciesRead)
+	org, err := s.requireOrgOperation(ctx, permissions.TrustPolicyRead)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -211,7 +211,7 @@ func (s *service) ListOIDCTrustPolicies(ctx *gin.Context) {
 // @Failure				404	{object}	stderr.ErrResponse
 // @Router					/v1/oidc/trust-policies/{policy_id} [GET]
 func (s *service) GetOIDCTrustPolicy(ctx *gin.Context) {
-	org, err := s.requireOrgOperation(ctx, permissions.TrustPoliciesRead)
+	org, err := s.requireOrgOperation(ctx, permissions.TrustPolicyRead)
 	if err != nil {
 		ctx.Error(err)
 		return

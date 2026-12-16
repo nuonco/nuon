@@ -55,7 +55,7 @@ func (s *service) mcpInstallsAccess(ctx context.Context, _ mcpListInstallsInput,
 	if err != nil {
 		return nil, err
 	}
-	return authority.RequireCollection(permissions.InstallInspect, resources)
+	return authority.RequireCollection(permissions.InstallReadOp, resources)
 }
 
 func (s *service) mcpDeployAccess(ctx context.Context, in mcpGetDeployInput, authority *authz.Authority) (*authz.AccessContext, error) {
