@@ -736,6 +736,7 @@ type Config struct {
 	OCIRegistryHTTPPort              string        `config:"oci_registry_http_port"`
 	OCIRegistryInternalHTTPPort      string        `config:"oci_registry_internal_http_port"`
 	OCIRegistryDrainTimeout          time.Duration `config:"oci_registry_drain_timeout"`
+	OCIRegistryStoragePath           string        `config:"oci_registry_storage_path"`
 	OCIRegistryStorageBucket         string        `config:"oci_registry_storage_bucket"`
 	OCIRegistryStorageRegion         string        `config:"oci_registry_storage_region"`
 	OCIRegistryStorageEndpoint       string        `config:"oci_registry_storage_endpoint"`

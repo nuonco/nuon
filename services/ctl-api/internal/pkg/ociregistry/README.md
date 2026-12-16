@@ -1,7 +1,7 @@
 # OCI registry
 
-An OCI registry built on `distribution/v3` that stores images in S3. It runs as
-its own command and needs no database or Temporal.
+An OCI registry built on `distribution/v3`. It runs as its own command and needs
+no database or Temporal.
 
 It has no auth yet, so don't expose it outside your machine.
 
@@ -10,19 +10,22 @@ It has no auth yet, so don't expose it outside your machine.
 | 8094 | `OCI_REGISTRY_HTTP_PORT` | Push and pull |
 | 8095 | `OCI_REGISTRY_INTERNAL_HTTP_PORT` | Cleanup |
 
+## Storage
+
+Set one of these:
+
+- `OCI_REGISTRY_STORAGE_PATH`: a folder on disk.
+- `OCI_REGISTRY_STORAGE_BUCKET`: an S3 bucket, using the default AWS
+  credentials. `OCI_REGISTRY_STORAGE_ENDPOINT` and
+  `OCI_REGISTRY_STORAGE_FORCE_PATH_STYLE` point it at another S3-compatible
+  server.
+
 ## Run locally
 
-Start SeaweedFS from `mono` and create the bucket once:
+From `services/ctl-api`, storing images in a local folder:
 
 ```sh
-docker start seaweedfs
-env AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local AWS_REGION=us-west-2 aws --endpoint-url http://localhost:8333 s3 mb s3://oci-registry
-```
-
-Then, from `services/ctl-api`:
-
-```sh
-nuonctl service exec-local ctl-api env AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local OCI_REGISTRY_STORAGE_BUCKET=oci-registry OCI_REGISTRY_STORAGE_ENDPOINT=http://localhost:8333 OCI_REGISTRY_STORAGE_FORCE_PATH_STYLE=true go run . api-registry
+nuonctl service exec-local ctl-api env OCI_REGISTRY_STORAGE_PATH=/tmp/oci-registry go run . api-registry
 ```
 
 Push something:

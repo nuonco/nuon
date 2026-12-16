@@ -10,6 +10,7 @@ import (
 
 	"github.com/distribution/distribution/v3/configuration"
 	"github.com/distribution/distribution/v3/registry"
+	_ "github.com/distribution/distribution/v3/registry/storage/driver/filesystem"
 	_ "github.com/distribution/distribution/v3/registry/storage/driver/s3-aws"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -35,8 +36,8 @@ type Server struct {
 }
 
 func New(params Params) (*Server, error) {
-	if params.Cfg.OCIRegistryStorageBucket == "" {
-		return nil, errors.New("oci_registry_storage_bucket is required to run the registry")
+	if (params.Cfg.OCIRegistryStorageBucket == "") == (params.Cfg.OCIRegistryStoragePath == "") {
+		return nil, errors.New("set either oci_registry_storage_bucket or oci_registry_storage_path to run the registry")
 	}
 	if os.Getenv("OTEL_TRACES_EXPORTER") == "" {
 		os.Setenv("OTEL_TRACES_EXPORTER", "none")
@@ -74,6 +75,23 @@ func New(params Params) (*Server, error) {
 }
 
 func registryConfig(cfg *internal.Config) *configuration.Configuration {
+	out := &configuration.Configuration{Storage: storageConfig(cfg)}
+	out.Log.Level = "info"
+	out.Log.Formatter = "json"
+	out.Log.AccessLog.Disabled = true
+	out.HTTP.Addr = net.JoinHostPort("", cfg.OCIRegistryHTTPPort)
+	out.Catalog.MaxEntries = 1000
+	out.Tags.MaxTags = 1000
+	return out
+}
+
+func storageConfig(cfg *internal.Config) configuration.Storage {
+	out := configuration.Storage{"delete": configuration.Parameters{"enabled": true}}
+	if cfg.OCIRegistryStoragePath != "" {
+		out["filesystem"] = configuration.Parameters{"rootdirectory": cfg.OCIRegistryStoragePath}
+		return out
+	}
+
 	s3 := configuration.Parameters{
 		"bucket":         cfg.OCIRegistryStorageBucket,
 		"region":         cfg.OCIRegistryStorageRegion,
@@ -82,19 +100,7 @@ func registryConfig(cfg *internal.Config) *configuration.Configuration {
 	if cfg.OCIRegistryStorageEndpoint != "" {
 		s3["regionendpoint"] = cfg.OCIRegistryStorageEndpoint
 	}
-
-	out := &configuration.Configuration{
-		Storage: configuration.Storage{
-			"s3":     s3,
-			"delete": configuration.Parameters{"enabled": true},
-		},
-	}
-	out.Log.Level = "info"
-	out.Log.Formatter = "json"
-	out.Log.AccessLog.Disabled = true
-	out.HTTP.Addr = net.JoinHostPort("", cfg.OCIRegistryHTTPPort)
-	out.Catalog.MaxEntries = 1000
-	out.Tags.MaxTags = 1000
+	out["s3"] = s3
 	return out
 }
 
