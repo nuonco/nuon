@@ -14,8 +14,10 @@ import (
 	"go.uber.org/fx/fxtest"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/config"
+	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
@@ -35,6 +37,8 @@ type fakeCatalog struct {
 	changeSets map[string]*awsmarketplace.ChangeSet
 	entities   map[string]map[string]any
 	revision   string
+	describes  int
+	onRead     func()
 }
 
 func newFakeCatalog() *fakeCatalog {
@@ -52,6 +56,10 @@ func (f *fakeCatalog) StartChangeSet(_ context.Context, name, token string, chan
 }
 
 func (f *fakeCatalog) DescribeChangeSet(_ context.Context, id string) (*awsmarketplace.ChangeSet, error) {
+	f.describes++
+	if f.onRead != nil {
+		f.onRead()
+	}
 	cs, ok := f.changeSets[id]
 	if !ok {
 		return nil, fmt.Errorf("change set %s not found", id)
@@ -65,6 +73,9 @@ func (f *fakeCatalog) DescribeEntity(ctx context.Context, id string) (map[string
 }
 
 func (f *fakeCatalog) DescribeEntityRevision(_ context.Context, id string) (map[string]any, string, error) {
+	if f.onRead != nil {
+		f.onRead()
+	}
 	e, ok := f.entities[id]
 	if !ok {
 		return nil, "", fmt.Errorf("entity %s not found", id)
@@ -300,6 +311,139 @@ func (s *ReconcileTestSuite) TestCreateFailed() {
 	s.Empty(got.SaaSProductID)
 }
 
+func (s *ReconcileTestSuite) TestUnrecordedCreateSettles() {
+	for name, status := range map[string]string{"succeeded": awsmarketplace.ChangeSetSucceeded, "failed": awsmarketplace.ChangeSetFailed} {
+		s.Run(name, func() {
+			l := listingConfig()
+			f := s.newFixture(l, app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusCreating, CreateChangeSetID: "cs-unrecorded"})
+			f.catalog.changeSets["cs-unrecorded"] = &awsmarketplace.ChangeSet{ID: "cs-unrecorded", Status: "APPLYING"}
+
+			res := s.reconcile(f, "")
+			s.Equal(listings.NextWait, res.Next)
+			s.Equal("cs-unrecorded", res.ChangeSetID)
+			cs := s.changeSet(f, "cs-unrecorded")
+			s.Equal(app.AWSMarketplaceChangeSetKindListingCreate, cs.Kind)
+			s.Equal(f.listing.ID, cs.EntityID)
+			s.Equal(f.listing.CreatedByID, cs.CreatedByID)
+			s.Equal(app.AWSMarketplaceChangeSetStatusApplying, cs.Status)
+
+			f.catalog.changeSets["cs-unrecorded"] = &awsmarketplace.ChangeSet{ID: "cs-unrecorded", Status: status, Changes: []awsmarketplace.ChangeSummary{
+				{ChangeType: "CreateProduct", ChangeName: awsmarketplace.CreateProductChangeName, EntityID: "prod-new"},
+				{ChangeType: "CreateOffer", ChangeName: awsmarketplace.CreateOfferChangeName, EntityID: "offer-new"},
+			}}
+			f.catalog.entities["prod-new"] = liveProduct(l, awsmarketplace.ProductVisibilityLimited)
+			f.catalog.entities["offer-new"] = liveOffer()
+
+			s.Equal(listings.NextDone, s.reconcile(f, res.ChangeSetID).Next)
+			got := s.reload(f)
+			if status == awsmarketplace.ChangeSetSucceeded {
+				s.Equal("prod-new", got.SaaSProductID)
+				s.Equal(app.AWSMarketplaceListingStatusLimited, got.Status)
+			} else {
+				s.Empty(got.SaaSProductID)
+				s.Equal(app.AWSMarketplaceListingStatusFailed, got.Status)
+			}
+			s.NotNil(s.changeSet(f, "cs-unrecorded").SettledAt)
+		})
+	}
+}
+
+func (s *ReconcileTestSuite) TestSettleCreateThrottlesReads() {
+	recent := time.Now().Add(-time.Second)
+	f := s.newFixture(listingConfig(), app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusCreating, CreateChangeSetID: "cs-create"})
+	listings.RecordChangeSet(f.ctx, s.deps.DB, s.deps.L, &app.AppAWSMarketplaceChangeSet{
+		OrgID: f.listing.OrgID, AppID: f.appID, ChangeSetID: "cs-create", Name: "nuon-listing-create-" + f.appID,
+		EntityID: f.listing.ID, Kind: app.AWSMarketplaceChangeSetKindListingCreate, Status: app.AWSMarketplaceChangeSetStatusApplying,
+		RefreshedAt: &recent,
+	})
+	f.catalog.changeSets["cs-create"] = &awsmarketplace.ChangeSet{ID: "cs-create", Status: "APPLYING"}
+
+	s.Require().NoError(listings.SettleCreate(f.ctx, s.deps.DB, s.deps.L, f.catalog, s.reload(f), 20*time.Second))
+	s.Zero(f.catalog.describes)
+	s.Require().NoError(listings.SettleCreate(f.ctx, s.deps.DB, s.deps.L, f.catalog, s.reload(f), 0))
+	s.Equal(1, f.catalog.describes)
+}
+
+func (s *ReconcileTestSuite) TestSettleReadsAWSWithoutListingLock() {
+	l := listingConfig()
+	f := s.newFixture(l, app.AppAWSMarketplaceListing{Status: app.AWSMarketplaceListingStatusCreating, CreateChangeSetID: "cs-create"})
+	listings.RecordChangeSet(f.ctx, s.deps.DB, s.deps.L, &app.AppAWSMarketplaceChangeSet{
+		OrgID: f.listing.OrgID, AppID: f.appID, ChangeSetID: "cs-create", Name: "nuon-listing-create-" + f.appID,
+		EntityID: f.listing.ID, Kind: app.AWSMarketplaceChangeSetKindListingCreate, Status: app.AWSMarketplaceChangeSetStatusSucceeded,
+	})
+	f.catalog.changeSets["cs-create"] = &awsmarketplace.ChangeSet{ID: "cs-create", Status: awsmarketplace.ChangeSetSucceeded, Changes: []awsmarketplace.ChangeSummary{
+		{ChangeType: "CreateProduct", ChangeName: awsmarketplace.CreateProductChangeName, EntityID: "prod-new"},
+	}}
+	f.catalog.entities["prod-new"] = liveProduct(l, awsmarketplace.ProductVisibilityLimited)
+
+	var lockErrs []error
+	f.catalog.onRead = func() {
+		lockErrs = append(lockErrs, s.deps.DB.Transaction(func(tx *gorm.DB) error {
+			var locked app.AppAWSMarketplaceListing
+			return tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "NOWAIT"}).
+				Where(app.AppAWSMarketplaceListing{ID: f.listing.ID}).
+				First(&locked).Error
+		}))
+	}
+
+	s.Require().NoError(listings.SettleFinished(f.ctx, s.deps.DB, f.catalog, s.reload(f)))
+	s.Require().NotEmpty(lockErrs)
+	for _, err := range lockErrs {
+		s.NoError(err)
+	}
+	s.Equal("prod-new", s.reload(f).SaaSProductID)
+	s.NotNil(s.changeSet(f, "cs-create").SettledAt)
+}
+
+func (s *ReconcileTestSuite) newerAppConfig(f *fixture, source string) *app.AppConfig {
+	cfg := &app.AppConfig{
+		AppID:      f.appID,
+		Status:     app.AppConfigStatusActive,
+		StatusV2:   app.NewCompositeStatus(f.ctx, app.Status(app.AppConfigStatusActive)),
+		CLIVersion: "development",
+		Labeled:    labels.Labeled{Labels: labels.Labels{"source": source}},
+	}
+	s.Require().NoError(s.deps.DB.WithContext(f.ctx).Create(cfg).Error)
+	return cfg
+}
+
+func (s *ReconcileTestSuite) TestPreviewConfigIgnored() {
+	l := listingConfig()
+	f := s.newFixture(l, createdListing())
+	preview := *l
+	preview.Title = "Acme Preview Title"
+	previewCfg := s.newerAppConfig(f, string(app.AppBranchRunTypeGitPreview))
+	s.Require().NoError(s.deps.DB.WithContext(f.ctx).Create(&app.AppAWSMarketplaceConfig{
+		OrgID: f.mp.OrgID, AppID: f.appID, AppConfigID: previewCfg.ID, SellerCloudConnectionID: "cc-acme", Listing: &preview,
+	}).Error)
+
+	isPreview, err := listings.IsPreviewConfig(f.ctx, s.deps.DB, previewCfg.ID)
+	s.Require().NoError(err)
+	s.True(isPreview)
+	current, err := listings.CurrentConfig(f.ctx, s.deps.DB, f.appID)
+	s.Require().NoError(err)
+	s.Equal(f.mp.ID, current.ID)
+
+	res := s.reconcile(f, "")
+	s.Equal(listings.NextDone, res.Next)
+	s.Empty(f.catalog.started)
+}
+
+func (s *ReconcileTestSuite) TestLatestConfigWithoutMarketplace() {
+	f := s.newFixture(listingConfig(), createdListing())
+	latest := s.newerAppConfig(f, string(app.AppBranchRunTypeGit))
+
+	isPreview, err := listings.IsPreviewConfig(f.ctx, s.deps.DB, latest.ID)
+	s.Require().NoError(err)
+	s.False(isPreview)
+	_, err = listings.CurrentConfig(f.ctx, s.deps.DB, f.appID)
+	s.ErrorIs(err, gorm.ErrRecordNotFound)
+
+	res := s.reconcile(f, "")
+	s.Equal(listings.NextDone, res.Next)
+	s.Empty(f.catalog.started)
+}
+
 func (s *ReconcileTestSuite) TestInSync() {
 	f := s.newFixture(listingConfig(), createdListing())
 	f.listing.Status = app.AWSMarketplaceListingStatusUpdating
@@ -370,7 +514,7 @@ func (s *ReconcileTestSuite) TestAllowlistIgnoresAWSAccounts() {
 	s.Require().Len(f.catalog.started, 1)
 	s.Require().Len(f.catalog.started[0].changes, 1)
 	s.Equal("UpdateTargeting", f.catalog.started[0].changes[0].ChangeType)
-	s.Equal([]string{"111111111111", "222222222222"}, []string(s.reload(f).AppliedAllowlist))
+	s.Equal([]string{"111111111111"}, []string(s.reload(f).AppliedAllowlist))
 
 	f.catalog.changeSets[res.ChangeSetID].Status = awsmarketplace.ChangeSetSucceeded
 	productTargeting("111111111111", "222222222222", "999999999999")
@@ -378,6 +522,38 @@ func (s *ReconcileTestSuite) TestAllowlistIgnoresAWSAccounts() {
 	done := s.reconcile(f, res.ChangeSetID)
 	s.Equal(listings.NextDone, done.Next)
 	s.Len(f.catalog.started, 1)
+	s.Equal([]string{"111111111111", "222222222222"}, []string(s.reload(f).AppliedAllowlist))
+}
+
+func (s *ReconcileTestSuite) TestFailedUpdateKeepsAppliedValuesAndRetriesWithNewToken() {
+	l := listingConfig()
+	l.LogoURL = "https://acme-assets.s3.amazonaws.com/logo-v2.png"
+	f := s.newFixture(l, app.AppAWSMarketplaceListing{
+		SaaSProductID: "prod-acme", OfferID: "offer-acme", Status: app.AWSMarketplaceListingStatusLimited,
+		AppliedLogoURL: "https://acme-assets.s3.amazonaws.com/logo.png",
+	})
+
+	res := s.reconcile(f, "")
+	s.Equal(listings.NextWait, res.Next)
+	s.Require().Len(f.catalog.started, 1)
+	s.Equal("https://acme-assets.s3.amazonaws.com/logo.png", s.reload(f).AppliedLogoURL)
+
+	f.catalog.changeSets[res.ChangeSetID].Status = awsmarketplace.ChangeSetFailed
+	res = s.reconcile(f, res.ChangeSetID)
+	s.Equal(listings.NextDone, res.Next)
+	got := s.reload(f)
+	s.Equal(app.AWSMarketplaceListingStatusFailed, got.Status)
+	s.Equal("https://acme-assets.s3.amazonaws.com/logo.png", got.AppliedLogoURL)
+
+	res = s.reconcile(f, "")
+	s.Equal(listings.NextWait, res.Next)
+	s.Require().Len(f.catalog.started, 2)
+	s.NotEqual(f.catalog.started[0].token, f.catalog.started[1].token)
+
+	f.catalog.changeSets[res.ChangeSetID].Status = awsmarketplace.ChangeSetSucceeded
+	f.catalog.revision = "rev-2"
+	s.reconcile(f, res.ChangeSetID)
+	s.Equal("https://acme-assets.s3.amazonaws.com/logo-v2.png", s.reload(f).AppliedLogoURL)
 }
 
 func (s *ReconcileTestSuite) TestResourceInUse() {
@@ -408,7 +584,7 @@ func (s *ReconcileTestSuite) TestValidationFailure() {
 	got := s.reload(f)
 	s.Equal(app.AWSMarketplaceListingStatusFailed, got.Status)
 	s.Contains(got.StatusDescription, "LogoUrl must be a PNG")
-	s.Empty(got.AppliedLogoURL)
+	s.Equal("https://example.com/logo.png", got.AppliedLogoURL)
 }
 
 func (s *ReconcileTestSuite) TestPublish() {
@@ -460,6 +636,155 @@ func (s *ReconcileTestSuite) TestLeavesAnotherReconcilesChangeSet() {
 	s.Equal(listings.NextDone, res.Next)
 	s.Empty(f.catalog.started)
 	s.Equal(app.AWSMarketplaceChangeSetStatusApplying, s.changeSet(f, "cs-other").Status)
+}
+
+// logoUpdateFixture has a config logo that differs from the applied one, so the
+// first reconcile submits a listing update.
+func (s *ReconcileTestSuite) logoUpdateFixture() (*fixture, string) {
+	l := listingConfig()
+	l.LogoURL = "https://acme-assets.s3.amazonaws.com/logo-v2.png"
+	f := s.newFixture(l, app.AppAWSMarketplaceListing{
+		SaaSProductID: "prod-acme", OfferID: "offer-acme", Status: app.AWSMarketplaceListingStatusLimited,
+		AppliedLogoURL: "https://acme-assets.s3.amazonaws.com/logo.png",
+	})
+	res := s.reconcile(f, "")
+	s.Require().Equal(listings.NextWait, res.Next)
+	s.Require().Len(f.catalog.started, 1)
+	return f, res.ChangeSetID
+}
+
+// apiRead refreshes the change set the way the change set endpoints do, before
+// the reconcile that owns it wakes up.
+func (s *ReconcileTestSuite) apiRead(f *fixture, id string) {
+	_, err := listings.RefreshChangeSet(f.ctx, s.deps.DB, s.deps.L, f.catalog, s.changeSet(f, id), 0)
+	s.Require().NoError(err)
+}
+
+func (s *ReconcileTestSuite) TestUpdateSucceededSeenByAPIRead() {
+	f, id := s.logoUpdateFixture()
+	f.catalog.changeSets[id].Status = awsmarketplace.ChangeSetSucceeded
+	f.catalog.revision = "rev-2"
+	s.apiRead(f, id)
+
+	res := s.reconcile(f, id)
+	s.Equal(listings.NextDone, res.Next)
+	s.Len(f.catalog.started, 1)
+	got := s.reload(f)
+	s.Equal("https://acme-assets.s3.amazonaws.com/logo-v2.png", got.AppliedLogoURL)
+	s.Equal(app.AWSMarketplaceListingStatusLimited, got.Status)
+	s.NotNil(s.changeSet(f, id).SettledAt)
+
+	s.Equal(listings.NextDone, s.reconcile(f, "").Next)
+	s.Len(f.catalog.started, 1)
+}
+
+func (s *ReconcileTestSuite) TestUpdateFailedSeenByAPIRead() {
+	f, id := s.logoUpdateFixture()
+	f.catalog.changeSets[id].Status = awsmarketplace.ChangeSetFailed
+	s.apiRead(f, id)
+
+	res := s.reconcile(f, id)
+	s.Equal(listings.NextDone, res.Next)
+	s.Len(f.catalog.started, 1)
+	got := s.reload(f)
+	s.Equal(app.AWSMarketplaceListingStatusFailed, got.Status)
+	s.Equal("https://acme-assets.s3.amazonaws.com/logo.png", got.AppliedLogoURL)
+	s.NotNil(s.changeSet(f, id).SettledAt)
+}
+
+func (s *ReconcileTestSuite) TestSettleFinishedFromAPIRead() {
+	for name, status := range map[string]string{"succeeded": awsmarketplace.ChangeSetSucceeded, "failed": awsmarketplace.ChangeSetFailed} {
+		s.Run(name, func() {
+			f, id := s.logoUpdateFixture()
+			f.catalog.changeSets[id].Status = status
+			f.catalog.revision = "rev-2"
+			s.apiRead(f, id)
+
+			listing := s.reload(f)
+			s.Require().NoError(listings.SettleFinished(f.ctx, s.deps.DB, f.catalog, listing))
+			s.NotNil(s.changeSet(f, id).SettledAt)
+			if status == awsmarketplace.ChangeSetSucceeded {
+				s.Equal("https://acme-assets.s3.amazonaws.com/logo-v2.png", s.reload(f).AppliedLogoURL)
+			} else {
+				s.Equal(app.AWSMarketplaceListingStatusFailed, s.reload(f).Status)
+			}
+
+			s.Equal(listings.NextDone, s.reconcile(f, id).Next)
+			s.Len(f.catalog.started, 1)
+		})
+	}
+}
+
+func (s *ReconcileTestSuite) recordFinished(f *fixture, id string, status app.AWSMarketplaceChangeSetStatus, createdAt time.Time, logo string, allowlist []string) {
+	listings.RecordChangeSet(f.ctx, s.deps.DB, s.deps.L, &app.AppAWSMarketplaceChangeSet{
+		OrgID: f.listing.OrgID, AppID: f.appID, ChangeSetID: id, Name: "nuon-listing-update-" + id,
+		EntityID: "prod-acme", Kind: app.AWSMarketplaceChangeSetKindListingUpdate, Status: status, CreatedAt: createdAt,
+		AppliedLogoURL: logo, AppliedEULA: awsmarketplace.StandardEULA, AppliedAllowlist: allowlist,
+	})
+}
+
+func (s *ReconcileTestSuite) TestUnsettledHistoryAppliesInOrder() {
+	l := listingConfig()
+	l.Allowlist = []string{"111111111111", "222222222222"}
+	l.LogoURL = "https://example.com/logo-v2.png"
+	listing := createdListing()
+	listing.AppliedLogoURL = "https://example.com/logo-v0.png"
+	f := s.newFixture(l, listing)
+	now := time.Now()
+	s.recordFinished(f, "cs-new-"+f.appID, app.AWSMarketplaceChangeSetStatusSucceeded, now.Add(-time.Hour), "https://example.com/logo-v2.png", []string{"222222222222"})
+	s.recordFinished(f, "cs-old-"+f.appID, app.AWSMarketplaceChangeSetStatusSucceeded, now.Add(-2*time.Hour), "https://example.com/logo-v1.png", []string{"111111111111"})
+
+	s.Equal(listings.NextDone, s.reconcile(f, "").Next)
+	s.Empty(f.catalog.started)
+	got := s.reload(f)
+	s.Equal("https://example.com/logo-v2.png", got.AppliedLogoURL)
+	s.Equal([]string{"111111111111", "222222222222"}, []string(got.AppliedAllowlist))
+	s.NotNil(s.changeSet(f, "cs-old-"+f.appID).SettledAt)
+	s.NotNil(s.changeSet(f, "cs-new-"+f.appID).SettledAt)
+}
+
+func (s *ReconcileTestSuite) TestStaleFailureDoesNotFailListing() {
+	f := s.newFixture(listingConfig(), createdListing())
+	s.recordFinished(f, "cs-failed-"+f.appID, app.AWSMarketplaceChangeSetStatusFailed, time.Now().Add(-time.Hour), "", nil)
+
+	s.Equal(listings.NextDone, s.reconcile(f, "").Next)
+	s.Empty(f.catalog.started)
+	s.Equal(app.AWSMarketplaceListingStatusLimited, s.reload(f).Status)
+	s.NotNil(s.changeSet(f, "cs-failed-"+f.appID).SettledAt)
+}
+
+func (s *ReconcileTestSuite) TestAbandonedIgnoresAPIReads() {
+	recent := time.Now()
+	for name, tc := range map[string]struct {
+		workerPolledAt *time.Time
+		wantAdopted    bool
+	}{
+		"never polled by a reconcile": {wantAdopted: true},
+		"polled by a live reconcile":  {workerPolledAt: &recent},
+	} {
+		s.Run(name, func() {
+			f := s.newFixture(listingConfig(), createdListing())
+			id := "cs-orphan-" + f.appID
+			listings.RecordChangeSet(f.ctx, s.deps.DB, s.deps.L, &app.AppAWSMarketplaceChangeSet{
+				OrgID: f.listing.OrgID, AppID: f.appID, ChangeSetID: id, Name: "nuon-listing-update-orphan",
+				EntityID: "prod-acme", Kind: app.AWSMarketplaceChangeSetKindListingUpdate, Status: app.AWSMarketplaceChangeSetStatusApplying,
+				CreatedAt: time.Now().Add(-time.Hour), RefreshedAt: &recent, WorkerPolledAt: tc.workerPolledAt,
+			})
+			f.catalog.changeSets[id] = &awsmarketplace.ChangeSet{ID: id, Status: "APPLYING"}
+
+			res := s.reconcile(f, "")
+			s.Empty(f.catalog.started)
+			if !tc.wantAdopted {
+				s.Equal(listings.NextDone, res.Next)
+				return
+			}
+			s.Equal(listings.NextWait, res.Next)
+			s.Equal(id, res.ChangeSetID)
+			polled := s.changeSet(f, id).WorkerPolledAt
+			s.Require().NotNil(polled)
+			s.WithinDuration(time.Now(), *polled, time.Minute)
+		})
+	}
 }
 
 func strPtr(s string) *string { return &s }

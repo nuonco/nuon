@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/nuonco/nuon/pkg/publicnet"
 )
 
 const (
@@ -31,10 +33,26 @@ func ScanReportURL(code, message string) string {
 		return ""
 	}
 	u, err := url.Parse(strings.TrimSpace(message))
-	if err != nil || u.Scheme != "https" || !strings.HasSuffix(u.Hostname(), scanReportHostShape) {
+	if err != nil || !validScanReportURL(u) {
 		return ""
 	}
 	return u.String()
+}
+
+func validScanReportURL(u *url.URL) bool {
+	host := u.Hostname()
+	return u.Scheme == "https" &&
+		u.User == nil &&
+		u.Port() == "" &&
+		len(host) > len(scanReportHostShape) &&
+		strings.HasSuffix(host, scanReportHostShape)
+}
+
+func checkScanReportRedirect(target *url.URL) error {
+	if !validScanReportURL(target) {
+		return fmt.Errorf("refusing scan report redirect to %q", target.Redacted())
+	}
+	return nil
 }
 
 func FetchScanReport(ctx context.Context, client *http.Client, reportURL string) (string, error) {
@@ -42,8 +60,10 @@ func FetchScanReport(ctx context.Context, client *http.Client, reportURL string)
 		return "", fmt.Errorf("refusing to fetch scan report from %q", reportURL)
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = publicnet.NewHTTPClient()
+		client.Timeout = 15 * time.Second
 	}
+	ctx = publicnet.WithRedirectCheck(ctx, checkScanReportRedirect)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reportURL, nil)
 	if err != nil {
 		return "", err
@@ -56,9 +76,12 @@ func FetchScanReport(ctx context.Context, client *http.Client, reportURL string)
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("scan report returned %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxScanReportBytes))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxScanReportBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("unable to read scan report: %w", err)
+	}
+	if len(body) > maxScanReportBytes {
+		return "", fmt.Errorf("scan report is larger than %d bytes", maxScanReportBytes)
 	}
 	return string(body), nil
 }
