@@ -184,7 +184,8 @@
                   "guides/provision-stacks-with-cloudformation",
                   "guides/provision-stacks-with-terraform-module",
                   "guides/provision-stacks-with-terraform",
-                  "guides/provision-stacks-with-spacelift"
+                  "guides/provision-stacks-with-spacelift",
+                  "guides/aws-marketplace"
                 ],
                 "expanded": false
               },
