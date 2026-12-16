@@ -140,6 +140,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.installRoute(installs, permissions.InstallExecute).POST("/reprovision-stack", s.ReprovisionInstallStack)
 		s.installRoute(installs, permissions.InstallExecute).POST("/deprovision", s.DeprovisionInstall)
 		s.installRoute(installs, permissions.InstallExecute).POST("/aws-marketplace-deployment-parameters", s.CreateInstallAWSMarketplaceDeploymentParameters)
+		s.installRoute(installs, permissions.InstallConfigRead).GET("/aws-marketplace-template", s.GetInstallAWSMarketplaceTemplate)
 		s.installRoute(installs, permissions.InstallAdminister).POST("/forget", s.ForgetInstall)
 
 		// install deploys

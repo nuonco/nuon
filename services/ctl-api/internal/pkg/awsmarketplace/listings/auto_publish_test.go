@@ -102,7 +102,7 @@ func (s *ReconcileTestSuite) newAutoPublishFixture(auto bool) *autoPublishFixtur
 				Seller: func(context.Context) (listings.Bucket, awsmarketplace.CatalogClient, error) {
 					return f.bucket, f.catalog, nil
 				},
-			}, mp, listings.StageRequest{Submit: true})
+			}, mp, listings.StageRequest{Submit: true, RetireUnused: true})
 		},
 	}
 	return f

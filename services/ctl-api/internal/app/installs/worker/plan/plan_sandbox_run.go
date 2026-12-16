@@ -202,7 +202,7 @@ func (p *Planner) RenderSandboxRunPlan(l *zap.Logger, in *RenderSandboxRunPlanIn
 		}
 	} else {
 		l.Info("configuring terraform variables")
-		vars, err = p.getSandboxRunTerraformVars(appCfg, in.RootDomain)
+		vars, err = p.getSandboxRunTerraformVars(appCfg, in.RootDomain, stack.InstallStackOutputs.AWSStackOutputs)
 		if err != nil {
 			return nil, nil, errors.Wrap(err, "unable to get vars")
 		}
@@ -413,7 +413,7 @@ func (p *Planner) getSandboxRunEnvVars(appCfg *app.AppConfig) map[string]string 
 	return envVars
 }
 
-func (p *Planner) getSandboxRunTerraformVars(appCfg *app.AppConfig, rootDomain string) (map[string]any, error) {
+func (p *Planner) getSandboxRunTerraformVars(appCfg *app.AppConfig, rootDomain string, awsOutputs *app.AWSStackOutputs) (map[string]any, error) {
 	vars := make(map[string]any, 0)
 
 	for k, v := range generics.ToStringMap(appCfg.SandboxConfig.Variables) {
@@ -453,6 +453,10 @@ func (p *Planner) getSandboxRunTerraformVars(appCfg *app.AppConfig, rootDomain s
 		}
 	default:
 		return vars, nil
+	}
+
+	if awsOutputs != nil && awsOutputs.WorkloadBoundaryARN != "" {
+		builtin["workload_boundary_arn"] = "{{.nuon.install_stack.outputs.workload_boundary_arn}}"
 	}
 
 	maps.Copy(vars, builtin)
