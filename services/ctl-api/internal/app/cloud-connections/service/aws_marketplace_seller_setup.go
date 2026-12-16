@@ -135,6 +135,19 @@ func (s *service) addMarketplaceSellerSetup(connection *app.CloudConnection, clo
 	bucketPolicyJSON, _ := json.MarshalIndent(publicTemplatesPolicy(bucket), "", "  ")
 	patternJSON, _ := json.MarshalIndent(marketplaceAgreementEventPattern(), "", "  ")
 	trustJSON, _ := json.MarshalIndent(invokeTrust, "", "  ")
+	authParametersJSON, _ := json.MarshalIndent(map[string]any{"ApiKeyAuthParameters": map[string]any{
+		"ApiKeyName": cloudconnections.MarketplaceEventsTokenHeader, "ApiKeyValue": token,
+	}}, "", "  ")
+	response.CLI += awsMarketplaceSellerCLI(marketplaceSellerCLIInput{
+		bucket:         bucket,
+		name:           name,
+		eventsRole:     "nuon-marketplace-events-" + connection.ID,
+		eventsURL:      eventsURL,
+		bucketPolicy:   string(bucketPolicyJSON),
+		authParameters: string(authParametersJSON),
+		eventsTrust:    string(trustJSON),
+		eventPattern:   string(patternJSON),
+	})
 	response.Terraform += fmt.Sprintf(`
 # Apply in us-east-1: AWS Marketplace only sends agreement events there.
 resource "aws_s3_bucket" "nuon_marketplace_packages" {
@@ -215,4 +228,107 @@ resource "aws_cloudwatch_event_target" "nuon_marketplace_agreements" {
   }
 }
 `, bucket, bucketPolicyJSON, name, cloudconnections.MarketplaceEventsTokenHeader, token, eventsURL, trustJSON, patternJSON)
+}
+
+type marketplaceSellerCLIInput struct {
+	bucket         string
+	name           string
+	eventsRole     string
+	eventsURL      string
+	bucketPolicy   string
+	authParameters string
+	eventsTrust    string
+	eventPattern   string
+}
+
+func awsMarketplaceSellerCLI(in marketplaceSellerCLIInput) string {
+	return fmt.Sprintf(`
+# AWS Marketplace only sends agreement events in us-east-1, so every S3 and EventBridge command below targets it.
+marketplace_region=%[1]s
+bucket=%[2]s
+marketplace_name=%[3]s
+events_role_name=%[4]s
+bucket_policy=$(cat <<'NUON_MARKETPLACE_BUCKET_POLICY'
+%[5]s
+NUON_MARKETPLACE_BUCKET_POLICY
+)
+auth_parameters=$(cat <<'NUON_MARKETPLACE_AUTH_PARAMETERS'
+%[6]s
+NUON_MARKETPLACE_AUTH_PARAMETERS
+)
+events_trust=$(cat <<'NUON_MARKETPLACE_EVENTS_TRUST'
+%[7]s
+NUON_MARKETPLACE_EVENTS_TRUST
+)
+event_pattern=$(cat <<'NUON_MARKETPLACE_EVENT_PATTERN'
+%[8]s
+NUON_MARKETPLACE_EVENT_PATTERN
+)
+if ! out=$(aws s3api head-bucket --bucket "$bucket" --expected-bucket-owner "$expected_account" --region "$marketplace_region" 2>&1); then
+  if printf '%%s' "$out" | grep -Eq '404|Not Found|NoSuchBucket'; then
+    aws s3api create-bucket --bucket "$bucket" --region "$marketplace_region"
+  else
+    printf '%%s\n' "$out" >&2
+    exit 1
+  fi
+fi
+aws s3api put-bucket-ownership-controls --bucket "$bucket" --region "$marketplace_region" --ownership-controls '{"Rules":[{"ObjectOwnership":"BucketOwnerEnforced"}]}'
+aws s3api put-public-access-block --bucket "$bucket" --region "$marketplace_region" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=false,RestrictPublicBuckets=false
+aws s3api put-bucket-encryption --bucket "$bucket" --region "$marketplace_region" --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+aws s3api put-bucket-policy --bucket "$bucket" --region "$marketplace_region" --policy "$bucket_policy"
+if out=$(aws events describe-connection --name "$marketplace_name" --region "$marketplace_region" --output json 2>&1); then
+  connection_arn=$(printf '%%s' "$out" | jq -er '.ConnectionArn')
+  aws events update-connection --name "$marketplace_name" --region "$marketplace_region" --authorization-type API_KEY --auth-parameters "$auth_parameters" >/dev/null
+elif printf '%%s' "$out" | grep -q ResourceNotFoundException; then
+  connection_arn=$(aws events create-connection --name "$marketplace_name" --region "$marketplace_region" --authorization-type API_KEY --auth-parameters "$auth_parameters" --query ConnectionArn --output text)
+else
+  printf '%%s\n' "$out" >&2
+  exit 1
+fi
+connection_state=
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  connection_state=$(aws events describe-connection --name "$marketplace_name" --region "$marketplace_region" --query ConnectionState --output text)
+  if [ "$connection_state" = AUTHORIZED ]; then
+    break
+  fi
+  sleep 3
+done
+if [ "$connection_state" != AUTHORIZED ]; then
+  printf 'The EventBridge connection %%s is %%s, expected AUTHORIZED.\n' "$marketplace_name" "$connection_state" >&2
+  exit 1
+fi
+if out=$(aws events describe-api-destination --name "$marketplace_name" --region "$marketplace_region" --output json 2>&1); then
+  destination_arn=$(printf '%%s' "$out" | jq -er '.ApiDestinationArn')
+  aws events update-api-destination --name "$marketplace_name" --region "$marketplace_region" --connection-arn "$connection_arn" --invocation-endpoint %[9]s --http-method POST --invocation-rate-limit-per-second 10 >/dev/null
+elif printf '%%s' "$out" | grep -q ResourceNotFoundException; then
+  destination_arn=$(aws events create-api-destination --name "$marketplace_name" --region "$marketplace_region" --connection-arn "$connection_arn" --invocation-endpoint %[9]s --http-method POST --invocation-rate-limit-per-second 10 --query ApiDestinationArn --output text)
+else
+  printf '%%s\n' "$out" >&2
+  exit 1
+fi
+events_role_created=false
+if out=$(aws iam get-role --role-name "$events_role_name" --output json 2>&1); then
+  aws iam update-assume-role-policy --role-name "$events_role_name" --policy-document "$events_trust"
+elif printf '%%s' "$out" | grep -q NoSuchEntity; then
+  aws iam create-role --role-name "$events_role_name" --assume-role-policy-document "$events_trust" >/dev/null
+  events_role_created=true
+else
+  printf '%%s\n' "$out" >&2
+  exit 1
+fi
+invoke_policy=$(jq -n --arg arn "$destination_arn" '{Version: "2012-10-17", Statement: [{Effect: "Allow", Action: "events:InvokeApiDestination", Resource: $arn}]}')
+aws iam put-role-policy --role-name "$events_role_name" --policy-name invoke-api-destination --policy-document "$invoke_policy"
+events_role_arn=$(aws iam get-role --role-name "$events_role_name" --query Role.Arn --output text)
+if [ "$events_role_created" = true ]; then
+  sleep 10
+fi
+aws events put-rule --name "$marketplace_name" --region "$marketplace_region" --event-pattern "$event_pattern" --state ENABLED >/dev/null
+targets=$(jq -n --arg arn "$destination_arn" --arg role "$events_role_arn" '[{Id: "nuon", Arn: $arn, RoleArn: $role, RetryPolicy: {MaximumEventAgeInSeconds: 86400, MaximumRetryAttempts: 185}}]')
+result=$(aws events put-targets --rule "$marketplace_name" --region "$marketplace_region" --targets "$targets" --output json)
+if ! printf '%%s' "$result" | jq -e '.FailedEntryCount == 0' >/dev/null; then
+  printf '%%s\n' "$result" >&2
+  exit 1
+fi
+`, shellQuote(cloudconnections.MarketplaceSellerRegion), shellQuote(in.bucket), shellQuote(in.name), shellQuote(in.eventsRole),
+		in.bucketPolicy, in.authParameters, in.eventsTrust, in.eventPattern, shellQuote(in.eventsURL))
 }
