@@ -11,6 +11,18 @@ import (
 type TailscaleTunnels struct {
 	PublicAPIURL string
 	RunnerAPIURL string
+	RegistryURL  string
+}
+
+// tunnelsFromBase returns the URLs served by the proxy service when a tunnel at
+// base forwards to it.
+func tunnelsFromBase(base string) TailscaleTunnels {
+	base = strings.TrimRight(base, "/")
+	return TailscaleTunnels{
+		PublicAPIURL: base + "/api",
+		RunnerAPIURL: base + "/runner",
+		RegistryURL:  base,
+	}
 }
 
 type funnelStatus struct {
@@ -23,7 +35,8 @@ type funnelStatus struct {
 }
 
 // DetectTailscaleTunnels queries the local tailscale CLI for active Funnel
-// routes pointing at ctl-api (8081) and the runner API (8083). Returns false
+// routes pointing at the proxy (8100), or at ctl-api (8081), the runner API
+// (8083) and the registry (8094). Returns false
 // when tailscale is not installed or Funnel is not enabled.
 func DetectTailscaleTunnels() (TailscaleTunnels, bool) {
 	out, err := exec.Command("tailscale", "funnel", "status", "--json").Output()
@@ -52,6 +65,10 @@ func parseTailscaleFunnelStatus(raw []byte) (TailscaleTunnels, bool) {
 		for path, h := range web.Handlers {
 			p := strings.TrimRight(path, "/")
 			switch {
+			case strings.Contains(h.Proxy, ":8100") && p == "":
+				return tunnelsFromBase(base), true
+			case strings.Contains(h.Proxy, ":8094") && p == "/v2":
+				t.RegistryURL = base
 			case strings.Contains(h.Proxy, ":8083"):
 				t.RunnerAPIURL = base + p
 			case strings.Contains(h.Proxy, ":8081"):

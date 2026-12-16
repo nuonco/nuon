@@ -18,6 +18,7 @@ var (
 	flagDashboardUIImage     string
 	flagRunnerImage          string
 	flagDisableTailscale     bool
+	flagTunnelURL            string
 	flagNoTTY                bool
 	flagForce                bool
 	flagAWSAccountID         string
@@ -61,6 +62,7 @@ var initCmd = &cobra.Command{
 			DashboardUIImage:     flagDashboardUIImage,
 			RunnerImage:          flagRunnerImage,
 			DisableTailscale:     flagDisableTailscale,
+			TunnelURL:            flagTunnelURL,
 			Force:                flagForce,
 			AWSAccountID:         flagAWSAccountID,
 			AWSRegion:            flagAWSRegion,
@@ -164,6 +166,7 @@ func init() {
 	initCmd.Flags().StringVar(&flagDashboardUIImage, "dashboard-ui-image", "", "override dashboard-ui image ref (default: $DASHBOARD_UI_IMAGE, else public.ecr.aws/p7e3r5y0/dashboard-ui at --image-version, else :main)")
 	initCmd.Flags().StringVar(&flagRunnerImage, "runner-image", "", "override runner image ref (default: $RUNNER_IMAGE, else public.ecr.aws/p7e3r5y0/runner at --image-version, else :main)")
 	initCmd.Flags().BoolVar(&flagDisableTailscale, "disable-tailscale", false, "skip Tailscale Funnel auto-detection for phone-home URLs (also DISABLE_TAILSCALE=true)")
+	initCmd.Flags().StringVar(&flagTunnelURL, "tunnel-url", "", "public https URL of a tunnel to localhost:8100, such as ngrok (also $NUON_LOCAL_TUNNEL_URL)")
 	rootCmd.PersistentFlags().BoolVar(&flagNoTTY, "no-tty", false, "disable interactive prompts (intended for agents and CI)")
 	initCmd.Flags().BoolVar(&flagForce, "force", false, "overwrite existing ~/.nuon-local/.env")
 	initCmd.Flags().StringVar(&flagAWSAccountID, "aws-account-id", "", "12-digit AWS account ID for ECR & S3 (also $NUON_LOCAL_AWS_ACCOUNT_ID)")

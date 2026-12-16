@@ -88,6 +88,7 @@ Service logs are streamed to `/tmp/nuon_local/<service>.log` by the `log-collect
 ### Environment overrides (used when generating `~/.nuon-local/.env`)
 
 - `NUON_LOCAL_GITHUB_APP_KEY` — override the generated throwaway `GITHUB_APP_KEY` PEM (supports literal `\n` escapes)
+- `NUON_LOCAL_TUNNEL_URL` — public address of a tunnel to `localhost:8100`; sets the public API, runner API and registry URLs
 - `NUON_LOCAL_PHONE_HOME_URL` — override the phone-home base URL (`RUNNER_API_URL` and `STACK_API_URL`), taking precedence over Tailscale Funnel auto-detection
 - `NUON_LOCAL_PUBLIC_API_URL` — override `PUBLIC_API_URL`, taking precedence over Tailscale Funnel auto-detection
 - `NUON_LOCAL_AWS_ACCOUNT_ID` — AWS account ID for `MANAGEMENT_ACCOUNT_ID` and `MANAGEMENT_ECR_REGISTRY_ID`
@@ -107,7 +108,31 @@ By default everything is stored in Docker volumes, and no AWS account is needed:
 
 Without a CloudFormation template bucket, AWS install stacks have no CloudFormation quick link. Apply them with Terraform instead.
 
-Runners outside Docker cannot reach the `registry` service yet, so installs in a real cloud account still need ECR.
+## Installs in a real cloud account
+
+Runners in a cloud account need a public address for your machine. The `proxy` service puts everything they need on `localhost:8100`, so one tunnel is enough:
+
+| Path | Goes to |
+| --- | --- |
+| `/api` | Public API |
+| `/runner` | Runner API |
+| `/v2` | Image registry. Image clients always use this path |
+
+With Tailscale, start the Funnel before `init`, which detects it:
+
+```bash
+tailscale funnel --bg 8100
+```
+
+With any other tunnel, such as ngrok, forward it to port 8100 and pass its address:
+
+```bash
+go run ./bins/nuon-local init --tunnel-url https://example.ngrok-free.app
+```
+
+If you already have Funnel routes for ports 8081 and 8083, add one from `/v2` to the registry instead: `tailscale funnel --bg --set-path=/v2 http://localhost:8094/v2`.
+
+This puts the public API, runner API and registry on the internet. The registry requires a login for every request, and its cleanup port is not exposed. Images are pulled through the tunnel, so check its transfer limit: free ngrok stops at 1 GB a month.
 
 ## Optional: store images and files in AWS
 

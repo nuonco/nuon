@@ -171,6 +171,15 @@ services:
     volumes:
       - registry:/data/registry
 
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "127.0.0.1:8100:8100"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - ctl-api
+
   dashboard-ui:
     image: ${DASHBOARD_UI_IMAGE:-public.ecr.aws/p7e3r5y0/dashboard-ui:main}
     platform: linux/amd64

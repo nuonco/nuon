@@ -14,6 +14,8 @@ import (
 const (
 	PublicRegistry  = "public.ecr.aws/p7e3r5y0"
 	EnvImageVersion = "NUON_LOCAL_IMAGE_VERSION"
+
+	internalRegistryURL = "http://registry:8094"
 )
 
 // PublicImage returns the public image ref for a control-plane service at a release version.
@@ -35,6 +37,7 @@ type EnvOptions struct {
 	DashboardUIImage     string
 	RunnerImage          string
 	DisableTailscale     bool
+	TunnelURL            string
 	Force                bool
 	AWSAccountID         string
 	AWSRegion            string
@@ -100,13 +103,20 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 
 	publicAPIURL := "http://localhost:8081"
 	runnerAPIURL := "http://localhost:8083"
-	if !opts.DisableTailscale && os.Getenv("DISABLE_TAILSCALE") != "true" && os.Getenv("DISABLE_TAILSCALE") != "1" {
+	registryURL := internalRegistryURL
+	if base := pickSetting(opts.TunnelURL, "NUON_LOCAL_TUNNEL_URL"); base != "" {
+		tun := tunnelsFromBase(base)
+		publicAPIURL, runnerAPIURL, registryURL = tun.PublicAPIURL, tun.RunnerAPIURL, tun.RegistryURL
+	} else if !opts.DisableTailscale && os.Getenv("DISABLE_TAILSCALE") != "true" && os.Getenv("DISABLE_TAILSCALE") != "1" {
 		if tun, ok := DetectTailscaleTunnels(); ok {
 			if tun.PublicAPIURL != "" {
 				publicAPIURL = tun.PublicAPIURL
 			}
 			if tun.RunnerAPIURL != "" {
 				runnerAPIURL = tun.RunnerAPIURL
+			}
+			if tun.RegistryURL != "" {
+				registryURL = tun.RegistryURL
 			}
 		}
 	}
@@ -211,7 +221,7 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 		"",
 	}
 
-	storage, err := storageLines(aws)
+	storage, err := storageLines(aws, registryURL)
 	if err != nil {
 		return err
 	}
@@ -224,7 +234,7 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 	return nil
 }
 
-func storageLines(aws AWSSettings) ([]string, error) {
+func storageLines(aws AWSSettings, registryURL string) ([]string, error) {
 	if !aws.UsesLocalStorage() {
 		return []string{
 			"# Store images in ECR and files in S3",
@@ -246,7 +256,8 @@ func storageLines(aws AWSSettings) ([]string, error) {
 		"# Store images and files in local Docker volumes",
 		"COMPOSE_PROFILES=embedded-registry",
 		embeddedRegistryKey + "=true",
-		"EMBEDDED_REGISTRY_URL=http://registry:8094",
+		"EMBEDDED_REGISTRY_URL=" + registryURL,
+		"EMBEDDED_REGISTRY_INTERNAL_URL=" + internalRegistryURL,
 		"EMBEDDED_REGISTRY_TOKEN_SECRET=" + secret,
 		"EMBEDDED_REGISTRY_STORAGE_PATH=/data/registry",
 		"BLOB_STORAGE_PROVIDER=filesystem",
