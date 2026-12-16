@@ -12,8 +12,9 @@ import { DeleteServiceAccountModal } from './DeleteServiceAccount'
 
 const DeleteServiceAccountModalContainer = ({
   account,
+  onDeleted,
   ...props
-}: { account: TAccount } & Record<string, any>) => {
+}: { account: TAccount; onDeleted?: () => void } & Record<string, any>) => {
   const { org } = useOrg()
   const { removeModal } = useSurfaces()
   const { addToast } = useToast()
@@ -21,15 +22,19 @@ const DeleteServiceAccountModalContainer = ({
   const identity = account.email || account.id || ''
 
   const { mutate, isPending, error } = useMutation({
-    mutationFn: () => deleteServiceAccount({ accountId: account.id || '', orgId: org.id }),
+    mutationFn: () =>
+      deleteServiceAccount({ accountId: account.id || '', orgId: org.id }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['service-accounts', org.id] })
       addToast(
         <Toast heading="Service account deleted" theme="success">
-          <Text>Deleted {identity} from {org.name}.</Text>
+          <Text>
+            Deleted {identity} from {org.name}.
+          </Text>
         </Toast>
       )
       removeModal(props.modalId)
+      onDeleted?.()
     },
     onError: () => {
       addToast(
@@ -53,10 +58,19 @@ const DeleteServiceAccountModalContainer = ({
 
 export const DeleteServiceAccountButton = ({
   account,
+  onDeleted,
   ...props
-}: { account: TAccount } & Omit<IButtonAsButton, 'children'>) => {
+}: { account: TAccount; onDeleted?: () => void } & Omit<
+  IButtonAsButton,
+  'children'
+>) => {
   const { addModal } = useSurfaces()
-  const modal = <DeleteServiceAccountModalContainer account={account} />
+  const modal = (
+    <DeleteServiceAccountModalContainer
+      account={account}
+      onDeleted={onDeleted}
+    />
+  )
 
   return (
     <Button

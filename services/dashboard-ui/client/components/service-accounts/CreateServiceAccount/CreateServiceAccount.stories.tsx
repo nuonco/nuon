@@ -3,57 +3,67 @@ export default {
 }
 
 import { ModalStory } from '@/components/__stories__/helpers'
+import {
+  inviteApps,
+  inviteInstalls,
+  inviteRoles,
+} from '@/lib/fixtures/invite-roles'
 import { CreateServiceAccountModal } from './CreateServiceAccount'
 
 const noop = () => {}
 
-const roleOptions = [
-  { value: 'org_admin', label: 'Admin' },
-  { value: 'org_read_only', label: 'Read-only' },
-  { value: 'runner', label: 'Runner' },
-]
+const base = {
+  orgId: 'org-acme',
+  roles: inviteRoles,
+  apps: inviteApps,
+  installs: inviteInstalls,
+  isPending: false,
+  error: null,
+  onSubmit: noop,
+}
 
 export const Default = () => (
   <ModalStory>
-    <CreateServiceAccountModal
-      roleOptions={roleOptions}
-      isPending={false}
-      error={null}
-      onSubmit={noop}
-    />
+    <CreateServiceAccountModal {...base} />
   </ModalStory>
 )
 
 export const RolesLoading = () => (
   <ModalStory>
+    <CreateServiceAccountModal {...base} roles={[]} rolesLoading />
+  </ModalStory>
+)
+
+export const RolesFailed = () => (
+  <ModalStory>
     <CreateServiceAccountModal
-      roleOptions={[]}
-      rolesLoading={true}
-      isPending={false}
-      error={null}
-      onSubmit={noop}
+      {...base}
+      roles={[]}
+      rolesError={{
+        error: 'Service unavailable',
+        description: 'The server is temporarily unavailable. Try again.',
+        user_error: true,
+      }}
+      onRetryRoles={noop}
     />
   </ModalStory>
 )
 
 export const Pending = () => (
   <ModalStory>
-    <CreateServiceAccountModal
-      roleOptions={roleOptions}
-      isPending={true}
-      error={null}
-      onSubmit={noop}
-    />
+    <CreateServiceAccountModal {...base} isPending />
   </ModalStory>
 )
 
 export const WithError = () => (
   <ModalStory>
     <CreateServiceAccountModal
-      roleOptions={roleOptions}
-      isPending={false}
-      error={{ error: 'role is required', description: '', user_error: true }}
-      onSubmit={noop}
+      {...base}
+      error={{
+        error: 'Forbidden',
+        description: 'You can only grant roles you hold org-wide.',
+        user_error: true,
+      }}
     />
   </ModalStory>
 )
