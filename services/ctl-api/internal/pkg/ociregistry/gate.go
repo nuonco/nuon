@@ -11,7 +11,6 @@ import (
 
 var errAlreadyPaused = errors.New("cleanup already running")
 
-// gate blocks registry writes while paused. Reads always pass.
 type gate struct {
 	mu     sync.Mutex
 	paused bool
@@ -38,7 +37,6 @@ func (g *gate) leave() {
 	}
 }
 
-// pause rejects new writes and waits for in-flight ones. It resumes on error.
 func (g *gate) pause(ctx context.Context) error {
 	g.mu.Lock()
 	if g.paused {

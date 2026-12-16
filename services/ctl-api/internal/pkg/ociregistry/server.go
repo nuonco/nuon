@@ -27,7 +27,6 @@ type Params struct {
 	Cfg        *internal.Config
 }
 
-// Server runs the OCI registry, plus a second listener for cleanup.
 type Server struct {
 	l          *zap.Logger
 	registry   *registry.Registry
