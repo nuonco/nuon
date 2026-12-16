@@ -203,6 +203,7 @@ Ladle lowercases each segment and capitalizes the first letter, so the sidebar s
 ## Design, copy, toasts, dates
 
 - [DESIGN.md](./DESIGN.md), [COPY_STYLE.md](./COPY_STYLE.md), [client/components/PATTERNS.md](./client/components/PATTERNS.md)
+- Identify configuration changes by the app branch runs that produced them. Link to the runs when available. App config versions are internal outcomes: never display their numbers or IDs or use version gaps to count runs behind.
 - Toasts: heading + description; status transitions via `useStatusToast`
 - Dates: Luxon via `<Time>` / `<Duration>` only
 

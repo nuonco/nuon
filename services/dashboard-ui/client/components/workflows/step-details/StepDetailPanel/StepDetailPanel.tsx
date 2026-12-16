@@ -8,6 +8,7 @@ import { StepTitle } from '../StepTitle'
 import { StepMetadata } from '../StepMetadata'
 
 export interface IStepDetailPanel extends IPanel {
+  readOnly?: boolean
   children: ReactNode
   step: TWorkflowStep
   planOnly?: boolean
@@ -19,6 +20,7 @@ export const StepDetailPanel = ({
   step,
   planOnly = false,
   triggerHref,
+  readOnly,
   ...props
 }: IStepDetailPanel) => {
   return (
@@ -28,7 +30,7 @@ export const StepDetailPanel = ({
       size="half"
       {...props}
     >
-      <StepBanner step={step} planOnly={planOnly} />
+      <StepBanner step={step} planOnly={planOnly} readOnly={readOnly} />
       {React.Children.map(children, (c) =>
         React.isValidElement(c)
           ? React.cloneElement(

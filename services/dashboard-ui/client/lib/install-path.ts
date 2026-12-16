@@ -12,6 +12,14 @@ export const isNewInstallIAEnabled = (
   features?: { [key: string]: boolean } | null
 ) => !!features?.['new-app-ia']
 
+export const usesReconcileHistory = (
+  features?: { [key: string]: boolean } | null,
+  mode?: string
+) =>
+  isNewInstallIAEnabled(features) &&
+  !!features?.reconcile &&
+  (mode === 'manual' || mode === 'continuous')
+
 const NESTED_PAGE_SUFFIX: Record<string, string> = {
   '/roles': '/resources/roles',
   '/sandbox': '/resources/sandbox',

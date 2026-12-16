@@ -97,6 +97,7 @@ const (
 	// package and release APIs, and the buyer pages, agreement check, and agreement
 	// events that act on the org's installs.
 	OrgFeatureAWSMarketplace OrgFeature = "aws-marketplace"
+	OrgFeatureReconcile      OrgFeature = "reconcile"
 )
 
 type OrgTelemetrySettings struct {
@@ -265,6 +266,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureFleetView:               false,
 		OrgFeatureDeploymentLiveView:      false,
 		OrgFeatureAWSMarketplace:          false,
+		OrgFeatureReconcile:               false,
 	}
 }
 
@@ -292,6 +294,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeatureDeploymentLiveView,
 		OrgFeatureProductTours,
 		OrgFeatureAWSMarketplace,
+		OrgFeatureReconcile,
 	}
 }
 
@@ -328,6 +331,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeatureDeploymentLiveView:      "Enable the deployment live view in the dashboard: follow an in-progress deployment step by step, including its logs, approvals, and attempts.",
 		OrgFeatureProductTours:            "Enable guided product tours in the dashboard: step-by-step overlays that introduce pages to new accounts and announce new features, with a tours list in user preferences.",
 		OrgFeatureAWSMarketplace:          "Sell apps through AWS Marketplace: sync the aws_marketplace config block, create aws-marketplace-seller cloud connections, stage and release Marketplace packages, and let Marketplace subscriptions create, suspend, and deprovision installs.",
+		OrgFeatureReconcile:               "Enable the install Reconcile page: live resource state by stage, and a reconcile workflow that deploys drifted resources from a chosen stage onward while holding exclusive deployment access to the install.",
 	}
 }
 

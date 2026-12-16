@@ -52,5 +52,6 @@ func installGenerators() map[app.WorkflowType]flow.WorkflowStepGenerator {
 		app.WorkflowTypeComponentEnabled:           v2workflows.ComponentEnabledSteps,
 		app.WorkflowTypeComponentDisabled:          v2workflows.ComponentDisabledSteps,
 		app.WorkflowTypeRecoverHelmRelease:         v2workflows.RecoverHelmRelease,
+		app.WorkflowTypeReconcile:                  v2workflows.Reconcile,
 	}
 }

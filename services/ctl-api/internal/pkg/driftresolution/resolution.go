@@ -38,7 +38,7 @@ func ApplyTarget(wf *app.Workflow, step *app.WorkflowStep) *app.DriftResolutionT
 
 func LockInstall(ctx context.Context, tx *gorm.DB, installID string) (*app.Install, error) {
 	var install app.Install
-	err := tx.WithContext(ctx).InstanceSet(views.DisableViewsKey, true).Select("id", "app_config_id").
+	err := tx.WithContext(ctx).InstanceSet(views.DisableViewsKey, true).Select("id", "app_config_id", "reconcile_mode").
 		Clauses(clause.Locking{Strength: "UPDATE"}).Where(app.Install{ID: installID}).First(&install).Error
 	return &install, err
 }
