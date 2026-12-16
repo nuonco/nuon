@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { AWSMarketplaceChangeSetTimeline } from '@/components/apps/AWSMarketplaceChangeSetTimeline'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Link } from '@/components/common/Link'
@@ -17,6 +18,7 @@ export const AWSMarketplaceListingContainer = () => {
   const { org } = useOrg()
   const { app } = useApp()
   const onRefreshError = useRefreshErrorToast()
+  const [hasListing, setHasListing] = useState(false)
 
   const {
     data: listing,
@@ -31,12 +33,16 @@ export const AWSMarketplaceListingContainer = () => {
     queryFn: () =>
       getAppAWSMarketplaceListing({ orgId: org.id, appId: app.id }),
     enabled: !!org?.id && !!app?.id,
-    shouldPoll: true,
+    shouldPoll: hasListing,
     eventName: 'aws-marketplace-listing',
     isFinished: isListingSettled,
     fallbackPollMs: 15000,
     onError: onRefreshError,
   })
+
+  useEffect(() => {
+    setHasListing(Boolean(listing))
+  }, [listing])
 
   if (error && !listing) {
     return (

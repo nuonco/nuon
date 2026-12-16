@@ -53,18 +53,31 @@ func (h *AWSMarketplaceHandler) StreamListing(c *gin.Context) {
 		FinishedPollInterval: sseFinishedPollInterval,
 		Log:                  h.l,
 		Fetch: func(ctx context.Context) (sseFetchResult, error) {
-			data, _, err := h.get(ctx, token, orgID, fmt.Sprintf("/v1/apps/%s/aws-marketplace/listing", appID))
+			data, _, err := h.get(ctx, token, orgID, fmt.Sprintf("/v1/apps/%s/aws-marketplace/listing", url.PathEscape(appID)))
 			if err != nil {
 				return sseFetchResult{}, err
 			}
 			var s awsMarketplaceListingStatus
 			_ = json.Unmarshal(data, &s)
 			return sseFetchResult{
-				Events:   []sseEvent{{Name: "aws-marketplace-listing", Data: data}},
+				Events:   []sseEvent{{Name: "aws-marketplace-listing", Data: data, HashData: withoutCheckedAt(data)}},
 				Finished: s.Status != "in_progress",
 			}, nil
 		},
 	})
+}
+
+func withoutCheckedAt(data []byte) []byte {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil
+	}
+	delete(fields, "checked_at")
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return nil
+	}
+	return out
 }
 
 func (h *AWSMarketplaceHandler) StreamChangeSets(c *gin.Context) {
@@ -78,7 +91,7 @@ func (h *AWSMarketplaceHandler) StreamChangeSets(c *gin.Context) {
 	q := url.Values{}
 	q.Set("limit", strconv.Itoa(limit))
 	q.Set("offset", strconv.Itoa(offset))
-	path := fmt.Sprintf("/v1/apps/%s/aws-marketplace/change-sets?%s", appID, q.Encode())
+	path := fmt.Sprintf("/v1/apps/%s/aws-marketplace/change-sets?%s", url.PathEscape(appID), q.Encode())
 
 	runSSEStream(c, sseStreamConfig{
 		ClientErrMsg: "failed to fetch aws marketplace change sets",
@@ -109,8 +122,13 @@ func (h *AWSMarketplaceHandler) get(ctx context.Context, token, orgID, path stri
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("api returned %d", resp.StatusCode)
+		return nil, nil, &awsMarketplaceAPIError{code: resp.StatusCode}
 	}
 	body, err := io.ReadAll(resp.Body)
 	return body, resp.Header, err
 }
+
+type awsMarketplaceAPIError struct{ code int }
+
+func (e *awsMarketplaceAPIError) Error() string { return fmt.Sprintf("api returned %d", e.code) }
+func (e *awsMarketplaceAPIError) Code() int     { return e.code }

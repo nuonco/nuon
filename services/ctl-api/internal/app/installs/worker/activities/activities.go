@@ -14,6 +14,7 @@ import (
 	cloudconnectionshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/cloud-connections/helpers"
 	componentshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/components/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	runbookshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runbooks/helpers"
 	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	vcshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/vcs/helpers"
@@ -39,6 +40,7 @@ type Params struct {
 	CloudConnectionsHelpers *cloudconnectionshelpers.Helpers
 	ComponentsHelpers       *componentshelpers.Helpers
 	RunnersHelpers          *runnershelpers.Helpers
+	OrgsHelpers             *orgshelpers.Helpers
 	VCSHelpers              *vcshelpers.Helpers
 	Helpers                 *helpers.Helpers
 	ActionHelpers           *actionhelper.Helpers
@@ -70,6 +72,7 @@ type Activities struct {
 	cloudConnectionsHelpers *cloudconnectionshelpers.Helpers
 	componentsHelpers       *componentshelpers.Helpers
 	runnersHelpers          *runnershelpers.Helpers
+	orgsHelpers             *orgshelpers.Helpers
 	helpers                 *helpers.Helpers
 	actionHelpers           *actionhelper.Helpers
 	runbooksHelpers         *runbookshelpers.Helpers
@@ -99,6 +102,7 @@ func New(params Params) *Activities {
 		appsHelpers:             params.AppsHelpers,
 		cloudConnectionsHelpers: params.CloudConnectionsHelpers,
 		runnersHelpers:          params.RunnersHelpers,
+		orgsHelpers:             params.OrgsHelpers,
 		actionHelpers:           params.ActionHelpers,
 		runbooksHelpers:         params.RunbooksHelpers,
 		helpers:                 params.Helpers,

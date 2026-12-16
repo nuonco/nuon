@@ -19,9 +19,9 @@ var boundedAttachActions = []string{
 	"iam:PutUserPolicy",
 }
 
-// iam:AttachGroupPolicy has no iam:PermissionsBoundary condition key, so it can only be
+// Group policy actions have no iam:PermissionsBoundary condition key, so they can only be
 // pinned with iam:PolicyARN in the source policy.
-const unboundableAttachAction = "iam:AttachGroupPolicy"
+var unboundableAttachActions = []string{"iam:AttachGroupPolicy", "iam:PutGroupPolicy"}
 
 func workloadBoundaryARN() map[string]any {
 	return map[string]any{
@@ -31,7 +31,14 @@ func workloadBoundaryARN() map[string]any {
 
 func hasAttachScopingCondition(stmt map[string]any) bool {
 	cond, _ := stmt["Condition"].(map[string]any)
-	for _, raw := range cond {
+	for op, raw := range cond {
+		base := strings.ToLower(op)
+		base = strings.TrimPrefix(strings.TrimPrefix(base, "foranyvalue:"), "forallvalues:")
+		switch base {
+		case "stringequals", "stringequalsignorecase", "stringlike", "arnequals", "arnlike":
+		default:
+			continue
+		}
 		keys, _ := raw.(map[string]any)
 		for k := range keys {
 			switch strings.ToLower(k) {
@@ -57,8 +64,10 @@ func unscopedAttachActions(logicalID string, stmt map[string]any) ([]string, []s
 	}
 	var keep, attach []string
 	for _, a := range extractStringList(stmt["Action"]) {
-		if strings.EqualFold(a, unboundableAttachAction) {
-			return nil, nil, fmt.Errorf("%s grants %s without an iam:PolicyARN condition, which AWS Marketplace rejects", logicalID, unboundableAttachAction)
+		for _, u := range unboundableAttachActions {
+			if strings.EqualFold(a, u) {
+				return nil, nil, fmt.Errorf("%s grants %s without an iam:PolicyARN condition, which AWS Marketplace rejects", logicalID, u)
+			}
 		}
 		exact := ""
 		for _, candidate := range boundedAttachActions {
@@ -72,7 +81,7 @@ func unscopedAttachActions(logicalID string, stmt map[string]any) ([]string, []s
 			continue
 		}
 		if strings.ContainsAny(a, "*?") {
-			for _, candidate := range append([]string{unboundableAttachAction}, boundedAttachActions...) {
+			for _, candidate := range append(append([]string{}, unboundableAttachActions...), boundedAttachActions...) {
 				if actionPatternMatches(a, candidate) {
 					return nil, nil, fmt.Errorf("%s grants %s, which covers %s; list the IAM actions explicitly so the policy attach grant can be pinned to the workload boundary", logicalID, a, candidate)
 				}

@@ -2,12 +2,16 @@ package awsmarketplace
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/nuonco/nuon/pkg/publicnet"
 )
 
 const scanReportFixture = `
@@ -54,6 +58,63 @@ func TestScanReportURL(t *testing.T) {
 	assert.Empty(t, ScanReportURL(ScanErrorCode, "https://169.254.169.254/latest/meta-data"))
 	assert.Empty(t, ScanReportURL(ScanErrorCode, "https://cloudfront.net.example.com/x"))
 	assert.Empty(t, ScanReportURL(ScanErrorCode, "template has an invalid parameter"))
+	assert.Empty(t, ScanReportURL(ScanErrorCode, "https://.cloudfront.net/x"))
+	assert.Empty(t, ScanReportURL(ScanErrorCode, "https://d1.cloudfront.net:8443/x"))
+	assert.Empty(t, ScanReportURL(ScanErrorCode, "https://user:pass@d1.cloudfront.net/x"))
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func scanReportTestClient(f roundTripFunc) *http.Client {
+	return &http.Client{
+		Transport: f,
+		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			return publicnet.CheckRedirectTarget(req)
+		},
+	}
+}
+
+func TestFetchScanReport(t *testing.T) {
+	tests := map[string]struct {
+		handler roundTripFunc
+		want    string
+		wantErr string
+	}{
+		"reads report": {
+			handler: func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("report")), Request: r}, nil
+			},
+			want: "report",
+		},
+		"errors when larger than the cap": {
+			handler: func(r *http.Request) (*http.Response, error) {
+				body := strings.Repeat("a", maxScanReportBytes+1)
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			},
+			wantErr: "larger than",
+		},
+		"refuses redirect off cloudfront": {
+			handler: func(r *http.Request) (*http.Response, error) {
+				h := http.Header{}
+				h.Set("Location", "http://169.254.169.254/latest/meta-data")
+				return &http.Response{StatusCode: http.StatusFound, Header: h, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+			},
+			wantErr: "refusing scan report redirect",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := FetchScanReport(context.Background(), scanReportTestClient(tc.handler), "https://d1.cloudfront.net/prod-acme/abc")
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
 
 func TestFetchScanReportRefusesOtherHosts(t *testing.T) {
