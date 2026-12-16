@@ -14,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/transport"
 	appshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/apps/helpers"
 	installshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
+	runnershelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/runners/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
@@ -32,6 +33,7 @@ type Params struct {
 	L              *zap.Logger
 
 	InstallsHelpers *installshelpers.Helpers
+	RunnersHelpers  *runnershelpers.Helpers
 }
 
 type service struct {
@@ -44,6 +46,7 @@ type service struct {
 	featuresClient *features.Features
 
 	installsHelpers     *installshelpers.Helpers
+	runnersHelpers      *runnershelpers.Helpers
 	marketplacePackager *marketplacepackage.Packager
 }
 
@@ -53,6 +56,7 @@ func New(params Params) *service {
 	return &service{
 		db: params.DB, store: params.Store, cfg: params.Config, appsHelpers: params.AppsHelpers, queueClient: params.QueueClient, l: params.L, featuresClient: params.FeaturesClient,
 		installsHelpers:     params.InstallsHelpers,
+		runnersHelpers:      params.RunnersHelpers,
 		marketplacePackager: marketplacepackage.New(params.DB, params.Config, params.L, params.InstallsHelpers.MarketplaceSellerAWSConfig),
 	}
 }
@@ -85,11 +89,15 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 
 	marketplace := api.Group("/v1/apps/:app_id/aws-marketplace")
 	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/container-versions", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceContainerVersion)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/runner-image", s.requireAWSMarketplace, s.GetAppAWSMarketplaceRunnerImage)
+	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/runner-images", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceRunnerImage)
 	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/change-sets", s.requireAWSMarketplace, s.GetAppAWSMarketplaceChangeSets)
 	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/change-sets/:change_set_id", s.requireAWSMarketplace, s.GetAppAWSMarketplaceChangeSet)
 	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/listing", s.requireAWSMarketplace, s.GetAppAWSMarketplaceListing)
 	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/listing", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceListing)
 	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/listing/publish", s.requireAWSMarketplace, s.PublishAppAWSMarketplaceListing)
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/template-revisions", s.requireAWSMarketplace, s.GetAppAWSMarketplaceTemplateRevisions)
+	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/template-revisions/:revision_id/retire", s.requireAWSMarketplace, s.RetireAppAWSMarketplaceTemplateRevision)
 	return nil
 }
 

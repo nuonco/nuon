@@ -397,6 +397,7 @@ WORKDIR /src/bins/runner
 COPY ./bundle /bundle
 COPY --from=build-versioned /bin/runner /bin/runner
 COPY --from=build-otelcol /bin/nuon-runner-otelcol /bin/nuon-runner-otelcol
+COPY --chmod=0755 boot/aws/init.sh /opt/nuon/boot/aws/init.sh
 
 ARG tag
 ENV GIT_REF=$tag

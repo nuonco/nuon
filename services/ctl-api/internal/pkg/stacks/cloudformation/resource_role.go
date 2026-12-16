@@ -378,6 +378,19 @@ func (a *Templates) getRoleParameters(role app.AppAWSIAMRoleConfig, defaultValue
 	}
 }
 
+// getRequiredRoleParameter pins the parameter to "true". The Marketplace stack deprovisions the
+// install when the buyer deletes it, and that workflow fails without this role. The parameter
+// stays so the conditions, nested stack parameters and phone-home properties that reference it
+// still resolve.
+func (a *Templates) getRequiredRoleParameter() cloudformation.Parameter {
+	return cloudformation.Parameter{
+		Type:          "String",
+		Default:       "true",
+		AllowedValues: []any{"true"},
+		Description:   generics.ToPtr("Required for AWS Marketplace stacks: deleting the stack uninstalls the install through this role."),
+	}
+}
+
 func resolveEnabledInStack(role app.AppAWSIAMRoleConfig, fallback bool) bool {
 	if role.EnabledInStack.Valid {
 		return role.EnabledInStack.Bool
@@ -389,6 +402,10 @@ func (a *Templates) getRolesParameters(inp *stacks.TemplateInput) map[string]clo
 	params := make(map[string]cloudformation.Parameter, 0)
 
 	for _, role := range inp.AppCfg.PermissionsConfig.Roles {
+		if inp.MarketplaceCompile && role.Type == app.AWSIAMRoleTypeRunnerDeprovision {
+			params[role.CloudFormationStackParamName] = a.getRequiredRoleParameter()
+			continue
+		}
 		params[role.CloudFormationStackParamName] = a.getRoleParameters(role, resolveEnabledInStack(role, true))
 	}
 	for _, role := range inp.AppCfg.BreakGlassConfig.Roles {
