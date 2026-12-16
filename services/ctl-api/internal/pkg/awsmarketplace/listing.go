@@ -69,12 +69,16 @@ type ListingDrift struct {
 // CreateListingChanges builds the change set that creates the SaaS product with
 // a Quick Launch delivery option, releases it as Limited, and attaches a free
 // contract offer. AWS applies the whole change set or none of it.
-func CreateListingChanges(l *config.AWSMarketplaceListingConfig, templateURL string, urls DeliveryURLs) ([]Change, error) {
+func CreateListingChanges(l *config.AWSMarketplaceListingConfig, template DeploymentTemplate, urls DeliveryURLs) ([]Change, error) {
 	if err := ValidateCreateListing(l, urls); err != nil {
 		return nil, err
 	}
-	if templateURL == "" {
+	if template.TemplateURL == "" {
 		return nil, fmt.Errorf("a staged Quick Launch template is required to create a listing")
+	}
+	templateTitle := template.Title
+	if templateTitle == "" {
+		templateTitle = l.Title
 	}
 
 	changes := []Change{
@@ -87,11 +91,11 @@ func CreateListingChanges(l *config.AWSMarketplaceListingConfig, templateURL str
 				"QuickLaunchEnabled": true,
 				"UsageInstructions":  listingUsage,
 				"DeploymentTemplates": []any{map[string]any{
-					"Title":       l.Title,
+					"Title":       templateTitle,
 					"Description": listingTemplateDesc,
 					"IamPolicy":   quickLaunchPolicy,
 					"CloudFormationDetails": map[string]any{
-						"TemplateUrl":      templateURL,
+						"TemplateUrl":      template.TemplateURL,
 						"DefaultStackName": ListingStackName,
 					},
 				}},

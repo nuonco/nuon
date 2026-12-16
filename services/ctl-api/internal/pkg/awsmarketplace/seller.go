@@ -45,6 +45,7 @@ func IsEndedStatus(status string) bool {
 
 type Customer struct {
 	AccountID   string
+	LicenseArn  string
 	ProductCode string
 }
 
@@ -100,6 +101,7 @@ func (s *seller) ResolveCustomer(ctx context.Context, registrationToken string) 
 	}
 	return &Customer{
 		AccountID:   aws.ToString(out.CustomerAWSAccountId),
+		LicenseArn:  aws.ToString(out.LicenseArn),
 		ProductCode: aws.ToString(out.ProductCode),
 	}, nil
 }

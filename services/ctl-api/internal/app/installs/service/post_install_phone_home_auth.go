@@ -80,9 +80,18 @@ func rejectPhoneHome(reason string, err error) error {
 // A tombstoned version is the exception — it is rejected, not skipped. Treating a
 // deliberately revoked token as "never minted" would silently reopen the hole
 // revocation just closed.
+//
+// AWS Marketplace installs are the other exception: their stack always launches with a
+// token minted into the buyer's deployment parameter secret, so enforcement does not
+// depend on the org feature, and a version with no credential is rejected rather than
+// skipped.
 func (s *service) authorizePhoneHome(
 	ctx context.Context, install *app.Install, stackVersion *app.InstallStackVersion, authHeader string,
 ) (string, error) {
+	if app.IsAWSMarketplaceInstall(install) {
+		return s.verifyPhoneHomeCredential(ctx, install, stackVersion, authHeader)
+	}
+
 	enabled, err := s.featuresClient.OrgHasFeature(ctx, install.OrgID, app.OrgFeaturePhoneHomeAuth)
 	if err != nil {
 		return "", fmt.Errorf("unable to check phone home auth feature: %w", err)
@@ -108,22 +117,18 @@ func hasPhoneHomeCredential(stackVersion *app.InstallStackVersion) bool {
 func (s *service) verifyPhoneHomeCredential(
 	ctx context.Context, install *app.Install, stackVersion *app.InstallStackVersion, authHeader string,
 ) (string, error) {
-	switch {
-	case stackVersion.PhoneHomeTokenRevokedAt != nil:
+	if stackVersion.PhoneHomeTokenRevokedAt != nil {
 		return phoneHomeRejectRevokedVersion, rejectPhoneHome(
 			phoneHomeRejectRevokedVersion,
 			fmt.Errorf("phone home token for stack version %s was revoked", stackVersion.ID),
-		)
-	case !hasPhoneHomeCredential(stackVersion):
-		return phoneHomeRejectNoCredential, rejectPhoneHome(
-			phoneHomeRejectNoCredential, errors.New("stack version has no phone home credential"),
 		)
 	}
 
 	// An Expired version is one the await workflow already gave up on after 180
 	// unapplied days. Resurrecting it would leave the control plane and that workflow
 	// disagreeing, so it is a 409 rather than a 401 — a different problem with a
-	// different fix (reprovision), and worth telling the operator apart.
+	// different fix (reprovision), and worth telling the operator apart. It is checked
+	// before the credential because expiry also deletes the version's token.
 	if stackVersion.Status.Status == app.InstallStackVersionStatusExpired {
 		return phoneHomeRejectVersionExpired, errPhoneHomeAuth{
 			reason: phoneHomeRejectVersionExpired,
@@ -132,6 +137,12 @@ func (s *service) verifyPhoneHomeCredential(
 				Description: "this install stack version has expired and needs to be reprovisioned",
 			},
 		}
+	}
+
+	if !hasPhoneHomeCredential(stackVersion) {
+		return phoneHomeRejectNoCredential, rejectPhoneHome(
+			phoneHomeRejectNoCredential, errors.New("stack version has no phone home credential"),
+		)
 	}
 
 	if stackVersion.PhoneHomeIdentityName != "" {

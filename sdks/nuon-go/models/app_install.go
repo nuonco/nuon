@@ -58,6 +58,14 @@ type AppInstall struct {
 	// aws account
 	AwsAccount *AppAWSAccount `json:"aws_account,omitempty"`
 
+	// AWSMarketplaceLicenseARN is the license AWS granted the buyer for a
+	// Marketplace install. It is recorded for reference; installs are still keyed
+	// by agreement ID.
+	AwsMarketplaceLicenseArn string `json:"aws_marketplace_license_arn,omitempty"`
+
+	// aws marketplace template
+	AwsMarketplaceTemplate *AppInstallAWSMarketplaceTemplate `json:"aws_marketplace_template,omitempty"`
+
 	// azure account
 	AzureAccount *AppAzureAccount `json:"azure_account,omitempty"`
 
@@ -265,6 +273,10 @@ func (m *AppInstall) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateAwsAccount(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateAwsMarketplaceTemplate(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -507,6 +519,29 @@ func (m *AppInstall) validateAwsAccount(formats strfmt.Registry) error {
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("aws_account")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *AppInstall) validateAwsMarketplaceTemplate(formats strfmt.Registry) error {
+	if swag.IsZero(m.AwsMarketplaceTemplate) { // not required
+		return nil
+	}
+
+	if m.AwsMarketplaceTemplate != nil {
+		if err := m.AwsMarketplaceTemplate.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("aws_marketplace_template")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("aws_marketplace_template")
 			}
 
 			return err
@@ -1040,6 +1075,10 @@ func (m *AppInstall) ContextValidate(ctx context.Context, formats strfmt.Registr
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateAwsMarketplaceTemplate(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateAzureAccount(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -1289,6 +1328,31 @@ func (m *AppInstall) contextValidateAwsAccount(ctx context.Context, formats strf
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("aws_account")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *AppInstall) contextValidateAwsMarketplaceTemplate(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.AwsMarketplaceTemplate != nil {
+
+		if swag.IsZero(m.AwsMarketplaceTemplate) { // not required
+			return nil
+		}
+
+		if err := m.AwsMarketplaceTemplate.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("aws_marketplace_template")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("aws_marketplace_template")
 			}
 
 			return err

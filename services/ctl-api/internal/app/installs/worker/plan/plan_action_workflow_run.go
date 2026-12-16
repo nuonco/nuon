@@ -308,7 +308,7 @@ func (p *Planner) setActionImagePlan(
 		return nil
 	}
 
-	imageRegistry, err := p.getOrgRegistryRepositoryConfig(ctx, plan.InstallID, runID)
+	imageRegistry, err := p.getOrgRegistryRepositoryConfig(ctx, plan.InstallID, runID, true)
 	if err != nil {
 		return errors.Wrap(err, "unable to get registry for action image")
 	}
