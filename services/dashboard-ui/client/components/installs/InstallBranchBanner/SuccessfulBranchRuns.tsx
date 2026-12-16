@@ -16,6 +16,7 @@ import { manualRunPinLabel } from '@/utils/branch-utils'
 import { getWorkflowBadge } from '@/utils/workflow-utils'
 
 export interface ISuccessfulBranchRuns {
+  resourceName?: string
   branchName?: string
   runs: TInstallOverviewCommit[]
   runsBehind?: number | null
@@ -25,6 +26,7 @@ export interface ISuccessfulBranchRuns {
 }
 
 export const SuccessfulBranchRuns = ({
+  resourceName,
   branchName,
   runs,
   runsBehind,
@@ -52,9 +54,18 @@ export const SuccessfulBranchRuns = ({
         </LabeledValue>
       ) : null}
       <Text variant="subtext" theme="neutral">
-        These app branch runs came after the configuration this install last
-        applied, up to its desired configuration. Failed, canceled, preview,
-        and no-change runs don’t count. Newest runs are shown first.
+        {resourceName ? (
+          <>
+            Runs that changed {resourceName} since it was last applied, newest
+            first.
+          </>
+        ) : (
+          <>
+            These app branch runs came after the configuration this install last
+            applied, up to its desired configuration. Failed, canceled, preview,
+            and no-change runs don’t count. Newest runs are shown first.
+          </>
+        )}
       </Text>
       {runs.length === 0 ? (
         <EmptyState
@@ -75,7 +86,10 @@ export const SuccessfulBranchRuns = ({
               head_sha: run.sha,
               vcs_connection_commit: { message: run.message },
             }
-            const title = getRunTitle({ app_branch_runs: [branchRun] })
+            const title =
+              resourceName && run.message
+                ? run.message
+                : getRunTitle({ app_branch_runs: [branchRun] })
             const trigger = getRunTrigger(branchRun)
             const pinLabel = manualRunPinLabel(branchRun)
             return (
@@ -119,18 +133,26 @@ export const SuccessfulBranchRuns = ({
                   ) : undefined
                 }
                 underline={
-                  <span className="flex flex-col gap-4 mt-2">
-                    <BranchRunCommit
-                      href={href}
-                      sha={run.sha}
-                      message={run.message || 'App configuration update'}
-                      author={run.author}
-                      createdAt={run.created_at}
-                      repo={repo}
-                      className="ml-2 border-l pl-4 py-1"
-                      showStatus={false}
-                    />
-                  </span>
+                  resourceName ? (
+                    run.sha ? (
+                      <Text variant="subtext" theme="neutral" family="mono">
+                        {run.sha.slice(0, 7)}
+                      </Text>
+                    ) : undefined
+                  ) : (
+                    <span className="flex flex-col gap-4 mt-2">
+                      <BranchRunCommit
+                        href={href}
+                        sha={run.sha}
+                        message={run.message || 'App configuration update'}
+                        author={run.author}
+                        createdAt={run.created_at}
+                        repo={repo}
+                        className="ml-2 border-l pl-4 py-1"
+                        showStatus={false}
+                      />
+                    </span>
+                  )
                 }
               />
             )

@@ -47,8 +47,9 @@ export const CancelWorkflowModal = ({
           </Banner>
         ) : null}
         <Text variant="base">
-          Once canceled, this {workflowType} workflow cannot be restarted. You
-          will have to trigger a new workflow run.
+          {workflowType === 'reconcile'
+            ? 'Canceling stops this reconcile without starting another. Changes already applied stay in place.'
+            : `Once canceled, this ${workflowType} workflow cannot be restarted. You will have to trigger a new workflow run.`}
         </Text>
       </div>
     </Modal>

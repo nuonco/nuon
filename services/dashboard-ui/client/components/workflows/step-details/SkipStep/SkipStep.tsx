@@ -5,12 +5,14 @@ import { Modal, type IModal } from '@/components/surfaces/Modal'
 import type { TAPIError } from '@/types'
 
 interface ISkipStepModal extends Omit<IModal, 'onSubmit'> {
+  reconcileStep?: string
   isPending: boolean
   error?: TAPIError | null
   onSubmit: () => void
 }
 
 export const SkipStepModal = ({
+  reconcileStep,
   isPending,
   error,
   onSubmit,
@@ -44,11 +46,18 @@ export const SkipStepModal = ({
           </Banner>
         ) : null}
         <Text variant="base">
-          Skipping bypasses this step and continues the workflow with the
-          remaining steps. If a later step in this step&apos;s group applies
-          changes regardless of this one, it can still run — check the
-          workflow afterward.
+          {reconcileStep
+            ? `Skipping “${reconcileStep}” continues this reconcile without it. Its drift stays visible for the next reconcile.`
+            : `Skipping bypasses this step and continues the workflow with the remaining steps. If a later step in this step's group applies changes regardless of this one, it can still run — check the workflow afterward.`}
         </Text>
+        {reconcileStep ? (
+          <Banner theme="warn">
+            <Text variant="subtext">
+              <strong>Warning:</strong> A skipped plan discards its apply. Later
+              steps still run with earlier outputs.
+            </Text>
+          </Banner>
+        ) : null}
       </div>
     </Modal>
   )

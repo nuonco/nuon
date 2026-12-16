@@ -281,6 +281,10 @@ func NewInstallID() string {
 	return shortid.NewNanoID("inl")
 }
 
+func NewInstallReconcileCycleID() string {
+	return shortid.NewNanoID("rcy")
+}
+
 func NewInstallConfigID() string {
 	return shortid.NewNanoID("icg")
 }

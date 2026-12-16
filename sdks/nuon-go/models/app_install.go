@@ -200,6 +200,9 @@ type AppInstall struct {
 	// queues
 	Queues []*AppQueue `json:"queues"`
 
+	// reconcile mode
+	ReconcileMode string `json:"reconcile_mode,omitempty"`
+
 	// runner id
 	RunnerID string `json:"runner_id,omitempty"`
 

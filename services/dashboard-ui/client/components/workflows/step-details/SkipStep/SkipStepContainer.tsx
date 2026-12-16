@@ -66,6 +66,9 @@ export const SkipStepModalContainer = ({
 
   return (
     <SkipStepModal
+      reconcileStep={
+        step.metadata?.reconcile_resource_id ? step.name : undefined
+      }
       isPending={isPending}
       error={error}
       onSubmit={() => execute()}

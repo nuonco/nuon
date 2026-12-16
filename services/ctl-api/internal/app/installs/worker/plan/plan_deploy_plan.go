@@ -61,9 +61,7 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 		return nil, nil, errors.Wrap(err, "unable to get install stack")
 	}
 
-	installState, err := activities.AwaitGetInstallState(ctx, &activities.GetInstallStateRequest{
-		InstallID: install.ID,
-	})
+	installState, err := activities.AwaitGetInstallState(ctx, activities.PlanStateRequest(install.ID, installDeploy.InstallWorkflow))
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "unable to get install state")
 	}

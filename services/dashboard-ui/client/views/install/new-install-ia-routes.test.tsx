@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { matchRoutes, type RouteObject } from 'react-router'
+import { createMemoryRouter, matchRoutes, type RouteObject } from 'react-router'
+import { queryClient } from '@/lib/query-client'
 import { orgRoutes } from '@/views/org/routes'
 import { NEW_INSTALL_NAV_LINKS } from './InstallLayout'
 import {
@@ -16,6 +17,40 @@ const paths = (routes: RouteObject[]): string[] =>
   ])
 
 const tabLabels = (tabs: { text: string }[]) => tabs.map((tab) => tab.text)
+
+test('only the deployments list redirects to history for enabled reconcile installs', async () => {
+  const root = '/org-mode/apps/app-mode/installs/inst-mode'
+  const orgKey = ['org', 'org-mode']
+  const installKey = ['install', 'org-mode', 'inst-mode']
+  const router = createMemoryRouter([{ path: '/' }, ...installRoutes])
+  try {
+    for (const [mode, enabled, destination] of [
+      ['manual', true, '/reconcile/history'],
+      ['continuous', true, '/reconcile/history'],
+      ['off', true, '/deployments'],
+      ['manual', false, '/deployments'],
+    ] as const) {
+      queryClient.setQueryData(orgKey, {
+        features: { 'new-app-ia': true, reconcile: enabled },
+      })
+      queryClient.setQueryData(installKey, {
+        app_id: 'app-mode',
+        reconcile_mode: mode,
+      })
+      await router.navigate(`${root}/deployments/wf-1/workflow`)
+      expect(router.state.location.pathname).toBe(
+        `${root}/deployments/wf-1/workflow`
+      )
+      await router.navigate(`${root}/deployments`)
+      expect(router.state.location.pathname).toBe(root + destination)
+      expect(router.state.errors).toBeNull()
+    }
+  } finally {
+    router.dispose()
+    queryClient.removeQueries({ queryKey: orgKey })
+    queryClient.removeQueries({ queryKey: installKey })
+  }
+})
 
 test('registers the new install IA navigation and routes', () => {
   expect(
@@ -98,15 +133,15 @@ test('install detail matches beside the app layout', () => {
   expect(deployment).toContain('deployments/:workflowId')
   expect(deployment).not.toContain('deployments')
 
-  const roles = matchedPaths('/org-1/apps/app-1/installs/inst-1/resources/roles')
+  const roles = matchedPaths(
+    '/org-1/apps/app-1/installs/inst-1/resources/roles'
+  )
   expect(roles).toContain('resources')
   expect(roles).toContain('roles')
 
   const history = matchedPaths('/org-1/installs/inst-1/history/wf-1')
   expect(history).toContain('history/:workflowId')
 
-  const teardown = matchedPaths(
-    '/org-1/apps/app-1/installs/inst-1/teardown'
-  )
+  const teardown = matchedPaths('/org-1/apps/app-1/installs/inst-1/teardown')
   expect(teardown).toContain('teardown')
 })
