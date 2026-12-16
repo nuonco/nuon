@@ -17,10 +17,10 @@ import type {
   TServiceAccountOwnership,
 } from '@/types'
 import { humanize } from '@/utils/string-utils'
-import { ChangeServiceAccountRoleButton } from '@/components/service-accounts/ChangeServiceAccountRole'
 import { RenameServiceAccountButton } from '@/components/service-accounts/RenameServiceAccount'
 import { CreateServiceAccountTokenButton } from '@/components/service-accounts/ServiceAccountToken'
 import { DeleteServiceAccountButton } from '@/components/service-accounts/DeleteServiceAccount'
+import { EditAccessButton } from '@/components/team/EditAccess'
 import { RoleAssignments } from '@/components/team/RoleAssignments'
 import { roleAssignments, type TRoleAssignment } from '@/utils/role-bindings'
 
@@ -122,17 +122,22 @@ const EmptyValue = () => (
   </Text>
 )
 
-const AccountCell = ({ row }: { row: TServiceAccountRow }) =>
-  row.hasName ? (
-    <div className="flex min-w-0 max-w-96 flex-col gap-1">
-      <Text
-        family="mono"
-        variant="body"
-        weight="strong"
-        className="break-words"
-      >
-        {row.name}
-      </Text>
+const AccountCell = ({
+  row,
+  orgId,
+}: {
+  row: TServiceAccountRow
+  orgId: string
+}) => (
+  <div className="flex min-w-0 max-w-96 flex-col gap-1">
+    <Link
+      href={`/${orgId}/settings/service-accounts/${row.id}`}
+      variant="inline"
+      className="font-mono font-strong break-words"
+    >
+      {row.name}
+    </Link>
+    {row.hasName ? (
       <Text
         family="mono"
         variant="subtext"
@@ -141,12 +146,9 @@ const AccountCell = ({ row }: { row: TServiceAccountRow }) =>
       >
         <ClickToCopy>{row.identity}</ClickToCopy>
       </Text>
-    </div>
-  ) : (
-    <Text family="mono" variant="body" className="max-w-96 break-all">
-      <ClickToCopy>{row.identity}</ClickToCopy>
-    </Text>
-  )
+    ) : null}
+  </div>
+)
 
 const PurposeCell = ({ row }: { row: TServiceAccountRow }) =>
   row.purposes.length || row.isLegacy ? (
@@ -235,11 +237,7 @@ const ActionCell = ({ row }: { row: TServiceAccountRow }) => {
           />
         </span>
         <span>
-          <ChangeServiceAccountRoleButton
-            account={account}
-            isMenuButton
-            {...lockedProps}
-          />
+          <EditAccessButton account={account} isMenuButton {...lockedProps} />
         </span>
         <span>
           <CreateServiceAccountTokenButton account={account} isMenuButton />
@@ -309,7 +307,7 @@ export const ServiceAccountsTable = ({
       {
         header: 'Account',
         accessorKey: 'name',
-        cell: (props) => <AccountCell row={props.row.original} />,
+        cell: (props) => <AccountCell row={props.row.original} orgId={orgId} />,
       },
       {
         id: 'purpose',
@@ -350,7 +348,7 @@ export const ServiceAccountsTable = ({
         cell: (props) => <ActionCell row={props.row.original} />,
       },
     ],
-    []
+    [orgId]
   )
 
   const rows = useMemo(
