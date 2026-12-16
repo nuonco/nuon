@@ -19,6 +19,7 @@ func Execute() {
 	c.registerSlackAPI()
 	c.registerMCPAPI()
 	c.registerNuonctlMCPAPI()
+	c.registerRegistryAPI()
 	c.registerWorker()
 	c.registerConsumer()
 	c.registerStartup()

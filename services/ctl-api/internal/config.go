@@ -32,6 +32,10 @@ func init() {
 	config.RegisterDefault("slack_http_port", "8089")
 	config.RegisterDefault("mcp_http_port", "8088")
 	config.RegisterDefault("nuonctl_mcp_http_port", "8091")
+	config.RegisterDefault("oci_registry_http_port", "8094")
+	config.RegisterDefault("oci_registry_internal_http_port", "8095")
+	config.RegisterDefault("oci_registry_drain_timeout", "5m")
+	config.RegisterDefault("oci_registry_storage_region", "us-west-2")
 	// Slack secrets: dev-only insecure defaults so the slack-libs FX module
 	// (statejwt.New) and signing.Middleware construction don't fail boot
 	// when no SLACK_* env is set. Prod overrides via env. Same pattern as
@@ -728,6 +732,14 @@ type Config struct {
 	AppBundleStoragePrefix            string        `config:"app_bundle_storage_prefix"`
 	AppBundleStorageGCSServiceAccount string        `config:"app_bundle_storage_gcs_service_account"`
 	AppBundleGrantTTL                 time.Duration `config:"app_bundle_grant_ttl"`
+
+	OCIRegistryHTTPPort              string        `config:"oci_registry_http_port"`
+	OCIRegistryInternalHTTPPort      string        `config:"oci_registry_internal_http_port"`
+	OCIRegistryDrainTimeout          time.Duration `config:"oci_registry_drain_timeout"`
+	OCIRegistryStorageBucket         string        `config:"oci_registry_storage_bucket"`
+	OCIRegistryStorageRegion         string        `config:"oci_registry_storage_region"`
+	OCIRegistryStorageEndpoint       string        `config:"oci_registry_storage_endpoint"`
+	OCIRegistryStorageForcePathStyle bool          `config:"oci_registry_storage_force_path_style"`
 
 	BlobStorageProvider string `config:"blob_storage_provider" validate:"required,oneof=s3 gcs"`
 
