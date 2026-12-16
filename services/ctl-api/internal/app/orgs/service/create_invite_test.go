@@ -543,7 +543,7 @@ func (s *CreateOrgInviteTestSuite) TestInviteGrantContainment() {
 			caller := s.service.Seeder.CreateAccount(ctx, s.T())
 			if managementOnly {
 				role := app.RoleDefinition{OrgID: s.testOrg.ID, Title: "Acme invite manager", Description: "Invitations only",
-					Permissions: []permissions.PermissionRef{permissions.OrgInviteCreate.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
+					Permissions: []permissions.PermissionRef{permissions.InviteCreate.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindOrg}}
 				require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&role).Error)
 				require.NoError(s.T(), s.service.DB.WithContext(ctx).Create(&app.RoleBinding{OrgID: s.testOrg.ID, PrincipalType: app.BindingPrincipalAccount,
 					PrincipalID: caller.ID, RoleID: role.ID, ScopeKind: permissions.KindOrg, ScopeID: s.testOrg.ID, Source: app.BindingSourceCustomer}).Error)
@@ -583,14 +583,14 @@ func (s *CreateOrgInviteTestSuite) TestNativeInvitationCapabilities() {
 		foreign   bool
 		status    int
 	}{
-		"read":                 {permissions.OrgInvitesRead, "read", false, http.StatusOK},
-		"resend":               {permissions.OrgInviteCreate, "resend", false, http.StatusOK},
-		"revoke":               {permissions.OrgInviteRevoke, "revoke", false, http.StatusOK},
-		"read cannot resend":   {permissions.OrgInvitesRead, "resend", false, http.StatusForbidden},
-		"create cannot revoke": {permissions.OrgInviteCreate, "revoke", false, http.StatusForbidden},
-		"revoke cannot read":   {permissions.OrgInviteRevoke, "read", false, http.StatusForbidden},
-		"foreign resend":       {permissions.OrgInviteCreate, "resend", true, http.StatusNotFound},
-		"foreign revoke":       {permissions.OrgInviteRevoke, "revoke", true, http.StatusNotFound},
+		"read":                 {permissions.InviteRead, "read", false, http.StatusOK},
+		"resend":               {permissions.InviteCreate, "resend", false, http.StatusOK},
+		"revoke":               {permissions.InviteRevoke, "revoke", false, http.StatusOK},
+		"read cannot resend":   {permissions.InviteRead, "resend", false, http.StatusForbidden},
+		"create cannot revoke": {permissions.InviteCreate, "revoke", false, http.StatusForbidden},
+		"revoke cannot read":   {permissions.InviteRevoke, "read", false, http.StatusForbidden},
+		"foreign resend":       {permissions.InviteCreate, "resend", true, http.StatusNotFound},
+		"foreign revoke":       {permissions.InviteRevoke, "revoke", true, http.StatusNotFound},
 	} {
 		s.Run(name, func() {
 			t := s.T()

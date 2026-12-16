@@ -28,7 +28,7 @@ import (
 // @Failure 500 {object} stderr.ErrResponse
 // @Router /v1/role-definitions [GET]
 func (s *service) ListRoleDefinitions(ctx *gin.Context) {
-	org, err := s.helpers.RequireOrgOperation(ctx, permissions.RolesRead)
+	org, err := s.helpers.RequireOrgOperation(ctx, permissions.RoleRead)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -44,9 +44,9 @@ func (s *service) ListRoleDefinitions(ctx *gin.Context) {
 }
 
 func (s *service) bindingPrincipal(ctx *gin.Context, write bool) (*app.Org, *app.Account, error) {
-	memberOperation, serviceOperation := permissions.OrgMembersRead, permissions.ServiceAccountsRead
+	memberOperation, serviceOperation := permissions.MemberRead, permissions.ServiceAccountRead
 	if write {
-		memberOperation, serviceOperation = permissions.OrgMemberRoleUpdate, permissions.ServiceAccountRoleUpdate
+		memberOperation, serviceOperation = permissions.MemberRoleUpdate, permissions.ServiceAccountRoleUpdate
 	}
 	org, err := cctx.OrgFromContext(ctx)
 	if err != nil {
