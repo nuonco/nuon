@@ -57,12 +57,22 @@ func New(v *validator.Validate, db *gorm.DB, cfg *internal.Config) *Client {
 }
 
 func (c *Client) Repository(ctx context.Context, appID string) (*configs.OCIRegistryRepository, error) {
+	return c.repository(ctx, appID, c.cfg.EmbeddedRegistryHost)
+}
+
+func (c *Client) InternalRepository(ctx context.Context, appID string) (*configs.OCIRegistryRepository, error) {
+	return c.repository(ctx, appID, c.cfg.EmbeddedRegistryInternalHost)
+}
+
+type nuonHostFunc func() (host string, plainHTTP bool, err error)
+
+func (c *Client) repository(ctx context.Context, appID string, nuonHost nuonHostFunc) (*configs.OCIRegistryRepository, error) {
 	repo, err := c.appRepository(ctx, appID)
 	if err != nil {
 		return nil, err
 	}
 
-	loginServer, repository, err := c.location(repo)
+	loginServer, repository, err := location(repo, nuonHost)
 	if err != nil {
 		return nil, err
 	}
@@ -77,15 +87,20 @@ func (c *Client) Repository(ctx context.Context, appID string) (*configs.OCIRegi
 }
 
 func (c *Client) Matches(ctx context.Context, appID string, cfg *configs.OCIRegistryRepository) (bool, error) {
-	expected, err := c.Repository(ctx, appID)
+	repo, err := c.appRepository(ctx, appID)
 	if err != nil {
 		return false, err
 	}
-	if cfg == nil {
-		return false, nil
+	for _, nuonHost := range []nuonHostFunc{c.cfg.EmbeddedRegistryHost, c.cfg.EmbeddedRegistryInternalHost} {
+		loginServer, repository, err := location(repo, nuonHost)
+		if err != nil {
+			return false, err
+		}
+		if cfg != nil && strings.TrimPrefix(cfg.LoginServer, "https://") == loginServer && cfg.Repository == repository {
+			return true, nil
+		}
 	}
-	return strings.TrimPrefix(cfg.LoginServer, "https://") == expected.LoginServer &&
-		cfg.Repository == expected.Repository, nil
+	return false, nil
 }
 
 // GAR cannot scope a token below the registry, so a GCP control plane still
@@ -99,7 +114,7 @@ func (c *Client) Mint(ctx context.Context, orgID, appID string, push bool) (*Cre
 		return nil, fmt.Errorf("app repository %s does not belong to org %s", repo.ID, orgID)
 	}
 
-	loginServer, repository, err := c.location(repo)
+	loginServer, repository, err := location(repo, c.cfg.EmbeddedRegistryHost)
 	if err != nil {
 		return nil, err
 	}
@@ -142,11 +157,11 @@ func (c *Client) InNuonRegistry(ctx context.Context, appID string) (bool, error)
 	return repo.InNuonRegistry(), nil
 }
 
-func (c *Client) location(repo *app.AppRepository) (loginServer, repository string, err error) {
+func location(repo *app.AppRepository, nuonHost nuonHostFunc) (loginServer, repository string, err error) {
 	if !repo.InNuonRegistry() {
 		return splitRepositoryURI(repo.RepositoryURI)
 	}
-	host, plainHTTP, err := c.cfg.EmbeddedRegistryHost()
+	host, plainHTTP, err := nuonHost()
 	if err != nil {
 		return "", "", err
 	}

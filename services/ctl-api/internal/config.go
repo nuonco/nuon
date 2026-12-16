@@ -737,6 +737,7 @@ type Config struct {
 
 	EmbeddedRegistryEnabled               bool          `config:"embedded_registry_enabled"`
 	EmbeddedRegistryURL                   string        `config:"embedded_registry_url"`
+	EmbeddedRegistryInternalURL           string        `config:"embedded_registry_internal_url"`
 	EmbeddedRegistryTokenSecret           string        `config:"embedded_registry_token_secret"`
 	EmbeddedRegistryHTTPPort              string        `config:"embedded_registry_http_port"`
 	EmbeddedRegistryInternalHTTPPort      string        `config:"embedded_registry_internal_http_port"`
@@ -774,12 +775,23 @@ type Config struct {
 }
 
 func (c *Config) EmbeddedRegistryHost() (host string, plainHTTP bool, err error) {
-	u, err := url.Parse(c.EmbeddedRegistryURL)
+	return registryHost("embedded_registry_url", c.EmbeddedRegistryURL)
+}
+
+func (c *Config) EmbeddedRegistryInternalHost() (host string, plainHTTP bool, err error) {
+	if c.EmbeddedRegistryInternalURL == "" {
+		return c.EmbeddedRegistryHost()
+	}
+	return registryHost("embedded_registry_internal_url", c.EmbeddedRegistryInternalURL)
+}
+
+func registryHost(name, rawURL string) (host string, plainHTTP bool, err error) {
+	u, err := url.Parse(rawURL)
 	if err != nil {
-		return "", false, fmt.Errorf("invalid embedded_registry_url: %w", err)
+		return "", false, fmt.Errorf("invalid %s: %w", name, err)
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") != "" {
-		return "", false, fmt.Errorf("embedded_registry_url must look like https://registry.example.com, got %q", c.EmbeddedRegistryURL)
+		return "", false, fmt.Errorf("%s must look like https://registry.example.com, got %q", name, rawURL)
 	}
 	return u.Host, u.Scheme == "http", nil
 }
@@ -1021,6 +1033,9 @@ func NewConfig() (*Config, error) {
 
 	if cfg.EmbeddedRegistryEnabled {
 		if _, _, err := cfg.EmbeddedRegistryHost(); err != nil {
+			return nil, err
+		}
+		if _, _, err := cfg.EmbeddedRegistryInternalHost(); err != nil {
 			return nil, err
 		}
 		if _, err := ociregistrytoken.New(cfg.EmbeddedRegistryTokenSecret); err != nil {

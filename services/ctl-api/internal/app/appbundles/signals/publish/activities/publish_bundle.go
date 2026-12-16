@@ -185,7 +185,7 @@ func (a *Activities) bundlePullRegistry(ctx context.Context, currentApp *app.App
 		return a.bundleRegistryRepository(currentApp.Repository), nil
 	}
 	client := orgregistry.New(a.v, a.db, a.cfg)
-	cfg, err := client.Repository(ctx, currentApp.ID)
+	cfg, err := client.InternalRepository(ctx, currentApp.ID)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get app registry: %w", err)
 	}

@@ -37,7 +37,11 @@ func (a *Activities) GetSandboxBuildOCIRegistry(ctx context.Context, req GetSand
 	}
 
 	if currentApp.Repository.InNuonRegistry() || (req.Build && orgregistry.ManagedBuildDestination(a.cfg, currentApp.Org)) {
-		return orgregistry.New(a.v, a.db, a.cfg).Repository(ctx, currentApp.ID)
+		client := orgregistry.New(a.v, a.db, a.cfg)
+		if req.Build {
+			return client.InternalRepository(ctx, currentApp.ID)
+		}
+		return client.Repository(ctx, currentApp.ID)
 	}
 
 	cfg := &configs.OCIRegistryRepository{

@@ -31,8 +31,11 @@ The cleanup port has no auth, so keep it private.
 Set these on every ctl-api process:
 
 - `EMBEDDED_REGISTRY_ENABLED=true`
-- `EMBEDDED_REGISTRY_URL`: the address builds and runners reach the registry at,
-  for example `https://registry.example.com`.
+- `EMBEDDED_REGISTRY_URL`: the address runners reach the registry at, for
+  example `https://registry.example.com`. It can share a hostname with other
+  services as long as `/v2` on that hostname goes to the registry.
+- `EMBEDDED_REGISTRY_INTERNAL_URL`: optional. The address builds in the control
+  plane use, if it's different.
 - `EMBEDDED_REGISTRY_TOKEN_SECRET`
 
 Apps created after that store their images here. Existing apps keep the registry

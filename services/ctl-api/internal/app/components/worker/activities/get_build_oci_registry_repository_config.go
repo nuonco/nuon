@@ -31,7 +31,7 @@ func (a *Activities) GetComponentOCIRegistryRepository(ctx context.Context, req 
 	}
 
 	if compApp.Repository.InNuonRegistry() || orgregistry.ManagedBuildDestination(a.cfg, compApp.Org) {
-		return orgregistry.New(a.v, a.db, a.cfg).Repository(ctx, compApp.ID)
+		return orgregistry.New(a.v, a.db, a.cfg).InternalRepository(ctx, compApp.ID)
 	}
 
 	cfg := &configs.OCIRegistryRepository{
