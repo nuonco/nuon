@@ -205,13 +205,16 @@ export function roleRisks(role?: TRoleDefinitionView) {
   }
   // Pre-domain catalogs omitted these two Org Admin cautions.
   if (!operations.some((op) => op.domain)) {
+    const ids: string[] = role?.assignment?.operations ?? []
     for (const [id, description] of [
       ['org.delete', 'Can delete the org.'],
+      ['org.member.role.update', 'Can change who has access.'],
       ['member.role.update', 'Can change who has access.'],
     ] as const) {
       if (
-        role?.assignment?.operations?.includes(id) &&
-        !operations.find((op) => op.id === id)?.cautions?.length
+        ids.includes(id) &&
+        !operations.find((op) => (op.id as string | undefined) === id)?.cautions
+          ?.length
       )
         warnings.set(id, { code: id, description, sources: [id] })
     }

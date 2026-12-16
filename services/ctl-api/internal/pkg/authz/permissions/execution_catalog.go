@@ -46,6 +46,6 @@ func ExecutionDefinitions() []OperationDefinition {
 		{ID: NotebookCreate, Domain: DomainActions, Title: "Create notebooks", Description: "Create an install notebook and start its environment.", Scopes: install, Targets: []ResourceKind{KindInstall}},
 		{ID: NotebookUpdate, Domain: DomainActions, Title: "Update notebooks", Description: "Edit notebook metadata, author executable cells and reorder cells.", Scopes: install, Targets: execution},
 		{ID: NotebookDelete, Domain: DomainActions, Title: "Delete notebooks", Description: "Delete install notebooks or their cells.", Scopes: install, Targets: execution},
-		{ID: NotebookExecute, Domain: DomainActions, Title: "Run notebook cells", Description: "Run an existing notebook cell on its install. Editing cell code requires separate permission.", Cautions: []OperationCaution{cautionAdhocExecution}, Scopes: install, Targets: []ResourceKind{KindInstall}},
+		{ID: NotebookExecute, Domain: DomainActions, Title: "Run notebook cells", Description: "Run an existing notebook cell on its install. Editing cell code requires separate permission.", Scopes: install, Targets: []ResourceKind{KindInstall}},
 	}
 }

@@ -250,7 +250,7 @@ describe('role catalog presentation', () => {
 
   test('searches titles, IDs and descriptions without empty domains', () => {
     for (const query of [
-      'READ Terraform state',
+      'READ infrastructure state',
       'terraform.read',
       'history of Terraform',
     ]) {
@@ -265,7 +265,7 @@ describe('role catalog presentation', () => {
   test('older catalogs stay flat and retain org administration warnings', () => {
     const legacy = operations.map(({ id, title }) => ({ id, title }))
     expect(
-      operationsByDomain(legacy, 'Read Terraform')[0].label
+      operationsByDomain(legacy, 'Read infrastructure')[0].label
     ).toBeUndefined()
     expect(
       roleRisks({
