@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -157,6 +158,38 @@ func (s *service) marketplaceAppInputs(ctx context.Context, appConfigID string) 
 	return inputCfg.AppInputs, nil
 }
 
+type marketplaceInputsRequiredError struct {
+	names []string
+}
+
+func (e marketplaceInputsRequiredError) Error() string {
+	return "Enter a value for " + strings.Join(e.names, ", ") + "."
+}
+
+func marketplaceMissingBuyerInputs(cfg *app.AppAWSMarketplaceConfig, appInputs []app.AppInput, values map[string]*string) error {
+	var missing []string
+	for _, in := range appInputs {
+		if !in.Required || in.Sensitive || in.Source == app.AppInputSourceCustomer || !slices.Contains(cfg.BuyerInputs, in.Name) {
+			continue
+		}
+		if v := values[in.Name]; v == nil || *v == "" {
+			missing = append(missing, marketplaceInputLabel(in))
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	err := marketplaceInputsRequiredError{names: missing}
+	return stderr.ErrUser{Err: err, Description: err.Error()}
+}
+
+func marketplaceInputLabel(in app.AppInput) string {
+	if in.DisplayName != "" {
+		return in.DisplayName
+	}
+	return in.Name
+}
+
 func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSubscription, region string, inputs map[string]*string) (*app.Install, error) {
 	appInputs, err := s.marketplaceAppInputs(ctx, sub.cfg.AppConfigID)
 	if err != nil {
@@ -179,6 +212,9 @@ func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSub
 				merged[in.Name] = &def
 			}
 		}
+	}
+	if err := marketplaceMissingBuyerInputs(sub.cfg, appInputs, merged); err != nil {
+		return nil, err
 	}
 
 	org, err := cctx.OrgFromContext(ctx)

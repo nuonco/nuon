@@ -29,15 +29,26 @@ const (
 	marketplaceStepCreate    = "create"
 )
 
+// Regions enabled by default in every AWS account. Opt-in regions are left out
+// because Quick Launch fails in a region the buyer has not enabled.
 var marketplaceRegions = []struct{ Code, Name string }{
 	{"us-east-1", "US East (N. Virginia)"},
 	{"us-east-2", "US East (Ohio)"},
+	{"us-west-1", "US West (N. California)"},
 	{"us-west-2", "US West (Oregon)"},
 	{"ca-central-1", "Canada (Central)"},
+	{"sa-east-1", "South America (São Paulo)"},
 	{"eu-west-1", "Europe (Ireland)"},
+	{"eu-west-2", "Europe (London)"},
+	{"eu-west-3", "Europe (Paris)"},
 	{"eu-central-1", "Europe (Frankfurt)"},
+	{"eu-north-1", "Europe (Stockholm)"},
+	{"ap-south-1", "Asia Pacific (Mumbai)"},
+	{"ap-southeast-1", "Asia Pacific (Singapore)"},
 	{"ap-southeast-2", "Asia Pacific (Sydney)"},
 	{"ap-northeast-1", "Asia Pacific (Tokyo)"},
+	{"ap-northeast-2", "Asia Pacific (Seoul)"},
+	{"ap-northeast-3", "Asia Pacific (Osaka)"},
 }
 
 var marketplaceURLKeys = []string{"url", "endpoint", "invoke", "hostname", "domain"}
@@ -56,6 +67,7 @@ type marketplacePage struct {
 	LaunchURL   string
 
 	Enrollment *AWSMarketplaceEnrollment
+	Region     string
 	Regions    []struct{ Code, Name string }
 	Inputs     []app.AppInput
 	Steps      []marketplaceStep
@@ -83,6 +95,7 @@ select,input[type=text]{width:100%;padding:10px;border:1px solid #d4d4d8;border-
 button,.btn{display:inline-block;margin-top:20px;padding:10px 18px;border:0;border-radius:6px;background:#111;color:#fff;font-size:15px;cursor:pointer;text-decoration:none}
 button[disabled]{opacity:.6;cursor:wait}
 .muted{color:#666;font-size:14px}
+.error{color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;font-size:14px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:16px 0}dt{color:#666;font-size:14px}dd{margin:0}
 ol{padding-left:20px}li{margin:6px 0}
 ul.steps{list-style:none;padding:0;margin:16px 0}
@@ -104,9 +117,10 @@ ul.steps li.failed{color:#b91c1c}ul.steps li.failed:before{content:"\2715"}
 {{- if eq .View "message"}}<p>{{.Message}}</p>{{if .LaunchURL}}<a class="btn" href="{{.LaunchURL}}">Back to AWS Marketplace</a>{{end}}
 {{- else if eq .View "region"}}
 <p>Your subscription is active. Pick the AWS region to run the install in, and we will prepare the launch template for AWS account <code>{{.AccountID}}</code>.</p>
+{{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
 <form method="post" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Creating your install...';document.getElementById('busy').style.display='flex'">
 {{template "hidden" .}}<input type="hidden" name="step" value="create">
-<label for="region">Region</label><select id="region" name="region">{{range .Regions}}<option value="{{.Code}}">{{.Name}} ({{.Code}})</option>{{end}}</select>
+<label for="region">Region</label><select id="region" name="region">{{range .Regions}}<option value="{{.Code}}"{{if eq .Code $.Region}} selected{{end}}>{{.Name}} ({{.Code}})</option>{{end}}</select>
 <p class="muted">You launch the template in this same region. The install cannot move regions later.</p>
 {{range .Inputs}}<label for="input-{{.Name}}">{{if .DisplayName}}{{.DisplayName}}{{else}}{{.Name}}{{end}}</label>
 <input type="text" id="input-{{.Name}}" name="input.{{.Name}}" value="{{.Default}}"{{if .Required}} required{{end}}>{{if .Description}}<p class="muted">{{.Description}}</p>{{end}}
@@ -178,7 +192,7 @@ func marketplaceErrorPage(err error) *marketplacePage {
 }
 
 // marketplacePageSubscription resolves the buyer from the form AWS Marketplace
-// posts, then acts as the seller connection's creator for the rest of the request.
+// posts, then acts as the org's AWS Marketplace account for the rest of the request.
 func (s *service) marketplacePageSubscription(ctx *gin.Context) (*marketplaceSubscription, *marketplacePage) {
 	token := ctx.PostForm(marketplaceFormToken)
 	agreementID := ctx.PostForm(marketplaceFormAgreement)
@@ -199,28 +213,25 @@ func (s *service) marketplacePageSubscription(ctx *gin.Context) (*marketplaceSub
 		page.LaunchURL = awsmarketplace.LaunchURL(productID, agreementID)
 		return nil, page
 	}
-	if err := s.actAsSellerConnectionOwner(ctx, sub.cfg); err != nil {
+	if err := s.actAsMarketplaceAccount(ctx, sub.cfg.OrgID); err != nil {
+		s.l.Error("unable to act as the aws marketplace account", zap.String("org_id", sub.cfg.OrgID), zap.Error(err))
 		return nil, marketplaceErrorPage(err)
 	}
 	return sub, nil
 }
 
-func (s *service) actAsSellerConnectionOwner(ctx *gin.Context, cfg *app.AppAWSMarketplaceConfig) error {
-	var connection app.CloudConnection
-	if err := s.db.WithContext(ctx).Where(app.CloudConnection{ID: cfg.SellerCloudConnectionID, OrgID: cfg.OrgID}).First(&connection).Error; err != nil {
-		return err
-	}
+func (s *service) actAsMarketplaceAccount(ctx *gin.Context, orgID string) error {
 	var org app.Org
-	if err := s.db.WithContext(ctx).Where(app.Org{ID: cfg.OrgID}).First(&org).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where(app.Org{ID: orgID}).First(&org).Error; err != nil {
 		return err
 	}
-	var account app.Account
-	if err := s.db.WithContext(ctx).Where(app.Account{ID: connection.CreatedByID}).First(&account).Error; err != nil {
+	account, err := s.acctClient.EnsureAWSMarketplace(ctx, org.ID)
+	if err != nil {
 		return err
 	}
 	cctx.SetOrgGinContext(ctx, &org)
 	cctx.SetOrgIDGinContext(ctx, org.ID)
-	cctx.SetAccountGinContext(ctx, &account)
+	cctx.SetAccountGinContext(ctx, account)
 	cctx.SetAccountIDGinContext(ctx, account.ID)
 	return nil
 }
@@ -251,6 +262,17 @@ func (s *service) marketplaceBuyerInputs(ctx context.Context, cfg *app.AppAWSMar
 		}
 	}
 	return out
+}
+
+func (s *service) marketplaceRegionForm(ctx context.Context, page *marketplacePage, cfg *app.AppAWSMarketplaceConfig, region string, submitted map[string]*string) {
+	page.View, page.Title = "region", "Set up your install"
+	page.Regions, page.Region = marketplaceRegions, region
+	page.Inputs = s.marketplaceBuyerInputs(ctx, cfg)
+	for i, in := range page.Inputs {
+		if v, ok := submitted[in.Name]; ok && v != nil {
+			page.Inputs[i].Default = *v
+		}
+	}
 }
 
 // AWSMarketplaceFulfillment is the fulfillment URL for Marketplace SaaS
@@ -293,6 +315,13 @@ func (s *service) AWSMarketplaceFulfillment(ctx *gin.Context) {
 	}
 
 	out, err := s.enrollMarketplaceSubscription(ctx, sub, region, inputs)
+	var inputsErr marketplaceInputsRequiredError
+	if errors.As(err, &inputsErr) {
+		s.marketplaceRegionForm(ctx, page, sub.cfg, region, inputs)
+		page.Status, page.Message = http.StatusBadRequest, inputsErr.Error()
+		s.renderMarketplacePage(ctx, page)
+		return
+	}
 	if err != nil {
 		s.l.Error("aws marketplace fulfillment failed", zap.String("agreement_id", sub.agreementID), zap.Error(err))
 		s.renderMarketplacePage(ctx, marketplaceErrorPage(err))
@@ -301,9 +330,7 @@ func (s *service) AWSMarketplaceFulfillment(ctx *gin.Context) {
 	page.Enrollment = out
 	switch out.Status {
 	case AWSMarketplaceEnrollmentStatusRegionRequired:
-		page.View, page.Title = "region", "Set up your install"
-		page.Regions = marketplaceRegions
-		page.Inputs = s.marketplaceBuyerInputs(ctx, sub.cfg)
+		s.marketplaceRegionForm(ctx, page, sub.cfg, "", nil)
 	case AWSMarketplaceEnrollmentStatusAddonRequired:
 		page.View, page.Title, page.Recheck = "addon", "Subscribe to the container add-on", true
 		page.Message = "Waiting for the add-on subscription. This page continues on its own once it is active."
