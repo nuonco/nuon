@@ -38,8 +38,9 @@ regular app in three ways:
 
 - The provision, maintenance and deprovision roles share one scoped policy,
   [`permissions/workload_policy.json`](https://github.com/nuonco/example-app-configs/blob/main/aws-marketplace/permissions/workload_policy.json).
-- Every role a component creates inherits the caller's permissions boundary. The Lambda module reads the boundary from
-  the role running Terraform and sets it on the function's role.
+- Every role a component creates inherits the install's permissions boundary. The install stack outputs its ARN as
+  `workload_boundary_arn`. Pass `{{.nuon.install_stack.outputs.workload_boundary_arn}}` to the component as a variable
+  and set it as `permissions_boundary` on each role the component creates.
 - There is no break glass role and no managed policy.
 
 If you adapt your own app instead, apply the same three rules, plus these, which `nuon marketplace stage` enforces when
@@ -49,6 +50,9 @@ it compiles the template:
   role without a name gets one in that form.
 - Don't set a `permissions_boundary` on a role. Nuon attaches its own workload boundary to every role, and a role can
   have only one.
+- List `iam:CreateRole`, `iam:AttachRolePolicy`, `iam:PutRolePolicy`, `iam:AttachUserPolicy` and `iam:PutUserPolicy`
+  explicitly, with no wildcard such as `iam:*`, `iam:Create*` or `iam:*Role` that covers them. Nuon pins each of these
+  actions to the workload boundary, and it can't pin a wildcard without narrowing everything else the wildcard grants.
 - Keep IAM roles, users, groups and policies out of custom nested stacks. Nuon can't bound roles inside them, so
   define roles in the app's permissions config instead.
 - Use runner template v0.7.1 or later for `runner_nested_template_url` in `stack.toml`. Earlier versions leave the
@@ -62,6 +66,47 @@ it compiles the template:
 
 The scan report names the resource it rejected, and the listing page in the dashboard shows it after a failed change
 set.
+
+### How runner role policies are scoped
+
+When it compiles the template, Nuon rewrites every grant in the runner role policies that applies to `*` or to a
+wildcard resource, so the roles can only reach the install's resources in the buyer's account. A grant that already
+names a resource, or pins `aws:ResourceTag/install.nuon.co/id`, is kept as you wrote it. A grant Nuon can't narrow fails
+the compile with the role, statement and action that caused it.
+
+- Creates need the `install.nuon.co/id` tag on the request, in the stack's region. That covers `Create*`, `Run*`,
+  `Register*`, `Import*`, `Allocate*` and `Request*` actions, and `Put*` actions that create a resource, such as
+  `events:PutRule`. Tag everything your Terraform creates with the install ID, for example with the AWS provider's
+  `default_tags`.
+- Changes and deletes need the install tag on the resource. Some resources go by name instead: S3 buckets, DynamoDB
+  tables, RDS resources, EKS clusters, KMS aliases and Lambda layers must start with the install ID, and SSM
+  parameters and the log groups of log streams must contain it.
+- Reads that return a resource's contents need the install tag on the resource: `lambda:GetFunction`,
+  `lambda:GetFunctionConfiguration`, `cloudformation:GetTemplate`, `ec2:GetPasswordData`, `ec2:GetConsoleOutput`,
+  `ec2:GetLaunchTemplateData` and `secretsmanager:GetSecretValue`. CloudWatch Logs event reads and queries also accept
+  a log group whose name contains the install ID, and ECR image pulls a repository whose name starts with it. S3,
+  DynamoDB and SSM parameter reads go by name. Describe and List reads stay allowed on every resource in the region.
+- `ecs:DescribeTaskDefinition` and `ssm:GetCommandInvocation` are an exception. They support no resource type or tag
+  condition, so they can't be scoped to the install. Nuon allows them on every resource in the stack's region, and
+  `ecs:Describe*` and `ssm:Get*` get the same treatment. The rest of `ssm:Get*` stays limited to the install's
+  parameters. If AWS Marketplace review rejects the exception, the compile fails on a grant of either action.
+- A wildcard such as `lambda:Get*` that covers a read Nuon has to narrow fails the compile. List the actions you need
+  instead.
+- IAM roles, policies and instance profiles go by name only. The name must contain the install ID, for example
+  `{{.nuon.install.id}}-cluster` or `ebs-csi-{{.nuon.install.id}}`, and `iam:PassRole` follows the same rule. IAM can't
+  be scoped by tag, because tagging a new role can't be told apart from tagging an existing one.
+- Route 53 record changes are limited to names with the install ID as a label, such as
+  `api.{{.nuon.install.id}}.example.com`.
+- Route 53 hosted zones are the other exception. `route53:CreateHostedZone`, `DeleteHostedZone`,
+  `AssociateVPCWithHostedZone`, `DisassociateVPCFromHostedZone`, `UpdateHostedZoneComment` and
+  `ChangeTagsForResource` support no tag or name condition, so a runner role granted any of them can use it on every
+  hosted zone in the buyer's account, not only the install's. A condition on the caller, such as `aws:PrincipalTag`,
+  doesn't change that. Nuon allows them so a sandbox can create and delete the install's zones. Expect AWS Marketplace
+  review to ask about them, and leave them out of the runner role policies if your app doesn't manage hosted zones. If
+  review rejects the exception, the compile fails on a grant of any of these actions.
+- In a service Nuon has no specific rules for, creates need the install tag on the request, and every other action
+  except Describe and List needs it on the resource. If an action doesn't support those conditions, AWS denies it when
+  the runner calls it. Name the resource in `Resource` instead.
 
 ## Create the seller cloud connection
 
@@ -200,9 +245,10 @@ that, publish every stack change with:
 nuon marketplace stage --submit
 ```
 
-`stage` uploads a new package only when the stack changed. Pass `--force` to upload and submit anyway. `--submit` starts
-an AWS Marketplace change set that points Quick Launch at the new template and sets the fulfillment and launch URLs to
-your control plane. Follow it until it finishes:
+`stage` uploads a new package only when the stack changed. A new app config with the same stack does not produce a new
+template. Pass `--force` to upload and submit anyway. `--submit` starts an AWS Marketplace change set that adds the
+new template to Quick Launch, titled with your app name and the date (`<app> 2026-12-16`, then `.2` for a second
+template that day), and sets the fulfillment and launch URLs to your control plane. Follow it until it finishes:
 
 ```bash
 nuon marketplace change-set <change set id> --wait
@@ -219,10 +265,68 @@ follows its own change set until the scan finishes. It keeps any `--agreement-ch
 manual `stage`. If Nuon can't submit the template, the dashboard page shows **Automatic template publish failed** with
 the reason. If AWS rejects it, the page shows the scan findings, and the next sync submits the template again.
 
+### Template revisions
+
+Older templates stay listed, so buyers who launched from them can still update their stacks. Nuon never removes one
+on its own. List them, with how many installs run each:
+
+```bash
+nuon marketplace templates list
+```
+
+AWS Marketplace allows 20 templates on a Quick Launch delivery option. When a new template would be the 21st, the
+publish fails and asks you to retire an old revision first:
+
+```bash
+nuon marketplace templates retire <revision id>
+```
+
+Retiring starts a change set that removes the template. Stacks launched from it keep running, but buyers can no longer
+launch or update from it. The newest revision can't be retired.
+
 <Note>
 Keep the Quick Launch delivery option at **Limited** visibility while you test. Making a delivery option public goes
 through manual review by AWS Marketplace, which can take days.
 </Note>
+
+## Release a container add-on version
+
+If the app has a container add-on product (`container_product_id`), push your images to its AWS Marketplace
+repositories, then publish a version with them:
+
+```bash
+nuon marketplace release --version 1.4.0 \
+  --image 709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/enterprise/api:1.4.0 --wait
+```
+
+AWS Marketplace scans the images before the version is available. `--wait` follows the change set for up to
+`--timeout`, which defaults to two hours.
+
+To have Marketplace installs run a runner image from your own container product, add `--runner`. Set
+`repository_prefix` in `aws_marketplace.toml` to the prefix of the product's repositories first, for example
+`acme/enterprise`, and create a `runner` repository under it:
+
+```bash
+nuon marketplace release --version 1.4.0 --runner --aws-profile seller
+```
+
+With `--runner`, the command copies the runner version your control plane runs into
+`<repository_prefix>/runner` with your AWS credentials, and adds it to the version. Pass `--runner-tag` to copy a
+different version; it implies `--runner`. The command always waits for the change set, because AWS Marketplace images
+can't be pulled until it succeeds. It then checks that the runner tag still points at the digest it copied, and records
+the image. The runners of the app's Marketplace installs pull it the next time their container restarts.
+
+If the change set fails or the wait times out, nothing is recorded and runners keep their current image. Once the
+version is published, record the runner with the command the error prints:
+
+```bash
+nuon marketplace release --record-only --runner-tag 0.19.700 --aws-profile seller
+```
+
+`--record-only` checks that a version of the container product includes the image before it records it, so the AWS
+credentials also need `aws-marketplace:DescribeEntity`. Running a release again with the same runner tag skips images
+that are already copied and records the same image again without changing anything. Add `--dry-run` to see what would
+be copied and published.
 
 ## Test as a buyer
 
@@ -240,7 +344,17 @@ Sign in to the AWS console as an allowlisted buyer account, then:
    dashboard with the `aws-marketplace` label while the runner, sandbox and components provision.
 
 To update a buyer's stack after you publish a new template, update the existing stack in CloudFormation rather than
-deleting it. Deleting a Quick Launch stack deprovisions the install.
+deleting it. Deleting a Quick Launch stack deprovisions the install. Each stack reports the template revision it runs
+when it phones home. `GET /v1/installs/<install id>/aws-marketplace-template` returns that revision and, for a stack on
+an older one, a CloudFormation console link that updates it to the newest template. The link sets `MPS3KeyPrefix` to
+the new revision, because CloudFormation otherwise keeps the old value and the nested templates would still load from
+the old revision.
+
+Deprovisioning runs as the deprovision role, so a Marketplace stack always creates it. The `EnableRunnerDeprovision`
+parameter accepts only `true`, and `enabled_in_stack = false` on the deprovision role has no effect in a Marketplace
+template. The provision and maintenance roles stay optional. A stack launched from an earlier template with the
+deprovision role disabled has to be updated to the current template, with `EnableRunnerDeprovision` set to `true`,
+before it can be deleted cleanly.
 
 ## Self-hosted control planes
 

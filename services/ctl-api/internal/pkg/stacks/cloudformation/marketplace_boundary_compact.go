@@ -289,6 +289,8 @@ func worstCaseRefString(name string) string {
 		return strings.Repeat("s", 64)
 	case MarketplaceSecretParam:
 		return "arn:aws-us-gov:secretsmanager:ap-southeast-3:012345678901:secret:marketplace-deployment!prod-0123456789abcdef0/NuonInstallSecretArn-0123456789abcdef-XXXXXX"
+	case workloadBoundaryID:
+		return renderWorstCaseSub(workloadBoundaryARN()["Fn::Sub"])
 	default:
 		if strings.Contains(strings.ToLower(name), "bucket") {
 			return strings.Repeat("b", 63)

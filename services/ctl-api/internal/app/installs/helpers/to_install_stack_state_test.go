@@ -58,3 +58,40 @@ func TestToInstallStackStateNamedPolicyARN(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, policyARN, got)
 }
+
+func TestToInstallStackStateWorkloadBoundaryARN(t *testing.T) {
+	const boundaryARN = "arn:aws:iam::123456789012:policy/acme-workload-boundary"
+	const tmpl = "{{ .nuon.install_stack.outputs.workload_boundary_arn }}"
+
+	renderBoundary := func(t *testing.T, data pgtype.Hstore) (string, error) {
+		outputs := app.InstallStackOutputs{Data: data}
+		require.NoError(t, outputs.AfterQuery(nil))
+		stack := &app.InstallStack{
+			InstallStackVersions: []app.InstallStackVersion{{}},
+			InstallStackOutputs:  outputs,
+		}
+		installState := state.State{InstallStack: ToInstallStackState(stack)}
+		stateMap, err := installState.AsMap()
+		require.NoError(t, err)
+		return render.RenderTextV2(tmpl, stateMap)
+	}
+
+	t.Run("exposes the boundary to templates", func(t *testing.T) {
+		got, err := renderBoundary(t, pgtype.Hstore{
+			"account_id":            generics.ToPtr("123456789012"),
+			"workload_boundary_arn": generics.ToPtr(boundaryARN),
+		})
+		require.NoError(t, err)
+		assert.Equal(t, boundaryARN, got)
+	})
+
+	t.Run("non marketplace stacks have no boundary key", func(t *testing.T) {
+		outputs := app.InstallStackOutputs{Data: pgtype.Hstore{"account_id": generics.ToPtr("123456789012")}}
+		require.NoError(t, outputs.AfterQuery(nil))
+		stack := &app.InstallStack{
+			InstallStackVersions: []app.InstallStackVersion{{}},
+			InstallStackOutputs:  outputs,
+		}
+		assert.NotContains(t, ToInstallStackState(stack).Outputs, "workload_boundary_arn")
+	})
+}

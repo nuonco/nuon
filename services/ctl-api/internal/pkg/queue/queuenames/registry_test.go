@@ -73,7 +73,15 @@ func TestInstallApprovalQueueIsBelowSignalTargets(t *testing.T) {
 }
 
 func TestRegistrySpecsAreValid(t *testing.T) {
-	for ownerType, specs := range registry {
+	ownerTypes := map[string]struct{}{}
+	for ownerType := range registry {
+		ownerTypes[ownerType] = struct{}{}
+	}
+	for ownerType := range onDemandRegistry {
+		ownerTypes[ownerType] = struct{}{}
+	}
+	for ownerType := range ownerTypes {
+		specs := append(append([]Spec{}, registry[ownerType]...), onDemandRegistry[ownerType]...)
 		t.Run(ownerType, func(t *testing.T) {
 			names := make(map[string]struct{}, len(specs))
 			for _, spec := range specs {
@@ -86,5 +94,20 @@ func TestRegistrySpecsAreValid(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMarketplaceListingQueueRunsOneSignalAtATime(t *testing.T) {
+	spec, ok := SpecByName(OwnerApps, AppMarketplaceListingQueueName)
+	require.True(t, ok)
+	require.Equal(t, 1, spec.MaxInFlight)
+	require.Equal(t, 10, spec.MaxDepth)
+}
+
+func TestMarketplaceListingQueueIsNotCreatedForEveryApp(t *testing.T) {
+	specs, ok := Specs(OwnerApps)
+	require.True(t, ok)
+	for _, spec := range specs {
+		require.NotEqual(t, AppMarketplaceListingQueueName, spec.Name)
 	}
 }
