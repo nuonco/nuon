@@ -228,13 +228,26 @@ describe('role catalog presentation', () => {
       (r) => r.code === 'configuration_authoring'
     )
     expect(risks.map((r) => r.sources.sort())).toEqual([
-      ['action.config.create', 'app.config.write', 'runbook.config.create'],
+      ['action.config.write', 'app.config.write', 'runbook.config.write'],
     ])
     // Listed once, under the earliest domain any source belongs to.
     expect(risks[0].domain).toBe('apps')
   })
 
-  test('groups cautions by domain in catalog order', () => {
+  test('keeps org deletion, admin grants and arbitrary execution visible before expansion', () => {
+    const risks = roleRisks(admin)
+    const preview = risksByDomain(risks, 3).flatMap((group) => group.risks)
+    expect(preview.map((risk) => risk.code)).toEqual([
+      'org_deletion',
+      'admin_access',
+      'adhoc_execution',
+    ])
+    expect(risksByDomain(risks).flatMap((group) => group.risks)).toHaveLength(
+      risks.length
+    )
+  })
+
+  test('groups remaining cautions by domain in catalog order', () => {
     const groups = risksByDomain([
       { code: 'a', description: 'A', sources: [], domain: 'organization' },
       { code: 'b', description: 'B', sources: [], domain: 'apps' },
@@ -250,7 +263,7 @@ describe('role catalog presentation', () => {
 
   test('searches titles, IDs and descriptions without empty domains', () => {
     for (const query of [
-      'READ Terraform state',
+      'READ infrastructure state',
       'terraform.read',
       'history of Terraform',
     ]) {
@@ -265,7 +278,7 @@ describe('role catalog presentation', () => {
   test('older catalogs stay flat and retain org administration warnings', () => {
     const legacy = operations.map(({ id, title }) => ({ id, title }))
     expect(
-      operationsByDomain(legacy, 'Read Terraform')[0].label
+      operationsByDomain(legacy, 'Read infrastructure')[0].label
     ).toBeUndefined()
     expect(
       roleRisks({
@@ -274,6 +287,6 @@ describe('role catalog presentation', () => {
           permission_details: { operations: legacy },
         },
       }).map((r) => r.code)
-    ).toEqual(['org.delete', 'org.member.role.update'])
+    ).toEqual(['org.delete', 'member.role.update'])
   })
 })

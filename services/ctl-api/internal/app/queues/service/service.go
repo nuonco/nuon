@@ -56,9 +56,9 @@ func New(params Params) *service {
 }
 
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
-	require.NativeRoute(api, require.Collection(permissions.QueueInspect, s.queueResources)).GET("/v1/queues", s.ListQueues)
+	require.NativeRoute(api, require.Collection(permissions.QueueRead, s.queueResources)).GET("/v1/queues", s.ListQueues)
 
-	queueDetail := require.NativeRoute(api, require.Point(permissions.QueueInspect, s.queueTarget)).Group("/v1/queues/:queue_id")
+	queueDetail := require.NativeRoute(api, require.Point(permissions.QueueRead, s.queueTarget)).Group("/v1/queues/:queue_id")
 	{
 		queueDetail.GET("", s.GetQueue)
 		queueDetail.GET("/status", s.GetQueueStatus)

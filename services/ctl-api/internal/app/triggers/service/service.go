@@ -54,7 +54,7 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 
 	triggers := api.Group("/v1/triggers")
 	read := require.NativeRoute(triggers, require.Organization(permissions.TriggerRead))
-	credentials := require.NativeRoute(triggers, require.Organization(permissions.TriggerCredentials))
+	credentials := require.NativeRoute(triggers, require.Organization(permissions.TriggerCredentialManage))
 	update := require.NativeRoute(triggers, require.Organization(permissions.TriggerUpdate))
 	require.NativeRoute(triggers, require.Organization(permissions.TriggerCreate)).POST("", s.CreateTrigger)
 	read.GET("", s.ListTriggers)

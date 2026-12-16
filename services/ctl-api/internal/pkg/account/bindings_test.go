@@ -155,7 +155,7 @@ func (s *DeleteServiceAccountTestSuite) TestRemoveIncompatibleBinding() {
 			} else {
 				catalog, err := permissions.DefaultCatalog()
 				require.NoError(t, err)
-				require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgInspect, Grants: grants,
+				require.True(t, catalog.Match(permissions.Check{Operation: permissions.OrgReadOp, Grants: grants,
 					Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}}}).Matched)
 			}
 		})
@@ -232,9 +232,9 @@ func (s *DeleteServiceAccountTestSuite) TestNativeCustomerBindings() {
 		target    permissions.ResolvedTarget
 		allowed   bool
 	}{
-		"app binding reads org context": {permissions.OrgInspect, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}, true},
-		"replaced app read":             {permissions.AppInspect, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: a.ID}, AppID: a.ID}, false},
-		"unrelated app read":            {permissions.AppInspect, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: b.ID}, AppID: b.ID}, true},
+		"app binding reads org context": {permissions.OrgReadOp, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindOrg, OrgID: org.ID, ID: org.ID}}, true},
+		"replaced app read":             {permissions.AppReadOp, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: a.ID}, AppID: a.ID}, false},
+		"unrelated app read":            {permissions.AppReadOp, permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: b.ID}, AppID: b.ID}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, tc.allowed, catalog.Match(permissions.Check{Operation: tc.operation, Grants: grants, Target: permissions.Target{ResolvedTarget: tc.target}}).Matched)
@@ -248,7 +248,7 @@ func (s *DeleteServiceAccountTestSuite) TestNativeCustomerBindings() {
 	}
 	grants, err = authorizer.LoadBindingGrants(ctx, org.ID, acct.ID)
 	require.NoError(t, err)
-	require.True(t, catalog.Match(permissions.Check{Operation: permissions.AppInspect, Grants: grants,
+	require.True(t, catalog.Match(permissions.Check{Operation: permissions.AppReadOp, Grants: grants,
 		Target: permissions.Target{ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: b.ID}, AppID: b.ID}}}).Matched)
 	require.NoError(t, s.deps.Client.RevokeBinding(ctx, org.ID, acct.ID, wildcard.ID))
 	regranted, err := s.deps.Client.GrantBinding(ctx, org.ID, acct.ID, readB)
@@ -815,7 +815,7 @@ func (s *DeleteServiceAccountTestSuite) TestAtomicAccessHistoricalAndCatalogChan
 	target := s.deps.Seeder.CreateAccount(ctx, t)
 	require.NoError(t, client.AddOrgRole(ctx, org.ID, target.ID, app.RoleTypeOrgReadOnly))
 	resource := s.deps.Seeder.CreateApp(ctx, t)
-	custom := app.RoleDefinition{OrgID: org.ID, Title: "Acme historical reader", Description: "Existing custom access", Permissions: []permissions.PermissionRef{permissions.AppInspect.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindApp}}
+	custom := app.RoleDefinition{OrgID: org.ID, Title: "Acme historical reader", Description: "Existing custom access", Permissions: []permissions.PermissionRef{permissions.AppReadOp.Ref()}, Scopes: []permissions.ResourceKind{permissions.KindApp}}
 	require.NoError(t, db.Create(&custom).Error)
 	historical := app.RoleBinding{OrgID: org.ID, PrincipalType: app.BindingPrincipalAccount, PrincipalID: target.ID, RoleID: custom.ID, ScopeKind: permissions.KindApp, ScopeID: resource.ID, Source: app.BindingSourceBackfill}
 	require.NoError(t, db.Create(&historical).Error)

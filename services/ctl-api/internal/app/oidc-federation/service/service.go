@@ -60,8 +60,8 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 		policies := oidc.Group("/trust-policies")
 		{
 			require.NativeRoute(policies, require.Organization(permissions.TrustPolicyCreate)).POST("", s.CreateOIDCTrustPolicy)
-			require.NativeRoute(policies, require.Organization(permissions.TrustPoliciesRead)).GET("", s.ListOIDCTrustPolicies)
-			require.NativeRoute(policies, require.Organization(permissions.TrustPoliciesRead)).GET("/:policy_id", s.GetOIDCTrustPolicy)
+			require.NativeRoute(policies, require.Organization(permissions.TrustPolicyRead)).GET("", s.ListOIDCTrustPolicies)
+			require.NativeRoute(policies, require.Organization(permissions.TrustPolicyRead)).GET("/:policy_id", s.GetOIDCTrustPolicy)
 			require.NativeRoute(policies, require.Organization(permissions.TrustPolicyUpdate)).PATCH("/:policy_id", s.UpdateOIDCTrustPolicy)
 			require.NativeRoute(policies, require.Organization(permissions.TrustPolicyDelete)).DELETE("/:policy_id", s.DeleteOIDCTrustPolicy)
 		}

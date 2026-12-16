@@ -77,7 +77,7 @@ func (s *GetRunnerTestSuite) SetupTest() {
 	s.setupTestData()
 
 	// Create router with runner routes
-	s.router = nativeProtocolTestRouter(s.T(), "runner.inspect", tests.RouterOptions{
+	s.router = nativeProtocolTestRouter(s.T(), "runner.read", tests.RouterOptions{
 		L:       s.service.L,
 		DB:      s.service.DB,
 		TestOrg: s.testOrg,
