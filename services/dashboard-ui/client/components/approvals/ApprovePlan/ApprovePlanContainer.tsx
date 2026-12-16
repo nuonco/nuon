@@ -27,7 +27,13 @@ export const ApprovePlanModalContainer = ({
   const removePanelByKey = useRemovePanelByKey()
   const queryClient = useQueryClient()
 
-  const modalCopy = APPROVAL_MODAL_COPY[step.approval.type]
+  const baseCopy = APPROVAL_MODAL_COPY[step.approval.type]
+  const modalCopy = step.metadata?.reconcile_resource_id
+    ? {
+        ...baseCopy,
+        message: `${baseCopy.message} Approval applies only to “${step.name}” with the configuration and inputs this reconcile started with.`,
+      }
+    : baseCopy
 
   const {
     mutate: execute,

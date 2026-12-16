@@ -28,6 +28,7 @@ export type TWorkflowTypeGroup =
   | 'branch-config'
   | 'install-sync'
   | 'config-build'
+  | 'reconcile'
 
 export type TWorkflowOwner = 'install' | 'app'
 export type TWorkflowDatePreset = '24h' | '7d' | '30d'
@@ -94,6 +95,7 @@ export const WORKFLOW_TYPE_GROUPS: Record<TWorkflowType, TWorkflowTypeGroup> = {
   app_branch_config_update: 'branch-config',
   app_install_sync: 'install-sync',
   app_config_build: 'config-build',
+  reconcile: 'reconcile',
 }
 
 export const WORKFLOW_TYPE_LABELS: Record<TWorkflowTypeGroup, string> = {
@@ -114,6 +116,7 @@ export const WORKFLOW_TYPE_LABELS: Record<TWorkflowTypeGroup, string> = {
   'branch-config': 'Config change',
   'install-sync': 'Install sync',
   'config-build': 'Config build',
+  reconcile: 'Reconcile',
 }
 
 const INSTALL_TYPE_GROUPS: readonly TWorkflowTypeGroup[] = [
@@ -128,6 +131,7 @@ const INSTALL_TYPE_GROUPS: readonly TWorkflowTypeGroup[] = [
   'secrets',
   'component-toggle',
   'recovery',
+  'reconcile',
 ]
 
 const APP_TYPE_GROUPS: readonly TWorkflowTypeGroup[] = [

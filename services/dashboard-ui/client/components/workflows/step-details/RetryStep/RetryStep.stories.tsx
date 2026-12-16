@@ -28,3 +28,14 @@ export const WithError = () => (
     />
   </ModalStory>
 )
+
+export const Reconcile = () => (
+  <ModalStory>
+    <RetryStepModal
+      reconcileStep="Sync and plan api"
+      isPending={false}
+      error={null}
+      onSubmit={noop}
+    />
+  </ModalStory>
+)

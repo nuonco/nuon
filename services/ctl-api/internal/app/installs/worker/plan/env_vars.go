@@ -33,9 +33,7 @@ func (p *Planner) getOverrideEnvVars(ctx workflow.Context, run *app.InstallActio
 		return nil, err
 	}
 
-	state, err := activities.AwaitGetInstallState(ctx, &activities.GetInstallStateRequest{
-		InstallID: run.Install.ID,
-	})
+	state, err := activities.AwaitGetInstallState(ctx, activities.PlanStateRequest(run.Install.ID, run.InstallWorkflow))
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to get install state")
 	}

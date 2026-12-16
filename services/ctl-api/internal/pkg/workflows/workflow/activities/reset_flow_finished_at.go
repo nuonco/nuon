@@ -15,8 +15,6 @@ type ResetFlowFinishedAtRequest struct {
 // @temporal-gen-v2 activity
 // @by-field ID
 func (a *Activities) PkgWorkflowsFlowResetFlowFinishedAt(ctx context.Context, req ResetFlowFinishedAtRequest) error {
-	// Load-then-Save so Workflow.BeforeSave fires and recomputes name back
-	// to its in-progress form when finished_at goes to NULL.
 	return a.reopenFlow(ctx, req.ID)
 }
 
@@ -26,7 +24,7 @@ func (a *Activities) reopenFlow(ctx context.Context, id string) error {
 		return generics.TemporalGormError(err)
 	}
 	iwf.FinishedAt = time.Time{}
-	if err := a.db.WithContext(ctx).Save(&iwf).Error; err != nil {
+	if err := a.db.WithContext(ctx).Model(&iwf).Updates(map[string]any{"finished_at": nil, "name": iwf.ComputeName()}).Error; err != nil {
 		return generics.TemporalGormError(err)
 	}
 	return nil

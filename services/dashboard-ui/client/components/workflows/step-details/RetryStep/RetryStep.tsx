@@ -5,12 +5,14 @@ import { Modal, type IModal } from '@/components/surfaces/Modal'
 import type { TAPIError } from '@/types'
 
 interface IRetryStepModal extends Omit<IModal, 'onSubmit'> {
+  reconcileStep?: string
   isPending: boolean
   error?: TAPIError | null
   onSubmit: () => void
 }
 
 export const RetryStepModal = ({
+  reconcileStep,
   isPending,
   error,
   onSubmit,
@@ -44,9 +46,18 @@ export const RetryStepModal = ({
           </Banner>
         ) : null}
         <Text variant="base">
-          Retrying will rerun this workflow step. If it succeeds, the workflow
-          will continue from this point.
+          {reconcileStep
+            ? `Retrying reruns “${reconcileStep}” with the configuration and inputs this reconcile started with. To use newer changes, restart the reconcile instead.`
+            : 'Retrying will rerun this workflow step. If it succeeds, the workflow will continue from this point.'}
         </Text>
+        {reconcileStep ? (
+          <Banner theme="warn">
+            <Text variant="subtext">
+              <strong>Warning:</strong> A group retry can repeat lifecycle
+              actions. If an apply partly succeeded, check live state first.
+            </Text>
+          </Banner>
+        ) : null}
       </div>
     </Modal>
   )
