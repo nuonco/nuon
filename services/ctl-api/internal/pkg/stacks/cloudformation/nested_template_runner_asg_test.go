@@ -103,6 +103,25 @@ func TestGetRunnerParameters_RunnerImageDefault(t *testing.T) {
 	assert.NotContains(t, tpl.getRunnerParameters(inp), "RunnerImage")
 }
 
+func TestGetRunnerParameters_MarketplaceRunnerImage(t *testing.T) {
+	tpl := &Templates{}
+	recorded := "709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/runner@sha256:def"
+
+	inp := runnerTemplateInput(t, "", "Parameters:\n  RunnerImage:\n    Type: String\n")
+	inp.MarketplaceCompile = true
+	inp.MarketplaceRunnerImage = recorded
+	assert.Equal(t, recorded, tpl.getRunnerParameters(inp)["RunnerImage"].Default)
+
+	inp = runnerTemplateInput(t, "", "Parameters:\n  RunnerImage:\n    Type: String\n    Default: 709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/runner@sha256:abc\n")
+	inp.MarketplaceCompile = true
+	inp.MarketplaceRunnerImage = recorded
+	assert.Equal(t, recorded, tpl.getRunnerParameters(inp)["RunnerImage"].Default)
+
+	inp = runnerTemplateInput(t, "", "Parameters:\n  RunnerImage:\n    Type: String\n")
+	inp.MarketplaceRunnerImage = recorded
+	assert.Nil(t, tpl.getRunnerParameters(inp)["RunnerImage"].Default)
+}
+
 func TestGetRunnerParameters_NestedTemplateDefaults(t *testing.T) {
 	tpl := &Templates{}
 
