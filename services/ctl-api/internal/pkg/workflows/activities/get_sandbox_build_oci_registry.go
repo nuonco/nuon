@@ -36,8 +36,12 @@ func (a *Activities) GetSandboxBuildOCIRegistry(ctx context.Context, req GetSand
 		return nil, fmt.Errorf("unable to get app %s: %w", req.AppID, res.Error)
 	}
 
-	if req.Build && orgregistry.ManagedBuildDestination(a.cfg, currentApp.Org) {
-		return orgregistry.New(a.v, a.db, a.cfg).Repository(ctx, currentApp.ID)
+	if currentApp.Repository.InNuonRegistry() || (req.Build && orgregistry.ManagedBuildDestination(a.cfg, currentApp.Org)) {
+		client := orgregistry.New(a.v, a.db, a.cfg)
+		if req.Build {
+			return client.InternalRepository(ctx, currentApp.ID)
+		}
+		return client.Repository(ctx, currentApp.ID)
 	}
 
 	cfg := &configs.OCIRegistryRepository{

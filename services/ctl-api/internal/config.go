@@ -13,6 +13,7 @@ import (
 	"github.com/nuonco/nuon/pkg/services/config"
 	"github.com/nuonco/nuon/pkg/urlpolicy"
 	"github.com/nuonco/nuon/pkg/workflows/worker"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/ociregistrytoken"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgfeatures"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/urlprefix"
 )
@@ -32,6 +33,11 @@ func init() {
 	config.RegisterDefault("slack_http_port", "8089")
 	config.RegisterDefault("mcp_http_port", "8088")
 	config.RegisterDefault("nuonctl_mcp_http_port", "8091")
+	config.RegisterDefault("embedded_registry_enabled", false)
+	config.RegisterDefault("embedded_registry_http_port", "8094")
+	config.RegisterDefault("embedded_registry_internal_http_port", "8095")
+	config.RegisterDefault("embedded_registry_drain_timeout", "5m")
+	config.RegisterDefault("embedded_registry_storage_region", "us-west-2")
 	// Slack secrets: dev-only insecure defaults so the slack-libs FX module
 	// (statejwt.New) and signing.Middleware construction don't fail boot
 	// when no SLACK_* env is set. Prod overrides via env. Same pattern as
@@ -726,8 +732,8 @@ type Config struct {
 	// Blob storage configuration. Provider selects the backend: "s3" (default,
 	// AWS-hosted installs) or "gcs" (self-hosted control-plane installs on GCP,
 	// where BlobStorageBucket is a native GCS bucket rather than S3).
-	BlobStorageBucket string `config:"blob_storage_bucket" validate:"required"`
-	BlobStorageRegion string `config:"blob_storage_region" validate:"required"`
+	BlobStorageBucket string `config:"blob_storage_bucket" validate:"required_unless=BlobStorageProvider filesystem"`
+	BlobStorageRegion string `config:"blob_storage_region" validate:"required_unless=BlobStorageProvider filesystem"`
 
 	AppBundleStorageProvider          string        `config:"app_bundle_storage_provider" validate:"omitempty,oneof=s3 gcs"`
 	AppBundleStorageBucket            string        `config:"app_bundle_storage_bucket"`
@@ -738,7 +744,21 @@ type Config struct {
 	AppBundleStorageGCSServiceAccount string        `config:"app_bundle_storage_gcs_service_account"`
 	AppBundleGrantTTL                 time.Duration `config:"app_bundle_grant_ttl"`
 
-	BlobStorageProvider string `config:"blob_storage_provider" validate:"required,oneof=s3 gcs"`
+	EmbeddedRegistryEnabled               bool          `config:"embedded_registry_enabled"`
+	EmbeddedRegistryURL                   string        `config:"embedded_registry_url"`
+	EmbeddedRegistryInternalURL           string        `config:"embedded_registry_internal_url"`
+	EmbeddedRegistryTokenSecret           string        `config:"embedded_registry_token_secret"`
+	EmbeddedRegistryHTTPPort              string        `config:"embedded_registry_http_port"`
+	EmbeddedRegistryInternalHTTPPort      string        `config:"embedded_registry_internal_http_port"`
+	EmbeddedRegistryDrainTimeout          time.Duration `config:"embedded_registry_drain_timeout"`
+	EmbeddedRegistryStoragePath           string        `config:"embedded_registry_storage_path"`
+	EmbeddedRegistryStorageBucket         string        `config:"embedded_registry_storage_bucket"`
+	EmbeddedRegistryStorageRegion         string        `config:"embedded_registry_storage_region"`
+	EmbeddedRegistryStorageEndpoint       string        `config:"embedded_registry_storage_endpoint"`
+	EmbeddedRegistryStorageForcePathStyle bool          `config:"embedded_registry_storage_force_path_style"`
+
+	BlobStorageProvider string `config:"blob_storage_provider" validate:"required,oneof=s3 gcs filesystem"`
+	BlobStoragePath     string `config:"blob_storage_path" validate:"required_if=BlobStorageProvider filesystem"`
 
 	// Enqueuer worker pool size — how many signals can be enqueued in parallel.
 	EnqueuerMaxWorkers int `config:"enqueuer_max_workers"`
@@ -761,6 +781,28 @@ type Config struct {
 	GCPLegacyRoleFallback bool `config:"gcp_legacy_role_fallback"`
 
 	LegacyImageAuthEnabled bool `config:"legacy_image_auth_enabled"`
+}
+
+func (c *Config) EmbeddedRegistryHost() (host string, plainHTTP bool, err error) {
+	return registryHost("embedded_registry_url", c.EmbeddedRegistryURL)
+}
+
+func (c *Config) EmbeddedRegistryInternalHost() (host string, plainHTTP bool, err error) {
+	if c.EmbeddedRegistryInternalURL == "" {
+		return c.EmbeddedRegistryHost()
+	}
+	return registryHost("embedded_registry_internal_url", c.EmbeddedRegistryInternalURL)
+}
+
+func registryHost(name, rawURL string) (host string, plainHTTP bool, err error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", false, fmt.Errorf("invalid %s: %w", name, err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") != "" {
+		return "", false, fmt.Errorf("%s must look like https://registry.example.com, got %q", name, rawURL)
+	}
+	return u.Host, u.Scheme == "http", nil
 }
 
 func (c *Config) IsAWS() bool {
@@ -1043,7 +1085,20 @@ func NewConfig() (*Config, error) {
 		return nil, err
 	}
 
+	if cfg.EmbeddedRegistryEnabled {
+		if _, _, err := cfg.EmbeddedRegistryHost(); err != nil {
+			return nil, err
+		}
+		if _, _, err := cfg.EmbeddedRegistryInternalHost(); err != nil {
+			return nil, err
+		}
+		if _, err := ociregistrytoken.New(cfg.EmbeddedRegistryTokenSecret); err != nil {
+			return nil, err
+		}
+	}
+
 	switch {
+	case cfg.EmbeddedRegistryEnabled:
 	case cfg.IsGCP():
 		if cfg.ManagementGARRepositoryURL == "" {
 			return nil, fmt.Errorf("management_gar_repository_url is required when cloud_provider=gcp")

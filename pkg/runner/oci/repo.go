@@ -56,6 +56,12 @@ func GetRepo(ctx context.Context, cfg *configs.OCIRegistryRepository) (*remote.R
 		return nil, fmt.Errorf("unable to get repository: %w", err)
 	}
 
+	client := registryclient.For(ctx)
+	if cfg.ManagedCredential && strings.HasPrefix(cfg.LoginServer, "http://") {
+		client = registryclient.ForManaged(ctx, repo.Reference.Host())
+		repo.PlainHTTP = true
+	}
+
 	// Always give every repository its own isolated auth client and cache.
 	// Leaving repo.Client nil makes oras-go fall back to the process-global
 	// auth.DefaultClient/auth.DefaultCache, which is shared across every job in
@@ -69,11 +75,11 @@ func GetRepo(ctx context.Context, cfg *configs.OCIRegistryRepository) (*remote.R
 	// anonymous pulls the nil Credential drives oras-go's anonymous bearer
 	// token flow with a clean cache.
 	authClient := &auth.Client{
-		Client: registryclient.For(ctx),
+		Client: client,
 		Cache:  auth.NewCache(),
 	}
 	if accessInfo.Auth != nil && accessInfo.Auth.Username != "" {
-		authClient.Credential = auth.StaticCredential(strings.TrimPrefix(accessInfo.Auth.ServerAddress, "https://"), auth.Credential{
+		authClient.Credential = auth.StaticCredential(strings.TrimPrefix(strings.TrimPrefix(accessInfo.Auth.ServerAddress, "https://"), "http://"), auth.Credential{
 			Username: accessInfo.Auth.Username,
 			Password: accessInfo.Auth.Password,
 		})
