@@ -41,3 +41,35 @@ func TestMergeManagedListing(t *testing.T) {
 		assert.Equal(t, "prod-other", obj.SaaSProductID)
 	})
 }
+
+func TestCheckSellerConnection(t *testing.T) {
+	tests := map[string]struct {
+		connection *app.CloudConnection
+		wantErr    string
+	}{
+		"missing connection": {
+			connection: nil,
+			wantErr:    "was not found in this organization",
+		},
+		"wrong preset": {
+			connection: &app.CloudConnection{ID: "conn-acme", Preset: app.CloudConnectionPresetStacks},
+			wantErr:    "aws-marketplace-seller",
+		},
+		"seller connection": {
+			connection: &app.CloudConnection{ID: "conn-acme", Preset: app.CloudConnectionPresetAWSMarketplaceSeller},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			err := checkSellerConnection("conn-acme", tc.connection)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			var syncErr sync.SyncErr
+			require.ErrorAs(t, err, &syncErr)
+			assert.Contains(t, syncErr.Description, tc.wantErr)
+		})
+	}
+}

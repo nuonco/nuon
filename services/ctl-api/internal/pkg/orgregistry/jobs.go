@@ -89,6 +89,9 @@ func ManagedRegistries(cp *plantypes.CompositePlan) ([]*configs.OCIRegistryRepos
 		add(p.Src, false)
 		add(p.Dst, true)
 	}
+	if p := cp.DeployPlan; p != nil {
+		add(p.Src, false)
+	}
 	if p := cp.ActionWorkflowRunPlan; p != nil {
 		add(p.ImageRegistry, false)
 	}

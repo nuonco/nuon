@@ -61,6 +61,12 @@ GetAppConfigAWSMarketplacePackageParams contains all the parameters to send to t
 */
 type GetAppConfigAWSMarketplacePackageParams struct {
 
+	/* AgreementCheckURL.
+
+	   URL the deprovision hook calls to recheck the buyer's agreement
+	*/
+	AgreementCheckURL *string
+
 	/* AppID.
 
 	   app ID
@@ -144,6 +150,17 @@ func (o *GetAppConfigAWSMarketplacePackageParams) SetHTTPClient(client *http.Cli
 	o.HTTPClient = client
 }
 
+// WithAgreementCheckURL adds the agreementCheckURL to the get app config a w s marketplace package params
+func (o *GetAppConfigAWSMarketplacePackageParams) WithAgreementCheckURL(agreementCheckURL *string) *GetAppConfigAWSMarketplacePackageParams {
+	o.SetAgreementCheckURL(agreementCheckURL)
+	return o
+}
+
+// SetAgreementCheckURL adds the agreementCheckUrl to the get app config a w s marketplace package params
+func (o *GetAppConfigAWSMarketplacePackageParams) SetAgreementCheckURL(agreementCheckURL *string) {
+	o.AgreementCheckURL = agreementCheckURL
+}
+
 // WithAppID adds the appID to the get app config a w s marketplace package params
 func (o *GetAppConfigAWSMarketplacePackageParams) WithAppID(appID string) *GetAppConfigAWSMarketplacePackageParams {
 	o.SetAppID(appID)
@@ -206,6 +223,23 @@ func (o *GetAppConfigAWSMarketplacePackageParams) WriteToRequest(r runtime.Clien
 		return err
 	}
 	var res []error
+
+	if o.AgreementCheckURL != nil {
+
+		// query param agreement_check_url
+		var qrAgreementCheckURL string
+
+		if o.AgreementCheckURL != nil {
+			qrAgreementCheckURL = *o.AgreementCheckURL
+		}
+		qAgreementCheckURL := qrAgreementCheckURL
+		if qAgreementCheckURL != "" {
+
+			if err := r.SetQueryParam("agreement_check_url", qAgreementCheckURL); err != nil {
+				return err
+			}
+		}
+	}
 
 	// path param app_id
 	if err := r.SetPathParam("app_id", o.AppID); err != nil {

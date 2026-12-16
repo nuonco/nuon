@@ -163,6 +163,25 @@ func TestDeliveryURLsMatch(t *testing.T) {
 	assert.False(t, match)
 }
 
+func TestFulfillmentURLChangeKeepsLaunchURLAndUsage(t *testing.T) {
+	urls := PlaneDeliveryURLs("https://api.acme.example.com")
+	entity := map[string]any{"Versions": []any{map[string]any{"DeliveryOptions": []any{map[string]any{
+		"Id":                "do-plain",
+		"FulfillmentUrl":    "https://api.other.example.com/v1/aws-marketplace/fulfillment",
+		"LaunchUrl":         "https://api.other.example.com/v1/aws-marketplace/launch",
+		"UsageInstructions": "Set up your account first.",
+	}}}}}
+
+	change, ok := FulfillmentURLChange("prod-acme", entity, urls)
+	require.True(t, ok)
+	options := change.Details.(map[string]any)["DeliveryOptions"].([]any)
+	assert.Equal(t, map[string]any{
+		"FulfillmentUrl":    urls.FulfillmentURL,
+		"LaunchUrl":         urls.LaunchURL,
+		"UsageInstructions": "Set up your account first.",
+	}, options[0].(map[string]any)["Details"].(map[string]any)["SaaSUrlDeliveryOptionDetails"])
+}
+
 func TestQuickLaunchTemplateChangeErrors(t *testing.T) {
 	entity := entityFixture(t)
 	_, _, err := QuickLaunchTemplateChange("prod-acme", "do-missing", "https://x", DeliveryURLs{}, entity)

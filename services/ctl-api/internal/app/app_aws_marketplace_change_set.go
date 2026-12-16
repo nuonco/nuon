@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 	"gorm.io/plugin/soft_delete"
 
@@ -125,13 +126,27 @@ type AppAWSMarketplaceChangeSet struct {
 
 	RefreshedAt *time.Time `json:"refreshed_at,omitempty" temporaljson:"refreshed_at,omitempty"`
 	FinishedAt  *time.Time `json:"finished_at,omitempty" temporaljson:"finished_at,omitempty"`
+
+	// WorkerPolledAt is when a listing reconcile last polled the change set.
+	// RefreshedAt also moves on API reads, so only this tells whether the
+	// reconcile watching the change set is still alive.
+	WorkerPolledAt *time.Time `json:"-" gorm:"default null" temporaljson:"worker_polled_at,omitempty"`
+	// SettledAt is when the outcome of a finished listing change set was
+	// recorded on the listing, whoever saw it finish.
+	SettledAt *time.Time `json:"-" gorm:"default null" temporaljson:"settled_at,omitempty"`
+
+	// AppliedLogoURL, AppliedEULA and AppliedAllowlist are the listing values a
+	// listing update submits. They reach the listing only once AWS applies it.
+	AppliedLogoURL   string         `json:"-" gorm:"default null" temporaljson:"applied_logo_url,omitempty"`
+	AppliedEULA      string         `json:"-" gorm:"column:applied_eula;default null" temporaljson:"applied_eula,omitempty"`
+	AppliedAllowlist pq.StringArray `json:"-" gorm:"type:text[]" swaggerignore:"true" temporaljson:"applied_allowlist,omitempty"`
 }
 
 func (a *AppAWSMarketplaceChangeSet) Indexes(db *gorm.DB) []migrations.Index {
 	return []migrations.Index{
 		{
-			Name:    indexes.Name(db, &AppAWSMarketplaceChangeSet{}, "app_id_created_at"),
-			Columns: []string{"app_id", "created_at DESC"},
+			Name:    indexes.Name(db, &AppAWSMarketplaceChangeSet{}, "org_app_created_id"),
+			Columns: []string{"org_id", "app_id", "created_at DESC", "id DESC"},
 		},
 		{
 			Name:        indexes.Name(db, &AppAWSMarketplaceChangeSet{}, "change_set_id"),

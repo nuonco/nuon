@@ -201,55 +201,9 @@ func (s *service) CreateInstall(ctx *gin.Context) {
 		workflowRequest.PinnedAppConfigID = install.AppConfigID
 	}
 
-	workflow, err := s.helpers.CreateWorkflow(ctx,
-		install.ID,
-		app.WorkflowTypeProvision,
-		provisionWorkflowMetadata(req.StackOnly),
-		false,
-		workflowRequest,
-	)
+	workflow, err := s.provisionNewInstall(ctx, install.ID, req.StackOnly, workflowRequest)
 	if err != nil {
 		ctx.Error(err)
-		return
-	}
-
-	lp2 := lifecyclephase.New(lifecyclephase.Provisioning, provisionPhaseDescription(req.StackOnly))
-	s.db.WithContext(ctx).Model(&app.Install{ID: install.ID}).Updates(map[string]any{
-		"lifecycle_phase": lp2,
-	})
-
-	// Send signals via queues
-	signalsQueueID, err := s.getInstallSignalsQueueID(ctx, install.ID)
-	if err != nil {
-		ctx.Error(err)
-		return
-	}
-	workflowsQueueID, err := s.getInstallWorkflowsQueueID(ctx, install.ID)
-	if err != nil {
-		ctx.Error(err)
-		return
-	}
-	if err := s.enqueueInstallSignal(ctx, signalsQueueID, &installscreated.Signal{
-		InstallID: install.ID,
-	}, "", ""); err != nil {
-		ctx.Error(fmt.Errorf("enqueue signal: %w", err))
-		return
-	}
-	if err := s.enqueueInstallSignal(ctx, signalsQueueID, &polldependencies.Signal{
-		InstallID: install.ID,
-	}, "", ""); err != nil {
-		ctx.Error(fmt.Errorf("enqueue signal: %w", err))
-		return
-	}
-	if err := s.enqueueInstallSignal(ctx, workflowsQueueID, executeflow.NewSignal(workflow.ID), workflow.ID, "install_workflows"); err != nil {
-		ctx.Error(fmt.Errorf("enqueue signal: %w", err))
-		return
-	}
-	// reconcile cron/drift emitters from app config triggers
-	if err := s.enqueueInstallSignal(ctx, signalsQueueID, &appconfigupdated.Signal{
-		InstallID: install.ID,
-	}, "", ""); err != nil {
-		ctx.Error(fmt.Errorf("enqueue reconcile-emitters signal: %w", err))
 		return
 	}
 

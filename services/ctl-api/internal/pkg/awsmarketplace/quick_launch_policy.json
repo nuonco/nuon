@@ -13,7 +13,7 @@
         "cloudformation:ListStackResources",
         "cloudformation:GetTemplate"
       ],
-      "Resource": "arn:aws:cloudformation:*:*:stack/nuon-install*/*"
+      "Resource": "arn:aws:cloudformation:*:*:stack/*/*"
     },
     {
       "Effect": "Allow",
@@ -22,91 +22,42 @@
         "s3:GetObject",
         "logs:DescribeLogGroups",
         "logs:DescribeIndexPolicies",
-        "logs:DescribeResourcePolicies"
-      ],
-      "Resource": "*"
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
+        "logs:DescribeResourcePolicies",
+        "ec2:Describe*",
         "ec2:CreateVpc",
         "ec2:DeleteVpc",
         "ec2:ModifyVpcAttribute",
-        "ec2:CreateSubnet",
-        "ec2:DeleteSubnet",
-        "ec2:ModifySubnetAttribute",
-        "ec2:CreateInternetGateway",
-        "ec2:DeleteInternetGateway",
-        "ec2:AttachInternetGateway",
-        "ec2:DetachInternetGateway",
-        "ec2:AllocateAddress",
-        "ec2:ReleaseAddress",
-        "ec2:AssociateAddress",
-        "ec2:DisassociateAddress",
-        "ec2:CreateNatGateway",
-        "ec2:DeleteNatGateway",
-        "ec2:CreateRouteTable",
-        "ec2:DeleteRouteTable",
-        "ec2:CreateRoute",
-        "ec2:DeleteRoute",
-        "ec2:ReplaceRoute",
-        "ec2:AssociateRouteTable",
-        "ec2:DisassociateRouteTable",
-        "ec2:CreateSecurityGroup",
-        "ec2:DeleteSecurityGroup",
-        "ec2:AuthorizeSecurityGroupIngress",
-        "ec2:AuthorizeSecurityGroupEgress",
-        "ec2:RevokeSecurityGroupIngress",
-        "ec2:RevokeSecurityGroupEgress",
-        "ec2:CreateLaunchTemplate",
-        "ec2:CreateLaunchTemplateVersion",
-        "ec2:DeleteLaunchTemplate",
-        "ec2:GetLaunchTemplateData",
+        "ec2:*Subnet*",
+        "ec2:*InternetGateway",
+        "ec2:*Address",
+        "ec2:*NatGateway",
+        "ec2:*RouteTable",
+        "ec2:*Route",
+        "ec2:*SecurityGroup*",
+        "ec2:*LaunchTemplate*",
+        "ec2:*ManagedPrefixList*",
         "ec2:RunInstances",
-        "ec2:CreateTags",
-        "ec2:DeleteTags",
-        "autoscaling:CreateAutoScalingGroup",
-        "autoscaling:UpdateAutoScalingGroup",
-        "autoscaling:DeleteAutoScalingGroup",
-        "autoscaling:CreateOrUpdateTags",
-        "autoscaling:DeleteTags",
-        "route53resolver:CreateFirewallDomainList",
-        "route53resolver:DeleteFirewallDomainList",
-        "route53resolver:GetFirewallDomainList",
-        "route53resolver:UpdateFirewallDomains",
-        "route53resolver:CreateFirewallRuleGroup",
-        "route53resolver:DeleteFirewallRuleGroup",
-        "route53resolver:GetFirewallRuleGroup",
-        "route53resolver:CreateFirewallRule",
-        "route53resolver:DeleteFirewallRule",
-        "route53resolver:ListFirewallRules",
-        "route53resolver:AssociateFirewallRuleGroup",
-        "route53resolver:DisassociateFirewallRuleGroup",
-        "route53resolver:GetFirewallRuleGroupAssociation",
-        "route53resolver:TagResource",
-        "route53resolver:UntagResource",
-        "route53resolver:ListTagsForResource",
-        "ec2:Describe*",
+        "ec2:*Tags",
+        "autoscaling:*AutoScalingGroup",
+        "autoscaling:*Tags",
         "autoscaling:Describe*",
-        "route53:CreateHostedZone",
-        "route53:DeleteHostedZone",
-        "route53:GetHostedZone",
+        "elasticloadbalancing:*",
+        "route53resolver:*Firewall*",
+        "route53resolver:*Tag*",
+        "route53:*HostedZone",
         "route53:GetChange",
-        "route53:ChangeTagsForResource",
-        "route53:ListTagsForResource",
-        "route53:AssociateVPCWithHostedZone",
-        "route53:DisassociateVPCFromHostedZone",
+        "route53:*TagsForResource",
+        "eks:*AccessEntry*",
+        "eks:*AccessPolic*",
+        "eks:*TagResource",
         "kms:CreateKey",
         "kms:DescribeKey",
         "kms:EnableKeyRotation",
-        "kms:GetKeyPolicy",
-        "kms:PutKeyPolicy",
+        "kms:*KeyPolicy",
         "kms:ScheduleKeyDeletion",
-        "kms:TagResource",
-        "kms:UntagResource",
-        "kms:CreateAlias",
-        "kms:DeleteAlias",
-        "kms:UpdateAlias"
+        "kms:*TagResource",
+        "kms:*Alias",
+        "secretsmanager:GetRandomPassword"
       ],
       "Resource": "*"
     },
@@ -116,22 +67,16 @@
         "iam:CreateRole",
         "iam:DeleteRole",
         "iam:GetRole",
+        "iam:*TagRole",
+        "iam:*RolePolic*",
         "iam:UpdateAssumeRolePolicy",
-        "iam:TagRole",
-        "iam:UntagRole",
-        "iam:PutRolePolicy",
-        "iam:GetRolePolicy",
-        "iam:DeleteRolePolicy",
-        "iam:ListRolePolicies",
-        "iam:AttachRolePolicy",
-        "iam:DetachRolePolicy",
-        "iam:ListAttachedRolePolicies",
-        "iam:PutRolePermissionsBoundary",
-        "iam:DeleteRolePermissionsBoundary"
+        "iam:*RolePermissionsBoundary"
       ],
       "Resource": [
         "arn:aws:iam::*:role/inl*",
         "arn:aws:iam::*:role/run*",
+        "arn:aws:iam::*:role/nuon-setup-guard-*",
+        "arn:aws:iam::*:role/nuon-deprovision-*",
         "arn:aws:iam::*:role/nuon-install*"
       ]
     },
@@ -141,6 +86,8 @@
       "Resource": [
         "arn:aws:iam::*:role/inl*",
         "arn:aws:iam::*:role/run*",
+        "arn:aws:iam::*:role/nuon-setup-guard-*",
+        "arn:aws:iam::*:role/nuon-deprovision-*",
         "arn:aws:iam::*:role/nuon-install*"
       ],
       "Condition": {
@@ -155,77 +102,53 @@
     {
       "Effect": "Allow",
       "Action": "iam:CreateServiceLinkedRole",
-      "Resource": "arn:aws:iam::*:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling",
+      "Resource": "arn:aws:iam::*:role/aws-service-role/*",
       "Condition": {
         "StringEquals": {
-          "iam:AWSServiceName": "autoscaling.amazonaws.com"
+          "iam:AWSServiceName": [
+            "autoscaling.amazonaws.com",
+            "elasticloadbalancing.amazonaws.com"
+          ]
         }
       }
     },
     {
       "Effect": "Allow",
+      "Action": "iam:*Polic*",
+      "Resource": [
+        "arn:aws:iam::*:policy/inl*",
+        "arn:aws:iam::*:policy/*-workload-boundary"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iam:*InstanceProfile",
+      "Resource": "arn:aws:iam::*:instance-profile/*--runner-profile"
+    },
+    {
+      "Effect": "Allow",
       "Action": [
-        "iam:CreatePolicy",
-        "iam:DeletePolicy",
-        "iam:GetPolicy",
-        "iam:GetPolicyVersion",
-        "iam:CreatePolicyVersion",
-        "iam:DeletePolicyVersion",
-        "iam:ListPolicyVersions",
-        "iam:TagPolicy",
-        "iam:UntagPolicy"
+        "lambda:*Function*",
+        "lambda:GetRuntimeManagementConfig",
+        "lambda:*TagResource"
       ],
       "Resource": [
-        "arn:aws:iam::*:policy/nuon-install*",
-        "arn:aws:iam::*:policy/inl*"
+        "arn:aws:lambda:*:*:function:inl*",
+        "arn:aws:lambda:*:*:function:nuon-setup-guard-*",
+        "arn:aws:lambda:*:*:function:nuon-deprovision-*",
+        "arn:aws:lambda:*:*:function:*-RunnerPhoneHome-*"
       ]
     },
     {
       "Effect": "Allow",
       "Action": [
-        "iam:CreateInstanceProfile",
-        "iam:DeleteInstanceProfile",
-        "iam:GetInstanceProfile",
-        "iam:AddRoleToInstanceProfile",
-        "iam:RemoveRoleFromInstanceProfile"
-      ],
-      "Resource": "arn:aws:iam::*:instance-profile/nuon-install*"
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "lambda:CreateFunction",
-        "lambda:DeleteFunction",
-        "lambda:GetFunction",
-        "lambda:GetFunctionCodeSigningConfig",
-        "lambda:GetFunctionRecursionConfig",
-        "lambda:GetRuntimeManagementConfig",
-        "lambda:UpdateFunctionCode",
-        "lambda:UpdateFunctionConfiguration",
-        "lambda:InvokeFunction",
-        "lambda:TagResource",
-        "lambda:UntagResource"
-      ],
-      "Resource": "arn:aws:lambda:*:*:function:nuon-install*"
-    },
-    {
-      "Effect": "Allow",
-      "Action": [
-        "logs:CreateLogGroup",
-        "logs:DeleteLogGroup",
+        "logs:*LogGroup",
+        "logs:*LogStream*",
         "logs:PutRetentionPolicy",
-        "logs:CreateLogStream",
-        "logs:DeleteLogStream",
-        "logs:DescribeLogStreams",
-        "logs:TagResource",
-        "logs:UntagResource",
-        "logs:ListTagsForResource",
+        "logs:*Tag*",
         "logs:GetDataProtectionPolicy"
       ],
-      "Resource": [
-        "arn:aws:logs:*:*:log-group:runner-*",
-        "arn:aws:logs:*:*:log-group:/aws/lambda/nuon-install*"
-      ]
+      "Resource": "arn:aws:logs:*:*:log-group:runner-*"
     },
     {
       "Effect": "Allow",
@@ -234,15 +157,16 @@
         "secretsmanager:DeleteSecret",
         "secretsmanager:DescribeSecret",
         "secretsmanager:GetSecretValue",
+        "secretsmanager:PutSecretValue",
         "secretsmanager:UpdateSecret",
-        "secretsmanager:TagResource",
-        "secretsmanager:UntagResource",
+        "secretsmanager:*TagResource",
         "secretsmanager:ReplicateSecretToRegions",
         "secretsmanager:RemoveRegionsFromReplication"
       ],
       "Resource": [
         "arn:aws:secretsmanager:*:*:secret:marketplace-deployment!*",
-        "arn:aws:secretsmanager:*:*:secret:nuon/inl*"
+        "arn:aws:secretsmanager:*:*:secret:nuon/inl*",
+        "arn:aws:secretsmanager:*:*:secret:inl*"
       ]
     },
     {

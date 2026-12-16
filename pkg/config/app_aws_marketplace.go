@@ -49,8 +49,8 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Field("direct_ecr_pull").Short("pull images directly from Marketplace ECR").
 		Long("When true, Marketplace installs skip copying images into a buyer ECR repository and reference 709825985650.dkr.ecr.us-east-1.amazonaws.com digests directly.").
 		Example(true).
-		Field("auto_publish_templates").Short("submit template change sets automatically").
-		Long("When true, stack changes submit Marketplace Quick Launch template change sets without waiting for manual approval.").
+		Field("auto_publish_templates").Short("reserved, has no effect yet").
+		Long("Reserved for automatic Quick Launch template submission. Setting it has no effect yet: stage and submit template changes with nuon marketplace stage --submit.").
 		Example(false).
 		Field("buyer_inputs").Short("install inputs collected during Marketplace fulfillment").
 		Long("Names of app inputs collected during Step 2 Marketplace fulfillment.").
