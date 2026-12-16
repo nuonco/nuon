@@ -9,7 +9,7 @@ import { useScopeResources } from '@/hooks/use-scope-resources'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { useToast } from '@/hooks/use-toast'
 import { getAccountAccess, listRoleDefinitions, setAccountAccess } from '@/lib'
-import type { TAccount, TAPIError } from '@/types'
+import type { TAccount, TAPIError, TServiceAccount } from '@/types'
 import {
   draftRequest,
   isAccessConflict,
@@ -22,7 +22,7 @@ import { EditAccessModal } from './EditAccess'
 const EditAccessModalContainer = ({
   account,
   ...props
-}: { account: TAccount } & Record<string, any>) => {
+}: { account: TAccount | TServiceAccount } & Record<string, any>) => {
   const { org } = useOrg()
   const { removeModal } = useSurfaces()
   const { addToast } = useToast()
@@ -30,6 +30,7 @@ const EditAccessModalContainer = ({
   const [scopeKind, setScopeKind] = useState<TInviteScopeKind>('org')
   const [conflict, setConflict] = useState(false)
   const accountId = account.id ?? ''
+  const accountLabel = account.name || account.email || accountId
 
   const editorId = useId()
   const resources = useScopeResources(scopeKind)
@@ -83,9 +84,13 @@ const EditAccessModalContainer = ({
     onMutate: () => setConflict(false),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['org-accounts', org?.id] })
+      queryClient.invalidateQueries({ queryKey: ['service-accounts', org?.id] })
+      queryClient.invalidateQueries({
+        queryKey: ['service-account', org?.id, accountId],
+      })
       addToast(
         <Toast heading="Access updated" theme="success">
-          <Text>Updated access for {account.email}.</Text>
+          <Text>Updated access for {accountLabel}.</Text>
         </Toast>
       )
       removeModal(props.modalId)
@@ -100,7 +105,7 @@ const EditAccessModalContainer = ({
   return (
     <EditAccessModal
       key={org?.id}
-      accountEmail={account.email ?? ''}
+      accountLabel={accountLabel}
       orgId={org?.id ?? ''}
       access={snapshot?.access}
       accessLoading={accessQuery.isFetching}
@@ -130,7 +135,10 @@ const EditAccessModalContainer = ({
 export const EditAccessButton = ({
   account,
   ...props
-}: { account: TAccount } & Omit<IButtonAsButton, 'children'>) => {
+}: { account: TAccount | TServiceAccount } & Omit<
+  IButtonAsButton,
+  'children'
+>) => {
   const { addModal } = useSurfaces()
 
   return (

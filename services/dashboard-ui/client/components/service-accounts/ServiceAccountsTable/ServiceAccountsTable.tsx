@@ -17,10 +17,10 @@ import type {
   TServiceAccountOwnership,
 } from '@/types'
 import { humanize } from '@/utils/string-utils'
-import { ChangeServiceAccountRoleButton } from '@/components/service-accounts/ChangeServiceAccountRole'
 import { RenameServiceAccountButton } from '@/components/service-accounts/RenameServiceAccount'
 import { CreateServiceAccountTokenButton } from '@/components/service-accounts/ServiceAccountToken'
 import { DeleteServiceAccountButton } from '@/components/service-accounts/DeleteServiceAccount'
+import { EditAccessButton } from '@/components/team/EditAccess'
 import { RoleAssignments } from '@/components/team/RoleAssignments'
 import { roleAssignments, type TRoleAssignment } from '@/utils/role-bindings'
 
@@ -235,7 +235,7 @@ const ActionCell = ({ row }: { row: TServiceAccountRow }) => {
           />
         </span>
         <span>
-          <ChangeServiceAccountRoleButton
+          <EditAccessButton
             account={account}
             isMenuButton
             {...lockedProps}

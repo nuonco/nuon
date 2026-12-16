@@ -42,7 +42,7 @@ type TStep =
   | { name: 'role'; key?: string }
 
 export interface IEditAccessModal extends Omit<IModal, 'onSubmit'> {
-  accountEmail: string
+  accountLabel: string
   orgId: string
   access?: TAccountAccess
   accessLoading?: boolean
@@ -63,7 +63,7 @@ export interface IEditAccessModal extends Omit<IModal, 'onSubmit'> {
 }
 
 export const EditAccessModal = ({
-  accountEmail,
+  accountLabel,
   orgId,
   access,
   accessLoading,
@@ -166,7 +166,7 @@ export const EditAccessModal = ({
           },
         }}
       >
-        Unsaved changes to {accountEmail}’s access will be lost.
+        Unsaved changes to {accountLabel}’s access will be lost.
       </Modal>
     )
   }
@@ -174,7 +174,7 @@ export const EditAccessModal = ({
     return (
       <RoleStep
         {...props}
-        accountEmail={accountEmail}
+        accountLabel={accountLabel}
         onRequestClose={requestClose}
         orgId={orgId}
         roles={roles}
@@ -206,7 +206,7 @@ export const EditAccessModal = ({
     return (
       <AccessReview
         {...props}
-        accountEmail={accountEmail}
+        accountLabel={accountLabel}
         rows={rows}
         roles={roles}
         isPending={isPending}
@@ -251,7 +251,7 @@ export const EditAccessModal = ({
     >
       <div className="flex items-center justify-between gap-4">
         <Text className="min-w-0 break-words">
-          Roles for <strong>{accountEmail}</strong>
+          Roles for <strong>{accountLabel}</strong>
         </Text>
         {access ? (
           <Button

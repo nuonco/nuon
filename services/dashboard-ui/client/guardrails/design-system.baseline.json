@@ -713,7 +713,6 @@
     "components/runners/RunnerCard/RunnerCard.tsx": 1,
     "components/sandbox/SandboxCard/SandboxCard.tsx": 1,
     "components/sandbox/SandboxRunSwitcher/SandboxRunMenu.tsx": 1,
-    "components/service-accounts/ChangeServiceAccountRole/ChangeServiceAccountRoleContainer.tsx": 1,
     "components/service-accounts/DeleteServiceAccount/DeleteServiceAccountContainer.tsx": 1,
     "components/service-accounts/RenameServiceAccount/RenameServiceAccountContainer.tsx": 1,
     "components/service-accounts/ServiceAccountsTable/ServiceAccountsTable.tsx": 1,

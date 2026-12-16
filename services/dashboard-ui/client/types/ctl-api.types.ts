@@ -1177,10 +1177,6 @@ export type TRoleContext =
 export type TCreateServiceAccountBody =
   components['schemas']['service.CreateServiceAccountRequest']
 
-export interface TUpdateServiceAccountRoleBody {
-  role: string
-}
-
 export interface TUpdateServiceAccountBody {
   name: string
 }

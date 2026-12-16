@@ -370,7 +370,7 @@ export function draftProblem(
 }
 
 export const MANAGE_REASONS: Record<string, string> = {
-  missing_management_permission: 'You need permission to change member access.',
+  missing_management_permission: 'You need permission to change this account\u2019s access.',
   self_edit_forbidden:
     'You can\u2019t change your own access. Ask another admin.',
   resource_managed_account: 'Nuon manages this account\u2019s access.',

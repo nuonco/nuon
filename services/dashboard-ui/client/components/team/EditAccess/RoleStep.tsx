@@ -49,7 +49,7 @@ const roleSchema = z.object({
 })
 
 export const RoleStep = ({
-  accountEmail,
+  accountLabel,
   orgId,
   roles,
   rows,
@@ -64,7 +64,7 @@ export const RoleStep = ({
   onDone,
   ...props
 }: Omit<IModal, 'onSubmit'> & {
-  accountEmail: string
+  accountLabel: string
   orgId: string
   roles: TRoleDefinitionView[]
   rows: TAccessDraftRow[]
@@ -230,7 +230,7 @@ export const RoleStep = ({
               {editing ? 'Edit role' : 'Add role'}
             </Text>
             <Text variant="subtext" theme="neutral">
-              For {accountEmail}
+              For {accountLabel}
             </Text>
           </span>
         </span>
