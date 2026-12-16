@@ -13,6 +13,7 @@ export async function cancelWorkflows({
   workflowIds: string[]
 }) {
   return api<TCancelWorkflowsResponse>({
+    abortTimeout: 60000,
     method: 'POST',
     orgId,
     path: 'workflows/cancel',
