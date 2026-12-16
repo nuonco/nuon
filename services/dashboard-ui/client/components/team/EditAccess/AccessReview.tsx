@@ -23,7 +23,7 @@ import { AccessNotes, PermissionChanges, ScopeText } from './AssignmentDetails'
 export function AccessReview({
   rows,
   roles,
-  accountEmail,
+  accountLabel,
   error,
   isPending,
   onUndo,
@@ -33,7 +33,7 @@ export function AccessReview({
 }: IModal & {
   rows: TAccessDraftRow[]
   roles: TRoleDefinitionView[]
-  accountEmail: string
+  accountLabel: string
   error: TAccessError | null
   isPending: boolean
   onUndo: (key: string) => void
@@ -78,7 +78,7 @@ export function AccessReview({
       }}
     >
       <Text>
-        Changes for <strong>{accountEmail}</strong>
+        Changes for <strong>{accountLabel}</strong>
       </Text>
       <FormErrorBanner
         error={accessError(error)}
