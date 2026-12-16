@@ -55,7 +55,7 @@ func (s *service) actionTarget(ctx *gin.Context) (permissions.Target, error) {
 			if err != nil {
 				return permissions.Target{}, err
 			}
-			action, err = require.VisibleMatch(authority, permissions.ActionInspect, candidates, func(a app.ActionWorkflow) permissions.Target {
+			action, err = require.VisibleMatch(authority, permissions.ActionRead, candidates, func(a app.ActionWorkflow) permissions.Target {
 				return permissions.Target{ResolvedTarget: permissions.ResolvedTarget{
 					Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: a.OrgID, ID: a.AppID}, AppID: a.AppID,
 				}}

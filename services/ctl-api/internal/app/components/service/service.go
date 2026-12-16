@@ -56,24 +56,24 @@ var _ apiPkg.Service = (*service)(nil)
 
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	// show all components for an org
-	require.NativeRoute(api, s.collectionRule(permissions.ComponentInspect, false)).GET("/v1/components", s.GetOrgComponents)
-	require.NativeRoute(api, s.collectionRule(permissions.ComponentBuildInspect, true)).GET("/v1/component-builds", s.ListOrgComponentBuilds)
+	require.NativeRoute(api, s.collectionRule(permissions.ComponentRead, false)).GET("/v1/components", s.GetOrgComponents)
+	require.NativeRoute(api, s.collectionRule(permissions.ComponentBuildRead, true)).GET("/v1/component-builds", s.ListOrgComponentBuilds)
 
 	// components belong to an app
 	apps := api.Group("/v1/apps/:app_id", require.AppInOrg(s.db))
 	{
 		components := apps.Group("/components")
 		{
-			require.NativeRoute(components, s.appComponentsParent(), s.collectionRule(permissions.ComponentInspect, false)).GET("", s.GetAppComponents)
-			require.NativeRoute(components, s.appComponentsParent(), s.collectionRule(permissions.ComponentInspect, false)).GET("/label-keys", s.GetComponentLabelKeys)
+			require.NativeRoute(components, s.appComponentsParent(), s.collectionRule(permissions.ComponentRead, false)).GET("", s.GetAppComponents)
+			require.NativeRoute(components, s.appComponentsParent(), s.collectionRule(permissions.ComponentRead, false)).GET("/label-keys", s.GetComponentLabelKeys)
 			require.NativeRoute(components, s.appRule(permissions.ComponentCreate)).POST("", s.CreateComponent)
-			require.NativeRoute(components, s.appRule(permissions.AppComponentsBuild)).POST("/build-all", s.BuildAllComponents)
+			require.NativeRoute(components, s.appRule(permissions.AppComponentBuildAll)).POST("/build-all", s.BuildAllComponents)
 		}
 
 		// single component routes
 		component := apps.Group("/component")
 		{
-			require.NativeRoute(component, s.componentRule(permissions.ComponentInspect)).GET("/:component_name_or_id", s.GetAppComponent)
+			require.NativeRoute(component, s.componentRule(permissions.ComponentRead)).GET("/:component_name_or_id", s.GetAppComponent)
 		}
 
 		// component-specific routes
@@ -85,17 +85,17 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 			require.NativeRoute(comp, s.componentRule(permissions.ComponentUpdate)).DELETE("/labels", s.RemoveAppComponentLabels)
 
 			// dependencies
-			require.NativeRoute(comp, s.componentRule(permissions.ComponentInspect)).GET("/dependencies", s.GetAppComponentDependencies)
-			require.NativeRoute(comp, s.componentRule(permissions.ComponentInspect)).GET("/dependents", s.GetAppComponentDependents)
+			require.NativeRoute(comp, s.componentRule(permissions.ComponentRead)).GET("/dependencies", s.GetAppComponentDependencies)
+			require.NativeRoute(comp, s.componentRule(permissions.ComponentRead)).GET("/dependents", s.GetAppComponentDependents)
 
 			// builds
 			builds := comp.Group("/builds")
 			{
 				require.NativeRoute(builds, s.componentRule(permissions.ComponentBuildCreate)).POST("", s.CreateAppComponentBuild)
-				require.NativeRoute(builds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildInspect, true)).GET("/latest", s.GetAppComponentLatestBuild)
-				require.NativeRoute(builds, s.buildRule(permissions.ComponentBuildInspect)).GET("/:build_id", s.GetAppComponentBuild)
+				require.NativeRoute(builds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildRead, true)).GET("/latest", s.GetAppComponentLatestBuild)
+				require.NativeRoute(builds, s.buildRule(permissions.ComponentBuildRead)).GET("/:build_id", s.GetAppComponentBuild)
 				require.NativeRoute(builds, s.buildRule(permissions.ComponentBuildCancel)).POST("/:build_id/cancel", s.CancelAppComponentBuild)
-				require.NativeRoute(builds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildInspect, true)).GET("", s.GetAppComponentBuilds)
+				require.NativeRoute(builds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildRead, true)).GET("", s.GetAppComponentBuilds)
 			}
 
 			// component configurations
@@ -120,13 +120,13 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	deprecatedComponents := api.Group("/v1/components/:component_id", require.ComponentInOrg(s.db))
 	{
 		// crud ops for components
-		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentInspect)), "", s.GetComponent, apiPkg.APIContextTypePublic, true)
+		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentRead)), "", s.GetComponent, apiPkg.APIContextTypePublic, true)
 		s.PATCH(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentUpdate)), "", s.UpdateComponent, apiPkg.APIContextTypePublic, true)
 		s.DELETE(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentDelete)), "", s.DeleteComponent, apiPkg.APIContextTypePublic, true)
 
 		// dependencies
-		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentInspect)), "/dependencies", s.GetComponentDependencies, apiPkg.APIContextTypePublic, true)
-		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentInspect)), "/dependents", s.GetComponentDependents, apiPkg.APIContextTypePublic, true)
+		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentRead)), "/dependencies", s.GetComponentDependencies, apiPkg.APIContextTypePublic, true)
+		s.GET(require.NativeRoute(deprecatedComponents, s.componentRule(permissions.ComponentRead)), "/dependents", s.GetComponentDependents, apiPkg.APIContextTypePublic, true)
 
 		// component configurations
 		deprecatedConfigs := deprecatedComponents.Group("/configs")
@@ -148,14 +148,14 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 		deprecatedBuilds := deprecatedComponents.Group("/builds")
 		{
 			s.POST(require.NativeRoute(deprecatedBuilds, s.componentRule(permissions.ComponentBuildCreate)), "", s.CreateComponentBuild, apiPkg.APIContextTypePublic, true)
-			s.GET(require.NativeRoute(deprecatedBuilds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildInspect, true)), "/latest", s.GetComponentLatestBuild, apiPkg.APIContextTypePublic, true)
-			s.GET(require.NativeRoute(deprecatedBuilds, s.buildRule(permissions.ComponentBuildInspect)), "/:build_id", s.GetComponentBuild, apiPkg.APIContextTypePublic, true)
+			s.GET(require.NativeRoute(deprecatedBuilds, s.componentBuildsParent(), s.collectionRule(permissions.ComponentBuildRead, true)), "/latest", s.GetComponentLatestBuild, apiPkg.APIContextTypePublic, true)
+			s.GET(require.NativeRoute(deprecatedBuilds, s.buildRule(permissions.ComponentBuildRead)), "/:build_id", s.GetComponentBuild, apiPkg.APIContextTypePublic, true)
 		}
 	}
 
 	// other deprecated build routes
-	s.GET(require.NativeRoute(api, s.collectionRule(permissions.ComponentBuildInspect, true)), "/v1/builds", s.GetComponentBuilds, apiPkg.APIContextTypePublic, true)
-	s.GET(require.NativeRoute(api, s.buildRule(permissions.ComponentBuildInspect)), "/v1/components/builds/:build_id", s.GetBuild, apiPkg.APIContextTypePublic, true)
+	s.GET(require.NativeRoute(api, s.collectionRule(permissions.ComponentBuildRead, true)), "/v1/builds", s.GetComponentBuilds, apiPkg.APIContextTypePublic, true)
+	s.GET(require.NativeRoute(api, s.buildRule(permissions.ComponentBuildRead)), "/v1/components/builds/:build_id", s.GetBuild, apiPkg.APIContextTypePublic, true)
 
 	return nil
 }

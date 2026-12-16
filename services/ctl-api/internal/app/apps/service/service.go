@@ -73,10 +73,10 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	apps := ge.Group("/v1/apps")
 	{
 		require.NativeRoute(apps, require.Organization(permissions.AppCreate)).POST("", s.CreateApp)
-		require.NativeRoute(apps, s.appCollection(permissions.AppInspect)).GET("", s.GetApps)
+		require.NativeRoute(apps, s.appCollection(permissions.AppReadOp)).GET("", s.GetApps)
 		appByID := apps.Group("/:app_id", require.AppInOrg(s.db))
 		s.appRoute(appByID, permissions.AppUpdate).PATCH("", s.UpdateApp)
-		s.appRoute(appByID, permissions.AppInspect).GET("", s.GetApp)
+		s.appRoute(appByID, permissions.AppReadOp).GET("", s.GetApp)
 		s.appRoute(appByID, permissions.AppDelete).DELETE("", s.DeleteApp)
 	}
 
@@ -111,9 +111,9 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		// app sandbox builds
 		sandboxBuilds := app.Group("/sandbox/builds")
 		{
-			s.appRoute(sandboxBuilds, permissions.AppBuildRead).GET("", s.GetAppSandboxBuilds)
-			s.appRoute(sandboxBuilds, permissions.AppBuildCreate).POST("", s.CreateAppSandboxBuild)
-			s.appRoute(sandboxBuilds, permissions.AppBuildRead).GET("/:build_id", s.GetAppSandboxBuild)
+			s.appRoute(sandboxBuilds, permissions.AppSandboxBuildRead).GET("", s.GetAppSandboxBuilds)
+			s.appRoute(sandboxBuilds, permissions.AppSandboxBuildCreate).POST("", s.CreateAppSandboxBuild)
+			s.appRoute(sandboxBuilds, permissions.AppSandboxBuildRead).GET("/:build_id", s.GetAppSandboxBuild)
 		}
 
 		// app sandbox management
@@ -128,8 +128,8 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 			s.appRoute(sandboxConfigs, permissions.AppConfigWrite).POST("", s.CreateAppSandboxConfigV2)
 		}
 
-		s.appRoute(app, permissions.AppInspect).GET("/labels", s.GetAppLabels)
-		s.appRoute(app, permissions.AppInspect).GET("/allowed-hosts", s.GetAppAllowedHosts)
+		s.appRoute(app, permissions.AppReadOp).GET("/labels", s.GetAppLabels)
+		s.appRoute(app, permissions.AppReadOp).GET("/allowed-hosts", s.GetAppAllowedHosts)
 
 		// app secrets configs management
 		secretsConfigs := app.Group("/secrets-configs")
@@ -198,17 +198,17 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		}
 
 		// app secrets management
-		s.POST(s.appRoute(app, permissions.AppSecretsWrite), "/secret", s.CreateAppSecretV2, api.APIContextTypePublic, true) // deprecated singular route
-		s.appRoute(app, permissions.AppSecretsWrite).POST("/secrets", s.CreateAppSecretV2)
+		s.POST(s.appRoute(app, permissions.AppSecretManage), "/secret", s.CreateAppSecretV2, api.APIContextTypePublic, true) // deprecated singular route
+		s.appRoute(app, permissions.AppSecretManage).POST("/secrets", s.CreateAppSecretV2)
 		secret := app.Group("/secret")
 		{
-			s.DELETE(s.appRoute(secret, permissions.AppSecretsWrite), "/:secret_id", s.DeleteAppSecret, api.APIContextTypePublic, true) // deprecated singular route
+			s.DELETE(s.appRoute(secret, permissions.AppSecretManage), "/:secret_id", s.DeleteAppSecret, api.APIContextTypePublic, true) // deprecated singular route
 		}
 
 		secrets := app.Group("/secrets")
 		{
-			s.appRoute(secrets, permissions.AppSecretsRead).GET("", s.GetAppSecrets)
-			s.appRoute(secrets, permissions.AppSecretsWrite).DELETE("/:secret_id", s.DeleteAppSecretV2)
+			s.appRoute(secrets, permissions.AppSecretRead).GET("", s.GetAppSecrets)
+			s.appRoute(secrets, permissions.AppSecretManage).DELETE("/:secret_id", s.DeleteAppSecretV2)
 
 		}
 

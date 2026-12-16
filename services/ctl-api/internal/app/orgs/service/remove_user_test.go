@@ -533,11 +533,11 @@ func (s *RemoveUserTestSuite) TestNativeRemovalCapabilities() {
 		service   bool
 		status    int
 	}{
-		"remove member": {permissions.OrgMemberRemove, false, http.StatusAccepted},
-		"member permission cannot remove service": {permissions.OrgMemberRemove, true, http.StatusForbidden},
+		"remove member": {permissions.MemberRemove, false, http.StatusAccepted},
+		"member permission cannot remove service": {permissions.MemberRemove, true, http.StatusForbidden},
 		"remove service": {permissions.ServiceAccountDelete, true, http.StatusAccepted},
 		"service permission cannot remove member": {permissions.ServiceAccountDelete, false, http.StatusForbidden},
-		"read cannot remove":                      {permissions.OrgMembersRead, false, http.StatusForbidden},
+		"read cannot remove":                      {permissions.MemberRead, false, http.StatusForbidden},
 	} {
 		s.Run(name, func() {
 			t := s.T()

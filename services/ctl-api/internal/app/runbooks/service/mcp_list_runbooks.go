@@ -57,9 +57,9 @@ func (s *service) mcpListRunbooks(ctx context.Context, _ *mcp.CallToolRequest, i
 	if err != nil {
 		return nil, nil, err
 	}
-	operation := permissions.RunbookInspect
+	operation := permissions.RunbookRead
 	if in.Install != "" {
-		operation = permissions.InstallRunbookInspect
+		operation = permissions.InstallRunbookRead
 	}
 	target, err := access.Target(operation)
 	if err != nil {

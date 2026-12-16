@@ -36,7 +36,7 @@ func (s *service) RevokeOrgInvite(ctx *gin.Context) {
 		return
 	}
 
-	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgInviteRevoke); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.InviteRevoke); err != nil {
 		ctx.Error(err)
 		return
 	}

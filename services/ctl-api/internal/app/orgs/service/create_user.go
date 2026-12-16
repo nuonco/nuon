@@ -47,7 +47,7 @@ func (s *service) CreateUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.OrgMemberAdd); err != nil {
+	if err := authz.RequireRequestOrgOperation(ctx.Request.Context(), org.ID, permissions.MemberJoin); err != nil {
 		ctx.Error(err)
 		return
 	}

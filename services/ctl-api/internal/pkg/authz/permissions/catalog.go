@@ -24,27 +24,27 @@ const (
 	LogStreamRead          OperationID = "log_stream.read"
 	RunnerJobClaim         OperationID = "runner_job.claim"
 	StackReport            OperationID = "stack.report"
-	OrgInspect             OperationID = "org.inspect"
-	AppInspect             OperationID = "app.inspect"
-	InstallInspect         OperationID = "install.inspect"
+	OrgReadOp              OperationID = "org.read"
+	AppReadOp              OperationID = "app.read"
+	InstallReadOp          OperationID = "install.read"
 	InstallCreate          OperationID = "install.create"
 	InstallConfigure       OperationID = "install.configure"
 	InstallExecute         OperationID = "install.execute"
-	RunnerJobInspect       OperationID = "runner_job.inspect"
+	RunnerJobReadOp        OperationID = "runner_job.read"
 	RunnerJobCancel        OperationID = "runner_job.cancel"
 	LogStreamAppend        OperationID = "log_stream.append"
-	WorkflowInspect        OperationID = "workflow.inspect"
+	WorkflowRead           OperationID = "workflow.read"
 	InstallStateRead       OperationID = "install.state.read"
 	InstallConfigRead      OperationID = "install.config.read"
 	InstallHistoryRead     OperationID = "install.history.read"
 	InstallRunnerBootstrap OperationID = "install.runner.bootstrap"
 	InstallCollectorManage OperationID = "install.collector.manage"
-	PolicyReportInspect    OperationID = "policy_report.inspect"
+	PolicyReportRead       OperationID = "policy_report.read"
 	PolicyAnalyticsRead    OperationID = "policy_analytics.read"
 	AppBundleRead          OperationID = "app.bundle.read"
 	AppBundleCreate        OperationID = "app.bundle.create"
 	AppBundleDownload      OperationID = "app.bundle.download"
-	QueueInspect           OperationID = "queue.inspect"
+	QueueRead              OperationID = "queue.read"
 	QueueGraphRead         OperationID = "queue.graph.read"
 )
 
@@ -120,30 +120,30 @@ func buildDefaultCatalog() (*Catalog, error) {
 	job := []ResourceKind{KindOrg, KindApp, KindInstall, KindRunnerJob}
 	stream := []ResourceKind{KindOrg, KindApp, KindInstall, KindRunnerJob, KindLogStream}
 	definitions := []OperationDefinition{
-		{ID: OrgInspect, Domain: DomainOrganization, Title: "Inspect org", Description: "Read the org inspection response. App and install bindings also grant it for their org.", Scopes: install, Targets: []ResourceKind{KindOrg}},
-		{ID: AppInspect, Domain: DomainApps, Title: "Inspect app", Description: "Read the app inspection response.", Scopes: app, Targets: []ResourceKind{KindApp}},
-		{ID: InstallInspect, Domain: DomainInstalls, Title: "Inspect install", Description: "Read the install inspection response, including embedded metadata.", Scopes: install, Targets: []ResourceKind{KindInstall}},
-		{ID: InstallConfigure, Domain: DomainInstalls, Title: "Configure install", Description: "Update install settings, inputs, selected app configuration and secret synchronization, including the resulting configured workflows.", Scopes: install, Targets: []ResourceKind{KindInstall}},
-		{ID: InstallExecute, Domain: DomainInstalls, Title: "Execute and control install operations", Description: "Provision, deploy, recover, reconcile drift, deprovision, and run configured actions and runbooks. Approve, retry, skip or cancel workflows. Continuing a workflow may also require permission to configure the install, run ad hoc code or manage app automation. Cancellation remains available without executable targets.", Cautions: []OperationCaution{cautionInfrastructureTeardown}, Scopes: install, Targets: []ResourceKind{KindInstall, KindWorkflow}},
-		{ID: InstallAdminister, Domain: DomainInstalls, Title: "Administer install records", Description: "Delete or forget install and component records and perform administrative cleanup. Tearing down infrastructure requires install execution permission.", Cautions: []OperationCaution{cautionInstallRecordDeletion}, Scopes: install, Targets: []ResourceKind{KindInstall}},
-		{ID: InstallStateRead, Domain: DomainInstalls, Title: "Read install state", Description: "Read current and historical install state, resource status and drift, with existing redaction.", Scopes: install, Targets: []ResourceKind{KindInstall}},
-		{ID: InstallConfigRead, Domain: DomainInstalls, Title: "Read install configuration", Description: "Read install inputs, rendered readme, cloud roles, stack outputs and CLI configuration with existing redaction. Retained standalone records without live ancestry require org-wide authority.", Scopes: install, Targets: []ResourceKind{KindInstall, KindOperation}},
-		{ID: InstallHistoryRead, Domain: DomainInstalls, Title: "Read install history", Description: "Read deploys, sandbox and stack runs, events and their existing embedded records. Retained standalone records without live ancestry require org-wide authority.", Scopes: install, Targets: []ResourceKind{KindInstall, KindOperation}},
-		{ID: InstallCreate, Domain: DomainInstalls, Title: "Create installs", Description: "Create and provision installs for an app, including its initial managed identities.", Scopes: app, Targets: []ResourceKind{KindApp}},
-		{ID: InstallRunnerBootstrap, Domain: DomainRunners, Title: "Bootstrap install runner", Description: "Issue a bootstrap credential for the install's runner.", Scopes: install, Targets: []ResourceKind{KindInstall}},
-		{ID: InstallCollectorManage, Domain: DomainObservability, Title: "Manage install collector", Description: "Create or revoke the install's managed telemetry collector identity and grants.", Scopes: install, Targets: []ResourceKind{KindInstall}},
-		{ID: WorkflowInspect, Domain: DomainInstalls, Title: "Inspect workflow", Description: "Read workflows and their steps, approvals and plan contents.", Scopes: install, Targets: []ResourceKind{KindWorkflow}},
-		{ID: RunnerJobInspect, Domain: DomainRunners, Title: "Inspect job", Description: "Read the job inspection response, including assigned jobs on the runner protocol.", Scopes: append(slices.Clone(job), KindRunner), Targets: []ResourceKind{KindRunnerJob}},
-		{ID: RunnerJobCancel, Domain: DomainRunners, Title: "Cancel job", Description: "Cancel an existing job, subject to its state constraints.", Scopes: job, Targets: []ResourceKind{KindRunnerJob}},
-		{ID: LogStreamRead, Domain: DomainObservability, Title: "Read log stream", Description: "Read the whole stream, including shared or copied records.", Scopes: stream, Targets: []ResourceKind{KindLogStream}},
-		{ID: LogStreamAppend, Domain: DomainObservability, Title: "Append log stream", Description: "Append records with the existing parent-copy side effects.", Scopes: []ResourceKind{KindOrg, KindApp, KindInstall, KindLogStream, KindRunner}, Targets: []ResourceKind{KindLogStream}},
-		{ID: PolicyReportInspect, Domain: DomainObservability, Title: "Inspect policy reports", Description: "Read and export reports for verified build, deploy and sandbox-run owners.", Scopes: install, Targets: []ResourceKind{KindOperation}},
-		{ID: PolicyAnalyticsRead, Domain: DomainObservability, Title: "Read policy analytics", Description: "Read aggregate policy results across an app, including its installs; not available at install scope.", Scopes: app, Targets: []ResourceKind{KindApp}},
-		{ID: AppBundleRead, Domain: DomainApps, Title: "Read app bundle metadata", Description: "Read publish status and metadata for app bundles.", Scopes: app, Targets: []ResourceKind{KindApp}},
-		{ID: AppBundleCreate, Domain: DomainApps, Title: "Create app bundles", Description: "Publish an archive from an app's pinned configuration and build artifacts.", Scopes: app, Targets: []ResourceKind{KindApp}},
-		{ID: AppBundleDownload, Domain: DomainApps, Title: "Download app bundles", Description: "Issue a presigned download URL for an app archive; issued URLs retain their existing expiry behavior.", Scopes: app, Targets: []ResourceKind{KindApp}},
-		{ID: QueueInspect, Domain: DomainInstalls, Title: "Inspect queues", Description: "Read queues, status and signals under their verified owner, including existing embedded signal payloads.", Scopes: install, Targets: []ResourceKind{KindOperation}},
-		{ID: QueueGraphRead, Domain: DomainObservability, Title: "Read execution graphs", Description: "Read recursive execution graphs that can cross queue ownership boundaries within the org.", Scopes: org, Targets: []ResourceKind{KindOrg}},
+		{ID: OrgReadOp, Domain: DomainOrganization, Title: "Read org", Description: "Read basic org details and metadata. App and install bindings also grant this for their org.", Scopes: install, Targets: []ResourceKind{KindOrg}},
+		{ID: AppReadOp, Domain: DomainApps, Title: "Read apps", Description: "Read app details, status and configuration summaries.", Scopes: app, Targets: []ResourceKind{KindApp}},
+		{ID: InstallReadOp, Domain: DomainInstalls, Title: "Read installs", Description: "Read install details, status, linked app metadata and current state summaries.", Scopes: install, Targets: []ResourceKind{KindInstall}},
+		{ID: InstallConfigure, Domain: DomainInstalls, Title: "Configure installs", Description: "Update install settings, inputs, selected app configuration and secret sync, including the workflows those changes trigger.", Scopes: install, Targets: []ResourceKind{KindInstall}},
+		{ID: InstallExecute, Domain: DomainInstalls, Title: "Run install operations", Description: "Provision, deploy, recover and tear down infrastructure, run configured actions and runbooks, and control workflows. Continuing a workflow may require the original action's permissions.", Cautions: []OperationCaution{cautionInfrastructureTeardown}, Scopes: install, Targets: []ResourceKind{KindInstall, KindWorkflow}},
+		{ID: InstallAdminister, Domain: DomainInstalls, Title: "Delete or forget install records", Description: "Forget installs or installed components in the control plane. Deleting an install also requires permission to run install operations.", Cautions: []OperationCaution{cautionInstallRecordDeletion}, Scopes: install, Targets: []ResourceKind{KindInstall}},
+		{ID: InstallStateRead, Domain: DomainInstalls, Title: "Read install state", Description: "Read current and historical install state with sensitive inputs redacted, plus component outputs, resource status and drift.", Scopes: install, Targets: []ResourceKind{KindInstall}},
+		{ID: InstallConfigRead, Domain: DomainInstalls, Title: "Read install configuration", Description: "Read install inputs, rendered readme, cloud roles, stack outputs and CLI config with standard redaction. Reading orphaned records requires org-wide access.", Scopes: install, Targets: []ResourceKind{KindInstall, KindOperation}},
+		{ID: InstallHistoryRead, Domain: DomainInstalls, Title: "Read install history", Description: "Read deploys, sandbox and stack runs, events and linked records. Reading orphaned records requires org-wide access.", Scopes: install, Targets: []ResourceKind{KindInstall, KindOperation}},
+		{ID: InstallCreate, Domain: DomainInstalls, Title: "Create installs", Description: "Create and provision installs for an app, including their initial managed identities.", Scopes: app, Targets: []ResourceKind{KindApp}},
+		{ID: InstallRunnerBootstrap, Domain: DomainRunners, Title: "Bootstrap install runners", Description: "Issue a bootstrap credential for an install's runner.", Scopes: install, Targets: []ResourceKind{KindInstall}},
+		{ID: InstallCollectorManage, Domain: DomainObservability, Title: "Manage install collectors", Description: "Create or revoke an install's managed telemetry collector identity and access.", Scopes: install, Targets: []ResourceKind{KindInstall}},
+		{ID: WorkflowRead, Domain: DomainInstalls, Title: "Read workflows", Description: "Read workflows, steps, approvals and execution plan summaries.", Scopes: install, Targets: []ResourceKind{KindWorkflow}},
+		{ID: RunnerJobReadOp, Domain: DomainRunners, Title: "Read runner jobs", Description: "Read runner jobs, status and redacted execution plans.", Scopes: append(slices.Clone(job), KindRunner), Targets: []ResourceKind{KindRunnerJob}},
+		{ID: RunnerJobCancel, Domain: DomainRunners, Title: "Cancel runner jobs", Description: "Cancel an active runner job when its state allows cancellation.", Scopes: job, Targets: []ResourceKind{KindRunnerJob}},
+		{ID: LogStreamRead, Domain: DomainObservability, Title: "Read log streams", Description: "Read logs and spans from a stream, including entries copied from related streams.", Scopes: stream, Targets: []ResourceKind{KindLogStream}},
+		{ID: LogStreamAppend, Domain: DomainObservability, Title: "Write logs", Description: "Append records to a log stream. Records may also appear in its parent stream.", Scopes: []ResourceKind{KindOrg, KindApp, KindInstall, KindLogStream, KindRunner}, Targets: []ResourceKind{KindLogStream}},
+		{ID: PolicyReportRead, Domain: DomainObservability, Title: "Read policy reports", Description: "Read and export policy validation reports for builds, deploys and sandbox runs.", Scopes: install, Targets: []ResourceKind{KindOperation}},
+		{ID: PolicyAnalyticsRead, Domain: DomainObservability, Title: "Read policy analytics", Description: "Read aggregate policy results across an app and its installs. Not available at install scope.", Scopes: app, Targets: []ResourceKind{KindApp}},
+		{ID: AppBundleRead, Domain: DomainApps, Title: "Read app bundle metadata", Description: "Read publish status and version metadata for app bundles without downloading archives.", Scopes: app, Targets: []ResourceKind{KindApp}},
+		{ID: AppBundleCreate, Domain: DomainApps, Title: "Create app bundles", Description: "Publish a bundle archive from an app's pinned configuration and build artifacts.", Scopes: app, Targets: []ResourceKind{KindApp}},
+		{ID: AppBundleDownload, Domain: DomainApps, Title: "Download app bundles", Description: "Generate a time-limited download URL for an app bundle archive.", Scopes: app, Targets: []ResourceKind{KindApp}},
+		{ID: QueueRead, Domain: DomainInstalls, Title: "Read queues", Description: "Read execution queues, status and queued signals for scoped resources.", Scopes: install, Targets: []ResourceKind{KindOperation}},
+		{ID: QueueGraphRead, Domain: DomainObservability, Title: "Read queue execution graphs", Description: "Follow related signals across queues in the org.", Scopes: org, Targets: []ResourceKind{KindOrg}},
 	}
 	definitions = append(definitions, OrgDefinitions()...)
 	definitions = append(definitions, AppDefinitions()...)

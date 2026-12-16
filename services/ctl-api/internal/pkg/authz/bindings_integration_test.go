@@ -44,7 +44,7 @@ func (s *AuthzIntegrationTestSuite) TestNativeBindingLifecycle() {
 		return grants
 	}
 	check := func(grants []*permissions.CompiledGrant, a *app.App) bool {
-		return catalog.Match(permissions.Check{Operation: permissions.AppInspect, Grants: grants, Target: permissions.Target{
+		return catalog.Match(permissions.Check{Operation: permissions.AppReadOp, Grants: grants, Target: permissions.Target{
 			ResolvedTarget: permissions.ResolvedTarget{Scope: permissions.Scope{Kind: permissions.KindApp, OrgID: org.ID, ID: a.ID}, AppID: a.ID},
 		}}).Matched
 	}
@@ -64,9 +64,9 @@ func (s *AuthzIntegrationTestSuite) TestNativeBindingLifecycle() {
 	require.True(t, check(grants, a))
 	require.True(t, check(grants, b))
 	require.False(t, check(grants, sibling))
-	scopes, err := catalog.QueryScopes(permissions.AppInspect, permissions.KindApp, org.ID, grants)
+	scopes, err := catalog.QueryScopes(permissions.AppReadOp, permissions.KindApp, org.ID, grants)
 	require.NoError(t, err)
-	repeated, err := catalog.QueryScopes(permissions.AppInspect, permissions.KindApp, org.ID, load())
+	repeated, err := catalog.QueryScopes(permissions.AppReadOp, permissions.KindApp, org.ID, load())
 	require.NoError(t, err)
 	require.Equal(t, scopes, repeated)
 	wrongOrg := s.deps.Seeder.CreateOrg(ctx, t)
@@ -167,12 +167,12 @@ func (s *AuthzIntegrationTestSuite) TestStandardRoleDefinitions() {
 	require.NoError(t, err)
 	require.Empty(t, invalidGrants)
 	require.NoError(t, db.Model(definition).UpdateColumn("managed", true).Error)
-	definition.Permissions = []permissions.PermissionRef{permissions.AppInspect.Ref()}
+	definition.Permissions = []permissions.PermissionRef{permissions.AppReadOp.Ref()}
 	require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Model(definition).Select("permissions").Updates(definition).Error)
 	grants, err := s.deps.Client.LoadBindingGrants(ctx, org.ID, principal.ID)
 	require.NoError(t, err)
 	require.Len(t, grants, 1)
-	require.Equal(t, []permissions.OperationID{permissions.AppInspect}, grants[0].Operations())
+	require.Equal(t, []permissions.OperationID{permissions.AppReadOp}, grants[0].Operations())
 	require.ErrorContains(t, s.deps.Client.EnsureStandardRoles(ctx, org.ID), "explicit data migration")
 	persisted, err := s.deps.Client.StandardRole(ctx, org.ID, roles.AppReader)
 	require.NoError(t, err)
@@ -210,7 +210,7 @@ func (s *AuthzIntegrationTestSuite) TestCustomRoleDefinitions() {
 		appID     string
 		operation permissions.OperationID
 	}{
-		{first.ID, permissions.AppInspect},
+		{first.ID, permissions.AppReadOp},
 		{second.ID, permissions.AppUpdate},
 	} {
 		definition := app.RoleDefinition{OrgID: org.ID, Title: "Custom role",
@@ -243,8 +243,8 @@ func (s *AuthzIntegrationTestSuite) TestCustomRoleDefinitions() {
 		operation permissions.OperationID
 		allowed   bool
 	}{
-		"inspect first":         {first.ID, permissions.AppInspect, true},
-		"cannot inspect second": {second.ID, permissions.AppInspect, false},
+		"inspect first":         {first.ID, permissions.AppReadOp, true},
+		"cannot inspect second": {second.ID, permissions.AppReadOp, false},
 		"update second":         {second.ID, permissions.AppUpdate, true},
 		"cannot update first":   {first.ID, permissions.AppUpdate, false},
 	} {
@@ -271,7 +271,7 @@ func (s *AuthzIntegrationTestSuite) TestCustomRoleDefinitions() {
 		s.Run(name, func() {
 			definition.OrgID, definition.Title = org.ID, "Invalid role"
 			if definition.Permissions == nil {
-				definition.Permissions = []permissions.PermissionRef{permissions.AppInspect.Ref()}
+				definition.Permissions = []permissions.PermissionRef{permissions.AppReadOp.Ref()}
 			}
 			if definition.Scopes == nil {
 				definition.Scopes = []permissions.ResourceKind{permissions.KindApp}

@@ -45,7 +45,7 @@ func (s *CompleteOrganizationStepTestSuite) TestNativeOnboardingSteps() {
 				status              int
 			}{
 				"allowed":               {op: permissions.OnboardingManage, status: http.StatusOK},
-				"wrong capability":      {op: permissions.OrgInspect, status: http.StatusForbidden},
+				"wrong capability":      {op: permissions.OrgReadOp, status: http.StatusForbidden},
 				"different session org": {op: permissions.OnboardingManage, foreign: true, status: http.StatusNotFound},
 				"unattached session":    {op: permissions.OnboardingManage, unattached: true, status: http.StatusNotFound},
 			} {
@@ -191,7 +191,7 @@ func (s *CompleteOrganizationStepTestSuite) TestOnboardingSetupKeepsAuthorizedOr
 			ctx, org := s.service.Seeder.EnsureOrg(ctx, t)
 			_, other := s.service.Seeder.EnsureOrg(ctx, t)
 			s.grant(ctx, acct, org, permissions.OnboardingManage)
-			s.grant(ctx, acct, other, permissions.OrgInspect)
+			s.grant(ctx, acct, other, permissions.OrgReadOp)
 			token := s.service.Seeder.CreateToken(ctx, t, acct, time.Now().Add(time.Hour))
 			rr := s.request(router, http.MethodPost, "/v1/onboarding", nil, token.Token, "")
 			require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
@@ -279,7 +279,7 @@ func (s *CompleteOrganizationStepTestSuite) TestConcurrentOnboardingOrgSelection
 			ctx, org := s.service.Seeder.EnsureOrg(ctx, t)
 			_, other := s.service.Seeder.EnsureOrg(ctx, t)
 			s.grant(ctx, acct, org, permissions.OnboardingManage)
-			s.grant(ctx, acct, other, permissions.OrgInspect)
+			s.grant(ctx, acct, other, permissions.OrgReadOp)
 			token := s.service.Seeder.CreateToken(ctx, t, acct, time.Now().Add(time.Hour))
 			rr := s.request(router, http.MethodPost, "/v1/onboarding", nil, token.Token, "")
 			require.Equal(t, http.StatusCreated, rr.Code, rr.Body.String())
