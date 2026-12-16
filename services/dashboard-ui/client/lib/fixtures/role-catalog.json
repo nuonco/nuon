@@ -317,7 +317,7 @@
     },
     "install.state.read": {
       "title": "Read install state",
-      "description": "Read current and historical install state, component outputs, resource status and drift.",
+      "description": "Read current and historical install state with sensitive inputs redacted, plus component outputs, resource status and drift.",
       "domain": "installs"
     },
     "invite.create": {
@@ -645,7 +645,7 @@
     },
     "terraform.state.delete": {
       "title": "Delete infrastructure state",
-      "description": "Delete stored workspace JSON state or call the legacy Terraform state deletion endpoint.",
+      "description": "Delete stored workspace JSON state, or call the legacy no-op Terraform state deletion endpoint.",
       "domain": "infrastructure"
     },
     "terraform.state.write": {
