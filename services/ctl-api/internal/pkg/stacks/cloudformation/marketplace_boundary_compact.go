@@ -292,6 +292,9 @@ func worstCaseRefString(name string) string {
 	case workloadBoundaryID:
 		return renderWorstCaseSub(workloadBoundaryARN()["Fn::Sub"])
 	default:
+		if boundary, ok := strings.CutPrefix(name, "WorkloadBoundary"); ok {
+			return renderWorstCaseSub(workloadBoundaryNamedARN(strings.ToLower(boundary))["Fn::Sub"])
+		}
 		if strings.Contains(strings.ToLower(name), "bucket") {
 			return strings.Repeat("b", 63)
 		}

@@ -50,11 +50,17 @@ it compiles the template:
   role without a name gets one in that form.
 - Don't set a `permissions_boundary` on a role. Nuon attaches its own workload boundary to every role, and a role can
   have only one.
+- If the permissions of your roles don't fit in one boundary, [declare your own](#permissions-boundaries-for-larger-apps).
 - List `iam:CreateRole`, `iam:AttachRolePolicy`, `iam:PutRolePolicy`, `iam:AttachUserPolicy` and `iam:PutUserPolicy`
   explicitly, with no wildcard such as `iam:*`, `iam:Create*` or `iam:*Role` that covers them. Nuon pins each of these
   actions to the workload boundary, and it can't pin a wildcard without narrowing everything else the wildcard grants.
 - Keep IAM roles, users, groups and policies out of custom nested stacks. Nuon can't bound roles inside them, so
-  define roles in the app's permissions config instead.
+  define roles in the app's permissions config instead. The one exception is the operator role of a Lambda network
+  connector: only `network-connectors.lambda.amazonaws.com` may assume it, and
+  `AWSLambdaNetworkConnectorOperatorPolicy` is the only policy it may have.
+- Don't branch on whether an input is set in the stack or permissions config. One template serves every buyer, so a
+  condition on an input always takes the branch for a set input. Give the stack a value for an empty input with
+  [`stack_input_defaults`](#inputs-the-buyer-leaves-empty).
 - Use runner template v0.7.1 or later for `runner_nested_template_url` in `stack.toml`. Earlier versions leave the
   runner role unnamed, which Quick Launch can't create.
 - Point `vpc_nested_template_url` and `runner_nested_template_url` at the Nuon templates under
@@ -66,6 +72,77 @@ it compiles the template:
 
 The scan report names the resource it rejected, and the listing page in the dashboard shows it after a failed change
 set.
+
+### Permissions boundaries for larger apps
+
+Every role your Terraform creates must carry a permissions boundary. By default Nuon derives one from the policies of
+the provision, maintenance and deprovision roles. IAM limits a boundary to 6,144 characters, so an app with many
+permissions doesn't fit, and the derived boundary also lacks permissions that only your app's own roles need. Declare
+your own boundaries instead, one for each kind of role:
+
+```toml aws_marketplace.toml
+[[workload_boundaries]]
+name = "nodes"
+contents = "./permissions/boundaries/nodes.json"
+
+[[workload_boundaries]]
+name = "app"
+contents = "./permissions/boundaries/app.json"
+```
+
+Set one of them on each role your sandbox and components create. The stack outputs their ARNs by name:
+
+```toml
+[vars]
+permissions_boundary_arn = "{{ .nuon.install_stack.outputs.workload_boundary_arns.app }}"
+```
+
+A boundary is an IAM policy document. It grants nothing on its own: a role gets only what both its own policies and its
+boundary allow. The compile fails if a boundary:
+
+- uses a wildcard action other than `Describe*` or `List*`,
+- reaches a resource that isn't named for the install, or pinned to it with a condition such as
+  `aws:ResourceTag/install.nuon.co/id`,
+- passes a role without a `StringEquals` condition on `iam:PassedToService` that names the AWS service,
+- connects to every database user with `rds-db:connect`, instead of naming one,
+- allows creating or changing IAM roles, users or policies.
+
+Only an exact `StringEquals` condition on a resource's tags pins an existing resource. `aws:RequestTag` counts for what
+an action creates, and other condition keys don't count.
+
+Use `{{.nuon.install.id}}` for the install ID and `${nuon:VpcId}` for the install's VPC ID. A few actions that AWS can't
+scope, such as attaching a node's network interface, are allowed in the stack's region only.
+
+With declared boundaries, the runner's own roles carry a deny policy instead of a boundary. It stops them from changing
+themselves, their policies, the boundaries or the install stack, and from creating a role without one of the boundaries.
+
+### Inputs the buyer leaves empty
+
+The stack reads inputs from a secret when the buyer launches it. Set the value it uses for an input that is empty then:
+
+```toml aws_marketplace.toml
+buyer_inputs = ["root_domain"]
+
+[stack_input_defaults]
+root_domain = "{{ .nuon.install.id }}.example.com"
+```
+
+The stack keeps the value it was launched with. A value used in an IAM policy can't contain `*`, `?`, `$`, braces,
+quotes or backslashes.
+
+### Inputs the buyer enters after the stack is up
+
+`buyer_inputs` are collected before the buyer launches the stack. List a value that would expire by then, such as a
+one-time token, in `launch_inputs` instead:
+
+```toml aws_marketplace.toml
+launch_inputs = ["client_id", "bootstrap_token"]
+```
+
+The install then stops once the stack and runner are up. The buyer chooses **Launch your software** in AWS Marketplace,
+enters the values on your launch page, and Nuon deploys the sandbox and components. You can also set the inputs and
+reprovision the install yourself; the page then shows the progress instead of the form. If the
+deploy fails, the page asks for the values again and starts a new deploy with them.
 
 ### How runner role policies are scoped
 
@@ -96,7 +173,8 @@ it. A grant Nuon can't narrow fails the compile with the role, statement and act
   `{{.nuon.install.id}}-cluster` or `ebs-csi-{{.nuon.install.id}}`, and `iam:PassRole` follows the same rule. IAM can't
   be scoped by tag, because tagging a new role can't be told apart from tagging an existing one.
 - Route 53 record changes are limited to names with the install ID as a label, such as
-  `api.{{.nuon.install.id}}.example.com`.
+  `api.{{.nuon.install.id}}.example.com`. A statement whose record names all end in an install input, such as
+  `*.{{.nuon.install.inputs.root_domain}}`, is kept as you wrote it.
 - Route 53 hosted zones are the other exception. `route53:CreateHostedZone`, `DeleteHostedZone`,
   `AssociateVPCWithHostedZone`, `DisassociateVPCFromHostedZone`, `UpdateHostedZoneComment` and
   `ChangeTagsForResource` support no tag or name condition, so a runner role granted any of them can use it on every

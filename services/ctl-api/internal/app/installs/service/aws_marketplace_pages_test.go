@@ -70,7 +70,7 @@ func TestMarketplacePageTemplateEscapes(t *testing.T) {
 	views := []*marketplacePage{
 		{View: "message", Title: "t", Message: "<script>alert(1)</script>"},
 		{View: "region", Title: "t", Token: `"><script>x</script>`, Regions: marketplaceRegions, Inputs: []app.AppInput{{Name: "tenant", DisplayName: "Tenant", Required: true}}},
-		{View: "addon", Title: "t", Recheck: true},
+		{View: "addon", Title: "t", Recheck: true, AddOnURL: "https://aws.amazon.com/marketplace/procurement?productId=prod-b"},
 		{View: "setup", Title: "t", Recheck: true, Enrollment: enrollment, LaunchURL: enrollment.LaunchURL},
 		{View: "pending", Title: "t", Recheck: true, Enrollment: enrollment},
 		{View: "ready", Title: "t", Enrollment: enrollment},
@@ -95,6 +95,10 @@ func TestMarketplacePageTemplateEscapes(t *testing.T) {
 	require.NoError(t, marketplacePageTemplate.Execute(&buf, views[1]))
 	require.Contains(t, buf.String(), `name="input.tenant"`)
 	require.Contains(t, buf.String(), `value="us-west-2"`)
+
+	buf.Reset()
+	require.NoError(t, marketplacePageTemplate.Execute(&buf, views[2]))
+	require.Contains(t, buf.String(), `href="https://aws.amazon.com/marketplace/procurement?productId=prod-b"`)
 }
 
 func TestMarketplaceRegionsAreDefaultEnabled(t *testing.T) {
@@ -148,4 +152,26 @@ func TestMarketplaceRegionFormKeepsSubmission(t *testing.T) {
 	require.Contains(t, out, `<option value="eu-west-2" selected>`)
 	require.Equal(t, 1, strings.Count(out, " selected>"))
 	require.Contains(t, out, `name="input.team" value="platform"`)
+}
+
+func TestMarketplaceLaunchInputsForm(t *testing.T) {
+	inputs := []app.AppInput{
+		{Name: "client_id", DisplayName: "Client ID"},
+		{Name: "bootstrap_token", DisplayName: "Bootstrap token", Sensitive: true, Default: "old-secret"},
+	}
+	values := map[string]*string{}
+	form := map[string]string{"input.client_id": " acme ", "input.bootstrap_token": ""}
+	missing := marketplaceSubmittedInputs(inputs, func(k string) string { return form[k] }, values)
+	require.Equal(t, []string{"Bootstrap token"}, missing)
+	require.Equal(t, "acme", *values["client_id"])
+
+	form["input.bootstrap_token"] = "new-secret"
+	require.Empty(t, marketplaceSubmittedInputs(inputs, func(k string) string { return form[k] }, values))
+	require.Equal(t, "new-secret", *values["bootstrap_token"])
+
+	var buf bytes.Buffer
+	require.NoError(t, marketplacePageTemplate.Execute(&buf, &marketplacePage{View: "inputs", Title: "x", Inputs: inputs}))
+	require.Contains(t, buf.String(), `type="password" id="input-bootstrap_token"`)
+	require.Contains(t, buf.String(), `value="acme"`)
+	require.NotContains(t, buf.String(), "secret")
 }
