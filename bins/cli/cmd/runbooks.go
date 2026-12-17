@@ -64,7 +64,7 @@ func (c *cli) runbooksCmd() *cobra.Command {
 	createRunCmd.MarkFlagRequired("install-id")
 	createRunCmd.Flags().StringVarP(&runbookID, "runbook-id", "r", "", "The ID or name of the runbook")
 	createRunCmd.MarkFlagRequired("runbook-id")
-	addInstallRoleFlag(createRunCmd, &roleName)
+	addOperationRoleFlag(createRunCmd, &roleName)
 	addRequestIDFlag(createRunCmd, &requestID)
 	runbooksCmd.AddCommand(createRunCmd)
 
