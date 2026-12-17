@@ -19,11 +19,20 @@ import (
 // swagger:model service.InstallPhoneHomeDeprovisionRequest
 type ServiceInstallPhoneHomeDeprovisionRequest struct {
 
-	// RequestID identifies one stack delete. A retried delete sends a new ID and
-	// starts a new deprovision; re-sending the same ID reports on the first one.
+	// HandOff says this wait is timing out and the next one takes over WorkflowID.
+	HandOff bool `json:"hand_off,omitempty"`
+
+	// RequestID identifies one wait of a stack delete. A new ID joins the running
+	// deprovision, or the last successful one if nothing was deployed since. It starts
+	// a new one only when there is none to join or the last one failed or was cancelled.
 	// Required: true
 	// Max Length: 200
 	RequestID *string `json:"request_id"`
+
+	// WorkflowID is the deprovision an earlier poll returned, so later polls keep
+	// reporting on the same one.
+	// Max Length: 100
+	WorkflowID string `json:"workflow_id,omitempty"`
 }
 
 // Validate validates this service install phone home deprovision request
@@ -31,6 +40,10 @@ func (m *ServiceInstallPhoneHomeDeprovisionRequest) Validate(formats strfmt.Regi
 	var res []error
 
 	if err := m.validateRequestID(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateWorkflowID(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -47,6 +60,18 @@ func (m *ServiceInstallPhoneHomeDeprovisionRequest) validateRequestID(formats st
 	}
 
 	if err := validate.MaxLength("request_id", "body", *m.RequestID, 200); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallPhoneHomeDeprovisionRequest) validateWorkflowID(formats strfmt.Registry) error {
+	if swag.IsZero(m.WorkflowID) { // not required
+		return nil
+	}
+
+	if err := validate.MaxLength("workflow_id", "body", m.WorkflowID, 100); err != nil {
 		return err
 	}
 
