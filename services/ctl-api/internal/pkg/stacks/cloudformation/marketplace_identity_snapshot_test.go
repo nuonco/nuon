@@ -438,3 +438,13 @@ func TestIdentitySnapshotRuntime(t *testing.T) {
 		}
 	})
 }
+
+func TestAddIdentitySnapshotUsesInstallTagKey(t *testing.T) {
+	resources := map[string]any{}
+	require.NoError(t, addIdentitySnapshot(resources, "install.example.com/id"))
+	fn := resources[identitySnapshotFunctionID].(map[string]any)
+	code := fn["Properties"].(map[string]any)["Code"].(map[string]any)["ZipFile"].(string)
+	require.Contains(t, code, `"Key": "install.example.com/id"`)
+	require.NotContains(t, code, "install.nuon.co/id")
+	require.NotContains(t, code, "__INSTALL_TAG_KEY__")
+}
