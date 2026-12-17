@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -448,6 +449,42 @@ func TestScopeRunnerRolePolicyScopesUnknownServicesByTag(t *testing.T) {
 func iamResourceMatches(pattern, arn string) bool {
 	re := "^" + strings.NewReplacer(`\*`, ".*", `\?`, ".").Replace(regexp.QuoteMeta(pattern)) + "$"
 	return regexp.MustCompile(re).MatchString(arn)
+}
+
+// TestScopeRunnerRolePolicyCoversDatabaseSubnetGroups uses the name CloudFormation gives a
+// subnet group in the nested VPC stack, which holds the stack name and not the install ID.
+func TestScopeRunnerRolePolicyCoversDatabaseSubnetGroups(t *testing.T) {
+	const rds = "arn:aws:rds:us-east-1:123456789012:"
+	stmts, err := scopeStatements(t, map[string]any{
+		"Effect": "Allow", "Action": []any{"rds:CreateDBCluster", "rds:CreateDBInstance", "rds:DeleteDBSubnetGroup", "rds:DeleteDBCluster"}, "Resource": "*",
+	})
+	require.NoError(t, err)
+	allowed := func(action, arn string) bool {
+		for _, stmt := range stmts {
+			if !slices.Contains(extractStringList(stmt["Action"]), action) {
+				continue
+			}
+			for _, r := range extractAnyList(stmt["Resource"]) {
+				pattern, _, ok := extractARNPattern(r)
+				require.True(t, ok)
+				pattern = strings.NewReplacer("${AWS::Partition}", "aws", "${AWS::Region}", "us-east-1", "${AWS::AccountId}", "123456789012").Replace(pattern)
+				if iamResourceMatches(pattern, arn) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	subnetGroup := rds + "subgrp:nuon-install-abc12345-vpc-1a2b3c-rdsdbsubnetgroup-4d5e6f"
+	for _, action := range []string{"rds:CreateDBCluster", "rds:CreateDBInstance"} {
+		require.True(t, allowed(action, subnetGroup), action)
+		require.True(t, allowed(action, rds+"cluster:"+scopeInstall+"-apps"), action)
+		require.False(t, allowed(action, rds+"cluster:other"), action)
+		require.False(t, allowed(action, rds+"db:other"), action)
+	}
+	require.False(t, allowed("rds:DeleteDBSubnetGroup", subnetGroup))
+	require.False(t, allowed("rds:DeleteDBCluster", rds+"cluster:other"))
 }
 
 // TestScopeRunnerRolePolicyCoversSandboxIAMNames uses the names the aws-eks, aws-eks-karpenter
