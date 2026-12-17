@@ -36,7 +36,7 @@ func (s *Service) Get(ctx context.Context, installID string, asJSON bool) error 
 	}
 	if install.AwsAccount != nil {
 		fields = append(fields, []string{"region", install.AwsAccount.Region})
-		fields = append(fields, []string{"role", install.AwsAccount.IamRoleArn})
+		fields = append(fields, []string{"aws iam role arn", install.AwsAccount.IamRoleArn})
 	}
 	if install.AzureAccount != nil {
 		fields = append(fields, []string{"location", install.AzureAccount.Location})
