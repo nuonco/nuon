@@ -2,10 +2,15 @@ package service
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
@@ -99,6 +104,28 @@ func TestMarketplacePageTemplateEscapes(t *testing.T) {
 	buf.Reset()
 	require.NoError(t, marketplacePageTemplate.Execute(&buf, views[2]))
 	require.Contains(t, buf.String(), `href="https://aws.amazon.com/marketplace/procurement?productId=prod-b"`)
+}
+
+func TestMarketplacePageWithoutSubscriptionDetails(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s := &service{l: zap.NewNop()}
+	for name, form := range map[string]url.Values{
+		"token only":   {marketplaceFormToken: {"token"}},
+		"no product":   {marketplaceFormToken: {"token"}, marketplaceFormAgreement: {"agmt-1"}},
+		"no agreement": {marketplaceFormToken: {"token"}, marketplaceFormProduct: {"prod-a"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, handle := range []gin.HandlerFunc{s.AWSMarketplaceFulfillment, s.AWSMarketplaceLaunch} {
+				rec := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(rec)
+				ctx.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(form.Encode()))
+				ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				handle(ctx)
+				require.Equal(t, http.StatusBadRequest, rec.Code)
+				require.Contains(t, rec.Body.String(), "Quick Launch allowlist")
+			}
+		})
+	}
 }
 
 func TestMarketplaceRegionsAreDefaultEnabled(t *testing.T) {
