@@ -30,10 +30,11 @@ nuon actions create-run -i customer1 -w pg_status
 |---------|--------------|
 | `nuon orgs select` | Switch your active org. A new trial account has a single org that's selected automatically when you log in, so you only need this once you belong to more than one. |
 | `nuon orgs get` | Show the active org. |
-| `nuon orgs invite --email <email> --role <role key> --scope-kind <kind> --scope-id <id>` | Invite a team member with a role on the org, an app, or an install. See [Team management](/guides/team-management). Requires Org Admin. |
-| `nuon roles catalog` | List the roles in the current org with their IDs, scopes, and permissions. See [Access control](/concepts/access-control). |
+| `nuon orgs invite --email <email> --role <role> --app-id <id>` | Invite a team member with a scoped role (`--org`, `--app-id`, `--install-id`, `--all-apps`, or `--all-installs`). See [Team management](/guides/team-management). Requires Org Admin. |
+| `nuon roles list` | List standard Nuon roles and their supported scopes. See [Access control](/concepts/access-control). |
+| `nuon roles get <role>` | Inspect a role's ID, supported scopes, exclusions, and permissions. |
 | `nuon roles bindings list --account-id <id>` | [Review and change role assignments](#manage-role-assignments-with-the-cli) for a member or service account. |
-| `nuon service-accounts create --name <name> --bindings-file <file>` | Create a [service account](/concepts/service-accounts#create) with scoped roles. Requires Org Admin. |
+| `nuon service-accounts create --name <name> --role <role> --app-id <id>` | Create a [service account](/concepts/service-accounts#create) with a scoped role (or `--bindings-file` for multiple assignments). Requires Org Admin. |
 | `nuon service-accounts tokens create --id <account-id>` | Create a durable API token for a service account (shown once). Add `--name` to label it and `--duration` to change the one-year default. |
 | `nuon service-accounts tokens list` | List the org's service account API tokens. Add `--id <account-id>` to only list one service account's tokens, or `--search <text>` to search by name or ID. |
 | `nuon service-accounts tokens delete --token-id <token-id>` | Revoke a service account's API token. |
@@ -43,15 +44,14 @@ nuon actions create-run -i customer1 -w pg_status
 
 The CLI and API call a role assignment a **binding**. As an Org Admin, you can change one assignment at a time without changing the others. To edit several assignments for a member together, use the [Team page](/guides/team-management).
 
-**Find the IDs.** Run `nuon orgs get` to check the active org. Use `nuon roles catalog` for scoped assignments. `nuon roles list` shows only the two org-wide presets. Replace the uppercase placeholders below with IDs from that org.
+**Find the role and IDs.** Run `nuon orgs get` to check the active org and `nuon roles list` to see standard role keys and supported scopes. Run `nuon roles get <role>` to inspect a role's permissions and org-specific ID.
 
 | Placeholder | Where to find it |
 | --- | --- |
-| `ROLE_ID` | `nuon roles catalog`: copy **ID** for the desired role, check **SCOPES**, and skip roles marked **WORKLOAD ONLY**. IDs differ between orgs. |
 | `ACCOUNT_ID` | `nuon service-accounts list` for automation, or `GET /v1/orgs/current/accounts` in the [API](/nuon-api) for a team member. |
-| `APP_ID` or `INSTALL_ID` | `nuon apps list` or `nuon installs list`. For org scope, use `nuon orgs id`. |
+| `APP_ID` or `INSTALL_ID` | `nuon apps list` or `nuon installs list`. For org-wide scope, pass `--org`. For all current and future resources, pass `--all-apps` or `--all-installs`. |
 
-**List assignments.** Copy the **ID** of the assignment you want to change as `BINDING_ID`. The **ROLE ID** identifies the role itself.
+**List assignments.** Copy the **ID** of the assignment you want to change as `BINDING_ID`.
 
 ```sh
 nuon roles bindings list --account-id ACCOUNT_ID
@@ -61,20 +61,19 @@ Choose one of the following operations:
 
 <Tabs>
   <Tab title="Grant">
-    Add access to one app. For example, use the App Reader role ID to let someone view the app and its installs.
+    Add access to one app. For example, grant App Reader to let someone view the app and its installs.
 
     ```sh
     nuon roles bindings grant --account-id ACCOUNT_ID \
-      --role-id ROLE_ID --scope-kind app --scope-id APP_ID
+      --role app_reader --app-id APP_ID
     ```
   </Tab>
   <Tab title="Replace">
-    Change an existing assignment. To narrow access to one install, use the Install Reader role ID and the binding ID of the broader assignment.
+    Change an existing assignment. To narrow access to one install, pass `install_reader` and the binding ID of the broader assignment.
 
     ```sh
     nuon roles bindings replace --account-id ACCOUNT_ID \
-      --binding-id BINDING_ID --role-id ROLE_ID \
-      --scope-kind install --scope-id INSTALL_ID
+      --binding-id BINDING_ID --role install_reader --install-id INSTALL_ID
     ```
   </Tab>
   <Tab title="Revoke">
@@ -87,8 +86,12 @@ Choose one of the following operations:
   </Tab>
 </Tabs>
 
+<Note>
+  For scripting compatibility, `--role-id`, `--scope-kind`, and `--scope-id` are also supported, and `nuon roles catalog` remains available for listing all role definitions. `nuon roles list --output json` and `--output agent` return native role definitions (`system_key`, `assignment.supported_scopes`) rather than the earlier org-preset shape (`role_type`, `applies_to`). Commands that still accept org-wide presets without scope flags (`orgs invite`, `service-accounts create`, `service-accounts update-role`, `orgs update-user-role`, and `orgs oidc-trust-policies`) take `org_admin` or `org_read_only`.
+</Note>
+
 <Warning>
-For app or install scope, `--scope-id='*'` grants access to every current and future resource of that kind in the org. Quote the asterisk so your shell passes it literally.
+`--all-apps` and `--all-installs` (or `--scope-id='*'`, quoted so your shell passes the asterisk literally) grant access to every current and future resource of that kind in the org.
 </Warning>
 
 **Verify access.** Run `nuon roles bindings list --account-id ACCOUNT_ID` again. Check the role and scope of each remaining assignment for overlapping access.
