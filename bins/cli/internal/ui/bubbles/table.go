@@ -104,6 +104,10 @@ func NewInteractiveTableModel(data [][]string) TableModel {
 	return model
 }
 
+// MaxTableColumnWidth is the maximum display width of a table column before
+// truncation.
+const MaxTableColumnWidth = 40
+
 // calculateColumnWidth determines appropriate column width
 func calculateColumnWidth(data [][]string, columnIndex int) int {
 	maxWidth := 10 // minimum width
@@ -119,8 +123,8 @@ func calculateColumnWidth(data [][]string, columnIndex int) int {
 	}
 
 	// Cap maximum width
-	if maxWidth > 40 {
-		maxWidth = 40
+	if maxWidth > MaxTableColumnWidth {
+		maxWidth = MaxTableColumnWidth
 	}
 
 	return maxWidth
