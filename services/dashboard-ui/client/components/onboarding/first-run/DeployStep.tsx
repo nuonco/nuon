@@ -45,7 +45,7 @@ import { KitchenSinkPanel } from './KitchenSinkPanel'
 import { BUILDS_STEP, installGate, waitItems, type IWaitItem } from './progress'
 import { deploySchema, type DeployValues } from './schema'
 import { NextButton, RepoChip } from './shared'
-import { ByocReferences, WaitProgress } from './WaitProgress'
+import { WaitProgress } from './WaitProgress'
 
 const CONFIG_POLL_MS = 2000
 
@@ -255,20 +255,17 @@ export const DeployStepView = ({
       {path === 'own' ? <InstallSummaryCard path={path} appName={appName} repo={repo} cloud={cloud} /> : null}
 
       {busy && progress ? (
-        <>
-          <WaitProgress
-            title={
-              path === 'example'
-                ? `Nuon is setting up the ${KITCHEN_SINK_LABEL} App, nothing created in ${CLOUD_LABEL[cloud]} yet`
-                : 'Setting up your test install'
-            }
-            items={progress}
-            since={progressSince}
-            slowAfterMs={DEPLOY_SLOW_MS}
-            onGetHelp={onGetHelp}
-          />
-          <ByocReferences />
-        </>
+        <WaitProgress
+          title={
+            path === 'example'
+              ? `Nuon is setting up the ${KITCHEN_SINK_LABEL} App, nothing created in ${CLOUD_LABEL[cloud]} yet`
+              : 'Setting up your test install'
+          }
+          items={progress}
+          since={progressSince}
+          slowAfterMs={DEPLOY_SLOW_MS}
+          onGetHelp={onGetHelp}
+        />
       ) : null}
 
       <KitchenSinkPanel path={path} cloud={cloud} defaultOpen={!busy && !installCreated} />
