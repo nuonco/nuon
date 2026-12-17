@@ -61,6 +61,7 @@ func TestMarketplaceListingCommandSurface(t *testing.T) {
 	require.Nil(t, release.Flags().Lookup("skip-runner"))
 	require.Empty(t, release.Flags().Lookup("timeout").Deprecated)
 	require.True(t, release.Flags().Lookup("wait-timeout").Hidden)
+	require.Equal(t, "false", release.Flags().Lookup("app-images").DefValue)
 	require.Equal(t, "false", release.Flags().Lookup("runner").DefValue)
 	require.Equal(t, "false", release.Flags().Lookup("wait").DefValue)
 	timeout, err := release.Flags().GetDuration("timeout")
