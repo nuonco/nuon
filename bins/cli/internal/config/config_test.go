@@ -1,6 +1,7 @@
 package config
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -78,10 +79,16 @@ func TestBindCobraFlagsRespectsMutuallyExclusiveGroups(t *testing.T) {
 				},
 				RunE: func(*cobra.Command, []string) error { return nil },
 			}
+			// Register the replacement last so the result cannot depend on
+			// registration or alphabetical order.
+			for _, alias := range []string{"role-name", "role"} {
+				cmd.Flags().StringVar(&role, alias, "", "")
+				_ = cmd.Flags().MarkDeprecated(alias, "use --operation-role")
+			}
 			cmd.Flags().StringVar(&role, "operation-role", "", "")
-			cmd.Flags().StringVar(&role, "role", "", "")
-			cmd.Flags().StringVar(&role, "role-name", "", "")
 			cmd.MarkFlagsMutuallyExclusive("operation-role", "role", "role-name")
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
 			cmd.SetArgs(tc.args)
 
 			if err := cmd.Execute(); err != nil {
@@ -89,6 +96,60 @@ func TestBindCobraFlagsRespectsMutuallyExclusiveGroups(t *testing.T) {
 			}
 			if role != tc.want {
 				t.Fatalf("role = %q, want %q", role, tc.want)
+			}
+		})
+	}
+}
+
+// Ambient values for two distinct mutually exclusive flags (such as
+// NUON_ENABLE and NUON_DISABLE) must both bind and fail the group check
+// rather than one silently winning by flag name.
+func TestBindCobraFlagsLeavesOtherGroupsToCobra(t *testing.T) {
+	tests := map[string]struct {
+		args    []string
+		wantErr bool
+	}{
+		"two ambient values conflict":          {args: []string{}, wantErr: true},
+		"explicit sibling skips ambient alpha": {args: []string{"--zeta"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("NUON_ALPHA", "true")
+			t.Setenv("NUON_ZETA", "true")
+			cfgPath := filepath.Join(t.TempDir(), "nuon.yml")
+			if err := os.WriteFile(cfgPath, []byte("api_url: https://api.nuon.co\n"), 0o600); err != nil {
+				t.Fatalf("write config fixture: %v", err)
+			}
+			cfg, err := NewConfig(cfgPath)
+			if err != nil {
+				t.Fatalf("load config: %v", err)
+			}
+
+			var alpha, zeta bool
+			cmd := &cobra.Command{
+				Use:    "toggle",
+				PreRun: func(cmd *cobra.Command, _ []string) { cfg.BindCobraFlags(cmd) },
+				RunE:   func(*cobra.Command, []string) error { return nil },
+			}
+			cmd.Flags().BoolVar(&alpha, "alpha", false, "")
+			cmd.Flags().BoolVar(&zeta, "zeta", false, "")
+			cmd.MarkFlagsMutuallyExclusive("alpha", "zeta")
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			cmd.SetArgs(tc.args)
+
+			err = cmd.Execute()
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected mutual exclusion error, got alpha=%v zeta=%v", alpha, zeta)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("expected execute to succeed, got %v", err)
+			}
+			if alpha || !zeta {
+				t.Fatalf("alpha=%v zeta=%v, want only explicit zeta", alpha, zeta)
 			}
 		})
 	}

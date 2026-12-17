@@ -156,13 +156,13 @@ func (c *Config) readConfigFile(customFP string) error {
 
 const cobraMutuallyExclusiveAnnotation = "cobra_annotation_mutually_exclusive"
 
-func hasMutuallyExclusiveFlagSet(flags *pflag.FlagSet, f *pflag.Flag) bool {
+func anyMutuallyExclusiveSibling(flags *pflag.FlagSet, f *pflag.Flag, match func(*pflag.Flag) bool) bool {
 	for _, group := range f.Annotations[cobraMutuallyExclusiveAnnotation] {
 		for _, member := range strings.Fields(group) {
 			if member == f.Name {
 				continue
 			}
-			if other := flags.Lookup(member); other != nil && other.Changed {
+			if other := flags.Lookup(member); other != nil && match(other) {
 				return true
 			}
 		}
@@ -171,23 +171,40 @@ func hasMutuallyExclusiveFlagSet(flags *pflag.FlagSet, f *pflag.Flag) bool {
 }
 
 // BindCobraFlags binds config values to the flags of the provided cobra command.
+// A config or env value never fills a flag whose mutually exclusive sibling
+// was passed on the command line. Deprecated aliases bind after the flags that
+// replace them, so an ambient value for the replacement wins.
 func (c *Config) BindCobraFlags(cmd *cobra.Command) {
 	if c == nil || c.Viper == nil {
 		return
 	}
 	flags := cmd.Flags()
-	flags.VisitAll(func(f *pflag.Flag) {
+	explicit := map[string]bool{}
+	flags.Visit(func(f *pflag.Flag) { explicit[f.Name] = true })
+
+	bind := func(f *pflag.Flag) {
 		name := strings.ReplaceAll(f.Name, "-", "_")
 		// `preview` is the NUON_PREVIEW feature gate (config.Preview()), not a
 		// cobra flag value.
-		if name == "preview" {
+		if name == "preview" || f.Changed || !c.IsSet(name) {
 			return
 		}
-		if !f.Changed && !hasMutuallyExclusiveFlagSet(flags, f) && c.IsSet(name) {
-			val := c.Get(name)
-
-			//nolint:all
-			flags.Set(f.Name, fmt.Sprintf("%v", val))
+		if anyMutuallyExclusiveSibling(flags, f, func(o *pflag.Flag) bool {
+			return explicit[o.Name] || (f.Deprecated != "" && o.Deprecated == "" && o.Changed)
+		}) {
+			return
+		}
+		//nolint:all
+		flags.Set(f.Name, fmt.Sprintf("%v", c.Get(name)))
+	}
+	flags.VisitAll(func(f *pflag.Flag) {
+		if f.Deprecated == "" {
+			bind(f)
+		}
+	})
+	flags.VisitAll(func(f *pflag.Flag) {
+		if f.Deprecated != "" {
+			bind(f)
 		}
 	})
 }
