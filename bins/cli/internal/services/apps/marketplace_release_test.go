@@ -100,6 +100,7 @@ const (
 
 type releaseTestClient struct {
 	nuon.Client
+	targets   []*models.ServiceAWSMarketplaceImageTarget
 	events    []string
 	statuses  []string
 	polls     int
@@ -111,6 +112,11 @@ type releaseTestClient struct {
 
 func (c *releaseTestClient) GetApp(_ context.Context, appID string) (*models.AppApp, error) {
 	return &models.AppApp{ID: appID}, nil
+}
+
+func (c *releaseTestClient) GetAppAWSMarketplaceImages(context.Context, string) ([]*models.ServiceAWSMarketplaceImageTarget, error) {
+	c.events = append(c.events, "targets")
+	return c.targets, nil
 }
 
 func (c *releaseTestClient) GetAppAWSMarketplaceRunnerImage(context.Context, string) (*models.ServiceAWSMarketplaceRunnerImageTarget, error) {
@@ -152,6 +158,7 @@ func (c *releaseTestClient) CreateAppAWSMarketplaceRunnerImage(_ context.Context
 }
 
 type releaseHarness struct {
+	appCopies []marketplacecopy.Request
 	client    *releaseTestClient
 	service   *Service
 	copyReq   *marketplacecopy.Request
@@ -166,6 +173,17 @@ func newReleaseHarness(t *testing.T) *releaseHarness {
 
 	h := &releaseHarness{client: &releaseTestClient{}, tagDigest: testRunnerDigest}
 	h.service = &Service{api: h.client, cfg: &config.Config{}}
+
+	prevAppCopy := releaseCopyAppImage
+	t.Cleanup(func() { releaseCopyAppImage = prevAppCopy })
+	releaseCopyAppImage = func(_ context.Context, req marketplacecopy.Request) (*marketplacecopy.Result, error) {
+		h.appCopies = append(h.appCopies, req)
+		h.client.events = append(h.client.events, "app:"+req.Destination.TagStr())
+		return &marketplacecopy.Result{
+			Source: req.Source.String(), Repository: req.Destination.Context().Name(),
+			Tag: req.Destination.TagStr(), DryRun: req.DryRun,
+		}, nil
+	}
 
 	prevInterval, prevAuth, prevCopy, prevDigest, prevProduct := marketplaceReleasePollInterval, releaseDestinationAuth, releaseCopy, releaseImageDigest, releaseContainerProduct
 	t.Cleanup(func() {
@@ -270,6 +288,75 @@ func TestMarketplaceReleaseWithoutRunnerKeepsImageOnlyBehavior(t *testing.T) {
 		require.ErrorContains(t, err, "nothing to release")
 		require.ErrorContains(t, err, "--runner")
 		require.Empty(t, h.client.events)
+	})
+}
+
+func TestMarketplaceReleaseAppImages(t *testing.T) {
+	api := &models.ServiceAWSMarketplaceImageTarget{BuildID: "bld1", Source: "ghcr.io/acme/api@" + testSourceDigest, Destination: marketplacecopy.Registry + "/acme/api:bld1"}
+	worker := &models.ServiceAWSMarketplaceImageTarget{BuildID: "bld2", Source: "ghcr.io/acme/worker@" + testOtherDigest, Destination: marketplacecopy.Registry + "/acme/worker:bld2"}
+	opts := MarketplaceRunnerRelease{AppImages: true, AWSProfile: "seller"}
+
+	t.Run("copies by digest and waits without a runner", func(t *testing.T) {
+		h := newReleaseHarness(t)
+		h.client.targets = []*models.ServiceAWSMarketplaceImageTarget{api, worker}
+		h.client.statuses = []string{"APPLYING", "SUCCEEDED"}
+		seller := &authn.Basic{Username: "seller"}
+		releaseDestinationAuth = func(_ context.Context, profile string) (authn.Authenticator, error) {
+			require.Equal(t, "seller", profile)
+			return seller, nil
+		}
+		require.NoError(t, h.release(opts, time.Minute))
+		require.Equal(t, []string{"targets", "app:bld1", "app:bld2", "publish", "poll:APPLYING", "poll:SUCCEEDED"}, h.client.events)
+		require.Equal(t, []string{api.BuildID, worker.BuildID}, h.client.published.AppBuildIds)
+		require.Equal(t, []string{api.Destination, worker.Destination}, h.client.published.Images)
+		require.Len(t, h.appCopies, 2)
+		for i, req := range h.appCopies {
+			require.IsType(t, name.Digest{}, req.Source)
+			require.Equal(t, h.client.targets[i].Source, req.Source.String())
+			require.Equal(t, authn.DefaultKeychain, req.SourceKeychain)
+			require.Same(t, seller, req.DestinationAuth)
+			require.Nil(t, req.SourceOptions)
+			require.Nil(t, req.DestinationOptions)
+		}
+	})
+
+	t.Run("combines runner and manual images without repeating destinations", func(t *testing.T) {
+		h := newReleaseHarness(t)
+		h.client.targets = []*models.ServiceAWSMarketplaceImageTarget{api, worker}
+		h.client.statuses = []string{"SUCCEEDED"}
+		manual := marketplacecopy.Registry + "/acme/extra:v1"
+		req := &models.ServiceCreateAWSMarketplaceContainerVersionRequest{Version: "1.0.0", Images: []string{manual, api.Destination}}
+		require.NoError(t, h.service.MarketplaceRelease(context.Background(), "app1", req, &MarketplaceRunnerRelease{AppImages: true, Copy: true}, false, time.Minute, true))
+		require.Equal(t, []string{testRunnerRepository + ":0.19.700", manual, api.Destination, worker.Destination}, h.client.published.Images)
+		require.Equal(t, []string{api.BuildID, worker.BuildID}, h.client.published.AppBuildIds)
+		require.NotNil(t, h.client.recorded)
+	})
+
+	t.Run("failed scan fails release", func(t *testing.T) {
+		h := newReleaseHarness(t)
+		h.client.targets = []*models.ServiceAWSMarketplaceImageTarget{api}
+		h.client.statuses = []string{"FAILED"}
+		require.ErrorContains(t, h.release(opts, time.Minute), "ended FAILED")
+	})
+
+	t.Run("dry run does not publish", func(t *testing.T) {
+		h := newReleaseHarness(t)
+		h.client.targets = []*models.ServiceAWSMarketplaceImageTarget{api}
+		require.NoError(t, h.release(MarketplaceRunnerRelease{AppImages: true, DryRun: true}, time.Minute))
+		require.True(t, h.appCopies[0].DryRun)
+		require.Nil(t, h.client.published)
+	})
+
+	t.Run("rejects invalid options and unpinned sources before copying", func(t *testing.T) {
+		h := newReleaseHarness(t)
+		require.ErrorContains(t, h.recordOnly(opts), "--app-images")
+		require.ErrorContains(t, h.release(opts, 0), "--timeout")
+		require.Empty(t, h.client.events)
+		require.ErrorContains(t, h.release(opts, time.Minute), "no images")
+		h.client.targets = []*models.ServiceAWSMarketplaceImageTarget{{BuildID: api.BuildID, Source: "ghcr.io/acme/api:latest", Destination: api.Destination}}
+		require.ErrorContains(t, h.release(opts, time.Minute), "invalid app image source")
+		require.Empty(t, h.appCopies)
+		require.Nil(t, h.client.published)
 	})
 }
 

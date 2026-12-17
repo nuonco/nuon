@@ -58,17 +58,19 @@ func (c *cli) marketplaceCmd() *cobra.Command {
 	var releaseWait bool
 	var releaseTimeout time.Duration
 	release := &cobra.Command{
-		Use: "release", Short: "Publish a container add-on version from images already pushed to AWS Marketplace", Args: cobra.NoArgs, Annotations: outputs,
-		Long: "Starts the change set that publishes a container add-on version with the --image URIs. AWS Marketplace scans the images before the version is available; pass --wait to follow it.\n\n" +
-			"With --runner (or --runner-tag), it first copies the Nuon runner image into the app's AWS Marketplace container product with your own AWS credentials and adds it to the version. AWS Marketplace images cannot be pulled until the change set succeeds, so the command then waits for it (up to --timeout), checks that the runner tag still resolves to the copied digest, and only then records the copy, which points the runners of the app's Marketplace installs at it. If the change set fails or the wait times out, nothing is recorded; after the version is published, finish with --record-only, which checks that a version of the container product includes the image before recording it. Attestation manifests are dropped because AWS Marketplace rejects images without a platform; cosign signatures are copied alongside. Running it again skips images that are already there.",
+		Use: "release", Short: "Publish a container add-on version to AWS Marketplace", Args: cobra.NoArgs, Annotations: outputs,
+		Long: "Starts the change set that publishes a container add-on version. Use --image for images already pushed to AWS Marketplace. Pass --wait to follow the scan.\n\n" +
+			"With --app-images, the CLI pulls each image in the current Marketplace app config by digest using your Docker credentials and pushes it under its build ID using your seller AWS credentials. This waits for the scan to succeed and can be combined with --runner and --image.\n\n" +
+			"With --runner (or --runner-tag), it first copies the Nuon runner image into the app's AWS Marketplace container product with your own AWS credentials and adds it to the version. The command waits for the change set to succeed (up to --timeout), checks that the runner tag still resolves to the copied digest, and only then records the copy, which points the runners of the app's Marketplace installs at it. If the change set fails or the wait times out, nothing is recorded; after the version is published, finish with --record-only, which checks that a version of the container product includes the image before recording it. Attestation manifests are dropped because AWS Marketplace rejects images without a platform; cosign signatures are copied alongside. Running it again skips images that are already there.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			return c.apps.MarketplaceRelease(cmd.Context(), appID, &releaseReq, &releaseRunner, releaseWait, releaseTimeout, PrintJSON)
 		}),
 	}
 	release.Flags().StringVar(&releaseReq.Version, "version", "", "Version title, for example 1.4.0 (required unless --record-only)")
-	release.Flags().StringArrayVar(&releaseReq.Images, "image", nil, "AWS Marketplace image URI; repeat for each image (required unless --runner or --record-only)")
+	release.Flags().StringArrayVar(&releaseReq.Images, "image", nil, "AWS Marketplace image URI; repeat for each already pushed image")
+	release.Flags().BoolVar(&releaseRunner.AppImages, "app-images", false, "Copy all images in the current Marketplace app config by digest and add them to the version")
 	release.Flags().StringVar(&releaseReq.ReleaseNotes, "notes", "", "Release notes")
-	release.Flags().BoolVar(&releaseWait, "wait", false, "Wait for the AWS Marketplace scan to finish (always on with --runner)")
+	release.Flags().BoolVar(&releaseWait, "wait", false, "Wait for the AWS Marketplace scan to finish (always on with --runner or --app-images)")
 	release.Flags().DurationVar(&releaseTimeout, "timeout", 2*time.Hour, "Maximum wait for the AWS Marketplace change set")
 	release.Flags().DurationVar(&releaseTimeout, "wait-timeout", 2*time.Hour, "Alias for --timeout")
 	_ = release.Flags().MarkHidden("wait-timeout")

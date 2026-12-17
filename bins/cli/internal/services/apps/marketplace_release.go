@@ -21,9 +21,9 @@ import (
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
-// MarketplaceRunnerRelease controls whether `nuon marketplace release` copies
-// the runner image into the seller's AWS Marketplace container product.
+// MarketplaceRunnerRelease controls runner and app image copies for `nuon marketplace release`.
 type MarketplaceRunnerRelease struct {
+	AppImages  bool
 	Copy       bool
 	Tag        string
 	Source     string
@@ -43,6 +43,7 @@ func (r *MarketplaceRunnerRelease) Copies() bool {
 // the command printed them before it could copy the runner.
 type marketplaceReleaseOutput struct {
 	*models.AwsmarketplaceChangeSet
+	AppImages   []*marketplacecopy.Result                        `json:"app_images,omitempty"`
 	Runner      *marketplacecopy.Result                          `json:"runner,omitempty"`
 	RunnerImage *models.ServiceAWSMarketplaceRunnerImageRecorded `json:"runner_image,omitempty"`
 	Images      []string                                         `json:"images,omitempty"`
@@ -55,6 +56,7 @@ var (
 	marketplaceReleasePollInterval = marketplaceChangeSetPollInterval
 
 	releaseDestinationAuth  = marketplaceDestinationAuth
+	releaseCopyAppImage     = marketplacecopy.CopyAppImage
 	releaseCopy             = marketplacecopy.Copy
 	releaseImageDigest      = marketplaceDestinationDigest
 	releaseContainerProduct = marketplaceContainerProduct
@@ -184,17 +186,33 @@ func (s *Service) MarketplaceRelease(ctx context.Context, appID string, req *mod
 	if req.Version == "" {
 		return ui.PrintError(&ui.CLIUserError{Msg: "--version is required"})
 	}
-	copies := runner.Copies()
+	copies := runner.Copies() || runner.AppImages
 	if !copies && len(req.Images) == 0 {
-		return ui.PrintError(&ui.CLIUserError{Msg: "nothing to release: pass --image for each AWS Marketplace image URI, or --runner to copy the runner image"})
+		return ui.PrintError(&ui.CLIUserError{Msg: "nothing to release: pass --image, --app-images, or --runner"})
 	}
-	if (wait || copies) && timeout <= 0 {
+	wait = wait || copies
+	if wait && timeout <= 0 {
 		return ui.PrintError(&ui.CLIUserError{Msg: "--timeout must be positive"})
 	}
 
 	out := marketplaceReleaseOutput{DryRun: runner.DryRun}
+	if runner.AppImages {
+		out.AppImages, err = s.copyMarketplaceAppImages(ctx, appID, runner)
+		if err != nil {
+			return ui.PrintError(err)
+		}
+		for _, img := range out.AppImages {
+			req.AppBuildIds = append(req.AppBuildIds, img.Tag)
+			if !slices.Contains(req.Images, img.Image()) {
+				req.Images = append(req.Images, img.Image())
+			}
+			if !asJSON {
+				ui.Printf("%s -> %s (%s)\n", img.Source, img.Image(), img.Action)
+			}
+		}
+	}
 	var copied *marketplacecopy.Result
-	if copies {
+	if runner.Copies() {
 		copied, err = s.copyMarketplaceRunner(ctx, appID, runner)
 		if err != nil {
 			return ui.PrintError(err)
@@ -226,7 +244,7 @@ func (s *Service) MarketplaceRelease(ctx context.Context, appID string, req *mod
 		return ui.PrintError(err)
 	}
 
-	if wait || copied != nil {
+	if wait {
 		final, err := s.pollMarketplaceChangeSet(ctx, appID, cs.ID, timeout, marketplaceReleasePollInterval, asJSON)
 		if err != nil {
 			if final != nil && !asJSON {
@@ -251,7 +269,7 @@ func (s *Service) MarketplaceRelease(ctx context.Context, appID string, req *mod
 	}
 
 	if asJSON {
-		if copied == nil {
+		if !copies {
 			ui.PrintJSON(cs)
 			return nil
 		}
@@ -265,15 +283,15 @@ func (s *Service) MarketplaceRelease(ctx context.Context, appID string, req *mod
 	if out.RunnerImage != nil {
 		ui.Printf("\nRecorded %s. %d runner group(s) of the app's Marketplace installs will pull it the next time their container restarts.\n", copied.Image(), out.RunnerImage.UpdatedRunnerGroups)
 	}
-	if !wait && copied == nil {
+	if !wait {
 		ui.Printf("\nAWS Marketplace scans the images before the version is available.\nStatus: nuon marketplace change-set %s --app-id %s --wait\n", cs.ID, appID)
 	}
 	return nil
 }
 
 func (s *Service) marketplaceRecordOnly(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceContainerVersionRequest, runner *MarketplaceRunnerRelease, asJSON bool) error {
-	if len(req.Images) > 0 {
-		return ui.PrintError(&ui.CLIUserError{Msg: "--record-only records an already published runner image; it cannot be combined with --image"})
+	if len(req.Images) > 0 || runner.AppImages {
+		return ui.PrintError(&ui.CLIUserError{Msg: "--record-only records an already published runner image; it cannot be combined with --image or --app-images"})
 	}
 	target, err := s.api.GetAppAWSMarketplaceRunnerImage(ctx, appID)
 	if err != nil {
@@ -336,6 +354,46 @@ func unrecordedRunnerError(waitErr error, changeSetEnded bool, appID, changeSetI
 		return fmt.Errorf("%w\n%s was copied but not recorded, so runners keep their current image. Fix the problem and run the same release command again; images that are already copied are skipped.", waitErr, copied.Image())
 	}
 	return fmt.Errorf("%w\n%s was copied but not recorded, so runners keep their current image. Once the version is published (check with: nuon marketplace change-set %s --app-id %s --wait), record it with:\n  %s", waitErr, copied.Image(), changeSetID, appID, recordOnlyCommand(appID, copied, runner))
+}
+
+func (s *Service) copyMarketplaceAppImages(ctx context.Context, appID string, opts *MarketplaceRunnerRelease) ([]*marketplacecopy.Result, error) {
+	targets, err := s.api.GetAppAWSMarketplaceImages(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		return nil, &ui.CLIUserError{Msg: "--app-images: no images in the current Marketplace app config"}
+	}
+	seller, err := releaseDestinationAuth(ctx, opts.AWSProfile)
+	if err != nil {
+		return nil, err
+	}
+	images := make([]*marketplacecopy.Result, 0, len(targets))
+	for _, target := range targets {
+		if target == nil || target.BuildID == "" {
+			return nil, fmt.Errorf("missing build ID for Marketplace app image")
+		}
+		src, err := name.NewDigest(target.Source, name.StrictValidation)
+		if err != nil {
+			return nil, fmt.Errorf("invalid app image source for build %s: %w", target.BuildID, err)
+		}
+		dst, err := name.NewTag(target.Destination, name.StrictValidation)
+		if err != nil || dst.Context().RegistryStr() != marketplacecopy.Registry || dst.TagStr() != target.BuildID {
+			return nil, fmt.Errorf("invalid AWS Marketplace destination %q for build %s", target.Destination, target.BuildID)
+		}
+		img, err := releaseCopyAppImage(ctx, marketplacecopy.Request{
+			Source:          src,
+			Destination:     dst,
+			SourceKeychain:  authn.DefaultKeychain,
+			DestinationAuth: seller,
+			DryRun:          opts.DryRun,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("unable to copy %s to %s: %w", src, dst, err)
+		}
+		images = append(images, img)
+	}
+	return images, nil
 }
 
 func (s *Service) copyMarketplaceRunner(ctx context.Context, appID string, opts *MarketplaceRunnerRelease) (*marketplacecopy.Result, error) {

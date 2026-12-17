@@ -346,6 +346,10 @@ export interface paths {
      */
     post: operations["EnrollAWSMarketplaceSubscription"];
   };
+  "/v1/apps/{app_id}/aws-marketplace/images": {
+    /** Get image builds to publish for the current Marketplace app config */
+    get: operations["GetAppAWSMarketplaceImages"];
+  };
   "/v1/apps/{app_id}/aws-marketplace/launch": {
     /**
      * launch an AWS Marketplace subscription
@@ -4308,7 +4312,6 @@ export interface components {
       created_at?: string;
       created_by_id?: string;
       delivery_option_id?: string;
-      direct_ecr_pull?: boolean;
       fulfillment_url?: string;
       grace_period?: string;
       id?: string;
@@ -9166,6 +9169,11 @@ export interface components {
     };
     /** @enum {string} */
     "service.AWSMarketplaceEnrollmentStatus": "ready" | "pending" | "setup_incomplete" | "addon_required" | "region_required";
+    "service.AWSMarketplaceImageTarget": {
+      build_id?: string;
+      destination?: string;
+      source?: string;
+    };
     "service.AWSMarketplaceInput": {
       default?: string;
       description?: string;
@@ -9704,6 +9712,7 @@ export interface components {
       installs?: number;
     };
     "service.CreateAWSMarketplaceContainerVersionRequest": {
+      app_build_ids?: string[];
       images?: string[];
       release_notes?: string;
       version?: string;
@@ -14660,6 +14669,35 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Get image builds to publish for the current Marketplace app config */
+  GetAppAWSMarketplaceImages: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceImageTarget"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
         };
