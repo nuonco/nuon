@@ -82,7 +82,8 @@ jobs:
     name: 🔍 Lint pkg
     needs:
       - prepare
-    if: ${{ !cancelled() && !contains(github.event.pull_request.labels.*.name, 'promote') && needs.prepare.outputs.services != '[]' && needs.prepare.outputs.services != '' && (contains(needs.prepare.outputs.services, 'ctl-api') || contains(needs.prepare.outputs.services, 'runner') || contains(needs.prepare.outputs.services, 'cli') || contains(needs.prepare.outputs.services, 'lsp') || contains(needs.prepare.outputs.services, 'telemetry-agent') || contains(needs.prepare.outputs.services, 'workers-')) }}
+    # Self-hosted runners hold AWS credentials, so fork PR code must never run on them.
+    if: ${{ !cancelled() && !contains(github.event.pull_request.labels.*.name, 'promote') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.prepare.outputs.services != '[]' && needs.prepare.outputs.services != '' && (contains(needs.prepare.outputs.services, 'ctl-api') || contains(needs.prepare.outputs.services, 'runner') || contains(needs.prepare.outputs.services, 'cli') || contains(needs.prepare.outputs.services, 'lsp') || contains(needs.prepare.outputs.services, 'telemetry-agent') || contains(needs.prepare.outputs.services, 'workers-')) }}
     runs-on: build-only
     timeout-minutes: 15
     env:
@@ -107,7 +108,7 @@ jobs:
     name: 🚢
     needs:
       - prepare
-    if: ${{ !cancelled() && !contains(github.event.pull_request.labels.*.name, 'promote') && needs.prepare.outputs.services != '[]' && needs.prepare.outputs.services != '' }}
+    if: ${{ !cancelled() && !contains(github.event.pull_request.labels.*.name, 'promote') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.prepare.outputs.services != '[]' && needs.prepare.outputs.services != '' }}
     strategy:
       fail-fast: false
       matrix:
