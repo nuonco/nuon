@@ -692,7 +692,47 @@ func TestRenderAccessDiff(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.Contains(t, out, "0 added, 1 removed, 0 unchanged.")
-		require.Contains(t, out, "removes the account's final effective access, which the server rejects")
+		require.Contains(t, out, "no valid editable or protected bindings will remain")
+	})
+
+	t.Run("removing final valid binding while keeping stale binding still warns", func(t *testing.T) {
+		withStale := &models.AccountAccountAccess{
+			OrgID:           "org-acme",
+			AccountID:       "acct-acme",
+			CatalogRevision: "cat-1",
+			Bindings: []*models.AccountAccessBinding{
+				{
+					ID:        "bind-valid",
+					RoleID:    "role-app-reader",
+					ScopeKind: "app",
+					ScopeID:   "app-1",
+					Status:    "valid",
+					Role:      &models.AppRoleDefinition{SystemKey: "app_reader", Title: "App Reader"},
+				},
+				{
+					ID:        "bind-stale",
+					RoleID:    "role-old",
+					ScopeKind: "app",
+					ScopeID:   "app-deleted",
+					Status:    "stale",
+				},
+			},
+		}
+		file := &AccessFile{
+			OrgID:           "org-acme",
+			AccountID:       "acct-acme",
+			ETag:            `"rev-1"`,
+			CatalogRevision: "cat-1",
+			Bindings:        []AccessFileBinding{{BindingID: "bind-stale"}},
+		}
+		desired := []*models.AccountAccessAssignment{{BindingID: "bind-stale"}}
+		out, err := captureStdout(t, func() error {
+			renderAccessDiff(withStale, file, desired, `"rev-1"`)
+			return nil
+		})
+		require.NoError(t, err)
+		require.Contains(t, out, "0 added, 1 removed, 1 unchanged.")
+		require.Contains(t, out, "no valid editable or protected bindings will remain")
 	})
 
 	t.Run("clearing editable access when valid protected binding remains prints note", func(t *testing.T) {
@@ -772,7 +812,7 @@ func TestRenderAccessDiff(t *testing.T) {
 		require.Contains(t, out, "! binding[1]: rbd01k234567890abcdef1234562 was modified")
 		require.Contains(t, out, "! binding[2]: rbd01k234567890abcdef0000000 is not an editable binding")
 		require.Contains(t, out, "! binding[3]: rbd01k234567890abcdef1234569 is a protected binding")
-		require.Contains(t, out, "0 added, 0 removed, 0 unchanged, 4 invalid (will be rejected by the server).")
+		require.Contains(t, out, "0 added, 0 removed, 0 unchanged, 4 warnings (server validates on save).")
 	})
 
 	t.Run("snapshot and diff distinguish duplicate resource labels by showing IDs and conspicuous wildcards", func(t *testing.T) {

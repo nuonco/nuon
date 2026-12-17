@@ -376,13 +376,15 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 				continue
 			}
 			currentByID[b.ID] = b
-			currentByTuple[bindingTuple{roleID: b.RoleID, scopeKind: b.ScopeKind, scopeID: b.ScopeID}] = b
+			if b.Status == "valid" {
+				currentByTuple[bindingTuple{roleID: b.RoleID, scopeKind: b.ScopeKind, scopeID: b.ScopeID}] = b
+			}
 		}
 	}
 
 	retained := map[string]bool{}
-	invalidRetained := map[string]bool{}
-	var invalidLines []string
+	flaggedRetained := map[string]bool{}
+	var warnings []string
 	for i, d := range desired {
 		if d == nil || d.BindingID == "" {
 			continue
@@ -390,9 +392,9 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		existing, ok := currentByID[d.BindingID]
 		if !ok {
 			if isProtectedBinding(current, d.BindingID) {
-				invalidLines = append(invalidLines, fmt.Sprintf("  ! binding[%d]: %s is a protected binding and cannot be submitted in editable bindings", i, d.BindingID))
+				warnings = append(warnings, fmt.Sprintf("  ! binding[%d]: %s is a protected binding and cannot be submitted in editable bindings", i, d.BindingID))
 			} else {
-				invalidLines = append(invalidLines, fmt.Sprintf("  ! binding[%d]: %s is not an editable binding of this account; reload with `nuon access get --account-id %s`", i, d.BindingID, file.AccountID))
+				warnings = append(warnings, fmt.Sprintf("  ! binding[%d]: %s is not an editable binding of this account; reload with `nuon access get --account-id %s`", i, d.BindingID, file.AccountID))
 			}
 			continue
 		}
@@ -400,8 +402,8 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		scopeChanged := d.Scope != nil && (d.Scope.Kind != "" || d.Scope.ID != "") &&
 			(d.Scope.Kind != existing.ScopeKind || d.Scope.ID != existing.ScopeID)
 		if roleChanged || scopeChanged {
-			invalidRetained[existing.ID] = true
-			invalidLines = append(invalidLines, fmt.Sprintf("  ! binding[%d]: %s was modified; retained bindings must stay unchanged (remove binding_id to submit a replacement)", i, d.BindingID))
+			flaggedRetained[existing.ID] = true
+			warnings = append(warnings, fmt.Sprintf("  ! binding[%d]: %s was modified; retained bindings must stay unchanged (remove binding_id to submit a replacement)", i, d.BindingID))
 			continue
 		}
 		retained[existing.ID] = true
@@ -415,7 +417,7 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		}
 		if d.Scope != nil {
 			tuple := bindingTuple{roleID: d.RoleID, scopeKind: d.Scope.Kind, scopeID: d.Scope.ID}
-			if existing, ok := currentByTuple[tuple]; ok && existing.Status == "valid" {
+			if existing, ok := currentByTuple[tuple]; ok {
 				retained[existing.ID] = true
 				continue
 			}
@@ -436,18 +438,19 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		added++
 	}
 
+	hasRetainedValid := false
 	if current != nil {
 		for _, b := range current.Bindings {
-			if b == nil {
-				continue
-			}
-			if invalidRetained[b.ID] {
+			if b == nil || flaggedRetained[b.ID] {
 				continue
 			}
 			scope := formatAccessDiffScope(b.ScopeKind, b.ScopeID, b.ScopeLabel)
 			if retained[b.ID] {
 				fmt.Fprintf(out, "    %-20s %-30s unchanged (%s)\n", accessBindingRoleLabel(b), scope, b.ID)
 				unchanged++
+				if b.Status == "valid" {
+					hasRetainedValid = true
+				}
 			} else {
 				fmt.Fprintf(out, "  - %-20s %-30s (%s)\n", accessBindingRoleLabel(b), scope, b.ID)
 				removed++
@@ -455,25 +458,26 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		}
 	}
 
-	for _, line := range invalidLines {
+	for _, line := range warnings {
 		fmt.Fprintln(out, line)
 	}
 
-	if len(invalidLines) > 0 {
-		fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged, %d invalid (will be rejected by the server).\n", added, removed, unchanged, len(invalidLines))
+	if len(warnings) > 0 {
+		word := "warnings"
+		if len(warnings) == 1 {
+			word = "warning"
+		}
+		fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged, %d %s (server validates on save).\n", added, removed, unchanged, len(warnings), word)
 	} else {
 		fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged.\n", added, removed, unchanged)
 	}
-	if len(desired) == 0 && removed > 0 {
-		hasValidEditable := current != nil && slices.ContainsFunc(current.Bindings, func(b *models.AccountAccessBinding) bool {
-			return b != nil && b.Status == "valid"
-		})
+	if removed > 0 && added == 0 {
 		hasValidProtected := current != nil && slices.ContainsFunc(current.ProtectedBindings, func(b *models.AccountAccessBinding) bool {
 			return b != nil && b.Status == "valid"
 		})
-		if hasValidEditable && !hasValidProtected {
-			fmt.Fprintln(out, "Warning: this removes the account's final effective access, which the server rejects. Remove the member or delete the service account instead (API tokens remain until revoked separately).")
-		} else {
+		if !hasRetainedValid && !hasValidProtected {
+			fmt.Fprintln(out, "Warning: no valid editable or protected bindings will remain; the server may reject removing an account's final effective access. Clearing bindings does not remove the member, delete the service account, or revoke API tokens.")
+		} else if len(desired) == 0 {
 			fmt.Fprintln(out, "Note: clearing editable bindings does not remove the member or delete the service account; protected access and API tokens remain until changed separately.")
 		}
 	}
