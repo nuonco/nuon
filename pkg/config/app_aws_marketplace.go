@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -34,6 +35,8 @@ type AWSMarketplaceConfig struct {
 	ListingBranch           string   `mapstructure:"listing_branch,omitempty" toml:"listing_branch,omitempty" json:"listing_branch,omitempty"`
 	LaunchInputs            []string `mapstructure:"launch_inputs,omitempty" toml:"launch_inputs,omitempty" json:"launch_inputs,omitempty"`
 	ResourceTagDomain       string   `mapstructure:"resource_tag_domain,omitempty" toml:"resource_tag_domain,omitempty" json:"resource_tag_domain,omitempty"`
+	FulfillmentURL          string   `mapstructure:"fulfillment_url,omitempty" toml:"fulfillment_url,omitempty" json:"fulfillment_url,omitempty"`
+	LaunchURL               string   `mapstructure:"launch_url,omitempty" toml:"launch_url,omitempty" json:"launch_url,omitempty"`
 	// StackInputDefaults are the values the install stack uses for inputs the buyer leaves empty.
 	StackInputDefaults map[string]string `mapstructure:"stack_input_defaults,omitempty" toml:"stack_input_defaults,omitempty" json:"stack_input_defaults,omitempty"`
 	// WorkloadBoundaries cap the IAM roles the app's Terraform creates.
@@ -100,6 +103,12 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Example("example.com").
 		Field("launch_inputs").Short("install inputs collected after the stack is up").
 		Long("Names of app inputs the buyer enters on the launch page once their stack is up, such as a one-time token that would expire if it were collected at sign-up. The install stops after the stack and runner, and deploys the sandbox and components when the buyer submits them. Sensitive inputs are allowed.").
+		Field("fulfillment_url").Short("your own setup page").
+		Long("HTTPS URL of a page you host in place of Nuon's setup page. AWS Marketplace sends buyers there after they subscribe. Nuon sets it on the listing. Leave it unset to use Nuon's page.").
+		Example("https://app.acme.example.com/marketplace/setup").
+		Field("launch_url").Short("your own launch page").
+		Long("HTTPS URL of a page you host in place of Nuon's launch page. AWS Marketplace sends buyers there from Launch your software. Nuon sets it on the listing. Leave it unset to use Nuon's page.").
+		Example("https://app.acme.example.com/marketplace/launch").
 		Field("stack_input_defaults").Short("stack values for inputs left empty").
 		Long("Values the install stack uses for inputs that are empty when the buyer launches, by input name. One template serves every buyer, so a config cannot branch on whether an input is set: a condition on an input always takes the branch for a set input. A value may use {{.nuon.install.id}} and template functions. The input itself stays empty on the install.").
 		Field("workload_boundaries").Short("permissions boundaries for roles the app creates").
@@ -136,6 +145,12 @@ func (a *AWSMarketplaceConfig) Validate() error {
 			}
 		}
 	}
+	if err := validateAWSMarketplacePageURL("fulfillment_url", a.FulfillmentURL); err != nil {
+		return err
+	}
+	if err := validateAWSMarketplacePageURL("launch_url", a.LaunchURL); err != nil {
+		return err
+	}
 	names := map[string]bool{}
 	for _, b := range a.WorkloadBoundaries {
 		if !awsMarketplaceWorkloadBoundaryNamePattern.MatchString(b.Name) || names[b.Name] {
@@ -149,6 +164,19 @@ func (a *AWSMarketplaceConfig) Validate() error {
 		}
 	}
 	return a.Listing.Validate()
+}
+
+func validateAWSMarketplacePageURL(field, raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "# \t\r\n") {
+		return ErrConfig{
+			Description: fmt.Sprintf("aws_marketplace %s is invalid, must be an absolute https URL without credentials or a fragment, such as https://app.example.com/marketplace", field),
+		}
+	}
+	return nil
 }
 
 // ResourceTagDomainOrDefault returns resource_tag_domain, or nuon.co when unset.

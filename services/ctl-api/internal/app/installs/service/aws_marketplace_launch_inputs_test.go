@@ -23,9 +23,13 @@ func (s *InstallsServiceTestSuite) launchPage(cfg *app.AppAWSMarketplaceConfig, 
 	cctx.SetAccountGinContext(ctx, s.testAcc)
 	cctx.SetAccountIDGinContext(ctx, s.testAcc.ID)
 	page := &marketplacePage{}
-	asked, err := s.installsService.marketplaceLaunchInputs(ctx, page, cfg, install)
+	launch, err := s.installsService.askMarketplaceLaunchInputs(ctx, cfg, install, postedLaunchInputs(ctx))
 	require.NoError(s.T(), err)
-	return page, asked
+	if launch == nil {
+		return page, false
+	}
+	page.showLaunch(launch)
+	return page, true
 }
 
 func (s *InstallsServiceTestSuite) TestMarketplaceLaunchInputs() {
