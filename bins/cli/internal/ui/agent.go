@@ -43,13 +43,6 @@ func MachineErrorEmitted() bool { return machineErrorEmitted }
 // ResetMachineErrorEmitted clears the emitted flag between invocations or tests.
 func ResetMachineErrorEmitted() { machineErrorEmitted = false }
 
-// AgentErrorEmitted reports whether an agent error envelope has already been
-// written to stdout in this invocation.
-func AgentErrorEmitted() bool { return machineErrorEmitted }
-
-// ResetAgentErrorEmitted clears the emitted flag between invocations or tests.
-func ResetAgentErrorEmitted() { machineErrorEmitted = false }
-
 func emitAgentSuccess(data interface{}) {
 	emitAgent(agentEnvelope{OK: true, Data: data})
 }

@@ -34,7 +34,8 @@ func TestFangErrorHandlerMachineOutputRouting(t *testing.T) {
 		root.PersistentFlags().StringVar(&Output, "output", OutputTable, "output format")
 		root.PersistentFlags().BoolVarP(&PrintJSON, "json", "j", false, "print output as json")
 
-		var target, optA, optB string
+		var target, name, optA, optB string
+		var limit int
 		checkCmd := &cobra.Command{
 			Use:               "check",
 			Args:              cobra.NoArgs,
@@ -43,6 +44,8 @@ func TestFangErrorHandlerMachineOutputRouting(t *testing.T) {
 		}
 		checkCmd.Flags().StringVar(&target, "target", "", "required target")
 		_ = checkCmd.MarkFlagRequired("target")
+		checkCmd.Flags().StringVar(&name, "name", "", "optional name")
+		checkCmd.Flags().IntVar(&limit, "limit", 0, "optional limit")
 		checkCmd.Flags().StringVar(&optA, "opt-a", "", "option A")
 		checkCmd.Flags().StringVar(&optB, "opt-b", "", "option B")
 		checkCmd.MarkFlagsOneRequired("opt-a", "opt-b")
@@ -84,7 +87,7 @@ func TestFangErrorHandlerMachineOutputRouting(t *testing.T) {
 			context.Background(),
 			root,
 			fang.WithoutVersion(),
-			fang.WithErrorHandler(newFangErrorHandler(args)),
+			fang.WithErrorHandler(newFangErrorHandler(root, args)),
 		)
 		os.Stdout = prevStdout
 		_, seekErr := file.Seek(0, io.SeekStart)
@@ -186,6 +189,46 @@ func TestFangErrorHandlerMachineOutputRouting(t *testing.T) {
 		require.Error(t, err)
 		require.Empty(t, stdout)
 		require.Contains(t, strings.ToLower(stderr), "unknown flag: --wrong")
+	})
+
+	t.Run("value of another flag is not treated as --output=json", func(t *testing.T) {
+		stdout, stderr, err := run(t, "", []string{"check", "--name", "--output=json", "--wrong"})
+		require.Error(t, err)
+		require.Empty(t, stdout)
+		require.Contains(t, strings.ToLower(stderr), "unknown flag: --wrong")
+	})
+
+	t.Run("pflag boolean variants --json=1 and -j=true emit JSON error", func(t *testing.T) {
+		for _, flag := range []string{"--json=1", "-j=true"} {
+			stdout, stderr, err := run(t, "", []string{"check", "--wrong", flag})
+			require.Error(t, err)
+			require.Empty(t, stderr)
+			var got struct {
+				Error string `json:"error"`
+			}
+			decodeSingleJSON(t, stdout, &got)
+			require.Contains(t, got.Error, "unknown flag: --wrong")
+		}
+	})
+
+	t.Run("pflag boolean false variants do not enable JSON error output", func(t *testing.T) {
+		for _, flag := range []string{"--json=0", "-j=false"} {
+			stdout, stderr, err := run(t, "", []string{"check", "--wrong", flag})
+			require.Error(t, err)
+			require.Empty(t, stdout)
+			require.Contains(t, strings.ToLower(stderr), "unknown flag: --wrong")
+		}
+	})
+
+	t.Run("invalid typed flag before --output json still emits JSON error", func(t *testing.T) {
+		stdout, stderr, err := run(t, "", []string{"check", "--limit", "notanint", "--output", "json"})
+		require.Error(t, err)
+		require.Empty(t, stderr)
+		var got struct {
+			Error string `json:"error"`
+		}
+		decodeSingleJSON(t, stdout, &got)
+		require.Contains(t, got.Error, "invalid argument")
 	})
 
 	t.Run("already emitted JSON error is not emitted twice by fangErrorHandler", func(t *testing.T) {
