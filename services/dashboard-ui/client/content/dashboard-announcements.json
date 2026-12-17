@@ -1,14 +1,14 @@
 {
   "announcements": [
     {
-      "id": "app-roles-path-filters-046",
-      "title": "App Roles, Path Filters, and Runbook Lifecycle Actions",
-      "date": "December 11, 2026",
-      "description": "Give teammates access to one app, start app branch runs only for the files that matter, and run lifecycle actions from runbook steps.",
+      "id": "image-updates-marketplace-team-access-047",
+      "title": "Image Update Runs, AWS Marketplace, and Team Access",
+      "date": "December 17, 2026",
+      "description": "New image tags roll out on their own, sell your app through AWS Marketplace in preview, and change a teammate's access from the dashboard.",
       "ctaText": "Learn more",
-      "ctaUrl": "https://docs.nuon.co/updates/046-app-roles-path-filters",
-      "image": "/images/announcements/nuon-changelog-046.png",
-      "imageDark": "/images/announcements/nuon-changelog-046.png",
+      "ctaUrl": "https://docs.nuon.co/updates/047-image-updates-marketplace-team-access",
+      "image": "/images/announcements/nuon-changelog-047.png",
+      "imageDark": "/images/announcements/nuon-changelog-047.png",
       "dismissible": false
     },
     {
