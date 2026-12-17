@@ -64,6 +64,7 @@ type cli struct {
 	currentUserOnce sync.Once
 	currentUser     *models.AppAccount
 	currentUserErr  error
+	exitFunc        func(int)
 }
 
 // Cached per process: the response carries every role the account holds, and
