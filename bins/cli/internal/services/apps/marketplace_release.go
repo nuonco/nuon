@@ -382,11 +382,12 @@ func (s *Service) copyMarketplaceAppImages(ctx context.Context, appID string, op
 			return nil, fmt.Errorf("invalid AWS Marketplace destination %q for build %s", target.Destination, target.BuildID)
 		}
 		img, err := releaseCopyAppImage(ctx, marketplacecopy.Request{
-			Source:          src,
-			Destination:     dst,
-			SourceKeychain:  authn.DefaultKeychain,
-			DestinationAuth: seller,
-			DryRun:          opts.DryRun,
+			Source:                  src,
+			Destination:             dst,
+			SourceKeychain:          authn.DefaultKeychain,
+			AnonymousSourceFallback: true,
+			DestinationAuth:         seller,
+			DryRun:                  opts.DryRun,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("unable to copy %s to %s: %w", src, dst, err)

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/distribution/reference"
 	"github.com/opencontainers/go-digest"
 	"go.temporal.io/sdk/workflow"
@@ -34,13 +35,15 @@ type ResolveMarketplaceOCIArtifactResponse struct {
 
 const resolveMarketplaceOCIArtifactChange = "resolve-marketplace-oci-artifact-v1"
 
+const MarketplaceScanTimeout = 2 * time.Hour
+
 // MaybeResolveMarketplaceOCIArtifact skips the activity when replaying a workflow
 // history recorded before the activity existed.
 func MaybeResolveMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarketplaceOCIArtifactRequest) (*ResolveMarketplaceOCIArtifactResponse, error) {
 	if workflow.GetVersion(ctx, resolveMarketplaceOCIArtifactChange, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 		return &ResolveMarketplaceOCIArtifactResponse{}, nil
 	}
-	return WaitForMarketplaceOCIArtifact(ctx, req, 30*time.Minute)
+	return WaitForMarketplaceOCIArtifact(ctx, req, MarketplaceScanTimeout)
 }
 
 func WaitForMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarketplaceOCIArtifactRequest, timeout time.Duration) (*ResolveMarketplaceOCIArtifactResponse, error) {
@@ -121,6 +124,9 @@ func (a *Activities) refreshMarketplaceImageScan(ctx context.Context, install *a
 		return fmt.Errorf("unable to load AWS Marketplace seller credentials: %w", err)
 	}
 	_, err = listings.RefreshChangeSet(ctx, a.db, a.l, awsmarketplace.NewCatalog(cfg), &cs, 30*time.Second)
+	if err != nil && retry.NewStandard().IsErrorRetryable(err) {
+		return nil
+	}
 	return err
 }
 

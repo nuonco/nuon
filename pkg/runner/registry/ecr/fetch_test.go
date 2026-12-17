@@ -3,10 +3,11 @@ package ecr
 import (
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	ecrauthorization "github.com/nuonco/nuon/pkg/aws/ecr-authorization"
 	"github.com/nuonco/nuon/pkg/oci/marketplacecopy"
 	"github.com/nuonco/nuon/pkg/plugins/configs"
-	"github.com/stretchr/testify/require"
 )
 
 func TestMarketplaceAccessInfo(t *testing.T) {

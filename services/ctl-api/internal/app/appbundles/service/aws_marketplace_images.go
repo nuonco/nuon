@@ -100,7 +100,7 @@ func (s *service) trackImageRelease(ctx context.Context, cs *app.AppAWSMarketpla
 		}
 		for _, target := range targets {
 			repo, _, _ := strings.Cut(target.Destination, ":")
-			if err := tx.Model(&app.ComponentBuild{}).
+			result := tx.Model(&app.ComponentBuild{}).
 				Where(app.ComponentBuild{OrgID: cs.OrgID, ID: target.BuildID}).
 				Where("marketplace_repository IS NULL OR marketplace_repository = ''").
 				Where("COALESCE(marketplace_change_set_id, '') = '' OR (marketplace_scan_failed AND marketplace_change_set_id <> ?)", cs.ChangeSetID).
@@ -108,8 +108,19 @@ func (s *service) trackImageRelease(ctx context.Context, cs *app.AppAWSMarketpla
 					"marketplace_pending_repository": repo,
 					"marketplace_change_set_id":      cs.ChangeSetID,
 					"marketplace_scan_failed":        false,
-				}).Error; err != nil {
+				})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 0 {
+				continue
+			}
+			var build app.ComponentBuild
+			if err := tx.Where(app.ComponentBuild{OrgID: cs.OrgID, ID: target.BuildID}).First(&build).Error; err != nil {
 				return err
+			}
+			if build.MarketplaceRepository != repo && (build.MarketplaceChangeSetID != cs.ChangeSetID || build.MarketplacePendingRepository != repo) {
+				return fmt.Errorf("build %s conflicts with another Marketplace release (change set %s)", target.BuildID, build.MarketplaceChangeSetID)
 			}
 		}
 		return nil

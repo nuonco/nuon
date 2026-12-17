@@ -181,6 +181,21 @@ func (s *service) CreateAppAWSMarketplaceContainerVersion(ctx *gin.Context) {
 	}
 	var targets []AWSMarketplaceImageTarget
 	if len(req.AppBuildIDs) > 0 {
+		pending, err := listings.PendingProductChangeSet(reqCtx, s.db, mp.AppID, mp.ContainerProductID)
+		if err != nil {
+			ctx.Error(err)
+			return
+		}
+		if pending != nil {
+			if _, err := listings.RefreshChangeSet(reqCtx, s.db, s.l, catalog, pending, 0); err != nil {
+				ctx.Error(marketplaceCatalogError(err))
+				return
+			}
+			if !pending.Status.Terminal() {
+				ctx.Error(stderr.ErrConflict{Err: fmt.Errorf("pending change set %s", pending.ChangeSetID), Description: fmt.Sprintf("wait for AWS Marketplace change set %s to finish before releasing app images", pending.ChangeSetID)})
+				return
+			}
+		}
 		targets, err = s.marketplaceImageTargets(reqCtx, mp)
 		if err != nil {
 			ctx.Error(err)

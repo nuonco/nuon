@@ -314,6 +314,7 @@ func TestMarketplaceReleaseAppImages(t *testing.T) {
 			require.IsType(t, name.Digest{}, req.Source)
 			require.Equal(t, h.client.targets[i].Source, req.Source.String())
 			require.Equal(t, authn.DefaultKeychain, req.SourceKeychain)
+			require.True(t, req.AnonymousSourceFallback)
 			require.Same(t, seller, req.DestinationAuth)
 			require.Nil(t, req.SourceOptions)
 			require.Nil(t, req.DestinationOptions)

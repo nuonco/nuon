@@ -26,6 +26,13 @@ const (
 	fakeSyncTag         = "v1.2.3"
 )
 
+func MarketplaceSyncOptions(install *app.Install) *workflow.ChildWorkflowOptions {
+	if !app.IsAWSMarketplaceInstall(install) {
+		return nil
+	}
+	return &workflow.ChildWorkflowOptions{WorkflowExecutionTimeout: activities.MarketplaceScanTimeout + 5*time.Minute}
+}
+
 func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanRequest) (*plantypes.SyncOCIPlan, error) {
 	version := workflow.GetVersion(ctx, "sync-plan-skip-marketplace-resolve", workflow.DefaultVersion, 2)
 	if version == workflow.DefaultVersion {
@@ -49,7 +56,7 @@ func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanReques
 	if version >= 2 && compBuild.ComponentConfigConnection.Type.IsImage() {
 		res, err := activities.WaitForMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
 			InstallID: req.InstallID, InstallDeployID: req.InstallDeployID,
-		}, 3*time.Minute)
+		}, activities.MarketplaceScanTimeout)
 		if err != nil {
 			return nil, errors.Wrap(err, "unable to resolve AWS Marketplace image source")
 		}
