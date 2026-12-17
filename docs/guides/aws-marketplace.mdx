@@ -16,7 +16,8 @@ customer.
    also creates the S3 bucket that holds Quick Launch templates.
 3. `aws_marketplace.toml` in your app config points the app at the product, the connection and the bucket.
 4. `nuon marketplace stage --submit` compiles the install stack into a Quick Launch template, uploads it, and points the
-   listing at it. It also sets the listing's fulfillment and launch URLs to your control plane.
+   listing at it. It also sets the listing's fulfillment and launch URLs to your control plane, or to your own URLs when
+   `fulfillment_url` or `launch_url` is set.
 5. When a buyer subscribes, AWS sends them to the fulfillment URL. Nuon creates the install and sends the buyer to
    Quick Launch, which deploys the stack in their account. The stack phones home and the install provisions.
 
@@ -228,8 +229,9 @@ from the seller account:
 1. Set the visibility to **Limited** while you test, and add your test buyer accounts to the allowlist. Only allowlisted
    accounts can see a limited listing.
 2. Add a free or contract offer, so a test subscription costs nothing.
-3. For the fulfillment URL, enter `https://<your control plane API host>/v1/aws-marketplace/fulfillment`, for example
-   `https://api.nuon.co/v1/aws-marketplace/fulfillment`. Nuon keeps it correct from then on.
+3. For the fulfillment URL, enter `https://<your control plane API host>/v1/aws-marketplace/fulfillment` (for example
+   `https://api.nuon.co/v1/aws-marketplace/fulfillment`), or your own setup page URL if you set `fulfillment_url`. Nuon
+   keeps it in sync with config from then on.
 
 Note the product ID (`prod-...`). Quick Launch comes later, once Nuon has a template to give it.
 
@@ -330,8 +332,8 @@ nuon marketplace stage --output json
 The output includes `template_url`, the S3 URL of the compiled template in your package bucket.
 
 The first time only, turn on Quick Launch for the product in the Management Portal. Use `template_url` as the
-CloudFormation template and `https://<your control plane API host>/v1/aws-marketplace/launch` as the launch URL. After
-that, publish every stack change with:
+CloudFormation template and `https://<your control plane API host>/v1/aws-marketplace/launch` (or your own `launch_url`)
+as the launch URL. After that, publish every stack change with:
 
 ```bash
 nuon marketplace stage --submit
@@ -340,7 +342,8 @@ nuon marketplace stage --submit
 `stage` uploads a new package only when the stack changed. A new app config with the same stack does not produce a new
 template. Pass `--force` to upload and submit anyway. `--submit` starts an AWS Marketplace change set that adds the
 new template to Quick Launch, titled with your app name and the date (`<app> 2026-12-16`, then `.2` for a second
-template that day), and sets the fulfillment and launch URLs to your control plane. Follow it until it finishes:
+template that day), and sets the fulfillment and launch URLs to your control plane, or to your own URLs when
+`fulfillment_url` or `launch_url` is set. Follow it until it finishes:
 
 ```bash
 nuon marketplace change-set <change set id> --wait
@@ -447,6 +450,162 @@ parameter accepts only `true`, and `enabled_in_stack = false` on the deprovision
 template. The provision and maintenance roles stay optional. A stack launched from an earlier template with the
 deprovision role disabled has to be updated to the current template, with `EnableRunnerDeprovision` set to `true`,
 before it can be deleted cleanly.
+
+## Host your own setup and launch pages
+
+By default, AWS Marketplace sends buyers to pages served by your control plane. You can host your own setup
+(fulfillment) page, launch page, or both, and have your backend call the Nuon API for agreement verification, install
+creation, launch values, and deploy progress.
+
+### Configure the URLs
+
+Add `fulfillment_url`, `launch_url`, or both to `aws_marketplace.toml`:
+
+```toml aws_marketplace.toml
+fulfillment_url = "https://app.acme.example.com/marketplace/setup"
+launch_url      = "https://app.acme.example.com/marketplace/launch"
+```
+
+Both must be absolute `https://` URLs with no credentials or fragment. Leave either unset to keep Nuon's page for that
+step.
+
+After syncing the config, run `nuon marketplace stage --submit` to apply a URL change on the listing. Each submit starts
+one AWS Marketplace change set, so a product that also has a plain delivery option (in addition to Quick Launch) may
+need a second `nuon marketplace stage --submit` once the first change set finishes.
+
+### Authentication
+
+Create a [service account](/concepts/service-accounts) for your backend and assign it **App Editor** scoped to this app.
+Send its token in `Authorization: Bearer <token>` and your org ID in `X-Nuon-Org-ID` on every call. Never expose the
+token to the browser.
+
+### Sequence
+
+1. **Setup page (`fulfillment_url`).** When a buyer subscribes and chooses **Set up your account**, AWS Marketplace
+   sends them to your setup URL with a form POST containing `x-amzn-marketplace-token`,
+   `x-amzn-marketplace-agreement-id`, and `x-amzn-marketplace-product-id`.
+2. Your backend calls `POST /v1/apps/<app id>/aws-marketplace/enroll` with `registration_token`, `agreement_id`, and
+   `product_id`.
+3. If the response status is `addon_required`, send the buyer to `add_on_url` and recheck once they subscribe. If it is
+   `region_required`, show a form with the returned `regions` and `inputs`, then post the buyer's choices back to
+   `enroll` with `region` and `inputs`. `enroll` returns `400` for any other
+   region or input.
+4. Once an install exists, poll `enroll` until `status` is `ready`. Nuon only shares the launch values with AWS
+   Marketplace when `enroll` reaches `ready`. Show the buyer `stack_name`, `region`, and a link to `launch_url` (AWS
+   Quick Launch). The buyer must set the CloudFormation stack name to `stack_name`.
+5. **Launch page (`launch_url`).** After the buyer launches the stack and chooses **Launch your software**, AWS sends
+   them to your launch URL. Your backend calls `POST /v1/apps/<app id>/aws-marketplace/launch` with `registration_token`,
+   `agreement_id`, and `product_id`.
+6. If `status` is `inputs_required`, show the returned `inputs` (or supply values your backend already knows, such as a
+   one-time token) and post them to `launch` in `inputs`. Poll `launch` while `status` is `stack_pending` or
+   `deploying` until it reaches `ready`, then send the buyer to `app_url`.
+
+### Enroll statuses
+
+`POST /v1/apps/{app_id}/aws-marketplace/enroll` returns `200` with `status`, `account_id`, `agreement_id`, `product_id`,
+`stack_name`, `launch_url`, and (once created) `install_id` and `region`.
+
+| `status` | Meaning | Also returned |
+| --- | --- | --- |
+| `addon_required` | Buyer hasn't subscribed to the container add-on yet | `add_on_url` |
+| `region_required` | Ask the buyer for a region and any `buyer_inputs` | `regions`, `inputs` (non-sensitive only) |
+| `setup_incomplete` | Buyer hasn't finished Quick Launch step 1 in AWS (`AWSServiceRoleForMarketplaceDeployment`) | |
+| `pending` | Install is creating its runner and stack version; poll again | |
+| `ready` | Launch values have been shared with AWS Quick Launch | |
+
+### Launch statuses
+
+`POST /v1/apps/{app_id}/aws-marketplace/launch` returns `200` with `status`, `account_id`, `agreement_id`, `product_id`,
+and (when an install exists) `install_id` and `region`.
+
+| `status` | Meaning | Also returned |
+| --- | --- | --- |
+| `install_not_found` | No install for this agreement on this app yet; send buyer to setup | |
+| `stack_pending` | Stack or runner isn't active yet | `steps` |
+| `inputs_required` | Runner is active and waiting for `launch_inputs`, or the last deploy failed and can be retried | `inputs` (with `name`, `label`, `description`, `required`, `sensitive`) |
+| `deploying` | Sandbox and components are deploying | `steps` |
+| `failed` | Setup needs attention | `steps` |
+| `ready` | App is up | `steps`, `app_url` |
+
+Sending `inputs` while `status` is `inputs_required` saves them and starts the deploy (returning `400` if any are
+missing or invalid). Inputs sent in any other status are ignored, so a repeat call doesn't start a second deploy while one
+is running or has succeeded.
+
+If a deploy fails and the app has `launch_inputs`, `status` goes back to `inputs_required`. Sending `inputs` then cancels
+the failed deploy and starts a new one. Send `inputs` only when the buyer submits or asks to retry, never on every poll, or
+a failing deploy restarts each time.
+
+### Example backend handlers
+
+```ts
+const NUON_API = "https://api.nuon.co";
+const APP_ID = process.env.NUON_APP_ID!;
+const ORG_ID = process.env.NUON_ORG_ID!;
+const TOKEN = process.env.NUON_API_TOKEN!;
+
+async function callNuon(path: string, body: Record<string, unknown>) {
+  const res = await fetch(`${NUON_API}/v1/apps/${APP_ID}/aws-marketplace/${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${TOKEN}`,
+      "X-Nuon-Org-ID": ORG_ID,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`nuon ${path} failed: ${res.status}`);
+  return res.json();
+}
+
+// POST /marketplace/setup (exempt from CSRF checks)
+export async function handleSetup(form: FormData) {
+  const region = form.get("region")?.toString() || undefined;
+  const inputs = region ? collectInputs(form) : undefined;
+  const enrollment = await callNuon("enroll", {
+    registration_token: form.get("x-amzn-marketplace-token")?.toString(),
+    agreement_id: form.get("x-amzn-marketplace-agreement-id")?.toString(),
+    product_id: form.get("x-amzn-marketplace-product-id")?.toString(),
+    region,
+    inputs,
+  });
+  // Render by enrollment.status:
+  // - addon_required: link to enrollment.add_on_url
+  // - region_required: form with enrollment.regions and enrollment.inputs
+  // - setup_incomplete / pending: ask buyer to complete step 1 or poll again
+  // - ready: show enrollment.stack_name, enrollment.region, and link to enrollment.launch_url
+  return enrollment;
+}
+
+// POST /marketplace/launch (exempt from CSRF checks)
+export async function handleLaunch(form: FormData) {
+  const inputs = form.get("submit_inputs") ? collectLaunchInputs(form) : undefined;
+  const launch = await callNuon("launch", {
+    registration_token: form.get("x-amzn-marketplace-token")?.toString(),
+    agreement_id: form.get("x-amzn-marketplace-agreement-id")?.toString(),
+    product_id: form.get("x-amzn-marketplace-product-id")?.toString(),
+    inputs,
+  });
+  // Render by launch.status:
+  // - install_not_found: send buyer back to setup
+  // - inputs_required: form with launch.inputs (use password inputs when input.sensitive is true)
+  // - stack_pending / deploying: show launch.steps and poll again
+  // - failed: show launch.steps and support instructions
+  // - ready: show launch.steps and link to launch.app_url
+  return launch;
+}
+```
+
+### Rules for your pages
+
+- AWS Marketplace sends the buyer to your setup page with a **form POST** holding `x-amzn-marketplace-token`,
+  `x-amzn-marketplace-agreement-id`, and `x-amzn-marketplace-product-id`. Both routes must accept POST without a CSRF
+  token. Test the launch page with a limited listing before you publish, to confirm it receives the same fields.
+- Call Nuon from your **backend only**. The Nuon API token must never reach the browser.
+- Treat `x-amzn-marketplace-token` as a secret. Don't log it or put it in a URL.
+- Don't trust any account or agreement ID posted by the browser. Nuon verifies the token and agreement with AWS and
+  returns the real `account_id`.
+- Poll `enroll` until `status` is `ready`; AWS only receives the launch values then.
+- Tell the buyer to set the CloudFormation stack name to the returned `stack_name`.
 
 ## Self-hosted control planes
 
