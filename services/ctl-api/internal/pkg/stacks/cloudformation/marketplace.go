@@ -1533,11 +1533,11 @@ def token():
     return json.loads(secret)["phone_home_token"]
 
 
-def deprovision(event):
+def deprovision(event, hand_off=False):
     resp = http.request(
         "POST",
         os.environ["NUON_DEPROVISION_URL"],
-        body=json.dumps({"request_id": event["RequestId"], "workflow_id": event.get("NuonWorkflowId", "")}).encode("utf-8"),
+        body=json.dumps({"request_id": event["RequestId"], "workflow_id": event.get("NuonWorkflowId", ""), "hand_off": hand_off}).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + token()},
         timeout=30.0,
     )
@@ -1578,9 +1578,13 @@ def handler(event, context):
 
     if time.time() - event["NuonStartedAt"] >= DEADLINE_SECONDS:
         if event["ResourceProperties"].get("OnTimeout") == "continue":
+            try:
+                deprovision(event, hand_off=True)
+            except Exception as e:
+                print("hand off failed:", e)
             cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "deprovision")
             return
-        reason = "Nuon is still deprovisioning. Wait for cleanup to succeed, then retry Delete on this stack. Do not force delete it."
+        reason = "Nuon deprovision %s is still running. Wait for it to finish, or have it cancelled in Nuon if it is stuck, then retry Delete. Do not force delete this stack." % event.get("NuonWorkflowId", "")
         cfnresponse.send(event, context, cfnresponse.FAILED, {}, "deprovision", reason=reason)
         return
     boto3.client("lambda").invoke(

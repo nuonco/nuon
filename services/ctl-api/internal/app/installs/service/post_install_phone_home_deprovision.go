@@ -23,10 +23,15 @@ import (
 )
 
 type InstallPhoneHomeDeprovisionRequest struct {
+	// RequestID identifies one wait of a stack delete. A new ID joins the running
+	// deprovision, or the last successful one if nothing was deployed since. It starts
+	// a new one only when there is none to join or the last one failed or was cancelled.
 	RequestID string `json:"request_id" validate:"required,max=200"`
 	// WorkflowID is the deprovision an earlier poll returned, so later polls keep
 	// reporting on the same one.
 	WorkflowID string `json:"workflow_id,omitempty" validate:"omitempty,max=100"`
+	// HandOff says this wait is timing out and the next one takes over WorkflowID.
+	HandOff bool `json:"hand_off,omitempty"`
 }
 
 type InstallPhoneHomeDeprovisionResponse struct {
@@ -111,10 +116,18 @@ func (s *service) stackDeprovision(ctx context.Context, install *app.Install, re
 			ID: req.WorkflowID, Type: app.WorkflowTypeDeprovision,
 			OrgID: install.OrgID, OwnerType: "installs", OwnerID: install.ID,
 		}).Where("plan_only = ?", false).First(&wf).Error
-		return &wf, err
+		if err != nil {
+			return nil, fmt.Errorf("unable to get deprovision: %w", err)
+		}
+		if req.HandOff {
+			if err := s.helpers.HandOffStackDeprovision(ctx, wf.ID); err != nil {
+				return nil, err
+			}
+		}
+		return &wf, nil
 	}
 
-	existing, err := s.helpers.ReusableStackDeprovision(ctx, install)
+	existing, err := s.helpers.ReusableStackDeprovision(ctx, install, req.RequestID)
 	if err != nil {
 		return nil, fmt.Errorf("unable to look up running deprovision: %w", err)
 	}

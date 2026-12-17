@@ -279,11 +279,11 @@ print(json.dumps(out))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "run.py"), []byte(harness), 0o600))
 
 	type result struct {
-		Status  string              `json:"status"`
-		Reason  string              `json:"reason"`
-		Elapsed float64             `json:"elapsed"`
-		Invokes int                 `json:"invokes"`
-		Bodies  []map[string]string `json:"bodies"`
+		Status  string           `json:"status"`
+		Reason  string           `json:"reason"`
+		Elapsed float64          `json:"elapsed"`
+		Invokes int              `json:"invokes"`
+		Bodies  []map[string]any `json:"bodies"`
 	}
 	run := func(t *testing.T, c map[string]any) result {
 		cmd := exec.Command("python3", filepath.Join(dir, "run.py"), string(mustJSON(t, c)))
@@ -304,12 +304,17 @@ print(json.dumps(out))
 		assert.Less(t, res.Elapsed, 3600.0, "must answer before ServiceTimeout")
 		assert.Positive(t, res.Invokes)
 		assert.Empty(t, res.Bodies[0]["workflow_id"])
-		assert.Equal(t, "wf-1", res.Bodies[len(res.Bodies)-1]["workflow_id"])
+		last := res.Bodies[len(res.Bodies)-1]
+		assert.Equal(t, "wf-1", last["workflow_id"])
+		assert.Equal(t, true, last["hand_off"])
+		assert.Equal(t, false, res.Bodies[len(res.Bodies)-2]["hand_off"])
 	})
 	t.Run("the last wait fails on timeout", func(t *testing.T) {
 		res := run(t, map[string]any{})
 		assert.Equal(t, "FAILED", res.Status)
-		assert.Contains(t, res.Reason, "retry Delete")
+		assert.Contains(t, res.Reason, "wf-1")
+		assert.Contains(t, res.Reason, "cancelled in Nuon")
+		assert.Equal(t, false, res.Bodies[len(res.Bodies)-1]["hand_off"])
 	})
 	t.Run("a failed deprovision fails every wait", func(t *testing.T) {
 		res := run(t, map[string]any{"finish_at": 3, "final": "error", "props": map[string]any{"OnTimeout": "continue"}})

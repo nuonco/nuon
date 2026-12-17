@@ -149,9 +149,27 @@ func (h *Helpers) MarketplaceDeprovisionWorkflow(ctx context.Context, install *a
 	return wf, nil
 }
 
-// ReusableStackDeprovision returns the install's running deprovision, or its last
-// successful one when nothing has been deployed since.
-func (h *Helpers) ReusableStackDeprovision(ctx context.Context, install *app.Install) (*app.Workflow, error) {
+// stackDeleteHandoffKey marks a deprovision that one stack wait passed on to the next.
+// It holds the request ID of the wait that took over, or is empty until one does.
+const stackDeleteHandoffKey = "stack_delete_handoff"
+
+func (h *Helpers) HandOffStackDeprovision(ctx context.Context, workflowID string) error {
+	return h.setStackDeleteHandoff(ctx, workflowID, "")
+}
+
+func (h *Helpers) setStackDeleteHandoff(ctx context.Context, workflowID, requestID string) error {
+	if err := h.db.WithContext(ctx).Model(&app.Workflow{}).
+		Where(app.Workflow{ID: workflowID}).
+		Update("metadata", gorm.Expr("coalesce(metadata, ''::hstore) || hstore(?, ?)", stackDeleteHandoffKey, requestID)).Error; err != nil {
+		return fmt.Errorf("unable to record stack delete handoff: %w", err)
+	}
+	return nil
+}
+
+// ReusableStackDeprovision returns the deprovision a new stack delete request should
+// report on: the running one, the last successful one when nothing has been deployed
+// since, or a failed one the previous wait handed to this request.
+func (h *Helpers) ReusableStackDeprovision(ctx context.Context, install *app.Install, requestID string) (*app.Workflow, error) {
 	workflows := h.db.WithContext(ctx).
 		Where(app.Workflow{OrgID: install.OrgID, OwnerType: "installs", OwnerID: install.ID}).
 		Where("plan_only = ?", false).Session(&gorm.Session{})
@@ -161,10 +179,20 @@ func (h *Helpers) ReusableStackDeprovision(ctx context.Context, install *app.Ins
 	if res.Error != nil || res.RowsAffected == 0 {
 		return nil, res.Error
 	}
+	taker, handedOff := workflowMetadataMap(&last)[stackDeleteHandoffKey]
+	if handedOff && taker == "" {
+		if err := h.setStackDeleteHandoff(ctx, last.ID, requestID); err != nil {
+			return nil, err
+		}
+		taker = requestID
+	}
 	if last.FinishedAt.IsZero() {
 		return &last, nil
 	}
 	if last.Status.Status != app.StatusSuccess {
+		if handedOff && taker == requestID {
+			return &last, nil
+		}
 		return nil, nil
 	}
 	var newer []app.Workflow

@@ -182,7 +182,11 @@ func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionLiveInstallStillAuthe
 }
 
 func (s *InstallsServiceTestSuite) pollDeprovision(f deprovisionFixture, requestID, workflowID string) InstallPhoneHomeDeprovisionResponse {
-	body, err := json.Marshal(InstallPhoneHomeDeprovisionRequest{RequestID: requestID, WorkflowID: workflowID})
+	return s.sendDeprovision(f, InstallPhoneHomeDeprovisionRequest{RequestID: requestID, WorkflowID: workflowID})
+}
+
+func (s *InstallsServiceTestSuite) sendDeprovision(f deprovisionFixture, req InstallPhoneHomeDeprovisionRequest) InstallPhoneHomeDeprovisionResponse {
+	body, err := json.Marshal(req)
 	require.NoError(s.T(), err)
 	rr := s.postDeprovisionBody(s.installsService.RegisterPublicRoutes,
 		f.install.ID, f.stackVersion.PhoneHomeID, "Bearer "+f.token.Token, string(body))
@@ -265,4 +269,36 @@ func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionRejectsAnotherInstall
 	rr := s.postDeprovisionBody(s.installsService.RegisterPublicRoutes, f.install.ID, f.stackVersion.PhoneHomeID,
 		"Bearer "+f.token.Token, `{"request_id":"req-1","workflow_id":"`+foreign.ID+`"}`)
 	assert.Equal(s.T(), http.StatusNotFound, rr.Code, rr.Body.String())
+}
+
+func (s *InstallsServiceTestSuite) finishWorkflow(id string, status app.Status) {
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Workflow{ID: id}).
+		Updates(app.Workflow{FinishedAt: time.Now(), Status: app.CompositeStatus{Status: status}}).Error)
+}
+
+func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionReportsFailureBetweenWaits() {
+	f := s.newDeprovisionFixture()
+	first := s.pollDeprovision(f, "wait-5", "")
+	s.sendDeprovision(f, InstallPhoneHomeDeprovisionRequest{RequestID: "wait-5", WorkflowID: first.WorkflowID, HandOff: true})
+	s.finishWorkflow(first.WorkflowID, app.StatusError)
+
+	for range 2 {
+		next := s.pollDeprovision(f, "wait-4", "")
+		assert.Equal(s.T(), first.WorkflowID, next.WorkflowID, "the next wait reports the failure")
+		assert.True(s.T(), next.Finished)
+		assert.Equal(s.T(), app.StatusError, next.Status)
+	}
+
+	assert.NotEqual(s.T(), first.WorkflowID, s.pollDeprovision(f, "retry", "").WorkflowID,
+		"retrying the delete starts over")
+}
+
+func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionHandoffIsTakenOnce() {
+	f := s.newDeprovisionFixture()
+	first := s.pollDeprovision(f, "wait-5", "")
+	s.sendDeprovision(f, InstallPhoneHomeDeprovisionRequest{RequestID: "wait-5", WorkflowID: first.WorkflowID, HandOff: true})
+	assert.Equal(s.T(), first.WorkflowID, s.pollDeprovision(f, "wait-4", "").WorkflowID)
+	s.finishWorkflow(first.WorkflowID, app.StatusCancelled)
+
+	assert.NotEqual(s.T(), first.WorkflowID, s.pollDeprovision(f, "retry", "").WorkflowID)
 }

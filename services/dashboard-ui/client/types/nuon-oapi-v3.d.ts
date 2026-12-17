@@ -10912,6 +10912,13 @@ export interface components {
       updated_at?: string;
     };
     "service.InstallPhoneHomeDeprovisionRequest": {
+      /** @description HandOff says this wait is timing out and the next one takes over WorkflowID. */
+      hand_off?: boolean;
+      /**
+       * @description RequestID identifies one wait of a stack delete. A new ID joins the running
+       * deprovision, or the last successful one if nothing was deployed since. It starts
+       * a new one only when there is none to join or the last one failed or was cancelled.
+       */
       request_id: string;
       /**
        * @description WorkflowID is the deprovision an earlier poll returned, so later polls keep

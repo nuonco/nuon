@@ -19,7 +19,12 @@ import (
 // swagger:model service.InstallPhoneHomeDeprovisionRequest
 type ServiceInstallPhoneHomeDeprovisionRequest struct {
 
-	// request id
+	// HandOff says this wait is timing out and the next one takes over WorkflowID.
+	HandOff bool `json:"hand_off,omitempty"`
+
+	// RequestID identifies one wait of a stack delete. A new ID joins the running
+	// deprovision, or the last successful one if nothing was deployed since. It starts
+	// a new one only when there is none to join or the last one failed or was cancelled.
 	// Required: true
 	// Max Length: 200
 	RequestID *string `json:"request_id"`
