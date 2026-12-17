@@ -11,6 +11,10 @@ import (
 )
 
 func New(v *validator.Validate, cfg *internal.Config) (*github.Client, error) {
+	if !cfg.HasGitHubApp() {
+		return github.NewClient(nil), nil
+	}
+
 	ghClient, err := client.New(v,
 		client.WithAppID(cfg.GithubAppID),
 		client.WithAppKey([]byte(cfg.GithubAppKey)),

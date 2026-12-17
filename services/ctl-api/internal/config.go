@@ -376,8 +376,8 @@ type Config struct {
 	TemporalDeadlockDetectionTimeout      time.Duration `config:"temporal_deadlock_detection_timeout"`
 
 	// github configuration
-	GithubAppID            string `config:"github_app_id" validate:"required"`
-	GithubAppKey           string `config:"github_app_key" validate:"required"`
+	GithubAppID            string `config:"github_app_id"`
+	GithubAppKey           string `config:"github_app_key"`
 	GithubAppKeySecretName string `config:"github_app_key_secret_name" validate:"required"`
 	// OAuth client of the same GitHub App, used to confirm that the user who
 	// finished an install actually owns the installation_id they report.
@@ -1052,6 +1052,9 @@ func NewConfig() (*Config, error) {
 	if err := v.Struct(cfg); err != nil {
 		return nil, fmt.Errorf("unable to validate config: %w", err)
 	}
+	if err := validateGitHubAppCredentials(&cfg); err != nil {
+		return nil, err
+	}
 
 	if cfg.CORSAllowLoopbackOrigins && cfg.ServiceDeployment != "local" {
 		return nil, fmt.Errorf("cors_allow_loopback_origins is only allowed when service_deployment=local")
@@ -1126,6 +1129,19 @@ func validateBuildIsolationConfig(cfg *Config) error {
 		}
 	}
 	return nil
+}
+
+func validateGitHubAppCredentials(cfg *Config) error {
+	hasID := strings.TrimSpace(cfg.GithubAppID) != ""
+	hasKey := strings.TrimSpace(cfg.GithubAppKey) != ""
+	if hasID != hasKey {
+		return fmt.Errorf("github_app_id and github_app_key must both be set, or both be empty")
+	}
+	return nil
+}
+
+func (c *Config) HasGitHubApp() bool {
+	return strings.TrimSpace(c.GithubAppID) != "" && strings.TrimSpace(c.GithubAppKey) != ""
 }
 
 func (c *Config) BuildExecutorRunnerAPIURL() string {

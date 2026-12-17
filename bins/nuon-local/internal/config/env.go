@@ -82,16 +82,11 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 	if err != nil {
 		return err
 	}
-	var ghKeyPEM string
+	ghKeyPEM := ""
 	if v := firstNonEmpty(strings.TrimSpace(opts.GitHubAppKey), strings.TrimSpace(os.Getenv("NUON_LOCAL_GITHUB_APP_KEY"))); v != "" {
 		ghKeyPEM = strings.TrimRight(strings.ReplaceAll(v, `\n`, "\n"), "\n")
-	} else {
-		ghKeyPEM, err = generateThrowawayRSAPEM()
-		if err != nil {
-			return err
-		}
 	}
-	ghAppID := firstNonEmpty(strings.TrimSpace(opts.GitHubAppID), strings.TrimSpace(os.Getenv("NUON_LOCAL_GITHUB_APP_ID")), "1")
+	ghAppID := firstNonEmpty(strings.TrimSpace(opts.GitHubAppID), strings.TrimSpace(os.Getenv("NUON_LOCAL_GITHUB_APP_ID")))
 	ctlAPIImage := firstNonEmpty(opts.CTLAPIImage, os.Getenv("CTL_API_IMAGE"))
 	dashboardImage := firstNonEmpty(opts.DashboardUIImage, os.Getenv("DASHBOARD_UI_IMAGE"))
 	runnerImage := firstNonEmpty(opts.RunnerImage, os.Getenv("RUNNER_IMAGE"))
@@ -179,11 +174,8 @@ func EnsureEnv(paths Paths, opts EnvOptions) error {
 		"SEGMENT_WRITE_KEY=nuon-local-disabled",
 		"LOOPS_API_KEY=nuon-local-disabled",
 		"GITHUB_APP_ID=" + ghAppID,
-		// Raw PEM, quoted across lines: ctl-api parses the value as a PEM and
-		// does not decode base64.
 		"GITHUB_APP_KEY=\"" + ghKeyPEM + "\"",
-		// Dummy value: ctl-api requires a non-empty install ID at boot, and
-		// nothing in nuon-local depends on a real one.
+		"DISABLE_VCS_CONNECTION_OWNERSHIP_CHECK=true",
 		"INTEGRATION_GITHUB_INSTALL_ID=1",
 		"DNS_ROOT_DOMAIN=nuon-local.invalid",
 		"DNS_ZONE_ID=Z00000000000000000000",
@@ -274,8 +266,6 @@ func randomHex(nBytes int) (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// generateThrowawayRSAPEM returns a throwaway RSA PEM. It is not registered with
-// GitHub; it only lets ctl-api build its GitHub client at boot.
 func generateThrowawayRSAPEM() (string, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

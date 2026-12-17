@@ -17,24 +17,19 @@ var flagSkipSSO bool
 
 var startCmd = &cobra.Command{
 	Use:   "start",
-	Short: "Start the nuon-local Docker services, keeping AWS SSO refreshed if they use S3 and ECR",
+	Short: "Create local config if needed, then start the nuon-local Docker services",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		paths, err := resolvePaths()
 		if err != nil {
 			return err
 		}
 
-		if _, err := os.Stat(paths.EnvFile); err != nil {
-			if os.IsNotExist(err) {
-				return fmt.Errorf("no configuration found at %s; run `nuon-local init` first", paths.EnvFile)
-			}
-			return fmt.Errorf("stat %s: %w", paths.EnvFile, err)
+		opts, err := envOptionsFromFlags(false)
+		if err != nil {
+			return err
 		}
-
-		if flagComposeFile == "" && os.Getenv(config.EnvComposeFile) == "" {
-			if err := config.ExtractAssets(paths.StateDir); err != nil {
-				return fmt.Errorf("extract stack files: %w", err)
-			}
+		if err := prepareStack(paths, opts); err != nil {
+			return err
 		}
 
 		runner := compose.Runner{Paths: paths}
