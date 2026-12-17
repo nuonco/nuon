@@ -71,8 +71,19 @@ func (view *InstallReconcile) pinTarget(stage int, trigger, driftKind, predecess
 	if source.ID != "" && !slices.Contains(evidence.Sources, source) {
 		evidence.Sources = append(evidence.Sources, source)
 	}
+	for _, hold := range view.Freezes {
+		excluded := app.ReconcileFreezeExclusion{FreezeID: hold.ID, Origin: hold.ResourceName, Reason: hold.Reason, Resources: map[string]string{}}
+		for _, r := range view.Resources {
+			if r.Stage >= stage && slices.Contains(r.FrozenBy, hold.ResourceID) {
+				excluded.Resources[r.ID] = r.Name
+			}
+		}
+		if len(excluded.Resources) > 0 {
+			evidence.Freezes = append(evidence.Freezes, excluded)
+		}
+	}
 	for _, r := range view.Resources {
-		if r.Stage < stage || (trigger == "continuous" && r.KeepsDrifting) {
+		if r.Stage < stage || len(r.FrozenBy) > 0 || (trigger == "continuous" && r.KeepsDrifting) {
 			continue
 		}
 		target.ResourceIDs = append(target.ResourceIDs, r.ID)

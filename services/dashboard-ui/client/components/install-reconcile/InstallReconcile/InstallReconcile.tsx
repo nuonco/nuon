@@ -14,6 +14,7 @@ import { SectionHeader } from '@/components/layout/SectionHeader'
 import { panelTriggerClass } from '@/components/surfaces/panel-trigger'
 import type {
   TAPIError,
+  TSetFreezeBody,
   TInstallReconcile,
   TInstallReconcileResource,
 } from '@/types'
@@ -38,6 +39,7 @@ export interface IInstallReconcile {
   onCycleChanges?: () => void
   liveHref?: string
   stackHref?: string
+  onFreeze?: (body: TSetFreezeBody) => Promise<void>
   desiredHref?: string
   onHistory?: (resource: TInstallReconcileResource) => void
   branchRunHref?: string
@@ -218,7 +220,12 @@ export const InstallReconcile = (props: IInstallReconcile) => {
         firstStage={activeReviewStage <= firstStage}
         lastStage={lastStage}
         resources={reviewScope}
-        skipped={reviewInStage.length - reviewScope.length}
+        frozen={reviewInStage.filter((r) => r.frozen_by?.length)}
+        skipped={
+          reviewInStage.filter(
+            (r) => !r.frozen_by?.length && !r.needs_reconcile
+          ).length
+        }
         isPending={isStarting}
         restart={runActive}
         error={startError}
@@ -313,8 +320,15 @@ export const InstallReconcile = (props: IInstallReconcile) => {
         ) : null}
       </div>
 
+      {data?.retry_blocked_by_freeze && (
+        <Banner theme="warn">
+          The failed cycle includes frozen resources. Start a new cycle to skip
+          them.
+        </Banner>
+      )}
       <ResourceTable
         data={data}
+        onFreeze={props.onFreeze}
         stackHref={props.stackHref}
         resources={resources}
         stages={stages}

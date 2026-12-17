@@ -6,12 +6,14 @@ import type { TAPIError } from '@/types'
 export interface IExitReconcileModeModal
   extends Omit<IModal, 'heading' | 'children'> {
   error?: TAPIError | null
+  hasFreezes?: boolean
   isSubmitting?: boolean
   onConfirm: () => void
 }
 
 export const ExitReconcileModeModal = ({
   error,
+  hasFreezes,
   isSubmitting = false,
   onConfirm,
   ...props
@@ -32,6 +34,12 @@ export const ExitReconcileModeModal = ({
         Deployments, app branch rollouts, and runbooks with deploy steps run
         normally again.
       </Text>
+      {hasFreezes && (
+        <Text>
+          Regular deployments ignore saved freezes while reconcile mode is off.
+          Your freezes apply again when you re-enter reconcile mode.
+        </Text>
+      )}
     </div>
   </Modal>
 )

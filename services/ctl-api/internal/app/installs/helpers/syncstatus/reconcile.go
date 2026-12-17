@@ -47,6 +47,9 @@ type InstallReconcileWorkflowRef struct {
 
 type InstallReconcileResource struct {
 	InstallResourceSyncStatusResource
+	DependentIDs        []string               `json:"dependent_ids,omitempty"`
+	FrozenBy            []string               `json:"frozen_by,omitempty"`
+	FrozenUpstreams     []string               `json:"frozen_upstreams,omitempty"`
 	Stage               int                    `json:"stage"`
 	NeedsReconcile      bool                   `json:"needs_reconcile"`
 	StateCheckedAt      *time.Time             `json:"state_checked_at,omitempty"`
@@ -96,6 +99,8 @@ type InstallReconcileRun struct {
 } // @name service.InstallReconcileRun
 
 type InstallReconcile struct {
+	Freezes               []app.InstallReconcileFreeze       `json:"freezes,omitempty"`
+	RetryBlockedByFreeze  bool                               `json:"retry_blocked_by_freeze,omitempty"`
 	Convergence           string                             `json:"convergence" enums:"in-sync,drifted,unknown"`
 	InSyncCount           int                                `json:"in_sync_count"`
 	DriftedCount          int                                `json:"drifted_count"`
@@ -205,7 +210,7 @@ func (s *Helpers) reconcileState(ctx context.Context, install *app.Install, opts
 		created := st.inputs.CreatedAt
 		out.InputsUpdatedAt = &created
 	}
-	stages := st.reconcileStages()
+	stages, children := st.reconcileGraph()
 	for i := range status.Resources {
 		res := status.Resources[i]
 		if res.Kind == InstallResourceSyncStatusResourceKindStack {
@@ -244,11 +249,20 @@ func (s *Helpers) reconcileState(ctx context.Context, install *app.Install, opts
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
+	if err := s.db.WithContext(ctx).Where(app.InstallReconcileFreeze{OrgID: install.OrgID, InstallID: install.ID}).Where(activeFreeze).Order("created_at, id").Find(&out.Freezes).Error; err != nil {
+		return nil, err
+	}
+	out.applyFreezes(children, st.stack, opts.stackDiff)
 	return out, nil
 }
 
-func (st *installResourceSyncStatusState) reconcileStages() map[string]int {
+func (st *installResourceSyncStatusState) reconcileGraph() (map[string]int, map[string][]string) {
 	stages := map[string]int{}
+	children := map[string][]string{}
+	ids := map[string]string{}
+	for _, ic := range st.components {
+		ids[ic.ComponentID] = ic.ID
+	}
 	if st.sandbox != nil {
 		stages[st.sandbox.ID] = 1
 	}
@@ -264,8 +278,14 @@ func (st *installResourceSyncStatusState) reconcileStages() map[string]int {
 		}
 		seen[componentID] = true
 		if target := st.targets[componentID]; target != nil {
-			deps, _ := st.directDependencies(componentID, target.Config)
+			deps, sandbox := st.directDependencies(componentID, target.Config)
+			if sandbox && st.sandbox != nil && ids[componentID] != "" {
+				children[st.sandbox.ID] = append(children[st.sandbox.ID], ids[componentID])
+			}
 			for _, dep := range deps {
+				if ids[dep] != "" && ids[componentID] != "" {
+					children[ids[dep]] = append(children[ids[dep]], ids[componentID])
+				}
 				stage = max(stage, visit(dep, seen)+1)
 			}
 		}
@@ -275,7 +295,7 @@ func (st *installResourceSyncStatusState) reconcileStages() map[string]int {
 	for _, ic := range st.components {
 		stages[ic.ID] = visit(ic.ComponentID, map[string]bool{})
 	}
-	return stages
+	return stages, children
 }
 
 type reconcileHookSet struct {
@@ -564,6 +584,9 @@ func (s *Helpers) RetryReconcile(ctx context.Context, install *app.Install, cycl
 		if latest == nil || latest.ID != cycle.ID || latest.WorkflowID != workflowID || latest.Status != app.StatusError || len(latest.resourceIDs) == 0 {
 			return stderr.ErrConflict{Err: errors.New("stale cycle retry"), Description: "Only the latest failed cycle can retry against its original target. Review the current cycle and target."}
 		}
+		if view.retryTouchesFreeze() {
+			return stderr.ErrConflict{Err: errors.New("frozen retry scope"), Description: "This cycle includes frozen resources. Start a new cycle to skip them."}
+		}
 		exec.retry = latest
 		return nil
 	})
@@ -589,6 +612,14 @@ func (s *Helpers) StartReconcile(ctx context.Context, orgID, installID string, r
 			return err
 		}
 		exec.target = view.pinTarget(req.Stage, "manual", "", req.predecessor, app.ReconcileSource{})
+		if req.predecessor != "" && len(exec.target.Evidence.Resources) == 0 {
+			return errRestartEmpty
+		}
+		if len(exec.target.Evidence.Resources) == 0 && slices.ContainsFunc(view.Resources, func(r InstallReconcileResource) bool {
+			return r.Stage >= req.Stage && len(r.FrozenBy) > 0
+		}) {
+			return stderr.ErrConflict{Err: errors.New("frozen scope"), Description: "No work is eligible. Unfreeze resources to include them in reconciliation."}
+		}
 		if len(exec.target.ResourceIDs) == 0 {
 			return stderr.ErrUser{Err: fmt.Errorf("stage %d does not exist", req.Stage), Description: fmt.Sprintf("Stage %d does not exist on this install.", req.Stage)}
 		}

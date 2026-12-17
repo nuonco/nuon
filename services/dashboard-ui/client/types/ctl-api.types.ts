@@ -1249,6 +1249,8 @@ export type TInstallResourceSyncStatusOrigin =
 export type TResolveInstallDriftBody =
   components['schemas']['service.ResolveInstallDriftRequest']
 export type TInstallReconcile = components['schemas']['service.InstallReconcile']
+export type TSetFreezeBody = components['schemas']['service.SetInstallReconcileFreezeRequest']
+export type TFreezeHistory = components['schemas']['syncstatus.FreezeHistory']
 export type TReconcileHistory = components['schemas']['service.ReconcileHistory']
 export type TInstallReconcileMode = 'off' | 'manual' | 'continuous'
 export type TInstallReconcileWorkflowRef =

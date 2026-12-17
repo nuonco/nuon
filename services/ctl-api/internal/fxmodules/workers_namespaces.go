@@ -84,6 +84,7 @@ var InstallWorkerProvidersModule = fx.Module("worker-installs-providers",
 // InstallsWorkerModule provides the installs namespace worker (api task queue).
 var InstallsWorkerModule = fx.Module("worker-installs",
 	fx.Provide(worker.AsWorker(installsworker.New)),
+	fx.Invoke(installsactivities.StartFreezeExpiration),
 )
 
 // InstallCronWorkerModule provides the install crons worker (install-crons task queue).

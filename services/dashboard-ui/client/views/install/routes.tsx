@@ -30,6 +30,7 @@ import { NewInstallSandbox } from './NewInstallSandbox'
 import { NewInstallHealth } from './NewInstallHealth'
 import {
   NewInstallReconcile,
+  NewInstallReconcileFreezes,
   NewInstallReconcileHistory,
   NewInstallReconcileLive,
   NewInstallReconcileOverview,
@@ -224,6 +225,7 @@ const installChildren = (): RouteObject[] => [
           { index: true, element: <NewInstallReconcileOverview /> },
           { path: 'live', element: <NewInstallReconcileLive /> },
           { path: 'history', element: <NewInstallReconcileHistory /> },
+          { path: 'freezes', element: <NewInstallReconcileFreezes /> },
         ],
       },
       {
