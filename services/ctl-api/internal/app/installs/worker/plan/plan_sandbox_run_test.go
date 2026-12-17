@@ -623,6 +623,20 @@ func TestGetSandboxRunTerraformVarsInstallTags(t *testing.T) {
 		assert.Equal(t, "{{.nuon.install.id}}", tags["NUON_INSTALL_ID"])
 	})
 
+	t.Run("marketplace sandboxes use the configured install tag domain", func(t *testing.T) {
+		vars, err := p.getSandboxRunTerraformVars(&app.AppConfig{
+			RunnerConfig:         app.AppRunnerConfig{Type: app.AppRunnerTypeAWS},
+			AWSMarketplaceConfig: app.AppAWSMarketplaceConfig{ResourceTagDomain: "example.com"},
+		}, "nuon.co", nil)
+		require.NoError(t, err)
+
+		tags, ok := vars["tags"].(map[string]string)
+		require.True(t, ok, "tags var should be a string map, got %T", vars["tags"])
+		assert.Equal(t, "{{.nuon.install.id}}", tags["install.example.com/id"])
+		assert.NotContains(t, tags, "install.nuon.co/id")
+		assert.NotContains(t, tags, "NUON_INSTALL_ID")
+	})
+
 	t.Run("gcp sandboxes get the install label", func(t *testing.T) {
 		vars, err := p.getSandboxRunTerraformVars(&app.AppConfig{
 			RunnerConfig: app.AppRunnerConfig{Type: app.AppRunnerTypeGCP},
