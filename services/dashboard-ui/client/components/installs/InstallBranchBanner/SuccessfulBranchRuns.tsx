@@ -39,13 +39,13 @@ export const SuccessfulBranchRuns = ({
 
   return (
     <div className="flex flex-col gap-4" data-testid="successful-runs">
-      {selectedCommit?.sha ? (
-        <LabeledValue label="Desired commit">
+      {selectedCommit?.message || selectedCommit?.sha ? (
+        <LabeledValue label="Target run">
           <BranchRunCommit
             displayVariant="inline"
             href={selectedHref}
             sha={selectedCommit.sha}
-            message={selectedCommit.message || 'App configuration update'}
+            message={selectedCommit.message}
             author={selectedCommit.author}
             createdAt={selectedCommit.created_at}
             repo={repo}
@@ -61,9 +61,9 @@ export const SuccessfulBranchRuns = ({
           </>
         ) : (
           <>
-            These app branch runs came after the configuration this install last
-            applied, up to its desired configuration. Failed, canceled, preview,
-            and no-change runs don’t count. Newest runs are shown first.
+            These app branch runs came after the run this install last applied,
+            up to its target run. Failed, canceled, preview, and no-change runs
+            don’t count. Newest runs are shown first.
           </>
         )}
       </Text>
@@ -71,7 +71,7 @@ export const SuccessfulBranchRuns = ({
         <EmptyState
           variant="history"
           emptyTitle="No successful runs"
-          emptyMessage="Newer configurations will appear here after an app branch run succeeds."
+          emptyMessage="Newer runs will appear here after an app branch run succeeds."
         />
       ) : (
         <Timeline
@@ -86,9 +86,10 @@ export const SuccessfulBranchRuns = ({
               head_sha: run.sha,
               vcs_connection_commit: { message: run.message },
             }
+            const subject = run.message?.trim()?.split('\n')[0]?.trim()
             const title =
-              resourceName && run.message
-                ? run.message
+              resourceName && subject
+                ? subject
                 : getRunTitle({ app_branch_runs: [branchRun] })
             const trigger = getRunTrigger(branchRun)
             const pinLabel = manualRunPinLabel(branchRun)
@@ -134,17 +135,26 @@ export const SuccessfulBranchRuns = ({
                 }
                 underline={
                   resourceName ? (
-                    run.sha ? (
-                      <Text variant="subtext" theme="neutral" family="mono">
-                        {run.sha.slice(0, 7)}
-                      </Text>
+                    run.author || (!subject && run.sha) ? (
+                      <span className="flex items-center gap-2">
+                        {!subject && run.sha ? (
+                          <Text variant="subtext" theme="neutral" family="mono">
+                            {run.sha.slice(0, 7)}
+                          </Text>
+                        ) : null}
+                        {run.author ? (
+                          <Text variant="subtext" theme="neutral">
+                            {run.author}
+                          </Text>
+                        ) : null}
+                      </span>
                     ) : undefined
                   ) : (
                     <span className="flex flex-col gap-4 mt-2">
                       <BranchRunCommit
                         href={href}
                         sha={run.sha}
-                        message={run.message || 'App configuration update'}
+                        message={run.message}
                         author={run.author}
                         createdAt={run.created_at}
                         repo={repo}

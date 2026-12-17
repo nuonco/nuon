@@ -1,7 +1,6 @@
 import { AppConfigDiff } from '@/components/branches/AppConfigDiff'
 import { Badge } from '@/components/common/Badge'
 import { Divider } from '@/components/common/Divider'
-import { ID } from '@/components/common/ID'
 import { Icon } from '@/components/common/Icon'
 import { LabeledValue } from '@/components/common/LabeledValue'
 import { Link } from '@/components/common/Link'
@@ -32,11 +31,16 @@ export const InstallVersionDetails = ({
 }: IInstallVersionDetails) => {
   const installLink = useInstallLink()
   const branchRun = version?.app_branch_run
+  const isBranchRun = !!branchRun || !!version?.app_branch_run_id
   const commit = branchRun?.vcs_connection_commit
+  const fullMessage = commit?.message?.trim()
+  const subject = fullMessage?.split('\n')[0]?.trim()
+  const hasCommitDetails =
+    !!subject || !!commit?.sha || !!commit?.author_name || !!branchRun?.pr_number
   const metadata = Object.entries(version?.metadata ?? {})
 
   return (
-    <Panel heading="App config version" size="half" {...props}>
+    <Panel heading={isBranchRun ? 'Applied run' : 'Applied sync'} size="half" {...props}>
       <div className="flex items-center gap-2">
         <Status variant="badge" status={resolveInstallVersionStatus(version)} />
         <Badge size="sm" theme="neutral">
@@ -56,39 +60,40 @@ export const InstallVersionDetails = ({
             <Icon variant="MinusIcon" />
           )}
         </LabeledValue>
-        <LabeledValue label="Version">
-          <ID>{version?.id}</ID>
-        </LabeledValue>
-        <LabeledValue label="New config">
-          {version?.new_app_config_id ? (
-            <ID>{version.new_app_config_id}</ID>
-          ) : (
-            <Icon variant="MinusIcon" />
-          )}
-        </LabeledValue>
+        {branchRun?.app_branch?.name ? (
+          <LabeledValue label="App branch">
+            <Badge size="sm" theme="info">
+              {branchRun.app_branch.name}
+            </Badge>
+          </LabeledValue>
+        ) : null}
       </div>
 
-      {commit ? (
+      {commit && hasCommitDetails ? (
         <LabeledValue label="Commit">
-          <span className="flex flex-wrap items-center gap-2">
-            {branchRun?.app_branch?.name ? (
-              <Badge size="sm" theme="info">
-                {branchRun.app_branch.name}
-              </Badge>
+          <span className="flex flex-col gap-1">
+            {fullMessage ? (
+              <Text variant="subtext" className="whitespace-pre-line">
+                {fullMessage}
+              </Text>
             ) : null}
-            {commit.sha ? (
-              <Badge size="sm" variant="code">
-                {commit.sha.slice(0, 7)}
-              </Badge>
-            ) : null}
-            <Text variant="subtext" theme="neutral">
-              {commit.message}
-            </Text>
-            {branchRun?.pr_number ? (
-              <Badge size="sm" theme="neutral">
-                PR #{branchRun.pr_number}
-              </Badge>
-            ) : null}
+            <span className="flex flex-wrap items-center gap-2">
+              {!subject && commit.sha ? (
+                <Badge size="sm" variant="code">
+                  {commit.sha.slice(0, 7)}
+                </Badge>
+              ) : null}
+              {commit.author_name ? (
+                <Text variant="subtext" theme="neutral">
+                  {commit.author_name}
+                </Text>
+              ) : null}
+              {branchRun?.pr_number ? (
+                <Badge size="sm" theme="neutral">
+                  PR #{branchRun.pr_number}
+                </Badge>
+              ) : null}
+            </span>
           </span>
         </LabeledValue>
       ) : null}

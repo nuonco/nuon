@@ -124,7 +124,7 @@ export const InstallReconcile = (props: IInstallReconcile) => {
           status={<Badge loading loadingWidth={10} />}
         />
         <div className="flex flex-wrap gap-x-8 gap-y-3">
-          <LabeledValue label="Desired configuration">
+          <LabeledValue label="Target run">
             <Text variant="subtext" loading loadingWidth={18} />
           </LabeledValue>
           <LabeledValue label="Install inputs">
@@ -250,7 +250,7 @@ export const InstallReconcile = (props: IInstallReconcile) => {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-wrap gap-x-8 gap-y-3">
           <LabeledValue
-            label={runActive ? 'Reconciling to' : 'Desired configuration'}
+            label={runActive ? 'Reconciling to' : 'Target run'}
           >
             {(runActive ? run?.branch_run : data?.branch_run) ? (
               <RunRef
@@ -261,7 +261,7 @@ export const InstallReconcile = (props: IInstallReconcile) => {
                 repo={repo}
               />
             ) : (
-              <Text variant="subtext">Desired app configuration</Text>
+              <Text variant="subtext">No linked branch run</Text>
             )}
           </LabeledValue>
           <LabeledValue

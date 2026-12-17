@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ID } from '@/components/common/ID'
-import { Link } from '@/components/common/Link'
 import { Status } from '@/components/common/Status'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
@@ -17,15 +16,11 @@ const panelLinkClass =
 
 interface IInstallStacksTable {
   versions: TStackVersion[]
-  orgId?: string
-  appId?: string
   isLoading?: boolean
 }
 
 export const InstallStacksTable = ({
   versions,
-  orgId,
-  appId,
   isLoading,
 }: IInstallStacksTable) => {
   const columns = useMemo<ColumnDef<TStackVersion, unknown>[]>(
@@ -78,18 +73,6 @@ export const InstallStacksTable = ({
         ),
       },
       {
-        accessorKey: 'app_config_id',
-        header: 'App config',
-        cell: ({ row }) =>
-          orgId && appId ? (
-            <Link href={`/${orgId}/apps/${appId}`} variant="inline">
-              {row.original?.app_config_id}
-            </Link>
-          ) : (
-            <ID>{row.original?.app_config_id}</ID>
-          ),
-      },
-      {
         accessorKey: 'created_at',
         header: 'Created',
         cell: ({ row }) => (
@@ -107,7 +90,7 @@ export const InstallStacksTable = ({
         cell: ({ row }) => <StackVersionActions version={row.original} />,
       },
     ],
-    [orgId, appId]
+    []
   )
 
   return (

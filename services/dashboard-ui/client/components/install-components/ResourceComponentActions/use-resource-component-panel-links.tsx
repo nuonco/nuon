@@ -5,7 +5,7 @@ import { usePanelDeepLinks } from '@/hooks/use-panel-deep-links'
 import type { TInstallComponent } from '@/types'
 
 export const IMAGE_CONFIG_EMPTY_MESSAGE =
-  'This image is not in the app config this install is using.'
+  "This image is not in this install's current branch run."
 
 export const componentConfigKey = (componentId: string) =>
   `component-config-${componentId}`
