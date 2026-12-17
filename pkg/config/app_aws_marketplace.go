@@ -10,8 +10,9 @@ import (
 )
 
 var (
-	awsMarketplaceRepoPrefixPattern        = regexp.MustCompile(`^[a-z0-9]+(?:[._/-][a-z0-9]+)*$`)
-	awsMarketplaceResourceTagDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+	awsMarketplaceRepoPrefixPattern           = regexp.MustCompile(`^[a-z0-9]+(?:[._/-][a-z0-9]+)*$`)
+	awsMarketplaceWorkloadBoundaryNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
+	awsMarketplaceResourceTagDomainPattern    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 )
 
 // DefaultAWSMarketplaceResourceTagDomain is the tag domain on buyer AWS resources when
@@ -19,20 +20,42 @@ var (
 const DefaultAWSMarketplaceResourceTagDomain = "nuon.co"
 
 type AWSMarketplaceConfig struct {
-	SaaSProductID           string                       `mapstructure:"saas_product_id,omitempty" toml:"saas_product_id,omitempty" json:"saas_product_id,omitempty"`
-	ContainerProductID      string                       `mapstructure:"container_product_id,omitempty" toml:"container_product_id,omitempty" json:"container_product_id,omitempty"`
-	DeliveryOptionID        string                       `mapstructure:"delivery_option_id,omitempty" toml:"delivery_option_id,omitempty" json:"delivery_option_id,omitempty"`
-	SellerCloudConnectionID string                       `mapstructure:"seller_cloud_connection_id,omitempty" toml:"seller_cloud_connection_id,omitempty" json:"seller_cloud_connection_id,omitempty"`
-	RepositoryPrefix        string                       `mapstructure:"repository_prefix,omitempty" toml:"repository_prefix,omitempty" json:"repository_prefix,omitempty"`
-	PackageBucketName       string                       `mapstructure:"package_bucket_name,omitempty" toml:"package_bucket_name,omitempty" json:"package_bucket_name,omitempty"`
-	PackageBucketRegion     string                       `mapstructure:"package_bucket_region,omitempty" toml:"package_bucket_region,omitempty" json:"package_bucket_region,omitempty"`
-	DirectECRPull           bool                         `mapstructure:"direct_ecr_pull,omitempty" toml:"direct_ecr_pull,omitempty" json:"direct_ecr_pull,omitempty"`
-	AutoPublishTemplates    bool                         `mapstructure:"auto_publish_templates,omitempty" toml:"auto_publish_templates,omitempty" json:"auto_publish_templates,omitempty"`
-	BuyerInputs             []string                     `mapstructure:"buyer_inputs,omitempty" toml:"buyer_inputs,omitempty" json:"buyer_inputs,omitempty"`
-	GracePeriod             string                       `mapstructure:"grace_period,omitempty" toml:"grace_period,omitempty" json:"grace_period,omitempty"`
-	ListingBranch           string                       `mapstructure:"listing_branch,omitempty" toml:"listing_branch,omitempty" json:"listing_branch,omitempty"`
-	ResourceTagDomain       string                       `mapstructure:"resource_tag_domain,omitempty" toml:"resource_tag_domain,omitempty" json:"resource_tag_domain,omitempty"`
-	Listing                 *AWSMarketplaceListingConfig `mapstructure:"listing,omitempty" toml:"listing,omitempty" json:"listing,omitempty"`
+	SaaSProductID           string   `mapstructure:"saas_product_id,omitempty" toml:"saas_product_id,omitempty" json:"saas_product_id,omitempty"`
+	ContainerProductID      string   `mapstructure:"container_product_id,omitempty" toml:"container_product_id,omitempty" json:"container_product_id,omitempty"`
+	DeliveryOptionID        string   `mapstructure:"delivery_option_id,omitempty" toml:"delivery_option_id,omitempty" json:"delivery_option_id,omitempty"`
+	SellerCloudConnectionID string   `mapstructure:"seller_cloud_connection_id,omitempty" toml:"seller_cloud_connection_id,omitempty" json:"seller_cloud_connection_id,omitempty"`
+	RepositoryPrefix        string   `mapstructure:"repository_prefix,omitempty" toml:"repository_prefix,omitempty" json:"repository_prefix,omitempty"`
+	PackageBucketName       string   `mapstructure:"package_bucket_name,omitempty" toml:"package_bucket_name,omitempty" json:"package_bucket_name,omitempty"`
+	PackageBucketRegion     string   `mapstructure:"package_bucket_region,omitempty" toml:"package_bucket_region,omitempty" json:"package_bucket_region,omitempty"`
+	DirectECRPull           bool     `mapstructure:"direct_ecr_pull,omitempty" toml:"direct_ecr_pull,omitempty" json:"direct_ecr_pull,omitempty"`
+	AutoPublishTemplates    bool     `mapstructure:"auto_publish_templates,omitempty" toml:"auto_publish_templates,omitempty" json:"auto_publish_templates,omitempty"`
+	BuyerInputs             []string `mapstructure:"buyer_inputs,omitempty" toml:"buyer_inputs,omitempty" json:"buyer_inputs,omitempty"`
+	GracePeriod             string   `mapstructure:"grace_period,omitempty" toml:"grace_period,omitempty" json:"grace_period,omitempty"`
+	ListingBranch           string   `mapstructure:"listing_branch,omitempty" toml:"listing_branch,omitempty" json:"listing_branch,omitempty"`
+	LaunchInputs            []string `mapstructure:"launch_inputs,omitempty" toml:"launch_inputs,omitempty" json:"launch_inputs,omitempty"`
+	ResourceTagDomain       string   `mapstructure:"resource_tag_domain,omitempty" toml:"resource_tag_domain,omitempty" json:"resource_tag_domain,omitempty"`
+	// StackInputDefaults are the values the install stack uses for inputs the buyer leaves empty.
+	StackInputDefaults map[string]string `mapstructure:"stack_input_defaults,omitempty" toml:"stack_input_defaults,omitempty" json:"stack_input_defaults,omitempty"`
+	// WorkloadBoundaries cap the IAM roles the app's Terraform creates.
+	WorkloadBoundaries []AWSMarketplaceWorkloadBoundary `mapstructure:"workload_boundaries,omitempty" toml:"workload_boundaries,omitempty" json:"workload_boundaries,omitempty"`
+	Listing            *AWSMarketplaceListingConfig     `mapstructure:"listing,omitempty" toml:"listing,omitempty" json:"listing,omitempty"`
+}
+
+// AWSMarketplaceWorkloadBoundary is an IAM policy document used as the permissions boundary
+// of roles the app's Terraform creates.
+type AWSMarketplaceWorkloadBoundary struct {
+	Name     string `mapstructure:"name" toml:"name" json:"name"`
+	Contents string `mapstructure:"contents" toml:"contents" json:"contents" features:"get"`
+}
+
+func (a AWSMarketplaceWorkloadBoundary) JSONSchemaExtend(schema *jsonschema.Schema) {
+	NewSchemaBuilder(schema).
+		Field("name").Short("boundary name").Required().
+		Long("Lowercase name, at most 16 letters and digits. The stack outputs the boundary's ARN as workload_boundary_arns.<name>.").
+		Example("app").
+		Field("contents").Short("IAM policy document").Required().
+		Long("JSON policy document, or a path to one. It may use {{.nuon.install.id}}, and ${nuon:VpcId} for the install's VPC. Every grant must name the install or pin it in a condition.").
+		Example("./permissions/boundaries/app.json")
 }
 
 func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
@@ -74,7 +97,13 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Example("main").
 		Field("resource_tag_domain").Short("domain used in buyer AWS resource tags").
 		Long("DNS domain used to build install, org, app, and runner tags on buyer-account AWS resources (install.<domain>/id, org.<domain>/id, app.<domain>/id, runner.<domain>/id, runner.<domain>/assumable). Defaults to nuon.co. When set to any other domain, Nuon skips legacy nuon_install_id and uses <domain> for those tags; network.nuon.co/domain stays on the runner security group so sandboxes can find it.").
-		Example("example.com")
+		Example("example.com").
+		Field("launch_inputs").Short("install inputs collected after the stack is up").
+		Long("Names of app inputs the buyer enters on the launch page once their stack is up, such as a one-time token that would expire if it were collected at sign-up. The install stops after the stack and runner, and deploys the sandbox and components when the buyer submits them. Sensitive inputs are allowed.").
+		Field("stack_input_defaults").Short("stack values for inputs left empty").
+		Long("Values the install stack uses for inputs that are empty when the buyer launches, by input name. One template serves every buyer, so a config cannot branch on whether an input is set: a condition on an input always takes the branch for a set input. A value may use {{.nuon.install.id}} and template functions. The input itself stays empty on the install.").
+		Field("workload_boundaries").Short("permissions boundaries for roles the app creates").
+		Long("Permissions boundaries for the IAM roles the app's Terraform creates. Each role must set one of them. Declare them when the app's permissions do not fit the single boundary Nuon otherwise derives from the provision, maintenance and deprovision roles.")
 }
 
 func (a *AWSMarketplaceConfig) Validate() error {
@@ -105,6 +134,18 @@ func (a *AWSMarketplaceConfig) Validate() error {
 			return ErrConfig{
 				Description: fmt.Sprintf("aws_marketplace resource_tag_domain %q is invalid, must be a lowercase DNS domain such as example.com", a.ResourceTagDomain),
 			}
+		}
+	}
+	names := map[string]bool{}
+	for _, b := range a.WorkloadBoundaries {
+		if !awsMarketplaceWorkloadBoundaryNamePattern.MatchString(b.Name) || names[b.Name] {
+			return ErrConfig{
+				Description: fmt.Sprintf("aws_marketplace workload_boundaries name %q is invalid, must be unique, start with a letter and use at most 16 lowercase letters and digits", b.Name),
+			}
+		}
+		names[b.Name] = true
+		if strings.TrimSpace(b.Contents) == "" {
+			return ErrConfig{Description: fmt.Sprintf("aws_marketplace workload_boundaries %q has no contents", b.Name)}
 		}
 	}
 	return a.Listing.Validate()

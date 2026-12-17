@@ -5,7 +5,7 @@ import (
 )
 
 // maxManagedPoliciesPerRole is IAM's default quota of managed policies attached to a role.
-const maxManagedPoliciesPerRole = 10
+const maxManagedPoliciesPerRole = 20
 
 // moveInlinePolicyOverflow keeps every runner role under IAM's inline policy limit once
 // its grants are scoped to the install. The last statements of the role's own policies

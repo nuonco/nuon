@@ -35,6 +35,7 @@ func TestNames(t *testing.T) {
 	require.Equal(t, "nuon-install-446tcq7x", StackName("agmt-bkz289d96ssz520zlp446tcq7x"))
 	require.Equal(t, "mp-111122223333-446tcq7x", InstallName("111122223333", "agmt-bkz289d96ssz520zlp446tcq7x"))
 	require.Equal(t, "https://aws.amazon.com/marketplace/launch?agreementId=agmt-1&productId=prod-a", LaunchURL("prod-a", "agmt-1"))
+	require.Equal(t, "https://aws.amazon.com/marketplace/procurement?productId=prod-a", SubscribeURL("prod-a"))
 }
 
 func TestIsEndedStatus(t *testing.T) {
