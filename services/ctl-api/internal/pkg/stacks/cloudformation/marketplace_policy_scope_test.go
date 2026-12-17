@@ -40,7 +40,7 @@ func inlineStatements(t *testing.T, role map[string]any) []map[string]any {
 func scopeStatements(t *testing.T, statements ...any) ([]map[string]any, error) {
 	t.Helper()
 	resources := map[string]any{"ProvisionRole": runnerRole(statements...)}
-	if err := scopeRunnerRolePolicies(map[string]any{}, resources, scopeInstall); err != nil {
+	if err := scopeRunnerRolePolicies(map[string]any{}, resources, scopeInstall, ""); err != nil {
 		return nil, err
 	}
 	return inlineStatements(t, resources["ProvisionRole"].(map[string]any)), nil
@@ -717,25 +717,25 @@ func TestScopeRunnerRolePolicyRejectsUnscopableGrants(t *testing.T) {
 	t.Run("aws managed policies", func(t *testing.T) {
 		role := runnerRole(map[string]any{"Effect": "Allow", "Action": "ec2:DescribeInstances", "Resource": "*"})
 		role["Properties"].(map[string]any)["ManagedPolicyArns"] = []any{"arn:aws:iam::aws:policy/AdministratorAccess"}
-		err := scopeRunnerRolePolicies(map[string]any{}, map[string]any{"ProvisionRole": role}, scopeInstall)
+		err := scopeRunnerRolePolicies(map[string]any{}, map[string]any{"ProvisionRole": role}, scopeInstall, "")
 		require.ErrorContains(t, err, "role ProvisionRole: attaches the AWS managed policy AdministratorAccess")
 	})
 
 	t.Run("parameters in ARNs need a default and a pattern", func(t *testing.T) {
 		stmt := map[string]any{"Effect": "Allow", "Action": "sqs:DeleteQueue", "Resource": sub("arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${QueuePrefix}-jobs")}
 		params := map[string]any{"QueuePrefix": map[string]any{"Type": "String"}}
-		err := scopeRunnerRolePolicies(map[string]any{"Parameters": params}, map[string]any{"ProvisionRole": runnerRole(stmt)}, scopeInstall)
+		err := scopeRunnerRolePolicies(map[string]any{"Parameters": params}, map[string]any{"ProvisionRole": runnerRole(stmt)}, scopeInstall, "")
 		require.ErrorContains(t, err, "references parameter QueuePrefix, which needs a Default and an AllowedPattern")
 
 		params["QueuePrefix"] = map[string]any{"Type": "String", "Default": "acme", "AllowedPattern": "^[a-z]+$"}
-		require.NoError(t, scopeRunnerRolePolicies(map[string]any{"Parameters": params}, map[string]any{"ProvisionRole": runnerRole(stmt)}, scopeInstall))
+		require.NoError(t, scopeRunnerRolePolicies(map[string]any{"Parameters": params}, map[string]any{"ProvisionRole": runnerRole(stmt)}, scopeInstall, ""))
 	})
 }
 
 func TestScopeRunnerRolePolicyLeavesOtherRolesAlone(t *testing.T) {
 	stmt := map[string]any{"Effect": "Allow", "Action": "logs:CreateLogGroup", "Resource": "*"}
 	resources := map[string]any{"PhoneHomeRole": roleWithStatements(stmt)}
-	require.NoError(t, scopeRunnerRolePolicies(map[string]any{}, resources, scopeInstall))
+	require.NoError(t, scopeRunnerRolePolicies(map[string]any{}, resources, scopeInstall, ""))
 	require.Equal(t, []map[string]any{stmt}, inlineStatements(t, resources["PhoneHomeRole"].(map[string]any)))
 }
 
@@ -760,7 +760,7 @@ func TestScopeRunnerRolePolicyReachesAttachedPolicies(t *testing.T) {
 		"Unattached": map[string]any{"Type": "AWS::IAM::ManagedPolicy", "Properties": map[string]any{"PolicyDocument": broad()}},
 	}
 	resources["ProvisionRole"].(map[string]any)["Properties"].(map[string]any)["ManagedPolicyArns"] = []any{map[string]any{"Ref": "Named"}}
-	require.NoError(t, scopeRunnerRolePolicies(map[string]any{}, resources, scopeInstall))
+	require.NoError(t, scopeRunnerRolePolicies(map[string]any{}, resources, scopeInstall, ""))
 
 	condition := func(id string) any {
 		stmt := resources[id].(map[string]any)["Properties"].(map[string]any)["PolicyDocument"].(map[string]any)["Statement"].([]any)[0]
@@ -787,7 +787,7 @@ func TestScopeRunnerRolePolicyKeepsManagedPoliciesUnderTheLimit(t *testing.T) {
 
 	role := runnerRole()
 	role["Properties"].(map[string]any)["ManagedPolicyArns"] = []any{map[string]any{"Ref": "Named"}}
-	err = scopeRunnerRolePolicies(map[string]any{}, map[string]any{"ProvisionRole": role, "Named": policy}, scopeInstall)
+	err = scopeRunnerRolePolicies(map[string]any{}, map[string]any{"ProvisionRole": role, "Named": policy}, scopeInstall, "")
 	require.ErrorContains(t, err, "managed policy Named is")
 	require.ErrorContains(t, err, "once scoped to the install, over the 6144 character IAM limit")
 }
@@ -1083,4 +1083,19 @@ func TestMarketplaceTemplateScopesRepresentativeRunnerRoles(t *testing.T) {
 	requireNoUnpinnedPolicyAttach(t, resources)
 	requireNoTypelessWildcardARN(t, boundary)
 	requireNoSensitiveActionsBesideBroadResources(t, boundary)
+}
+
+func TestScopeRunnerRolePoliciesCustomResourceTagDomain(t *testing.T) {
+	stmt := map[string]any{"Effect": "Allow", "Action": "lambda:CreateFunction", "Resource": "*"}
+	role := runnerRole(stmt)
+	role["Properties"].(map[string]any)["Tags"] = []any{map[string]any{"Key": RunnerAssumableTagKey("example.com"), "Value": "true"}}
+	resources := map[string]any{"ProvisionRole": role}
+	require.NoError(t, scopeRunnerRolePolicies(map[string]any{}, resources, scopeInstall, "example.com"))
+
+	stmts := inlineStatements(t, resources["ProvisionRole"].(map[string]any))
+	require.NotEmpty(t, stmts)
+	encoded, err := json.Marshal(stmts)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), "aws:RequestTag/install.example.com/id")
+	require.NotContains(t, string(encoded), "install.nuon.co/id")
 }

@@ -91,6 +91,10 @@ type TemplateInput struct {
 	// for an image URI and the published runner template ships without one.
 	MarketplaceRunnerImage string
 
+	// MarketplaceResourceTagDomain is the DNS domain used to build install/org/app/runner
+	// tags on buyer resources during a marketplace compile. Empty means nuon.co.
+	MarketplaceResourceTagDomain string
+
 	// Each custom stack's Parameters as authored, keyed by stack name, before
 	// RenderCustomNestedStackParameters rewrites install-input references into
 	// literals.

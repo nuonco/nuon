@@ -26,6 +26,8 @@ import (
 
 const (
 	runnerIDTagKey                = "runner.nuon.co/id"
+	runnerIDTagKeyPrefix          = "runner."
+	runnerIDTagKeySuffix          = "/id"
 	defaultRunnerTokenTimeout     = time.Hour * 24 * 90
 	refreshableRunnerTokenTimeout = time.Hour * 12
 	awsSTSRunnerTokenTimeout      = time.Hour * 24 * 8
@@ -128,6 +130,52 @@ func validateTagResponse(items []DescribeTagsItem) (instanceID string, tags map[
 	}
 
 	return instanceID, tags, nil
+}
+
+func extractRunnerIDTag(tags map[string]string) (string, string, bool) {
+	if id := tags[runnerIDTagKey]; id != "" {
+		return runnerIDTagKey, id, true
+	}
+
+	var matchedKey, matchedID string
+	for k, v := range tags {
+		if v == "" || !strings.HasPrefix(k, runnerIDTagKeyPrefix) || !strings.HasSuffix(k, runnerIDTagKeySuffix) {
+			continue
+		}
+		domain := k[len(runnerIDTagKeyPrefix) : len(k)-len(runnerIDTagKeySuffix)]
+		if domain == "" {
+			continue
+		}
+		if matchedKey != "" {
+			return "", "", false
+		}
+		matchedKey, matchedID = k, v
+	}
+	if matchedKey == "" {
+		return "", "", false
+	}
+	return matchedKey, matchedID, true
+}
+
+func (s *service) validateRunnerIDTagKey(ctx context.Context, appID, tagKey string) error {
+	if tagKey == runnerIDTagKey {
+		return nil
+	}
+	if !strings.HasPrefix(tagKey, runnerIDTagKeyPrefix) || !strings.HasSuffix(tagKey, runnerIDTagKeySuffix) {
+		return fmt.Errorf("unexpected runner ID tag key %q", tagKey)
+	}
+	domain := tagKey[len(runnerIDTagKeyPrefix) : len(tagKey)-len(runnerIDTagKeySuffix)]
+	var count int64
+	if err := s.db.WithContext(ctx).
+		Model(&app.AppAWSMarketplaceConfig{}).
+		Where(app.AppAWSMarketplaceConfig{AppID: appID, ResourceTagDomain: domain}).
+		Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		return fmt.Errorf("runner ID tag domain %q is not configured for app %s", domain, appID)
+	}
+	return nil
 }
 
 func extractInstanceIDFromSTSUserId(userId string) string {
@@ -257,8 +305,8 @@ func (s *service) RunnerAuthAWS(ctx *gin.Context) {
 		return
 	}
 
-	runnerID, ok := tags[runnerIDTagKey]
-	if !ok || runnerID == "" {
+	tagKey, runnerID, ok := extractRunnerIDTag(tags)
+	if !ok {
 		s.l.Warn("runner auth: missing runner ID tag",
 			zap.String("instance_id", instanceID),
 			zap.String("expected_tag", runnerIDTagKey))
@@ -301,6 +349,20 @@ func (s *service) RunnerAuthAWS(ctx *gin.Context) {
 	metricTags["install_id"] = install.ID
 	metricTags["install_name"] = install.Name
 	metricTags["org_id"] = install.OrgID
+
+	if err := s.validateRunnerIDTagKey(reqCtx, install.AppID, tagKey); err != nil {
+		s.l.Warn("runner auth: runner ID tag domain mismatch",
+			zap.String("runner_id", runnerID),
+			zap.String("install_id", install.ID),
+			zap.String("tag_key", tagKey),
+			zap.Error(err))
+		ctx.Error(stderr.ErrAuthentication{
+			Err:         errors.New("authentication failed"),
+			Description: "instance is not a registered runner",
+		})
+		ctx.Abort()
+		return
+	}
 
 	if err := s.validateRunnerAWSIdentity(reqCtx, install, callerIdentity.Result.Account, callerIdentity.Result.Arn); err != nil {
 		s.l.Warn("runner auth: AWS identity validation failed",
