@@ -376,11 +376,9 @@ func QuickLaunchTemplateChangeRetiring(productID, deliveryOptionID string, add *
 		if name, ok := first["DefaultStackName"]; ok {
 			cfn["DefaultStackName"] = name
 		}
-		tpl := map[string]any{"Title": add.Title, "CloudFormationDetails": cfn}
-		for _, k := range []string{"Description", "IamPolicy"} {
-			if v, ok := first[k]; ok {
-				tpl[k] = v
-			}
+		tpl := map[string]any{"Title": add.Title, "IamPolicy": quickLaunchPolicy, "CloudFormationDetails": cfn}
+		if v, ok := first["Description"]; ok {
+			tpl["Description"] = v
 		}
 		templates = append(templates, tpl)
 	}
