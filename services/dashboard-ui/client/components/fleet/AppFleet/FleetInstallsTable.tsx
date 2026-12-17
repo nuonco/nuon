@@ -68,9 +68,9 @@ const buildColumns = ({
   },
   {
     id: 'rollout',
-    header: 'Latest run',
+    header: 'Desired config',
     enableSorting: false,
-    meta: { className: 'w-32' },
+    meta: { className: 'w-36' },
     cell: (info) => <RolloutBadge rollout={info.row.original.rollout} />,
   },
   {

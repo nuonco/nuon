@@ -88,16 +88,8 @@ func (s *service) getAppFleetInstalls(ctx *gin.Context, orgID, appID string, f f
 			Scopes(require.CollectionScope(ctx, clause.Column{Name: "id"})).Pluck("id", &f.installIDs).Error; err != nil {
 			return err
 		}
-		branches, err := loadFleetBranches(tx, orgID, appID)
-		if err != nil {
-			return err
-		}
-		targetsJSON, err := fleetTargetsJSON(branches.targets)
-		if err != nil {
-			return err
-		}
 
-		sql, args, err := fleetInstallsSQL(fleetViewName(tx), targetsJSON, orgID, appID, f)
+		sql, args, err := fleetInstallsSQL(fleetViewName(tx), orgID, appID, f)
 		if err != nil {
 			return err
 		}

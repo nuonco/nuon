@@ -106,8 +106,7 @@ export function parseInstallsToTableData(
   orgId: string,
   labelColorsByApp?: Record<string, Record<string, string>>,
   lazyComponents = false,
-  installHref?: (install: TInstall) => string,
-  latestConfigId?: string
+  installHref?: (install: TInstall) => string
 ): InstallRow[] {
   return installs.map((install) => ({
     appHref: `/${install.org_id}/apps/${install.app_id}`,
@@ -187,11 +186,12 @@ export function parseInstallsToTableData(
     ),
     config: (() => {
       const applied = install.app_config_ref?.applied_config_id
-      if (!applied || !latestConfigId) return <Icon variant="MinusIcon" />
-      const current = applied === latestConfigId
+      const desired = install.app_config_id
+      if (!applied || !desired) return <Icon variant="MinusIcon" />
+      const onDesired = applied === desired
       return (
-        <Status status={current ? 'active' : 'outdated'} variant="badge">
-          {current ? 'Current' : 'Behind'}
+        <Status status={onDesired ? 'active' : 'outdated'} variant="badge">
+          {onDesired ? 'On desired' : 'Not on desired'}
         </Status>
       )
     })(),
