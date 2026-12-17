@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -66,7 +67,6 @@ var boundaryRegionalActions = map[string]string{
 	"logs:putlogevents":                         "a function writes to its own log group, which Lambda names after the function",
 	"rds-db:connect":                            "a database user ARN holds the generated cluster ID, not a name or a tag",
 	"ssm:getdeployablepatchsnapshotforinstance": "the SSM agent acts on the instance it runs on",
-	"ssm:getdocument":                           "the SSM agent reads the documents it is sent",
 	"ssm:getmanifest":                           "the SSM agent reads public package manifests",
 	"ssm:putcomplianceitems":                    "the SSM agent reports on the instance it runs on",
 	"ssm:putconfigurepackageresult":             "the SSM agent reports on the instance it runs on",
@@ -105,7 +105,7 @@ var boundaryTypedActions = map[string][]string{
 	"logs:createloggroup":  {"log-group:/aws/lambda/"},
 	"logs:createlogstream": {"log-group:/aws/lambda/"},
 	"logs:putlogevents":    {"log-group:/aws/lambda/"},
-	"rds-db:connect":       {"dbuser:"},
+	"ssm:getdocument":      {"document/AWS-"},
 	"ssm:getparameter":     {"parameter/aws/service/"},
 	"ec2:runinstances":     {"image/*", "snapshot/*"},
 	"ec2:createfleet":      {"image/*", "snapshot/*"},
@@ -245,11 +245,13 @@ func (c boundaryChecker) check(stmt map[string]any) ([]any, []string) {
 		return nil, []string{"has no Resource"}
 	}
 
-	pinned := c.scoper.conditionPinsInstall(cond) || conditionEquals(cond, "ec2:Vpc", isInstallVPC)
+	pinnedResource := c.scoper.conditionPinsInstallResourceTag(cond)
+	pinnedRequest := c.scoper.conditionPinsInstallRequestTag(cond)
+	pinnedVPC := conditionEquals(cond, "ec2:Vpc", isInstallVPC)
 	var problems []string
 	var keep, regional []string
 	for _, action := range extractStringList(stmt["Action"]) {
-		reason, needsRegion := c.checkAction(action, resources, cond, pinned)
+		reason, needsRegion := c.checkAction(action, resources, cond, pinnedResource, pinnedRequest, pinnedVPC)
 		switch {
 		case reason != "":
 			problems = append(problems, action+" "+reason)
@@ -289,7 +291,7 @@ func (c boundaryChecker) check(stmt map[string]any) ([]any, []string) {
 	return statements, problems
 }
 
-func (c boundaryChecker) checkAction(action string, resources []any, cond map[string]any, pinned bool) (string, bool) {
+func (c boundaryChecker) checkAction(action string, resources []any, cond map[string]any, pinnedResource, pinnedRequest, pinnedVPC bool) (string, bool) {
 	svc, verb, ok := splitIAMAction(action)
 	if !ok || strings.ContainsAny(svc, "*?") {
 		return "must name one service", false
@@ -317,8 +319,8 @@ func (c boundaryChecker) checkAction(action string, resources []any, cond map[st
 		if !named {
 			return "must name the install in every Resource", false
 		}
-		if key == "iam:passrole" && !hasConditionKey(cond, "iam:PassedToService") {
-			return "needs an iam:PassedToService condition", false
+		if key == "iam:passrole" && !conditionStringEquals(cond, "iam:PassedToService", isAWSServicePrincipal) {
+			return "needs a StringEquals iam:PassedToService condition naming an AWS service", false
 		}
 		return "", false
 	case "sts":
@@ -328,14 +330,24 @@ func (c boundaryChecker) checkAction(action string, resources []any, cond map[st
 		return "", false
 	}
 
-	if named || pinned || pinnedVolumeAction(key, resources, cond) || pinnedFunctionAction(svc, resources, cond) {
+	if named || pinnedResource || (svc == "ec2" && pinnedVPC) || pinnedVolumeAction(key, resources, cond) || pinnedFunctionAction(svc, resources, cond) {
 		return "", false
+	}
+	plan, reason := planAction(action)
+	if pinnedRequest && reason == "" && slices.Contains(plan.kinds, scopeRequestTag) && createsOnly(key, resources) {
+		return "", plan.regional
 	}
 	if boundaryImagePullActions[key] {
 		return "", false
 	}
 	if key == "ec2:createtags" && conditionEquals(cond, "ec2:CreateAction", func(any) bool { return true }) {
 		return "", false
+	}
+	if key == "rds-db:connect" {
+		if isNamedRDSDBUser(resources) {
+			return "", true
+		}
+		return "reaches beyond the install", false
 	}
 	if types, ok := boundaryTypedActions[key]; ok && resourcesOfType(resources, types) {
 		_, regional := boundaryRegionalActions[key]
@@ -346,11 +358,63 @@ func (c boundaryChecker) checkAction(action string, resources []any, cond map[st
 	if _, ok := boundaryRegionalActions[key]; ok {
 		return "", true
 	}
-	plan, reason := planAction(action)
 	if reason == "" && sameKinds(plan.kinds, readOnly) {
 		return "", false
 	}
 	return "reaches beyond the install", false
+}
+
+func conditionStringEquals(cond map[string]any, key string, ok func(any) bool) bool {
+	for op, raw := range cond {
+		if !strings.EqualFold(op, "StringEquals") {
+			continue
+		}
+		keys, _ := raw.(map[string]any)
+		for k, v := range keys {
+			if !strings.EqualFold(k, key) {
+				continue
+			}
+			values := extractAnyList(v)
+			pass := len(values) > 0
+			for _, item := range values {
+				pass = pass && ok(item)
+			}
+			if pass {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isAWSServicePrincipal(v any) bool {
+	s, ok := v.(string)
+	if !ok || strings.ContainsAny(s, "*?") {
+		return false
+	}
+	return strings.HasSuffix(strings.ToLower(s), ".amazonaws.com") && len(s) > len(".amazonaws.com")
+}
+
+func isNamedRDSDBUser(resources []any) bool {
+	for _, r := range resources {
+		pattern, _, ok := extractARNPattern(r)
+		if !ok {
+			return false
+		}
+		parts := splitARN(pattern, 6)
+		if len(parts) < 6 {
+			return false
+		}
+		rest, ok := strings.CutPrefix(parts[5], "dbuser:")
+		if !ok {
+			return false
+		}
+		cluster, user, ok := strings.Cut(rest, "/")
+		if !ok || cluster == "" || user == "" || strings.ContainsAny(user, "*?") {
+			return false
+		}
+	}
+	return len(resources) > 0
 }
 
 // conditionEquals reports whether a condition requires key to equal values that all pass ok.
@@ -383,12 +447,22 @@ func isInstallVPC(v any) bool {
 	return strings.Contains(canonicalJSONKey(v), "Outputs.VPC")
 }
 
-// boundaryVolumeCreates are the volume actions a request tag may pin, and the resource they
-// create. The tag says nothing about the source, so a statement that also reached the source
+// boundaryCopyCreates are the creates that read an existing disk, and the resource they make.
+// A request tag says nothing about the source, so a statement that also reached the source
 // would let the role copy any volume or snapshot in the account.
-var boundaryVolumeCreates = map[string][]string{
-	"ec2:createvolume":   {"volume/*"},
-	"ec2:createsnapshot": {"snapshot/*"},
+var boundaryCopyCreates = map[string][]string{
+	"ec2:copyimage":       {"image/*"},
+	"ec2:copysnapshot":    {"snapshot/*"},
+	"ec2:copyvolumes":     {"volume/*"},
+	"ec2:createimage":     {"image/*"},
+	"ec2:createsnapshot":  {"snapshot/*"},
+	"ec2:createsnapshots": {"snapshot/*"},
+	"ec2:createvolume":    {"volume/*"},
+}
+
+func createsOnly(key string, resources []any) bool {
+	created, copies := boundaryCopyCreates[key]
+	return !copies || resourcesOfType(resources, created)
 }
 
 // pinnedVolumeAction accepts the tag the EBS CSI driver puts on every volume and snapshot
@@ -404,8 +478,8 @@ func pinnedVolumeAction(key string, resources []any, cond map[string]any) bool {
 			return true
 		}
 	}
-	created, ok := boundaryVolumeCreates[key]
-	return ok && resourcesOfType(resources, created) && conditionEquals(cond, "aws:RequestTag/ebs.csi.aws.com/cluster", isTrue)
+	_, creates := boundaryCopyCreates[key]
+	return creates && createsOnly(key, resources) && conditionEquals(cond, "aws:RequestTag/ebs.csi.aws.com/cluster", isTrue)
 }
 
 // pinnedFunctionAction accepts functions named by a pattern that does not hold the install
@@ -635,6 +709,7 @@ func finishDeclaredWorkloadBoundaries(resources map[string]any, boundaries []Wor
 	protected = append(protected, roleARNs...)
 	protected = append(protected, policyARNs...)
 	guard := []any{
+		// StringNotEquals also matches when the request names no boundary at all.
 		map[string]any{
 			"Sid": "DenyRoleWithoutBoundary", "Effect": "Deny", "Action": boundaryRoleActions, "Resource": "*",
 			"Condition": map[string]any{"StringNotEquals": map[string]any{"iam:PermissionsBoundary": boundaryARNs}},

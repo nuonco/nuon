@@ -396,7 +396,7 @@ var runnerActionScopes = map[string]serviceScope{
 	},
 	"secretsmanager": tagScoped(map[string]actionScope{
 		"createsecret":        scopes(tagCreateAlone),
-		"batchgetsecretvalue": scopes(readOnly),
+		"batchgetsecretvalue": scopes(unscopable),
 		"getrandompassword":   scopes(readOnly),
 		"getsecretvalue":      scopes(tagMutate),
 	}),
@@ -412,6 +412,7 @@ var runnerActionScopes = map[string]serviceScope{
 			"deleteparameter":         scopes(byName),
 			"deleteparameters":        scopes(byName),
 			"getcommandinvocation":    unscopableRead("ssm:GetCommandInvocation", "it returns the output of any command run in the account"),
+			"getdocument":             scopes(byName, regionalARN("ssm", "document/*{install}*"), "arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-*"),
 			"getparameter":            scopes(byName, ssmReadableARNs...),
 			"getparameterhistory":     scopes(byName, ssmReadableARNs...),
 			"getparameters":           scopes(byName, ssmReadableARNs...),
@@ -987,7 +988,7 @@ func (s policyScoper) scopeStatement(where string, stmt map[string]any, used map
 	}
 
 	cond = fixConditionAccounts(cond)
-	if s.conditionPinsInstall(cond) {
+	if s.conditionPinsInstallResourceTag(cond) {
 		return []any{withStatement(stmt, actions, fixResourceAccounts(resources), cond, "")}, offenses
 	}
 
@@ -1174,23 +1175,33 @@ func (s policyScoper) group(kind scopeKind, plan actionPlan, broad []any, cond m
 	return &scopedGroup{key: fmt.Sprintf("arn|%s|%t", strings.Join(plan.arns, ","), needsRegion), suffix: "Named", resources: arns, cond: c}
 }
 
-// conditionPinsInstall reports whether a statement is already confined to the install by a
-// condition whose value names it. Operators that pass when the key is absent (IfExists,
-// ForAllValues) and caller attributes (aws:PrincipalTag) do not confine anything.
-func (s policyScoper) conditionPinsInstall(cond map[string]any) bool {
+// conditionPinsInstallResourceTag reports whether an exact StringEquals on a resource's tags
+// confines a statement to the install. ec2:ResourceTag, autoscaling:ResourceTag and the like
+// are AWS's per-service spellings of aws:ResourceTag.
+func (s policyScoper) conditionPinsInstallResourceTag(cond map[string]any) bool {
+	return s.conditionPinsTag(cond, func(key string) bool {
+		svc, tag, ok := strings.Cut(key, ":resourcetag/")
+		return ok && svc != "" && tag != ""
+	})
+}
+
+// conditionPinsInstallRequestTag reports whether an exact StringEquals on aws:RequestTag makes
+// a create tag what it creates with the install ID. It says nothing about existing resources.
+func (s policyScoper) conditionPinsInstallRequestTag(cond map[string]any) bool {
+	return s.conditionPinsTag(cond, func(key string) bool {
+		tag, ok := strings.CutPrefix(key, "aws:requesttag/")
+		return ok && tag != ""
+	})
+}
+
+func (s policyScoper) conditionPinsTag(cond map[string]any, isTagKey func(string) bool) bool {
 	for op, raw := range cond {
-		base := strings.ToLower(op)
-		if strings.HasPrefix(base, "forallvalues:") || strings.HasSuffix(base, "ifexists") {
-			continue
-		}
-		switch strings.TrimPrefix(base, "foranyvalue:") {
-		case "stringequals", "stringequalsignorecase", "stringlike", "arnequals", "arnlike":
-		default:
+		if !strings.EqualFold(op, "StringEquals") {
 			continue
 		}
 		keys, _ := raw.(map[string]any)
 		for k, v := range keys {
-			if strings.HasPrefix(strings.ToLower(k), "aws:principaltag/") {
+			if !isTagKey(strings.ToLower(k)) {
 				continue
 			}
 			values := extractAnyList(v)

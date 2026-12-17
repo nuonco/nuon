@@ -259,7 +259,11 @@ func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSub
 }
 
 func (s *service) checkMarketplaceInstallInputs(ctx context.Context, mp *app.AppAWSMarketplaceConfig, inputs map[string]*string) error {
-	cfg, err := s.appsHelpers.GetAppBundleAppConfig(ctx, mp.OrgID, mp.AppID, mp.AppConfigID)
+	return s.checkMarketplaceInstallInputsForConfig(ctx, mp.OrgID, mp.AppID, mp.AppConfigID, inputs)
+}
+
+func (s *service) checkMarketplaceInstallInputsForConfig(ctx context.Context, orgID, appID, appConfigID string, inputs map[string]*string) error {
+	cfg, err := s.appsHelpers.GetAppBundleAppConfig(ctx, orgID, appID, appConfigID)
 	if err != nil {
 		return fmt.Errorf("unable to load app config: %w", err)
 	}

@@ -2,6 +2,7 @@ package appbundle
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -63,7 +64,7 @@ func referencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig, bloc
 	if err != nil {
 		return nil, err
 	}
-	haystack := string(blob)
+	haystack := string(blob) + decodedBase64Strings(blob)
 	var referenced []appbundle.InputSpec
 	for _, in := range inputs {
 		if strings.Contains(haystack, appbundle.InputPlaceholder(in.Name)) {
@@ -71,6 +72,40 @@ func referencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig, bloc
 		}
 	}
 	return referenced, nil
+}
+
+// decodedBase64Strings returns the text of every base64 string in blob. Policy documents are
+// []byte fields, which encoding/json writes as base64, so a placeholder inside one is not
+// visible in the marshaled config.
+func decodedBase64Strings(blob []byte) string {
+	var tree any
+	if err := json.Unmarshal(blob, &tree); err != nil {
+		return ""
+	}
+	var out strings.Builder
+	var walk func(any)
+	walk = func(v any) {
+		switch node := v.(type) {
+		case string:
+			if len(node) < 8 {
+				return
+			}
+			if raw, err := base64.StdEncoding.DecodeString(node); err == nil {
+				out.Write(raw)
+				out.WriteByte('\n')
+			}
+		case []any:
+			for _, item := range node {
+				walk(item)
+			}
+		case map[string]any:
+			for _, item := range node {
+				walk(item)
+			}
+		}
+	}
+	walk(tree)
+	return out.String()
 }
 
 func RenderConfigForStackCompile(ctx context.Context, db *gorm.DB, cfg *app.AppConfig, installID string) (*app.AppConfig, error) {

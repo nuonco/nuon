@@ -584,6 +584,24 @@ func TestScopeRunnerRolePolicyAllowsUnscopableReadsInTheStackRegion(t *testing.T
 				{"Effect": "Allow", "Action": "ssm:GetCommandInvocation", "Resource": "*", "Condition": eq(inRegion)},
 			},
 		},
+		"a service's own resource tag key pins the install": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "autoscaling:CreateOrUpdateTags", "Resource": "*",
+				"Condition": eq(map[string]any{"autoscaling:ResourceTag/eks:cluster-name": scopeInstall}),
+			},
+			want: []map[string]any{
+				{"Effect": "Allow", "Action": "autoscaling:CreateOrUpdateTags", "Resource": "*", "Condition": eq(map[string]any{"autoscaling:ResourceTag/eks:cluster-name": scopeInstall})},
+			},
+		},
+		"ssm document reads stay pinned by name": {
+			in: map[string]any{"Effect": "Allow", "Action": "ssm:GetDocument", "Resource": "*"},
+			want: []map[string]any{
+				{"Effect": "Allow", "Action": "ssm:GetDocument", "Resource": []any{
+					sub("arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/*" + scopeInstall + "*"),
+					sub("arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-*"),
+				}},
+			},
+		},
 		"an excepted read does not loosen the changes beside it": {
 			in: map[string]any{"Effect": "Allow", "Action": []any{"ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"}, "Resource": "*"},
 			want: []map[string]any{
@@ -732,6 +750,31 @@ func TestScopeRunnerRolePolicyRejectsUnscopableGrants(t *testing.T) {
 				"Condition": map[string]any{"StringEquals": map[string]any{"aws:PrincipalTag/install": scopeInstall}},
 			},
 			want: "grants route53:DeleteHostedZone",
+		},
+		"user agent does not pin the install": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:DeleteHostedZone", "Resource": "*",
+				"Condition": map[string]any{"StringEquals": map[string]any{"aws:UserAgent": scopeInstall}},
+			},
+			want: "grants route53:DeleteHostedZone",
+		},
+		"request tag does not bypass scoping": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:DeleteHostedZone", "Resource": "*",
+				"Condition": map[string]any{"StringEquals": map[string]any{"aws:RequestTag/install.nuon.co/id": scopeInstall}},
+			},
+			want: "grants route53:DeleteHostedZone",
+		},
+		"stringlike on resource tag does not bypass scoping": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:DeleteHostedZone", "Resource": "*",
+				"Condition": map[string]any{"StringLike": map[string]any{"aws:ResourceTag/install.nuon.co/id": "*" + scopeInstall + "*"}},
+			},
+			want: "grants route53:DeleteHostedZone",
+		},
+		"batch get secret value cannot be scoped": {
+			in:   map[string]any{"Effect": "Allow", "Action": "secretsmanager:BatchGetSecretValue", "Resource": "*"},
+			want: "grants secretsmanager:BatchGetSecretValue",
 		},
 	}
 	setHostedZoneLifecycle(t, false)

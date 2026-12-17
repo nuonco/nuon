@@ -13,9 +13,10 @@ import (
 const maxIAMPolicyChars = 6144
 
 type policyStatement struct {
-	Effect   string
-	Action   any
-	Resource any
+	Effect    string
+	Action    any
+	Resource  any
+	Condition map[string]any
 }
 
 func stringList(v any) []string {
@@ -110,6 +111,7 @@ func TestQuickLaunchPolicyCoversInstallStack(t *testing.T) {
 		"iam:CreateServiceLinkedRole":                "arn:aws:iam::" + account + ":role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing",
 		"route53resolver:AssociateFirewallRuleGroup": "*",
 		"route53:ListQueryLoggingConfigs":            "arn:aws:route53:::hostedzone/Z0123456789ABC",
+		"route53:ListResourceRecordSets":             "arn:aws:route53:::hostedzone/Z0123456789ABC",
 		"route53:ChangeResourceRecordSets":           "arn:aws:route53:::hostedzone/Z0123456789ABC",
 		"rds:CreateDBSubnetGroup":                    "arn:aws:rds:" + region + ":" + account + ":subgrp:" + install + "-rds",
 		"ec2:CreateNetworkAclEntry":                  "*",
@@ -160,4 +162,32 @@ func TestQuickLaunchPolicyDoesNotCoverUnprefixedRoles(t *testing.T) {
 			assert.False(t, policyAllows(policy.Statement, action, role), "%s on %s", action, role)
 		}
 	}
+}
+
+func TestQuickLaunchPolicyLimitsRoute53RecordChangesToCAA(t *testing.T) {
+	var policy struct{ Statement []policyStatement }
+	require.NoError(t, json.Unmarshal([]byte(quickLaunchPolicy), &policy))
+
+	matched := 0
+	for _, st := range policy.Statement {
+		if st.Effect != "Allow" {
+			continue
+		}
+		for _, a := range stringList(st.Action) {
+			if !iamMatch(strings.ToLower(a), "route53:changeresourcerecordsets") {
+				continue
+			}
+			matched++
+			assert.Equal(t, []string{"arn:aws:route53:::hostedzone/*"}, stringList(st.Resource))
+			assert.Equal(t, map[string]any{
+				"ForAllValues:StringEquals": map[string]any{
+					"route53:ChangeResourceRecordSetsRecordTypes": []any{"CAA"},
+				},
+				"Null": map[string]any{
+					"route53:ChangeResourceRecordSetsRecordTypes": "false",
+				},
+			}, st.Condition)
+		}
+	}
+	assert.Equal(t, 1, matched)
 }

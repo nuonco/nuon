@@ -51,7 +51,7 @@
         "route53resolver:*Tag*",
         "route53:*HostedZone*",
         "route53:ListQueryLoggingConfigs",
-        "route53:*ResourceRecordSets",
+        "route53:ListResourceRecordSets",
         "rds:*DBSubnetGroup*",
         "rds:*TagsFromResource",
         "rds:*TagsToResource",
@@ -72,6 +72,21 @@
         "secretsmanager:GetRandomPassword"
       ],
       "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "route53:ChangeResourceRecordSets",
+      "Resource": "arn:aws:route53:::hostedzone/*",
+      "Condition": {
+        "ForAllValues:StringEquals": {
+          "route53:ChangeResourceRecordSetsRecordTypes": [
+            "CAA"
+          ]
+        },
+        "Null": {
+          "route53:ChangeResourceRecordSetsRecordTypes": "false"
+        }
+      }
     },
     {
       "Effect": "Allow",

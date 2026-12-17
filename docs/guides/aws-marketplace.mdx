@@ -103,7 +103,12 @@ boundary allow. The compile fails if a boundary:
 - uses a wildcard action other than `Describe*` or `List*`,
 - reaches a resource that isn't named for the install, or pinned to it with a condition such as
   `aws:ResourceTag/install.nuon.co/id`,
+- passes a role without a `StringEquals` condition on `iam:PassedToService` that names the AWS service,
+- connects to every database user with `rds-db:connect`, instead of naming one,
 - allows creating or changing IAM roles, users or policies.
+
+Only an exact `StringEquals` condition on a resource's tags pins an existing resource. `aws:RequestTag` counts for what
+an action creates, and other condition keys don't count.
 
 Use `{{.nuon.install.id}}` for the install ID and `${nuon:VpcId}` for the install's VPC ID. A few actions that AWS can't
 scope, such as attaching a node's network interface, are allowed in the stack's region only.
@@ -136,7 +141,8 @@ launch_inputs = ["client_id", "bootstrap_token"]
 
 The install then stops once the stack and runner are up. The buyer chooses **Launch your software** in AWS Marketplace,
 enters the values on your launch page, and Nuon deploys the sandbox and components. You can also set the inputs and
-reprovision the install yourself; the page then shows the progress instead of the form.
+reprovision the install yourself; the page then shows the progress instead of the form. If the
+deploy fails, the page asks for the values again and starts a new deploy with them.
 
 ### How runner role policies are scoped
 

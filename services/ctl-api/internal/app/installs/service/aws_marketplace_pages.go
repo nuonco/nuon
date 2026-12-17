@@ -447,14 +447,15 @@ func (s *service) AWSMarketplaceLaunch(ctx *gin.Context) {
 	s.renderMarketplacePage(ctx, page)
 }
 
-// marketplaceLaunchInputs asks the buyer for launch_inputs until something deploys past the
-// stack, and starts that deploy once they are submitted. It reports whether page asks for them.
+// marketplaceLaunchInputs asks the buyer for launch_inputs until a deploy past the stack
+// succeeds or is running, and starts that deploy once they are submitted. It reports whether
+// page asks for them.
 func (s *service) marketplaceLaunchInputs(ctx *gin.Context, page *marketplacePage, cfg *app.AppAWSMarketplaceConfig, install *app.Install) (bool, error) {
 	if len(cfg.LaunchInputs) == 0 {
 		return false, nil
 	}
-	started, err := s.marketplaceDeployStarted(ctx, install.ID)
-	if err != nil || started {
+	deploy, err := s.marketplaceDeployState(ctx, install.ID)
+	if err != nil || deploy.started {
 		return false, err
 	}
 	appInputs, err := s.marketplaceAppInputs(ctx, install.AppConfigID)
@@ -479,6 +480,14 @@ func (s *service) marketplaceLaunchInputs(ctx *gin.Context, page *marketplacePag
 		page.Status, page.Message = http.StatusBadRequest, marketplaceInputsRequiredError{names: missing}.Error()
 		return true, nil
 	}
+	if err := s.checkMarketplaceInstallInputsForConfig(ctx, install.OrgID, install.AppID, install.AppConfigID, values); err != nil {
+		var userErr stderr.ErrUser
+		if errors.As(err, &userErr) {
+			page.Status, page.Message = http.StatusBadRequest, userErr.Description
+			return true, nil
+		}
+		return false, fmt.Errorf("unable to validate launch inputs: %w", err)
+	}
 	if _, err := s.applyInstallInputsUpdate(ctx, install, values, "", false, true, false, app.WorkflowTypeInputUpdate, nil); err != nil {
 		var userErr stderr.ErrUser
 		if errors.As(err, &userErr) {
@@ -487,11 +496,21 @@ func (s *service) marketplaceLaunchInputs(ctx *gin.Context, page *marketplacePag
 		}
 		return false, fmt.Errorf("unable to save launch inputs: %w", err)
 	}
+	// A deploy parked on a failed step holds the install's queue until it is cancelled.
+	for _, id := range deploy.parked {
+		if err := s.cancelSingleWorkflow(ctx, install.OrgID, id); err != nil {
+			return false, fmt.Errorf("unable to cancel the failed deploy %s: %w", id, err)
+		}
+	}
+	requestID := "aws-marketplace-launch"
+	if deploy.failed > 0 {
+		requestID = fmt.Sprintf("aws-marketplace-launch-%d", deploy.failed)
+	}
 	if _, _, err := s.helpers.RunIdempotentInstallWorkflow(ctx, helpers.IdempotentInstallWorkflowRequest{
 		InstallID:    install.ID,
 		WorkflowType: app.WorkflowTypeReprovision,
 		Metadata:     map[string]string{},
-		RequestID:    "aws-marketplace-launch",
+		RequestID:    requestID,
 		RequestHash:  install.ID,
 		Operation:    "reprovision",
 		QueueName:    helpers.InstallWorkflowsQueueName,
@@ -521,17 +540,40 @@ func marketplaceSubmittedInputs(inputs []app.AppInput, form func(string) string,
 	return missing
 }
 
-// marketplaceDeployStarted reports whether a workflow that goes past the stack exists.
-func (s *service) marketplaceDeployStarted(ctx context.Context, installID string) (bool, error) {
+type marketplaceDeploy struct {
+	// started means a deploy past the stack is running or succeeded.
+	started bool
+	// failed counts the deploys past the stack that did not finish, parked ones included.
+	failed int
+	// parked are the failed deploys still waiting for a retry.
+	parked []string
+}
+
+func (s *service) marketplaceDeployState(ctx context.Context, installID string) (marketplaceDeploy, error) {
 	var workflows []app.Workflow
 	if err := s.db.WithContext(ctx).
-		Select("id", "metadata").
+		Select("id", "metadata", "status").
 		Where(app.Workflow{OwnerID: installID, OwnerType: "installs"}).
 		Where("type IN ?", []app.WorkflowType{app.WorkflowTypeProvision, app.WorkflowTypeReprovision}).
 		Find(&workflows).Error; err != nil {
-		return false, fmt.Errorf("unable to look up install workflows: %w", err)
+		return marketplaceDeploy{}, fmt.Errorf("unable to look up install workflows: %w", err)
 	}
-	return slices.ContainsFunc(workflows, func(w app.Workflow) bool { return !w.IsStackOnly() }), nil
+	var deploy marketplaceDeploy
+	for _, w := range workflows {
+		if w.IsStackOnly() {
+			continue
+		}
+		switch w.Status.Status {
+		case app.StatusFailedPendingRetry:
+			deploy.parked = append(deploy.parked, w.ID)
+			deploy.failed++
+		case app.StatusError, app.StatusCancelled, app.StatusNotAttempted:
+			deploy.failed++
+		default:
+			deploy.started = true
+		}
+	}
+	return deploy, nil
 }
 
 func marketplaceStatus(obj any) string {
