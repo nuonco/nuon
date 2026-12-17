@@ -97,23 +97,28 @@ func (c *cli) persistentPreRunE(cmd *cobra.Command, args []string) error {
 	return err
 }
 
+// resolveOutputFormat applies CLI output precedence:
+// --output -> --json -> NUON_OUTPUT -> NUON_AGENT -> table.
+func resolveOutputFormat(outputChanged bool, outputFlag string, jsonEnabled bool) string {
+	out := OutputTable
+	switch {
+	case outputChanged:
+		out = outputFlag
+	case jsonEnabled:
+		out = OutputJSON
+	case strings.TrimSpace(os.Getenv("NUON_OUTPUT")) != "":
+		out = os.Getenv("NUON_OUTPUT")
+	case agentmode.FromEnv():
+		out = OutputAgent
+	}
+	return strings.ToLower(strings.TrimSpace(out))
+}
+
 // resolveOutput determines the output format from flags and env, then enables
 // json/agent modes accordingly. Precedence: --output, --json, NUON_OUTPUT,
 // NUON_AGENT, default (table).
 func (c *cli) resolveOutput(cmd *cobra.Command) error {
-	out := "table"
-	switch {
-	case cmd.Flags().Changed("output"):
-		out = Output
-	case cmd.Flags().Changed("json"):
-		out = "json"
-	case os.Getenv("NUON_OUTPUT") != "":
-		out = os.Getenv("NUON_OUTPUT")
-	case agentmode.FromEnv():
-		out = "agent"
-	}
-
-	out = strings.ToLower(strings.TrimSpace(out))
+	out := resolveOutputFormat(cmd.Flags().Changed("output"), Output, cmd.Flags().Changed("json") && PrintJSON)
 	switch out {
 	case OutputTable:
 	case OutputJSON:
@@ -132,6 +137,7 @@ func (c *cli) resolveOutput(cmd *cobra.Command) error {
 	}
 
 	Output = out
+	outputResolved = true
 	return nil
 }
 
