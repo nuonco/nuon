@@ -54,10 +54,8 @@ func (s *Service) createWithBindings(ctx context.Context, name string, bindings 
 		return nil
 	}
 	rows := [][]string{{"id", account.ID}, {"name", account.Name}, {"email", account.Email}}
-	for _, binding := range account.RoleBindings {
-		rows = append(rows, []string{"binding", fmt.Sprintf("%s: %s on %s/%s", binding.ID, binding.RoleID, binding.ScopeKind, binding.ScopeID)})
-	}
 	ui.NewGetView().Render(rows)
+	roles.RenderBindingTable(roles.RoleBindingsToDisplay(account.RoleBindings), true)
 	return nil
 }
 
