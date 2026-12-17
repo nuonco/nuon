@@ -966,6 +966,21 @@ func (c *Config) publicURLOr(override string) string {
 	return strings.TrimRight(c.PublicAPIURL, "/")
 }
 
+// validatePublicOrigin rejects a path because both hosts serve the API's routes at the
+// root, so AWS would fetch URLs that have no route.
+func validatePublicOrigin(key, raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return fmt.Errorf("%s must be an https origin without a path, such as https://public.example.com", key)
+	}
+	return nil
+}
+
 func urlOrigin(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" || u.Host == "" {
@@ -1017,6 +1032,13 @@ func NewConfig() (*Config, error) {
 	}
 
 	if err := validateBuildIsolationConfig(&cfg); err != nil {
+		return nil, err
+	}
+
+	if err := validatePublicOrigin("oidc_issuer_url", cfg.OIDCIssuerURL); err != nil {
+		return nil, err
+	}
+	if err := validatePublicOrigin("marketplace_public_url", cfg.MarketplacePublicURL); err != nil {
 		return nil, err
 	}
 
