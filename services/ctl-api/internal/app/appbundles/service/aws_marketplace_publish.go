@@ -136,6 +136,7 @@ func (s *service) stageMarketplacePackage(ctx context.Context, cfg *app.AppConfi
 type CreateAWSMarketplaceContainerVersionRequest struct {
 	Version      string   `json:"version"`
 	Images       []string `json:"images"`
+	AppBuildIDs  []string `json:"app_build_ids,omitempty"`
 	ReleaseNotes string   `json:"release_notes"`
 }
 
@@ -178,6 +179,33 @@ func (s *service) CreateAppAWSMarketplaceContainerVersion(ctx *gin.Context) {
 		ctx.Error(stderr.ErrUser{Err: fmt.Errorf("no container product"), Description: "aws_marketplace needs container_product_id to publish a container version"})
 		return
 	}
+	var targets []AWSMarketplaceImageTarget
+	if len(req.AppBuildIDs) > 0 {
+		pending, err := listings.PendingProductChangeSet(reqCtx, s.db, mp.AppID, mp.ContainerProductID)
+		if err != nil {
+			ctx.Error(err)
+			return
+		}
+		if pending != nil {
+			if _, err := listings.RefreshChangeSet(reqCtx, s.db, s.l, catalog, pending, 0); err != nil {
+				ctx.Error(marketplaceCatalogError(err))
+				return
+			}
+			if !pending.Status.Terminal() {
+				ctx.Error(stderr.ErrConflict{Err: fmt.Errorf("pending change set %s", pending.ChangeSetID), Description: fmt.Sprintf("wait for AWS Marketplace change set %s to finish before releasing app images", pending.ChangeSetID)})
+				return
+			}
+		}
+		targets, err = s.marketplaceImageTargets(reqCtx, mp)
+		if err != nil {
+			ctx.Error(err)
+			return
+		}
+		if !req.matchesTargets(targets) {
+			ctx.Error(stderr.NewInvalidRequest(fmt.Errorf("image builds do not match the current Marketplace config; rerun the release")))
+			return
+		}
+	}
 	change, err := awsmarketplace.ContainerVersionChange(mp.ContainerProductID, awsmarketplace.ContainerVersion{
 		Version:      req.Version,
 		ReleaseNotes: req.ReleaseNotes,
@@ -198,7 +226,7 @@ func (s *service) CreateAppAWSMarketplaceContainerVersion(ctx *gin.Context) {
 		ctx.Error(marketplaceCatalogError(err))
 		return
 	}
-	s.recordMarketplaceChangeSet(context.WithoutCancel(reqCtx), &app.AppAWSMarketplaceChangeSet{
+	cs := &app.AppAWSMarketplaceChangeSet{
 		OrgID:       mp.OrgID,
 		AppID:       mp.AppID,
 		AppConfigID: mp.AppConfigID,
@@ -207,7 +235,13 @@ func (s *service) CreateAppAWSMarketplaceContainerVersion(ctx *gin.Context) {
 		EntityID:    mp.ContainerProductID,
 		Kind:        app.AWSMarketplaceChangeSetKindContainerVersion,
 		Version:     req.Version,
-	})
+	}
+	if len(targets) == 0 {
+		s.recordMarketplaceChangeSet(context.WithoutCancel(reqCtx), cs)
+	} else if err := s.trackImageRelease(context.WithoutCancel(reqCtx), cs, targets); err != nil {
+		ctx.Error(fmt.Errorf("AWS accepted change set %s but Nuon could not track image builds: %w", id, err))
+		return
+	}
 	ctx.JSON(http.StatusCreated, awsmarketplace.ChangeSet{ID: id, Name: "nuon-container-" + req.Version, Status: "PREPARING"})
 }
 

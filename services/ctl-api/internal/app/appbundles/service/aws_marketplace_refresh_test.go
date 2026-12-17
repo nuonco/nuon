@@ -2,11 +2,15 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
 )
 
 type describeOnlyCatalog struct {
@@ -17,6 +21,56 @@ type describeOnlyCatalog struct {
 
 func (c *describeOnlyCatalog) DescribeChangeSet(context.Context, string) (*awsmarketplace.ChangeSet, error) {
 	return c.changeSet, c.err
+}
+
+func (s *AppBundlesServiceTestSuite) TestMarketplaceImageRelease() {
+	seed, db := s.service.Seeder, s.service.DB.WithContext(s.ctx)
+	a := seed.CreateApp(s.ctx, s.T())
+	cfg := seed.CreateBareAppConfig(s.ctx, s.T(), a.ID)
+	mp := &app.AppAWSMarketplaceConfig{AppID: a.ID, AppConfigID: cfg.ID, ContainerProductID: "prod-acme", RepositoryPrefix: "acme/addon"}
+	s.Require().NoError(db.Create(mp).Error)
+	component := seed.CreateComponent(s.ctx, s.T(), a.ID, app.ComponentTypeExternalImage)
+	conn := seed.CreateExternalImageComponentConfigConnection(s.ctx, s.T(), component.ID, cfg.ID)
+	build := seed.CreateComponentBuild(s.ctx, s.T(), conn.ID)
+	digest := "sha256:" + strings.Repeat("b", 64)
+	s.Require().NoError(db.Model(build).Updates(app.ComponentBuild{Status: app.ComponentBuildStatusActive, SourceImage: "nginx", SourceDigest: digest}).Error)
+	rr := s.makeRequest(http.MethodGet, "/v1/apps/"+a.ID+"/aws-marketplace/images", nil)
+	s.Require().Equal(http.StatusOK, rr.Code, rr.Body.String())
+	var targets []AWSMarketplaceImageTarget
+	s.Require().NoError(json.Unmarshal(rr.Body.Bytes(), &targets))
+	repo := app.AWSMarketplaceECRDomain + "/acme/addon/" + component.Name
+	s.Require().Equal([]AWSMarketplaceImageTarget{{BuildID: build.ID, Source: "docker.io/library/nginx@" + digest, Destination: repo + ":" + build.ID}}, targets)
+	req := CreateAWSMarketplaceContainerVersionRequest{AppBuildIDs: []string{build.ID}, Images: []string{targets[0].Destination}}
+	s.True(req.matchesTargets(targets))
+	req.Images[0] = repo + ":wrong"
+	s.False(req.matchesTargets(targets))
+	read := func() app.ComponentBuild {
+		var b app.ComponentBuild
+		s.Require().NoError(db.First(&b, "id = ?", build.ID).Error)
+		return b
+	}
+	for _, status := range []string{"FAILED", "SUCCEEDED"} {
+		cs := &app.AppAWSMarketplaceChangeSet{OrgID: s.testOrg.ID, AppID: a.ID, AppConfigID: cfg.ID, ChangeSetID: "cs-" + a.ID + status, EntityID: mp.ContainerProductID, Kind: app.AWSMarketplaceChangeSetKindContainerVersion}
+		s.Require().NoError(s.service.AppBundlesService.trackImageRelease(s.ctx, cs, targets))
+		pending := read()
+		s.Equal(cs.ChangeSetID, pending.MarketplaceChangeSetID)
+		s.False(pending.MarketplaceScanFailed)
+		s.Empty(pending.MarketplaceRepository)
+		s.Empty(pending.MarketplaceDigest)
+		catalog := &describeOnlyCatalog{changeSet: &awsmarketplace.ChangeSet{Status: status}}
+		_, err := listings.RefreshChangeSet(s.ctx, db, s.service.L, catalog, cs, 0)
+		s.Require().NoError(err)
+		got := read()
+		if status == "FAILED" {
+			s.True(got.MarketplaceScanFailed)
+			s.Empty(got.MarketplaceRepository)
+			s.Empty(got.MarketplaceDigest)
+			continue
+		}
+		s.Equal(repo, got.MarketplaceRepository)
+		s.Equal(digest, got.MarketplaceDigest)
+		s.Empty(got.MarketplaceChangeSetID)
+	}
 }
 
 func (s *AppBundlesServiceTestSuite) TestRefreshMarketplaceChangeSetReleasesClaimOnError() {

@@ -103,9 +103,12 @@ type ComponentBuild struct {
 	SourceDigest string `json:"source_digest,omitzero" gorm:"default null" temporaljson:"source_digest,omitzero,omitempty"`
 	// SourceMediaType records the media type of the resolved manifest (image,
 	// image index, OCI artifact, etc.) for downstream rendering decisions.
-	SourceMediaType       string `json:"source_media_type,omitzero" gorm:"default null" temporaljson:"source_media_type,omitzero,omitempty"`
-	MarketplaceRepository string `json:"marketplace_repository,omitzero" gorm:"default null" temporaljson:"marketplace_repository,omitzero,omitempty"`
-	MarketplaceDigest     string `json:"marketplace_digest,omitzero" gorm:"default null" temporaljson:"marketplace_digest,omitzero,omitempty"`
+	SourceMediaType              string `json:"source_media_type,omitzero" gorm:"default null" temporaljson:"source_media_type,omitzero,omitempty"`
+	MarketplaceRepository        string `json:"marketplace_repository,omitzero" gorm:"default null" temporaljson:"marketplace_repository,omitzero,omitempty"`
+	MarketplaceDigest            string `json:"marketplace_digest,omitzero" gorm:"default null" temporaljson:"marketplace_digest,omitzero,omitempty"`
+	MarketplaceChangeSetID       string `json:"-" gorm:"default null;index" temporaljson:"marketplace_change_set_id,omitempty"`
+	MarketplacePendingRepository string `json:"-" gorm:"default null" temporaljson:"-"`
+	MarketplaceScanFailed        bool   `json:"-" gorm:"default false" temporaljson:"marketplace_scan_failed,omitempty"`
 	// ResolvedAt is when the runner resolved SourceRef to SourceDigest.
 	ResolvedAt *time.Time `json:"resolved_at,omitzero" gorm:"default null" temporaljson:"resolved_at,omitzero,omitempty"`
 	// NoOp is true when the runner detected SourceDigest matches the previous
