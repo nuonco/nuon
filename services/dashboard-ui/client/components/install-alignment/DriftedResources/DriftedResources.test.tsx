@@ -168,7 +168,7 @@ test('a stopped deployment returns to drift until its changes are actually appli
   )
   expect(screen.queryByRole('region', { name: 'Drifted' })).toBeNull()
   expect(
-    screen.getByText('All components match the desired configuration.')
+    screen.getByText('All components match the target run.')
   ).toBeTruthy()
 })
 
@@ -305,7 +305,7 @@ test('unavailable alignment shows a retry instead of successful or cached compar
     rerender(<View items={[alignmentResource()]} />)
     expect(screen.queryByTestId('alignment-error')).toBeNull()
     expect(
-      screen.getByText('All components match the desired configuration.')
+      screen.getByText('All components match the target run.')
     ).toBeTruthy()
     unmount()
   }

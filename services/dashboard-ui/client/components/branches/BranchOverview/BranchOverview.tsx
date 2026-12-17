@@ -41,9 +41,9 @@ import { PaginationProvider } from '@/providers/pagination-provider'
 import { cn } from '@/utils/classnames'
 import type { IBranchOverview } from './overview-shared'
 import type { TChangedBuildRow } from './changed-builds'
-import { GroupApprovedVersion } from './GroupApprovedVersion'
+import { GroupCurrentRun } from './GroupCurrentRun'
 import { OverviewLoadingTrack } from './OverviewLoadingTrack'
-import type { TGroupApprovedVersion } from './group-approved-version'
+import type { TGroupCurrentRun } from './group-current-run'
 import { isRolloutGroupComplete } from './rollout-stages'
 import type { IGroupPlanApproval } from './RolloutGroupsCard'
 import type { TTrackGroup, TTrackInstall, TTrackRunbook } from './RolloutTrack'
@@ -69,7 +69,7 @@ const installCountLabel: Record<string, string> = {
 }
 
 const groupColumns =
-  'items-center gap-3 px-4 md:grid-cols-[minmax(8rem,1.1fr)_minmax(8rem,0.9fr)_minmax(6rem,0.7fr)_minmax(12rem,1.6fr)_7rem]'
+  'items-center gap-x-6 gap-y-2 px-4 @min-[53rem]:grid-cols-[minmax(9rem,0.95fr)_minmax(13rem,1.55fr)_minmax(6rem,0.65fr)_minmax(10rem,1.3fr)_7rem]'
 
 const approvalFor = (
   approvals: IGroupPlanApproval[] | undefined,
@@ -842,12 +842,12 @@ const ActiveBuilds = ({
 )
 
 const GroupColumnHeader = () => (
-  <li className={cn('hidden py-2 md:grid', groupColumns)} aria-hidden="true">
+  <li className={cn('hidden py-2 @min-[53rem]:grid', groupColumns)} aria-hidden="true">
     <Text variant="subtext" theme="neutral">
       Group
     </Text>
     <Text variant="subtext" theme="neutral">
-      Current config
+      Current run
     </Text>
     <Text variant="subtext" theme="neutral">
       Status
@@ -863,8 +863,8 @@ const GroupRow = ({
   group,
   current,
   pending,
-  approvedVersion,
-  approvedVersionsLoading,
+  currentRun,
+  currentRunsLoading,
   configChanges,
   configChangesKey,
   onSelectInstall,
@@ -875,8 +875,8 @@ const GroupRow = ({
   group: TTrackGroup
   current?: boolean
   pending?: boolean
-  approvedVersion?: TGroupApprovedVersion
-  approvedVersionsLoading?: boolean
+  currentRun?: TGroupCurrentRun
+  currentRunsLoading?: boolean
   configChanges?: ReactNode
   configChangesKey?: string
   onSelectInstall?: (install: TTrackInstall) => void
@@ -894,7 +894,12 @@ const GroupRow = ({
       data-current={current ? 'true' : undefined}
     >
       <span className="flex min-w-0 items-baseline gap-2">
-        <Text variant="body" weight="strong" className="min-w-0 truncate">
+        <Text
+          variant="body"
+          weight="strong"
+          nowrap
+          className="min-w-0 truncate"
+        >
           {group.name}
         </Text>
         {current ? (
@@ -908,10 +913,12 @@ const GroupRow = ({
           </Text>
         ) : null}
       </span>
-      <GroupApprovedVersion
-        version={approvedVersion}
-        isLoading={approvedVersionsLoading}
-      />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <Text variant="label" theme="neutral" className="@min-[53rem]:hidden">
+          Current run
+        </Text>
+        <GroupCurrentRun version={currentRun} isLoading={currentRunsLoading} />
+      </div>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Status status={pending ? 'pending' : group.status} />
       </span>
@@ -960,9 +967,8 @@ export const BranchOverview = ({
   compositeError,
   approvals,
   runHeaderAction,
-  versionLabel,
-  approvedVersions,
-  approvedVersionsLoading,
+  currentRuns,
+  currentRunsLoading,
   onSelectInstall,
   onSelectRunbook,
   onApproveAll,
@@ -1021,16 +1027,6 @@ export const BranchOverview = ({
         <div className="flex flex-col gap-3">
           {rollout ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              {versionLabel ? (
-                <Text
-                  variant="subtext"
-                  theme="neutral"
-                  family="mono"
-                  className="shrink-0"
-                >
-                  {versionLabel}
-                </Text>
-              ) : null}
               {loadingStages?.length ? (
                 <OverviewLoadingTrack
                   stages={loadingStages}
@@ -1172,7 +1168,7 @@ export const BranchOverview = ({
               </Text>
             </div>
           </div>
-          <ul className="flex flex-col divide-y overflow-hidden rounded-md border">
+          <ul className="@container flex flex-col divide-y overflow-hidden rounded-md border">
             <GroupColumnHeader />
             {groups.map((group, index) => (
               <GroupRow
@@ -1180,10 +1176,8 @@ export const BranchOverview = ({
                 group={group}
                 current={group.id === current?.id}
                 pending={currentIndex >= 0 && index > currentIndex}
-                approvedVersion={
-                  approvedVersions?.[group.name.trim().toLowerCase()]
-                }
-                approvedVersionsLoading={approvedVersionsLoading}
+                currentRun={currentRuns?.[group.id]}
+                currentRunsLoading={currentRunsLoading}
                 configChanges={configChanges}
                 configChangesKey={configChangesKey}
                 onSelectInstall={onSelectInstall}

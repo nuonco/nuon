@@ -27,7 +27,6 @@ export interface PlanInstallDiff {
   isLoading?: boolean
   isError?: boolean
   alreadyApplied?: boolean
-  versionLabel?: string
   previousSha?: string
   sha?: string
   message?: string

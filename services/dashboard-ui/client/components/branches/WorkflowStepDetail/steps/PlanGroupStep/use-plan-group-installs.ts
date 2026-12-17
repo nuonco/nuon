@@ -2,7 +2,7 @@ import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { useApp } from '@/hooks/use-app'
 import { useOrg } from '@/hooks/use-org'
-import { getAppConfig, getAppConfigDiff, getBranchWorkflowRuns } from '@/lib'
+import { getAppConfigDiff, getBranchWorkflowRuns } from '@/lib'
 import type { TAppBranchRun } from '@/types'
 import {
   extractSections,
@@ -89,18 +89,6 @@ export const usePlanGroupInstalls = (
         .filter(Boolean) as string[]
     ),
   ]
-  const configQueries = useQueries({
-    queries: configIds.map((configId) => ({
-      queryKey: ['app-config', orgId, appId, configId],
-      queryFn: () =>
-        getAppConfig({ orgId, appId: appId!, appConfigId: configId }),
-      enabled: !!orgId && !!appId,
-      ...PLAN_DIFF_CACHE,
-    })),
-  })
-  const configsById = new Map(
-    configIds.map((id, i) => [id, configQueries[i]?.data] as const)
-  )
 
   const { data: runsPage } = useQuery({
     queryKey: ['branch-config-commits', orgId, appId, branchId],
@@ -130,12 +118,6 @@ export const usePlanGroupInstalls = (
 
   const installs: PlanInstallDiff[] = rawInstalls.map((inst, i) => {
     const query = diffQueries[i]
-    const next = configsById.get(inst.new_app_config_id)
-    const previous = inst.old_app_config_id
-      ? configsById.get(inst.old_app_config_id)
-      : undefined
-    const nextVersion = next?.version
-    const previousVersion = previous?.version
     const commit = commitByConfigId.get(inst.new_app_config_id)
     const previousCommit = inst.old_app_config_id
       ? commitByConfigId.get(inst.old_app_config_id)
@@ -163,12 +145,6 @@ export const usePlanGroupInstalls = (
       alreadyApplied:
         !!inst.old_app_config_id &&
         inst.old_app_config_id === inst.new_app_config_id,
-      versionLabel:
-        nextVersion == null
-          ? undefined
-          : previousVersion == null || previousVersion === nextVersion
-            ? `v${nextVersion}`
-            : `v${previousVersion} → v${nextVersion}`,
       sha: commit?.sha,
       previousSha:
         previousCommit?.sha && previousCommit.sha !== commit?.sha

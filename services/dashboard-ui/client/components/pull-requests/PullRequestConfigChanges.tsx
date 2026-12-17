@@ -18,12 +18,16 @@ export const PullRequestConfigChanges = ({
   const { org } = useOrg()
   const { app } = useApp()
   const config = useBranchConfigSections({ branchId, appBranchRunId })
+  const headCommit = config.comparison?.head_run?.vcs_connection_commit
 
   return (
     <TemplateChangesContent
       sections={config.sections}
       previousSha={config.previousSha}
       sha={config.sha}
+      message={headCommit?.message}
+      author={headCommit?.author_name}
+      createdAt={config.comparison?.head_run?.created_at}
       baseline={configChangesBaseline(config.comparison, {
         orgId: org?.id,
         appId: app?.id,

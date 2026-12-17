@@ -84,9 +84,6 @@ export const Stacks = () => {
             <Card>
               <Skeleton width="135px" height="24px" />
               <div className="grid grid-cols-6 gap-3">
-                <LabeledValue label={<Skeleton height="17px" width="100px" />}>
-                  <Skeleton height="17px" width="20px" />
-                </LabeledValue>
                 <LabeledValue label={<Skeleton height="17px" width="60px" />}>
                   <Skeleton height="17px" width="110px" />
                 </LabeledValue>
@@ -114,9 +111,6 @@ export const Stacks = () => {
           <Card>
             <Text weight="strong">Current stack config</Text>
             <div className="grid grid-cols-6 gap-3">
-              <LabeledValue label="App config version">
-                {config?.version?.toString()}
-              </LabeledValue>
               <LabeledValue label="Stack type">
                 {config?.stack?.type}
               </LabeledValue>

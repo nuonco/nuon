@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { AdminDashboardLink } from '@/components/admin/AdminDashboardLink'
 import { ProviderError } from '@/components/layout/ProviderError'
 import { PageTitle } from '@/components/navigation/PageTitle'
@@ -12,7 +13,6 @@ import {
   TemplateChangesButton,
   TemplateChangesContent,
   configChangesBaseline,
-  useConfigVersionLabel,
 } from '@/components/branches/ConfigChanges'
 import {
   BuildPanel,
@@ -46,7 +46,8 @@ import {
 } from './overview-loading'
 import { useGroupPlanApprovals } from '@/components/branches/BranchRunApproval/use-group-plan-approvals'
 import { WarmPlanInstallChanges } from '@/components/branches/PlanInstallChanges/WarmPlanInstallChanges'
-import { useGroupApprovedVersions } from './use-group-approved-versions'
+import { getBranchWorkflowRuns } from '@/lib'
+import { groupCurrentRuns } from './group-current-run'
 import { useRolloutGroups } from './use-rollout-groups'
 import { mergedChangedBuildRows } from './changed-builds'
 import {
@@ -62,6 +63,8 @@ export const BranchOverviewContainer = () => {
     orgId,
     appId,
     branchId,
+    basePath,
+    installsLoading,
     pinnedWorkflowId,
     rolloutHref,
     groupHref,
@@ -108,13 +111,24 @@ export const BranchOverviewContainer = () => {
       : undefined,
     groups
   )
-  const approvedVersions = useGroupApprovedVersions({
-    orgId,
-    appId,
-    branchId,
-    repoSlug,
-    enabled: true,
+  const history = useQuery({
+    queryKey: ['branch-current-runs', orgId, appId, branchId],
+    queryFn: () =>
+      getBranchWorkflowRuns({
+        orgId: orgId!,
+        appId: appId!,
+        branchId,
+        limit: 40,
+        offset: 0,
+        preview: false,
+      }),
+    enabled: !!orgId && !!appId && !!branchId && groups.length > 0,
+    refetchInterval: 5000,
   })
+  const currentRuns = useMemo(
+    () => groupCurrentRuns(groups, history.data?.data ?? [], basePath, repoSlug),
+    [groups, history.data?.data, basePath, repoSlug]
+  )
 
   const {
     buildsPending,
@@ -165,12 +179,6 @@ export const BranchOverviewContainer = () => {
     !configSections.isError
   const buildRowsLoading =
     buildRows.length === 0 && (buildsPending || configPending)
-  const versionLabel = useConfigVersionLabel({
-    orgId,
-    appId,
-    headConfigId: configSections.headConfigId,
-    baseConfigId: configSections.baseConfigId,
-  })
   const comparison = configSections.comparison
   const baseSha = configSections.previousSha
   const baseline = previewMode
@@ -207,7 +215,6 @@ export const BranchOverviewContainer = () => {
   const changesProps = {
     sections: configSections.sections,
     builds: templateBuilds,
-    versionLabel,
     previousSha: configSections.previousSha,
     sha: configSections.sha ?? rollout?.sha,
     message: rollout?.commit?.message,
@@ -277,19 +284,13 @@ export const BranchOverviewContainer = () => {
         configChanges={
           configParseFailure ??
           (branchRunId ? (
-            <TemplateChangesContent
-              {...changesProps}
-              versionLabel={undefined}
-              previousSha={undefined}
-              sha={undefined}
-            />
+            <TemplateChangesContent {...changesProps} showCommit={false} />
           ) : null)
         }
         configChangesKey={[
           configError ? 'parse-error' : '',
           configSections.sections.length,
           templateBuilds?.length ?? 0,
-          versionLabel,
           changesProps.sha,
           changesPending,
           configSections.isLoading || buildsPending,
@@ -303,10 +304,8 @@ export const BranchOverviewContainer = () => {
         rolloutHref={rolloutHref}
         groupHref={groupHref}
         approvals={approvals}
-        versionLabel={versionLabel}
-        previousSha={configSections.previousSha}
-        approvedVersions={approvedVersions.versions}
-        approvedVersionsLoading={approvedVersions.isLoading}
+        currentRuns={currentRuns}
+        currentRunsLoading={history.isLoading || installsLoading}
         onSelectInstall={(install) => {
           if (!install.id || install.id.startsWith('queued-')) return
           if (!install.workflowId) {
