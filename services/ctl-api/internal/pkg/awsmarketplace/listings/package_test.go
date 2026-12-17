@@ -203,3 +203,13 @@ func TestStageKeepsAgreementCheckURL(t *testing.T) {
 	assert.True(t, out.Changed)
 	assert.Equal(t, []string{custom, custom, custom, "", ""}, compiledWith)
 }
+
+func TestDeliveryURLs(t *testing.T) {
+	plane := awsmarketplace.PlaneDeliveryURLs("https://api.acme.example.com")
+	const setup, launch = "https://app.acme.example.com/setup", "https://app.acme.example.com/launch"
+
+	assert.Equal(t, plane, DeliveryURLs(plane, &app.AppAWSMarketplaceConfig{}))
+	assert.Equal(t, awsmarketplace.DeliveryURLs{FulfillmentURL: setup, LaunchURL: plane.LaunchURL}, DeliveryURLs(plane, &app.AppAWSMarketplaceConfig{FulfillmentURL: setup}))
+	assert.Equal(t, awsmarketplace.DeliveryURLs{FulfillmentURL: plane.FulfillmentURL, LaunchURL: launch}, DeliveryURLs(plane, &app.AppAWSMarketplaceConfig{LaunchURL: launch}))
+	assert.Equal(t, awsmarketplace.DeliveryURLs{FulfillmentURL: setup, LaunchURL: launch}, DeliveryURLs(plane, &app.AppAWSMarketplaceConfig{FulfillmentURL: setup, LaunchURL: launch}))
+}

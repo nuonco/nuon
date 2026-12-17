@@ -809,4 +809,44 @@ func (s *ReconcileTestSuite) TestAbandonedIgnoresAPIReads() {
 	}
 }
 
+func (s *ReconcileTestSuite) TestReconcileDeliveryURLs() {
+	const vendorSetup, vendorLaunch = "https://app.acme.example.com/marketplace/setup", "https://app.acme.example.com/marketplace/launch"
+	cases := map[string]struct {
+		setup  string
+		launch string
+		want   awsmarketplace.DeliveryURLs
+	}{
+		"plane":  {want: urls},
+		"vendor": {setup: vendorSetup, launch: vendorLaunch, want: awsmarketplace.DeliveryURLs{FulfillmentURL: vendorSetup, LaunchURL: vendorLaunch}},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			l := listingConfig()
+			f := s.newFixture(l, createdListing())
+			if tc.setup != "" || tc.launch != "" {
+				s.Require().NoError(s.deps.DB.Model(f.mp).Select("fulfillment_url", "launch_url").Updates(&app.AppAWSMarketplaceConfig{
+					FulfillmentURL: tc.setup,
+					LaunchURL:      tc.launch,
+				}).Error)
+			}
+			versions := f.catalog.entities["prod-acme"]["Versions"].([]any)
+			version := versions[0].(map[string]any)
+			version["DeliveryOptions"] = version["DeliveryOptions"].([]any)[1:]
+
+			res := s.reconcile(f, "")
+			s.Equal(listings.NextWait, res.Next)
+			s.Require().Len(f.catalog.started, 1)
+			s.Require().Len(f.catalog.started[0].changes, 1)
+			s.Equal("AddDeliveryOptions", f.catalog.started[0].changes[0].ChangeType)
+			details := f.catalog.started[0].changes[0].Details.(map[string]any)["DeliveryOptions"].([]any)[0].(map[string]any)["Details"].(map[string]any)["SaaSUrlDeliveryOptionDetails"].(map[string]any)
+			s.Equal(tc.want.FulfillmentURL, details["FulfillmentUrl"])
+			s.Equal(tc.want.LaunchURL, details["LaunchUrl"])
+
+			cs := s.changeSet(f, res.ChangeSetID)
+			s.Equal(tc.want.FulfillmentURL, cs.FulfillmentURL)
+			s.Equal(tc.want.LaunchURL, cs.LaunchURL)
+		})
+	}
+}
+
 func strPtr(s string) *string { return &s }
