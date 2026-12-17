@@ -25,6 +25,11 @@ type AccessFile struct {
 	ETag            string              `json:"etag"`
 	CatalogRevision string              `json:"catalog_revision"`
 	Bindings        []AccessFileBinding `json:"bindings"`
+
+	// Manage and ProtectedBindings tell readers whether the account can be
+	// edited and what access stays regardless; `access set` ignores both.
+	Manage            *models.AccountAccessCapability `json:"manage,omitempty"`
+	ProtectedBindings []*models.AccountAccessBinding  `json:"protected_bindings,omitempty"`
 }
 
 // AccessFileBinding represents one editable assignment in an AccessFile.
@@ -99,7 +104,9 @@ func (s *Service) SetAccessFromFile(ctx context.Context, accountID, filePath str
 		if err != nil {
 			return ui.PrintError(formatAccessError(err, accountID, true))
 		}
-		renderAccessDiff(current, file, desired, currentETag)
+		if err := renderAccessDiff(current, file, desired, currentETag); err != nil {
+			return ui.PrintError(err)
+		}
 		confirmed, err := bubbles.InlineConfirm("Apply these changes?", false, s.cfg.Interactive)
 		if err != nil {
 			return ui.PrintError(&ui.CLIUserError{Msg: err.Error()})
@@ -165,6 +172,8 @@ func toAccessFile(snapshot *models.AccountAccountAccess, etag string) AccessFile
 	out.OrgID = snapshot.OrgID
 	out.AccountID = snapshot.AccountID
 	out.CatalogRevision = snapshot.CatalogRevision
+	out.Manage = snapshot.Manage
+	out.ProtectedBindings = snapshot.ProtectedBindings
 	out.Bindings = make([]AccessFileBinding, 0, len(snapshot.Bindings))
 	for _, b := range snapshot.Bindings {
 		if b == nil {
@@ -358,15 +367,14 @@ type bindingTuple struct {
 	scopeID   string
 }
 
-func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, desired []*models.AccountAccessAssignment, currentETag string) {
+// renderAccessDiff prints the preview and returns an error when the server is
+// certain to reject the file, so the caller stops before asking to apply it.
+func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, desired []*models.AccountAccessAssignment, currentETag string) error {
+	if current != nil && current.Manage != nil && !current.Manage.Allowed {
+		return &ui.CLIUserError{Msg: fmt.Sprintf("access cannot be edited: %s", current.Manage.Reason)}
+	}
 	out := os.Stdout
 	fmt.Fprintf(out, "Access changes for %s\n\n", file.AccountID)
-
-	if currentETag != "" && currentETag != file.ETag {
-		fmt.Fprintf(out, "Warning: account access changed since this file was exported. Saving will fail until you reload with `nuon access get --account-id %s`.\n\n", file.AccountID)
-	} else if current != nil && current.CatalogRevision != "" && current.CatalogRevision != file.CatalogRevision {
-		fmt.Fprintf(out, "Warning: role definitions changed since this file was exported. Review `nuon roles list` and reload with `nuon access get --account-id %s`.\n\n", file.AccountID)
-	}
 
 	currentByID := map[string]*models.AccountAccessBinding{}
 	currentByTuple := map[bindingTuple]*models.AccountAccessBinding{}
@@ -462,15 +470,7 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		fmt.Fprintln(out, line)
 	}
 
-	if len(warnings) > 0 {
-		word := "warnings"
-		if len(warnings) == 1 {
-			word = "warning"
-		}
-		fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged, %d %s (server validates on save).\n", added, removed, unchanged, len(warnings), word)
-	} else {
-		fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged.\n", added, removed, unchanged)
-	}
+	fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged.\n", added, removed, unchanged)
 	if removed > 0 && added == 0 {
 		hasValidProtected := current != nil && slices.ContainsFunc(current.ProtectedBindings, func(b *models.AccountAccessBinding) bool {
 			return b != nil && b.Status == "valid"
@@ -482,6 +482,19 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		}
 	}
 	fmt.Fprintln(out)
+
+	reload := fmt.Sprintf("export it again with `nuon access get --account-id %s --output json`", file.AccountID)
+	switch {
+	case currentETag != "" && currentETag != file.ETag:
+		return &ui.CLIUserError{Msg: "account access changed since this file was exported; " + reload + " and reapply your edits"}
+	case current != nil && current.CatalogRevision != "" && current.CatalogRevision != file.CatalogRevision:
+		return &ui.CLIUserError{Msg: "role definitions changed since this file was exported; review `nuon roles list`, then " + reload}
+	case len(warnings) == 1:
+		return &ui.CLIUserError{Msg: "fix the problem marked ! above before applying"}
+	case len(warnings) > 1:
+		return &ui.CLIUserError{Msg: fmt.Sprintf("fix the %d problems marked ! above before applying", len(warnings))}
+	}
+	return nil
 }
 
 func accessBindingRoleLabel(b *models.AccountAccessBinding) string {

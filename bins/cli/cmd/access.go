@@ -10,7 +10,7 @@ func (c *cli) accessCmd() *cobra.Command {
 	accessCmd := &cobra.Command{
 		Use:               "access",
 		Short:             "Inspect and manage account access in the current org",
-		Long:              "Inspect, grant, replace, revoke, or atomically set editable Nuon role bindings for a member or service account.",
+		Long:              "Inspect, grant, replace, revoke, or atomically set editable Nuon role bindings for a member or service account.\n\nFind a service account's ID with `nuon service-accounts list`.",
 		PersistentPreRunE: c.persistentPreRunE,
 		GroupID:           AdditionalGroup.ID,
 	}
