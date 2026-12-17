@@ -155,10 +155,6 @@ The same editor works for [service accounts](/concepts/service-accounts). Choose
 
 ## Other updates in this release
 
-### Pick the operation role from more CLI commands
-
-Pass `--role` to `nuon installs components deploy`, `nuon installs components deploy-all`, `nuon installs deploys create`, `nuon runbooks create-run` and `nuon actions create-run` to choose the [operation role](/guides/operation-roles) for that run. Leave it out to use the default role.
-
 ### Skip the CLI version check
 
 Set `NUON_DISABLE_VERSION_CHECK=true` to stop the CLI from checking its version against the control plane. This helps CI jobs that pin a CLI version and should not stop on a version warning or error.
