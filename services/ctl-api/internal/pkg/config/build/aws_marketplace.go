@@ -26,7 +26,6 @@ func AWSMarketplaceConfig(mp *config.AWSMarketplaceConfig, appID, appConfigID st
 		RepositoryPrefix:        mp.RepositoryPrefix,
 		PackageBucketName:       mp.PackageBucketName,
 		PackageBucketRegion:     mp.PackageBucketRegion,
-		DirectECRPull:           mp.DirectECRPull,
 		AutoPublishTemplates:    mp.AutoPublishTemplates,
 		BuyerInputs:             pq.StringArray(mp.BuyerInputs),
 		GracePeriod:             mp.GracePeriod,

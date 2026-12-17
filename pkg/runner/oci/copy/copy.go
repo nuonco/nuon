@@ -3,7 +3,6 @@ package ocicopy
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -13,8 +12,10 @@ import (
 	"go.uber.org/zap"
 
 	"oras.land/oras-go/v2"
-	"oras.land/oras-go/v2/errdef"
+	"oras.land/oras-go/v2/content"
 
+	"github.com/nuonco/nuon/pkg/oci/graphcopy"
+	"github.com/nuonco/nuon/pkg/oci/marketplacecopy"
 	"github.com/nuonco/nuon/pkg/plugins/configs"
 	pkgctx "github.com/nuonco/nuon/pkg/runner/ctx"
 	"github.com/nuonco/nuon/pkg/runner/oci"
@@ -24,8 +25,6 @@ import (
 const (
 	defaultCopyConcurrency int = 10
 )
-
-var legacyCosignTagSuffixes = [...]string{".sig", ".att", ".sbom"}
 
 func (c *copier) Copy(ctx context.Context, srcCfg *configs.OCIRegistryRepository, srcTag string, dstCfg *configs.OCIRegistryRepository, dstTag string) (_ *ocispec.Descriptor, retErr error) {
 	opCtx, end := op.Tool(ctx, "oci", "copy")
@@ -91,6 +90,18 @@ func (c *copier) Copy(ctx context.Context, srcCfg *configs.OCIRegistryRepository
 	if err != nil {
 		return nil, err
 	}
+	if srcRepo.Reference.Registry == marketplacecopy.Registry && isImageIndex(res.MediaType) {
+		children, err := content.Successors(ctx, srcRepo, res)
+		if err != nil {
+			return nil, err
+		}
+		for _, child := range children {
+			digest := child.Digest.String()
+			if _, err := graphcopy.CopyWithReferrers(ctx, srcRepo, digest, dstRepo, digest, cpo); err != nil {
+				return nil, errors.Wrapf(err, "copy Marketplace platform artifacts for %s", digest)
+			}
+		}
+	}
 
 	if !hit {
 		l.Info("nothing to copy, all image layers already present in repo")
@@ -100,16 +111,8 @@ func (c *copier) Copy(ctx context.Context, srcCfg *configs.OCIRegistryRepository
 }
 
 func copyWithReferrers(ctx context.Context, src oras.ReadOnlyGraphTarget, srcRef string, dst oras.Target, dstRef string, opts oras.CopyGraphOptions, tagChildren bool) (ocispec.Descriptor, error) {
-	root, err := oras.ExtendedCopy(ctx, src, srcRef, dst, dstRef, oras.ExtendedCopyOptions{
-		ExtendedCopyGraphOptions: oras.ExtendedCopyGraphOptions{
-			CopyGraphOptions: opts,
-		},
-	})
+	root, err := graphcopy.CopyWithReferrers(ctx, src, srcRef, dst, dstRef, opts)
 	if err != nil {
-		return ocispec.Descriptor{}, err
-	}
-
-	if err := copyLegacyCosignArtifacts(ctx, src, dst, root, opts); err != nil {
 		return ocispec.Descriptor{}, err
 	}
 	if tagChildren {
@@ -119,21 +122,6 @@ func copyWithReferrers(ctx context.Context, src oras.ReadOnlyGraphTarget, srcRef
 	}
 
 	return root, nil
-}
-
-func copyLegacyCosignArtifacts(ctx context.Context, src oras.ReadOnlyTarget, dst oras.Target, subject ocispec.Descriptor, opts oras.CopyGraphOptions) error {
-	tagPrefix := strings.Replace(subject.Digest.String(), ":", "-", 1)
-	for _, suffix := range legacyCosignTagSuffixes {
-		tag := tagPrefix + suffix
-		if _, err := oras.Copy(ctx, src, tag, dst, tag, oras.CopyOptions{CopyGraphOptions: opts}); err != nil {
-			if errors.Is(err, errdef.ErrNotFound) {
-				continue
-			}
-			return errors.Wrapf(err, "unable to copy legacy cosign artifact %s", tag)
-		}
-	}
-
-	return nil
 }
 
 func mediaNoun(mediatype string) string {

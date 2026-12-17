@@ -4,13 +4,20 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
+	"github.com/distribution/reference"
+	"github.com/opencontainers/go-digest"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/render"
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 )
 
@@ -20,11 +27,15 @@ type ResolveMarketplaceOCIArtifactRequest struct {
 }
 
 type ResolveMarketplaceOCIArtifactResponse struct {
-	Resolved bool                     `json:"resolved"`
-	Outputs  state.OCIArtifactOutputs `json:"outputs,omitempty"`
+	Resolved   bool                     `json:"resolved"`
+	Pending    bool                     `json:"pending,omitempty"`
+	CopySource bool                     `json:"copy_source,omitempty"`
+	Outputs    state.OCIArtifactOutputs `json:"outputs,omitempty"`
 }
 
 const resolveMarketplaceOCIArtifactChange = "resolve-marketplace-oci-artifact-v1"
+
+const MarketplaceScanTimeout = 2 * time.Hour
 
 // MaybeResolveMarketplaceOCIArtifact skips the activity when replaying a workflow
 // history recorded before the activity existed.
@@ -32,7 +43,91 @@ func MaybeResolveMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarket
 	if workflow.GetVersion(ctx, resolveMarketplaceOCIArtifactChange, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 		return &ResolveMarketplaceOCIArtifactResponse{}, nil
 	}
-	return AwaitResolveMarketplaceOCIArtifact(ctx, req)
+	return WaitForMarketplaceOCIArtifact(ctx, req, MarketplaceScanTimeout)
+}
+
+func WaitForMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarketplaceOCIArtifactRequest, timeout time.Duration) (*ResolveMarketplaceOCIArtifactResponse, error) {
+	deadline := workflow.Now(ctx).Add(timeout)
+	waited := false
+	for {
+		res, err := AwaitResolveMarketplaceOCIArtifact(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		if !res.Pending {
+			if waited && !res.CopySource {
+				return nil, fmt.Errorf("AWS Marketplace scan ended without a published image for deploy %s", req.InstallDeployID)
+			}
+			return res, nil
+		}
+		remaining := deadline.Sub(workflow.Now(ctx))
+		if remaining <= 0 {
+			return nil, fmt.Errorf("timed out waiting for AWS Marketplace image scan for deploy %s", req.InstallDeployID)
+		}
+		if err := workflow.Sleep(ctx, min(30*time.Second, remaining)); err != nil {
+			return nil, err
+		}
+		waited = true
+	}
+}
+
+func marketplaceImageSource(cfg *app.AppAWSMarketplaceConfig, build *app.ComponentBuild) (*ResolveMarketplaceOCIArtifactResponse, error) {
+	if build.MarketplaceScanFailed {
+		return nil, fmt.Errorf("AWS Marketplace image scan failed for build %s", build.ID)
+	}
+	if build.MarketplaceRepository == "" {
+		if build.MarketplaceChangeSetID != "" {
+			return &ResolveMarketplaceOCIArtifactResponse{Pending: true}, nil
+		}
+		if build.MarketplaceDigest == "" {
+			return &ResolveMarketplaceOCIArtifactResponse{}, nil
+		}
+	}
+	repo := build.MarketplaceRepository
+	name, err := reference.ParseNamed(repo)
+	if err != nil || !reference.IsNameOnly(name) || cfg == nil || cfg.RepositoryPrefix == "" ||
+		!strings.HasPrefix(repo, app.AWSMarketplaceECRDomain+"/"+cfg.RepositoryPrefix+"/") {
+		return nil, fmt.Errorf("invalid AWS Marketplace repository for build %s: expected a repository under the configured prefix", build.ID)
+	}
+	if !strings.HasPrefix(build.MarketplaceDigest, "sha256:") || digest.Digest(build.MarketplaceDigest).Validate() != nil || build.MarketplaceDigest != build.SourceDigest {
+		return nil, fmt.Errorf("invalid AWS Marketplace digest for build %s: expected the source SHA-256 digest", build.ID)
+	}
+	return &ResolveMarketplaceOCIArtifactResponse{CopySource: true, Outputs: state.OCIArtifactOutputs{Repository: repo, Digest: build.MarketplaceDigest}}, nil
+}
+
+func (a *Activities) refreshMarketplaceImageScan(ctx context.Context, install *app.Install, changeSetID string) error {
+	var cs app.AppAWSMarketplaceChangeSet
+	if err := a.db.WithContext(ctx).Where(app.AppAWSMarketplaceChangeSet{
+		OrgID: install.OrgID, AppID: install.AppID, Kind: app.AWSMarketplaceChangeSetKindContainerVersion, ChangeSetID: changeSetID,
+	}).First(&cs).Error; err != nil {
+		return fmt.Errorf("unable to get AWS Marketplace image change set %s: %w", changeSetID, err)
+	}
+	if cs.Status.Terminal() {
+		return nil
+	}
+	var seller app.AppAWSMarketplaceConfig
+	if cs.AppConfigID != "" {
+		if err := a.db.WithContext(ctx).Where(app.AppAWSMarketplaceConfig{
+			OrgID: cs.OrgID, AppID: cs.AppID, AppConfigID: cs.AppConfigID,
+		}).First(&seller).Error; err != nil {
+			return fmt.Errorf("unable to get AWS Marketplace seller config: %w", err)
+		}
+	} else {
+		current, err := listings.LatestSellerConfig(ctx, a.db, cs.AppID)
+		if err != nil {
+			return err
+		}
+		seller = *current
+	}
+	cfg, err := a.helpers.MarketplaceSellerAWSConfig(ctx, cs.OrgID, seller.SellerCloudConnectionID)
+	if err != nil {
+		return fmt.Errorf("unable to load AWS Marketplace seller credentials: %w", err)
+	}
+	_, err = listings.RefreshChangeSet(ctx, a.db, a.l, awsmarketplace.NewCatalog(cfg), &cs, 30*time.Second)
+	if err != nil && retry.NewStandard().IsErrorRetryable(err) {
+		return nil
+	}
+	return err
 }
 
 // @temporal-gen-v2 activity
@@ -42,6 +137,7 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 		return &ResolveMarketplaceOCIArtifactResponse{}, nil
 	}
 
+	ctx = routing.WithoutReplica(ctx)
 	var install app.Install
 	if err := a.db.WithContext(ctx).
 		Table("installs").
@@ -56,64 +152,58 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 	if !app.IsAWSMarketplaceInstall(&install) {
 		return &ResolveMarketplaceOCIArtifactResponse{}, nil
 	}
-	enabled, err := a.features.OrgHasFeature(ctx, install.OrgID, app.OrgFeatureAWSMarketplace)
-	if err != nil {
-		return nil, fmt.Errorf("unable to check aws-marketplace feature: %w", err)
-	}
-	if !enabled {
-		return &ResolveMarketplaceOCIArtifactResponse{}, nil
-	}
-
 	var deploy app.InstallDeploy
 	if err := a.db.WithContext(ctx).
-		Where(app.InstallDeploy{ID: req.InstallDeployID}).
+		Where(app.InstallDeploy{ID: req.InstallDeployID, OrgID: install.OrgID}).
 		First(&deploy).Error; err != nil {
 		return nil, fmt.Errorf("unable to get install deploy: %w", err)
 	}
 
 	var build app.ComponentBuild
 	if err := a.db.WithContext(ctx).
-		Preload("ComponentConfigConnection.Component").
 		Preload("ComponentConfigConnection.ExternalImageComponentConfig").
-		Where(app.ComponentBuild{ID: deploy.ComponentBuildID}).
+		Where(app.ComponentBuild{ID: deploy.ComponentBuildID, OrgID: install.OrgID}).
 		First(&build).Error; err != nil {
 		return nil, fmt.Errorf("unable to get component build: %w", err)
 	}
 
-	appCfgID := generics.FirstNonEmptyString(deploy.AppConfigID, install.AppConfigID)
-	var mpCfg *app.AppAWSMarketplaceConfig
-	if appCfgID != "" {
-		var cfgs []app.AppAWSMarketplaceConfig
-		if err := a.db.WithContext(ctx).
-			Where(app.AppAWSMarketplaceConfig{AppConfigID: appCfgID}).
-			Limit(1).
-			Find(&cfgs).Error; err != nil {
-			return nil, fmt.Errorf("unable to get aws marketplace config: %w", err)
-		}
-		if len(cfgs) > 0 {
-			mpCfg = &cfgs[0]
-		}
+	enabled, err := a.features.OrgHasFeature(ctx, install.OrgID, app.OrgFeatureAWSMarketplace)
+	if err != nil {
+		return nil, fmt.Errorf("unable to check aws-marketplace feature: %w", err)
 	}
-
-	componentName := generics.FirstNonEmptyString(
-		deploy.ComponentName,
-		build.ComponentName,
-		build.ComponentConfigConnection.Component.Name,
-	)
-
 	if build.ComponentConfigConnection.Type.IsImage() {
-		outputs, ok := app.ResolveMarketplaceOCIOutputs(mpCfg, &install, &build, componentName)
-		if !ok {
-			return &ResolveMarketplaceOCIArtifactResponse{}, nil
+		var mpCfg app.AppAWSMarketplaceConfig
+		if build.MarketplaceRepository != "" && !build.MarketplaceScanFailed {
+			appCfgID := generics.FirstNonEmptyString(deploy.AppConfigID, install.AppConfigID)
+			if appCfgID == "" {
+				return nil, fmt.Errorf("missing app config for AWS Marketplace build %s", build.ID)
+			}
+			if err := a.db.WithContext(ctx).Where(app.AppAWSMarketplaceConfig{
+				OrgID: install.OrgID, AppID: install.AppID, AppConfigID: appCfgID,
+			}).First(&mpCfg).Error; err != nil {
+				return nil, fmt.Errorf("unable to get AWS Marketplace config: %w", err)
+			}
 		}
-		return &ResolveMarketplaceOCIArtifactResponse{
-			Resolved: true,
-			Outputs:  outputs,
-		}, nil
+		res, err := marketplaceImageSource(&mpCfg, &build)
+		if err != nil {
+			return nil, err
+		}
+		if !enabled && (res.Pending || res.CopySource) {
+			return nil, fmt.Errorf("AWS Marketplace is not enabled for image build %s", build.ID)
+		}
+		if res.Pending {
+			if err := a.refreshMarketplaceImageScan(ctx, &install, build.MarketplaceChangeSetID); err != nil {
+				return nil, fmt.Errorf("unable to refresh AWS Marketplace image scan: %w", err)
+			}
+		}
+		return res, nil
+	}
+	if !enabled {
+		return &ResolveMarketplaceOCIArtifactResponse{}, nil
 	}
 
 	if build.MarketplaceRepository != "" && strings.HasPrefix(build.MarketplaceDigest, "sha256:") {
-		outputs, ok := app.ResolveMarketplaceOCIOutputs(mpCfg, &install, &build, componentName)
+		outputs, ok := app.ResolveMarketplaceOCIOutputs(&install, &build)
 		if ok {
 			return &ResolveMarketplaceOCIArtifactResponse{
 				Resolved: true,

@@ -44,9 +44,6 @@ type AppAppAWSMarketplaceConfig struct {
 	// delivery option id
 	DeliveryOptionID string `json:"delivery_option_id,omitempty"`
 
-	// direct ecr pull
-	DirectEcrPull bool `json:"direct_ecr_pull,omitempty"`
-
 	// fulfillment url
 	FulfillmentURL string `json:"fulfillment_url,omitempty"`
 

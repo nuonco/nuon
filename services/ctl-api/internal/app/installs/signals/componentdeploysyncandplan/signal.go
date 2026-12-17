@@ -536,7 +536,7 @@ func (s *Signal) execSync(ctx workflow.Context, install *app.Install, installDep
 		InstallDeployID: installDeploy.ID,
 	}, &workflow.ChildWorkflowOptions{
 		WorkflowID: fmt.Sprintf("%s-create-oci-sync-plan", workflow.GetInfo(ctx).WorkflowExecution.ID),
-	})
+	}, plan.MarketplaceSyncOptions(install))
 	if err != nil {
 		s.updateDeployStatusWithoutStatusSync(ctx, installDeploy.ID, app.InstallDeployStatusError, "unable to store runner job plan")
 		return errors.Wrap(err, "unable to create plan")
