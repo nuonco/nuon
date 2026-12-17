@@ -52,6 +52,10 @@ var marketplaceRegions = []struct{ Code, Name string }{
 	{"ap-northeast-3", "Asia Pacific (Osaka)"},
 }
 
+func isMarketplaceRegion(code string) bool {
+	return slices.ContainsFunc(marketplaceRegions, func(r struct{ Code, Name string }) bool { return r.Code == code })
+}
+
 var marketplaceURLKeys = []string{"url", "endpoint", "invoke", "hostname", "domain"}
 
 type marketplacePage struct {
@@ -271,7 +275,7 @@ func (s *service) marketplaceBuyerInputs(ctx context.Context, cfg *app.AppAWSMar
 	}
 	var out []app.AppInput
 	for _, in := range inputs {
-		if slices.Contains(cfg.BuyerInputs, in.Name) && !in.Sensitive {
+		if isMarketplaceBuyerInput(cfg, in) {
 			out = append(out, in)
 		}
 	}
@@ -318,7 +322,7 @@ func (s *service) AWSMarketplaceFulfillment(ctx *gin.Context) {
 	var inputs map[string]*string
 	if ctx.PostForm(marketplaceFormStep) == marketplaceStepCreate {
 		region = ctx.PostForm(marketplaceFormRegion)
-		if !slices.ContainsFunc(marketplaceRegions, func(r struct{ Code, Name string }) bool { return r.Code == region }) {
+		if !isMarketplaceRegion(region) {
 			region = ""
 		}
 		inputs = map[string]*string{}

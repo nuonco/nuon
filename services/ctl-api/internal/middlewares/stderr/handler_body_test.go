@@ -86,7 +86,10 @@ func TestErrorMiddlewareKeepsMarketplaceSecretsOutOfLogs(t *testing.T) {
 		gin.SetMode(gin.TestMode)
 		r := gin.New()
 		r.Use(New(zap.New(core), &internal.Config{}).Handler())
-		r.POST(route, func(c *gin.Context) { c.Error(ErrUser{Err: errors.New("missing input")}) })
+		r.POST(route, func(c *gin.Context) {
+			c.Error(ErrUser{Err: errors.New("missing input")})
+			c.String(http.StatusBadRequest, `<input type="hidden" value="s3cret-value">`)
+		})
 		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, strings.Replace(route, ":app_id", "app-acme", 1), strings.NewReader(`{"inputs":{"token":"s3cret-value"}}`)))
 
 		require.NotEmpty(t, logs.All(), route)

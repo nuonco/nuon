@@ -22,7 +22,7 @@ type EnrollAWSMarketplaceSubscriptionRequest struct {
 
 // @ID						EnrollAWSMarketplaceSubscription
 // @Summary				enroll an AWS Marketplace subscription
-// @Description			Verifies an AWS Marketplace registration token and agreement with the app's seller connection, creates the install for the agreement on first call, and shares its launch values with AWS Marketplace. Call it again with the same agreement until status is ready.
+// @Description			Verifies an AWS Marketplace registration token and agreement with the app's seller connection, creates the install for the agreement on first call, and shares its launch values with AWS Marketplace. To create the install, send one of the returned regions and only the returned inputs. Call it again with the same agreement until status is ready.
 // @Param					app_id	path	string									true	"app ID"
 // @Param					req		body	EnrollAWSMarketplaceSubscriptionRequest	true	"Input"
 // @Tags					installs

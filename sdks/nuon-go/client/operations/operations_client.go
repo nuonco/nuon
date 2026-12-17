@@ -7557,7 +7557,7 @@ func (a *Client) DeprovisionInstallSandbox(params *DeprovisionInstallSandboxPara
 /*
 EnrollAWSMarketplaceSubscription enrolls an a w s marketplace subscription
 
-Verifies an AWS Marketplace registration token and agreement with the app's seller connection, creates the install for the agreement on first call, and shares its launch values with AWS Marketplace. Call it again with the same agreement until status is ready.
+Verifies an AWS Marketplace registration token and agreement with the app's seller connection, creates the install for the agreement on first call, and shares its launch values with AWS Marketplace. To create the install, send one of the returned regions and only the returned inputs. Call it again with the same agreement until status is ready.
 */
 func (a *Client) EnrollAWSMarketplaceSubscription(params *EnrollAWSMarketplaceSubscriptionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*EnrollAWSMarketplaceSubscriptionOK, error) {
 	// NOTE: parameters are not validated before sending

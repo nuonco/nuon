@@ -278,6 +278,53 @@ func (s *InstallsServiceTestSuite) TestEnrollAWSMarketplaceSubscriptionTellsWhat
 	require.Contains(s.T(), out.Regions, AWSMarketplaceRegion{Code: "us-west-2", Name: "US West (Oregon)"})
 }
 
+func (s *InstallsServiceTestSuite) TestEnrollAWSMarketplaceSubscriptionChecksChoices() {
+	s.expectQueueCreation()
+	s.fakeSeller(&fakeMarketplaceSeller{})
+	s.sellApp(s.testApp.ID, s.testAppConfig.ID, func(mp *app.AppAWSMarketplaceConfig) {
+		mp.BuyerInputs = []string{"tenant", "secret", marketplaceStackNameInput}
+	})
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.AppConfig{}).
+		Where(app.AppConfig{ID: s.testAppConfig.ID}).Update("state", "{}").Error)
+	var inputCfg app.AppInputConfig
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Where(app.AppInputConfig{AppConfigID: s.testAppConfig.ID}).First(&inputCfg).Error)
+	var group app.AppInputGroup
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Where(app.AppInputGroup{AppInputConfigID: inputCfg.ID}).First(&group).Error)
+	for _, in := range []app.AppInput{{Name: "tenant"}, {Name: "internal"}, {Name: "secret", Sensitive: true}, {Name: marketplaceStackNameInput}} {
+		in.AppInputConfigID, in.AppInputGroupID = inputCfg.ID, group.ID
+		require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Create(&in).Error)
+	}
+	enroll := func(region string, inputs map[string]string) *httptest.ResponseRecorder {
+		req := EnrollAWSMarketplaceSubscriptionRequest{
+			RegistrationToken: launchTestToken, AgreementID: launchTestAgreement, Region: region, Inputs: map[string]*string{},
+		}
+		for k, v := range inputs {
+			req.Inputs[k] = &v
+		}
+		return s.makeRequest(http.MethodPost, "/v1/apps/"+s.testApp.ID+"/aws-marketplace/enroll", req)
+	}
+
+	for name, rr := range map[string]*httptest.ResponseRecorder{
+		"af-south-1": enroll("af-south-1", nil),
+		"internal":   enroll("us-west-2", map[string]string{"tenant": "acme", "internal": "x"}),
+		"secret":     enroll("us-west-2", map[string]string{"secret": "x"}),
+	} {
+		require.Equal(s.T(), http.StatusBadRequest, rr.Code, rr.Body.String())
+		require.Contains(s.T(), rr.Body.String(), name)
+	}
+	_, err := s.installsService.helpers.MarketplaceInstallByAgreement(s.ctx, s.testOrg.ID, launchTestAgreement)
+	require.Error(s.T(), err, "a rejected choice creates no install")
+
+	rr := enroll("us-west-2", map[string]string{"tenant": "acme", marketplaceStackNameInput: "chosen-by-caller"})
+	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
+	install, err := s.installsService.helpers.MarketplaceInstallByAgreement(s.ctx, s.testOrg.ID, launchTestAgreement)
+	require.NoError(s.T(), err)
+	saved, err := s.installsService.getLatestInstallInputs(s.ctx, install.ID)
+	require.NoError(s.T(), err)
+	require.Equal(s.T(), "acme", *saved.Values["tenant"])
+	require.Equal(s.T(), awsmarketplace.StackName(launchTestAgreement), *saved.Values[marketplaceStackNameInput])
+}
+
 func (s *InstallsServiceTestSuite) TestAWSMarketplaceLaunchPage() {
 	s.fakeSeller(&fakeMarketplaceSeller{})
 	s.sellApp(s.testApp.ID, s.testAppConfig.ID, func(mp *app.AppAWSMarketplaceConfig) {

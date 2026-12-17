@@ -488,7 +488,8 @@ token to the browser.
    `product_id`.
 3. If the response status is `addon_required`, send the buyer to `add_on_url` and recheck once they subscribe. If it is
    `region_required`, show a form with the returned `regions` and `inputs`, then post the buyer's choices back to
-   `enroll` with `region` and `inputs`. Offer only the returned `regions`: `enroll` doesn't reject other values.
+   `enroll` with `region` and `inputs`. `enroll` returns `400` for any other
+   region or input.
 4. Once an install exists, poll `enroll` until `status` is `ready`. Nuon only shares the launch values with AWS
    Marketplace when `enroll` reaches `ready`. Show the buyer `stack_name`, `region`, and a link to `launch_url` (AWS
    Quick Launch). The buyer must set the CloudFormation stack name to `stack_name`.

@@ -192,7 +192,7 @@ func (m *middleware) responseToZapFields(ctx *gin.Context, bw *responseBodyWrite
 		}
 	}
 
-	if ctx.Writer.Status() >= 400 {
+	if ctx.Writer.Status() >= 400 && !stderr.HasSecretBody(ctx.FullPath()) {
 		fields = append(fields, zap.String("response_body", bw.body.String()))
 	}
 
