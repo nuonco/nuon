@@ -58,6 +58,8 @@ type AppAWSMarketplaceConfig struct {
 	ListingBranch           string         `json:"listing_branch,omitempty" gorm:"default null" temporaljson:"listing_branch,omitempty"`
 	LaunchInputs            pq.StringArray `json:"launch_inputs,omitempty" gorm:"type:text[]" swaggertype:"array,string" temporaljson:"launch_inputs,omitempty"`
 	ResourceTagDomain       string         `json:"resource_tag_domain,omitempty" gorm:"default null" temporaljson:"resource_tag_domain,omitempty"`
+	FulfillmentURL          string         `json:"fulfillment_url,omitempty" gorm:"default null" temporaljson:"fulfillment_url,omitempty"`
+	LaunchURL               string         `json:"launch_url,omitempty" gorm:"default null" temporaljson:"launch_url,omitempty"`
 
 	StackInputDefaults map[string]string                       `json:"stack_input_defaults,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"stack_input_defaults,omitempty"`
 	WorkloadBoundaries []config.AWSMarketplaceWorkloadBoundary `json:"workload_boundaries,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"workload_boundaries,omitempty"`
