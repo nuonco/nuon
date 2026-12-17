@@ -1494,11 +1494,25 @@ const (
 	deprovisionID         = "Deprovision"
 	deprovisionFunctionID = "DeprovisionFunction"
 	deprovisionRoleID     = "DeprovisionRole"
+
+	// CloudFormation caps one custom resource at an hour, so a longer uninstall is
+	// waited on by several in turn. Only Deprovision, deleted last, fails on timeout.
+	deprovisionExtraWaits = 5
 )
+
+func deprovisionWaitID(n int) string { return fmt.Sprintf("DeprovisionWait%d", n) }
+
+func isDeprovisionWait(id string) bool {
+	for n := 1; n <= deprovisionExtraWaits; n++ {
+		if id == deprovisionWaitID(n) {
+			return true
+		}
+	}
+	return false
+}
 
 // A single invocation polls for up to ten minutes, then hands the event to a fresh
 // invocation of itself, because tearing down a cluster outlasts Lambda's 15 minute cap.
-// The custom resource times out after an hour.
 const deprovisionCode = `import json
 import os
 import time
@@ -1519,11 +1533,11 @@ def token():
     return json.loads(secret)["phone_home_token"]
 
 
-def deprovision(request_id):
+def deprovision(event, hand_off=False):
     resp = http.request(
         "POST",
         os.environ["NUON_DEPROVISION_URL"],
-        body=json.dumps({"request_id": request_id}).encode("utf-8"),
+        body=json.dumps({"request_id": event["RequestId"], "workflow_id": event.get("NuonWorkflowId", ""), "hand_off": hand_off}).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + token()},
         timeout=30.0,
     )
@@ -1540,7 +1554,8 @@ def handler(event, context):
     event.setdefault("NuonStartedAt", time.time())
     while context.get_remaining_time_in_millis() > (POLL_SECONDS + 60) * 1000 and time.time() - event["NuonStartedAt"] < DEADLINE_SECONDS:
         try:
-            status = deprovision(event["RequestId"])
+            status = deprovision(event)
+            event["NuonWorkflowId"] = status["workflow_id"]
         except Exception as e:
             event["NuonErrors"] = event.get("NuonErrors", 0) + 1
             print("deprovision request failed:", e)
@@ -1550,6 +1565,7 @@ def handler(event, context):
             time.sleep(POLL_SECONDS)
             continue
 
+        event["NuonErrors"] = 0
         print("deprovision", status)
         if status["finished"]:
             if status["status"] == "success":
@@ -1561,7 +1577,14 @@ def handler(event, context):
         time.sleep(POLL_SECONDS)
 
     if time.time() - event["NuonStartedAt"] >= DEADLINE_SECONDS:
-        reason = "Nuon deprovision did not finish within the custom resource timeout; it keeps running in Nuon"
+        if event["ResourceProperties"].get("OnTimeout") == "continue":
+            try:
+                deprovision(event, hand_off=True)
+            except Exception as e:
+                print("hand off failed:", e)
+            cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, "deprovision")
+            return
+        reason = "Nuon deprovision %s is still running. Wait for it to finish, or have it cancelled in Nuon if it is stuck, then retry Delete. Do not force delete this stack." % event.get("NuonWorkflowId", "")
         cfnresponse.send(event, context, cfnresponse.FAILED, {}, "deprovision", reason=reason)
         return
     boto3.client("lambda").invoke(
@@ -1575,7 +1598,11 @@ def handler(event, context):
 // stack. The runner needs its roles, and the boundary cannot be deleted while roles use
 // it, so the Deprovision resource depends on everything else and is deleted first.
 func addDeprovision(resources map[string]any) error {
-	for _, id := range []string{deprovisionID, deprovisionFunctionID, deprovisionRoleID} {
+	ids := []string{deprovisionID, deprovisionFunctionID, deprovisionRoleID}
+	for n := 1; n <= deprovisionExtraWaits; n++ {
+		ids = append(ids, deprovisionWaitID(n))
+	}
+	for _, id := range ids {
 		if _, exists := resources[id]; exists {
 			return fmt.Errorf("template already defines %s", id)
 		}
@@ -1657,6 +1684,19 @@ func addDeprovision(resources map[string]any) error {
 			"ServiceTimeout": 3600,
 		},
 	}
+	previous := deprovisionID
+	for n := 1; n <= deprovisionExtraWaits; n++ {
+		resources[deprovisionWaitID(n)] = map[string]any{
+			"Type":      "Custom::Deprovision",
+			"DependsOn": []any{previous},
+			"Properties": map[string]any{
+				"ServiceToken":   map[string]any{"Fn::GetAtt": []any{deprovisionFunctionID, "Arn"}},
+				"ServiceTimeout": 3600,
+				"OnTimeout":      "continue",
+			},
+		}
+		previous = deprovisionWaitID(n)
+	}
 	return nil
 }
 
@@ -1696,6 +1736,9 @@ func deprovisionFirst(resources map[string]any) {
 	deps, _ := rsrc["DependsOn"].([]any)
 	var conditional []any
 	for _, logicalID := range sortedKeys(resources) {
+		if isDeprovisionWait(logicalID) {
+			continue
+		}
 		switch logicalID {
 		case deprovisionID, deprovisionFunctionID, deprovisionRoleID, setupGuardID:
 			continue
