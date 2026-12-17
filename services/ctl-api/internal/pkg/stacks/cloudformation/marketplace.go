@@ -135,7 +135,8 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 
 // MarketplaceOptions are the vendor's choices that shape the compiled template.
 type MarketplaceOptions struct {
-	Package *MarketplacePackage
+	Package          *MarketplacePackage
+	RepositoryPrefix string
 	// ResourceTagDomain is nuon.co when empty.
 	ResourceTagDomain string
 	// WorkloadBoundaries replace the single boundary derived from the runner's policies,
@@ -219,6 +220,11 @@ func ToMarketplaceTemplateWithOptions(contents []byte, identities []MarketplaceI
 	}
 	if err := scopeRunnerRolePolicies(doc, resources, m.installSentinel(), m.resourceTagDomain); err != nil {
 		return nil, err
+	}
+	if opts.RepositoryPrefix != "" {
+		if err := m.grantMarketplaceImagePull(resources, opts.RepositoryPrefix); err != nil {
+			return nil, err
+		}
 	}
 	if err := addDeclaredWorkloadBoundaries(resources, opts.WorkloadBoundaries, m.installSentinel(), InstallTagKey(m.resourceTagDomain)); err != nil {
 		return nil, err
