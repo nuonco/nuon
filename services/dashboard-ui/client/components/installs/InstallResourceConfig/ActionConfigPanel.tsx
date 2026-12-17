@@ -47,7 +47,7 @@ export const ActionConfigDetails = ({
       <EmptyState
         variant="table"
         emptyTitle="No configuration"
-        emptyMessage="This action is not in the app config this install is using."
+        emptyMessage="This action is not in this install's current branch run."
       />
     )
   }

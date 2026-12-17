@@ -23,7 +23,6 @@ export interface IBranchEntry {
   branchRun?: TAppBranchRun
   builds: TComponentBuild[]
   installUpdates: TInstallAppConfigVersion[]
-  appConfigId?: string
   configVersions?: TInstallAppConfigVersion[]
 }
 
@@ -36,18 +35,21 @@ interface IBranchCard extends IBranchEntry {
 const CommitSection = ({ branchRun }: { branchRun?: TAppBranchRun }) => {
   const commit = branchRun?.vcs_connection_commit
   if (!commit) return null
+  const subject = commit.message?.trim()?.split('\n')[0]?.trim()
 
   return (
     <div className="flex items-start gap-2.5">
       <Icon variant="GitCommitIcon" size={14} className="mt-0.5 shrink-0 text-cool-grey-400" />
       <div className="flex flex-col gap-0.5 min-w-0">
-        <Text variant="body" weight="strong" className="truncate">
-          {commit.message?.split('\n')[0]?.trim()}
-        </Text>
+        {subject ? (
+          <Text variant="body" weight="strong" nowrap className="truncate">
+            {subject}
+          </Text>
+        ) : null}
         <div className="flex items-center gap-2 flex-wrap">
-          {commit.sha && (
+          {!subject && commit.sha && (
             <Badge size="sm" variant="code">
-              {commit.sha.slice(0, 8)}
+              {commit.sha.slice(0, 7)}
             </Badge>
           )}
           {commit.author_name && (
@@ -172,7 +174,7 @@ const ConfigVersionSummary = ({
       <div className="flex items-center gap-2 min-w-0">
         <Icon variant="ArrowsClockwiseIcon" size={12} className="shrink-0 text-cool-grey-400" />
         <Text variant="subtext" className="truncate">
-          {version.metadata?.triggered_by || 'config update'}
+          {version.metadata?.triggered_by || 'branch run'}
         </Text>
         <Time time={version.created_at} format="relative" variant="subtext" />
       </div>
@@ -206,7 +208,6 @@ const BranchCard = ({
   branchRun,
   builds,
   installUpdates,
-  appConfigId,
   configVersions,
   orgId,
   appId,
@@ -264,7 +265,7 @@ const BranchCard = ({
           {(configVersions?.length ?? 0) > 0 && (
             <div className="flex flex-col gap-1.5">
               <Text variant="subtext" weight="strong" theme="neutral">
-                Config updates ({configVersions!.length})
+                Branch runs ({configVersions!.length})
               </Text>
               <div className="flex flex-col gap-1">
                 {configVersions!.map((version) => (

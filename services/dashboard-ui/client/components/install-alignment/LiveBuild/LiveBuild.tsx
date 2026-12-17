@@ -1,9 +1,11 @@
 import { RunSourceMark } from '@/components/branches/BranchOverview/RunSourceCard'
 import { resolveRunSource } from '@/components/branches/BranchOverview/run-source'
+import { useCommitSubject } from '@/components/branches/shared/use-commit-subject'
 import { CommitLink } from '@/components/common/GitReferenceLink'
 import { Link } from '@/components/common/Link'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
+import { Tooltip } from '@/components/common/Tooltip'
 import type { TInstallResourceSyncStatusOrigin } from '@/types'
 import { humanize } from '@/utils/string-utils'
 
@@ -20,25 +22,62 @@ export const RunRef = ({
   const source = run
     ? resolveRunSource({ metadata: run.metadata }, repo)
     : undefined
+  const { subject, fullMessage, showTooltip } = useCommitSubject(run?.message)
   const label = run
-    ? run.message?.split('\n')[0] || 'View run'
+    ? subject || 'View run'
     : humanize(origin.workflow_type ?? '')
+
+  const labelNode = href ? (
+    <Link href={href} className="block max-w-full truncate min-w-0">
+      {label}
+    </Link>
+  ) : (
+    <Text
+      as="span"
+      variant="subtext"
+      nowrap
+      className="block max-w-full truncate min-w-0"
+    >
+      {label}
+    </Text>
+  )
+
   return (
-    <span className="flex items-center gap-1.5 min-w-0" data-testid="run-ref">
+    <span className="flex items-center gap-1.5 min-w-0 max-w-full" data-testid="run-ref">
       {source?.kind === 'pull-request' || source?.kind === 'tag' ? (
         <RunSourceMark source={source} />
-      ) : run ? (
+      ) : run && !subject ? (
         <CommitLink sha={run.sha} repo={repo} className="shrink-0" />
       ) : null}
-      {href ? (
-        <Link href={href} className="truncate min-w-0">
-          {label}
-        </Link>
+      {showTooltip ? (
+        <Tooltip
+          position="top"
+          className="inline-flex min-w-0 max-w-full items-center"
+          tipContentClassName="whitespace-normal max-w-80"
+          tipContent={
+            <Text
+              variant="subtext"
+              className="!line-clamp-4 break-words whitespace-pre-line"
+            >
+              {fullMessage}
+            </Text>
+          }
+        >
+          {labelNode}
+        </Tooltip>
       ) : (
-        <Text as="span" variant="subtext" className="truncate min-w-0">
-          {label}
-        </Text>
+        labelNode
       )}
+      {run?.author ? (
+        <Text
+          as="span"
+          variant="subtext"
+          theme="neutral"
+          className="shrink-0 whitespace-nowrap"
+        >
+          · {run.author}
+        </Text>
+      ) : null}
     </span>
   )
 }
@@ -59,7 +98,7 @@ export const LiveBuild = ({
   variant = 'deploy',
 }: ILiveBuild) => (
   <div
-    className="flex flex-wrap items-center gap-x-1.5 gap-y-1"
+    className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
     data-testid="live-build"
   >
     <Text as="span" variant="subtext" theme="neutral">

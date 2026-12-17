@@ -61,7 +61,7 @@ export const AppConfigDiff = ({
             No config changes
           </Text>
           <Text as="p" variant="subtext" theme="neutral">
-            This config matches the previous version.
+            Matches the previous run.
           </Text>
         </div>
       </Card>

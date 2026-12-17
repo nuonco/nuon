@@ -12,7 +12,6 @@ import {
 } from './InstallStack'
 
 const baseProps: IInstallStack = {
-  configVersion: 12,
   stackName: 'aws-eks',
   stackType: 'aws-cloudformation',
   nestedStacks: [],

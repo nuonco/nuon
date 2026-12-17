@@ -37,7 +37,6 @@ export const SandboxConfigContextTooltipContainer = ({
 
   return (
     <SandboxConfigContextTooltip
-      appConfigId={appConfigId}
       orgId={org.id}
       appId={appId}
       config={appConfig?.sandbox}

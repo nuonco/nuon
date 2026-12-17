@@ -65,6 +65,33 @@ export const NoCommitMeta = () => (
   </div>
 )
 
+export const ShaFallback = () => (
+  <div className="max-w-md">
+    <BranchRunCommit
+      status="success"
+      href="#"
+      sha="85d067ecafe1234"
+      repo="acme/platform"
+      createdAt="2026-08-12T09:00:00Z"
+    />
+  </div>
+)
+
+export const MultilineMessage = () => (
+  <div className="max-w-md">
+    <BranchRunCommit
+      status="success"
+      href="#"
+      message={
+        'Add cache component\n\nAdds a cache Helm chart with inline values, folder inputs, and apply previews so each install group only overrides what it needs.'
+      }
+      author="Avery Chen"
+      sha="85d067ecafe1234"
+      createdAt="2026-08-12T09:00:00Z"
+    />
+  </div>
+)
+
 export const LongMessageTruncates = () => (
   <div className="max-w-md">
     <BranchRunCommit

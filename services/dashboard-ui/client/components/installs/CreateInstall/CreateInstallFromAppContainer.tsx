@@ -594,13 +594,13 @@ export const CreateInstallFromAppContainer = ({
           onLinkClick={() => removeModal(modalId)}
           text={branchWait.message || 'This branch run failed.'}
         >
-          Installs need an app config from a successful branch run. Fix the
-          error below, then run the branch again.
+          Installs require a successful branch run. Fix the error below, then
+          run the branch again.
         </StepErrorLog>
       ) : branchWait.phase === 'waiting' ? (
         <>
           <Banner theme="default">
-            Waiting for this branch&apos;s app config.
+            Waiting for this branch&apos;s first run to complete.
           </Banner>
           <FormSkeleton />
         </>

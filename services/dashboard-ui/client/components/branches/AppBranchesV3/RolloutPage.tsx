@@ -66,8 +66,6 @@ export const RolloutPage = ({ rollout, backHref }: IRolloutPage) => (
       rolloutHref="#rollout"
       groupHref={(id) => `#groups/${id}`}
       loadingStages={stagesFor(rollout.status)}
-      versionLabel={rollout.configChanges.versionLabel}
-      previousSha={rollout.commit.previousSha}
       rollout={{
         id: rollout.id,
         href: '#run',
@@ -89,7 +87,6 @@ export const RolloutPage = ({ rollout, backHref }: IRolloutPage) => (
         <TemplateChangesButton
           sections={rollout.configChanges.sections}
           files={rollout.configChanges.files}
-          versionLabel={rollout.configChanges.versionLabel}
           previousSha={rollout.commit.previousSha}
           sha={rollout.commit.sha}
           message={rollout.commit.message}

@@ -4,7 +4,7 @@ import type { TConfigDiffFocus } from '@/components/approvals/plan-diffs/config-
 import { useOrg } from '@/hooks/use-org'
 import { AppContext } from '@/providers/app-provider'
 import { scrollElementIntoView } from '@/utils/scroll'
-import { getAppConfigs, getAppConfigDiff } from '@/lib'
+import { getAppConfigDiff } from '@/lib'
 import {
   extractSections,
   computeSummary,
@@ -31,18 +31,6 @@ export const AppConfigDiffContainer = ({
   const appId = appIdProp || appCtx?.app?.id
   const cardRef = useRef<HTMLDivElement>(null)
   const [cardOpen, setCardOpen] = useState(true)
-
-  const { data: recentConfigs } = useQuery({
-    placeholderData: keepPreviousData,
-    queryKey: ['app-configs', org?.id, appId, 'recent'],
-    queryFn: () => getAppConfigs({ orgId: org!.id, appId: appId!, limit: 10 }),
-    enabled: !!org?.id && !!appId && !!appConfigId,
-  })
-
-  const oldConfig = oldConfigId
-    ? (recentConfigs || []).find((c) => c.id === oldConfigId)
-    : undefined
-  const newConfig = (recentConfigs || []).find((c) => c.id === appConfigId)
 
   const {
     data: diffData,
@@ -75,21 +63,11 @@ export const AppConfigDiffContainer = ({
   const summary =
     sections.length > 0 ? computeSummary(sections) : diffData?.summary || null
 
-  const newVersion = newConfig?.version
-  const oldVersion = oldConfig?.version
-  const versionLabel =
-    newVersion != null
-      ? oldVersion != null
-        ? `v${oldVersion} → v${newVersion}`
-        : `v${newVersion}`
-      : null
-
   return (
     <div ref={cardRef} className="scroll-mt-4">
       <AppConfigDiffCard
         sections={sections}
         summary={summary}
-        versionLabel={versionLabel}
         isLoading={isLoading && !diffData}
         isError={isError && !diffData}
         isOpen={cardOpen}

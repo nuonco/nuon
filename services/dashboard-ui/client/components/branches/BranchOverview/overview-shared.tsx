@@ -3,7 +3,7 @@ import { CompositeError } from '@/components/common/CompositeError'
 import { Link } from '@/components/common/Link'
 import type { TCompositeError } from '@/types'
 import type { TOverviewStage, TPreviewProgress } from './overview-loading'
-import type { TGroupApprovedVersion } from './group-approved-version'
+import type { TGroupCurrentRun } from './group-current-run'
 import type { IGroupPlanApproval } from './RolloutGroupsCard'
 import type { TTrackGroup, TTrackInstall, TTrackRunbook } from './RolloutTrack'
 import type { TChangedBuildRow } from './changed-builds'
@@ -49,12 +49,10 @@ export interface IBranchOverview {
   approvals?: IGroupPlanApproval[]
   runHeaderAction?: ReactNode
   cancelRollout?: ReactNode
-  versionLabel?: string
-  previousSha?: string
   onSelectInstall?: (install: TTrackInstall) => void
   onSelectRunbook?: (install: TTrackInstall, runbook: TTrackRunbook) => void
   onSelectBuild?: (build: TChangedBuildRow) => void
   onApproveAll?: (groupId: string) => void
-  approvedVersions?: Record<string, TGroupApprovedVersion>
-  approvedVersionsLoading?: boolean
+  currentRuns?: Record<string, TGroupCurrentRun>
+  currentRunsLoading?: boolean
 }
