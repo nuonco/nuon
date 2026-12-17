@@ -177,9 +177,11 @@ resource_tag_domain = "example.com"
 ```
 
 That emits `install.example.com/id`, `org.example.com/id`, `app.example.com/id`, `runner.example.com/id`, and
-`runner.example.com/assumable`, and skips legacy `nuon_install_id` and any `*.nuon.co/*` tags. Sandbox Terraform
-`default_tags` and runner role policy conditions follow the same key. Point `runner_nested_template_url` at a
-marketplace runner template that accepts `InstallTagKey` and `RunnerIdTagKey` so the nested runner stack tags match.
+`runner.example.com/assumable`, and skips legacy `nuon_install_id`. `network.nuon.co/domain` stays on the runner
+security group because sandboxes look it up by that tag. Sandbox Terraform `default_tags` and runner role policy
+conditions follow the same key. Point `runner_nested_template_url` at a marketplace runner template that accepts
+`InstallTagKey`, `RunnerIdTagKey`, and `RunnerAssumableTagKey` so the nested runner stack tags and assume-role policy
+match.
 
 Nuon finds the Quick Launch delivery option on its own when the product has exactly one. Set `delivery_option_id` only
 if it has more. All fields are in the [config reference](/config-ref/aws-marketplace).

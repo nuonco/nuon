@@ -61,6 +61,9 @@ func (a *Templates) getRunnerASGNestedStack(inp *stacks.TemplateInput, t tagBuil
 	if _, ok := tmpl.Parameters["RunnerIdTagKey"]; ok {
 		params["RunnerIdTagKey"] = RunnerIDTagKey(domain)
 	}
+	if _, ok := tmpl.Parameters["RunnerAssumableTagKey"]; ok {
+		params["RunnerAssumableTagKey"] = RunnerAssumableTagKey(domain)
+	}
 
 	if _, ok := tmpl.Parameters["RunnerInitScriptUrl"]; ok {
 		params["RunnerInitScriptUrl"] = inp.RunnerInitScriptURL // NOTE(fd): this is user- (provided/configurable)

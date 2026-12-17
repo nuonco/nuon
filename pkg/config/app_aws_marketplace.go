@@ -73,7 +73,7 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Long("Name of the app branch whose aws_marketplace config drives the live listing, for apps with more than one branch that syncs this block. Set it to the listing branch's own name in that branch's config; other branches can leave it unset or set it too, and never take over the listing. Without a branch that names itself, the newest synced config drives the listing, except a config that names a different branch than its own.").
 		Example("main").
 		Field("resource_tag_domain").Short("domain used in buyer AWS resource tags").
-		Long("DNS domain used to build install, org, app, and runner tags on buyer-account AWS resources (install.<domain>/id, org.<domain>/id, app.<domain>/id, runner.<domain>/id, runner.<domain>/assumable). Defaults to nuon.co. When set to any other domain, Nuon does not emit legacy nuon_install_id or any *.nuon.co/* tags on those resources.").
+		Long("DNS domain used to build install, org, app, and runner tags on buyer-account AWS resources (install.<domain>/id, org.<domain>/id, app.<domain>/id, runner.<domain>/id, runner.<domain>/assumable). Defaults to nuon.co. When set to any other domain, Nuon skips legacy nuon_install_id and uses <domain> for those tags; network.nuon.co/domain stays on the runner security group so sandboxes can find it.").
 		Example("example.com")
 }
 
