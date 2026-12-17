@@ -195,8 +195,8 @@ test('shows the active group above the plan and pending groups as pending', () =
   const later = document.getElementById('deployment-group-remaining')
   expect(current?.getAttribute('data-current')).toBe('true')
   expect(current?.getAttribute('aria-current')).toBe('step')
-  expect(current?.textContent).toContain('Current')
-  expect(later?.textContent).not.toContain('Current')
+  expect(within(current!).getByText('Current')).toBeTruthy()
+  expect(within(later!).queryByText('Current')).toBeNull()
   expect(later?.className).not.toContain('opacity-60')
   expect(later?.textContent).toContain('Pending')
   expect(later?.textContent).not.toContain('Waiting')
@@ -697,11 +697,11 @@ test('counts installs by status on each group', () => {
   expect(remaining?.textContent).toContain('Pending')
 })
 
-test('shows the last approved version without the commit message', () => {
+test('shows the current run commit message and author instead of an ACV number or SHA', () => {
   renderOverview({
-    approvedVersions: {
+    currentRuns: {
       canary: {
-        version: 12,
+        runHref: '/org-acme/apps/app-1/branches/br-1/runs/wf-128',
         source: {
           kind: 'pull-request',
           number: 128,
@@ -712,17 +712,55 @@ test('shows the last approved version without the commit message', () => {
         author: 'jane@example.com',
         createdAt: '2026-10-15T13:40:00Z',
       },
+      primary: {
+        runHref: '/org-acme/apps/app-1/branches/br-1/runs/wf-127',
+        source: { kind: 'commit' },
+        sha: 'deadbeef1234',
+        createdAt: '2026-10-14T10:00:00Z',
+      },
+    },
+  })
+
+  expect(screen.getAllByText('Current run').length).toBeGreaterThan(0)
+  expect(screen.queryByText('Current config')).toBeNull()
+
+  const row = document.getElementById('deployment-group-canary')
+  expect(row?.textContent).toContain('Add cache component')
+  expect(row?.textContent).toContain('jane@example.com')
+  expect(row?.textContent).toContain('PR #128')
+  expect(row?.textContent).not.toContain('a1b2c3d')
+  const runLink = screen.getByRole('link', { name: 'Add cache component' })
+  expect(runLink.getAttribute('href')).toBe(
+    '/org-acme/apps/app-1/branches/br-1/runs/wf-128'
+  )
+
+  const primary = document.getElementById('deployment-group-primary')
+  expect(primary?.textContent).toContain('deadbee')
+  const primaryRunLink = within(primary!).getByRole('link', { name: 'View run' })
+  expect(primaryRunLink.getAttribute('href')).toBe(
+    '/org-acme/apps/app-1/branches/br-1/runs/wf-127'
+  )
+
+  const pending = document.getElementById('deployment-group-remaining')
+  expect(pending?.textContent).toContain('None')
+})
+
+test('renders a linked fallback instead of a blank cell when a current run lacks message and SHA', () => {
+  renderOverview({
+    currentRuns: {
+      canary: {
+        runHref: '/org-acme/apps/app-1/branches/br-1/runs/wf-129',
+        source: { kind: 'commit' },
+        createdAt: '2026-10-15T13:40:00Z',
+      },
     },
   })
 
   const row = document.getElementById('deployment-group-canary')
-  expect(row?.textContent).toContain('v12')
-  expect(row?.textContent).toContain('PR #128')
-  expect(row?.textContent).not.toContain('Add cache component')
-  expect(screen.getByText(/Add cache component · jane@example.com/)).toBeTruthy()
-
-  const pending = document.getElementById('deployment-group-remaining')
-  expect(pending?.textContent).toContain('None')
+  const link = within(row!).getByRole('link', { name: 'Branch run' })
+  expect(link.getAttribute('href')).toBe(
+    '/org-acme/apps/app-1/branches/br-1/runs/wf-129'
+  )
 })
 
 test('keeps the approval banner on the active group and out of group details', () => {

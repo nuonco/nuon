@@ -24,7 +24,7 @@ export const InstallBranches = () => {
 
       <SectionHeader
         title="Branch configuration"
-        description="The app branch determines which app config and deployment plan this install uses."
+        description="The app branch determines which branch runs and deployment plan this install uses."
       />
 
       <Card className="!p-4 !gap-4">

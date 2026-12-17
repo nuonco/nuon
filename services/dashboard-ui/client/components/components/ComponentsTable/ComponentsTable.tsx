@@ -19,7 +19,6 @@ export type TComponentRow = {
   componentId: string
   componentName: string
   componentType: ReactNode
-  configVersions?: number
   href: string
   dependencies: ReactNode
   labels: ReactNode
@@ -38,7 +37,6 @@ export function parseComponentToTableData(
     return {
       componentId: component.id,
       componentName: component.name,
-      configVersions: component.config_versions,
       lastBuiltAt: component.latest_build?.created_at,
       updatedAt: component.updated_at,
       componentType: (
@@ -159,19 +157,6 @@ const columns: ColumnDef<TComponentRow>[] = [
     cell: (info) => (
       <Text className="flex">{info.getValue() as ReactNode}</Text>
     ),
-  },
-  {
-    accessorKey: 'configVersions',
-    header: 'Config versions',
-    meta: { defaultHidden: true },
-    cell: (info) =>
-      info.getValue() == null ? (
-        <Icon variant="MinusIcon" />
-      ) : (
-        <Text family="mono" theme="neutral">
-          {info.getValue() as number}
-        </Text>
-      ),
   },
   {
     accessorKey: 'lastBuiltAt',

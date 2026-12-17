@@ -29,7 +29,6 @@ export interface IInstallStack {
   configAction?: ReactNode
   configError?: string
   configLoading?: boolean
-  configVersion?: number
   nestedStacks: TInstallNestedStack[]
   outputs?: string
   outputsAction?: ReactNode
@@ -119,7 +118,6 @@ export const InstallStack = ({
   configAction,
   configError,
   configLoading = false,
-  configVersion,
   nestedStacks,
   outputs,
   outputsAction,
@@ -147,7 +145,7 @@ export const InstallStack = ({
         <Skeleton height="7rem" width="100%" />
       ) : configError ? (
         <Banner theme="error">{configError}</Banner>
-      ) : stackName || stackType || configVersion ? (
+      ) : stackName || stackType ? (
         <Card className="!p-4">
           <div className="flex flex-wrap gap-x-8 gap-y-3">
             <LabeledValue label="Name">
@@ -157,11 +155,6 @@ export const InstallStack = ({
             </LabeledValue>
             <LabeledValue label="Type">
               <Badge size="sm">{stackType}</Badge>
-            </LabeledValue>
-            <LabeledValue label="App config version">
-              <Text variant="subtext" family="mono">
-                {configVersion}
-              </Text>
             </LabeledValue>
           </div>
         </Card>

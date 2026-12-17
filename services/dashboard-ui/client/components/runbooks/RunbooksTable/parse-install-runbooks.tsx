@@ -122,7 +122,7 @@ export function parseInstallRunbooksToTableData(
                   className: 'block !w-full',
                   position: 'left',
                   tipContent:
-                    "This runbook is no longer in the install's app config version.",
+                    "This runbook is no longer in this install's current branch run.",
                 }}
               >
                 Run runbook

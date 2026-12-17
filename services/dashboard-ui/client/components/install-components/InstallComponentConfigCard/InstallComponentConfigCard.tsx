@@ -161,11 +161,6 @@ export const InstallComponentConfigCard = ({
           title: 'Component ID',
           subtitle: <ID variant="label">{config?.component_id}</ID>,
         },
-        {
-          id: `config-version-`,
-          title: 'Config version',
-          subtitle: config?.version?.toString(),
-        },
         ...getConfigItems(config),
       ]}
     >

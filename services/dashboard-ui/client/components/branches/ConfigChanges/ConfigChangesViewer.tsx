@@ -104,7 +104,6 @@ export interface IConfigChangesViewer {
   sections: DiffSectionData[]
   files?: TConfigSourceFile[]
   builds?: TTemplateBuildChange[]
-  versionLabel?: string
   previousSha?: string
   sha?: string
   message?: string
@@ -112,6 +111,7 @@ export interface IConfigChangesViewer {
   createdAt?: string
   source?: TRunSource
   baseline?: IConfigChangesBaseline | null
+  showCommit?: boolean
   emptyMessage?: string
 }
 
@@ -119,7 +119,6 @@ export const ConfigChangesViewer = ({
   sections,
   files,
   builds,
-  versionLabel,
   previousSha,
   sha,
   message,
@@ -127,7 +126,8 @@ export const ConfigChangesViewer = ({
   createdAt,
   source,
   baseline,
-  emptyMessage = 'This run matches the previous version.',
+  showCommit = true,
+  emptyMessage = 'This run matches the previous run.',
 }: IConfigChangesViewer) => {
   const changes = useMemo(
     () => configChanges(sections, files, builds),
@@ -183,17 +183,12 @@ export const ConfigChangesViewer = ({
         <ConfigChangesBaseline baseline={baseline} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {versionLabel ? (
-              <Text variant="subtext" theme="neutral" family="mono">
-                {versionLabel}
-              </Text>
-            ) : null}
-            {sha || previousSha ? (
+            {showCommit && (message || sha || previousSha) ? (
               <CommitRange
                 commit={{ sha, previousSha, message, author, createdAt }}
               />
             ) : null}
-            {source ? <RunSourceMark source={source} /> : null}
+            {showCommit && source ? <RunSourceMark source={source} /> : null}
           </span>
           <DiffSummary
             summary={changes.summary}

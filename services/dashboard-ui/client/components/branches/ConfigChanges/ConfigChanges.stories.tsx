@@ -54,7 +54,6 @@ const sections: DiffSectionData[] = [
 export const Viewer = () => (
   <ConfigChangesViewer
     sections={sections}
-    versionLabel="v13 → v14"
     previousSha="9f8e7d6c5b4a"
     sha="a1b2c3d4e5f6"
     files={[
@@ -104,7 +103,6 @@ export const WithBuilds = () => (
   <ConfigChangesViewer
     sections={sections}
     builds={builds}
-    versionLabel="v13 → v14"
     previousSha="9f8e7d6c5b4a"
     sha="a1b2c3d4e5f6"
   />
@@ -159,7 +157,6 @@ export const EmbeddedToml = () => (
         ],
       },
     ]}
-    versionLabel="v13 → v14"
     previousSha="9f8e7d6c5b4a"
     sha="a1b2c3d4e5f6"
   />
@@ -167,7 +164,7 @@ export const EmbeddedToml = () => (
 EmbeddedToml.storyName = 'Embedded toml'
 
 export const BuildsOnly = () => (
-  <ConfigChangesViewer sections={[]} builds={builds} versionLabel="v14" />
+  <ConfigChangesViewer sections={[]} builds={builds} />
 )
 BuildsOnly.storyName = 'Builds only'
 
@@ -230,7 +227,6 @@ export const Button = () => (
   <TemplateChangesButton
     sections={sections}
     builds={builds}
-    versionLabel="v13 → v14"
     previousSha="9f8e7d6c5b4a"
     sha="a1b2c3d4e5f6"
   />
@@ -268,7 +264,6 @@ const manySections: DiffSectionData[] = [
 export const ManyChanges = () => (
   <ConfigChangesViewer
     sections={manySections}
-    versionLabel="v13 → v14"
     previousSha="9f8e7d6c5b4a"
     sha="a1b2c3d4e5f6"
   />
@@ -278,7 +273,6 @@ ManyChanges.storyName = 'Many changes'
 export const ManyChangesPanel = () => (
   <TemplateChangesButton
     sections={manySections}
-    versionLabel="v13 → v14"
     previousSha="9f8e7d6c5b4a"
     sha="a1b2c3d4e5f6"
   />
@@ -294,9 +288,11 @@ const comparedTo = {
 export const ComparedToRun = () => (
   <ConfigChangesViewer
     sections={sections}
-    versionLabel="v13 → v14"
     previousSha="9f8e7d6c5b4a"
     sha="a1b2c3d4e5f6"
+    message="Add cache component and bump api release"
+    author="Avery Chen"
+    createdAt="2026-10-15T14:20:00Z"
     baseline={{ run: { ...comparedTo, status: 'success' } }}
   />
 )
@@ -305,7 +301,6 @@ ComparedToRun.storyName = 'Compared to a run'
 export const ComparedToUnfinishedRun = () => (
   <ConfigChangesViewer
     sections={sections}
-    versionLabel="v13 → v14"
     previousSha="9f8e7d6c5b4a"
     sha="a1b2c3d4e5f6"
     baseline={{ run: { ...comparedTo, status: 'running' } }}
@@ -316,7 +311,6 @@ ComparedToUnfinishedRun.storyName = 'Compared to an unfinished run'
 export const NoPreviousRun = () => (
   <ConfigChangesViewer
     sections={sections}
-    versionLabel="v14"
     sha="a1b2c3d4e5f6"
     baseline={{ run: null }}
   />

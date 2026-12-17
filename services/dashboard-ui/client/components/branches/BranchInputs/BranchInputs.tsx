@@ -38,8 +38,8 @@ export const BranchInputs = ({
     return (
       <EmptyState
         variant="diagram"
-        emptyTitle="No app config yet"
-        emptyMessage="The latest branch update did not produce an app config. Trigger a new run from Updates to try again."
+        emptyTitle="No branch runs yet"
+        emptyMessage="No completed branch run is available yet. Start a run to populate inputs."
       />
     )
   }

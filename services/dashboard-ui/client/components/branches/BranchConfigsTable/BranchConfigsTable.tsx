@@ -1,7 +1,5 @@
 import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Badge } from '@/components/common/Badge'
-import { ID } from '@/components/common/ID'
 import { Status } from '@/components/common/Status'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
@@ -23,13 +21,23 @@ export const BranchConfigsTable = ({
   const columns = useMemo<ColumnDef<TAppConfig, unknown>[]>(
     () => [
       {
-        accessorKey: 'version',
-        header: 'Version',
-        cell: ({ row }) => (
-          <BranchConfigDetailsButton config={row.original} appId={appId}>
-            {row.original?.version ? `v${row.original.version}` : 'View config'}
-          </BranchConfigDetailsButton>
-        ),
+        id: 'commit',
+        accessorFn: (config) =>
+          config?.vcs_connection_commit?.message?.split('\n')[0]?.trim() ?? '',
+        header: 'Run',
+        cell: ({ row }) => {
+          const commit = row.original?.vcs_connection_commit
+          const subject = commit?.message?.split('\n')[0]?.trim()
+          const label =
+            subject ||
+            (commit?.sha ? commit.sha.slice(0, 7) : undefined) ||
+            'View details'
+          return (
+            <BranchConfigDetailsButton config={row.original} appId={appId}>
+              {label}
+            </BranchConfigDetailsButton>
+          )
+        },
       },
       {
         id: 'status',
@@ -60,16 +68,9 @@ export const BranchConfigsTable = ({
 
           if (commit) {
             return (
-              <span className="flex flex-wrap items-center gap-2">
-                {commit.sha ? (
-                  <Badge size="sm" variant="code">
-                    {commit.sha.slice(0, 7)}
-                  </Badge>
-                ) : null}
-                <Text variant="subtext" theme="neutral">
-                  {commit.author_name || 'git'}
-                </Text>
-              </span>
+              <Text variant="subtext" theme="neutral">
+                {commit.author_name || 'git'}
+              </Text>
             )
           }
 
@@ -81,25 +82,6 @@ export const BranchConfigsTable = ({
             </Text>
           )
         },
-      },
-      {
-        id: 'commit',
-        accessorFn: (config) =>
-          config?.vcs_connection_commit?.message?.split('\n')[0] ?? '',
-        header: 'Commit message',
-        enableSorting: false,
-        meta: { defaultHidden: true },
-        cell: ({ getValue }) => (
-          <Text variant="subtext" theme="neutral">
-            {getValue<string>() || '—'}
-          </Text>
-        ),
-      },
-      {
-        accessorKey: 'id',
-        header: 'Config',
-        enableSorting: false,
-        cell: ({ row }) => <ID>{row.original?.id}</ID>,
       },
       {
         accessorKey: 'created_at',
@@ -123,12 +105,12 @@ export const BranchConfigsTable = ({
       data={configs ?? []}
       enableSearch={false}
       isLoading={isLoading}
-      initialSorting={[{ id: 'version', desc: true }]}
+      initialSorting={[{ id: 'created_at', desc: true }]}
       emptyStateProps={{
         variant: 'table',
-        emptyTitle: 'No configs yet',
+        emptyTitle: 'No runs yet',
         emptyMessage:
-          'Config versions appear here once this branch syncs an app config.',
+          'Branch runs appear here once this branch completes a run.',
       }}
     />
   )

@@ -28,7 +28,7 @@ export const Versions = () => {
       />
       <SectionHeader
         title="App branch runs"
-        description="History of app config updates applied to this install."
+        description="History of branch runs applied to this install."
         status={
           install?.app_branch_id ? (
             <Badge size="sm" theme="info">

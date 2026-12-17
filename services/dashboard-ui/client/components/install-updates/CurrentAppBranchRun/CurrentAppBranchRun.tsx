@@ -25,6 +25,7 @@ export const CurrentAppBranchRun = ({
   ...props
 }: ICurrentAppBranchRun) => {
   const commit = run?.vcs_connection_commit
+  const subject = commit?.message?.split('\n')[0]?.trim()
   const sha = commit?.sha || run?.head_sha
 
   return (
@@ -59,15 +60,18 @@ export const CurrentAppBranchRun = ({
                 {humanize(run.preview.mode)}
               </Badge>
             ) : null}
-            {sha ? <ID>{sha.slice(0, 7)}</ID> : null}
+            {!subject && sha ? <ID>{sha.slice(0, 7)}</ID> : null}
             {run.pr_number ? (
               <Badge size="sm" theme="neutral">
                 PR #{run.pr_number}
               </Badge>
             ) : null}
           </div>
-          {commit?.message ? (
-            <Text variant="subtext">{commit.message.split('\n')[0]}</Text>
+          {subject ? <Text variant="subtext">{subject}</Text> : null}
+          {commit?.author_name ? (
+            <Text variant="label" theme="neutral">
+              {commit.author_name}
+            </Text>
           ) : null}
           {orgId && appId && run.app_branch?.id && run.id ? (
             <Link

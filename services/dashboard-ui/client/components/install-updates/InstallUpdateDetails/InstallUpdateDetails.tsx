@@ -109,6 +109,14 @@ export const InstallUpdateDetails = ({
   const version = update.app_config?.version
   const branchRun = version?.app_branch_run
   const commit = branchRun?.vcs_connection_commit
+  const fullMessage = commit?.message?.trim()
+  const subject = fullMessage?.split('\n')[0]?.trim()
+  const hasCommitDetails =
+    !!subject ||
+    !!commit?.sha ||
+    !!commit?.author_name ||
+    !!branchRun?.app_branch?.name ||
+    !!branchRun?.pr_number
   const diff = update.app_config?.diff
   const stackImpacts = diff?.stack_impacts ?? []
   const componentImpacts = [
@@ -130,11 +138,6 @@ export const InstallUpdateDetails = ({
     <Panel heading="Update details" size="half" {...props}>
       <div className="flex items-center gap-2">
         <Status variant="badge" status={installUpdateStatus(update)} />
-        {version?.new_app_config_id ? (
-          <Badge size="sm" variant="code">
-            {version.new_app_config_id}
-          </Badge>
-        ) : null}
         <Badge size="sm" theme="neutral">
           {humanize(update.type)}
         </Badge>
@@ -157,27 +160,36 @@ export const InstallUpdateDetails = ({
         </LabeledValue>
       </div>
 
-      {commit ? (
+      {commit && hasCommitDetails ? (
         <LabeledValue label="Commit">
-          <span className="flex flex-wrap items-center gap-2">
-            {branchRun?.app_branch?.name ? (
-              <Badge size="sm" theme="info">
-                {branchRun.app_branch.name}
-              </Badge>
+          <span className="flex flex-col gap-1">
+            {fullMessage ? (
+              <Text variant="subtext" className="whitespace-pre-line">
+                {fullMessage}
+              </Text>
             ) : null}
-            {commit.sha ? (
-              <Badge size="sm" variant="code">
-                {commit.sha.slice(0, 7)}
-              </Badge>
-            ) : null}
-            <Text variant="subtext" theme="neutral">
-              {commit.message}
-            </Text>
-            {branchRun?.pr_number ? (
-              <Badge size="sm" theme="neutral">
-                PR #{branchRun.pr_number}
-              </Badge>
-            ) : null}
+            <span className="flex flex-wrap items-center gap-2">
+              {branchRun?.app_branch?.name ? (
+                <Badge size="sm" theme="info">
+                  {branchRun.app_branch.name}
+                </Badge>
+              ) : null}
+              {!subject && commit.sha ? (
+                <Badge size="sm" variant="code">
+                  {commit.sha.slice(0, 7)}
+                </Badge>
+              ) : null}
+              {commit.author_name ? (
+                <Text variant="subtext" theme="neutral">
+                  {commit.author_name}
+                </Text>
+              ) : null}
+              {branchRun?.pr_number ? (
+                <Badge size="sm" theme="neutral">
+                  PR #{branchRun.pr_number}
+                </Badge>
+              ) : null}
+            </span>
           </span>
         </LabeledValue>
       ) : null}

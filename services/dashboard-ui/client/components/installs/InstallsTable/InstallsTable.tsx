@@ -295,7 +295,7 @@ const columns: ColumnDef<InstallRow>[] = [
   {
     enableSorting: false,
     accessorKey: 'config',
-    header: 'Config',
+    header: 'Branch run',
     meta: { defaultHidden: true },
     cell: (info) => info.getValue() as ReactNode,
   },
