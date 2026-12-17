@@ -1147,6 +1147,67 @@ func isReadAction(action string) bool {
 	return reason == "" && len(plan.kinds) == 1 && plan.kinds[0] == scopeRead
 }
 
+func TestMarketplaceTemplateImagePull(t *testing.T) {
+	push := map[string]any{"Effect": "Allow", "Action": []string{"ecr:PutImage", "ecr:GetAuthorizationToken"}, "Resource": "*"}
+	reader := runnerRole(map[string]any{"Effect": "Allow", "Action": []string{"ecr:BatchGetImage", "ecr:GetAuthorizationToken"}, "Resource": "*"})
+	resourceProperties(reader)["RoleName"] = scopeInstall + "-reader"
+	custom := runnerRole(push)
+	resourceProperties(custom)["RoleName"] = scopeInstall + "-custom"
+	raw := overflowTemplate(t, []any{push}, map[string]any{
+		"ReaderRole": reader, "CustomRole": custom, "OtherRole": roleWithInlinePolicy([]string{"ecr:PutImage", "ecr:GetAuthorizationToken"}),
+	})
+	ids := []MarketplaceIdentity{{Sentinel: scopeInstall, SecretKey: "install_id"}, {Sentinel: "mpphonehome00000000000000a", SecretKey: "phone_home_id"}}
+	for name, tc := range map[string]struct {
+		prefix  string
+		invalid bool
+	}{
+		"nested prefix":  {prefix: "acme/product-1"},
+		"not configured": {},
+		"wildcard":       {prefix: "acme/*", invalid: true},
+		"empty segment":  {prefix: "acme//app", invalid: true},
+		"substitution":   {prefix: "${AWS::Region}", invalid: true},
+		"identity":       {prefix: scopeInstall, invalid: true},
+		"too long":       {prefix: strings.Repeat("x", 255), invalid: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := ToMarketplaceTemplateWithOptions(raw, ids, MarketplaceOptions{
+				Package: &MarketplacePackage{S3BucketName: "acme", S3BucketRegion: "us-west-2"}, RepositoryPrefix: tc.prefix,
+			})
+			if tc.invalid {
+				require.ErrorContains(t, err, "repository_prefix")
+				return
+			}
+			require.NoError(t, err)
+			if tc.prefix == "" {
+				require.NotContains(t, string(out), "MarketplaceImagePull")
+				return
+			}
+			var got map[string]any
+			require.NoError(t, json.Unmarshal(out, &got))
+			resources := got["Resources"].(map[string]any)
+			require.NoError(t, validateResourceLimits("package", resources, worstCasePolicyDocumentChars))
+			arn := "arn:aws:ecr:us-east-1:709825985650:repository/acme/product-1/*"
+			require.Equal(t, 2, strings.Count(string(out), "MarketplaceImagePull"))
+			for _, id := range []string{"ProvisionRole", "CustomRole"} {
+				policies := resourceProperties(resources[id])["Policies"].([]any)
+				policy := policies[len(policies)-1].(map[string]any)
+				require.Equal(t, "MarketplaceImagePull", policy["PolicyName"])
+				require.Equal(t, []any{
+					map[string]any{"Effect": "Allow", "Resource": "*", "Action": "ecr:GetAuthorizationToken", "Condition": eq(map[string]any{"aws:RequestedRegion": "us-east-1"})},
+					map[string]any{"Effect": "Allow", "Resource": arn, "Action": []any{"ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"}},
+				}, policy["PolicyDocument"].(map[string]any)["Statement"])
+			}
+			require.NotContains(t, canonicalJSONKey(resources["ReaderRole"]), "709825985650")
+			require.Contains(t, canonicalJSONKey(resources["ProvisionPolicy"]), "aws:ResourceTag/")
+			boundary := resources[workloadBoundaryID].(map[string]any)
+			require.Contains(t, canonicalJSONKey(boundary), arn)
+			n, err := renderedPolicyDocumentLength(boundary)
+			require.NoError(t, err)
+			require.LessOrEqual(t, n, maxManagedPolicyChars)
+		})
+	}
+}
+
 func TestMarketplaceTemplateScopesRepresentativeRunnerRoles(t *testing.T) {
 	out, err := ToMarketplaceTemplate(representativeAppTemplate(t), []MarketplaceIdentity{
 		{Sentinel: scopeInstall, SecretKey: "install_id"},

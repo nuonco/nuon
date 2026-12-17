@@ -743,6 +743,54 @@ func scopeRunnerRolePolicies(doc, resources map[string]any, install, resourceTag
 		installKey, strings.Join(lines, "\n"))
 }
 
+var marketplaceRepositoryPrefix = regexp.MustCompile(`^[a-z0-9]+(?:[._/-][a-z0-9]+)*$`)
+
+// Exception to install scoping: sync uses the dynamically selected deploy role, so
+// only runner roles already able to push to ECR need the vendor's source images.
+// Add these compiler-owned grants after scoping vendor policies but before deriving
+// the boundary. Marketplace login needs Resource * in us-east-1 even for other
+// stack regions; the token cannot authorize repository access by itself.
+func (m marketplaceRewriter) grantMarketplaceImagePull(resources map[string]any, prefix string) error {
+	if len(prefix)+len("/x") > 256 || !marketplaceRepositoryPrefix.MatchString(prefix) || m.contains(prefix) {
+		return fmt.Errorf("invalid AWS Marketplace repository_prefix %q", prefix)
+	}
+	roles := runnerRoles(resources, RunnerAssumableTagKey(m.resourceTagDomain))
+	actions := map[string][]string{}
+	for _, d := range runnerPolicyDocuments(resources, roles) {
+		for _, raw := range allowStatements(d.doc) {
+			allowed := extractStringList(raw.(map[string]any)["Action"])
+			for _, id := range d.roles {
+				actions[id] = append(actions[id], allowed...)
+			}
+		}
+	}
+	for _, id := range sortedKeys(actions) {
+		if !actionCoveredByList("ecr:PutImage", actions[id]) || !actionCoveredByList("ecr:GetAuthorizationToken", actions[id]) {
+			continue
+		}
+		props := resourceProperties(resources[id])
+		policies, _ := props["Policies"].([]any)
+		props["Policies"] = append(policies, map[string]any{
+			"PolicyName": "MarketplaceImagePull",
+			"PolicyDocument": map[string]any{
+				"Version": "2012-10-17",
+				"Statement": []any{
+					map[string]any{
+						"Effect": "Allow", "Resource": "*", "Action": "ecr:GetAuthorizationToken",
+						"Condition": map[string]any{"StringEquals": map[string]any{"aws:RequestedRegion": "us-east-1"}},
+					},
+					map[string]any{
+						"Effect":   "Allow",
+						"Action":   []any{"ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"},
+						"Resource": "arn:aws:ecr:us-east-1:709825985650:repository/" + prefix + "/*",
+					},
+				},
+			},
+		})
+	}
+	return nil
+}
+
 func runnerRoles(resources map[string]any, assumableTagKey string) map[string]bool {
 	out := map[string]bool{}
 	for id, raw := range resources {
