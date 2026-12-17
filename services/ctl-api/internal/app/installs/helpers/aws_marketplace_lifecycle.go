@@ -149,6 +149,36 @@ func (h *Helpers) MarketplaceDeprovisionWorkflow(ctx context.Context, install *a
 	return wf, nil
 }
 
+// ReusableStackDeprovision returns the install's running deprovision, or its last
+// successful one when nothing has been deployed since.
+func (h *Helpers) ReusableStackDeprovision(ctx context.Context, install *app.Install) (*app.Workflow, error) {
+	workflows := h.db.WithContext(ctx).
+		Where(app.Workflow{OrgID: install.OrgID, OwnerType: "installs", OwnerID: install.ID}).
+		Where("plan_only = ?", false).Session(&gorm.Session{})
+	var last app.Workflow
+	res := workflows.Where(app.Workflow{Type: app.WorkflowTypeDeprovision}).
+		Order("created_at DESC").Limit(1).Find(&last)
+	if res.Error != nil || res.RowsAffected == 0 {
+		return nil, res.Error
+	}
+	if last.FinishedAt.IsZero() {
+		return &last, nil
+	}
+	if last.Status.Status != app.StatusSuccess {
+		return nil, nil
+	}
+	var newer []app.Workflow
+	if err := workflows.Select("type", "metadata").Where("created_at > ?", last.CreatedAt).Find(&newer).Error; err != nil {
+		return nil, err
+	}
+	for i := range newer {
+		if DeploysToInstall(newer[i].Type, workflowMetadataMap(&newer[i]), false) {
+			return nil, nil
+		}
+	}
+	return &last, nil
+}
+
 func (h *Helpers) deleteInstallEmitter(ctx context.Context, installID, name string) error {
 	var q app.Queue
 	err := h.db.WithContext(ctx).

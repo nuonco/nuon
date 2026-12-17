@@ -4,6 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -190,6 +194,16 @@ func TestAddDeprovisionWiring(t *testing.T) {
 		deprovision["Properties"].(map[string]any)["Outlives"],
 	)
 
+	previous := deprovisionID
+	for n := 1; n <= deprovisionExtraWaits; n++ {
+		wait := resources[deprovisionWaitID(n)].(map[string]any)
+		assert.Equal(t, []any{previous}, wait["DependsOn"])
+		assert.Equal(t, "continue", wait["Properties"].(map[string]any)["OnTimeout"])
+		assert.NotContains(t, deprovision["DependsOn"], deprovisionWaitID(n))
+		previous = deprovisionWaitID(n)
+	}
+	assert.NotContains(t, deprovision["Properties"], "OnTimeout", "the last wait must fail on timeout")
+
 	fn := resources[deprovisionFunctionID].(map[string]any)["Properties"].(map[string]any)
 	vars := fn["Environment"].(map[string]any)["Variables"].(map[string]any)
 	assert.Equal(t,
@@ -198,4 +212,116 @@ func TestAddDeprovisionWiring(t *testing.T) {
 	)
 
 	assert.Error(t, addDeprovision(resources), "a second call must not overwrite the resources")
+}
+
+func TestDeprovisionRuntimeCases(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not installed")
+	}
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "deprov.py"), []byte(deprovisionCode), 0o600))
+	harness := `import json, sys, types
+
+case = json.loads(sys.argv[1])
+out = {"bodies": [], "invokes": 0}
+now = [0.0]
+
+cfn = types.ModuleType("cfnresponse")
+cfn.SUCCESS, cfn.FAILED = "SUCCESS", "FAILED"
+def send(event, context, status, data, physical_id, reason=""):
+    out["status"], out["reason"], out["elapsed"] = status, reason, now[0]
+cfn.send = send
+sys.modules["cfnresponse"] = cfn
+
+class Client:
+    def get_secret_value(self, SecretId):
+        return {"SecretString": json.dumps({"phone_home_token": "tok"})}
+    def invoke(self, FunctionName, InvocationType, Payload):
+        out["invokes"] += 1
+        out["next"] = json.loads(Payload)
+boto3 = types.ModuleType("boto3")
+boto3.client = lambda svc, region_name=None: Client()
+sys.modules["boto3"] = boto3
+
+class Resp:
+    def __init__(self, status, data):
+        self.status, self.data = status, data
+class Pool:
+    def request(self, method, url, body, headers, timeout):
+        out["bodies"].append(json.loads(body))
+        n = len(out["bodies"])
+        if case.get("fail_all") or (case.get("fail_even") and n % 2 == 0):
+            return Resp(500, b"boom")
+        done = case.get("finish_at") and n >= case["finish_at"]
+        status = case.get("final", "success") if done else "in-progress"
+        return Resp(200, json.dumps({"workflow_id": "wf-1", "status": status, "finished": bool(done)}).encode())
+urllib3 = types.ModuleType("urllib3")
+urllib3.PoolManager = Pool
+sys.modules["urllib3"] = urllib3
+
+import deprov
+deprov.time = types.SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+
+class Context:
+    invoked_function_arn = "arn"
+    def __init__(self):
+        self.started = now[0]
+    def get_remaining_time_in_millis(self):
+        return (900 - (now[0] - self.started)) * 1000
+
+event = {"RequestType": "Delete", "RequestId": "req-1", "ResourceProperties": case.get("props", {})}
+while event is not None:
+    out["next"] = None
+    deprov.handler(event, Context())
+    event = out["next"]
+print(json.dumps(out))
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run.py"), []byte(harness), 0o600))
+
+	type result struct {
+		Status  string              `json:"status"`
+		Reason  string              `json:"reason"`
+		Elapsed float64             `json:"elapsed"`
+		Invokes int                 `json:"invokes"`
+		Bodies  []map[string]string `json:"bodies"`
+	}
+	run := func(t *testing.T, c map[string]any) result {
+		cmd := exec.Command("python3", filepath.Join(dir, "run.py"), string(mustJSON(t, c)))
+		cmd.Env = append(os.Environ(), "PYTHONPATH="+dir, "NUON_SECRET_ARN=arn", "NUON_SECRET_REGION=us-east-1",
+			"NUON_DEPROVISION_URL=https://api.example.com/deprovision")
+		raw, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(raw))
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		var res result
+		require.NoError(t, json.Unmarshal([]byte(lines[len(lines)-1]), &res))
+		return res
+	}
+
+	t.Run("an earlier wait hands over on timeout", func(t *testing.T) {
+		res := run(t, map[string]any{"props": map[string]any{"OnTimeout": "continue"}})
+		assert.Equal(t, "SUCCESS", res.Status)
+		assert.GreaterOrEqual(t, res.Elapsed, 3300.0)
+		assert.Less(t, res.Elapsed, 3600.0, "must answer before ServiceTimeout")
+		assert.Positive(t, res.Invokes)
+		assert.Empty(t, res.Bodies[0]["workflow_id"])
+		assert.Equal(t, "wf-1", res.Bodies[len(res.Bodies)-1]["workflow_id"])
+	})
+	t.Run("the last wait fails on timeout", func(t *testing.T) {
+		res := run(t, map[string]any{})
+		assert.Equal(t, "FAILED", res.Status)
+		assert.Contains(t, res.Reason, "retry Delete")
+	})
+	t.Run("a failed deprovision fails every wait", func(t *testing.T) {
+		res := run(t, map[string]any{"finish_at": 3, "final": "error", "props": map[string]any{"OnTimeout": "continue"}})
+		assert.Equal(t, "FAILED", res.Status)
+	})
+	t.Run("scattered errors do not add up", func(t *testing.T) {
+		res := run(t, map[string]any{"fail_even": true, "finish_at": 61})
+		assert.Equal(t, "SUCCESS", res.Status)
+	})
+	t.Run("errors in a row give up", func(t *testing.T) {
+		res := run(t, map[string]any{"fail_all": true})
+		assert.Equal(t, "FAILED", res.Status)
+		assert.Len(t, res.Bodies, 10)
+	})
 }

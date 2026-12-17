@@ -23,9 +23,10 @@ import (
 )
 
 type InstallPhoneHomeDeprovisionRequest struct {
-	// RequestID identifies one stack delete. A retried delete sends a new ID and
-	// starts a new deprovision; re-sending the same ID reports on the first one.
 	RequestID string `json:"request_id" validate:"required,max=200"`
+	// WorkflowID is the deprovision an earlier poll returned, so later polls keep
+	// reporting on the same one.
+	WorkflowID string `json:"workflow_id,omitempty" validate:"omitempty,max=100"`
 }
 
 type InstallPhoneHomeDeprovisionResponse struct {
@@ -91,12 +92,44 @@ func (s *service) InstallPhoneHomeDeprovision(ctx *gin.Context) {
 	wfCtx := cctx.SetOrgIDContext(ctx, stackVersion.OrgID)
 	wfCtx = cctx.SetAccountIDContext(wfCtx, stackVersion.CreatedByID)
 
-	hash, err := request.Hash(DeprovisionInstallRequest{})
+	workflow, err := s.stackDeprovision(wfCtx, install, req)
 	if err != nil {
 		ctx.Error(err)
 		return
 	}
-	workflow, created, err := s.helpers.RunIdempotentInstallWorkflow(wfCtx, installhelpers.IdempotentInstallWorkflowRequest{
+	ctx.JSON(http.StatusOK, InstallPhoneHomeDeprovisionResponse{
+		WorkflowID: workflow.ID,
+		Status:     workflow.Status.Status,
+		Finished:   workflow.Finished,
+	})
+}
+
+func (s *service) stackDeprovision(ctx context.Context, install *app.Install, req InstallPhoneHomeDeprovisionRequest) (*app.Workflow, error) {
+	if req.WorkflowID != "" {
+		var wf app.Workflow
+		err := s.db.WithContext(ctx).Where(app.Workflow{
+			ID: req.WorkflowID, Type: app.WorkflowTypeDeprovision,
+			OrgID: install.OrgID, OwnerType: "installs", OwnerID: install.ID,
+		}).Where("plan_only = ?", false).First(&wf).Error
+		return &wf, err
+	}
+
+	existing, err := s.helpers.ReusableStackDeprovision(ctx, install)
+	if err != nil {
+		return nil, fmt.Errorf("unable to look up running deprovision: %w", err)
+	}
+	if existing != nil {
+		if err := s.approveStackDeprovision(ctx, existing); err != nil {
+			return nil, err
+		}
+		return existing, nil
+	}
+
+	hash, err := request.Hash(DeprovisionInstallRequest{})
+	if err != nil {
+		return nil, err
+	}
+	workflow, created, err := s.helpers.RunIdempotentInstallWorkflow(ctx, installhelpers.IdempotentInstallWorkflowRequest{
 		InstallID:    install.ID,
 		WorkflowType: app.WorkflowTypeDeprovision,
 		Metadata:     map[string]string{},
@@ -104,6 +137,8 @@ func (s *service) InstallPhoneHomeDeprovision(ctx *gin.Context) {
 		RequestHash:  hash,
 		Operation:    "deprovision",
 		QueueName:    installhelpers.InstallWorkflowsQueueName,
+
+		SkipAppConfigConflict: true,
 	}, &installhelpers.IdempotentInstallWorkflowHooks{
 		AfterCreate: func(tx *gorm.DB, wf *app.Workflow) error {
 			return tx.Model(&app.Workflow{ID: wf.ID}).
@@ -111,8 +146,7 @@ func (s *service) InstallPhoneHomeDeprovision(ctx *gin.Context) {
 		},
 	})
 	if err != nil {
-		ctx.Error(err)
-		return
+		return nil, err
 	}
 	if created {
 		lp := lifecyclephase.New(lifecyclephase.Deprovisioning, "Tearing down components and cloud resources")
@@ -120,18 +154,21 @@ func (s *service) InstallPhoneHomeDeprovision(ctx *gin.Context) {
 		s.l.Info("stack delete started install deprovision",
 			zap.String("install_id", install.ID), zap.String("workflow_id", workflow.ID))
 	}
+	return workflow, nil
+}
 
-	var current app.Workflow
-	if err := s.db.WithContext(ctx).Where(app.Workflow{ID: workflow.ID}).First(&current).Error; err != nil {
-		ctx.Error(err)
-		return
+// approveStackDeprovision lets a deprovision started elsewhere run unattended,
+// because the stack delete waiting on it cannot answer approvals.
+func (s *service) approveStackDeprovision(ctx context.Context, workflow *app.Workflow) error {
+	if workflow.Finished || workflow.ApprovalOption == app.InstallApprovalOptionApproveAll {
+		return nil
 	}
-
-	ctx.JSON(http.StatusOK, InstallPhoneHomeDeprovisionResponse{
-		WorkflowID: current.ID,
-		Status:     current.Status.Status,
-		Finished:   current.Finished,
-	})
+	if err := s.db.WithContext(ctx).Model(&app.Workflow{ID: workflow.ID}).
+		Update("approval_option", app.InstallApprovalOptionApproveAll).Error; err != nil {
+		return fmt.Errorf("unable to approve running deprovision: %w", err)
+	}
+	s.markWorkflowApproveAll(ctx, workflow)
+	return nil
 }
 
 // verifyDeletedInstallPhoneHome reports whether the install is soft-deleted and the

@@ -25,7 +25,7 @@ type deprovisionFixture struct {
 }
 
 func (s *InstallsServiceTestSuite) newDeprovisionFixture() deprovisionFixture {
-	install := s.createTestInstall()
+	install := s.createTestInstallWithActiveRunner()
 	stackVersion := s.deps.Seeder.CreateInstallStackVersion(
 		s.ctx, s.T(), install.ID, install.InstallStack.ID, install.AppConfigID,
 	)
@@ -77,12 +77,16 @@ func (s *InstallsServiceTestSuite) postDeprovision(installID, phoneHomeID, authH
 }
 
 func (s *InstallsServiceTestSuite) postDeprovisionTo(register func(*gin.Engine) error, installID, phoneHomeID, authHeader string) *httptest.ResponseRecorder {
+	return s.postDeprovisionBody(register, installID, phoneHomeID, authHeader, `{"request_id":"req-1"}`)
+}
+
+func (s *InstallsServiceTestSuite) postDeprovisionBody(register func(*gin.Engine) error, installID, phoneHomeID, authHeader, body string) *httptest.ResponseRecorder {
 	router := tests.NewTestRouter(tests.RouterOptions{L: s.deps.L, DB: s.deps.DB})
 	require.NoError(s.T(), register(router))
 
 	req := httptest.NewRequest(http.MethodPost,
 		"/v1/installs/"+installID+"/phone-home/"+phoneHomeID+"/deprovision",
-		bytes.NewBufferString(`{"request_id":"req-1"}`))
+		bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	if authHeader != "" {
 		req.Header.Set("Authorization", authHeader)
@@ -175,4 +179,90 @@ func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionLiveInstallStillAuthe
 	rr = s.postDeprovision(f.install.ID, f.stackVersion.PhoneHomeID, "Bearer not-a-real-token")
 	assert.Equal(s.T(), http.StatusUnauthorized, rr.Code, rr.Body.String())
 	assert.NotContains(s.T(), rr.Body.String(), `"finished":true`)
+}
+
+func (s *InstallsServiceTestSuite) pollDeprovision(f deprovisionFixture, requestID, workflowID string) InstallPhoneHomeDeprovisionResponse {
+	body, err := json.Marshal(InstallPhoneHomeDeprovisionRequest{RequestID: requestID, WorkflowID: workflowID})
+	require.NoError(s.T(), err)
+	rr := s.postDeprovisionBody(s.installsService.RegisterPublicRoutes,
+		f.install.ID, f.stackVersion.PhoneHomeID, "Bearer "+f.token.Token, string(body))
+	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
+	var resp InstallPhoneHomeDeprovisionResponse
+	require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &resp))
+	return resp
+}
+
+func (s *InstallsServiceTestSuite) createInstallWorkflow(f deprovisionFixture, typ app.WorkflowType, status app.Status) *app.Workflow {
+	wf := &app.Workflow{
+		OrgID: f.install.OrgID, OwnerID: f.install.ID, OwnerType: "installs", Type: typ,
+		Status: app.CompositeStatus{Status: status}, ApprovalOption: app.InstallApprovalOptionPrompt,
+	}
+	if status != app.StatusInProgress {
+		wf.FinishedAt = time.Now()
+	}
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Create(wf).Error)
+	return wf
+}
+
+func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionSurvivesAppConfigChange() {
+	f := s.newDeprovisionFixture()
+	first := s.pollDeprovision(f, "req-1", "")
+	require.NotEmpty(s.T(), first.WorkflowID)
+	require.False(s.T(), first.Finished)
+
+	newConfig := s.deps.Seeder.CreateBareAppConfig(s.ctx, s.T(), s.testApp.ID)
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Install{ID: f.install.ID}).
+		Update("app_config_id", newConfig.ID).Error)
+
+	assert.Equal(s.T(), first.WorkflowID, s.pollDeprovision(f, "req-1", "").WorkflowID)
+	assert.Equal(s.T(), first.WorkflowID, s.pollDeprovision(f, "req-1", first.WorkflowID).WorkflowID)
+
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Workflow{ID: first.WorkflowID}).
+		Updates(app.Workflow{FinishedAt: time.Now(), Status: app.CompositeStatus{Status: app.StatusError}}).Error)
+	failed := s.pollDeprovision(f, "req-1", "")
+	assert.Equal(s.T(), first.WorkflowID, failed.WorkflowID)
+	assert.True(s.T(), failed.Finished)
+	assert.Equal(s.T(), app.StatusError, failed.Status)
+
+	assert.NotEqual(s.T(), first.WorkflowID, s.pollDeprovision(f, "req-2", "").WorkflowID,
+		"a new delete retries a failed deprovision")
+}
+
+func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionJoinsRunningDeprovision() {
+	f := s.newDeprovisionFixture()
+	running := s.createInstallWorkflow(f, app.WorkflowTypeDeprovision, app.StatusInProgress)
+	s.createInstallWorkflow(f, app.WorkflowTypeActionWorkflowRun, app.StatusSuccess)
+
+	resp := s.pollDeprovision(f, "req-1", "")
+	assert.Equal(s.T(), running.ID, resp.WorkflowID)
+	assert.False(s.T(), resp.Finished)
+
+	var got app.Workflow
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).First(&got, app.Workflow{ID: running.ID}).Error)
+	assert.Equal(s.T(), app.InstallApprovalOptionApproveAll, got.ApprovalOption)
+}
+
+func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionReusesSuccessUntilNextDeploy() {
+	f := s.newDeprovisionFixture()
+	done := s.createInstallWorkflow(f, app.WorkflowTypeDeprovision, app.StatusSuccess)
+	s.createInstallWorkflow(f, app.WorkflowTypeActionWorkflowRun, app.StatusSuccess)
+
+	resp := s.pollDeprovision(f, "req-1", "")
+	assert.Equal(s.T(), done.ID, resp.WorkflowID)
+	assert.True(s.T(), resp.Finished)
+
+	s.createInstallWorkflow(f, app.WorkflowTypeProvision, app.StatusSuccess)
+	resp = s.pollDeprovision(f, "req-2", "")
+	assert.NotEqual(s.T(), done.ID, resp.WorkflowID)
+	assert.False(s.T(), resp.Finished)
+}
+
+func (s *InstallsServiceTestSuite) TestPhoneHomeDeprovisionRejectsAnotherInstallsWorkflow() {
+	f := s.newDeprovisionFixture()
+	other := s.newDeprovisionFixture()
+	foreign := s.createInstallWorkflow(other, app.WorkflowTypeDeprovision, app.StatusSuccess)
+
+	rr := s.postDeprovisionBody(s.installsService.RegisterPublicRoutes, f.install.ID, f.stackVersion.PhoneHomeID,
+		"Bearer "+f.token.Token, `{"request_id":"req-1","workflow_id":"`+foreign.ID+`"}`)
+	assert.Equal(s.T(), http.StatusNotFound, rr.Code, rr.Body.String())
 }

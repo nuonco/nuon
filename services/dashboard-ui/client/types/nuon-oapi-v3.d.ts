@@ -10854,11 +10854,12 @@ export interface components {
       updated_at?: string;
     };
     "service.InstallPhoneHomeDeprovisionRequest": {
-      /**
-       * @description RequestID identifies one stack delete. A retried delete sends a new ID and
-       * starts a new deprovision; re-sending the same ID reports on the first one.
-       */
       request_id: string;
+      /**
+       * @description WorkflowID is the deprovision an earlier poll returned, so later polls keep
+       * reporting on the same one.
+       */
+      workflow_id?: string;
     };
     "service.InstallPhoneHomeDeprovisionResponse": {
       finished?: boolean;
