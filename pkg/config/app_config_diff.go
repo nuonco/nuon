@@ -928,7 +928,6 @@ func diffAWSMarketplace(old, new *AWSMarketplaceConfig) *diff.Diff {
 		diff.NewDiff(diff.WithKey("repository_prefix"), diff.WithStringDiff(old.RepositoryPrefix, new.RepositoryPrefix)),
 		diff.NewDiff(diff.WithKey("package_bucket_name"), diff.WithStringDiff(old.PackageBucketName, new.PackageBucketName)),
 		diff.NewDiff(diff.WithKey("package_bucket_region"), diff.WithStringDiff(old.PackageBucketRegion, new.PackageBucketRegion)),
-		diff.NewDiff(diff.WithKey("direct_ecr_pull"), diff.WithBoolDiff(old.DirectECRPull, new.DirectECRPull)),
 		diff.NewDiff(diff.WithKey("auto_publish_templates"), diff.WithBoolDiff(old.AutoPublishTemplates, new.AutoPublishTemplates)),
 		diff.NewDiff(diff.WithKey("buyer_inputs"), diff.WithStringSliceDiff(old.BuyerInputs, new.BuyerInputs)),
 		diff.NewDiff(diff.WithKey("grace_period"), diff.WithStringDiff(old.GracePeriod, new.GracePeriod)),

@@ -33,6 +33,10 @@ type Request struct {
 	DestinationOptions []remote.Option
 	DryRun             bool
 
+	// CopyAppImage uses ORAS, so pass the seller authenticator directly
+	// rather than wrapping it in a go-containerregistry option.
+	DestinationAuth authn.Authenticator
+
 	// AnonymousSourceFallback reads the source without credentials when
 	// SourceKeychain has none it can resolve or the registry rejects them, for
 	// example a stale login in the local Docker config for a public registry.
@@ -74,7 +78,7 @@ func (r *Result) Image() string {
 func Copy(ctx context.Context, req Request) (*Result, error) {
 	dstOpts := append([]remote.Option{remote.WithContext(ctx)}, req.DestinationOptions...)
 
-	src, srcOpts, err := getSource(ctx, req)
+	src, srcOpts, _, err := getSource(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get %s: %w", req.Source, err)
 	}
@@ -172,29 +176,29 @@ func SignatureTag(h v1.Hash) string {
 	return h.Algorithm + "-" + h.Hex + ".sig"
 }
 
-// getSource returns the source descriptor and the options that read it, so
-// signatures are read with the same credentials.
-func getSource(ctx context.Context, req Request) (*remote.Descriptor, []remote.Option, error) {
+// getSource returns the source descriptor, options and effective authenticator
+// so signatures are read with the same credentials, even after fallback.
+func getSource(ctx context.Context, req Request) (*remote.Descriptor, []remote.Option, authn.Authenticator, error) {
 	anonymous := append([]remote.Option{remote.WithContext(ctx)}, req.SourceOptions...)
 	if req.SourceKeychain == nil {
 		src, err := remote.Get(req.Source, anonymous...)
-		return src, anonymous, err
+		return src, anonymous, nil, err
 	}
 
 	auth, err := authn.Resolve(ctx, req.SourceKeychain, req.Source.Context())
 	if err != nil {
 		if !req.AnonymousSourceFallback {
-			return nil, nil, fmt.Errorf("unable to find credentials: %w", err)
+			return nil, nil, nil, fmt.Errorf("unable to find credentials: %w", err)
 		}
 	} else {
 		withAuth := append(slices.Clip(anonymous), remote.WithAuth(auth))
 		src, err := remote.Get(req.Source, withAuth...)
 		if err == nil || !req.AnonymousSourceFallback || !IsAuthError(err) {
-			return src, withAuth, err
+			return src, withAuth, auth, err
 		}
 	}
 	src, err := remote.Get(req.Source, anonymous...)
-	return src, anonymous, err
+	return src, anonymous, nil, err
 }
 
 // placeImage returns the digest the destination tag ends up at. That is the

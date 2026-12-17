@@ -234,13 +234,7 @@ type bundleBuildSelection struct {
 func (s *service) resolveActiveBuilds(ctx context.Context, orgID, appID string, cfg *app.AppConfig) (bundleBuildSelection, error) {
 	selection := bundleBuildSelection{componentBuildIDs: make(map[string]string, len(cfg.ComponentConfigConnections))}
 	for _, connection := range cfg.ComponentConfigConnections {
-		var build app.ComponentBuild
-		var err error
-		if connection.LatestBuildID.Valid {
-			build, err = s.activeBuildForConnection(ctx, orgID, connection.LatestBuildID.String, connection)
-		} else {
-			err = s.db.WithContext(ctx).Where(app.ComponentBuild{OrgID: orgID, ComponentConfigConnectionID: connection.ID, Status: app.ComponentBuildStatusActive}).Order("created_at DESC").First(&build).Error
-		}
+		build, err := s.activeComponentBuild(ctx, orgID, connection)
 		if err != nil {
 			if err == gorm.ErrRecordNotFound {
 				return selection, preconditionError{msg: fmt.Sprintf("no active build for component %s in app config %s", connection.ComponentName, cfg.ID)}
@@ -261,7 +255,13 @@ func (s *service) resolveActiveBuilds(ctx context.Context, orgID, appID string, 
 	return selection, nil
 }
 
-func (s *service) activeBuildForConnection(ctx context.Context, orgID, buildID string, connection app.ComponentConfigConnection) (app.ComponentBuild, error) {
+func (s *service) activeComponentBuild(ctx context.Context, orgID string, connection app.ComponentConfigConnection) (app.ComponentBuild, error) {
+	if !connection.LatestBuildID.Valid {
+		var build app.ComponentBuild
+		err := s.db.WithContext(ctx).Where(app.ComponentBuild{OrgID: orgID, ComponentConfigConnectionID: connection.ID, Status: app.ComponentBuildStatusActive}).Order("created_at DESC").First(&build).Error
+		return build, err
+	}
+	buildID := connection.LatestBuildID.String
 	var build app.ComponentBuild
 	if err := s.db.WithContext(ctx).
 		Where(app.ComponentBuild{ID: buildID, OrgID: orgID, Status: app.ComponentBuildStatusActive}).
