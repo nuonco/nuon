@@ -24,7 +24,7 @@ type InstallBranchTracking struct {
 	GitBranch      string                  `json:"git_branch,omitempty"`
 	Directory      string                  `json:"directory,omitempty"`
 	Status         string                  `json:"status"`
-	ExpectedCommit *InstallOverviewCommit  `json:"expected_commit,omitempty"`
+	ExpectedCommit *InstallOverviewCommit  `json:"expected_commit,omitempty" extensions:"x-deprecated"`
 	AppliedCommit  *InstallOverviewCommit  `json:"applied_commit,omitempty"`
 	SelectedCommit *InstallOverviewCommit  `json:"selected_commit,omitempty"`
 	RunsBehind     *int64                  `json:"runs_behind,omitempty" extensions:"x-nullable"`
@@ -60,7 +60,7 @@ type InstallOverviewResponse struct {
 
 // @ID						GetInstallOverview
 // @Summary				install overview
-// @Description			Returns branch tracking, config drift, and per-resource sync status for an install. The desired app branch run is the run that produced the install's selected app_config_id, and the applied app branch run is the run that produced the app config it last applied. runs_behind counts successful runs after the applied app branch run, up to and including the desired app branch run, excluding previews, no-config-change runs, and runs that reproduce the applied configuration. It is omitted when the desired app config has no recorded app branch run. successful_runs includes the newest 50 runs behind with their associated commits, ordered by run creation time. commits_behind and pending_commits are deprecated aliases of runs_behind and successful_runs. config_drift compares applied app config IDs for compatibility. resource_sync_status compares resources against the selected app config's builds and relevant inputs, separating changes not applied from state drift detected by scans.
+// @Description			Returns branch tracking, config drift, and per-resource sync status for an install. The desired app branch run is the run that produced the install's selected app_config_id, and the applied app branch run is the run that produced the app config it last applied. runs_behind counts successful runs after the applied app branch run, up to and including the desired app branch run, excluding previews, no-config-change runs, and runs that reproduce the applied configuration. It is omitted when the desired app config has no recorded app branch run. successful_runs includes the newest 50 runs behind with their associated commits, ordered by run creation time. expected_commit, commits_behind, and pending_commits are deprecated aliases of selected_commit, runs_behind, and successful_runs. config_drift compares applied app config IDs for compatibility. resource_sync_status compares resources against the selected app config's builds and relevant inputs, separating changes not applied from state drift detected by scans.
 // @Param					install_id	path	string	true	"install ID"
 // @Param                 include_resource_sync_status query bool false "include per-resource sync status; set false for branch tracking and config drift only" Default(true)
 // @Tags					installs
@@ -237,19 +237,15 @@ func (s *service) installBranchTracking(ctx context.Context, install *app.Instal
 		tracking.Directory = directory
 	}
 
-	expected, err := s.latestBranchRun(ctx, tracking.BranchID)
-	if err != nil {
-		return tracking, err
-	}
 	applied, err := s.appliedBranchRun(ctx, install)
 	if err != nil {
 		return tracking, err
 	}
-	tracking.ExpectedCommit = commitFromRun(expected)
 	tracking.AppliedCommit = commitFromRun(applied)
 	if err := s.installSuccessfulBranchRuns(ctx, install, &tracking, applied); err != nil {
 		return tracking, err
 	}
+	tracking.ExpectedCommit = tracking.SelectedCommit
 	tracking.Status = "current"
 	if applied := install.AppConfigRef.AppliedConfigID; applied != "" && applied != install.AppConfigID {
 		tracking.Status = "pending"
@@ -334,25 +330,6 @@ func (s *service) branchRepo(ctx context.Context, branchID string) (repo, gitBra
 	default:
 		return "", "", "", nil
 	}
-}
-
-func (s *service) latestBranchRun(ctx context.Context, branchID string) (*app.AppBranchRun, error) {
-	if branchID == "" {
-		return nil, nil
-	}
-	var run app.AppBranchRun
-	err := s.db.WithContext(ctx).
-		Preload("VCSConnectionCommit").
-		Where(app.AppBranchRun{AppBranchID: branchID}).
-		Order("created_at DESC").
-		First(&run).Error
-	if isNotFound(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("unable to get latest app branch run: %w", err)
-	}
-	return &run, nil
 }
 
 func (s *service) appliedBranchRun(ctx context.Context, install *app.Install) (*app.AppBranchRun, error) {

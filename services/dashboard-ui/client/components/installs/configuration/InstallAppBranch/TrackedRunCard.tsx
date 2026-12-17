@@ -7,6 +7,7 @@ import { vcsRepo } from '@/utils/vcs-urls'
 export interface ITrackedRunCard {
   emptyMessage: string
   href?: string
+  isLoading?: boolean
   label: string
   repo?: string
   run?: TAppBranchRun
@@ -15,6 +16,7 @@ export interface ITrackedRunCard {
 export const TrackedRunCard = ({
   emptyMessage,
   href,
+  isLoading,
   label,
   repo,
   run,
@@ -38,6 +40,8 @@ export const TrackedRunCard = ({
           repo={commitRepo}
           createdAt={run.created_at}
         />
+      ) : isLoading ? (
+        <Text variant="subtext" loading loadingWidth={36} />
       ) : (
         <Text variant="subtext" theme="neutral">
           {emptyMessage}

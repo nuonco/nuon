@@ -1,4 +1,3 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Badge } from '@/components/common/Badge'
 import { Card } from '@/components/common/Card'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -17,10 +16,6 @@ import { PageTitle } from '@/components/navigation/PageTitle'
 import { useInstall } from '@/hooks/use-install'
 import { useInstallAppConfig } from '@/hooks/use-install-app-config'
 import { useOrg } from '@/hooks/use-org'
-import { Banner } from '@/components/common/Banner'
-import { Button } from '@/components/common/Button'
-import { getAppConfig, getAppConfigs } from '@/lib'
-import { hasNewerAppConfig, hasStackConfigChanged } from '@/utils/app-utils'
 
 export const Stacks = () => {
   const { org } = useOrg()
@@ -28,42 +23,6 @@ export const Stacks = () => {
 
   const { appConfig: config, isLoading: isLoadingConfig } =
     useInstallAppConfig()
-
-  const { data: latestConfigs } = useQuery({
-    placeholderData: keepPreviousData,
-    queryKey: ['app-configs', org?.id, install?.app_id, 'latest'],
-    queryFn: () =>
-      getAppConfigs({
-        orgId: org.id,
-        appId: install.app_id,
-        limit: 1,
-        offset: 0,
-      }),
-    enabled: !!org?.id && !!install?.app_id,
-  })
-  const latestConfigSummary = latestConfigs?.[0]
-  const newerAppConfig = hasNewerAppConfig(latestConfigSummary, install)
-
-  const { data: latestFullConfig } = useQuery({
-    placeholderData: keepPreviousData,
-    queryKey: [
-      'app-config',
-      org?.id,
-      install?.app_id,
-      latestConfigSummary?.id,
-      'recurse',
-    ],
-    queryFn: () =>
-      getAppConfig({
-        orgId: org.id,
-        appId: install.app_id,
-        appConfigId: latestConfigSummary!.id!,
-        recurse: true,
-      }),
-    enabled: newerAppConfig && !!latestConfigSummary?.id,
-  })
-
-  const stackChanged = hasStackConfigChanged(config, latestFullConfig)
 
   return (
     <PageSection>
@@ -84,27 +43,6 @@ export const Stacks = () => {
         description="View your install stack config and versions below."
         actions={<EditStackOverridesButton variant="secondary" />}
       />
-
-      {stackChanged && (
-        <Banner theme="info">
-          <div className="flex items-center gap-8">
-            <div className="flex flex-col">
-              <Text weight="strong">New stack config available</Text>
-              <Text variant="subtext" theme="neutral">
-                A newer stack config (v{latestFullConfig?.version}) is
-                available. This install is using v{config?.version}.
-              </Text>
-            </div>
-            <Button
-              className="ml-auto"
-              href={`/${org.id}/apps/${install.app_id}`}
-              variant="secondary"
-            >
-              View latest config
-            </Button>
-          </div>
-        </Banner>
-      )}
 
       {(() => {
         const installConfig = install?.install_config

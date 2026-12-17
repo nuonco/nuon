@@ -28,8 +28,8 @@ export const healthFilterLabel = (value: string) =>
   value === NO_SIGNAL ? 'No health signal' : humanize(value)
 
 export const ROLLOUT_OPTIONS: { value: TAppFleetRollout; label: string }[] = [
-  { value: 'applied', label: 'On latest' },
-  { value: 'behind', label: 'Not on latest' },
+  { value: 'applied', label: 'On desired' },
+  { value: 'behind', label: 'Not on desired' },
   { value: 'unknown', label: 'Unknown' },
 ]
 

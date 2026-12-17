@@ -67,7 +67,7 @@ type mcpInstallVersion struct {
 	ExpectedAppConfigID string                   `json:"expected_app_config_id,omitempty"`
 	Status              string                   `json:"status,omitempty"`
 	AppliedCommit       *mcpInstallVersionCommit `json:"applied_commit,omitempty"`
-	ExpectedCommit      *mcpInstallVersionCommit `json:"expected_commit,omitempty"`
+	DesiredCommit       *mcpInstallVersionCommit `json:"desired_commit,omitempty"`
 }
 
 type mcpInstallVersionCommit struct {
@@ -154,7 +154,7 @@ func (s *service) mcpInstallSummary(ctx context.Context, _ *mcp.CallToolRequest,
 			ExpectedAppConfigID: install.AppConfigRef.ExpectedConfigID,
 			Status:              versionOverview.BranchTracking.Status,
 			AppliedCommit:       mcpInstallVersionCommitFrom(versionOverview.BranchTracking.AppliedCommit),
-			ExpectedCommit:      mcpInstallVersionCommitFrom(versionOverview.BranchTracking.ExpectedCommit),
+			DesiredCommit:       mcpInstallVersionCommitFrom(versionOverview.BranchTracking.SelectedCommit),
 		},
 		Components:               components,
 		Health:                   health,
