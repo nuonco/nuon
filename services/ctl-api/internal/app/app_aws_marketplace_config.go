@@ -56,6 +56,7 @@ type AppAWSMarketplaceConfig struct {
 	BuyerInputs             pq.StringArray `json:"buyer_inputs,omitempty" gorm:"type:text[]" swaggertype:"array,string" temporaljson:"buyer_inputs,omitempty"`
 	GracePeriod             string         `json:"grace_period,omitempty" gorm:"default null" temporaljson:"grace_period,omitempty"`
 	ListingBranch           string         `json:"listing_branch,omitempty" gorm:"default null" temporaljson:"listing_branch,omitempty"`
+	ResourceTagDomain       string         `json:"resource_tag_domain,omitempty" gorm:"default null" temporaljson:"resource_tag_domain,omitempty"`
 
 	Listing *config.AWSMarketplaceListingConfig `json:"listing,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"listing,omitempty"`
 }
@@ -83,6 +84,19 @@ func (a *AppAWSMarketplaceConfig) GracePeriodDuration() time.Duration {
 		return DefaultAWSMarketplaceGracePeriod
 	}
 	return d
+}
+
+// ResourceTagDomainOrDefault returns resource_tag_domain, or nuon.co when unset.
+func (a *AppAWSMarketplaceConfig) ResourceTagDomainOrDefault() string {
+	if a == nil || a.ResourceTagDomain == "" {
+		return config.DefaultAWSMarketplaceResourceTagDomain
+	}
+	return a.ResourceTagDomain
+}
+
+// InstallTagKey is install.<resource_tag_domain>/id on buyer AWS resources.
+func (a *AppAWSMarketplaceConfig) InstallTagKey() string {
+	return "install." + a.ResourceTagDomainOrDefault() + "/id"
 }
 
 func (a *AppAWSMarketplaceConfig) Indexes(db *gorm.DB) []migrations.Index {
