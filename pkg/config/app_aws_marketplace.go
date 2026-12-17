@@ -28,7 +28,6 @@ type AWSMarketplaceConfig struct {
 	RepositoryPrefix        string   `mapstructure:"repository_prefix,omitempty" toml:"repository_prefix,omitempty" json:"repository_prefix,omitempty"`
 	PackageBucketName       string   `mapstructure:"package_bucket_name,omitempty" toml:"package_bucket_name,omitempty" json:"package_bucket_name,omitempty"`
 	PackageBucketRegion     string   `mapstructure:"package_bucket_region,omitempty" toml:"package_bucket_region,omitempty" json:"package_bucket_region,omitempty"`
-	DirectECRPull           bool     `mapstructure:"direct_ecr_pull,omitempty" toml:"direct_ecr_pull,omitempty" json:"direct_ecr_pull,omitempty"`
 	AutoPublishTemplates    bool     `mapstructure:"auto_publish_templates,omitempty" toml:"auto_publish_templates,omitempty" json:"auto_publish_templates,omitempty"`
 	BuyerInputs             []string `mapstructure:"buyer_inputs,omitempty" toml:"buyer_inputs,omitempty" json:"buyer_inputs,omitempty"`
 	GracePeriod             string   `mapstructure:"grace_period,omitempty" toml:"grace_period,omitempty" json:"grace_period,omitempty"`
@@ -82,9 +81,6 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Field("package_bucket_region").Short("Quick Launch S3 package bucket region").
 		Long("AWS region of package_bucket_name.").
 		Example("us-east-1").
-		Field("direct_ecr_pull").Short("pull images directly from Marketplace ECR").
-		Long("When true, Marketplace installs skip copying images into a buyer ECR repository and reference 709825985650.dkr.ecr.us-east-1.amazonaws.com digests directly.").
-		Example(true).
 		Field("auto_publish_templates").Short("submit template changes after each sync").
 		Long("When true, every sync that makes this the app's current config stages the Quick Launch package and, when the compiled template differs from the one last submitted, starts the AWS Marketplace change set, as nuon marketplace stage --submit does. A sync while a template change set is running waits for it to finish. Needs saas_product_id or a created listing, seller_cloud_connection_id, and package_bucket_name. AWS Marketplace still scans and reviews each change set before buyers see it; a failure shows on the app's AWS Marketplace page.").
 		Example(false).
