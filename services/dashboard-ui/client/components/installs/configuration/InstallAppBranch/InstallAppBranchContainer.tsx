@@ -54,10 +54,14 @@ export const InstallAppBranchContainer = () => {
     enabled: !!org?.id && !!install?.app_id && !!branchId,
   })
 
-  const desiredCommit = overview?.branch_tracking?.selected_commit
-  const desiredRun = runFromCommit(desiredCommit)
-  const appliedCommit = overview?.branch_tracking?.applied_commit
-  const appliedRun = runFromCommit(appliedCommit)
+  const desiredRunSource =
+    overview?.branch_tracking?.desired_run ??
+    overview?.branch_tracking?.selected_commit
+  const desiredRun = runFromCommit(desiredRunSource)
+  const appliedRunSource =
+    overview?.branch_tracking?.applied_run ??
+    overview?.branch_tracking?.applied_commit
+  const appliedRun = runFromCommit(appliedRunSource)
   const branchConfig = branch ? latestBranchConfig(branch) : undefined
   const branchHref =
     org?.id && install?.app_id && branchId
@@ -75,13 +79,13 @@ export const InstallAppBranchContainer = () => {
       desiredRunHref={branchRunHref({
         orgId: org?.id,
         appId: install?.app_id,
-        commit: desiredCommit,
+        commit: desiredRunSource,
       })}
       appliedRun={appliedRun}
       appliedRunHref={branchRunHref({
         orgId: org?.id,
         appId: install?.app_id,
-        commit: appliedCommit,
+        commit: appliedRunSource,
       })}
       isLoading={branchLoading || overviewLoading}
       history={<InstallVersionsTimeline />}
