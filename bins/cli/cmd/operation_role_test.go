@@ -91,7 +91,7 @@ func TestOperationRoleConflictEmitsAgentEnvelope(t *testing.T) {
 		Output, PrintJSON, outputResolved = oldOutput, oldJSON, oldResolved
 		agentmode.SetEnabled(oldAgent)
 		ui.SetJSONOutput(oldOutput == OutputJSON)
-		ui.ResetAgentErrorEmitted()
+		ui.ResetMachineErrorEmitted()
 	})
 	t.Setenv("NUON_OUTPUT", "")
 	t.Setenv("NUON_AGENT", "")
@@ -104,7 +104,7 @@ func TestOperationRoleConflictEmitsAgentEnvelope(t *testing.T) {
 			Output, PrintJSON, outputResolved = OutputTable, false, false
 			agentmode.SetEnabled(false)
 			ui.SetJSONOutput(false)
-			ui.ResetAgentErrorEmitted()
+			ui.ResetMachineErrorEmitted()
 
 			c := &cli{}
 			root := &cobra.Command{Use: "nuon"}
