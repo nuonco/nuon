@@ -386,8 +386,26 @@ through manual review by AWS Marketplace, which can take days.
 
 ## Release a container add-on version
 
-If the app has a container add-on product (`container_product_id`), push your images to its AWS Marketplace
-repositories, then publish a version with them:
+To publish all external image components in the current Marketplace app config, set `container_product_id` and
+`repository_prefix` in `aws_marketplace.toml`. Create one repository per component under that prefix in the add-on,
+for example `acme/enterprise/api` for the `api` component. Sign in to private source registries with Docker first.
+
+```bash
+nuon marketplace release --version 1.4.0 --app-images --aws-profile seller
+```
+
+The CLI copies each active build by digest, tags it with its build ID, and includes its signatures and attached
+attestations. If an image index contains embedded attestations that Marketplace rejects, rebuild with separate
+attestations and sign the new digest. The CLI won't strip entries from a signed index. Use `--dry-run` to check
+the source images and destinations without publishing.
+
+`--app-images` waits for AWS to approve the version. Once submitted, Marketplace installs wait for the scan
+before syncing those builds. A failed scan blocks the sync. After approval, the runner copies from Marketplace
+into the buyer's ECR, where workloads pull the image. Update existing Quick Launch stacks with the new template
+before using this feature so the sync role can read the add-on. Other installs and builds outside the release
+keep their usual image source.
+
+To include an image you already pushed without linking it to a component build, use `--image`:
 
 ```bash
 nuon marketplace release --version 1.4.0 \
@@ -407,8 +425,8 @@ nuon marketplace release --version 1.4.0 --runner --aws-profile seller
 
 With `--runner`, the command copies the runner version your control plane runs into
 `<repository_prefix>/runner` with your AWS credentials, and adds it to the version. Pass `--runner-tag` to copy a
-different version; it implies `--runner`. The command always waits for the change set, because AWS Marketplace images
-can't be pulled until it succeeds. It then checks that the runner tag still points at the digest it copied, and records
+different version; it implies `--runner`. The command always waits for the change set to succeed before using the new
+version. It then checks that the runner tag still points at the digest it copied, and records
 the image. The runners of the app's Marketplace installs pull it the next time their container restarts.
 
 If the change set fails or the wait times out, nothing is recorded and runners keep their current image. Once the
