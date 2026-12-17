@@ -38,21 +38,25 @@ Run `nuon roles list` to see available role keys and supported scopes, or `nuon 
 
 ## Change a member's access
 
-On **Team**, open the member's menu and select **Edit access**. Add, edit, or remove role assignments. Select **Review changes** to compare current and proposed access and check for wider scopes. Select **Save changes** to apply the draft. If someone else changed access while you were editing, review the latest assignments before saving again.
+On **Team**, open the member's menu and select **Edit access**.
+
+![A member's row menu on the Team page with Edit access and Remove user](/images/team-edit-access-menu.png)
+
+Add, edit, or remove role assignments. Select **Review changes** to compare current and proposed access and check for wider scopes. Select **Save changes** to apply the draft. If someone else changed access while you were editing, review the latest assignments before saving again.
 
 ### Limit a member to one app
 
 Suppose Alex has Org Reader and now needs to view just `acme-api`. Adding App Reader would leave the org-wide assignment in place. Instead, replace it:
 
 1. In **Edit access**, select the pencil beside **Org Reader**.
-2. Select **Reader** in the **App** row. Set **Applies to** to **App** and choose `acme-api`.
+2. Select **Reader** in the **App** row. Under **Where it applies**, set **Level** to **App** and choose `acme-api`.
 
-![App Reader selected for the acme-api app in the role picker](/images/team-role-picker.png)
+![The role picker with Reader selected in the App row, Level set to App and acme-api chosen, and the App Reader summary with its sensitive permission and exclusions](/images/team-role-picker.png)
 
 3. Select **Update draft**. Check for other assignments that grant access outside `acme-api` and remove them if needed.
 4. Select **Review changes**. Confirm that **Current** shows Org Reader and **After saving** shows App Reader for `acme-api`, then select **Save changes**.
 
-![Review showing Org Reader replaced by App Reader on acme-api](/images/team-access-review.png)
+![Review access changes showing Org Reader org-wide replaced by App Reader on acme-api, with a sensitive permission warning](/images/team-access-review.png)
 
 If someone deletes an app or install, an assignment for that resource no longer grants access. You can remove it in **Edit access**. Keep at least one active assignment when saving.
 
