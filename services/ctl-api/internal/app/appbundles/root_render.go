@@ -38,6 +38,19 @@ func ExportInputSpecs(ctx context.Context, db *gorm.DB, appConfigID string) ([]a
 }
 
 func StackReferencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig) ([]appbundle.InputSpec, error) {
+	return referencedInputs(ctx, db, cfg, func(c *app.AppConfig) []any {
+		return []any{c.PermissionsConfig, c.BreakGlassConfig, c.SecretsConfig, c.StackConfig}
+	})
+}
+
+// PolicyReferencedInputs returns the inputs whose values end up in the stack's IAM policies.
+func PolicyReferencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig) ([]appbundle.InputSpec, error) {
+	return referencedInputs(ctx, db, cfg, func(c *app.AppConfig) []any {
+		return []any{c.PermissionsConfig, c.BreakGlassConfig}
+	})
+}
+
+func referencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig, blocks func(*app.AppConfig) []any) ([]appbundle.InputSpec, error) {
 	inputs, err := exportInputSpecs(ctx, db, cfg.ID)
 	if err != nil || len(inputs) == 0 {
 		return nil, err
@@ -46,12 +59,7 @@ func StackReferencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig)
 	if err != nil {
 		return nil, err
 	}
-	blob, err := json.Marshal([]any{
-		rendered.PermissionsConfig,
-		rendered.BreakGlassConfig,
-		rendered.SecretsConfig,
-		rendered.StackConfig,
-	})
+	blob, err := json.Marshal(blocks(rendered))
 	if err != nil {
 		return nil, err
 	}

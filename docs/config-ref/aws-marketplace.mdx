@@ -23,7 +23,18 @@ title: 'Aws Marketplace'
 | **`buyer_inputs`**<br/>array | install inputs collected during Marketplace fulfillment<br/>Names of app inputs collected during Step 2 Marketplace fulfillment. | **Optional** | - |
 | **`grace_period`**<br/>string | time before an ended subscription is deprovisioned<br/>How long an install keeps running after its AWS Marketplace agreement ends, as a duration such as 168h. The install is suspended right away and deprovisioned when the grace period is over; a buyer who subscribes again gets a new install. Defaults to 168h (7 days); the minimum is 1m. | **Optional** | `"168h"` |
 | **`listing_branch`**<br/>string | app branch that drives the listing<br/>Name of the app branch whose aws_marketplace config drives the live listing, for apps with more than one branch that syncs this block. Set it to the listing branch's own name in that branch's config; other branches can leave it unset or set it too, and never take over the listing. Without a branch that names itself, the newest synced config drives the listing, except a config that names a different branch than its own. | **Optional** | `"main"` |
+| **`launch_inputs`**<br/>array | install inputs collected after the stack is up<br/>Names of app inputs the buyer enters on the launch page once their stack is up, such as a one-time token that would expire if it were collected at sign-up. The install stops after the stack and runner, and deploys the sandbox and components when the buyer submits them. Sensitive inputs are allowed. | **Optional** | - |
+| **`resource_tag_domain`**<br/>string | domain used in buyer AWS resource tags<br/>DNS domain used to build install, org, app, and runner tags on buyer-account AWS resources (install.\<domain\>/id, org.\<domain\>/id, app.\<domain\>/id, runner.\<domain\>/id, runner.\<domain\>/assumable). Defaults to nuon.co. When set to any other domain, Nuon does not emit legacy nuon_install_id or any *.nuon.co/* tags on those resources. | **Optional** | `"example.com"` |
+| **`stack_input_defaults`**<br/>object | stack values for inputs left empty<br/>Values the install stack uses for inputs that are empty when the buyer launches, by input name. One template serves every buyer, so a config cannot branch on whether an input is set: a condition on an input always takes the branch for a set input. A value may use \{\{.nuon.install.id\}\} and template functions. The input itself stays empty on the install. | **Optional** | - |
+| **`workload_boundaries`**<br/>[array](#workload_boundaries) | permissions boundaries for roles the app creates<br/>Permissions boundaries for the IAM roles the app's Terraform creates. Each role must set one of them. Declare them when the app's permissions do not fit the single boundary Nuon otherwise derives from the provision, maintenance and deprovision roles. | **Optional** | - |
 | **`listing`**<br/>[AWSMarketplaceListingConfig](#listing) | AWS Marketplace listing<br/>Listing content and pricing that nuon marketplace listing reconciles on the seller's product. | **Optional** | - |
+
+### `workload_boundaries`
+
+| Property | Description | Values | Example |
+|----------|----------|----------|----------|
+| **`name`**<br/>string | boundary name<br/>Lowercase name, at most 16 letters and digits. The stack outputs the boundary's ARN as workload_boundary_arns.\<name\>. | **✅ Required** | `"app"` |
+| **`contents`**<br/>string | IAM policy document<br/>JSON policy document, or a path to one. It may use \{\{.nuon.install.id\}\}, and $\{nuon:VpcId\} for the install's VPC. Every grant must name the install or pin it in a condition. | **✅ Required** | `"./permissions/boundaries/app.json"` |
 
 ### `listing`
 
@@ -32,12 +43,12 @@ title: 'Aws Marketplace'
 | **`title`**<br/>string | listing title<br/>Product name buyers see on AWS Marketplace. | **Optional** | `"Acme Enterprise"` |
 | **`short_description`**<br/>string | listing summary<br/>One-line summary shown in search results. | **Optional** | - |
 | **`long_description`**<br/>string | listing description<br/>Full description shown on the product page. | **Optional** | - |
-| **`logo_url`**<br/>string | listing logo URL<br/>HTTPS URL of the product logo. | **Optional** | - |
-| **`highlights`**<br/>array | listing highlights<br/>Up to three short bullets shown on the product page. | **Optional** | - |
+| **`logo_url`**<br/>string | listing logo URL<br/>Required. HTTPS URL of the product logo in a publicly readable Amazon S3 object, which AWS Marketplace requires. | **Optional** | `"https://acme-assets.s3.amazonaws.com/logo.png"` |
+| **`highlights`**<br/>array | listing highlights<br/>Required. One to three short bullets shown on the product page. | **Optional** | - |
 | **`categories`**<br/>array | listing categories<br/>One to three AWS Marketplace categories, such as Infrastructure Software. | **Optional** | `["Infrastructure Software"]` |
 | **`support`**<br/>string | support description<br/>How buyers reach support. | **Optional** | - |
 | **`eula`**<br/>string | end user license agreement<br/>standard for the AWS standard contract, or an HTTPS URL to a custom EULA. | **Optional** | `"standard"` |
 | **`visibility`**<br/>string | listing visibility<br/>limited shows the listing only to accounts in allowlist. public is a separate change that AWS reviews, and is applied with nuon marketplace listing publish. | **Optional** | `"limited"` |
-| **`allowlist`**<br/>array | buyer accounts allowed while limited<br/>12-digit AWS account IDs that can see and subscribe to a limited listing. | **Optional** | - |
+| **`allowlist`**<br/>array | buyer accounts allowed while limited<br/>12-digit AWS account IDs that can see and subscribe to a limited listing. A limited listing needs at least one. | **Optional** | - |
 | **`pricing`**<br/>AWSMarketplaceListingPricing | listing pricing<br/>Pricing model for the listing. Only contract is supported, with a price of zero. | **Optional** | - |
 

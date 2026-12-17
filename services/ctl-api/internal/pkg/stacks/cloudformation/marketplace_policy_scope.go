@@ -2,8 +2,11 @@ package cloudformation
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/nuonco/nuon/pkg/appbundle"
 )
 
 // AWS Marketplace rejects a role that can create, change or delete resources outside the
@@ -189,7 +192,21 @@ var runnerActionScopes = map[string]serviceScope{
 		"gettemplate":        scopes(tagMutate),
 		"gettemplatesummary": scopes(tagMutate),
 		"getstackpolicy":     scopes(tagMutate),
+		// Cloud Control makes every call with the caller's own permissions on the resource.
+		"createresource":        accountLevel("Cloud Control only does what the caller's other permissions allow"),
+		"updateresource":        accountLevel("Cloud Control only does what the caller's other permissions allow"),
+		"deleteresource":        accountLevel("Cloud Control only does what the caller's other permissions allow"),
+		"cancelresourcerequest": accountLevel("Cloud Control only does what the caller's other permissions allow"),
 	}),
+	// The tagging reads return ARNs and tags, as Describe and List reads do.
+	"tag": {
+		create: tagCreate, mutate: tagMutate,
+		actions: map[string]actionScope{
+			"getresources": scopes(readOnly),
+			"gettagkeys":   scopes(readOnly),
+			"gettagvalues": scopes(readOnly),
+		},
+	},
 	"cloudwatch": tagScoped(map[string]actionScope{
 		"putcompositealarm": scopes(tagCreateAlone),
 		"putinsightrule":    scopes(tagCreateAlone),
@@ -347,6 +364,12 @@ var runnerActionScopes = map[string]serviceScope{
 			regionalARN("rds", "pg:default.*"),
 			regionalARN("rds", "cluster-pg:default.*"),
 			regionalARN("rds", "og:default:*"),
+		},
+		// AWS names the final snapshot of a cluster that Cloud Control deletes. The call also
+		// needs the source, which stays confined to the install's name.
+		actions: map[string]actionScope{
+			"createdbclustersnapshot": scopes(byName, regionalARN("rds", "*:{install}*"), regionalARN("rds", "cluster-snapshot:*")),
+			"createdbsnapshot":        scopes(byName, regionalARN("rds", "*:{install}*"), regionalARN("rds", "snapshot:*")),
 		},
 	},
 	"route53": {
@@ -1116,6 +1139,11 @@ func (s policyScoper) group(kind scopeKind, plan actionPlan, broad []any, cond m
 	case scopeRecordNames:
 		// Route 53 lowercases record names and drops the trailing dot before matching. The
 		// sandboxes name the install's zones <install>.<domain> and internal.<install>.<domain>.
+		if s.conditionPinsRecordNames(cond) {
+			return &scopedGroup{
+				key: "records", suffix: "Records", resources: []any{map[string]any{"Fn::Sub": hostedZoneARN}}, cond: cond,
+			}
+		}
 		names := []any{s.install + ".*", "*." + s.install + ".*"}
 		return &scopedGroup{
 			key: "records", suffix: "Records", resources: []any{map[string]any{"Fn::Sub": hostedZoneARN}},
@@ -1169,6 +1197,38 @@ func (s policyScoper) conditionPinsInstall(cond map[string]any) bool {
 			pinned := len(values) > 0
 			for _, item := range values {
 				pinned = pinned && strings.Contains(canonicalJSONKey(item), s.install)
+			}
+			if pinned {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// buyerDomainRecord matches a record name that ends in an install input, such as
+// *.<root_domain>: the buyer's own domain, fixed when they launch the stack.
+var buyerDomainRecord = regexp.MustCompile(`(^|\.)` + appbundle.InputPlaceholderPrefix + `[A-Za-z0-9_-]+__$`)
+
+// conditionPinsRecordNames reports whether a condition already limits every record in the
+// change to names that hold the install ID or end in an install input.
+func (s policyScoper) conditionPinsRecordNames(cond map[string]any) bool {
+	for op, raw := range cond {
+		switch strings.TrimPrefix(strings.ToLower(op), "forallvalues:") {
+		case "stringequals", "stringlike":
+		default:
+			continue
+		}
+		keys, _ := raw.(map[string]any)
+		for k, v := range keys {
+			if !strings.EqualFold(k, "route53:ChangeResourceRecordSetsNormalizedRecordNames") {
+				continue
+			}
+			values := extractAnyList(v)
+			pinned := len(values) > 0
+			for _, item := range values {
+				name, ok := item.(string)
+				pinned = pinned && ok && (strings.Contains(name, s.install+".") || buyerDomainRecord.MatchString(name))
 			}
 			if pinned {
 				return true

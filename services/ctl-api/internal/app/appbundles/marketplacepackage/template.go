@@ -114,7 +114,15 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		return nil, nil, err
 	}
 
-	resourceTagDomain, err := p.marketplaceResourceTagDomain(ctx, cfg)
+	mp, err := p.marketplaceConfig(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if err := checkMarketplaceInputs(mp, inputSpecs); err != nil {
+		return nil, nil, err
+	}
+	boundaries, err := workloadBoundaries(mp)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -142,7 +150,7 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		BundleCompile:                true,
 		MarketplaceCompile:           true,
 		MarketplaceRunnerImage:       runnerImage,
-		MarketplaceResourceTagDomain: resourceTagDomain,
+		MarketplaceResourceTagDomain: mp.ResourceTagDomain,
 	}
 
 	// A marketplace stack always runs a cloud runner, even on a control plane that
@@ -162,7 +170,9 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal install stack template: %w", err)
 	}
-	contents, err = cloudformation.ToMarketplaceTemplateWithResourceTagDomain(contents, identities, pkg, resourceTagDomain)
+	contents, err = cloudformation.ToMarketplaceTemplateWithOptions(contents, identities, cloudformation.MarketplaceOptions{
+		Package: pkg, ResourceTagDomain: mp.ResourceTagDomain, WorkloadBoundaries: boundaries,
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -181,21 +191,55 @@ func (p *Packager) agreementCheckURL(requested string) string {
 	return p.cfg.MarketplacePublicBaseURL() + awsmarketplace.AgreementCheckPath
 }
 
-func (p *Packager) marketplaceResourceTagDomain(ctx context.Context, cfg *app.AppConfig) (string, error) {
-	if cfg == nil {
-		return "", nil
-	}
-	if cfg.AWSMarketplaceConfig.ResourceTagDomain != "" {
-		return cfg.AWSMarketplaceConfig.ResourceTagDomain, nil
+func (p *Packager) marketplaceConfig(ctx context.Context, cfg *app.AppConfig) (*app.AppAWSMarketplaceConfig, error) {
+	if cfg.AWSMarketplaceConfig.ID != "" {
+		return &cfg.AWSMarketplaceConfig, nil
 	}
 	var mp app.AppAWSMarketplaceConfig
 	if err := p.db.WithContext(ctx).
 		Where(app.AppAWSMarketplaceConfig{AppConfigID: cfg.ID}).
 		Limit(1).
 		Find(&mp).Error; err != nil {
-		return "", fmt.Errorf("load aws marketplace config: %w", err)
+		return nil, fmt.Errorf("load aws marketplace config: %w", err)
 	}
-	return mp.ResourceTagDomain, nil
+	return &mp, nil
+}
+
+func checkMarketplaceInputs(mp *app.AppAWSMarketplaceConfig, inputs []pkgappbundle.InputSpec) error {
+	known := make(map[string]bool, len(inputs))
+	for _, in := range inputs {
+		known[in.Name] = true
+	}
+	for _, name := range mp.LaunchInputs {
+		if !known[name] {
+			return fmt.Errorf("aws_marketplace launch_inputs names %q, which is not an input of this app", name)
+		}
+	}
+	for name, value := range mp.StackInputDefaults {
+		if !known[name] {
+			return fmt.Errorf("aws_marketplace stack_input_defaults names %q, which is not an input of this app", name)
+		}
+		if _, err := appbundles.RenderStackInputDefault(value, marketplaceInstallIDSentinel); err != nil {
+			return fmt.Errorf("aws_marketplace stack_input_defaults %q may only use {{.nuon.install.id}}: %w", name, err)
+		}
+	}
+	return nil
+}
+
+var installIDTemplatePattern = regexp.MustCompile(`\{\{-?\s*\.nuon\.install\.id\s*-?\}\}`)
+
+// workloadBoundaries renders only the install ID: the boundary is fixed when the template is
+// published, so nothing else about an install is known.
+func workloadBoundaries(mp *app.AppAWSMarketplaceConfig) ([]cloudformation.WorkloadBoundary, error) {
+	out := make([]cloudformation.WorkloadBoundary, 0, len(mp.WorkloadBoundaries))
+	for _, b := range mp.WorkloadBoundaries {
+		contents := installIDTemplatePattern.ReplaceAllString(b.Contents, marketplaceInstallIDSentinel)
+		if strings.Contains(contents, "{{") {
+			return nil, fmt.Errorf("workload boundary %q uses a template other than {{.nuon.install.id}}", b.Name)
+		}
+		out = append(out, cloudformation.WorkloadBoundary{Name: b.Name, Contents: contents})
+	}
+	return out, nil
 }
 
 func (p *Packager) recordedRunnerImage(ctx context.Context, orgID, appID string) (string, error) {
@@ -238,7 +282,7 @@ func (p *Packager) validateNestedTemplates(ctx context.Context, root []byte, nes
 			return err
 		}
 		if n.custom {
-			err = cloudformation.ValidateMarketplaceCustomNestedTemplate(n.key, data)
+			err = cloudformation.ValidateMarketplaceCustomNestedTemplate(n.key, data, identityParamsByStack[n.logicalID])
 		} else {
 			err = cloudformation.ValidateMarketplaceNuonNestedTemplate(n.kind, n.key, data, identityParamsByStack[n.logicalID])
 		}
@@ -327,7 +371,15 @@ func (p *Packager) fetchNestedTemplate(ctx context.Context, n NestedTemplate) ([
 			return nil, fmt.Errorf("nested template %s content hash mismatch: expected %s, got %s", n.key, n.contentsHash, actual)
 		}
 	}
-	return data, nil
+	return quoteZeroDefaults(data), nil
+}
+
+var zeroDefaultPattern = regexp.MustCompile(`(?m)^( +Default: +)0[ \t]*$`)
+
+// quoteZeroDefaults works around the AWS Marketplace scan, which reads an unquoted 0 as a
+// missing default and rejects the template. CloudFormation treats both the same.
+func quoteZeroDefaults(data []byte) []byte {
+	return zeroDefaultPattern.ReplaceAll(data, []byte(`${1}"0"`))
 }
 
 func nestedTemplateKey(name, source string) string {

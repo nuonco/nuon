@@ -109,6 +109,14 @@ func TestQuickLaunchPolicyCoversInstallStack(t *testing.T) {
 		"logs:CreateLogStream":                       "arn:aws:logs:" + region + ":" + account + ":log-group:runner-" + runner + ":log-stream:runner-" + runner,
 		"iam:CreateServiceLinkedRole":                "arn:aws:iam::" + account + ":role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing",
 		"route53resolver:AssociateFirewallRuleGroup": "*",
+		"route53:ListQueryLoggingConfigs":            "arn:aws:route53:::hostedzone/Z0123456789ABC",
+		"route53:ChangeResourceRecordSets":           "arn:aws:route53:::hostedzone/Z0123456789ABC",
+		"rds:CreateDBSubnetGroup":                    "arn:aws:rds:" + region + ":" + account + ":subgrp:" + install + "-rds",
+		"ec2:CreateNetworkAclEntry":                  "*",
+		"ec2:ReplaceNetworkAclAssociation":           "*",
+		"ec2:CreateVpcEndpoint":                      "*",
+		"lambda:CreateNetworkConnector":              "arn:aws:lambda:" + region + ":" + account + ":network-connector:" + install + "-egress",
+		"lambda:TagResource":                         "arn:aws:lambda:" + region + ":" + account + ":network-connector:nc-0123",
 	}
 	stackGUID := "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
 	cases["lambda:CreateFunction|setup-guard"] = "arn:aws:lambda:" + region + ":" + account + ":function:nuon-setup-guard-" + stackGUID
@@ -126,6 +134,8 @@ func TestQuickLaunchPolicyCoversInstallStack(t *testing.T) {
 		cases["cloudformation:CreateStack|"+stack+"-nested"] = "arn:aws:cloudformation:" + region + ":" + account + ":stack/" + stack + "-VPC-1ABCDEFGHIJK/0f1e2d3c"
 		cases["lambda:CreateFunction|"+stack+"-phone-home"] = "arn:aws:lambda:" + region + ":" + account + ":function:" + stack + "-RunnerPhoneHome-AbCdEfGhIjKl"
 		cases["iam:CreatePolicy|"+stack] = "arn:aws:iam::" + account + ":policy/" + stack + "-workload-boundary"
+		cases["iam:CreatePolicy|"+stack+"-declared"] = "arn:aws:iam::" + account + ":policy/" + stack + "-boundary-app"
+		cases["iam:CreatePolicy|"+stack+"-guard"] = "arn:aws:iam::" + account + ":policy/" + stack + "-runner-guard"
 		cases["iam:CreateInstanceProfile|"+stack] = "arn:aws:iam::" + account + ":instance-profile/" + stack + "-RunnerAutoScalingGroup-1ABCDEFGHIJK--runner-profile"
 	}
 

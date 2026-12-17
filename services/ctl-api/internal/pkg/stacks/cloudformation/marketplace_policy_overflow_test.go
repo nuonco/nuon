@@ -153,7 +153,7 @@ func TestMarketplaceTemplateRejectsOverflowPastTheManagedPolicyQuota(t *testing.
 	require.NoError(t, err)
 
 	_, err = compileOverflow(t, raw)
-	require.ErrorContains(t, err, "role ProvisionRole needs 1 more managed policies to hold its scoped grants, over the IAM limit of 10 per role with the 10 it attaches")
+	require.ErrorContains(t, err, "role ProvisionRole needs 1 more managed policies to hold its scoped grants, over the IAM limit of 20 per role with the 20 it attaches")
 }
 
 func TestCountManagedPolicyARNs(t *testing.T) {

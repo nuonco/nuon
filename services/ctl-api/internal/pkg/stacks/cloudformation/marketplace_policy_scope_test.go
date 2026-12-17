@@ -232,6 +232,47 @@ func TestScopeRunnerRolePolicyGapRules(t *testing.T) {
 				{"Effect": "Allow", "Action": []any{"cloudwatch:PutMetricData", "logs:CreateLogDelivery", "logs:DescribeResourcePolicies", "logs:PutResourcePolicy"}, "Resource": "*", "Condition": eq(inRegion)},
 			},
 		},
+		"database snapshots take any name from the install's clusters": {
+			in: map[string]any{"Effect": "Allow", "Action": "rds:CreateDBClusterSnapshot", "Resource": "arn:aws:rds:*:*:cluster-snapshot:*"},
+			want: []map[string]any{
+				{"Effect": "Allow", "Action": "rds:CreateDBClusterSnapshot", "Resource": []any{
+					sub("arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:*:" + scopeInstall + "*"),
+					sub("arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:cluster-snapshot:*"),
+				}},
+			},
+		},
+		"cloud control calls support no tag condition": {
+			in: map[string]any{"Effect": "Allow", "Action": []any{"cloudformation:CreateResource", "cloudformation:DeleteResource"}, "Resource": "*"},
+			want: []map[string]any{
+				{"Effect": "Allow", "Action": []any{"cloudformation:CreateResource", "cloudformation:DeleteResource"}, "Resource": "*", "Condition": eq(inRegion)},
+			},
+		},
+		"record changes on the buyer's own domain are kept": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:ChangeResourceRecordSets", "Resource": "arn:aws:route53:::hostedzone/*",
+				"Condition": map[string]any{"ForAllValues:StringLike": map[string]any{
+					"route53:ChangeResourceRecordSetsNormalizedRecordNames": []any{"_*.__NUON_INPUT_root_domain__", "__NUON_INPUT_root_domain__"},
+				}},
+			},
+			want: []map[string]any{{
+				"Effect": "Allow", "Action": "route53:ChangeResourceRecordSets", "Resource": sub("arn:${AWS::Partition}:route53:::hostedzone/*"),
+				"Condition": map[string]any{"ForAllValues:StringLike": map[string]any{
+					"route53:ChangeResourceRecordSetsNormalizedRecordNames": []any{"_*.__NUON_INPUT_root_domain__", "__NUON_INPUT_root_domain__"},
+				}},
+			}},
+		},
+		"one record name beyond the buyer's domain is confined": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:ChangeResourceRecordSets", "Resource": "arn:aws:route53:::hostedzone/*",
+				"Condition": map[string]any{"ForAllValues:StringLike": map[string]any{
+					"route53:ChangeResourceRecordSetsNormalizedRecordNames": []any{"*.__NUON_INPUT_root_domain__", "*__NUON_INPUT_root_domain__"},
+				}},
+			},
+			want: []map[string]any{{
+				"Effect": "Allow", "Action": "route53:ChangeResourceRecordSets", "Resource": sub("arn:${AWS::Partition}:route53:::hostedzone/*"),
+				"Condition": recordNames,
+			}},
+		},
 		"record changes are confined to the install's names": {
 			in: map[string]any{"Effect": "Allow", "Action": []any{"route53:ChangeResourceRecordSets", "route53:Get*", "route53:List*"}, "Resource": "arn:aws:route53:::hostedzone/*"},
 			want: []map[string]any{
