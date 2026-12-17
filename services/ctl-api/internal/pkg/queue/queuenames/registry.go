@@ -53,6 +53,7 @@ const (
 
 	GeneralSignalsQueueName = "general-signals"
 
+	InstallReconcileQueueName          = "install-reconcile"
 	InstallWorkflowsQueueName          = "install-workflows"
 	InstallGenerateStepsQueueName      = "install-generate-steps"
 	InstallWorkflowStepGroupsQueueName = "install-workflow-step-groups"
@@ -154,6 +155,9 @@ var registry = map[string][]Spec{
 // leaves them out, so the ensure helpers that create every listed queue for each owner
 // do not start one for owners that never use it.
 var onDemandRegistry = map[string][]Spec{
+	OwnerInstalls: {
+		{Name: InstallReconcileQueueName, MaxInFlight: 1, MaxDepth: 10},
+	},
 	OwnerApps: {
 		{Name: AppMarketplaceListingQueueName, MaxInFlight: 1, MaxDepth: 10},
 	},

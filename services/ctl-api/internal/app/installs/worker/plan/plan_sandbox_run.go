@@ -80,9 +80,7 @@ func (p *Planner) createSandboxRunPlan(ctx workflow.Context, req *CreateSandboxR
 		LegacyAzureRoleFallback: p.legacyAzureRoleFallbackEnabled(ctx, l),
 		LegacyGCPRoleFallback:   gcpLegacyRoleFallback,
 		ResolveState: func() (*state.State, map[string]any, error) {
-			st, err := activities.AwaitGetInstallState(ctx, &activities.GetInstallStateRequest{
-				InstallID: install.ID,
-			})
+			st, err := activities.AwaitGetInstallState(ctx, activities.PlanStateRequest(install.ID, run.InstallWorkflow))
 			if err != nil {
 				return nil, nil, errors.Wrap(err, "unable to get install state")
 			}

@@ -104,6 +104,7 @@ export const WORKFLOW_TYPE_GROUPS: Record<TWorkflowType, TWorkflowTypeGroup> = {
   app_branch_config_update: 'branch-config',
   app_install_sync: 'install-sync',
   app_config_build: 'config-build',
+  reconcile: 'deploy',
 }
 
 export const WORKFLOW_TYPE_LABELS: Record<TWorkflowTypeGroup, string> = {
@@ -173,8 +174,8 @@ export const workflowTypesForGroups = (
   groups: Iterable<TWorkflowTypeGroup>
 ): readonly TWorkflowType[] => {
   const wanted = new Set(groups)
-  return (Object.keys(WORKFLOW_TYPE_GROUPS) as TWorkflowType[]).filter(
-    (type) => wanted.has(WORKFLOW_TYPE_GROUPS[type])
+  return (Object.keys(WORKFLOW_TYPE_GROUPS) as TWorkflowType[]).filter((type) =>
+    wanted.has(WORKFLOW_TYPE_GROUPS[type])
   )
 }
 
@@ -199,8 +200,8 @@ export const createdAtGteForPreset = (
   now: DateTime = DateTime.now()
 ): string | undefined =>
   preset
-    ? now.minus({ hours: DATE_PRESET_HOURS[preset] }).toUTC().toISO() ??
-      undefined
+    ? (now.minus({ hours: DATE_PRESET_HOURS[preset] }).toUTC().toISO() ??
+      undefined)
     : undefined
 
 export const datePresetFilterParameter = (

@@ -50,13 +50,14 @@ func AppBranchConfigUpdate(ctx workflow.Context, flw *app.Workflow) (*app.Genera
 
 	sg.nextGroupEager()
 	configStep, err := sg.installSignalStep(ctx, installID, "update app config", pgtype.Hstore{}, &updateappconfig.Signal{
-		InstallID:      installID,
-		NewAppConfigID: newAppConfigID,
-		DryRun:         flw.PlanOnly,
-		AppBranchRunID: appBranchRunID,
-		InstallGroupID: installGroupID,
-		TriggeredBy:    "app-branch",
-		Metadata:       map[string]string{"source": "app-branch"},
+		InstallID:                 installID,
+		NewAppConfigID:            newAppConfigID,
+		DryRun:                    flw.PlanOnly,
+		AppBranchRunID:            appBranchRunID,
+		InstallAppConfigVersionID: installConfigUpdateID,
+		InstallGroupID:            installGroupID,
+		TriggeredBy:               "app-branch",
+		Metadata:                  map[string]string{"source": "app-branch"},
 	}, flw.PlanOnly, WithSkippable(false))
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to create update app config step")

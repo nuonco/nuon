@@ -62,9 +62,8 @@ const ROLLOUT_BAR_CLASS = {
 } as const
 
 const ROLLOUT_COUNT = {
-  applied: { theme: 'success', label: 'on' },
-  behind: { theme: 'warn', label: 'not on' },
-  unknown: { theme: 'neutral', label: 'not tracked' },
+  applied: { theme: 'success', label: 'on latest' },
+  behind: { theme: 'warn', label: 'not on latest' },
 } as const
 
 const fleetPrompt = (orgId: string, appId: string) =>
@@ -90,7 +89,9 @@ const RolloutCounts = ({
   counts?: TAppFleetCounts
   isFiltered: boolean
 }) => {
-  const segments = rolloutSegments(counts)
+  const segments = rolloutSegments(counts).filter(
+    ({ state }) => state === 'applied' || state === 'behind'
+  )
   if (isFiltered || !segments.length)
     return (
       <Text variant="subtext" theme="neutral">
@@ -100,7 +101,7 @@ const RolloutCounts = ({
   return (
     <span className="flex flex-wrap items-center gap-1">
       {segments.map(({ state, count }) => (
-        <Badge key={state} theme={ROLLOUT_COUNT[state].theme}>
+        <Badge key={state} size="sm" theme={ROLLOUT_COUNT[state].theme}>
           {count} {ROLLOUT_COUNT[state].label}
         </Badge>
       ))}
@@ -113,7 +114,7 @@ const RolloutBar = ({ counts }: { counts?: TAppFleetCounts }) => {
   return (
     <div
       role="img"
-      aria-label={`${counts?.applied ?? 0} applied, ${counts?.behind ?? 0} not applied, ${counts?.unknown ?? 0} not tracked`}
+      aria-label={`${counts?.applied ?? 0} on latest, ${counts?.behind ?? 0} not on latest`}
       className="flex h-5 w-full overflow-hidden rounded-sm bg-cool-grey-100 dark:bg-dark-grey-800"
     >
       {segments.map(({ state, count }) => (
@@ -151,6 +152,7 @@ const GroupLabels = ({
       .map(([key, value]) => (
         <LabelBadge
           key={key}
+          size="sm"
           labelKey={key}
           labelValue={value}
           customColor={labelColors?.[key]}
@@ -297,8 +299,8 @@ const FleetSummary = ({
   const summary = fleet?.summary
   const items: { label: string; value?: number; theme?: TTextTheme }[] = [
     { label: 'Installs', value: summary?.total },
-    { label: 'Latest run applied', value: summary?.applied, theme: 'success' },
-    { label: 'Latest run not applied', value: summary?.behind, theme: 'warn' },
+    { label: 'On latest run', value: summary?.applied, theme: 'success' },
+    { label: 'Not on latest run', value: summary?.behind, theme: 'warn' },
     {
       label: 'Runner not active',
       value: summary?.runner_not_active,
