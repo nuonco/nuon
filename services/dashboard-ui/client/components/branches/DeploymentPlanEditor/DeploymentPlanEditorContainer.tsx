@@ -140,7 +140,7 @@ export const DeploymentPlanEditorContainer = ({
       })
       addToast(
         <Toast heading="Deployment plan saved" theme="success">
-          <Text>A new config version has been created.</Text>
+          <Text>Updated the deployment plan for {branch.name}.</Text>
         </Toast>
       )
       onSuccess?.()

@@ -297,7 +297,7 @@ export const useRolloutGroups = () => {
 
   const latestConfig = useMemo(() => latestBranchConfig(branch), [branch])
 
-  const { data: installsResult } = useQuery({
+  const { data: installsResult, isLoading: installsLoading } = useQuery({
     queryKey: ['app-installs', orgId, appId, branchId],
     queryFn: () =>
       getAppInstalls({
@@ -307,7 +307,7 @@ export const useRolloutGroups = () => {
         limit: 100,
       }),
     enabled: !!orgId && !!appId && !!branchId,
-    placeholderData: keepPreviousData,
+    refetchInterval: 5000,
   })
 
   const { data: latestResult, isLoading: isLoadingLatest } = useQuery({
@@ -538,6 +538,7 @@ export const useRolloutGroups = () => {
     appId,
     branchId,
     basePath,
+    installsLoading,
     repoSlug,
     pinnedWorkflowId,
     rolloutHref: rolloutHrefForWorkflow(basePath, pinnedWorkflowId),

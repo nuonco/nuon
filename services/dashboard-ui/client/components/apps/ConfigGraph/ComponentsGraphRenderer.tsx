@@ -105,7 +105,7 @@ const ComponentsGraphModalContent = ({
                 true)
               </li>
               <li className="text-sm">
-                Blue nodes mean that the current config version has changes to that
+                Blue nodes mean that the current branch run has changes to that
                 component
               </li>
             </ul>

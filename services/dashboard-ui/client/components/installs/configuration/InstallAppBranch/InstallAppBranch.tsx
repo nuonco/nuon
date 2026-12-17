@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Card } from '@/components/common/Card'
 import { EmptyState } from '@/components/common/EmptyState'
-import { ID } from '@/components/common/ID'
 import { LabeledValue } from '@/components/common/LabeledValue'
 import { Link } from '@/components/common/Link'
 import { Skeleton } from '@/components/common/Skeleton'
@@ -46,7 +45,7 @@ export const InstallAppBranch = ({
       <EmptyState
         variant="history"
         emptyTitle="No app branch connected"
-        emptyMessage="Connect this install to an app branch to track its applied configuration."
+        emptyMessage="Connect this install to an app branch to track applied branch runs."
       />
     )
   }
@@ -74,7 +73,7 @@ export const InstallAppBranch = ({
           </Text>
           {hasDesired ? (
             <Status status={isOnDesired ? 'active' : 'pending'} variant="badge">
-              {isOnDesired ? 'On desired' : 'Not on desired'}
+              {isOnDesired ? 'On target' : 'Not on target'}
             </Status>
           ) : null}
         </div>
@@ -88,11 +87,6 @@ export const InstallAppBranch = ({
               <Text variant="subtext">{branchName}</Text>
             )}
           </LabeledValue>
-          {appliedConfigId ? (
-            <LabeledValue label="Applied config">
-              <ID>{appliedConfigId}</ID>
-            </LabeledValue>
-          ) : null}
           {vcs?.repo ? (
             <LabeledValue label="Repository">
               {repoHref ? (
@@ -123,12 +117,12 @@ export const InstallAppBranch = ({
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <TrackedRunCard
-          label="Desired run"
+          label="Target run"
           run={desiredRun}
           href={desiredRunHref}
           repo={vcs?.repo}
           isLoading={isLoading}
-          emptyMessage="No desired branch run is set for this install yet."
+          emptyMessage="No target run is set for this install yet."
         />
         <TrackedRunCard
           label="Currently applied"
@@ -143,7 +137,7 @@ export const InstallAppBranch = ({
       {history ? (
         <div className="flex flex-col gap-3">
           <Text variant="body" weight="strong">
-            Applied config history
+            Applied runs
           </Text>
           {history}
         </div>

@@ -8,7 +8,6 @@ import {
   ConfigChangesLoading,
   ConfigChangesViewer,
   configChangesBaseline,
-  useConfigVersionLabel,
 } from '@/components/branches/ConfigChanges'
 import { Button } from '@/components/common/Button'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -129,12 +128,6 @@ const DeploymentTemplateDiff = ({
     builds: scopedMetaBuilds,
     scope,
   })
-  const versionLabel = useConfigVersionLabel({
-    orgId: org?.id,
-    appId,
-    headConfigId: config.headConfigId,
-    baseConfigId: config.baseConfigId,
-  })
   const commit = config.comparison?.head_run?.vcs_connection_commit
 
   if (config.isError)
@@ -155,7 +148,6 @@ const DeploymentTemplateDiff = ({
     <ConfigChangesViewer
       sections={config.sections}
       builds={scopedTemplateBuilds}
-      versionLabel={versionLabel}
       previousSha={config.previousSha}
       sha={config.sha}
       message={commit?.message}

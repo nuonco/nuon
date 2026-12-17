@@ -227,3 +227,16 @@ test('leaves the baseline unset until a comparison exists', () => {
     },
   })
 })
+
+test('suppresses the commit summary when showCommit is false', () => {
+  renderViewer({
+    showCommit: false,
+    message: 'Add cache component',
+    author: 'Avery Chen',
+    sha: 'a1b2c3d4e5f6',
+  })
+
+  expect(screen.queryByText('Add cache component')).toBeNull()
+  expect(screen.queryByText(/Avery Chen/)).toBeNull()
+  expect(screen.queryByText(/a1b2c3d/)).toBeNull()
+})

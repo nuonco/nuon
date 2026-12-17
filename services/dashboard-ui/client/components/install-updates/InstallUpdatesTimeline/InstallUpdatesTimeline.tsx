@@ -29,9 +29,10 @@ export interface IInstallUpdatesTimeline {
 const updateTitle = (update: TInstallUpdate): string => {
   const version = update.app_config?.version
   const branchRun = version?.app_branch_run
+  const isBranchRun = !!branchRun || !!version?.app_branch_run_id
   const commit = branchRun?.vcs_connection_commit
-  if (commit?.message)
-    return commit.message.split('\n')[0]?.trim() || 'App config update'
+  const subject = commit?.message?.trim()?.split('\n')[0]?.trim()
+  if (subject) return subject
   switch (update.type) {
     case 'inputs':
       return 'Inputs updated'
@@ -40,7 +41,11 @@ const updateTitle = (update: TInstallUpdate): string => {
     case 'install_config':
       return 'Install config updated'
     default:
-      return 'App config updated'
+      if (isBranchRun) {
+        const sha = commit?.sha ?? branchRun?.head_sha
+        return sha ? sha.slice(0, 7) : 'Branch run applied'
+      }
+      return 'Config sync applied'
   }
 }
 
@@ -60,7 +65,7 @@ export const InstallUpdatesTimeline = ({
       <EmptyState
         variant="table"
         emptyTitle="No updates yet"
-        emptyMessage="Updates appear here after app config versions are applied to this install."
+        emptyMessage="Updates appear here after branch runs are applied to this install."
       />
     )
   }
@@ -76,6 +81,7 @@ export const InstallUpdatesTimeline = ({
           const version = update.app_config?.version
           const branchRun = version?.app_branch_run
           const commit = branchRun?.vcs_connection_commit
+          const hasMessage = !!commit?.message?.split('\n')[0]?.trim()
 
           return (
             <TimelineEvent
@@ -105,7 +111,12 @@ export const InstallUpdatesTimeline = ({
                         {branchRun.app_branch.name}
                       </Badge>
                     ) : null}
-                    {commit?.sha ? (
+                    {commit?.author_name ? (
+                      <Text variant="subtext" theme="neutral">
+                        {commit.author_name}
+                      </Text>
+                    ) : null}
+                    {!hasMessage && commit?.sha ? (
                       <Text variant="subtext" family="mono" theme="neutral">
                         {commit.sha.slice(0, 7)}
                       </Text>
