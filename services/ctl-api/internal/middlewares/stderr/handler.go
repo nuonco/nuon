@@ -44,6 +44,13 @@ const statusClientClosedRequest = 499
 // maxLoggedRequestBody bounds how much of a request body is buffered for error logs.
 const maxLoggedRequestBody = 64 << 10
 
+// HasSecretBody reports whether a route takes AWS Marketplace registration tokens and buyer
+// secrets in its body. The HTML pages also return the token, so neither body may be logged.
+func HasSecretBody(route string) bool {
+	_, action, ok := strings.Cut(route, "/aws-marketplace/")
+	return ok && (action == "enroll" || action == "launch" || action == "fulfillment")
+}
+
 type prefixedBody struct {
 	io.Reader
 	io.Closer
@@ -340,6 +347,10 @@ func (m *middleware) LogErrors(c *gin.Context, requestBody, responseBody string)
 	// so authz failures are visible without org debug mode.
 	if status < 400 || (status < 500 && !hasErrors) {
 		return
+	}
+
+	if HasSecretBody(c.FullPath()) {
+		requestBody, responseBody = "[redacted]", "[redacted]"
 	}
 
 	fields := []zap.Field{
