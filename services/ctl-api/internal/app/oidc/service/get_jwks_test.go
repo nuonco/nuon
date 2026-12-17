@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -55,7 +56,7 @@ func TestGetJWKS(t *testing.T) {
 		PublicAPIURL: "https://api.example.com", OIDCIssuerURL: "https://oidc.example.com", TelemetryJWKS: string(configured),
 	}})
 	require.NoError(t, err)
-	for _, host := range []string{"api.example.com", "oidc.example.com", "other.example.com"} {
+	for _, host := range []string{"api.example.com", "oidc.example.com", "oidc.example.com:443", "OIDC.example.com", "other.example.com"} {
 		recorder := httptest.NewRecorder()
 		ctx, _ := gin.CreateTestContext(recorder)
 		ctx.Request = httptest.NewRequest(http.MethodGet, "https://"+host+"/.well-known/openid-configuration", nil)
@@ -63,7 +64,7 @@ func TestGetJWKS(t *testing.T) {
 		var document oidcissuer.DiscoveryDocument
 		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &document))
 		want := "https://api.example.com"
-		if host == "oidc.example.com" {
+		if strings.HasPrefix(strings.ToLower(host), "oidc.") {
 			want = "https://oidc.example.com"
 		}
 		require.Equal(t, want, document.Issuer)
