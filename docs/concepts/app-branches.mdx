@@ -90,8 +90,10 @@ build, plan, and apply to a preview install. See [Previews](/guides/app-branches
 | **Manual run** | `nuon branches trigger`, API, or dashboard (fleet run) | Always available |
 | **Tag pushed** | Tag matching `tag_prefix` on that branch's history (fleet run) | `[run] mode = "on_tag"` |
 | **Label triggered** | Merged PR with an exact label (fleet run) | `[run] mode = "on_github_label"` |
+| **Image update** | A newer upstream tag matches a container image component's `update_policy` (fleet run). See [image update policies](/guides/image-update-policies) | `update_policy` on the component |
 
 `[run] mode = "manual_only"` turns off automatic Commit pushed / tag / label starts; you still trigger runs by hand.
+Image update runs still start for components with `update_policy`. Remove `update_policy` to stop them.
 
 ## Install groups
 
@@ -174,7 +176,7 @@ Know these constraints before you design your branch layout:
 
 ## Migrating to app branches
 
-If you’re moving off CLI-driven `nuon apps sync`, see the [App branch migration](/guides/app-branch-migration) guide.
+If you’re moving off CLI-driven syncs, see the [App branch migration](/guides/app-branch-migration) guide.
 
 ## Next steps
 
