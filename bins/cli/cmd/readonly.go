@@ -35,6 +35,7 @@ var readOnlyCommands = map[string]struct{}{
 	"runner-config":        {},
 	"list-deploys":         {},
 	"list-invites":         {},
+	"list-members":         {},
 	"list-vcs-connections": {},
 	"get-deploy":           {},
 	"get-run":              {},

@@ -220,23 +220,45 @@ func (c *cli) orgsCmd() *cobra.Command {
 
 	updateUserRoleCmd := &cobra.Command{
 		Use:   "update-user-role",
-		Short: "Change an org member's role",
-		Long:  "Change the role of an existing member of the current org. Requires org admin.",
+		Short: "Change an org member's org-wide preset",
+		Long:  "Set an org member's org-wide preset to org_admin or org_read_only without changing their app or install bindings. For scoped roles or full access edits, use `nuon access`. Requires Org Admin.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.orgs
 			return svc.UpdateUserRole(cmd.Context(), userID, role, PrintJSON)
 		}),
 	}
-	updateUserRoleCmd.Flags().StringVar(&userID, "user-id", "", "The ID of the user whose role to change")
+	updateUserRoleCmd.Flags().StringVar(&userID, "user-id", "", "The ID of the user whose org preset to change")
 	updateUserRoleCmd.MarkFlagRequired("user-id")
-	updateUserRoleCmd.Flags().StringVar(&role, "role", "", "The new org role (org_admin or org_read_only)")
+	updateUserRoleCmd.Flags().StringVar(&role, "role", "", "The org-wide preset to set (org_admin or org_read_only)")
 	updateUserRoleCmd.MarkFlagRequired("role")
 	orgsCmd.AddCommand(updateUserRoleCmd)
 
+	var (
+		memberOffset int
+		memberLimit  int
+		memberSearch string
+	)
+	listMembersCmd := &cobra.Command{
+		Use:         "list-members",
+		Short:       "List members and pending invites for the current org",
+		Long:        "List active members and pending invites in the current org, including each member's account ID and assigned role bindings. Run `nuon access get --account-id <id>` to inspect binding validity and protected access.",
+		Args:        cobra.NoArgs,
+		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			svc := c.orgs
+			return svc.ListMembers(cmd.Context(), memberOffset, memberLimit, memberSearch, PrintJSON)
+		}),
+	}
+	listMembersCmd.Flags().IntVarP(&memberOffset, "offset", "o", 0, "Offset for pagination")
+	listMembersCmd.Flags().IntVarP(&memberLimit, "limit", "l", 20, "Maximum members to return")
+	listMembersCmd.Flags().StringVar(&memberSearch, "search", "", "Search members by email or name")
+	orgsCmd.AddCommand(listMembersCmd)
+
 	listInvitesCmd := &cobra.Command{
-		Use:   "list-invites",
-		Short: "List all org invites",
-		Long:  "List all org invites",
+		Use:         "list-invites",
+		Short:       "List all org invites",
+		Long:        "List all org invites and their assigned role bindings",
+		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.orgs
 			return svc.ListInvites(cmd.Context(), offset, limit, PrintJSON)
@@ -372,7 +394,7 @@ Example (GitHub Actions, main branch of acme/app only):
 	createCmd.MarkFlagRequired("audience")
 	createCmd.Flags().StringArrayVar(&claims, "claim", nil, "A claim condition as claim=pattern (repeatable; a sub condition is required)")
 	createCmd.MarkFlagRequired("claim")
-	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org preset granted to exchanged tokens (org_admin or org_read_only)")
+	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org-wide preset granted to exchanged tokens (org_admin or org_read_only; scoped roles are not yet supported for OIDC trust policies)")
 	createCmd.Flags().Int64Var(&ttl, "ttl", 0, "Lifetime of exchanged tokens in seconds (default 3600, max 86400)")
 	trustPoliciesCmd.AddCommand(createCmd)
 
@@ -445,7 +467,7 @@ Example (GitHub Actions, main branch of acme/app only):
 	updateCmd.Flags().StringVar(&updateIssuer, "issuer", "", "A new OIDC issuer URL")
 	updateCmd.Flags().StringVar(&updateAudience, "audience", "", "A new expected `aud` claim value")
 	updateCmd.Flags().StringArrayVar(&updateClaims, "claim", nil, "Replacement claim conditions as claim=pattern (repeatable)")
-	updateCmd.Flags().StringVar(&updateRole, "role", "", "A new org role for exchanged tokens (also updates the policy's service account)")
+	updateCmd.Flags().StringVar(&updateRole, "role", "", "New org-wide preset for exchanged tokens (org_admin or org_read_only; also updates the policy's service account)")
 	updateCmd.Flags().Int64Var(&updateTTL, "ttl", 0, "A new lifetime for exchanged tokens in seconds")
 	updateCmd.Flags().BoolVar(&enable, "enable", false, "Enable the policy")
 	updateCmd.Flags().BoolVar(&disable, "disable", false, "Disable the policy")

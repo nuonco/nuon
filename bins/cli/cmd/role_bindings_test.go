@@ -115,6 +115,7 @@ func TestRoleBindingCommandsHTTPAndOutput(t *testing.T) {
 		status                                  int
 	}{
 		"catalog":            {args: []string{"roles", "catalog"}, method: "GET", path: "/v1/role-definitions", response: "[" + definition + "]", tableText: "App reader", status: 200},
+		"list-members":       {args: []string{"orgs", "list-members"}, method: "GET", path: "/v1/orgs/current/members", response: `[{"id":"account-acme","account_id":"account-acme","email":"alex@example.com","name":"Alex","status":"active","role_bindings":[` + binding + `]}]`, tableText: "account-acme", status: 200},
 		"list":               {args: []string{"roles", "bindings", "list", "--account-id", "account-acme"}, method: "GET", path: "/v1/accounts/account-acme/bindings", response: "[" + binding + "]", tableText: "binding-acme", status: 200},
 		"access get":         {args: []string{"access", "get", "--account-id", "account-acme"}, method: "GET", path: "/v1/accounts/account-acme/access", response: snapshotWithBinding, tableText: "binding-acme", status: 200},
 		"grant":              {args: []string{"roles", "bindings", "grant", "--account-id", "account-acme", "--role-id", "role-acme", "--scope-kind", "app", "--scope-id", "app-acme"}, getSnapshot: snapshotEmpty, method: "PUT", path: "/v1/accounts/account-acme/access", body: `{"catalog_revision":"cat-acme","bindings":[` + assignment + `]}`, response: snapshotWithBinding, tableText: "binding-acme", status: 200},
@@ -224,6 +225,11 @@ func TestRoleBindingCommandsHTTPAndOutput(t *testing.T) {
 					require.NoError(t, json.Unmarshal(data, &got))
 					require.NoError(t, json.Unmarshal([]byte(tc.response), &want))
 					require.Equal(t, want, got)
+				case "list-members":
+					var got, want []*models.AppOrgMember
+					require.NoError(t, json.Unmarshal(data, &got))
+					require.NoError(t, json.Unmarshal([]byte(tc.response), &want))
+					require.Equal(t, want, got)
 				case "list":
 					var got, want []*models.AppRoleBinding
 					require.NoError(t, json.Unmarshal(data, &got))
@@ -249,6 +255,8 @@ func TestRoleBindingCommandsReadOnly(t *testing.T) {
 			{[]string{"roles", "list"}, true},
 			{[]string{"roles", "get", "app_reader"}, true},
 			{[]string{"roles", "catalog"}, true},
+			{[]string{"orgs", "list-members"}, true},
+			{[]string{"orgs", "list-invites"}, true},
 			{[]string{"roles", "bindings", "list", "--account-id", "account-acme"}, true},
 			{[]string{"roles", "bindings", "get", "--account-id", "account-acme"}, true},
 			{[]string{"access", "get", "--account-id", "account-acme"}, true},
@@ -551,14 +559,17 @@ func TestExplicitAccessFlagsIgnoreAmbientConfigAndEnv(t *testing.T) {
 		}
 	})
 
-	t.Run("ambient account-id, binding-id, and file never satisfy explicit flags", func(t *testing.T) {
+	t.Run("ambient account-id, binding-id, file, and bindings-file never satisfy explicit flags", func(t *testing.T) {
 		accessPath := filepath.Join(t.TempDir(), "access.json")
 		require.NoError(t, os.WriteFile(accessPath, []byte(`{"org_id":"org-acme","account_id":"account-env","etag":"\"rev-1\"","catalog_revision":"cat-1","bindings":[]}`), 0o600))
+		bindingsPath := filepath.Join(t.TempDir(), "bindings.json")
+		require.NoError(t, os.WriteFile(bindingsPath, []byte(`[{"role_id":"role-1","scope":{"kind":"app","id":"app-1"}}]`), 0o600))
 
 		t.Setenv("NUON_ACCOUNT_ID", "account-env")
 		t.Setenv("NUON_BINDING_ID", "binding-env")
 		t.Setenv("NUON_FILE", accessPath)
-		cfg := newAmbientConfig(t, fmt.Sprintf("org_id: org-acme\naccount_id: account-cfg\nbinding_id: binding-cfg\nfile: %s\n", accessPath))
+		t.Setenv("NUON_BINDINGS_FILE", bindingsPath)
+		cfg := newAmbientConfig(t, fmt.Sprintf("org_id: org-acme\naccount_id: account-cfg\nbinding_id: binding-cfg\nfile: %s\nbindings_file: %s\n", accessPath, bindingsPath))
 
 		for name, args := range map[string][]string{
 			"access get missing account-id":            {"access", "get"},
@@ -570,6 +581,7 @@ func TestExplicitAccessFlagsIgnoreAmbientConfigAndEnv(t *testing.T) {
 			"access set missing account-id":            {"access", "set", "--file", accessPath, "--yes"},
 			"access set missing file":                  {"access", "set", "--account-id", "account-explicit", "--yes"},
 			"roles bindings set missing file":          {"roles", "bindings", "set", "--account-id", "account-explicit", "--yes"},
+			"sa create missing role/bindings-file":     {"service-accounts", "create", "--name", "acme"},
 		} {
 			t.Run(name, func(t *testing.T) {
 				calls := 0
@@ -713,6 +725,7 @@ func TestAccessCommandsRejectPositionalArgs(t *testing.T) {
 		"roles bindings set":     {"roles", "bindings", "set", "--account-id", "account-acme", "--file", accessPath, "--yes", "extra"},
 		"roles list":             {"roles", "list", "extra"},
 		"roles catalog":          {"roles", "catalog", "extra"},
+		"orgs list-members":      {"orgs", "list-members", "extra"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := 0
