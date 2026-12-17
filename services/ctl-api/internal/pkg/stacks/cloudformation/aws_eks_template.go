@@ -19,10 +19,11 @@ func (t *Templates) getAWSTemplate(inp *stacks.TemplateInput) (*cloudformation.T
 	tmpl := cloudformation.NewTemplate()
 
 	tb := tagBuilder{
-		installID:  inp.Install.ID,
-		orgID:      inp.Install.OrgID,
-		appID:      inp.Install.AppID,
-		additional: generics.ToStringMap(inp.Settings.AWSTags),
+		installID:         inp.Install.ID,
+		orgID:             inp.Install.OrgID,
+		appID:             inp.Install.AppID,
+		resourceTagDomain: inp.MarketplaceResourceTagDomain,
+		additional:        generics.ToStringMap(inp.Settings.AWSTags),
 	}
 
 	// build nested resources

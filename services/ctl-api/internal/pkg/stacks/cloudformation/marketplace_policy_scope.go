@@ -13,8 +13,6 @@ import (
 // rewrites the grants of every runner-assumable role to that shape and rejects the ones it
 // cannot narrow.
 
-const installTagKey = "install.nuon.co/id"
-
 type scopeKind int
 
 const (
@@ -651,8 +649,9 @@ func (o scopeOffense) String() string {
 // scopeRunnerRolePolicies runs on the template before install identities become dynamic
 // references, so the install sentinel it writes into conditions and ARNs is rewritten with
 // every other one, and before the workload boundary is derived from these policies.
-func scopeRunnerRolePolicies(doc, resources map[string]any, install string) error {
-	roles := runnerRoles(resources)
+func scopeRunnerRolePolicies(doc, resources map[string]any, install, resourceTagDomain string) error {
+	installKey := InstallTagKey(resourceTagDomain)
+	roles := runnerRoles(resources, RunnerAssumableTagKey(resourceTagDomain))
 	if len(roles) == 0 {
 		return nil
 	}
@@ -674,7 +673,7 @@ func scopeRunnerRolePolicies(doc, resources map[string]any, install string) erro
 		return fmt.Errorf("runner role policies cannot be scoped to the install: the template has no install ID")
 	}
 	params, _ := doc["Parameters"].(map[string]any)
-	s := policyScoper{install: install, params: params}
+	s := policyScoper{install: install, installTagKey: installKey, params: params}
 	for _, d := range docs {
 		before := -1
 		if d.resource["Type"] == "AWS::IAM::ManagedPolicy" {
@@ -705,10 +704,10 @@ func scopeRunnerRolePolicies(doc, resources map[string]any, install string) erro
 	sort.Strings(lines)
 	return fmt.Errorf("AWS Marketplace rejects runner role grants that are not scoped to the install. "+
 		"Name each resource {{.nuon.install.id}}-<name> in Resource, or pin it with a condition on aws:ResourceTag/%s = {{.nuon.install.id}}:\n%s",
-		installTagKey, strings.Join(lines, "\n"))
+		installKey, strings.Join(lines, "\n"))
 }
 
-func runnerRoles(resources map[string]any) map[string]bool {
+func runnerRoles(resources map[string]any, assumableTagKey string) map[string]bool {
 	out := map[string]bool{}
 	for id, raw := range resources {
 		rsrc, _ := raw.(map[string]any)
@@ -719,12 +718,21 @@ func runnerRoles(resources map[string]any) map[string]bool {
 		tags, _ := props["Tags"].([]any)
 		for _, t := range tags {
 			tag, _ := t.(map[string]any)
-			if tag["Key"] == TagKeyRunnerAssumable && tag["Value"] == "true" {
-				out[id] = true
+			key, _ := tag["Key"].(string)
+			if tag["Value"] != "true" || !runnerAssumableTagMatch(key, assumableTagKey) {
+				continue
 			}
+			out[id] = true
 		}
 	}
 	return out
+}
+
+func runnerAssumableTagMatch(key, want string) bool {
+	if want != "" {
+		return key == want
+	}
+	return strings.HasPrefix(key, "runner.") && strings.HasSuffix(key, "/assumable")
 }
 
 func awsManagedPolicyARNs(v any) []string {
@@ -801,8 +809,9 @@ func runnerPolicyDocuments(resources map[string]any, roles map[string]bool) []ru
 }
 
 type policyScoper struct {
-	install string
-	params  map[string]any
+	install       string
+	installTagKey string
+	params        map[string]any
 }
 
 func (s policyScoper) scopeDocument(d runnerPolicyDoc) []scopeOffense {
@@ -1085,13 +1094,13 @@ func (s policyScoper) group(kind scopeKind, plan actionPlan, broad []any, cond m
 		}
 		return g
 	case scopeRequestTag:
-		c := withCondition(cond, "StringEquals", "aws:RequestTag/"+installTagKey, s.install)
+		c := withCondition(cond, "StringEquals", "aws:RequestTag/"+s.installTagKey, s.install)
 		if plan.regional {
 			c = regionCondition(c)
 		}
 		return &scopedGroup{key: fmt.Sprintf("request|%t", plan.regional), suffix: "Create", resources: everyResource, cond: c}
 	case scopeResourceTag:
-		return &scopedGroup{key: "resource", suffix: "Tagged", resources: everyResource, cond: withCondition(cond, "StringEquals", "aws:ResourceTag/"+installTagKey, s.install)}
+		return &scopedGroup{key: "resource", suffix: "Tagged", resources: everyResource, cond: withCondition(cond, "StringEquals", "aws:ResourceTag/"+s.installTagKey, s.install)}
 	case scopeTagOnCreate:
 		// The create call that tags the resource was itself allowed only with the install tag.
 		c := withCondition(cond, "Null", plan.createActionKey, "false")
