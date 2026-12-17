@@ -208,12 +208,25 @@ func marketplaceErrorPage(err error) *marketplacePage {
 	}
 }
 
+func marketplaceMissingDetailsPage() *marketplacePage {
+	return &marketplacePage{
+		Status: http.StatusBadRequest, View: "message", Title: "Your account needs Quick Launch access",
+		Message: "AWS Marketplace did not send your subscription details, which usually means Quick Launch is not turned on for your AWS account. Ask the seller to add your AWS account ID to the Quick Launch allowlist for this product, then choose Set up your account again. You do not need to subscribe again.",
+	}
+}
+
 // marketplacePageSubscription resolves the buyer from the form AWS Marketplace
 // posts, then acts as the org's AWS Marketplace account for the rest of the request.
 func (s *service) marketplacePageSubscription(ctx *gin.Context) (*marketplaceSubscription, *marketplacePage) {
 	token := ctx.PostForm(marketplaceFormToken)
 	agreementID := ctx.PostForm(marketplaceFormAgreement)
 	productID := ctx.PostForm(marketplaceFormProduct)
+
+	// AWS sends only the token to accounts outside the Quick Launch allowlist.
+	if agreementID == "" || productID == "" {
+		s.l.Warn("aws marketplace registration without subscription details", zap.String("agreement_id", agreementID), zap.String("product_id", productID))
+		return nil, marketplaceMissingDetailsPage()
+	}
 
 	candidates, err := s.helpers.MarketplaceConfigsForProduct(ctx, productID)
 	if err != nil {
