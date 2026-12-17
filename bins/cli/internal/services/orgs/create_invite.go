@@ -15,6 +15,8 @@ func (s *Service) CreateInvite(ctx context.Context, email, role, roleID string, 
 	if email == "" {
 		return view.Error(fmt.Errorf("email is required"))
 	}
+	role = strings.TrimSpace(role)
+	roleID = strings.TrimSpace(roleID)
 
 	req := &models.ServiceCreateOrgInviteRequest{
 		Email: &email,

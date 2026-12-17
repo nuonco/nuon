@@ -729,3 +729,89 @@ func TestAccessCommandsRejectPositionalArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestOrgsInviteRejectsAmbientRoleAndEmptyRoleFlags(t *testing.T) {
+	for name, tc := range map[string]struct {
+		envRole   string
+		envRoleID string
+		cfgExtra  string
+		args      []string
+		wantCalls int
+		wantBody  string
+		wantErr   string
+	}{
+		"ambient NUON_ROLE refuses silent org_admin default": {
+			envRole: "org_read_only",
+			args:    []string{"orgs", "invite", "--email", "dev@example.com", "--output", "json"},
+			wantErr: "ignores ambient role configuration",
+		},
+		"ambient config role refuses silent org_admin default": {
+			cfgExtra: "role: org_read_only\n",
+			args:     []string{"orgs", "invite", "--email", "dev@example.com", "--output", "json"},
+			wantErr:  "ignores ambient role configuration",
+		},
+		"ambient NUON_ROLE_ID refuses silent org_admin default": {
+			envRoleID: "role-custom",
+			args:      []string{"orgs", "invite", "--email", "dev@example.com", "--output", "json"},
+			wantErr:   "ignores ambient role configuration",
+		},
+		"explicit role overrides ambient NUON_ROLE": {
+			envRole:   "org_admin",
+			args:      []string{"orgs", "invite", "--email", "dev@example.com", "--role", "org_read_only"},
+			wantCalls: 1,
+			wantBody:  `{"email":"dev@example.com","role_type":"org_read_only"}`,
+		},
+		"explicitly empty --role rejected": {
+			args:    []string{"orgs", "invite", "--email", "dev@example.com", "--role", "", "--output", "json"},
+			wantErr: "--role cannot be empty",
+		},
+		"whitespace --role rejected": {
+			args:    []string{"orgs", "invite", "--email", "dev@example.com", "--role", "   ", "--output", "json"},
+			wantErr: "--role cannot be empty",
+		},
+		"explicitly empty --role-id rejected": {
+			args:    []string{"orgs", "invite", "--email", "dev@example.com", "--role-id", "", "--output", "json"},
+			wantErr: "--role-id cannot be empty",
+		},
+		"clean invocation keeps server default": {
+			args:      []string{"orgs", "invite", "--email", "dev@example.com"},
+			wantCalls: 1,
+			wantBody:  `{"email":"dev@example.com"}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("NUON_ROLE", tc.envRole)
+			t.Setenv("NUON_ROLE_ID", tc.envRoleID)
+			cfgPath := filepath.Join(t.TempDir(), "nuon.yml")
+			require.NoError(t, os.WriteFile(cfgPath, []byte("org_id: org-acme\n"+tc.cfgExtra), 0o600))
+			cfg, err := config.NewConfig(cfgPath)
+			require.NoError(t, err)
+
+			calls := 0
+			var gotBody string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				body, readErr := io.ReadAll(r.Body)
+				require.NoError(t, readErr)
+				gotBody = string(body)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusCreated)
+				fmt.Fprint(w, `{"id":"inv-acme","email":"dev@example.com","status":"pending","role_type":"org_admin"}`)
+			}))
+			defer server.Close()
+
+			root, exitCode := bindingTestCommandWithConfig(t, server.URL, cfg)
+			out, err := bindingCommandOutput(t, root, tc.args...)
+			require.Equal(t, tc.wantCalls, calls)
+			if tc.wantCalls == 0 {
+				require.NoError(t, err)
+				require.Equal(t, 1, *exitCode)
+				require.Contains(t, out, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Zero(t, *exitCode)
+			require.JSONEq(t, tc.wantBody, gotBody)
+		})
+	}
+}

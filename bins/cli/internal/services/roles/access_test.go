@@ -575,11 +575,9 @@ func TestAccessErrorsPreserveDetailsWithoutRetry(t *testing.T) {
 				t.Cleanup(func() {
 					agentmode.SetEnabled(prevAgent)
 					ui.SetJSONOutput(false)
-					ui.ResetAgentErrorEmitted()
 				})
 				agentmode.SetEnabled(mode == "agent")
 				ui.SetJSONOutput(mode == "json")
-				ui.ResetAgentErrorEmitted()
 
 				puts := 0
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -909,11 +907,9 @@ func TestSetAccessPreservesCatalogAPIErrorClassification(t *testing.T) {
 			t.Cleanup(func() {
 				agentmode.SetEnabled(prevAgent)
 				ui.SetJSONOutput(false)
-				ui.ResetAgentErrorEmitted()
 			})
 			agentmode.SetEnabled(true)
 			ui.SetJSONOutput(false)
-			ui.ResetAgentErrorEmitted()
 
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				require.Equal(t, "/v1/role-definitions", r.URL.Path)
