@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	appbundles "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
@@ -219,6 +220,10 @@ func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSub
 		return nil, err
 	}
 
+	if err := s.checkMarketplaceInstallInputs(ctx, sub.cfg, merged); err != nil {
+		return nil, err
+	}
+
 	org, err := cctx.OrgFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -253,9 +258,31 @@ func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSub
 	return install, nil
 }
 
+func (s *service) checkMarketplaceInstallInputs(ctx context.Context, mp *app.AppAWSMarketplaceConfig, inputs map[string]*string) error {
+	return s.checkMarketplaceInstallInputsForConfig(ctx, mp.OrgID, mp.AppID, mp.AppConfigID, inputs)
+}
+
+func (s *service) checkMarketplaceInstallInputsForConfig(ctx context.Context, orgID, appID, appConfigID string, inputs map[string]*string) error {
+	cfg, err := s.appsHelpers.GetAppBundleAppConfig(ctx, orgID, appID, appConfigID)
+	if err != nil {
+		return fmt.Errorf("unable to load app config: %w", err)
+	}
+	policyInputs, err := appbundles.PolicyReferencedInputs(ctx, s.db, cfg)
+	if err != nil {
+		return fmt.Errorf("unable to find inputs used in policies: %w", err)
+	}
+	values := make(map[string]string, len(inputs))
+	for name, v := range inputs {
+		if v != nil {
+			values[name] = *v
+		}
+	}
+	return checkMarketplacePolicyInputs(policyInputs, values)
+}
+
 // ensureMarketplaceProvisioned starts provisioning for an install whose first
 // enrollment created it but failed before provisioning began.
-func (s *service) ensureMarketplaceProvisioned(ctx context.Context, install *app.Install) error {
+func (s *service) ensureMarketplaceProvisioned(ctx context.Context, install *app.Install, stackOnly bool) error {
 	var count int64
 	if err := s.db.WithContext(ctx).
 		Model(&app.Workflow{}).
@@ -266,7 +293,7 @@ func (s *service) ensureMarketplaceProvisioned(ctx context.Context, install *app
 	if count > 0 {
 		return nil
 	}
-	if _, err := s.provisionNewInstall(ctx, install.ID, false, nil); err != nil {
+	if _, err := s.provisionNewInstall(ctx, install.ID, stackOnly, nil); err != nil {
 		return fmt.Errorf("unable to provision install: %w", err)
 	}
 	return nil
@@ -308,7 +335,7 @@ func (s *service) enrollMarketplaceSubscription(ctx *gin.Context, sub *marketpla
 			return nil, fmt.Errorf("unable to reload install: %w", err)
 		}
 	}
-	if err := s.ensureMarketplaceProvisioned(ctx, install); err != nil {
+	if err := s.ensureMarketplaceProvisioned(ctx, install, len(sub.cfg.LaunchInputs) > 0); err != nil {
 		return nil, err
 	}
 	return s.shareMarketplaceParameters(ctx, sub, install)
