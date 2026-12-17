@@ -56,7 +56,11 @@ type AppAWSMarketplaceConfig struct {
 	BuyerInputs             pq.StringArray `json:"buyer_inputs,omitempty" gorm:"type:text[]" swaggertype:"array,string" temporaljson:"buyer_inputs,omitempty"`
 	GracePeriod             string         `json:"grace_period,omitempty" gorm:"default null" temporaljson:"grace_period,omitempty"`
 	ListingBranch           string         `json:"listing_branch,omitempty" gorm:"default null" temporaljson:"listing_branch,omitempty"`
+	LaunchInputs            pq.StringArray `json:"launch_inputs,omitempty" gorm:"type:text[]" swaggertype:"array,string" temporaljson:"launch_inputs,omitempty"`
 	ResourceTagDomain       string         `json:"resource_tag_domain,omitempty" gorm:"default null" temporaljson:"resource_tag_domain,omitempty"`
+
+	StackInputDefaults map[string]string                       `json:"stack_input_defaults,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"stack_input_defaults,omitempty"`
+	WorkloadBoundaries []config.AWSMarketplaceWorkloadBoundary `json:"workload_boundaries,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"workload_boundaries,omitempty"`
 
 	Listing *config.AWSMarketplaceListingConfig `json:"listing,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"listing,omitempty"`
 }
