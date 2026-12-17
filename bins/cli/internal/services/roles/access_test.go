@@ -424,8 +424,12 @@ func TestAccessGetAndSetFileWorkflow(t *testing.T) {
 		require.Equal(t, `"etag-1"`, file.ETag)
 		require.Equal(t, "cat-1", file.CatalogRevision)
 		require.Len(t, file.Bindings, 1)
+		require.True(t, file.Manage.Allowed)
+		require.Len(t, file.ProtectedBindings, 1)
+		require.Equal(t, "bind-sys", file.ProtectedBindings[0].ID)
 
-		// Add a new binding and apply with --yes
+		// Add a new binding and apply with --yes; the protected bindings in the
+		// file must not reach the PUT body.
 		file.Bindings = append(file.Bindings, AccessFileBinding{
 			RoleID: "role-2",
 			Scope:  &models.PermissionsBindingScope{Kind: "install", ID: "inl-1"},
@@ -801,17 +805,47 @@ func TestRenderAccessDiff(t *testing.T) {
 		}
 
 		out, err := captureStdout(t, func() error {
-			renderAccessDiff(withProtected, file, desired, `"rev-1"`)
-			return nil
+			return renderAccessDiff(withProtected, file, desired, `"rev-1"`)
 		})
-		require.NoError(t, err)
+		require.EqualError(t, err, "fix the 4 problems marked ! above before applying")
 		require.NotContains(t, out, "unchanged (rbd01k234567890abcdef1234561)")
 		require.NotContains(t, out, "unchanged (rbd01k234567890abcdef1234562)")
 		require.Contains(t, out, "! binding[0]: rbd01k234567890abcdef1234561 was modified")
 		require.Contains(t, out, "! binding[1]: rbd01k234567890abcdef1234562 was modified")
 		require.Contains(t, out, "! binding[2]: rbd01k234567890abcdef0000000 is not an editable binding")
 		require.Contains(t, out, "! binding[3]: rbd01k234567890abcdef1234569 is a protected binding")
-		require.Contains(t, out, "0 added, 0 removed, 0 unchanged, 4 warnings (server validates on save).")
+		require.Contains(t, out, "0 added, 0 removed, 0 unchanged.")
+	})
+
+	t.Run("stops before the prompt when the server would reject the file", func(t *testing.T) {
+		file := &AccessFile{OrgID: "org-acme", AccountID: "acct-acme", ETag: `"rev-1"`, CatalogRevision: "cat-1", Bindings: []AccessFileBinding{{BindingID: "bind-1"}}}
+		desired := []*models.AccountAccessAssignment{{BindingID: "bind-1"}}
+		staleCatalog := *current
+		staleCatalog.CatalogRevision = "cat-2"
+		locked := *current
+		locked.Manage = &models.AccountAccessCapability{Allowed: false, Reason: "self_edit_forbidden"}
+
+		for name, tc := range map[string]struct {
+			snapshot *models.AccountAccountAccess
+			etag     string
+			wantErr  string
+		}{
+			"file matches current access": {current, `"rev-1"`, ""},
+			"access changed since export": {current, `"rev-2"`, "account access changed since this file was exported"},
+			"role catalog changed":        {&staleCatalog, `"rev-1"`, "role definitions changed since this file was exported"},
+			"account cannot be edited":    {&locked, `"rev-1"`, "access cannot be edited: self_edit_forbidden"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, err := captureStdout(t, func() error {
+					return renderAccessDiff(tc.snapshot, file, desired, tc.etag)
+				})
+				if tc.wantErr == "" {
+					require.NoError(t, err)
+					return
+				}
+				require.ErrorContains(t, err, tc.wantErr)
+			})
+		}
 	})
 
 	t.Run("snapshot and diff distinguish duplicate resource labels by showing IDs and conspicuous wildcards", func(t *testing.T) {

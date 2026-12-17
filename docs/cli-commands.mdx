@@ -86,7 +86,7 @@ Choose one of the following operations:
     ```
   </Tab>
   <Tab title="Set from file">
-    Export the account's current editable bindings with their version metadata, edit the `bindings` array, and apply the complete set atomically. Keep existing `binding_id` entries unchanged to retain them, omit entries to remove them, and add new entries with `role` (or `role_id`) and `scope`.
+    Export the account's current editable bindings with their version metadata, edit the `bindings` array, and apply the complete set atomically. Keep existing `binding_id` entries unchanged to retain them, omit entries to remove them, and add new entries with `role` (or `role_id`) and `scope`. The export also includes `manage` (whether you can edit this account) and `protected_bindings` for reference; `set` ignores both.
 
     ```sh
     nuon access get --account-id ACCOUNT_ID --output json > access.json
@@ -94,7 +94,7 @@ Choose one of the following operations:
     nuon access set --account-id ACCOUNT_ID --file access.json
     ```
 
-    Pass `--yes` to skip the interactive confirmation prompt in scripts or agent runs. If someone else updated access or role definitions since the export, `set` stops without overwriting so you can export and review again.
+    Without `--yes`, `set` previews the changes and asks before applying. It stops without prompting if the file changes or names a binding it can't keep, or if someone updated access or role definitions since the export. Pass `--yes` to skip the preview in scripts or agent runs; the same conflicts still stop the write.
   </Tab>
 </Tabs>
 
