@@ -52,6 +52,7 @@ jobs:
     runs-on: build-only
     env:
       NO_REMOTE_BUILDKIT: ${{ contains(github.event.pull_request.labels.*.name, 'no-remote-buildkit') }}
+      TFE_TOKEN: ${{ secrets.TFE_TOKEN }}
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
     steps:
       - uses: FranzDiebold/github-env-vars-action@v2.10.0
