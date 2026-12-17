@@ -1,8 +1,6 @@
 package config
 
 import (
-	"crypto/x509"
-	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,7 +50,7 @@ func TestEnsureEnvCreatesAndPreserves(t *testing.T) {
 	}
 }
 
-func TestEnsureEnvWritesRawPEMGitHubKey(t *testing.T) {
+func TestEnsureEnvAllowsEmptyGitHubApp(t *testing.T) {
 	tmp := t.TempDir()
 	paths := Paths{
 		StateDir: filepath.Join(tmp, "state"),
@@ -66,22 +64,15 @@ func TestEnsureEnvWritesRawPEMGitHubKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read env: %v", err)
 	}
-	const prefix = "GITHUB_APP_KEY=\""
-	start := strings.Index(string(raw), prefix)
-	if start < 0 {
-		t.Fatalf("GITHUB_APP_KEY not written as a quoted value")
-	}
-	rest := string(raw)[start+len(prefix):]
-	end := strings.Index(rest, "\"\n")
-	if end < 0 {
-		t.Fatalf("GITHUB_APP_KEY quote not closed")
-	}
-	block, _ := pem.Decode([]byte(rest[:end]))
-	if block == nil {
-		t.Fatalf("GITHUB_APP_KEY is not a PEM block")
-	}
-	if _, err := x509.ParsePKCS1PrivateKey(block.Bytes); err != nil {
-		t.Fatalf("GITHUB_APP_KEY is not a PKCS1 RSA key: %v", err)
+	got := string(raw)
+	for _, want := range []string{
+		"GITHUB_APP_ID=\n",
+		"GITHUB_APP_KEY=\"\"\n",
+		"DISABLE_VCS_CONNECTION_OWNERSHIP_CHECK=true",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("env missing %q", want)
+		}
 	}
 }
 
