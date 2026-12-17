@@ -27,10 +27,14 @@ For example, to invite a developer as App Editor on one app, replace `APP_ID` wi
 
 ```sh
 nuon orgs invite --email=alex@example.com \
-  --role=app_editor --scope-kind=app --scope-id=APP_ID
+  --role=app_editor --app-id=APP_ID
 ```
 
-Use the **SYSTEM KEY** from `nuon roles catalog` for `--role`, or pass the **ID** as `--role-id` instead. For `--scope-kind=org`, the CLI uses the current org if you omit `--scope-id`. Without scope flags, `--role` accepts `org_admin` (Org Admin) or `org_read_only` (Org Reader).
+Run `nuon roles list` to see available role keys and supported scopes, or `nuon roles get <role>` to inspect permissions. Choose one scope flag: `--org`, `--app-id <id>`, `--install-id <id>`, `--all-apps`, or `--all-installs`.
+
+<Note>
+  For scripting compatibility, `--role-id`, `--scope-kind`, and `--scope-id` are also supported. Without a scope flag, `--role` accepts the legacy `org_admin` and `org_read_only` org-wide presets.
+</Note>
 
 ## Change a member's access
 

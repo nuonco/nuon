@@ -119,7 +119,7 @@ Download this file and place it in your Terraform module directory alongside the
 Create a service account for Terraform in your current org, then a token for it
 
 ```bash
-account_id=$(nuon service-accounts create --name terraform-cli --role org_read_only --output json | jq -r .id)
+account_id=$(nuon service-accounts create --name terraform-cli --role org_reader --org --output json | jq -r .id)
 nuon service-accounts tokens create --id "$account_id" --name terraform-cli --output json | jq -r .token
 ```
 
