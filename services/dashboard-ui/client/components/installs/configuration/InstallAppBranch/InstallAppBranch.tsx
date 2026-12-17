@@ -17,10 +17,11 @@ export interface IInstallAppBranch {
   branchConfig?: TAppBranchConfig
   branchHref?: string
   branchName?: string
+  desiredConfigId?: string
+  desiredRun?: TAppBranchRun
+  desiredRunHref?: string
   history?: ReactNode
   isLoading?: boolean
-  latestRun?: TAppBranchRun
-  latestRunHref?: string
 }
 
 export const InstallAppBranch = ({
@@ -30,10 +31,11 @@ export const InstallAppBranch = ({
   branchConfig,
   branchHref,
   branchName,
+  desiredConfigId,
+  desiredRun,
+  desiredRunHref,
   history,
   isLoading,
-  latestRun,
-  latestRunHref,
 }: IInstallAppBranch) => {
   if (isLoading && !branchName) {
     return <Skeleton height="180px" width="100%" />
@@ -58,7 +60,10 @@ export const InstallAppBranch = ({
         : `https://github.com/${vcs.repo}`
       ).replace(/\.git\/?$/, '')
     : undefined
-  const isCurrent = !!latestRun?.id && latestRun.id === appliedRun?.id
+  const hasDesired = !!desiredRun?.id || !!desiredConfigId
+  const isOnDesired = desiredConfigId
+    ? !!appliedConfigId && desiredConfigId === appliedConfigId
+    : !!desiredRun?.id && desiredRun.id === appliedRun?.id
 
   return (
     <div className="flex flex-col gap-4">
@@ -67,9 +72,11 @@ export const InstallAppBranch = ({
           <Text variant="body" weight="strong">
             Tracking
           </Text>
-          <Status status={isCurrent ? 'active' : 'pending'} variant="badge">
-            {isCurrent ? 'Current' : 'Update available'}
-          </Status>
+          {hasDesired ? (
+            <Status status={isOnDesired ? 'active' : 'pending'} variant="badge">
+              {isOnDesired ? 'On desired' : 'Not on desired'}
+            </Status>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-x-8 gap-y-4">
           <LabeledValue label="App branch">
@@ -116,17 +123,19 @@ export const InstallAppBranch = ({
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <TrackedRunCard
-          label="Expected / latest run"
-          run={latestRun}
-          href={latestRunHref}
+          label="Desired run"
+          run={desiredRun}
+          href={desiredRunHref}
           repo={vcs?.repo}
-          emptyMessage="This branch has not run yet."
+          isLoading={isLoading}
+          emptyMessage="No desired branch run is set for this install yet."
         />
         <TrackedRunCard
           label="Currently applied"
           run={appliedRun}
           href={appliedRunHref}
           repo={vcs?.repo}
+          isLoading={isLoading}
           emptyMessage="No branch run has been applied to this install yet."
         />
       </div>

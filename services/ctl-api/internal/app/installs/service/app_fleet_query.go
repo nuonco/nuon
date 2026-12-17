@@ -243,29 +243,28 @@ func fleetRolloutSQL(view string, f fleetFilters) string {
 	}
 	return fmt.Sprintf(`SELECT f.*,
 	CASE
-		WHEN %[2]s = '' OR t.target_config_id IS NULL THEN 'unknown'
-		WHEN %[2]s = t.target_config_id THEN 'applied'
+		WHEN %[2]s = '' OR COALESCE(f.app_config_id, '') = '' THEN 'unknown'
+		WHEN %[2]s = f.app_config_id THEN 'applied'
 		ELSE 'behind'
 	END AS rollout
 FROM %[1]s f
-CROSS JOIN LATERAL (SELECT (?::jsonb) ->> f.app_branch_id AS target_config_id) t
 %[3]sWHERE f.org_id = ? AND f.app_id = ? AND f.id IN ?`, view, applied, component)
 }
 
-func fleetRolloutArgs(targetsJSON, orgID, appID string, f fleetFilters) []any {
+func fleetRolloutArgs(orgID, appID string, f fleetFilters) []any {
 	if f.componentID != "" {
-		return []any{targetsJSON, f.componentID, orgID, appID, f.installIDs}
+		return []any{f.componentID, orgID, appID, f.installIDs}
 	}
-	return []any{targetsJSON, orgID, appID, f.installIDs}
+	return []any{orgID, appID, f.installIDs}
 }
 
-func fleetScopedSQL(view, targetsJSON, orgID, appID string, f fleetFilters) (string, []any, error) {
+func fleetScopedSQL(view, orgID, appID string, f fleetFilters) (string, []any, error) {
 	where, args, err := f.where()
 	if err != nil {
 		return "", nil, err
 	}
 	return fmt.Sprintf("SELECT fleet.* FROM (%s) fleet WHERE %s", fleetRolloutSQL(view, f), where),
-		append(fleetRolloutArgs(targetsJSON, orgID, appID, f), args...), nil
+		append(fleetRolloutArgs(orgID, appID, f), args...), nil
 }
 
 type fleetCountRow struct {
@@ -277,7 +276,7 @@ type fleetCountRow struct {
 	RunnerNotActive int64  `gorm:"column:runner_not_active"`
 }
 
-func fleetCountsSQL(view, targetsJSON, orgID, appID string, f fleetFilters) (string, []any, error) {
+func fleetCountsSQL(view, orgID, appID string, f fleetFilters) (string, []any, error) {
 	where, whereArgs, err := f.where()
 	if err != nil {
 		return "", nil, err
@@ -292,7 +291,7 @@ GROUP BY fleet.app_branch_id, fleet.app_branch_group, fleet.rollout`, where, whe
 	args := make([]any, 0, len(whereArgs)*2+4)
 	args = append(args, whereArgs...)
 	args = append(args, whereArgs...)
-	args = append(args, fleetRolloutArgs(targetsJSON, orgID, appID, f)...)
+	args = append(args, fleetRolloutArgs(orgID, appID, f)...)
 	return sql, args, nil
 }
 
@@ -310,8 +309,8 @@ type fleetInstallRow struct {
 	GroupRank             int64         `gorm:"column:group_rank"`
 }
 
-func fleetTopPerGroupSQL(view, targetsJSON, orgID, appID string, f fleetFilters, perGroup int) (string, []any, error) {
-	scoped, args, err := fleetScopedSQL(view, targetsJSON, orgID, appID, f)
+func fleetTopPerGroupSQL(view, orgID, appID string, f fleetFilters, perGroup int) (string, []any, error) {
+	scoped, args, err := fleetScopedSQL(view, orgID, appID, f)
 	if err != nil {
 		return "", nil, err
 	}
@@ -327,8 +326,8 @@ ORDER BY ranked.app_branch_id, ranked.app_branch_group, ranked.group_rank`, flee
 	return sql, append(args, perGroup), nil
 }
 
-func fleetInstallsSQL(view, targetsJSON, orgID, appID string, f fleetFilters) (string, []any, error) {
-	scoped, args, err := fleetScopedSQL(view, targetsJSON, orgID, appID, f)
+func fleetInstallsSQL(view, orgID, appID string, f fleetFilters) (string, []any, error) {
+	scoped, args, err := fleetScopedSQL(view, orgID, appID, f)
 	if err != nil {
 		return "", nil, err
 	}
