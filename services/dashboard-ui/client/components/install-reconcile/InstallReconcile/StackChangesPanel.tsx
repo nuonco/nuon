@@ -56,10 +56,10 @@ export const StackChangesPanel = ({
         ) : null}
         <Text variant="subtext" theme="neutral">
           {stack.stack?.applied_version_source === 'inferred'
-            ? 'Inferred applied configuration'
-            : 'Applied configuration'}{' '}
-          → desired configuration. The customer applies the stack in their cloud
-          account. Reconciliation can continue while they do.
+            ? 'Inferred applied run'
+            : 'Applied run'}{' '}
+          → target run. The customer applies the stack in their cloud account.
+          Reconciliation can continue while they do.
         </Text>
         {data && !sections.length ? (
           <Text>

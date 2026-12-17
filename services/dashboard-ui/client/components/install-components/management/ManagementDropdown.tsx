@@ -82,7 +82,7 @@ export const ManagementDropdown = ({
           <DisabledMenuItem
             label="Deploy component"
             icon="CloudArrowUpIcon"
-            reason="This component is no longer in the install's app config version."
+            reason="This component is no longer in this install's current branch run."
           />
         ) : !isDisabled ? (
           <DeployComponentButton

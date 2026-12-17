@@ -4,7 +4,9 @@ import { Link } from '@/components/common/Link'
 import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
+import { Tooltip } from '@/components/common/Tooltip'
 import { cn } from '@/utils/classnames'
+import { useCommitSubject } from '../shared/use-commit-subject'
 
 export interface IBranchRunCommit {
   status?: string
@@ -35,9 +37,57 @@ export const BranchRunCommit = ({
   className,
   showStatus = true,
 }: IBranchRunCommit) => {
+  const { subject, fullMessage, showTooltip } = useCommitSubject(message)
+  const showSha = !!sha && !subject
   const hasMeta = !!author || !!createdAt
 
+  const wrapWithTooltip = (node: React.ReactNode, wrapperClass: string) =>
+    showTooltip ? (
+      <Tooltip
+        position="top"
+        className={wrapperClass}
+        tipContentClassName="whitespace-normal max-w-80"
+        tipContent={
+          <Text
+            variant="subtext"
+            className="!line-clamp-4 break-words whitespace-pre-line"
+          >
+            {fullMessage}
+          </Text>
+        }
+      >
+        {node}
+      </Tooltip>
+    ) : (
+      node
+    )
+
   if (displayVariant === 'inline') {
+    const labelText = subject || 'View run'
+    const labelNode = href ? (
+      <Link
+        href={href}
+        isExternal={isExternal}
+        textVariant="subtext"
+        className={
+          isExternal
+            ? 'max-w-full min-w-0'
+            : 'block max-w-full truncate min-w-0'
+        }
+      >
+        {labelText}
+      </Link>
+    ) : (
+      <Text
+        as="span"
+        variant="subtext"
+        nowrap
+        className="block max-w-full truncate min-w-0"
+      >
+        {subject || 'Run in progress'}
+      </Text>
+    )
+
     return (
       <span className={cn('flex items-center gap-1.5 min-w-0', className)}>
         {showStatus ? (
@@ -56,7 +106,7 @@ export const BranchRunCommit = ({
             className="shrink-0"
           />
         ) : null}
-        {sha ? (
+        {showSha ? (
           <CommitLink
             sha={sha}
             repo={repo}
@@ -64,20 +114,7 @@ export const BranchRunCommit = ({
             className="shrink-0"
           />
         ) : null}
-        {href ? (
-          <Link
-            href={href}
-            isExternal={isExternal}
-            textVariant="subtext"
-            className="truncate min-w-0"
-          >
-            {message || 'View run'}
-          </Link>
-        ) : (
-          <Text as="span" variant="subtext" className="truncate min-w-0">
-            {message || 'Run in progress'}
-          </Text>
-        )}
+        {wrapWithTooltip(labelNode, 'inline-flex min-w-0 max-w-full')}
         {createdAt ? (
           <Time
             as="span"
@@ -92,6 +129,24 @@ export const BranchRunCommit = ({
     )
   }
 
+  const stackedLabelText = subject || 'View run'
+  const stackedLabelNode = href ? (
+    <Link
+      href={href}
+      isExternal={isExternal}
+      variant="inline"
+      className={
+        isExternal ? 'max-w-full min-w-0' : 'block truncate !w-full'
+      }
+    >
+      {stackedLabelText}
+    </Link>
+  ) : (
+    <span className="block truncate text-cool-grey-950 dark:text-white">
+      {subject || 'Run in progress'}
+    </span>
+  )
+
   return (
     <div className={cn('flex flex-col gap-1 min-w-0', className)}>
       <div className="flex items-center gap-2 min-w-0">
@@ -102,7 +157,7 @@ export const BranchRunCommit = ({
             className="shrink-0"
           />
         ) : null}
-        {sha ? (
+        {showSha ? (
           <CommitLink
             sha={sha}
             repo={repo}
@@ -111,20 +166,7 @@ export const BranchRunCommit = ({
           />
         ) : null}
         <div className="min-w-0 flex-1 text-[13px] leading-5">
-          {href ? (
-            <Link
-              href={href}
-              isExternal={isExternal}
-              variant="inline"
-              className="block truncate !w-full"
-            >
-              {message || 'View run'}
-            </Link>
-          ) : (
-            <span className="block truncate text-cool-grey-950 dark:text-white">
-              {message || 'Run in progress'}
-            </span>
-          )}
+          {wrapWithTooltip(stackedLabelNode, 'block min-w-0 max-w-full')}
         </div>
       </div>
 
@@ -143,6 +185,7 @@ export const BranchRunCommit = ({
             <Text
               variant="subtext"
               theme="neutral"
+              nowrap
               className="truncate min-w-0"
             >
               {author}

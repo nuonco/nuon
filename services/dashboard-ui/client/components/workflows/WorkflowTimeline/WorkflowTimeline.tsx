@@ -254,7 +254,7 @@ export const WorkflowTimeline = ({
                     <BranchRunCommit
                       status={branchRun?.status ?? workflow?.status?.status}
                       href={workflowHref}
-                      message={commit.message?.split('\n')[0]}
+                      message={commit.message}
                       author={commit.author_name}
                       avatarUrl={commit.author_avatar_url}
                       sha={commit.sha}

@@ -97,21 +97,27 @@ const InstallGroupCard = ({
                   {group.name}
                 </Text>
               </span>
-              <span className="flex shrink-0 items-center gap-3">
-                {commit ? <CommitRange commit={commit} /> : null}
+              <span className="flex min-w-0 items-center gap-3">
+                {commit ? (
+                  <span className="min-w-0 max-w-64">
+                    <CommitRange commit={commit} />
+                  </span>
+                ) : null}
                 {approval ? (
-                  <Badge size="sm" theme="warn">
+                  <Badge size="sm" theme="warn" className="shrink-0">
                     <Icon variant="ListChecksIcon" size={12} />
                     Needs approval
                   </Badge>
                 ) : null}
-                <StatusWithDescription
-                  statusProps={{ status: group.status, variant: 'default' }}
-                  tooltipProps={{
-                    tipContent: errorMessage,
-                    position: 'top',
-                  }}
-                />
+                <span className="shrink-0">
+                  <StatusWithDescription
+                    statusProps={{ status: group.status, variant: 'default' }}
+                    tooltipProps={{
+                      tipContent: errorMessage,
+                      position: 'top',
+                    }}
+                  />
+                </span>
               </span>
             </div>
             <InstallStatusTiles installs={installs} />

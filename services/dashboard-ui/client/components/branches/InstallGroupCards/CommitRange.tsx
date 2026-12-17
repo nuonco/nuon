@@ -2,6 +2,7 @@ import { Icon } from '@/components/common/Icon'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
 import { Tooltip } from '@/components/common/Tooltip'
+import { useCommitSubject } from '../shared/use-commit-subject'
 
 export interface ICommitRange {
   message?: string
@@ -24,8 +25,83 @@ export const commitRangeLabel = (commit: ICommitRange) => {
 }
 
 export const CommitRange = ({ commit }: { commit: ICommitRange }) => {
-  const label = commitRangeLabel(commit)
-  if (!label) return null
+  const { subject, fullMessage, showTooltip } = useCommitSubject(commit.message)
+  const shaLabel = commitRangeLabel(commit)
+  if (!subject && !shaLabel) return null
+
+  if (subject) {
+    const line = (
+      <span className="flex min-w-0 max-w-full items-center gap-x-2">
+        <Text
+          variant="subtext"
+          nowrap
+          className="min-w-0 max-w-md truncate"
+        >
+          {subject}
+        </Text>
+        {commit.author ? (
+          <Text variant="subtext" theme="neutral" className="shrink-0">
+            · {commit.author}
+          </Text>
+        ) : null}
+        {commit.createdAt ? (
+          <Text
+            variant="subtext"
+            theme="neutral"
+            flex
+            className="shrink-0 items-center gap-1"
+          >
+            ·
+            <Time
+              variant="subtext"
+              theme="neutral"
+              time={commit.createdAt}
+              format="relative"
+            />
+          </Text>
+        ) : null}
+      </span>
+    )
+
+    if (!showTooltip) return line
+
+    return (
+      <Tooltip
+        position="top"
+        className="inline-flex min-w-0 max-w-full items-center"
+        tipContentClassName="whitespace-normal max-w-80"
+        tipContent={
+          <span className="flex flex-col gap-1">
+            <Text
+              variant="subtext"
+              className="!line-clamp-4 break-words whitespace-pre-line"
+            >
+              {fullMessage}
+            </Text>
+            {commit.author || commit.createdAt ? (
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {commit.author ? (
+                  <Text variant="subtext" theme="neutral">
+                    {commit.author}
+                  </Text>
+                ) : null}
+                {commit.createdAt ? (
+                  <Time
+                    variant="subtext"
+                    theme="neutral"
+                    time={commit.createdAt}
+                    format="relative"
+                  />
+                ) : null}
+              </span>
+            ) : null}
+          </span>
+        }
+      >
+        {line}
+      </Tooltip>
+    )
+  }
 
   return (
     <Tooltip
@@ -33,36 +109,29 @@ export const CommitRange = ({ commit }: { commit: ICommitRange }) => {
       className="inline-flex items-center"
       tipContentClassName="whitespace-normal max-w-80"
       tipContent={
-        <span className="flex flex-col gap-1.5">
-          {commit.message ? (
-            <Text variant="subtext" className="line-clamp-3 whitespace-normal">
-              {commit.message}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Text variant="subtext" family="mono" theme="neutral">
+            {shaLabel}
+          </Text>
+          {commit.author ? (
+            <Text variant="subtext" theme="neutral">
+              {commit.author}
             </Text>
           ) : null}
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Text variant="subtext" family="mono" theme="neutral">
-              {label}
-            </Text>
-            {commit.author ? (
-              <Text variant="subtext" theme="neutral">
-                {commit.author}
-              </Text>
-            ) : null}
-            {commit.createdAt ? (
-              <Time
-                variant="subtext"
-                theme="neutral"
-                time={commit.createdAt}
-                format="relative"
-              />
-            ) : null}
-          </span>
+          {commit.createdAt ? (
+            <Time
+              variant="subtext"
+              theme="neutral"
+              time={commit.createdAt}
+              format="relative"
+            />
+          ) : null}
         </span>
       }
     >
       <Text variant="subtext" theme="neutral" family="mono" flex>
         <Icon variant="GitCommitIcon" size="1em" />
-        {label}
+        {shaLabel}
       </Text>
     </Tooltip>
   )

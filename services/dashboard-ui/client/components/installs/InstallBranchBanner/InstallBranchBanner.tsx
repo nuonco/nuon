@@ -57,7 +57,7 @@ export const InstallBranchBanner = ({
           This install is{' '}
           <strong>
             {runsBehind} app branch {runsBehind === 1 ? 'run' : 'runs'} behind
-            its desired config
+            its target run
           </strong>{' '}
           {branchHref ? (
             <Link href={branchHref}>on {branch}</Link>

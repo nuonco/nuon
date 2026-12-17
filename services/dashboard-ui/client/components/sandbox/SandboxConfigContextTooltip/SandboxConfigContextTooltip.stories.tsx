@@ -13,7 +13,6 @@ const noop = () => ''
 
 export const Default = () => (
   <SandboxConfigContextTooltip
-    appConfigId="config-123"
     orgId="org-456"
     appId="app-789"
     config={mockConfig}
@@ -25,7 +24,6 @@ export const Default = () => (
 
 export const Loading = () => (
   <SandboxConfigContextTooltip
-    appConfigId="config-123"
     orgId="org-456"
     appId="app-789"
     config={undefined}

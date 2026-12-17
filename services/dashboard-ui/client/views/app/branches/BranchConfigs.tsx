@@ -32,8 +32,8 @@ const BranchConfigsContent = () => {
         ]}
       />
       <SectionHeader
-        title="Branch configs"
-        description="App config versions synced from this branch. Select a version to see its contents."
+        title="Branch runs"
+        description="Branch runs completed on this branch. Select a run to see its contents."
       />
 
       <BranchConfigsTable branchId={branchId} />
