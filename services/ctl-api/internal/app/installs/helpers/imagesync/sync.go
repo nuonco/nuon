@@ -112,7 +112,7 @@ func RunSyncJob(ctx workflow.Context, req RunSyncJobRequest) error {
 		InstallID:       install.ID,
 		InstallDeployID: installDeploy.ID,
 		WorkflowID:      req.PlanWorkflowID,
-	})
+	}, plan.MarketplaceSyncOptions(install))
 	if err != nil {
 		status(ctx, installDeploy.ID, app.InstallDeployStatusError, "unable to store runner job plan")
 		return errors.Wrap(err, "unable to create plan")
