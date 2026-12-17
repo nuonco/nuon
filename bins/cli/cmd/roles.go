@@ -3,6 +3,7 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/nuonco/nuon/bins/cli/internal/config"
 	"github.com/nuonco/nuon/bins/cli/internal/services/roles"
 )
 
@@ -31,6 +32,7 @@ func (f *roleScopeFlags) bind(cmd *cobra.Command, requireRole, requireScope bool
 	if requireScope {
 		cmd.MarkFlagsOneRequired("org", "app-id", "install-id", "all-apps", "all-installs", "scope-kind")
 	}
+	config.MarkFlagExplicit(cmd, "role", "role-id", "org", "app-id", "install-id", "all-apps", "all-installs", "scope-kind", "scope-id")
 }
 
 func (f *roleScopeFlags) scopeInput(cmd *cobra.Command) roles.ScopeInput {
@@ -56,6 +58,7 @@ func (c *cli) rolesCmd() *cobra.Command {
 		Use:         "list",
 		Aliases:     []string{"ls"},
 		Short:       "List standard Nuon roles and their supported scopes",
+		Args:        cobra.NoArgs,
 		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			return c.roles.ListRoles(cmd.Context(), includeAll, PrintJSON)
@@ -79,6 +82,7 @@ func (c *cli) rolesCmd() *cobra.Command {
 	rolesCmd.AddCommand(&cobra.Command{
 		Use:         "catalog",
 		Short:       "List all role definitions, scope kinds, and workload eligibility",
+		Args:        cobra.NoArgs,
 		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			return c.roles.Catalog(cmd.Context(), PrintJSON)
@@ -92,43 +96,8 @@ func (c *cli) rolesCmd() *cobra.Command {
 func (c *cli) roleBindingsCmd() *cobra.Command {
 	bindingsCmd := &cobra.Command{
 		Use:   "bindings",
-		Short: "List, grant, replace, or revoke individual account bindings",
+		Short: "List, inspect, grant, replace, revoke, or set account bindings",
 	}
-	for _, action := range []string{"list", "grant", "replace", "revoke"} {
-		var accountID, bindingID string
-		var target roleScopeFlags
-		cmd := &cobra.Command{
-			Use: action,
-			Short: map[string]string{
-				"list":    "List all bindings for an account in the current org",
-				"grant":   "Grant one scoped role binding to an account",
-				"replace": "Replace only the specified binding, preserving all other bindings",
-				"revoke":  "Revoke only the specified binding, preserving all other bindings",
-			}[action],
-			Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
-			Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
-				switch action {
-				case "list":
-					return c.roles.ListBindings(cmd.Context(), accountID, PrintJSON)
-				case "grant":
-					return c.roles.GrantBinding(cmd.Context(), accountID, target.role, target.roleID, target.scopeInput(cmd), PrintJSON)
-				case "replace":
-					return c.roles.ReplaceBinding(cmd.Context(), accountID, bindingID, target.role, target.roleID, target.scopeInput(cmd), PrintJSON)
-				default:
-					return c.roles.RevokeBinding(cmd.Context(), accountID, bindingID, PrintJSON)
-				}
-			}),
-		}
-		cmd.Flags().StringVar(&accountID, "account-id", "", "The member or service account ID")
-		cmd.MarkFlagRequired("account-id")
-		if action == "replace" || action == "revoke" {
-			cmd.Flags().StringVar(&bindingID, "binding-id", "", "The single binding ID to change")
-			cmd.MarkFlagRequired("binding-id")
-		}
-		if action == "grant" || action == "replace" {
-			target.bind(cmd, true, true)
-		}
-		bindingsCmd.AddCommand(cmd)
-	}
+	c.addAccessCommands(bindingsCmd, true)
 	return bindingsCmd
 }
