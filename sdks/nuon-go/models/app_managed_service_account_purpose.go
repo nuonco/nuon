@@ -30,6 +30,9 @@ func (m AppManagedServiceAccountPurpose) Pointer() *AppManagedServiceAccountPurp
 
 const (
 
+	// AppManagedServiceAccountPurposeAwsMarketplace captures enum value "aws_marketplace"
+	AppManagedServiceAccountPurposeAwsMarketplace AppManagedServiceAccountPurpose = "aws_marketplace"
+
 	// AppManagedServiceAccountPurposeLogStream captures enum value "log_stream"
 	AppManagedServiceAccountPurposeLogStream AppManagedServiceAccountPurpose = "log_stream"
 
@@ -54,7 +57,7 @@ var appManagedServiceAccountPurposeEnum []any
 
 func init() {
 	var res []AppManagedServiceAccountPurpose
-	if err := json.Unmarshal([]byte(`["log_stream","phone_home","runner","runner_job","stack","telemetry_collector"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["aws_marketplace","log_stream","phone_home","runner","runner_job","stack","telemetry_collector"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
