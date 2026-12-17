@@ -32,7 +32,7 @@ export const RunbookConfigDetails = ({
       <EmptyState
         variant="table"
         emptyTitle="No configuration"
-        emptyMessage="This runbook is not in the app config this install is using."
+        emptyMessage="This runbook is not in this install's current branch run."
       />
     )
   }

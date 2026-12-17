@@ -140,7 +140,7 @@ export const InstallActionRowActions = ({
   )
   const canStart = canRun && !removed && !!action && !!config?.id
   const disabledReason = removed
-    ? "This action is no longer in the install's app config version."
+    ? "This action is no longer in this install's current branch run."
     : !canRun
       ? 'This action does not have a manual trigger.'
       : undefined

@@ -1,6 +1,5 @@
 import cronstrue from 'cronstrue'
 import { Icon } from '@/components/common/Icon'
-import { ID } from '@/components/common/ID'
 import { Link } from '@/components/common/Link'
 import {
   ContextTooltip,
@@ -148,7 +147,6 @@ function getSandboxConfigItems(
 }
 
 interface ISandboxConfigContextTooltip {
-  appConfigId: string
   orgId: string
   appId: string
   config: TSandboxConfig | undefined
@@ -159,7 +157,6 @@ interface ISandboxConfigContextTooltip {
 }
 
 export const SandboxConfigContextTooltip = ({
-  appConfigId,
   orgId,
   appId,
   config,
@@ -180,14 +177,7 @@ export const SandboxConfigContextTooltip = ({
     <ContextTooltip
       title="Sandbox configuration"
       width="w-60"
-      items={[
-        {
-          id: `config-app-config-id`,
-          title: 'App Config ID',
-          subtitle: <ID variant="label">{appConfigId}</ID>,
-        },
-        ...getSandboxConfigItems(config, addModal),
-      ]}
+      items={getSandboxConfigItems(config, addModal)}
     >
       {children || (
         <Text weight="strong" flex className="gap-1">

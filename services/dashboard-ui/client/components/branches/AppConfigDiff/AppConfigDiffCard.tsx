@@ -14,7 +14,6 @@ import type { ReactNode } from 'react'
 export interface IAppConfigDiffCard {
   sections: DiffSectionData[]
   summary: { added: number; removed: number; changed: number } | null
-  versionLabel?: string | null
   title?: string
   headerAction?: ReactNode
   isLoading?: boolean
@@ -30,7 +29,6 @@ export interface IAppConfigDiffCard {
 export const AppConfigDiffCard = ({
   sections,
   summary,
-  versionLabel,
   title = 'Config changes',
   headerAction,
   isLoading = false,
@@ -59,11 +57,6 @@ export const AppConfigDiffCard = ({
           <Text variant="h3" weight="strong">
             {title}
           </Text>
-          {versionLabel && (
-            <Text variant="subtext" theme="neutral" family="mono">
-              {versionLabel}
-            </Text>
-          )}
           <div className="ml-auto flex items-center gap-3">
             {showPending ? (
               <Text variant="subtext" theme="neutral">

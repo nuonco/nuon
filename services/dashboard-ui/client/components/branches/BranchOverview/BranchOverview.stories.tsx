@@ -29,7 +29,7 @@ import { InstallProvider } from '@/providers/install-provider'
 import { WorkflowProvider } from '@/providers/workflow-provider'
 import { BranchOverview } from './BranchOverview'
 import type { TOverviewRollout } from './overview-shared'
-import type { TGroupApprovedVersion } from './group-approved-version'
+import type { TGroupCurrentRun } from './group-current-run'
 import { buildOverviewLoadingStages } from './overview-loading'
 import type { TTrackGroup } from './RolloutTrack'
 
@@ -460,7 +460,6 @@ const changeSections: DiffSectionData[] = [
 
 const changeProps = {
   sections: changeSections,
-  versionLabel: 'v6 → v7',
   previousSha: '9f8e7d6c5b4a',
   sha: rollout.sha,
   message: rollout.commit?.message,
@@ -471,9 +470,7 @@ const changeProps = {
 
 const pageChangeProps = {
   ...changeProps,
-  versionLabel: undefined,
-  previousSha: undefined,
-  sha: undefined,
+  showCommit: false,
 }
 
 const changes = <TemplateChangesButton {...changeProps} />
@@ -507,7 +504,6 @@ const props = {
   configChangesKey: 'v6-v7-cache',
   buildRows: completedBuilds,
   groups,
-  versionLabel: 'v6 → v7',
   loadingStages: buildOverviewLoadingStages({
     steps: [
       { id: 'fetch', name: 'fetch commit', status: { status: 'success' } },
@@ -527,17 +523,17 @@ const props = {
   }),
   rolloutHref: '#rollout',
   groupHref: (id: string) => `#rollout/groups/${id}`,
-  approvedVersions: {
+  currentRuns: {
     canary: {
-      version: 12,
+      runHref: '#rollout/runs/wf-129',
       source: { kind: 'tag', tag: 'v1.4.0' },
       sha: 'c0ffee1234567890',
       message: 'Cut the v1.4.0 release',
       author: 'Avery Chen',
       createdAt: '2026-10-14T16:00:00Z',
     },
-    'primary region': {
-      version: 11,
+    primary: {
+      runHref: '#rollout/runs/wf-128',
       source: {
         kind: 'pull-request',
         number: 128,
@@ -548,7 +544,7 @@ const props = {
       author: 'jane@example.com',
       createdAt: '2026-10-15T13:40:00Z',
     },
-  } satisfies Record<string, TGroupApprovedVersion>,
+  } satisfies Record<string, TGroupCurrentRun>,
 }
 
 export const RollingOut = () => <Overview {...props} />
@@ -620,6 +616,23 @@ export const LongCommitMessage = () => (
           url: 'https://github.com/acme/platform/pull/482',
         },
       },
+    }}
+    currentRuns={{
+      canary: {
+        runHref: '#rollout/runs/wf-482',
+        source: {
+          kind: 'pull-request',
+          number: 482,
+          url: 'https://github.com/acme/platform/pull/482',
+        },
+        sha: 'a1b2c3d4e5f6',
+        message:
+          'feat(platform): add multi-region redis cache component with per-group override values, pod disruption budgets, and automated failover checks (#482)\n\nSplits inputs into per-group folders so each install only overrides what it needs.',
+        author: 'alexandra.chen@example.com',
+        createdAt: '2026-10-15T13:40:00Z',
+      },
+      primary: 'Mixed',
+      remaining: 'Unavailable',
     }}
   />
 )
@@ -843,10 +856,10 @@ const fleetGroups: TTrackGroup[] = [
 ]
 
 const fleetVersion = (
-  version: number,
+  runNum: number,
   message: string
-): TGroupApprovedVersion => ({
-  version,
+): TGroupCurrentRun => ({
+  runHref: `#runs/wf-fleet-${runNum}`,
   source: {
     kind: 'pull-request',
     number: 482,
@@ -875,10 +888,10 @@ export const FourGroups = () => (
       sha: rollout.sha,
       groupStatuses: fleetGroups.map((group) => group.status),
     })}
-    approvedVersions={{
+    currentRuns={{
       canary: fleetVersion(12, 'Cut the v1.4.0 release'),
       staging: fleetVersion(11, 'Roll the cache out to staging'),
-      'us east': fleetVersion(11, 'Roll the cache out to US east'),
+      'us-east': fleetVersion(11, 'Roll the cache out to US east'),
       production: fleetVersion(10, 'Roll the cache out to production'),
     }}
   />

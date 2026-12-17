@@ -342,8 +342,8 @@ export const ResourceTable = ({
                       heading={
                         <Text variant="subtext" theme="neutral">
                           {outOfConfig.length === 1
-                            ? "1 deployed resource isn't in this configuration. Reconcile leaves it as it is."
-                            : `${outOfConfig.length} deployed resources aren't in this configuration. Reconcile leaves them as they are.`}
+                            ? "1 deployed resource isn't in the target run. Reconcile leaves it as it is."
+                            : `${outOfConfig.length} deployed resources aren't in the target run. Reconcile leaves them as they are.`}
                         </Text>
                       }
                     >
@@ -408,7 +408,7 @@ const StackStatus = ({ resource }: { resource: TInstallReconcileResource }) => {
   if (resource.category === 'in-sync') {
     return (
       <Tooltip
-        tipContent="The applied stack template matches the desired configuration. Nuon doesn’t monitor stack infrastructure for drift."
+        tipContent="The applied stack template matches the target run. Nuon doesn’t monitor stack infrastructure for drift."
         tipContentClassName="max-w-xs whitespace-normal"
       >
         <Status status="success">

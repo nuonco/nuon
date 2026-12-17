@@ -152,7 +152,6 @@ export const InstallStackContainer = () => {
 
   return (
     <InstallStack
-      configVersion={appConfig?.version}
       stackName={appStack?.name}
       stackType={appStack?.type}
       nestedStacks={nestedStacks}

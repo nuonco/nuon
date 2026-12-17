@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Cron } from '@/components/common/Cron'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -100,16 +99,11 @@ export const ComponentConfigDetails = ({
   ...source
 }: IComponentConfigDetails) => (
   <>
-    <div className="flex flex-wrap items-center gap-3">
-      {config?.type ? (
+    {config?.type ? (
+      <div className="flex flex-wrap items-center gap-3">
         <ComponentType type={config.type} variant="subtext" />
-      ) : null}
-      {config?.version ? (
-        <Badge size="sm" theme="neutral" variant="code">
-          v{config.version}
-        </Badge>
-      ) : null}
-    </div>
+      </div>
+    ) : null}
     <InstallConfigSource behind={behind} {...source} />
     {isLoadingConfig ? (
       <Loading />
@@ -188,7 +182,7 @@ const ComponentConfigPanelBody = ({
 export const ComponentConfigPanel = ({
   appliedConfigId,
   componentId,
-  emptyMessage = 'This component is not in the app config this install is using.',
+  emptyMessage = "This component is not in this install's current branch run.",
   name,
   ...props
 }: {
