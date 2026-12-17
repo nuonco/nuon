@@ -4,13 +4,11 @@ description: "Migrate your app template from Nuon CLI-driven syncs to App Branch
 keywords: ["app branch migration", "migrate to app branches", "install groups", "deployment groups", "control plane sync", "branch.toml", "PR previews"]
 ---
 
-App Branches were introduced in [changelog 040](/updates/040-app-branches). Use this guide to migrate from `nuon apps sync` to app branches and install groups.
-
-*Shortcut: Ask Nuon to enable the feature flag, then run `nuon apps sync`. The CLI walks you through the migration.*
+App Branches were introduced in [changelog 040](/updates/040-app-branches). Use this guide to migrate from CLI-driven syncs to app branches and install groups.
 
 ## What's changing
 
-Previously, running `nuon apps sync` validated, synced, and built your app template directly from the Nuon CLI.
+Previously, the Nuon CLI validated, synced, and built your app template directly.
 
 With App Branches, Nuon directly fetches your app template Git repository and syncs it to the Nuon control plane. This unlocks features like automated previews and install rollouts.
 
