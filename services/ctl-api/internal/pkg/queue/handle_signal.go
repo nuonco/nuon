@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 	"go.uber.org/zap"
 
@@ -61,17 +62,21 @@ func (q *queue) handleQueueSignal(ctx workflow.Context, queueRef QueueRef) error
 			zap.String("status", string(queueSignal.Status.Status)))
 	}
 
-	// Mark the signal as dequeued with timestamp
-	_ = statusactivities.LocalAwaitUpdateQueueSignalStatusV2(ctx, statusactivities.UpdateQueueSignalStatusV2Request{
-		QueueSignalID: queueSignal.ID,
-		Status:        app.StatusInProgress,
-		Metadata: map[string]any{
-			"dequeued_at": workflow.Now(ctx).UTC().Format(time.RFC3339),
-		},
-	})
-
 	var signalErr error
-	signalErr = q.processQueueSignal(ctx, l, queueSignal, queueRef)
+	var resumed bool
+	if q.recoverExecuting && queueSignal.Status.Status == app.StatusInProgress {
+		resumed, signalErr = awaitExecute(ctx, queueSignal.ID, queueSignal.Workflow.RunID, 0, true)
+	}
+	if !resumed {
+		_ = statusactivities.LocalAwaitUpdateQueueSignalStatusV2(ctx, statusactivities.UpdateQueueSignalStatusV2Request{
+			QueueSignalID: queueSignal.ID,
+			Status:        app.StatusInProgress,
+			Metadata: map[string]any{
+				"dequeued_at": workflow.Now(ctx).UTC().Format(time.RFC3339),
+			},
+		})
+		signalErr = q.processQueueSignal(ctx, l, queueSignal, queueRef)
+	}
 	if signalErr != nil {
 		// Cancellation is a domain outcome, not a dispatch failure — the
 		// cancel handler already persisted StatusCancelled; never stamp
@@ -120,10 +125,13 @@ func (q *queue) processQueueSignal(ctx workflow.Context, l *zap.Logger, queueSig
 	}
 
 	// Persist the handler's RunID for recovery.
-	_ = activities.LocalAwaitUpdateQueueSignalRunID(ctx, &activities.UpdateQueueSignalRunIDRequest{
+	err = activities.LocalAwaitUpdateQueueSignalRunID(ctx, &activities.UpdateQueueSignalRunIDRequest{
 		QueueSignalID: queueSignal.ID,
 		RunID:         readyResp.RunID,
 	})
+	if q.recoverExecuting && err != nil {
+		return errors.Wrap(err, "unable to persist handler run ID")
+	}
 
 	// 2. Validate: send update (accepted-only), wait for callback.
 	validateCB := callback.New(ctx, queueSignal.ID+"-validate")
@@ -143,8 +151,6 @@ func (q *queue) processQueueSignal(ctx workflow.Context, l *zap.Logger, queueSig
 	}
 
 	// 3. Execute: send update (accepted-only), wait for callback.
-	// Derive the timeout from the signal so long-running signals get the full budget.
-	executeTimeout := signal.DeriveTimeout(queueSignal.Signal.Signal)
 	executeCB := callback.New(ctx, queueSignal.ID+"-execute")
 	l.Info("sending execute update")
 	if err := handleractivities.AwaitUpdateWorkflowExecute(ctx, handleractivities.UpdateWorkflowExecuteRequest{
@@ -157,9 +163,62 @@ func (q *queue) processQueueSignal(ctx workflow.Context, l *zap.Logger, queueSig
 		return errors.Wrap(err, "unable to send execute update")
 	}
 
-	if _, err := callback.AwaitWithTimeout(ctx, executeCB, executeTimeout); err != nil {
+	if q.recoverExecuting {
+		_, err = awaitExecute(ctx, queueSignal.ID, readyResp.RunID, readyResp.ExecuteTimeout, false)
+	} else {
+		_, err = callback.AwaitWithTimeout(ctx, executeCB, signal.DeriveTimeout(queueSignal.Signal.Signal))
+	}
+	if err != nil {
 		return errors.Wrap(err, "execute failed")
 	}
 
 	return nil
+}
+
+func awaitExecute(ctx workflow.Context, id, runID string, timeout time.Duration, recovering bool) (bool, error) {
+	ref := callback.New(ctx, id+"-execute")
+	var deadline time.Time
+	if timeout > 0 {
+		deadline = workflow.Now(ctx).Add(timeout)
+	}
+	interval := time.Minute
+	if recovering {
+		interval = 0
+	}
+	for {
+		wait := interval
+		if deadline.After(workflow.Now(ctx)) {
+			wait = min(wait, deadline.Sub(workflow.Now(ctx)))
+		}
+		if wait > 0 {
+			if _, err := callback.AwaitWithTimeout(ctx, ref, wait); !errors.Is(err, callback.ErrAwaitTimeout) {
+				return true, err
+			}
+		}
+		state, err := handleractivities.AwaitInspectExecute(ctx, handleractivities.InspectExecuteRequest{QueueSignalID: id, RunID: runID})
+		if ctx.Err() != nil {
+			return true, ctx.Err()
+		}
+		if err == nil {
+			if state.Missing && recovering {
+				return false, nil
+			}
+			recovering = false
+			switch state.Status {
+			case app.StatusSuccess:
+				return true, nil
+			case app.StatusCancelled:
+				return true, temporal.NewNonRetryableApplicationError(state.Description, callback.CancelledErrType, nil)
+			case app.StatusError:
+				return true, errors.New(state.Description)
+			}
+			if deadline.IsZero() {
+				deadline = state.Deadline
+			}
+			if !state.RunnerActive && !deadline.IsZero() && !workflow.Now(ctx).Before(deadline) {
+				return true, callback.ErrAwaitTimeout
+			}
+		}
+		interval = min(10*time.Minute, max(5*time.Second, interval*2))
+	}
 }

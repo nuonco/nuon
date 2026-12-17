@@ -57,6 +57,7 @@ func (w *Workflows) Queue(ctx workflow.Context, req QueueWorkflowRequest) error 
 		releaseWindow:   req.ReleaseWindow,
 		inFlightSignals: make(map[string]bool),
 	}
+	q.recoverExecuting = workflow.GetVersion(ctx, "queue-recover-executing", workflow.DefaultVersion, 1) == 1
 	if q.state == nil {
 		q.state = &QueueState{
 			QueueRefs: make([]QueueRef, 0),
@@ -95,6 +96,8 @@ type queue struct {
 	queueID string
 
 	releaseWindow *ReleaseWindow
+
+	recoverExecuting bool
 
 	ready       bool
 	stopped     bool

@@ -1,10 +1,13 @@
 package queue
 
 import (
+	"sort"
+
 	"github.com/pkg/errors"
 	"go.temporal.io/sdk/workflow"
 	"go.uber.org/zap"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/activities"
 )
@@ -20,6 +23,11 @@ func (w *queue) requeueSignals(ctx workflow.Context) error {
 	queueSignals, err := activities.AwaitGetQueueSignalsByQueueID(ctx, w.queueID)
 	if err != nil {
 		return errors.Wrap(err, "unable to get queue signals")
+	}
+	if w.recoverExecuting {
+		sort.SliceStable(queueSignals, func(i, j int) bool {
+			return queueSignals[i].Status.Status == app.StatusInProgress && queueSignals[j].Status.Status != app.StatusInProgress
+		})
 	}
 	for _, queueSignal := range queueSignals {
 		if w.inFlightSignals[queueSignal.ID] {

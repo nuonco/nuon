@@ -9,30 +9,38 @@ import (
 	"go.uber.org/fx"
 	"gorm.io/gorm"
 
+	"github.com/nuonco/nuon/pkg/metrics"
 	temporalclient "github.com/nuonco/nuon/pkg/temporal/client"
 	"github.com/nuonco/nuon/pkg/workflows"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/handler"
 )
 
 type Params struct {
 	fx.In
 
-	V       *validator.Validate
-	DB      *gorm.DB `name:"psql"`
-	TClient temporalclient.Client
+	V          *validator.Validate
+	DB         *gorm.DB `name:"psql"`
+	TClient    temporalclient.Client
+	MW         metrics.Writer
+	AcctClient *account.Client
 }
 
 type Activities struct {
-	v       *validator.Validate
-	db      *gorm.DB `name:"psql"`
-	tclient temporalclient.Client
+	v          *validator.Validate
+	db         *gorm.DB `name:"psql"`
+	tclient    temporalclient.Client
+	mw         metrics.Writer
+	acctClient *account.Client
 }
 
 func New(params Params) *Activities {
 	return &Activities{
-		v:       params.V,
-		db:      params.DB,
-		tclient: params.TClient,
+		v:          params.V,
+		db:         params.DB,
+		tclient:    params.TClient,
+		mw:         params.MW,
+		acctClient: params.AcctClient,
 	}
 }
 
