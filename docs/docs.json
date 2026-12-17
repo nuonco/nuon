@@ -432,7 +432,7 @@
         "icon": "clock-rotate-left",
         "pages": [
           "updates/updates",
-          "updates/047-access-editor-service-accounts",
+          "updates/047-team-access-editor",
           "updates/046-app-roles-path-filters",
           "updates/045-fleet-view-reconciliation-private-registries",
           "updates/044-scoped-credentials-drift-resolution",
