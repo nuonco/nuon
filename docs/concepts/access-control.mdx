@@ -29,7 +29,7 @@ Start with the narrowest role and scope that cover the task.
 | Create apps and manage releases across the org | Org Editor | Organization |
 | Manage team access and credentials | Org Admin | Organization |
 
-To include every current and future app or install in your organization, choose **All apps** or **All installs**. In the CLI, use `--scope-kind app` or `--scope-kind install` with `--scope-id='*'`.
+To include every current and future app or install in your organization, choose **All apps** or **All installs**. In the CLI, pass `--all-apps` or `--all-installs`.
 
 <Warning>
 **Editors can tear down infrastructure.** Install Editor, App Editor, and Org Editor can run teardown operations within their scope. Deleting or forgetting the records in Nuon is a separate permission that requires an Admin role.
@@ -101,7 +101,7 @@ Assign these roles to one install, all installs, one app, all apps, or the org. 
 | Tear down infrastructure | No | Yes | Yes |
 | Delete or forget install and component records | No | No | Yes |
 
-The CLI keys are `install_reader`, `install_editor`, and `install_admin`. Only Org Admin can run ad hoc actions or notebook cells. To inspect the permissions in your org, open **View permissions** in the [Team editor](/guides/team-management) or run [`nuon roles catalog`](/cli-commands#manage-role-assignments-with-the-cli).
+The CLI keys are `install_reader`, `install_editor`, and `install_admin`. Only Org Admin can run ad hoc actions or notebook cells. To inspect a role's permissions in your org, open **View permissions** in the [Team editor](/guides/team-management) or run `nuon roles get <role>` (see `nuon roles list`).
 
 ## Troubleshoot access issues
 
