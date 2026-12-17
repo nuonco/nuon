@@ -34,11 +34,21 @@ func SetJSONOutput(v bool) { jsonOutput = v }
 
 func jsonOutputEnabled() bool { return jsonOutput }
 
+var machineErrorEmitted bool
+
+// MachineErrorEmitted reports whether an agent or JSON error has already been
+// written to stdout in this invocation.
+func MachineErrorEmitted() bool { return machineErrorEmitted }
+
+// ResetMachineErrorEmitted clears the emitted flag between invocations or tests.
+func ResetMachineErrorEmitted() { machineErrorEmitted = false }
+
 func emitAgentSuccess(data interface{}) {
 	emitAgent(agentEnvelope{OK: true, Data: data})
 }
 
 func emitAgentError(err error) error {
+	machineErrorEmitted = true
 	code, msg := classifyError(err)
 	emitAgent(agentEnvelope{Error: &agentError{Code: code, Message: msg}})
 	return err
