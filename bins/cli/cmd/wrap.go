@@ -55,5 +55,9 @@ func (c *cli) wrapCmdWithExitCode(f cobraRunECommandExitCode) cobraRunCommand {
 // report in Execute.
 func (c *cli) exit(code int) {
 	telemetry.Send(c.cfg, false, time.Since(c.start))
+	if c.exitFunc != nil {
+		c.exitFunc(code)
+		return
+	}
 	os.Exit(code)
 }
