@@ -38,6 +38,7 @@ func PrintJSONError(err error) error {
 }
 
 func emitJSONError(err error) error {
+	machineErrorEmitted = true
 	// Construct a stack trace if this error doesn't already have one
 	if !errs.HasNuonStackTrace(err) {
 		err = withstack.WithStackDepth(err, 1)

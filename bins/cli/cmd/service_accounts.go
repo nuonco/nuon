@@ -52,7 +52,7 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 	createCmd := &cobra.Command{
 		Use:         "create",
 		Short:       "Create a service account for the current org",
-		Long:        "Create a service account with a scoped Nuon role (--role or --role-id with a scope flag) or multiple assignments via --bindings-file.\n\nCompatibility: omitting scope flags with --role accepts org-wide presets (org_admin or org_read_only).",
+		Long:        "Create a service account with a Nuon role (--role or --role-id) and a scope flag (--org, --app-id, --install-id, --all-apps, or --all-installs), or with multiple assignments via --bindings-file. Run `nuon roles list` for role keys.",
 		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.serviceAccounts
