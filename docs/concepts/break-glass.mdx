@@ -108,7 +108,7 @@ command = "aws eks update-cluster-version --name $CLUSTER_NAME --kubernetes-vers
 CLUSTER_NAME = "{{.nuon.sandbox.outputs.cluster.name}}"
 ```
 
-To use the role for a single run, pick it in the dashboard's role selector or pass `--role-name` to
+To use the role for a single run, pick it in the dashboard's role selector or pass `--operation-role` to
 `nuon actions create-run`.
 
 ## Run actions when access is granted
