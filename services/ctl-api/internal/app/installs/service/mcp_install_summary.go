@@ -62,15 +62,15 @@ type mcpInstallSummaryInputRow struct {
 }
 
 type mcpInstallVersion struct {
-	CurrentAppConfigID  string                   `json:"current_app_config_id,omitempty"`
-	AppliedAppConfigID  string                   `json:"applied_app_config_id,omitempty"`
-	ExpectedAppConfigID string                   `json:"expected_app_config_id,omitempty"`
-	Status              string                   `json:"status,omitempty"`
-	AppliedCommit       *mcpInstallVersionCommit `json:"applied_commit,omitempty"`
-	ExpectedCommit      *mcpInstallVersionCommit `json:"expected_commit,omitempty"`
+	CurrentAppConfigID  string                `json:"current_app_config_id,omitempty"`
+	AppliedAppConfigID  string                `json:"applied_app_config_id,omitempty"`
+	ExpectedAppConfigID string                `json:"expected_app_config_id,omitempty"`
+	Status              string                `json:"status,omitempty"`
+	AppliedRun          *mcpInstallVersionRun `json:"applied_run,omitempty"`
+	DesiredRun          *mcpInstallVersionRun `json:"desired_run,omitempty"`
 }
 
-type mcpInstallVersionCommit struct {
+type mcpInstallVersionRun struct {
 	SHA       string `json:"sha,omitempty"`
 	RunID     string `json:"run_id,omitempty"`
 	Message   string `json:"message,omitempty"`
@@ -153,8 +153,8 @@ func (s *service) mcpInstallSummary(ctx context.Context, _ *mcp.CallToolRequest,
 			AppliedAppConfigID:  install.AppConfigRef.AppliedConfigID,
 			ExpectedAppConfigID: install.AppConfigRef.ExpectedConfigID,
 			Status:              versionOverview.BranchTracking.Status,
-			AppliedCommit:       mcpInstallVersionCommitFrom(versionOverview.BranchTracking.AppliedCommit),
-			ExpectedCommit:      mcpInstallVersionCommitFrom(versionOverview.BranchTracking.ExpectedCommit),
+			AppliedRun:          mcpInstallVersionRunFrom(versionOverview.BranchTracking.AppliedRun),
+			DesiredRun:          mcpInstallVersionRunFrom(versionOverview.BranchTracking.DesiredRun),
 		},
 		Components:               components,
 		Health:                   health,
@@ -169,19 +169,19 @@ func (s *service) mcpInstallSummary(ctx context.Context, _ *mcp.CallToolRequest,
 	})
 }
 
-func mcpInstallVersionCommitFrom(commit *InstallOverviewCommit) *mcpInstallVersionCommit {
-	if commit == nil {
+func mcpInstallVersionRunFrom(run *InstallOverviewCommit) *mcpInstallVersionRun {
+	if run == nil {
 		return nil
 	}
-	result := &mcpInstallVersionCommit{
-		SHA:       commit.SHA,
-		RunID:     commit.RunID,
-		Message:   commit.Message,
-		Author:    commit.Author,
-		RunStatus: commit.RunStatus,
+	result := &mcpInstallVersionRun{
+		SHA:       run.SHA,
+		RunID:     run.RunID,
+		Message:   run.Message,
+		Author:    run.Author,
+		RunStatus: run.RunStatus,
 	}
-	if commit.CreatedAt != nil {
-		result.CreatedAt = apiPkg.MCPTime(*commit.CreatedAt)
+	if run.CreatedAt != nil {
+		result.CreatedAt = apiPkg.MCPTime(*run.CreatedAt)
 	}
 	return result
 }
