@@ -47,7 +47,8 @@ jobs:
   test:
     name: 🌏 test
     needs: changes
-    if: ${{ needs.changes.outputs.pkg == 'true' }}
+    # Self-hosted runners hold AWS credentials, so fork PR code must never run on them.
+    if: ${{ needs.changes.outputs.pkg == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: build-only
     env:
       NO_REMOTE_BUILDKIT: ${{ contains(github.event.pull_request.labels.*.name, 'no-remote-buildkit') }}
