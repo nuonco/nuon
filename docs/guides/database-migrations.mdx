@@ -327,7 +327,7 @@ REGION   = "{{ .nuon.install_stack.outputs.region }}"
 
 <Warning>
   If the role is switched off, this action runs as the default role and fails with permission errors. To fail fast
-  instead, pick the role for the run: `nuon actions create-run -i <install> -w db_resize --role-name <role>`.
+  instead, pick the role for the run: `nuon actions create-run -i <install> -w db_resize --operation-role <role>`.
 </Warning>
 
 For Google Cloud and Azure role fields, and how your customer switches a role on, see
