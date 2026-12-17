@@ -1,7 +1,6 @@
 package service
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -73,7 +72,7 @@ type AppFleetResponse struct {
 
 // @ID						GetAppFleet
 // @Summary				app fleet summary, branches, and install groups
-// @Description			Returns the app's installs grouped by app branch and install group, with counts per lane and the first installs of each group. Without filters, every app branch and configured install group is listed, including ones with no installs. Filters apply to counts and to the returned installs. Rollout compares each install's applied app config against the target run of its branch.
+// @Description			Returns the app's installs grouped by app branch and install group, with counts per lane and the first installs of each group. Without filters, every app branch and configured install group is listed, including ones with no installs. Filters apply to counts and to the returned installs. Rollout compares each install's applied app config against its desired app config (app_config_id).
 // @Param					app_id			path	string	true	"app ID"
 // @Param					q				query	string	false	"search by install name or ID"
 // @Param					labels			query	string	false	"label filter (key:value,key:value; value * matches key presence)"
@@ -141,10 +140,6 @@ func (s *service) getAppFleet(ctx *gin.Context, orgID, appID string, f fleetFilt
 		if err != nil {
 			return err
 		}
-		targetsJSON, err := fleetTargetsJSON(branches.targets)
-		if err != nil {
-			return err
-		}
 		configs, err := fleetGroupConfigs(tx, orgID, appID)
 		if err != nil {
 			return err
@@ -152,7 +147,7 @@ func (s *service) getAppFleet(ctx *gin.Context, orgID, appID string, f fleetFilt
 
 		view := fleetViewName(tx)
 
-		countsSQL, countsArgs, err := fleetCountsSQL(view, targetsJSON, orgID, appID, f)
+		countsSQL, countsArgs, err := fleetCountsSQL(view, orgID, appID, f)
 		if err != nil {
 			return err
 		}
@@ -161,7 +156,7 @@ func (s *service) getAppFleet(ctx *gin.Context, orgID, appID string, f fleetFilt
 			return fmt.Errorf("unable to count installs: %w", err)
 		}
 
-		topSQL, topArgs, err := fleetTopPerGroupSQL(view, targetsJSON, orgID, appID, f, perGroup)
+		topSQL, topArgs, err := fleetTopPerGroupSQL(view, orgID, appID, f, perGroup)
 		if err != nil {
 			return err
 		}
@@ -228,18 +223,6 @@ WHERE b.org_id = ? AND b.app_id = ? AND b.deleted_at = 0`,
 		}
 	}
 	return out, nil
-}
-
-func fleetTargetsJSON(targets map[string]AppFleetTargetRun) (string, error) {
-	configs := make(map[string]string, len(targets))
-	for branchID, target := range targets {
-		configs[branchID] = target.AppConfigID
-	}
-	raw, err := json.Marshal(configs)
-	if err != nil {
-		return "", fmt.Errorf("unable to encode target configs: %w", err)
-	}
-	return string(raw), nil
 }
 
 type fleetGroupConfig struct {
