@@ -55,7 +55,7 @@ jobs:
       semver: ${{ steps.semver.outputs.nextStrict }}
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6.1.0
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.inputs.branch }}
           fetch-depth: 0
@@ -88,7 +88,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6.1.0
+        uses: actions/checkout@v7.0.1
         with:
           sparse-checkout: .github/actions/await-ctl-api-integration
 
