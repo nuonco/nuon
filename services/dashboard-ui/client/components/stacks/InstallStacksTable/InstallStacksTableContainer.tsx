@@ -25,8 +25,6 @@ export const InstallStacksTableContainer = ({
   return (
     <InstallStacksTable
       versions={stack?.versions ?? []}
-      orgId={org?.id}
-      appId={install?.app_id}
       isLoading={isLoading}
     />
   )

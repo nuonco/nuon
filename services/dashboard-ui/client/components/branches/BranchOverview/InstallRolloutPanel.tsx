@@ -35,7 +35,8 @@ const RunLine = ({
   emptyText?: string
 }) => {
   const sha = run?.vcs_connection_commit?.sha ?? run?.head_sha
-  const message = run?.vcs_connection_commit?.message?.split('\n')[0]
+  const message = run?.vcs_connection_commit?.message?.trim()?.split('\n')[0]?.trim()
+  const author = run?.vcs_connection_commit?.author_name
   const createdAt = run?.vcs_connection_commit?.created_at ?? run?.created_at
   return (
     <div className="flex min-w-0 items-start gap-3">
@@ -44,12 +45,17 @@ const RunLine = ({
       </Text>
       {run ? (
         <div className="flex min-w-0 flex-col gap-0.5">
-          <Text variant="subtext" className="truncate">
+          <Text variant="subtext" nowrap className="truncate">
             {message || 'No commit message'}
           </Text>
-          <span className="flex items-center gap-2">
-            {sha ? (
+          <span className="flex min-w-0 items-center gap-2">
+            {!message && sha ? (
               <CommitLink sha={sha} repo={repo} textVariant="label" />
+            ) : null}
+            {author ? (
+              <Text variant="label" theme="neutral" nowrap className="truncate">
+                {author}
+              </Text>
             ) : null}
             {createdAt ? (
               <Time

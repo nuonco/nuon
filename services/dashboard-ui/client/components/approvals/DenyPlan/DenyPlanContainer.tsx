@@ -101,7 +101,7 @@ export const DenyPlanModalContainer = ({
         step.metadata?.reconcile_resource_id
           ? {
               ...modalCopy,
-              message: `${modalCopy.message} This decision applies only to “${step.name}”. It does not change the desired configuration.`,
+              message: `${modalCopy.message} This decision applies only to “${step.name}”. It does not change the target run.`,
             }
           : modalCopy
       }

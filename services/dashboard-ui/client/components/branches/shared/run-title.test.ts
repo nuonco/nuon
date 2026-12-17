@@ -58,13 +58,13 @@ describe('getRunTitle', () => {
     expect(getRunTitle(workflow)).toBe('Preview run')
   })
 
-  test('keeps the manual app config title for non-preview runs', () => {
+  test('uses the manual branch run title for non-preview runs', () => {
     const workflow = {
       type: 'app_branches_manual_update',
       app_branch_runs: [{}],
     } as TInstallWorkflow
 
-    expect(getRunTitle(workflow)).toBe('Manual app config update')
+    expect(getRunTitle(workflow)).toBe('Manual branch run')
   })
 
   test('uses trigger titles for manual and push runs', () => {

@@ -13,7 +13,6 @@ export {
   TemplateChangesButton,
   TemplateChangesContent,
 } from './TemplateChangesButton'
-export { useConfigVersionLabel } from './use-config-version-label'
 export {
   configChanges,
   type TConfigSourceFile,

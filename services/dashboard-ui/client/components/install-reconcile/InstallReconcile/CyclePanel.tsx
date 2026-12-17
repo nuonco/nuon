@@ -97,11 +97,11 @@ const Sources = ({
   return (
     <div className="flex flex-col gap-3">
       {summarizeConfig && configCount ? (
-        <LabeledValue label="Configuration">
+        <LabeledValue label="Branch runs">
           <Text variant="subtext">
             {configCount === 1
-              ? '1 configuration update'
-              : `${configCount} configuration updates`}
+              ? '1 branch run update'
+              : `${configCount} branch run updates`}
           </Text>
         </LabeledValue>
       ) : null}
@@ -508,28 +508,41 @@ export const CyclePanel = ({
               </Text>
             </LabeledValue>
           ) : null}
-          {run.branch_run ? (
-            <LabeledValue label="Configuration">
-              <span className="flex flex-col gap-1">
-                {branch ? (
-                  <Link href={branch} variant="inline">
-                    <Text as="span" family="mono" variant="subtext">
-                      {run.branch_run.sha?.slice(0, 8) || run.branch_run.run_id}
+          {run.branch_run ? (() => {
+            const subject = run.branch_run.message?.split('\n')[0]?.trim()
+            const fallback =
+              run.branch_run.sha?.slice(0, 8) || run.branch_run.run_id
+            const label = subject || fallback
+            return (
+              <LabeledValue label="Branch run">
+                <span className="flex flex-col gap-0.5">
+                  {branch ? (
+                    <Link href={branch} variant="inline">
+                      <Text
+                        as="span"
+                        family={subject ? undefined : 'mono'}
+                        variant="subtext"
+                      >
+                        {label}
+                      </Text>
+                    </Link>
+                  ) : (
+                    <Text
+                      family={subject ? undefined : 'mono'}
+                      variant="subtext"
+                    >
+                      {label}
                     </Text>
-                  </Link>
-                ) : (
-                  <Text family="mono" variant="subtext">
-                    {run.branch_run.sha?.slice(0, 8) || run.branch_run.run_id}
-                  </Text>
-                )}
-                {run.branch_run.message ? (
-                  <Text variant="subtext" theme="neutral">
-                    {run.branch_run.message.split('\n')[0]}
-                  </Text>
-                ) : null}
-              </span>
-            </LabeledValue>
-          ) : null}
+                  )}
+                  {run.branch_run.author ? (
+                    <Text variant="label" theme="neutral">
+                      {run.branch_run.author}
+                    </Text>
+                  ) : null}
+                </span>
+              </LabeledValue>
+            )
+          })() : null}
         </div>
 
         {run.predecessor ? (
