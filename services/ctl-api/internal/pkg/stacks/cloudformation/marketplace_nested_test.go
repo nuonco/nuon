@@ -24,6 +24,91 @@ Resources:
       Roles: [!Ref ExistingRole]
 `},
 		"json": {template: `{"Resources": {"Bucket": {"Type": "AWS::S3::Bucket"}}}`},
+		"service role": {template: `
+Resources:
+  Operator:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${NuonInstallID}-egress"
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: network-connectors.lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSLambdaNetworkConnectorOperatorPolicy"
+`},
+		"service role not named after the install": {template: `
+Resources:
+  Operator:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: acme-egress
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: network-connectors.lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSLambdaNetworkConnectorOperatorPolicy"
+`, wantErr: `is not named after the install ID`},
+		"service role for another service": {template: `
+Resources:
+  Operator:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${NuonInstallID}-egress"
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSLambdaNetworkConnectorOperatorPolicy"
+`, wantErr: `declares IAM resource "Operator"`},
+		"service role an account can assume": {template: `
+Resources:
+  Operator:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${NuonInstallID}-egress"
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: network-connectors.lambda.amazonaws.com, AWS: "111122223333"}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSLambdaNetworkConnectorOperatorPolicy"
+`, wantErr: `declares IAM resource "Operator"`},
+		"service role with another policy": {template: `
+Resources:
+  Operator:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${NuonInstallID}-egress"
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: network-connectors.lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess"
+`, wantErr: `declares IAM resource "Operator"`},
+		"service role with an inline policy": {template: `
+Resources:
+  Operator:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${NuonInstallID}-egress"
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: network-connectors.lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSLambdaNetworkConnectorOperatorPolicy"
+      Policies: [{PolicyName: x, PolicyDocument: {}}]
+`, wantErr: `declares IAM resource "Operator"`},
 		"role with short-form intrinsics": {template: `
 Resources:
   Escape:
@@ -101,7 +186,7 @@ Resources:
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			err := ValidateMarketplaceCustomNestedTemplate("custom-acme.yaml", []byte(tc.template))
+			err := ValidateMarketplaceCustomNestedTemplate("custom-acme.yaml", []byte(tc.template), []string{"NuonInstallID"})
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 				return

@@ -3,6 +3,7 @@ package cloudformation
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -14,23 +15,47 @@ var customNestedAllowedIAMTypes = map[string]bool{
 	"AWS::IAM::ServiceLinkedRole": true,
 }
 
+// nestedServiceRoles are the roles a custom nested stack may create: one AWS service assumes
+// them, with only these AWS managed policies. Such a role needs no permissions boundary,
+// because no principal in the account can assume it, and the runner's own policies only
+// attach policies to roles that carry a workload boundary.
+var nestedServiceRoles = map[string][]string{
+	"network-connectors.lambda.amazonaws.com": {"AWSLambdaNetworkConnectorOperatorPolicy"},
+}
+
+var nestedServiceRoleProperties = map[string]bool{
+	"RoleName": true, "Description": true, "AssumeRolePolicyDocument": true, "ManagedPolicyArns": true, "Tags": true,
+}
+
 var nestedForbiddenTypes = map[string]bool{
 	"AWS::CloudFormation::Stack":    true,
 	"AWS::CloudFormation::StackSet": true,
 }
 
 // ValidateMarketplaceCustomNestedTemplate rejects a vendor custom nested stack that
-// declares IAM identities or policies, further nested stacks, or transforms. Nested
+// declares IAM identities or policies other than nestedServiceRoles, further nested stacks,
+// or transforms. identityParams are as in ValidateMarketplaceNuonNestedTemplate. Nested
 // stacks run under the same Quick Launch role as the root, which may create and change
 // roles named after the install or runner ID without a permissions boundary, and the
 // workload boundary is only attached to roles in the root template.
-func ValidateMarketplaceCustomNestedTemplate(name string, templateBytes []byte) error {
+func ValidateMarketplaceCustomNestedTemplate(name string, templateBytes []byte, identityParams []string) error {
 	resources, err := marketplaceNestedResources(name, templateBytes)
 	if err != nil {
 		return err
 	}
+	params := map[string]bool{}
+	for _, p := range identityParams {
+		params[p] = true
+	}
 	for _, logicalID := range sortedKeys(resources) {
 		typ := resources[logicalID].typ
+		if typ == "AWS::IAM::Role" && isNestedServiceRole(resources[logicalID].body) {
+			props, _ := resources[logicalID].body["Properties"].(map[string]any)
+			if !nameStartsWithParam(props["RoleName"], params) {
+				return fmt.Errorf("custom nested stack %q role %q is not named after the install ID, so the AWS Marketplace Quick Launch role cannot create it: set RoleName to !Sub ${NuonInstallID}-<name>", name, logicalID)
+			}
+			continue
+		}
 		if strings.HasPrefix(typ, "AWS::IAM::") && !customNestedAllowedIAMTypes[typ] {
 			return fmt.Errorf("custom nested stack %q declares IAM resource %q (%s); AWS Marketplace installs cannot bound roles or policies in nested stacks, move it to the app's roles config", name, logicalID, typ)
 		}
@@ -39,6 +64,54 @@ func ValidateMarketplaceCustomNestedTemplate(name string, templateBytes []byte) 
 		}
 	}
 	return nil
+}
+
+func isNestedServiceRole(body map[string]any) bool {
+	props, _ := body["Properties"].(map[string]any)
+	for key := range props {
+		if !nestedServiceRoleProperties[key] {
+			return false
+		}
+	}
+	trust, _ := props["AssumeRolePolicyDocument"].(map[string]any)
+	statements, _ := trust["Statement"].([]any)
+	if len(statements) != 1 {
+		return false
+	}
+	stmt, _ := statements[0].(map[string]any)
+	for key := range stmt {
+		switch key {
+		case "Sid", "Effect", "Principal", "Action", "Condition":
+		default:
+			return false
+		}
+	}
+	principal, _ := stmt["Principal"].(map[string]any)
+	services := extractAnyList(principal["Service"])
+	actions := extractAnyList(stmt["Action"])
+	if len(principal) != 1 || len(services) != 1 || len(actions) != 1 || actions[0] != "sts:AssumeRole" {
+		return false
+	}
+	service, _ := services[0].(string)
+	allowed, ok := nestedServiceRoles[service]
+	if !ok {
+		return false
+	}
+	policies, isList := props["ManagedPolicyArns"].([]any)
+	if props["ManagedPolicyArns"] != nil && !isList {
+		return false
+	}
+	for _, p := range policies {
+		arn, _ := p.(string)
+		if node, isMap := p.(map[string]any); isMap && len(node) == 1 {
+			arn, _ = node["Fn::Sub"].(string)
+		}
+		policy, found := strings.CutPrefix(strings.Replace(arn, "${AWS::Partition}", "aws", 1), "arn:aws:iam::aws:policy/")
+		if !found || !slices.Contains(allowed, policy) {
+			return false
+		}
+	}
+	return true
 }
 
 // NestedTemplateKind says which Nuon nested template is being validated.
