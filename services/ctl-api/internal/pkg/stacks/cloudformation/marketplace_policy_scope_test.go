@@ -232,6 +232,47 @@ func TestScopeRunnerRolePolicyGapRules(t *testing.T) {
 				{"Effect": "Allow", "Action": []any{"cloudwatch:PutMetricData", "logs:CreateLogDelivery", "logs:DescribeResourcePolicies", "logs:PutResourcePolicy"}, "Resource": "*", "Condition": eq(inRegion)},
 			},
 		},
+		"database snapshots take any name from the install's clusters": {
+			in: map[string]any{"Effect": "Allow", "Action": "rds:CreateDBClusterSnapshot", "Resource": "arn:aws:rds:*:*:cluster-snapshot:*"},
+			want: []map[string]any{
+				{"Effect": "Allow", "Action": "rds:CreateDBClusterSnapshot", "Resource": []any{
+					sub("arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:*:" + scopeInstall + "*"),
+					sub("arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:cluster-snapshot:*"),
+				}},
+			},
+		},
+		"cloud control calls support no tag condition": {
+			in: map[string]any{"Effect": "Allow", "Action": []any{"cloudformation:CreateResource", "cloudformation:DeleteResource"}, "Resource": "*"},
+			want: []map[string]any{
+				{"Effect": "Allow", "Action": []any{"cloudformation:CreateResource", "cloudformation:DeleteResource"}, "Resource": "*", "Condition": eq(inRegion)},
+			},
+		},
+		"record changes on the buyer's own domain are kept": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:ChangeResourceRecordSets", "Resource": "arn:aws:route53:::hostedzone/*",
+				"Condition": map[string]any{"ForAllValues:StringLike": map[string]any{
+					"route53:ChangeResourceRecordSetsNormalizedRecordNames": []any{"_*.__NUON_INPUT_root_domain__", "__NUON_INPUT_root_domain__"},
+				}},
+			},
+			want: []map[string]any{{
+				"Effect": "Allow", "Action": "route53:ChangeResourceRecordSets", "Resource": sub("arn:${AWS::Partition}:route53:::hostedzone/*"),
+				"Condition": map[string]any{"ForAllValues:StringLike": map[string]any{
+					"route53:ChangeResourceRecordSetsNormalizedRecordNames": []any{"_*.__NUON_INPUT_root_domain__", "__NUON_INPUT_root_domain__"},
+				}},
+			}},
+		},
+		"one record name beyond the buyer's domain is confined": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:ChangeResourceRecordSets", "Resource": "arn:aws:route53:::hostedzone/*",
+				"Condition": map[string]any{"ForAllValues:StringLike": map[string]any{
+					"route53:ChangeResourceRecordSetsNormalizedRecordNames": []any{"*.__NUON_INPUT_root_domain__", "*__NUON_INPUT_root_domain__"},
+				}},
+			},
+			want: []map[string]any{{
+				"Effect": "Allow", "Action": "route53:ChangeResourceRecordSets", "Resource": sub("arn:${AWS::Partition}:route53:::hostedzone/*"),
+				"Condition": recordNames,
+			}},
+		},
 		"record changes are confined to the install's names": {
 			in: map[string]any{"Effect": "Allow", "Action": []any{"route53:ChangeResourceRecordSets", "route53:Get*", "route53:List*"}, "Resource": "arn:aws:route53:::hostedzone/*"},
 			want: []map[string]any{
@@ -543,6 +584,24 @@ func TestScopeRunnerRolePolicyAllowsUnscopableReadsInTheStackRegion(t *testing.T
 				{"Effect": "Allow", "Action": "ssm:GetCommandInvocation", "Resource": "*", "Condition": eq(inRegion)},
 			},
 		},
+		"a service's own resource tag key pins the install": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "autoscaling:CreateOrUpdateTags", "Resource": "*",
+				"Condition": eq(map[string]any{"autoscaling:ResourceTag/eks:cluster-name": scopeInstall}),
+			},
+			want: []map[string]any{
+				{"Effect": "Allow", "Action": "autoscaling:CreateOrUpdateTags", "Resource": "*", "Condition": eq(map[string]any{"autoscaling:ResourceTag/eks:cluster-name": scopeInstall})},
+			},
+		},
+		"ssm document reads stay pinned by name": {
+			in: map[string]any{"Effect": "Allow", "Action": "ssm:GetDocument", "Resource": "*"},
+			want: []map[string]any{
+				{"Effect": "Allow", "Action": "ssm:GetDocument", "Resource": []any{
+					sub("arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/*" + scopeInstall + "*"),
+					sub("arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-*"),
+				}},
+			},
+		},
 		"an excepted read does not loosen the changes beside it": {
 			in: map[string]any{"Effect": "Allow", "Action": []any{"ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"}, "Resource": "*"},
 			want: []map[string]any{
@@ -691,6 +750,31 @@ func TestScopeRunnerRolePolicyRejectsUnscopableGrants(t *testing.T) {
 				"Condition": map[string]any{"StringEquals": map[string]any{"aws:PrincipalTag/install": scopeInstall}},
 			},
 			want: "grants route53:DeleteHostedZone",
+		},
+		"user agent does not pin the install": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:DeleteHostedZone", "Resource": "*",
+				"Condition": map[string]any{"StringEquals": map[string]any{"aws:UserAgent": scopeInstall}},
+			},
+			want: "grants route53:DeleteHostedZone",
+		},
+		"request tag does not bypass scoping": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:DeleteHostedZone", "Resource": "*",
+				"Condition": map[string]any{"StringEquals": map[string]any{"aws:RequestTag/install.nuon.co/id": scopeInstall}},
+			},
+			want: "grants route53:DeleteHostedZone",
+		},
+		"stringlike on resource tag does not bypass scoping": {
+			in: map[string]any{
+				"Effect": "Allow", "Action": "route53:DeleteHostedZone", "Resource": "*",
+				"Condition": map[string]any{"StringLike": map[string]any{"aws:ResourceTag/install.nuon.co/id": "*" + scopeInstall + "*"}},
+			},
+			want: "grants route53:DeleteHostedZone",
+		},
+		"batch get secret value cannot be scoped": {
+			in:   map[string]any{"Effect": "Allow", "Action": "secretsmanager:BatchGetSecretValue", "Resource": "*"},
+			want: "grants secretsmanager:BatchGetSecretValue",
 		},
 	}
 	setHostedZoneLifecycle(t, false)

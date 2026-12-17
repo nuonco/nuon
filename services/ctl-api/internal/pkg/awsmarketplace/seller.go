@@ -209,6 +209,10 @@ func StackName(agreementID string) string {
 	return "nuon-install-" + AgreementSuffix(agreementID)
 }
 
+func SubscribeURL(productID string) string {
+	return "https://aws.amazon.com/marketplace/procurement?" + url.Values{"productId": {productID}}.Encode()
+}
+
 func LaunchURL(productID, agreementID string) string {
 	return "https://aws.amazon.com/marketplace/launch?" + url.Values{
 		"agreementId": {agreementID},

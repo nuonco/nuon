@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/awslabs/goformation/v7/cloudformation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -353,8 +354,8 @@ func TestValidateMarketplaceNestedTemplateResourceCount(t *testing.T) {
 		return []byte(b.String())
 	}
 
-	require.NoError(t, ValidateMarketplaceCustomNestedTemplate("custom", nestedOf(maxStackResources)))
-	err := ValidateMarketplaceCustomNestedTemplate("custom", nestedOf(maxStackResources+1))
+	require.NoError(t, ValidateMarketplaceCustomNestedTemplate("custom", nestedOf(maxStackResources), nil))
+	err := ValidateMarketplaceCustomNestedTemplate("custom", nestedOf(maxStackResources+1), nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), fmt.Sprintf(`nested template "custom" has %d resources, over the %d resource CloudFormation limit`, maxStackResources+1, maxStackResources))
 
@@ -380,6 +381,23 @@ Resources:
 	err = ValidateMarketplaceNuonNestedTemplate(NestedTemplateRunner, "runner", []byte(template), []string{"InstallID"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), fmt.Sprintf(`nested template "runner": role InstanceRole has %d characters of inline policies`, maxInlinePolicyChars+1))
+}
+
+// validateTemplateLimits fails the render when the template is over a CloudFormation or
+// IAM limit that CloudFormation only reports once the buyer launches the stack, after
+// which the whole stack rolls back.
+func validateTemplateLimits(tmpl *cloudformation.Template) error {
+	raw, err := tmpl.JSON()
+	if err != nil {
+		return fmt.Errorf("marshal template: %w", err)
+	}
+	var doc struct {
+		Resources map[string]any
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("decode template: %w", err)
+	}
+	return validateResourceLimits("template", doc.Resources, policyDocumentChars)
 }
 
 func TestDefaultInstallStackIsWithinLimits(t *testing.T) {
