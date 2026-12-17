@@ -32,12 +32,10 @@ func (s *Service) CreateInvite(ctx context.Context, email, role, roleID string, 
 			Scope:  assignment.Scope,
 		}}
 	} else if role != "" {
-		switch models.AppRoleType(role) {
-		case models.AppRoleTypeOrgAdmin, models.AppRoleTypeOrgReadOnly:
-			req.RoleType = models.AppRoleType(role)
-		default:
-			return view.Error(&ui.CLIUserError{Msg: fmt.Sprintf("%s needs a scope (--org, --app-id, --install-id, --all-apps, --all-installs, or --scope-kind and --scope-id); only the legacy org_admin and org_read_only presets work without a scope", role)})
+		if !roles.IsLegacyOrgPreset(role) {
+			return view.Error(roles.RoleNeedsScopeError(role))
 		}
+		req.RoleType = models.AppRoleType(role)
 	}
 
 	var invite *models.AppOrgInvite

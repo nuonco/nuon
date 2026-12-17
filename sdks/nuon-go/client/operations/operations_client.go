@@ -981,6 +981,8 @@ type ClientService interface {
 
 	GrantAccountBinding(params *GrantAccountBindingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GrantAccountBindingCreated, error)
 
+	LaunchAWSMarketplaceSubscription(params *LaunchAWSMarketplaceSubscriptionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*LaunchAWSMarketplaceSubscriptionOK, error)
+
 	ListAccountBindings(params *ListAccountBindingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListAccountBindingsOK, error)
 
 	ListCloudConnections(params *ListCloudConnectionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCloudConnectionsOK, error)
@@ -7555,7 +7557,7 @@ func (a *Client) DeprovisionInstallSandbox(params *DeprovisionInstallSandboxPara
 /*
 EnrollAWSMarketplaceSubscription enrolls an a w s marketplace subscription
 
-Verifies an AWS Marketplace registration token and agreement with the app's seller connection, creates the install for the agreement on first call, and shares its launch values with AWS Marketplace. Call it again with the same agreement until status is ready.
+Verifies an AWS Marketplace registration token and agreement with the app's seller connection, creates the install for the agreement on first call, and shares its launch values with AWS Marketplace. To create the install, send one of the returned regions and only the returned inputs. Call it again with the same agreement until status is ready.
 */
 func (a *Client) EnrollAWSMarketplaceSubscription(params *EnrollAWSMarketplaceSubscriptionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*EnrollAWSMarketplaceSubscriptionOK, error) {
 	// NOTE: parameters are not validated before sending
@@ -21190,6 +21192,52 @@ func (a *Client) GrantAccountBinding(params *GrantAccountBindingParams, authInfo
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GrantAccountBinding: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+LaunchAWSMarketplaceSubscription launches an a w s marketplace subscription
+
+Verifies an AWS Marketplace registration token and agreement with the app's seller connection, then reports how far the agreement's install got. While status is inputs_required, send inputs to save them and start the deploy. A failed deploy returns to inputs_required, and sending inputs then starts a new deploy, so send them only when the buyer asks to. Inputs sent in any other status are ignored.
+*/
+func (a *Client) LaunchAWSMarketplaceSubscription(params *LaunchAWSMarketplaceSubscriptionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*LaunchAWSMarketplaceSubscriptionOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewLaunchAWSMarketplaceSubscriptionParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "LaunchAWSMarketplaceSubscription",
+		Method:             "POST",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/launch",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &LaunchAWSMarketplaceSubscriptionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*LaunchAWSMarketplaceSubscriptionOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for LaunchAWSMarketplaceSubscription: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

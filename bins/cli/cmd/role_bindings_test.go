@@ -123,7 +123,7 @@ func TestRoleBindingCommandsHTTPAndOutput(t *testing.T) {
 		"revoke":             {args: []string{"roles", "bindings", "revoke", "--account-id", "account-acme", "--binding-id", "binding-acme"}, getSnapshot: snapshotWithBinding, method: "PUT", path: "/v1/accounts/account-acme/access", body: `{"catalog_revision":"cat-acme","bindings":[]}`, response: snapshotEmpty, tableText: "revoked", status: 200},
 		"access set":         {args: []string{"access", "set", "--account-id", "account-acme", "--yes"}, method: "PUT", path: "/v1/accounts/account-acme/access", body: `{"catalog_revision":"cat-acme","bindings":[{"binding_id":"binding-acme","role_id":"role-acme","scope":{"kind":"app","id":"app-acme"}}]}`, response: snapshotWithBinding, tableText: "binding-acme", status: 200},
 		"scoped create":      {args: []string{"service-accounts", "create", "--name", "acme automation"}, method: "POST", path: "/v1/service-accounts", body: `{"name":"acme automation","bindings":[` + assignment + `]}`, response: `{"id":"account-acme","name":"acme automation","role_bindings":[` + binding + `]}`, tableText: "app-acme", status: 201},
-		"convenience create": {args: []string{"service-accounts", "create", "--name", "acme automation", "--role", "org-admin"}, method: "POST", path: "/v1/service-accounts", body: `{"name":"acme automation","role":"org-admin","bindings":null}`, response: `{"id":"account-acme","name":"acme automation"}`, tableText: "account-acme", status: 201},
+		"convenience create": {args: []string{"service-accounts", "create", "--name", "acme automation", "--role", "org_admin"}, method: "POST", path: "/v1/service-accounts", body: `{"name":"acme automation","role":"org_admin","bindings":null}`, response: `{"id":"account-acme","name":"acme automation"}`, tableText: "account-acme", status: 201},
 	} {
 		for _, format := range []string{OutputTable, OutputJSON, OutputAgent} {
 			t.Run(name+"/"+format, func(t *testing.T) {
@@ -461,6 +461,8 @@ func TestScopeFlagsRejectEmptyAndWildcardShortcutsWithoutMutation(t *testing.T) 
 		"grant wildcard install-id":               {[]string{"roles", "bindings", "grant", "--account-id", "acct-acme", "--role", "install_editor", "--install-id=*"}, "use --all-installs"},
 		"invite wildcard app-id":                  {[]string{"orgs", "invite", "--email", "dev@example.com", "--role", "app_editor", "--app-id=*"}, "use --all-apps"},
 		"sa create wildcard install-id":           {[]string{"service-accounts", "create", "--name", "acme", "--role", "install_editor", "--install-id=*"}, "use --all-installs"},
+		"sa create org_reader without scope":      {[]string{"service-accounts", "create", "--name", "acme", "--role", "org_reader"}, "org_reader needs a scope"},
+		"sa create app_editor without scope":      {[]string{"service-accounts", "create", "--name", "acme", "--role", "app_editor"}, "app_editor needs a scope"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := 0

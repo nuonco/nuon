@@ -32,9 +32,11 @@ func (s *Helpers) ValidateInstallInputs(ctx context.Context, appInputCfg *app.Ap
 	// verify all of the inputs are defined in the app input config
 	appInputNames := map[string]struct{}{}
 	inputTypes := map[string]app.AppInputType{}
+	sensitiveInputs := make(map[string]bool, len(appInputCfg.AppInputs))
 	for _, input := range appInputCfg.AppInputs {
 		appInputNames[input.Name] = struct{}{}
 		inputTypes[input.Name] = input.Type
+		sensitiveInputs[input.Name] = input.Sensitive
 	}
 
 	for name, val := range inputs {
@@ -49,6 +51,10 @@ func (s *Helpers) ValidateInstallInputs(ctx context.Context, appInputCfg *app.Ap
 		// override is rejected here rather than failing mid-deploy.
 		if val != nil {
 			if err := config.ValidateInputValueSyntax(string(inputTypes[name]), *val); err != nil {
+				// the parse error can quote the value
+				if sensitiveInputs[name] {
+					err = fmt.Errorf("not valid %s", inputTypes[name])
+				}
 				return stderr.ErrUser{
 					Err:         err,
 					Description: fmt.Sprintf("input %s has an invalid value: %s", name, err.Error()),
