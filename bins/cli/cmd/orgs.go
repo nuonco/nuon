@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/nuonco/nuon/bins/cli/internal/config"
 	"github.com/nuonco/nuon/bins/cli/internal/services/orgs"
+	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
@@ -22,9 +25,7 @@ func (c *cli) orgsCmd() *cobra.Command {
 		connectionID string
 		userID       string
 		role         string
-		roleID       string
-		scopeKind    string
-		scopeID      string
+		inviteTarget roleScopeFlags
 	)
 
 	orgsCmd := &cobra.Command{
@@ -195,39 +196,74 @@ func (c *cli) orgsCmd() *cobra.Command {
 	createInviteCmd := &cobra.Command{
 		Use:   "invite",
 		Short: "Invite a user to org",
-		Long:  "Invite a user by email to org",
+		Long:  "Invite a user by email with a Nuon role (--role or --role-id) and a scope flag (--org, --app-id, --install-id, --all-apps, or --all-installs). Run `nuon roles list` for role keys.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			scope := inviteTarget.scopeInput(cmd)
+			roleChanged := cmd.Flags().Changed("role")
+			roleIDChanged := cmd.Flags().Changed("role-id")
+			if roleChanged && strings.TrimSpace(inviteTarget.role) == "" {
+				return ui.PrintError(&ui.CLIUserError{Msg: "--role cannot be empty"})
+			}
+			if roleIDChanged && strings.TrimSpace(inviteTarget.roleID) == "" {
+				return ui.PrintError(&ui.CLIUserError{Msg: "--role-id cannot be empty"})
+			}
+			if !roleChanged && !roleIDChanged && !scope.Any() && hasAmbientInviteRole(c.cfg) {
+				return ui.PrintError(&ui.CLIUserError{Msg: "orgs invite ignores ambient role configuration (NUON_ROLE, NUON_ROLE_ID, or config); pass --role or --role-id explicitly"})
+			}
 			svc := c.orgs
-			return svc.CreateInvite(cmd.Context(), email, role, roleID, scopeKind, scopeID, PrintJSON)
+			return svc.CreateInvite(cmd.Context(), email, inviteTarget.role, inviteTarget.roleID, scope, PrintJSON)
 		}),
 	}
 	createInviteCmd.Flags().StringVarP(&email, "email", "e", "", "Email of user to invite")
-	createInviteCmd.Flags().StringVar(&role, "role", "", "The role to grant: a standard role key from nuon roles catalog, such as app_editor, with --scope-kind and --scope-id. Without a scope it takes the legacy org_admin or org_read_only preset for the whole org (default org_admin)")
-	createInviteCmd.Flags().StringVar(&roleID, "role-id", "", "The role ID to grant, from the ID column of nuon roles catalog (each org has its own IDs for the standard roles)")
-	createInviteCmd.Flags().StringVar(&scopeKind, "scope-kind", "", "The scope kind, one of the role's SCOPES in nuon roles catalog, such as org, app, or install")
-	createInviteCmd.Flags().StringVar(&scopeID, "scope-id", "", "The app or install ID, or the current org ID for org scope. Use * to cover every resource of that kind in the org, including ones created later")
-	createInviteCmd.MarkFlagsMutuallyExclusive("role", "role-id")
+	inviteTarget.bind(createInviteCmd, false, false)
 	orgsCmd.AddCommand(createInviteCmd)
 
 	updateUserRoleCmd := &cobra.Command{
 		Use:   "update-user-role",
-		Short: "Change an org member's role",
-		Long:  "Change the role of an existing member of the current org. Requires org admin.",
+		Short: "Change an org member's org-wide preset",
+		Long:  "Set an org member's org-wide preset to org_admin or org_read_only without changing their app or install bindings. Find the member's account ID with `nuon orgs list-members`. For scoped roles or full access edits, use `nuon access`. Requires Org Admin.",
+		Args:  cobra.NoArgs,
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.orgs
 			return svc.UpdateUserRole(cmd.Context(), userID, role, PrintJSON)
 		}),
 	}
-	updateUserRoleCmd.Flags().StringVar(&userID, "user-id", "", "The ID of the user whose role to change")
-	updateUserRoleCmd.MarkFlagRequired("user-id")
-	updateUserRoleCmd.Flags().StringVar(&role, "role", "", "The new org role (org_admin or org_read_only)")
+	updateUserRoleCmd.Flags().StringVar(&userID, "account-id", "", "The member's account ID (see `nuon orgs list-members`)")
+	updateUserRoleCmd.Flags().StringVar(&userID, "user-id", "", "Deprecated alias for --account-id")
+	_ = updateUserRoleCmd.Flags().MarkDeprecated("user-id", "use --account-id instead")
+	updateUserRoleCmd.MarkFlagsMutuallyExclusive("account-id", "user-id")
+	updateUserRoleCmd.MarkFlagsOneRequired("account-id", "user-id")
+	updateUserRoleCmd.Flags().StringVar(&role, "role", "", "The org-wide preset to set (org_admin or org_read_only)")
 	updateUserRoleCmd.MarkFlagRequired("role")
+	config.MarkFlagExplicit(updateUserRoleCmd, "account-id", "user-id", "role")
 	orgsCmd.AddCommand(updateUserRoleCmd)
 
+	var (
+		memberOffset int
+		memberLimit  int
+		memberSearch string
+	)
+	listMembersCmd := &cobra.Command{
+		Use:         "list-members",
+		Short:       "List members and pending invites for the current org",
+		Long:        "List active members and pending invites in the current org, including each member's account ID and assigned role bindings. Run `nuon access get --account-id <id>` to inspect binding validity and protected access.",
+		Args:        cobra.NoArgs,
+		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			svc := c.orgs
+			return svc.ListMembers(cmd.Context(), memberOffset, memberLimit, memberSearch, PrintJSON)
+		}),
+	}
+	listMembersCmd.Flags().IntVarP(&memberOffset, "offset", "o", 0, "Offset for pagination")
+	listMembersCmd.Flags().IntVarP(&memberLimit, "limit", "l", 20, "Maximum members to return")
+	listMembersCmd.Flags().StringVar(&memberSearch, "search", "", "Search members by email or name")
+	orgsCmd.AddCommand(listMembersCmd)
+
 	listInvitesCmd := &cobra.Command{
-		Use:   "list-invites",
-		Short: "List all org invites",
-		Long:  "List all org invites",
+		Use:         "list-invites",
+		Short:       "List all org invites",
+		Long:        "List all org invites and their assigned role bindings",
+		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.orgs
 			return svc.ListInvites(cmd.Context(), offset, limit, PrintJSON)
@@ -278,7 +314,7 @@ func (c *cli) apiTokensCmd() *cobra.Command {
 	createCmd.Flags().StringVarP(&name, "name", "n", "", "A human-friendly name to identify the token")
 	createCmd.MarkFlagRequired("name")
 	createCmd.Flags().StringVar(&duration, "duration", "8760h", "How long the token is valid (Go duration, e.g. 720h)")
-	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org role granted to the token (see 'nuon roles list')")
+	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org preset granted to the token (org_admin or org_read_only)")
 	createCmd.Flags().BoolVar(&personal, "personal", false, "(deprecated) Issue the token against your own account instead of a dedicated service account")
 	apiTokensCmd.AddCommand(createCmd)
 
@@ -363,7 +399,7 @@ Example (GitHub Actions, main branch of acme/app only):
 	createCmd.MarkFlagRequired("audience")
 	createCmd.Flags().StringArrayVar(&claims, "claim", nil, "A claim condition as claim=pattern (repeatable; a sub condition is required)")
 	createCmd.MarkFlagRequired("claim")
-	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org role granted to exchanged tokens (see 'nuon roles list')")
+	createCmd.Flags().StringVar(&role, "role", "org_read_only", "The org-wide preset granted to exchanged tokens (org_admin or org_read_only; scoped roles are not yet supported for OIDC trust policies)")
 	createCmd.Flags().Int64Var(&ttl, "ttl", 0, "Lifetime of exchanged tokens in seconds (default 3600, max 86400)")
 	trustPoliciesCmd.AddCommand(createCmd)
 
@@ -436,7 +472,7 @@ Example (GitHub Actions, main branch of acme/app only):
 	updateCmd.Flags().StringVar(&updateIssuer, "issuer", "", "A new OIDC issuer URL")
 	updateCmd.Flags().StringVar(&updateAudience, "audience", "", "A new expected `aud` claim value")
 	updateCmd.Flags().StringArrayVar(&updateClaims, "claim", nil, "Replacement claim conditions as claim=pattern (repeatable)")
-	updateCmd.Flags().StringVar(&updateRole, "role", "", "A new org role for exchanged tokens (also updates the policy's service account)")
+	updateCmd.Flags().StringVar(&updateRole, "role", "", "New org-wide preset for exchanged tokens (org_admin or org_read_only; also updates the policy's service account)")
 	updateCmd.Flags().Int64Var(&updateTTL, "ttl", 0, "A new lifetime for exchanged tokens in seconds")
 	updateCmd.Flags().BoolVar(&enable, "enable", false, "Enable the policy")
 	updateCmd.Flags().BoolVar(&disable, "disable", false, "Disable the policy")
@@ -811,4 +847,11 @@ labeled monitor=false":
 	slackCmd.AddCommand(channelSubsCmd)
 
 	return slackCmd
+}
+
+func hasAmbientInviteRole(cfg *config.Config) bool {
+	if cfg == nil || cfg.Viper == nil {
+		return false
+	}
+	return strings.TrimSpace(cfg.GetString("role")) != "" || strings.TrimSpace(cfg.GetString("role_id")) != ""
 }

@@ -88,6 +88,7 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	s.bundleRoute(configs, permissions.AppBundleCreate).POST("/aws-marketplace-stage", s.requireAWSMarketplace, s.StageAppConfigAWSMarketplacePackage)
 
 	marketplace := api.Group("/v1/apps/:app_id/aws-marketplace")
+	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/images", s.requireAWSMarketplace, s.GetAppAWSMarketplaceImages)
 	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/container-versions", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceContainerVersion)
 	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/runner-image", s.requireAWSMarketplace, s.GetAppAWSMarketplaceRunnerImage)
 	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/runner-images", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceRunnerImage)

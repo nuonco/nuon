@@ -77,36 +77,82 @@ func (s *Service) ListBindings(ctx context.Context, accountID string, asJSON boo
 	return nil
 }
 
-func (s *Service) GrantBinding(ctx context.Context, accountID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
-	return s.assignBinding(ctx, accountID, "", assignment, asJSON)
+func (s *Service) GrantBinding(ctx context.Context, accountID, roleKey, roleID string, scope ScopeInput, asJSON bool) error {
+	return s.assignBinding(ctx, accountID, "", roleKey, roleID, scope, asJSON)
 }
 
-func (s *Service) ReplaceBinding(ctx context.Context, accountID, bindingID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
+func (s *Service) ReplaceBinding(ctx context.Context, accountID, bindingID, roleKey, roleID string, scope ScopeInput, asJSON bool) error {
 	if strings.TrimSpace(bindingID) == "" {
 		return ui.PrintError(&ui.CLIUserError{Msg: "binding-id is required"})
 	}
-	return s.assignBinding(ctx, accountID, bindingID, assignment, asJSON)
+	return s.assignBinding(ctx, accountID, bindingID, roleKey, roleID, scope, asJSON)
 }
 
-func (s *Service) assignBinding(ctx context.Context, accountID, bindingID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
+func (s *Service) assignBinding(ctx context.Context, accountID, bindingID, roleKey, roleID string, scopeInput ScopeInput, asJSON bool) error {
 	if err := s.requireOrg(); err != nil {
 		return ui.PrintError(err)
 	}
-	if strings.TrimSpace(accountID) == "" {
+	accountID = strings.TrimSpace(accountID)
+	if accountID == "" {
 		return ui.PrintError(&ui.CLIUserError{Msg: "account-id is required"})
 	}
-	if err := ValidateBindingAssignment(assignment); err != nil {
-		return ui.PrintError(&ui.CLIUserError{Msg: err.Error()})
-	}
-	var binding *models.AppRoleBinding
-	var err error
-	if bindingID == "" {
-		binding, err = s.api.GrantAccountBinding(ctx, accountID, assignment)
-	} else {
-		binding, err = s.api.ReplaceAccountBinding(ctx, accountID, bindingID, assignment)
-	}
+	bindingID = strings.TrimSpace(bindingID)
+	assignment, err := ResolveBindingAssignment(ctx, s.api, s.cfg.OrgID, roleKey, roleID, scopeInput)
 	if err != nil {
 		return ui.PrintError(err)
+	}
+
+	committed, err := s.mutateAccess(ctx, accountID, func(snapshot *models.AccountAccountAccess) ([]*models.AccountAccessAssignment, error) {
+		var target *models.AccountAccessBinding
+		if bindingID != "" {
+			for _, b := range snapshot.Bindings {
+				if b != nil && b.ID == bindingID {
+					target = b
+					break
+				}
+			}
+			if target == nil {
+				if isProtectedBinding(snapshot, bindingID) {
+					return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %q is protected and cannot be modified", bindingID)}
+				}
+				return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %q not found in editable bindings for account %s", bindingID, accountID)}
+			}
+		}
+
+		isValidMatch := func(b *models.AccountAccessBinding) bool {
+			return b.Status == "valid" && b.RoleID == assignment.RoleID && b.ScopeKind == assignment.Scope.Kind && b.ScopeID == assignment.Scope.ID
+		}
+
+		unchangedTarget := target != nil && isValidMatch(target)
+		desired := make([]*models.AccountAccessAssignment, 0, len(snapshot.Bindings)+1)
+		hasValidMatch := unchangedTarget
+		for _, b := range snapshot.Bindings {
+			if b == nil {
+				continue
+			}
+			if bindingID != "" && b.ID == bindingID && !unchangedTarget {
+				continue
+			}
+			desired = append(desired, &models.AccountAccessAssignment{BindingID: b.ID})
+			if isValidMatch(b) {
+				hasValidMatch = true
+			}
+		}
+		if !hasValidMatch {
+			desired = append(desired, &models.AccountAccessAssignment{
+				RoleID: assignment.RoleID,
+				Scope:  assignment.Scope,
+			})
+		}
+		return desired, nil
+	})
+	if err != nil {
+		return ui.PrintError(err)
+	}
+
+	binding := findCommittedBinding(committed, assignment.RoleID, assignment.Scope)
+	if binding == nil {
+		return ui.PrintError(fmt.Errorf("committed access snapshot did not contain the updated binding"))
 	}
 	if asJSON {
 		ui.PrintJSON(binding)
@@ -123,10 +169,34 @@ func (s *Service) RevokeBinding(ctx context.Context, accountID, bindingID string
 	if err := s.requireOrg(); err != nil {
 		return ui.PrintError(err)
 	}
-	if strings.TrimSpace(accountID) == "" || strings.TrimSpace(bindingID) == "" {
+	accountID = strings.TrimSpace(accountID)
+	bindingID = strings.TrimSpace(bindingID)
+	if accountID == "" || bindingID == "" {
 		return ui.PrintError(&ui.CLIUserError{Msg: "account-id and binding-id are required"})
 	}
-	if err := s.api.RevokeAccountBinding(ctx, accountID, bindingID); err != nil {
+
+	_, err := s.mutateAccess(ctx, accountID, func(snapshot *models.AccountAccountAccess) ([]*models.AccountAccessAssignment, error) {
+		found := false
+		desired := make([]*models.AccountAccessAssignment, 0, len(snapshot.Bindings))
+		for _, b := range snapshot.Bindings {
+			if b == nil {
+				continue
+			}
+			if b.ID == bindingID {
+				found = true
+				continue
+			}
+			desired = append(desired, &models.AccountAccessAssignment{BindingID: b.ID})
+		}
+		if !found {
+			if isProtectedBinding(snapshot, bindingID) {
+				return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %q is protected and cannot be revoked", bindingID)}
+			}
+			return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %q not found in editable bindings for account %s", bindingID, accountID)}
+		}
+		return desired, nil
+	})
+	if err != nil {
 		return ui.PrintError(err)
 	}
 	if asJSON {

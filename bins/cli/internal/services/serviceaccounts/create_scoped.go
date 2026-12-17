@@ -24,6 +24,24 @@ func (s *Service) CreateScopedServiceAccount(ctx context.Context, name, bindings
 	if err != nil {
 		return ui.PrintError(&ui.CLIUserError{Msg: err.Error()})
 	}
+	return s.createWithBindings(ctx, name, bindings, asJSON)
+}
+
+func (s *Service) CreateScopedServiceAccountWithBinding(ctx context.Context, name, roleKey, roleID string, scopeInput roles.ScopeInput, asJSON bool) error {
+	if s.cfg.OrgID == "" {
+		return ui.PrintError(&ui.CLIUserError{Msg: "current org is not set, use orgs select to set one"})
+	}
+	if strings.TrimSpace(name) == "" {
+		return ui.PrintError(&ui.CLIUserError{Msg: "name is required"})
+	}
+	assignment, err := roles.ResolveBindingAssignment(ctx, s.api, s.cfg.OrgID, roleKey, roleID, scopeInput)
+	if err != nil {
+		return ui.PrintError(err)
+	}
+	return s.createWithBindings(ctx, name, []*models.AccountBindingAssignment{assignment}, asJSON)
+}
+
+func (s *Service) createWithBindings(ctx context.Context, name string, bindings []*models.AccountBindingAssignment, asJSON bool) error {
 	account, err := s.api.CreateServiceAccount(ctx, &models.ServiceCreateServiceAccountRequest{
 		Name:     &name,
 		Bindings: bindings,
@@ -36,10 +54,8 @@ func (s *Service) CreateScopedServiceAccount(ctx context.Context, name, bindings
 		return nil
 	}
 	rows := [][]string{{"id", account.ID}, {"name", account.Name}, {"email", account.Email}}
-	for _, binding := range account.RoleBindings {
-		rows = append(rows, []string{"binding", fmt.Sprintf("%s: %s on %s/%s", binding.ID, binding.RoleID, binding.ScopeKind, binding.ScopeID)})
-	}
 	ui.NewGetView().Render(rows)
+	roles.RenderBindingTable(roles.RoleBindingsToDisplay(account.RoleBindings), true)
 	return nil
 }
 

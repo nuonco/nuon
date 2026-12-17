@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/nuonco/nuon/bins/cli/internal/services/roles"
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
@@ -21,6 +22,9 @@ func (s *Service) CreateServiceAccount(ctx context.Context, name, role string, a
 	if role == "" {
 		return view.Error(fmt.Errorf("role is required"))
 	}
+	if !roles.IsLegacyOrgPreset(role) {
+		return view.Error(roles.RoleNeedsScopeError(role))
+	}
 
 	account, err := s.api.CreateServiceAccount(ctx, &models.ServiceCreateServiceAccountRequest{
 		Name: &name,
@@ -35,16 +39,18 @@ func (s *Service) CreateServiceAccount(ctx context.Context, name, role string, a
 		return nil
 	}
 
-	role_ := ""
-	if len(account.Roles) > 0 {
-		role_ = string(account.Roles[0].RoleType)
-	}
-
-	view.Render([][]string{
+	rows := [][]string{
 		{"id", account.ID},
 		{"name", account.Name},
 		{"email", account.Email},
-		{"role", role_},
-	})
+	}
+	bindings := roles.RoleBindingsToDisplay(account.RoleBindings)
+	if len(bindings) == 0 {
+		if legacyRole := roles.FormatRoleBindings(nil, account.Roles); legacyRole != "" {
+			rows = append(rows, []string{"role", legacyRole})
+		}
+	}
+	view.Render(rows)
+	roles.RenderBindingTable(bindings, true)
 	return nil
 }

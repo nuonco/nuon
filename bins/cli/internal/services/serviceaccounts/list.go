@@ -3,19 +3,19 @@ package serviceaccounts
 import (
 	"context"
 
+	"github.com/nuonco/nuon/bins/cli/internal/services/roles"
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
 func (s *Service) ListServiceAccounts(ctx context.Context, includeRunners, includeStacks bool, offset, limit int, asJSON bool) error {
 	if s.cfg.OrgID == "" {
-		s.printOrgNotSetMsg()
-		return nil
+		return ui.PrintError(&ui.CLIUserError{Msg: "current org is not set, use orgs select to set one"})
 	}
 
 	view := ui.NewListView()
 
-	accounts, _, err := s.api.ListServiceAccounts(ctx, includeRunners, includeStacks, &models.GetPaginatedQuery{
+	accounts, hasMore, err := s.api.ListServiceAccounts(ctx, includeRunners, includeStacks, &models.GetPaginatedQuery{
 		Offset: offset,
 		Limit:  limit,
 	})
@@ -33,25 +33,24 @@ func (s *Service) ListServiceAccounts(ctx context.Context, includeRunners, inclu
 			"ID",
 			"NAME",
 			"EMAIL",
-			"ROLE",
+			"ROLE BINDINGS",
 			"CREATED AT",
 		},
 	}
 
 	for _, a := range accounts {
-		role := ""
-		if len(a.Roles) > 0 {
-			role = string(a.Roles[0].RoleType)
+		if a == nil {
+			continue
 		}
 		data = append(data, []string{
 			a.ID,
 			a.Name,
 			a.Email,
-			role,
+			roles.FormatRoleBindings(a.RoleBindings, a.Roles),
 			a.CreatedAt,
 		})
 	}
 
-	view.Render(data)
+	view.RenderPaging(data, offset, limit, hasMore)
 	return nil
 }
