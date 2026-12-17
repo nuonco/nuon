@@ -4,9 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
+
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
 )
 
 func StartFreezeExpiration(lc fx.Lifecycle, a *Activities) {

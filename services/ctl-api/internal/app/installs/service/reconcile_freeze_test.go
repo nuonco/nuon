@@ -5,9 +5,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
-	"github.com/stretchr/testify/require"
 )
 
 func (s *InstallsServiceTestSuite) TestReconcileFreezeLifecycle() {
