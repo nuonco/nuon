@@ -186,7 +186,6 @@ export const ComponentConfigCard = ({
         <div className="flex flex-col gap-6">
           <Text weight="strong">Configuration</Text>
           <div className="flex gap-6 items-start flex-wrap">
-            <LabeledValue label="Version" loading />
             <LabeledValue label="Type" loading />
             <LabeledValue label="Build timeout" loading />
             <LabeledValue label="Deploy timeout" loading />
@@ -222,7 +221,6 @@ export const ComponentConfigCard = ({
         </div>
 
         <div className="flex gap-6 items-start">
-          <LabeledValue label="Version">{commonFields.version}</LabeledValue>
           <LabeledValue label="Type">
             <ComponentType type={config.type || 'unknown'} variant="subtext" />
           </LabeledValue>

@@ -95,11 +95,6 @@ export const InstallBranchesSection = ({ install }: IInstallBranchesContainer) =
   const branches: IBranchEntry[] = useMemo(
     () =>
       runsWithIds.map(({ conn, run, branchRun }, idx) => {
-        const configStep = run?.steps?.find(
-          (s: any) => s.name?.toLowerCase().includes('config') && !s.name?.toLowerCase().includes('diff')
-        )
-        const appConfigId = configStep?.status?.metadata?.app_config_id as string | undefined
-
         const branchVersions = (configVersions ?? []).filter(
           (v) => !!v.app_branch_run_id
         )
@@ -113,7 +108,6 @@ export const InstallBranchesSection = ({ install }: IInstallBranchesContainer) =
           branchRun,
           builds: buildQueries[idx]?.data ?? [],
           installUpdates: installGroupQueries[idx]?.data ?? [],
-          appConfigId,
           configVersions: branchVersions,
         }
       }),

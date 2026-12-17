@@ -119,7 +119,7 @@ export const CreateInstallWizardContainer = ({
 
   const missingConfig =
     !branchConfigsLoading && !branchConfigsError && !configId
-      ? { error: 'This branch has no active app config.' }
+      ? { error: 'This branch has no completed run yet.' }
       : undefined
   const loadError = branchConfigsError || configError || missingConfig
 
@@ -169,7 +169,7 @@ export const CreateInstallWizardContainer = ({
   if (!inputConfig) {
     return (
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 pt-8">
-        <Banner theme="error">This branch has no active app config.</Banner>
+        <Banner theme="error">This branch has no completed run yet.</Banner>
         <Button variant="secondary" href={installsPath} className="w-fit">
           Back to installs
         </Button>

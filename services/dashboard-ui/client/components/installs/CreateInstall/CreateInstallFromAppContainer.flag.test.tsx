@@ -230,7 +230,7 @@ test('when the selected branch has only a failed run, the form explains a succes
   ).toBeTruthy()
   expect(
     screen.getByText(
-      'Installs need an app config from a successful branch run. Fix the error below, then run the branch again.'
+      'Installs require a successful branch run. Fix the error below, then run the branch again.'
     )
   ).toBeTruthy()
   expect(

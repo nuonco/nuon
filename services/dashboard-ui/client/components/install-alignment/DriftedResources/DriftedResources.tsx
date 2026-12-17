@@ -167,8 +167,8 @@ export const DriftedResources = ({
           />
           <Text variant="subtext">
             {allInSync
-              ? `All ${noun} match the desired configuration.`
-              : `Compared ${noun} match the desired configuration. ${notCompared}.`}
+              ? `All ${noun} match the target run.`
+              : `Compared ${noun} match the target run. ${notCompared}.`}
           </Text>
         </div>
         {refreshError}

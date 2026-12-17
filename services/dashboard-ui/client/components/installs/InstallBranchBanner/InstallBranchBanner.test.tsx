@@ -25,7 +25,7 @@ test('shows the count and tracked branch with singular copy', () => {
       />
     </MemoryRouter>
   )
-  expect(screen.getByText('1 app branch run behind its desired config')).toBeTruthy()
+  expect(screen.getByText('1 app branch run behind its target run')).toBeTruthy()
   expect(
     screen.getByRole('link', { name: 'on release' }).getAttribute('href')
   ).toBe('/org-1/apps/app-1/branches/br-1')
@@ -81,7 +81,7 @@ test('shows each successful run with its commit and keeps repeated commits disti
       .getAllByRole('link', { name: /^(Commit pushed|Manual run)$/ })
       .map((link) => link.getAttribute('href'))
   ).toEqual(['/runs/newer', '/runs/older'])
-  expect(screen.getByText('Desired commit')).toBeTruthy()
+  expect(screen.getByText('Target run')).toBeTruthy()
   expect(screen.getAllByText('Update worker')).toHaveLength(2)
   expect(screen.getAllByText('Completed')).toHaveLength(2)
   expect(screen.getByText('manual')).toBeTruthy()
@@ -90,14 +90,35 @@ test('shows each successful run with its commit and keeps repeated commits disti
       .getAllByRole('link', { name: 'Update worker' })
       .map((link) => link.getAttribute('href'))
   ).toEqual(['/runs/newer', '/runs/older'])
-  expect(
-    screen
-      .getAllByRole('link', { name: /1234567/ })
-      .map((link) => link.getAttribute('href'))
-  ).toEqual([
-    'https://github.com/acme/payments/commit/1234567abc',
-    'https://github.com/acme/payments/commit/1234567abc',
-  ])
+  expect(screen.queryByRole('link', { name: /1234567/ })).toBeNull()
+})
+
+test('falls back to the commit SHA when target and behind runs have no commit message', () => {
+  render(
+    <MemoryRouter>
+      <SuccessfulBranchRuns
+        repo="acme/payments"
+        runsBehind={1}
+        selectedCommit={{
+          workflow_id: 'wf-target',
+          sha: 'abcdef123456',
+          author: 'Avery Chen',
+        }}
+        runs={[
+          {
+            workflow_id: 'wf-behind',
+            sha: '9876543210ab',
+            author: 'Avery Chen',
+            created_at: '2026-04-02T12:00:00Z',
+          },
+        ]}
+        getRunHref={(run) => `/runs/${run?.workflow_id}`}
+      />
+    </MemoryRouter>
+  )
+
+  expect(screen.getByRole('link', { name: /abcdef1/ })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /9876543/ })).toBeTruthy()
 })
 
 test('reports when the successful run history is capped', () => {
