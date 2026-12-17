@@ -2,6 +2,7 @@ package plan
 
 import (
 	"strings"
+	"time"
 
 	"go.temporal.io/sdk/workflow"
 	"go.uber.org/zap"
@@ -11,6 +12,7 @@ import (
 	"github.com/nuonco/nuon/pkg/generics"
 	plantypes "github.com/nuonco/nuon/pkg/plans/types"
 	"github.com/nuonco/nuon/pkg/plugins/configs"
+	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/installregistry"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
@@ -24,11 +26,17 @@ const (
 	fakeSyncTag         = "v1.2.3"
 )
 
+func MarketplaceSyncOptions(install *app.Install) *workflow.ChildWorkflowOptions {
+	if !app.IsAWSMarketplaceInstall(install) {
+		return nil
+	}
+	return &workflow.ChildWorkflowOptions{WorkflowExecutionTimeout: activities.MarketplaceScanTimeout + 5*time.Minute}
+}
+
 func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanRequest) (*plantypes.SyncOCIPlan, error) {
-	// Every caller resolves the marketplace artifact before requesting a sync plan;
-	// executions started before this version still replay the resolve here.
-	if workflow.GetVersion(ctx, "sync-plan-skip-marketplace-resolve", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
-		pln, err := p.marketplaceSyncPlan(ctx, req)
+	version := workflow.GetVersion(ctx, "sync-plan-skip-marketplace-resolve", workflow.DefaultVersion, 2)
+	if version == workflow.DefaultVersion {
+		pln, err := p.legacyMarketplaceSyncPlan(ctx, req)
 		if err != nil || pln != nil {
 			return pln, err
 		}
@@ -44,9 +52,24 @@ func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanReques
 		return nil, errors.Wrap(err, "unable to get component build")
 	}
 
-	srcCfg, err := p.getOrgRegistryRepositoryConfig(ctx, req.InstallID, req.InstallDeployID, false)
-	if err != nil {
-		return nil, errors.Wrap(err, "unable to get org registry repository")
+	var marketplaceSource *state.OCIArtifactOutputs
+	if version >= 2 && compBuild.ComponentConfigConnection.Type.IsImage() {
+		res, err := activities.WaitForMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
+			InstallID: req.InstallID, InstallDeployID: req.InstallDeployID,
+		}, activities.MarketplaceScanTimeout)
+		if err != nil {
+			return nil, errors.Wrap(err, "unable to resolve AWS Marketplace image source")
+		}
+		if res.CopySource {
+			marketplaceSource = &res.Outputs
+		}
+	}
+	var srcCfg *configs.OCIRegistryRepository
+	if marketplaceSource == nil {
+		srcCfg, err = p.getOrgRegistryRepositoryConfig(ctx, req.InstallID, req.InstallDeployID, false)
+		if err != nil {
+			return nil, errors.Wrap(err, "unable to get org registry repository")
+		}
 	}
 
 	install, err := activities.AwaitGetByInstallID(ctx, req.InstallID)
@@ -85,15 +108,16 @@ func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanReques
 	}
 
 	return p.RenderSyncOCIPlan(l, &RenderSyncOCIPlanInput{
-		Deploy:    deploy,
-		CompBuild: compBuild,
-		Install:   install,
-		SrcCfg:    srcCfg,
-		DstCfg:    dstCfg,
+		Deploy:            deploy,
+		CompBuild:         compBuild,
+		Install:           install,
+		SrcCfg:            srcCfg,
+		DstCfg:            dstCfg,
+		MarketplaceSource: marketplaceSource,
 	})
 }
 
-func (p *Planner) marketplaceSyncPlan(ctx workflow.Context, req *CreateSyncPlanRequest) (*plantypes.SyncOCIPlan, error) {
+func (p *Planner) legacyMarketplaceSyncPlan(ctx workflow.Context, req *CreateSyncPlanRequest) (*plantypes.SyncOCIPlan, error) {
 	mpRes, mpErr := activities.MaybeResolveMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
 		InstallID:       req.InstallID,
 		InstallDeployID: req.InstallDeployID,
@@ -127,11 +151,12 @@ func (p *Planner) marketplaceSyncPlan(ctx workflow.Context, req *CreateSyncPlanR
 
 // RenderSyncOCIPlanInput carries the already-loaded data a sync OCI plan is rendered from.
 type RenderSyncOCIPlanInput struct {
-	Deploy    *app.InstallDeploy
-	CompBuild *app.ComponentBuild
-	Install   *app.Install
-	SrcCfg    *configs.OCIRegistryRepository
-	DstCfg    *configs.OCIRegistryRepository
+	Deploy            *app.InstallDeploy
+	CompBuild         *app.ComponentBuild
+	Install           *app.Install
+	SrcCfg            *configs.OCIRegistryRepository
+	DstCfg            *configs.OCIRegistryRepository
+	MarketplaceSource *state.OCIArtifactOutputs
 }
 
 // RenderSyncOCIPlan renders a sync OCI plan from already-loaded inputs.
@@ -144,6 +169,25 @@ func (p *Planner) RenderSyncOCIPlan(l *zap.Logger, in *RenderSyncOCIPlanInput) (
 	if in.CompBuild.SourceDigest != "" {
 		srcTag = in.CompBuild.SourceDigest
 	}
+	src := in.SrcCfg
+	if source := in.MarketplaceSource; source != nil && in.CompBuild.ComponentConfigConnection.Type.IsImage() && app.IsAWSMarketplaceInstall(in.Install) {
+		if source.Digest == "" || source.Digest != in.CompBuild.SourceDigest {
+			return nil, errors.New("AWS Marketplace image digest does not match the sync build")
+		}
+		if in.DstCfg.ECRAuth == nil || strings.TrimSpace(in.DstCfg.Repository) == "" {
+			return nil, errors.New("AWS Marketplace image sync requires an install ECR repository and deploy role")
+		}
+		auth := *in.DstCfg.ECRAuth
+		auth.Region = app.AWSMarketplaceECRRegion
+		src = &configs.OCIRegistryRepository{
+			Plugin: "oci", RegistryType: configs.OCIRegistryTypeECR,
+			Repository: source.Repository, LoginServer: app.AWSMarketplaceECRDomain,
+			Region: app.AWSMarketplaceECRRegion, ECRAuth: &auth,
+		}
+	}
+	if src == nil {
+		return nil, errors.New("missing OCI sync source")
+	}
 	dstTag := installregistry.Tag(
 		in.Deploy.ComponentName,
 		installRegistryTag(in.Deploy),
@@ -153,7 +197,7 @@ func (p *Planner) RenderSyncOCIPlan(l *zap.Logger, in *RenderSyncOCIPlanInput) (
 	)
 
 	pln := &plantypes.SyncOCIPlan{
-		Src:    in.SrcCfg,
+		Src:    src,
 		SrcTag: srcTag,
 
 		DstTag: dstTag,
