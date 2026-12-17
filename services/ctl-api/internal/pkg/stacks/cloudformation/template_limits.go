@@ -4,31 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-
-	"github.com/awslabs/goformation/v7/cloudformation"
 )
 
 const (
 	maxInlinePolicyChars = 10240
 	maxStackResources    = 500
 )
-
-// validateTemplateLimits fails the render when the template is over a CloudFormation or
-// IAM limit that CloudFormation only reports once the buyer launches the stack, after
-// which the whole stack rolls back.
-func validateTemplateLimits(tmpl *cloudformation.Template) error {
-	raw, err := tmpl.JSON()
-	if err != nil {
-		return fmt.Errorf("marshal template: %w", err)
-	}
-	var doc struct {
-		Resources map[string]any
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return fmt.Errorf("decode template: %w", err)
-	}
-	return validateResourceLimits("template", doc.Resources, policyDocumentChars)
-}
 
 // policySizer measures a policy document the way IAM counts it against a size limit.
 type policySizer func(doc any) (int, error)

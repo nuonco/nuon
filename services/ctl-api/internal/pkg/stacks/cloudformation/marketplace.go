@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -129,12 +130,21 @@ func literalTemplateURL(v any) (string, bool) {
 //
 // With a package, every nested stack loads its template through the MPS3 parameters.
 func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pkg *MarketplacePackage) ([]byte, error) {
-	return ToMarketplaceTemplateWithResourceTagDomain(contents, identities, pkg, "")
+	return ToMarketplaceTemplateWithOptions(contents, identities, MarketplaceOptions{Package: pkg})
 }
 
-// ToMarketplaceTemplateWithResourceTagDomain is ToMarketplaceTemplate with a configured
-// resource tag domain. Empty domain keeps the nuon.co defaults.
-func ToMarketplaceTemplateWithResourceTagDomain(contents []byte, identities []MarketplaceIdentity, pkg *MarketplacePackage, resourceTagDomain string) ([]byte, error) {
+// MarketplaceOptions are the vendor's choices that shape the compiled template.
+type MarketplaceOptions struct {
+	Package *MarketplacePackage
+	// ResourceTagDomain is nuon.co when empty.
+	ResourceTagDomain string
+	// WorkloadBoundaries replace the single boundary derived from the runner's policies,
+	// which an app with many permissions cannot fit in one IAM policy.
+	WorkloadBoundaries []WorkloadBoundary
+}
+
+func ToMarketplaceTemplateWithOptions(contents []byte, identities []MarketplaceIdentity, opts MarketplaceOptions) ([]byte, error) {
+	pkg, resourceTagDomain := opts.Package, opts.ResourceTagDomain
 	var doc map[string]any
 	if err := json.Unmarshal(contents, &doc); err != nil {
 		return nil, fmt.Errorf("decode template: %w", err)
@@ -152,6 +162,7 @@ func ToMarketplaceTemplateWithResourceTagDomain(contents []byte, identities []Ma
 		params = map[string]any{}
 		doc["Parameters"] = params
 	}
+	quoteZeroParameterDefaults(params)
 	params[MarketplaceSecretParam] = map[string]any{
 		"Type":           "String",
 		"Description":    "ARN of the Secrets Manager secret that holds this install's deployment parameters, including the region it was registered for.",
@@ -209,6 +220,9 @@ func ToMarketplaceTemplateWithResourceTagDomain(contents []byte, identities []Ma
 	if err := scopeRunnerRolePolicies(doc, resources, m.installSentinel(), m.resourceTagDomain); err != nil {
 		return nil, err
 	}
+	if err := addDeclaredWorkloadBoundaries(resources, opts.WorkloadBoundaries, m.installSentinel(), InstallTagKey(m.resourceTagDomain)); err != nil {
+		return nil, err
+	}
 	for _, logicalID := range sortedKeys(resources) {
 		if m.contains(logicalID) {
 			return nil, fmt.Errorf("resource logical ID %q contains an install identity", logicalID)
@@ -234,16 +248,23 @@ func ToMarketplaceTemplateWithResourceTagDomain(contents []byte, identities []Ma
 	if err := addDeprovision(resources); err != nil {
 		return nil, err
 	}
-	if err := addWorkloadBoundary(resources); err != nil {
-		return nil, err
-	}
-	if err := boundPolicyAttachGrants(resources); err != nil {
-		return nil, err
-	}
-	if err := moveInlinePolicyOverflow(resources); err != nil {
-		return nil, err
+	if len(opts.WorkloadBoundaries) > 0 {
+		if err := finishDeclaredWorkloadBoundaries(resources, opts.WorkloadBoundaries, m.resourceTagDomain); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := addWorkloadBoundary(resources); err != nil {
+			return nil, err
+		}
+		if err := boundPolicyAttachGrants(resources); err != nil {
+			return nil, err
+		}
+		if err := moveInlinePolicyOverflow(resources); err != nil {
+			return nil, err
+		}
 	}
 	reportMarketplaceTemplate(resources, pkg)
+	startRunnerLast(resources)
 	gateOnSetupGuard(resources)
 	deprovisionFirst(resources)
 	if err := validateResourceLimits("marketplace template", resources, worstCasePolicyDocumentChars); err != nil {
@@ -277,6 +298,16 @@ func ToMarketplaceTemplateWithResourceTagDomain(contents []byte, identities []Ma
 		return nil, fmt.Errorf("template has %d unique dynamic references, over the %d CloudFormation limit", count, maxDynamicReferences)
 	}
 	return encoded, nil
+}
+
+// quoteZeroParameterDefaults works around the AWS Marketplace scan, which reads a numeric 0
+// as a missing default and rejects the template. CloudFormation treats both the same.
+func quoteZeroParameterDefaults(params map[string]any) {
+	for _, raw := range params {
+		if param, ok := raw.(map[string]any); ok && param["Default"] == float64(0) {
+			param["Default"] = "0"
+		}
+	}
 }
 
 type marketplaceRewriter struct {
@@ -1315,6 +1346,127 @@ func defaultAgreementCheckURL(resources map[string]any) (string, error) {
 		return raw[:idx] + "/v1/aws-marketplace/agreement-check", nil
 	}
 	return "", fmt.Errorf("unable to derive the agreement check URL from the phone home URL")
+}
+
+const runnerStackID = "RunnerAutoScalingGroup"
+
+// startRunnerLast creates the runner after the custom nested stacks, because the control plane
+// rejects its login until the stack phones home. A stack that needs the runner keeps its order.
+func startRunnerLast(resources map[string]any) {
+	runner, ok := resources[runnerStackID].(map[string]any)
+	if !ok {
+		return
+	}
+
+	custom := map[string]bool{}
+	deps := map[string]map[string]bool{}
+	for id, raw := range resources {
+		deps[id] = map[string]bool{}
+		rsrc, _ := raw.(map[string]any)
+		// DependsOn cannot name a conditional resource, so a conditional stack stays put.
+		_, conditional := rsrc["Condition"]
+		custom[id] = rsrc["Type"] == "AWS::CloudFormation::Stack" && id != "VPC" && id != runnerStackID && !conditional
+		for _, dep := range extractAnyList(rsrc["DependsOn"]) {
+			if name, ok := dep.(string); ok && !(custom[id] && name == runnerStackID) {
+				deps[id][name] = true
+			}
+		}
+		collectResourceDeps(rsrc["Properties"], resources, deps[id])
+	}
+
+	runnerDeps := extractAnyList(runner["DependsOn"])
+	moved := false
+	for _, id := range sortedKeys(custom) {
+		if !custom[id] || dependsOnResource(deps, id, runnerStackID, map[string]bool{}) {
+			continue
+		}
+		moved = true
+		rsrc := resources[id].(map[string]any)
+		var kept []any
+		for _, dep := range extractAnyList(rsrc["DependsOn"]) {
+			if dep != runnerStackID {
+				kept = append(kept, dep)
+			}
+		}
+		if len(kept) > 0 {
+			rsrc["DependsOn"] = kept
+		} else {
+			delete(rsrc, "DependsOn")
+		}
+		if !slices.Contains(runnerDeps, any(id)) {
+			runnerDeps = append(runnerDeps, id)
+		}
+	}
+	if moved {
+		runner["DependsOn"] = runnerDeps
+	}
+}
+
+func dependsOnResource(deps map[string]map[string]bool, id, target string, seen map[string]bool) bool {
+	if deps[id][target] {
+		return true
+	}
+	seen[id] = true
+	for dep := range deps[id] {
+		if !seen[dep] && dependsOnResource(deps, dep, target, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+func collectResourceDeps(v any, resources map[string]any, out map[string]bool) {
+	add := func(name string) {
+		name = strings.SplitN(name, ".", 2)[0]
+		if _, ok := resources[name]; ok {
+			out[name] = true
+		}
+	}
+	switch node := v.(type) {
+	case map[string]any:
+		if ref, ok := node["Ref"].(string); ok && len(node) == 1 {
+			add(ref)
+			return
+		}
+		if getAtt, ok := node["Fn::GetAtt"]; ok && len(node) == 1 {
+			switch g := getAtt.(type) {
+			case []any:
+				if len(g) > 0 {
+					if name, ok := g[0].(string); ok {
+						add(name)
+					}
+				}
+			case string:
+				add(g)
+			}
+			return
+		}
+		if sub, ok := node["Fn::Sub"]; ok && len(node) == 1 {
+			body := ""
+			switch s := sub.(type) {
+			case string:
+				body = s
+			case []any:
+				if len(s) > 0 {
+					body, _ = s[0].(string)
+				}
+				if len(s) > 1 {
+					collectResourceDeps(s[1], resources, out)
+				}
+			}
+			for _, m := range subVarPattern.FindAllStringSubmatch(body, -1) {
+				add(m[1])
+			}
+			return
+		}
+		for _, child := range node {
+			collectResourceDeps(child, resources, out)
+		}
+	case []any:
+		for _, child := range node {
+			collectResourceDeps(child, resources, out)
+		}
+	}
 }
 
 func gateOnSetupGuard(resources map[string]any) {

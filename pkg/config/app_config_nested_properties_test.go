@@ -69,7 +69,8 @@ var nestedFieldContracts = []nestedFieldContract{
 	{reflect.TypeFor[AppPolicy](), "Type:type Engine:constrained-engine Name:identity Contents:contents Components:components ApplyOnTeardown:apply_on_teardown SourceFile:provenance SourceLine:provenance"},
 	{reflect.TypeFor[BreakGlass](), "Roles:nested"},
 	{reflect.TypeFor[RegistryRetention](), "Mode:mode RetainCount:retain_count GracePeriodDays:grace_period_days"},
-	{reflect.TypeFor[AWSMarketplaceConfig](), "SaaSProductID:saas_product_id ContainerProductID:container_product_id DeliveryOptionID:delivery_option_id SellerCloudConnectionID:seller_cloud_connection_id RepositoryPrefix:repository_prefix PackageBucketName:package_bucket_name PackageBucketRegion:package_bucket_region DirectECRPull:direct_ecr_pull AutoPublishTemplates:auto_publish_templates BuyerInputs:buyer_inputs GracePeriod:grace_period ListingBranch:listing_branch ResourceTagDomain:resource_tag_domain Listing:nested"},
+	{reflect.TypeFor[AWSMarketplaceConfig](), "SaaSProductID:saas_product_id ContainerProductID:container_product_id DeliveryOptionID:delivery_option_id SellerCloudConnectionID:seller_cloud_connection_id RepositoryPrefix:repository_prefix PackageBucketName:package_bucket_name PackageBucketRegion:package_bucket_region DirectECRPull:direct_ecr_pull AutoPublishTemplates:auto_publish_templates BuyerInputs:buyer_inputs GracePeriod:grace_period ListingBranch:listing_branch LaunchInputs:launch_inputs ResourceTagDomain:resource_tag_domain StackInputDefaults:stack_input_defaults WorkloadBoundaries:nested Listing:nested"},
+	{reflect.TypeFor[AWSMarketplaceWorkloadBoundary](), "Name:identity Contents:contents"},
 	{reflect.TypeFor[AWSMarketplaceListingConfig](), "Title:title ShortDescription:short_description LongDescription:long_description LogoURL:logo_url Highlights:highlights Categories:categories Support:support EULA:eula Visibility:visibility Allowlist:allowlist Pricing:nested"},
 	{reflect.TypeFor[AWSMarketplaceListingPricing](), "Model:model Dimensions:nested"},
 	{reflect.TypeFor[AWSMarketplaceListingPricingDimension](), "Key:identity Name:name Unit:unit Price12Month:price_12_months"},
@@ -127,6 +128,7 @@ func nestedDiffFixtures() []nestedDiffFixture {
 		{"BreakGlass", "break_glass"}, {"OperationRoles", "operation_roles"},
 		{"RegistryRetention", "registry_retention"},
 		{"AWSMarketplace", "aws_marketplace"},
+		{"AWSMarketplace.WorkloadBoundaries.0", "aws_marketplace/workload_boundaries/boundary.app"},
 		{"AWSMarketplace.Listing", "aws_marketplace/listing"},
 		{"AWSMarketplace.Listing.Pricing", "aws_marketplace/listing/pricing"},
 		{"AWSMarketplace.Listing.Pricing.Dimensions.0", "aws_marketplace/listing/pricing/dimension.enterprise"},
@@ -203,7 +205,7 @@ func nestedBaseline() *AppConfig {
 		Permissions:       &PermissionsConfig{ProvisionRole: role("provision", "provision"), DeprovisionRole: role("deprovision", "deprovision"), MaintenanceRole: role("maintenance", "maintenance"), CustomRoles: []*AppAWSIAMRole{role("custom", "custom")}, NamedPolicies: []NamedIAMPolicy{{Name: "shared", Contents: `{"Version":"2012-10-17","Statement":[]}`}, {Name: "alternate", Contents: `{"Version":"2012-10-17","Statement":[]}`}}},
 		BreakGlass:        &BreakGlass{Roles: []*AppAWSIAMRole{role("emergency", "custom")}},
 		RegistryRetention: &RegistryRetention{Mode: generics.ToPtr(RegistryRetentionModeDryRun), RetainCount: generics.ToPtr(DefaultRegistryRetentionRetainCount), GracePeriodDays: generics.ToPtr(DefaultRegistryRetentionGracePeriodDays)},
-		AWSMarketplace: &AWSMarketplaceConfig{SaaSProductID: "prod-1", ContainerProductID: "prod-2", RepositoryPrefix: "acme/app", Listing: &AWSMarketplaceListingConfig{
+		AWSMarketplace: &AWSMarketplaceConfig{SaaSProductID: "prod-1", ContainerProductID: "prod-2", RepositoryPrefix: "acme/app", WorkloadBoundaries: []AWSMarketplaceWorkloadBoundary{{Name: "app", Contents: "{}"}}, Listing: &AWSMarketplaceListingConfig{
 			Title: "Acme App", ShortDescription: "Short", LongDescription: "Long", Categories: []string{"Infrastructure"},
 			Pricing: AWSMarketplaceListingPricing{Model: "contract", Dimensions: []AWSMarketplaceListingPricingDimension{{Key: "enterprise", Name: "Enterprise", Unit: "Seat", Price12Month: 0}}},
 		}},

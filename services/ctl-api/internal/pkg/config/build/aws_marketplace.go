@@ -31,7 +31,10 @@ func AWSMarketplaceConfig(mp *config.AWSMarketplaceConfig, appID, appConfigID st
 		BuyerInputs:             pq.StringArray(mp.BuyerInputs),
 		GracePeriod:             mp.GracePeriod,
 		ListingBranch:           mp.ListingBranch,
+		LaunchInputs:            pq.StringArray(mp.LaunchInputs),
 		ResourceTagDomain:       mp.ResourceTagDomain,
+		StackInputDefaults:      mp.StackInputDefaults,
+		WorkloadBoundaries:      mp.WorkloadBoundaries,
 		Listing:                 mp.Listing,
 	}, nil
 }
