@@ -155,6 +155,14 @@ Org Admins can now change a teammate's roles from the dashboard. Give one person
 
 ## Other updates in this release
 
+### Manage access from the CLI with `nuon access`
+
+Use `nuon access get`, `grant`, `replace`, and `revoke` to review and change a member's or service account's [role assignments](/cli-commands#manage-role-assignments-with-the-cli) one at a time. To change several at once, export them with `nuon access get --output json`, edit the file, and apply it with `nuon access set --file`, which stops without saving if someone else changed that account's access in the meantime.
+
+### Pick the operation role for a run
+
+Pass `--operation-role` to `nuon actions create-run`, `nuon runbooks create-run`, and the install deploy, sandbox, and teardown commands to choose the [operation role](/guides/operation-roles) for that run. `--role` and `--role-name` still work as deprecated aliases.
+
 ### Skip the CLI version check
 
 Set `NUON_DISABLE_VERSION_CHECK=true` to stop the CLI from checking its version against the control plane. This helps CI jobs that pin a CLI version and should not stop on a version warning or error.
