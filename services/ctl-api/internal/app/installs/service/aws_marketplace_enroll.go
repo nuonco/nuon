@@ -8,6 +8,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -49,26 +50,9 @@ func (s *service) EnrollAWSMarketplaceSubscription(ctx *gin.Context) {
 		return
 	}
 
-	org, err := cctx.OrgFromContext(ctx)
+	sub, err := s.marketplaceAPISubscription(ctx, appID, req.RegistrationToken, req.AgreementID, req.ProductID)
 	if err != nil {
 		ctx.Error(err)
-		return
-	}
-	cfg, err := s.helpers.LatestMarketplaceConfig(ctx, appID)
-	if err != nil || cfg.OrgID != org.ID {
-		ctx.Error(stderr.ErrUser{
-			Err:         fmt.Errorf("app %s is not configured for AWS Marketplace: %w", appID, err),
-			Description: "set aws_marketplace saas_product_id and seller_cloud_connection_id in the app config and sync",
-		})
-		return
-	}
-	if req.ProductID == "" {
-		req.ProductID = cfg.SaaSProductID
-	}
-
-	sub, err := s.resolveMarketplaceSubscription(ctx, []*app.AppAWSMarketplaceConfig{cfg}, req.RegistrationToken, req.AgreementID, req.ProductID)
-	if err != nil {
-		ctx.Error(marketplaceUserError(err))
 		return
 	}
 	out, err := s.enrollMarketplaceSubscription(ctx, sub, req.Region, req.Inputs)
@@ -76,5 +60,37 @@ func (s *service) EnrollAWSMarketplaceSubscription(ctx *gin.Context) {
 		ctx.Error(marketplaceUserError(err))
 		return
 	}
+	switch out.Status {
+	case AWSMarketplaceEnrollmentStatusRegionRequired:
+		out.Inputs = marketplaceInputs(s.marketplaceBuyerInputs(ctx, sub.cfg))
+		for _, r := range marketplaceRegions {
+			out.Regions = append(out.Regions, AWSMarketplaceRegion{Code: r.Code, Name: r.Name})
+		}
+	case AWSMarketplaceEnrollmentStatusAddonRequired:
+		out.AddOnURL = awsmarketplace.SubscribeURL(sub.cfg.ContainerProductID)
+	}
 	ctx.JSON(http.StatusOK, out)
+}
+
+// marketplaceAPISubscription resolves a buyer for the app the caller is authorized on.
+func (s *service) marketplaceAPISubscription(ctx *gin.Context, appID, token, agreementID, productID string) (*marketplaceSubscription, error) {
+	org, err := cctx.OrgFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := s.helpers.LatestMarketplaceConfig(ctx, appID)
+	if err != nil || cfg.OrgID != org.ID {
+		return nil, stderr.ErrUser{
+			Err:         fmt.Errorf("app %s is not configured for AWS Marketplace: %w", appID, err),
+			Description: "set aws_marketplace saas_product_id and seller_cloud_connection_id in the app config and sync",
+		}
+	}
+	if productID == "" {
+		productID = cfg.SaaSProductID
+	}
+	sub, err := s.resolveMarketplaceSubscription(ctx, []*app.AppAWSMarketplaceConfig{cfg}, token, agreementID, productID)
+	if err != nil {
+		return nil, marketplaceUserError(err)
+	}
+	return sub, nil
 }

@@ -44,6 +44,17 @@ type AWSMarketplaceEnrollment struct {
 	Region      string                         `json:"region,omitempty"`
 	StackName   string                         `json:"stack_name"`
 	LaunchURL   string                         `json:"launch_url"`
+
+	// Inputs and Regions are what to ask the buyer for while status is region_required.
+	Inputs  []AWSMarketplaceInput  `json:"inputs,omitempty"`
+	Regions []AWSMarketplaceRegion `json:"regions,omitempty"`
+	// AddOnURL is where the buyer subscribes to the container add-on while status is addon_required.
+	AddOnURL string `json:"add_on_url,omitempty"`
+}
+
+type AWSMarketplaceRegion struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
 }
 
 type marketplaceSubscription struct {
@@ -91,7 +102,7 @@ func (s *service) resolveMarketplaceSubscription(ctx context.Context, candidates
 		if cfg.SaaSProductID != productID {
 			continue
 		}
-		seller, err := s.helpers.MarketplaceSeller(ctx, cfg.OrgID, cfg.SellerCloudConnectionID)
+		seller, err := s.marketplaceSeller(ctx, cfg.OrgID, cfg.SellerCloudConnectionID)
 		if err != nil {
 			lastErr = err
 			continue

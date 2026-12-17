@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +20,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/audit"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/blobstore"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	flowclient "github.com/nuonco/nuon/services/ctl-api/internal/pkg/flow/client"
@@ -86,6 +88,8 @@ type service struct {
 	telemetryTokenIssuer *telemetrytoken.Issuer
 
 	cloudConnectionIssuer *oidcissuer.Issuer
+
+	marketplaceSeller func(ctx context.Context, orgID, connectionID string) (awsmarketplace.Seller, error)
 }
 
 var _ api.Service = (*service)(nil)
@@ -115,6 +119,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/installs", s.GetAppInstalls)
 		s.POST(require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)), "/installs", s.CreateInstall, api.APIContextTypePublic, true) // Deprecated
 		require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/aws-marketplace/enroll", s.EnrollAWSMarketplaceSubscription)
+		require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/aws-marketplace/launch", s.LaunchAWSMarketplaceSubscription)
 
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet", s.GetAppFleet)
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet/installs", s.GetAppFleetInstalls)
@@ -476,6 +481,8 @@ func New(params Params) (*service, error) {
 		telemetryTokenIssuer: issuer,
 
 		cloudConnectionIssuer: cloudConnectionIssuer,
+
+		marketplaceSeller: params.Helpers.MarketplaceSeller,
 	}, nil
 }
 

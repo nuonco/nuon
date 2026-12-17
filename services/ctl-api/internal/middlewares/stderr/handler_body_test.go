@@ -2,15 +2,19 @@ package stderr
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 )
@@ -74,4 +78,22 @@ func TestErrorMiddlewareMapsHandlerBodyLimitTo413(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(make([]byte, 2*routeCap))))
 	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+}
+
+func TestErrorMiddlewareKeepsMarketplaceSecretsOutOfLogs(t *testing.T) {
+	for _, route := range []string{"/v1/apps/:app_id/aws-marketplace/enroll", "/v1/apps/:app_id/aws-marketplace/launch", "/v1/aws-marketplace/launch", "/v1/aws-marketplace/fulfillment"} {
+		core, logs := observer.New(zap.DebugLevel)
+		gin.SetMode(gin.TestMode)
+		r := gin.New()
+		r.Use(New(zap.New(core), &internal.Config{}).Handler())
+		r.POST(route, func(c *gin.Context) { c.Error(ErrUser{Err: errors.New("missing input")}) })
+		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, strings.Replace(route, ":app_id", "app-acme", 1), strings.NewReader(`{"inputs":{"token":"s3cret-value"}}`)))
+
+		require.NotEmpty(t, logs.All(), route)
+		for _, entry := range logs.All() {
+			assert.NotContains(t, fmt.Sprint(entry.ContextMap()), "s3cret-value", route)
+		}
+	}
+	assert.False(t, HasSecretBody("/v1/aws-marketplace/agreement-check"))
+	assert.False(t, HasSecretBody("/v1/installs"))
 }

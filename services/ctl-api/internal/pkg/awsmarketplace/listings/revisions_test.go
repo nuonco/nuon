@@ -384,3 +384,41 @@ func (s *ReconcileTestSuite) TestSyncRevisionsAdoptsAndRetires() {
 	s.Equal(app.AWSMarketplaceTemplateRevisionStatusLive, revs[1].Status)
 	s.Nil(revs[1].RetiredAt)
 }
+
+func (s *ReconcileTestSuite) TestStageSubmitDeliveryURLs() {
+	const vendorSetup, vendorLaunch = "https://app.acme.example.com/marketplace/setup", "https://app.acme.example.com/marketplace/launch"
+	cases := map[string]struct {
+		setup  string
+		launch string
+		want   awsmarketplace.DeliveryURLs
+	}{
+		"plane":  {want: urls},
+		"vendor": {setup: vendorSetup, launch: vendorLaunch, want: awsmarketplace.DeliveryURLs{FulfillmentURL: vendorSetup, LaunchURL: vendorLaunch}},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			f := s.newAutoPublishFixture(false)
+			f.mp.FulfillmentURL = tc.setup
+			f.mp.LaunchURL = tc.launch
+
+			staged := s.stage(f, listings.StageRequest{Submit: true})
+			s.Require().Len(f.catalog.started, 1)
+			details := f.catalog.started[0].changes[0].Details.(map[string]any)["DeliveryOptions"].([]any)[0].(map[string]any)["Details"].(map[string]any)["SaaSUrlDeliveryOptionDetails"].(map[string]any)
+			s.Equal(tc.want.FulfillmentURL, details["FulfillmentUrl"])
+			s.Equal(tc.want.LaunchURL, details["LaunchUrl"])
+
+			var cs app.AppAWSMarketplaceChangeSet
+			s.Require().NoError(s.deps.DB.Where(app.AppAWSMarketplaceChangeSet{AppID: f.mp.AppID, ChangeSetID: staged.ChangeSetID}).First(&cs).Error)
+			s.Equal(tc.want.FulfillmentURL, cs.FulfillmentURL)
+			s.Equal(tc.want.LaunchURL, cs.LaunchURL)
+
+			s.applyStarted(f)
+			ql := quickLaunchOption(f.catalog.entities["prod-acme"])
+			ql["FulfillmentUrl"] = tc.want.FulfillmentURL
+			ql["LaunchUrl"] = tc.want.LaunchURL
+
+			s.stage(f, listings.StageRequest{Submit: true})
+			s.Len(f.catalog.started, 1)
+		})
+	}
+}

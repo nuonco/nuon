@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal"
+	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
@@ -127,7 +128,7 @@ func (m *middleware) setCTXLogger(ctx *gin.Context) *zap.Logger {
 	}
 
 	// Add request body if configured
-	if ctx.Request.Body != nil && m.cfg.LogRequestBody {
+	if ctx.Request.Body != nil && m.cfg.LogRequestBody && !stderr.HasSecretBody(ctx.FullPath()) {
 		body, err := ctx.GetRawData()
 		if err == nil || len(body) > 0 {
 			fields = append(fields, zap.String("request_body", string(body)))
@@ -160,7 +161,7 @@ func (m *middleware) requestToZapFields(ctx *gin.Context, startAt time.Time) []z
 	}
 
 	// Add request body if configured
-	if ctx.Request.Body != nil && m.cfg.LogRequestBody {
+	if ctx.Request.Body != nil && m.cfg.LogRequestBody && !stderr.HasSecretBody(ctx.FullPath()) {
 		body, err := ctx.GetRawData()
 		if err == nil || len(body) > 0 {
 			fields = append(fields, zap.String("request_body", string(body)))

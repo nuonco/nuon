@@ -346,6 +346,13 @@ export interface paths {
      */
     post: operations["EnrollAWSMarketplaceSubscription"];
   };
+  "/v1/apps/{app_id}/aws-marketplace/launch": {
+    /**
+     * launch an AWS Marketplace subscription
+     * @description Verifies an AWS Marketplace registration token and agreement with the app's seller connection, then reports how far the agreement's install got. While status is inputs_required, send inputs to save them and start the deploy. A failed deploy returns to inputs_required, and sending inputs then starts a new deploy, so send them only when the buyer asks to. Inputs sent in any other status are ignored.
+     */
+    post: operations["LaunchAWSMarketplaceSubscription"];
+  };
   "/v1/apps/{app_id}/aws-marketplace/listing": {
     /**
      * get the AWS Marketplace listing state
@@ -4033,6 +4040,9 @@ export interface components {
       runner_subnet?: string;
       vpc_id?: string;
       workload_boundary_arn?: string;
+      workload_boundary_arns?: {
+        [key: string]: string;
+      };
     };
     "app.Account": {
       account_type?: components["schemas"]["app.AccountType"];
@@ -4299,17 +4309,25 @@ export interface components {
       created_by_id?: string;
       delivery_option_id?: string;
       direct_ecr_pull?: boolean;
+      fulfillment_url?: string;
       grace_period?: string;
       id?: string;
+      launch_inputs?: string[];
+      launch_url?: string;
       listing?: components["schemas"]["config.AWSMarketplaceListingConfig"];
       listing_branch?: string;
       org_id?: string;
       package_bucket_name?: string;
       package_bucket_region?: string;
       repository_prefix?: string;
+      resource_tag_domain?: string;
       saas_product_id?: string;
       seller_cloud_connection_id?: string;
+      stack_input_defaults?: {
+        [key: string]: string;
+      };
       updated_at?: string;
+      workload_boundaries?: components["schemas"]["config.AWSMarketplaceWorkloadBoundary"][];
     };
     "app.AppAWSMarketplaceListing": {
       app_id?: string;
@@ -8178,6 +8196,10 @@ export interface components {
       price_12_months?: number;
       unit?: string;
     };
+    "config.AWSMarketplaceWorkloadBoundary": {
+      contents?: string;
+      name?: string;
+    };
     /** @enum {string} */
     "config.AppPolicyEngine": "kyverno" | "opa";
     /** @enum {string} */
@@ -9129,16 +9151,29 @@ export interface components {
     };
     "service.AWSMarketplaceEnrollment": {
       account_id?: string;
+      /** @description AddOnURL is where the buyer subscribes to the container add-on while status is addon_required. */
+      add_on_url?: string;
       agreement_id?: string;
+      /** @description Inputs and Regions are what to ask the buyer for while status is region_required. */
+      inputs?: components["schemas"]["service.AWSMarketplaceInput"][];
       install_id?: string;
       launch_url?: string;
       product_id?: string;
       region?: string;
+      regions?: components["schemas"]["service.AWSMarketplaceRegion"][];
       stack_name?: string;
       status?: components["schemas"]["service.AWSMarketplaceEnrollmentStatus"];
     };
     /** @enum {string} */
     "service.AWSMarketplaceEnrollmentStatus": "ready" | "pending" | "setup_incomplete" | "addon_required" | "region_required";
+    "service.AWSMarketplaceInput": {
+      default?: string;
+      description?: string;
+      label?: string;
+      name?: string;
+      required?: boolean;
+      sensitive?: boolean;
+    };
     "service.AWSMarketplaceInstallTemplate": {
       current?: components["schemas"]["app.AppAWSMarketplaceTemplateRevision"];
       latest?: components["schemas"]["app.AppAWSMarketplaceTemplateRevision"];
@@ -9146,6 +9181,25 @@ export interface components {
       up_to_date?: boolean;
       update_url?: string;
     };
+    "service.AWSMarketplaceLaunch": {
+      account_id?: string;
+      agreement_id?: string;
+      app_url?: string;
+      inputs?: components["schemas"]["service.AWSMarketplaceInput"][];
+      install_id?: string;
+      product_id?: string;
+      region?: string;
+      status?: components["schemas"]["service.AWSMarketplaceLaunchStatus"];
+      steps?: components["schemas"]["service.AWSMarketplaceLaunchStep"][];
+    };
+    /** @enum {string} */
+    "service.AWSMarketplaceLaunchStatus": "install_not_found" | "stack_pending" | "inputs_required" | "deploying" | "failed" | "ready";
+    "service.AWSMarketplaceLaunchStep": {
+      label?: string;
+      status?: components["schemas"]["service.AWSMarketplaceLaunchStepStatus"];
+    };
+    /** @enum {string} */
+    "service.AWSMarketplaceLaunchStepStatus": "pending" | "done" | "failed";
     "service.AWSMarketplaceListing": {
       app_config_id?: string;
       auto_publish_templates?: boolean;
@@ -9182,6 +9236,10 @@ export interface components {
       submitted_hash?: string;
       submitted_product_id?: string;
       template_url?: string;
+    };
+    "service.AWSMarketplaceRegion": {
+      code?: string;
+      name?: string;
     };
     "service.AWSMarketplaceRunnerImageRecorded": {
       runner_image?: components["schemas"]["app.AppAWSMarketplaceRunnerImage"];
@@ -11154,6 +11212,14 @@ export interface components {
     };
     "service.LatestRunnerHeartBeats": {
       [key: string]: components["schemas"]["app.LatestRunnerHeartBeat"];
+    };
+    "service.LaunchAWSMarketplaceSubscriptionRequest": {
+      agreement_id: string;
+      inputs?: {
+        [key: string]: string;
+      };
+      product_id?: string;
+      registration_token: string;
     };
     "service.ListChannelsResponse": {
       channels?: components["schemas"]["client.Conversation"][];
@@ -14572,6 +14638,62 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["service.AWSMarketplaceEnrollment"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * launch an AWS Marketplace subscription
+   * @description Verifies an AWS Marketplace registration token and agreement with the app's seller connection, then reports how far the agreement's install got. While status is inputs_required, send inputs to save them and start the deploy. A failed deploy returns to inputs_required, and sending inputs then starts a new deploy, so send them only when the buyer asks to. Inputs sent in any other status are ignored.
+   */
+  LaunchAWSMarketplaceSubscription: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    /** @description Input */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.LaunchAWSMarketplaceSubscriptionRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceLaunch"];
         };
       };
       /** @description Bad Request */
