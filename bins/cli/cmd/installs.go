@@ -377,7 +377,7 @@ sandbox and components unprovisioned:
 	componentsDeployCmd.Flags().StringVarP(&deployID, "build-id", "b", "", "The build ID to deploy (defaults to the component's latest active build on the install's app branch)")
 	componentsDeployCmd.Flags().BoolVar(&deployDeps, "dependents", false, "Trigger a deploy for any component that depends on this component")
 	componentsDeployCmd.Flags().BoolVar(&deployDependencies, "dependency-images", false, "Sync any images that this component depends on")
-	addInstallRoleFlag(componentsDeployCmd, &roleName)
+	addOperationRoleFlag(componentsDeployCmd, &roleName)
 	addRequestIDFlag(componentsDeployCmd, &requestID)
 	componentsCmd.AddCommand(componentsDeployCmd)
 
@@ -393,8 +393,7 @@ sandbox and components unprovisioned:
 	componentsDeployAllCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	componentsDeployAllCmd.MarkFlagRequired("install-id")
 	componentsDeployAllCmd.Flags().BoolVar(&planOnly, "plan-only", false, "Only plan, do not actually deploy")
-	addInstallRoleFlag(componentsDeployAllCmd, &roleName)
-	componentsDeployAllCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
+	addOperationRoleFlag(componentsDeployAllCmd, &roleName)
 	addRequestIDFlag(componentsDeployAllCmd, &requestID)
 	componentsCmd.AddCommand(componentsDeployAllCmd)
 
@@ -411,8 +410,7 @@ sandbox and components unprovisioned:
 	componentsTeardownCmd.MarkFlagRequired("install-id")
 	componentsTeardownCmd.Flags().StringVarP(&componentID, "component-id", "c", "", "The ID of the component you want to teardown")
 	componentsTeardownCmd.MarkFlagRequired("component-id")
-	addInstallRoleFlag(componentsTeardownCmd, &roleName)
-	componentsTeardownCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
+	addOperationRoleFlag(componentsTeardownCmd, &roleName)
 	addRequestIDFlag(componentsTeardownCmd, &requestID)
 	componentsCmd.AddCommand(componentsTeardownCmd)
 
@@ -436,8 +434,7 @@ sandbox and components unprovisioned:
 	componentsRecoverHelmReleaseCmd.MarkFlagRequired("install-id")
 	componentsRecoverHelmReleaseCmd.Flags().StringVarP(&componentID, "component-id", "c", "", "The ID of the component whose helm release you want to recover")
 	componentsRecoverHelmReleaseCmd.MarkFlagRequired("component-id")
-	addInstallRoleFlag(componentsRecoverHelmReleaseCmd, &roleName)
-	componentsRecoverHelmReleaseCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
+	addOperationRoleFlag(componentsRecoverHelmReleaseCmd, &roleName)
 	componentsRecoverHelmReleaseCmd.Flags().BoolVarP(&recoverAutoApprove, "yes", "y", false, "Skip the confirmation prompt")
 	addRequestIDFlag(componentsRecoverHelmReleaseCmd, &requestID)
 	componentsCmd.AddCommand(componentsRecoverHelmReleaseCmd)
@@ -453,7 +450,7 @@ sandbox and components unprovisioned:
 	}
 	componentsTeardownAllCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	componentsTeardownAllCmd.MarkFlagRequired("install-id")
-	addInstallRoleFlag(componentsTeardownAllCmd, &roleName)
+	addOperationRoleFlag(componentsTeardownAllCmd, &roleName)
 	addRequestIDFlag(componentsTeardownAllCmd, &requestID)
 	componentsCmd.AddCommand(componentsTeardownAllCmd)
 
@@ -545,8 +542,7 @@ sandbox and components unprovisioned:
 	deploysCreateCmd.Flags().StringVarP(&deployID, "build-id", "b", "", "The build ID to deploy (defaults to the component's latest active build on the install's app branch; --type=deploy only)")
 	deploysCreateCmd.Flags().BoolVar(&deployDeps, "dependents", false, "Trigger a deploy for any component that depends on this component (--type=deploy only)")
 	deploysCreateCmd.Flags().BoolVar(&deployDependencies, "dependency-images", false, "Sync any images that this component depends on (--type=deploy only)")
-	addInstallRoleFlag(deploysCreateCmd, &roleName)
-	deploysCreateCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
+	addOperationRoleFlag(deploysCreateCmd, &roleName)
 	addRequestIDFlag(deploysCreateCmd, &requestID)
 	deploysCmd.AddCommand(deploysCreateCmd)
 
@@ -615,7 +611,7 @@ sandbox and components unprovisioned:
 	createDeployCmd.MarkFlagRequired("install-id")
 	createDeployCmd.Flags().StringVarP(&deployID, "build-id", "b", "", "The build ID for the deploy you want to create")
 	createDeployCmd.MarkFlagRequired("build-id")
-	addInstallRoleFlag(createDeployCmd, &roleName)
+	addOperationRoleFlag(createDeployCmd, &roleName)
 	createDeployCmd.Flags().BoolVar((&deployDeps), "dependents", false, "Trigger a deploy for any component that depends on this component")
 	createDeployCmd.Flags().BoolVar((&deployDependencies), "dependency-images", false, "Sync any images that this component depends on")
 	addRequestIDFlag(createDeployCmd, &requestID)
@@ -722,7 +718,7 @@ sandbox and components unprovisioned:
 	sandboxRunsCreateCmd.Flags().StringVar(&sandboxRunType, "type", "", "The run type: reprovision or deprovision")
 	sandboxRunsCreateCmd.MarkFlagRequired("type")
 	sandboxRunsCreateCmd.Flags().BoolVar(&sandboxSkipComponents, "skip-components", false, "Skip deploying components after reprovisioning (--type=reprovision only)")
-	addInstallRoleFlag(sandboxRunsCreateCmd, &roleName)
+	addOperationRoleFlag(sandboxRunsCreateCmd, &roleName)
 	addRequestIDFlag(sandboxRunsCreateCmd, &requestID)
 	sandboxRunsCmd.AddCommand(sandboxRunsCreateCmd)
 
@@ -793,7 +789,7 @@ sandbox and components unprovisioned:
 	sandboxReprovisionCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID or name of the install")
 	sandboxReprovisionCmd.MarkFlagRequired("install-id")
 	sandboxReprovisionCmd.Flags().BoolVar(&sandboxSkipComponents, "skip-components", false, "Skip deploying components after reprovisioning the sandbox")
-	addInstallRoleFlag(sandboxReprovisionCmd, &roleName)
+	addOperationRoleFlag(sandboxReprovisionCmd, &roleName)
 	addRequestIDFlag(sandboxReprovisionCmd, &requestID)
 	sandboxCmd.AddCommand(sandboxReprovisionCmd)
 
@@ -808,7 +804,7 @@ sandbox and components unprovisioned:
 	}
 	sandboxDeprovisionCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID or name of the install")
 	sandboxDeprovisionCmd.MarkFlagRequired("install-id")
-	addInstallRoleFlag(sandboxDeprovisionCmd, &roleName)
+	addOperationRoleFlag(sandboxDeprovisionCmd, &roleName)
 	addRequestIDFlag(sandboxDeprovisionCmd, &requestID)
 	sandboxCmd.AddCommand(sandboxDeprovisionCmd)
 
@@ -931,8 +927,8 @@ If a changed input is used by the install stack, the command warns that it
 takes effect on the next stack reprovision (nuon installs stacks reprovision).
 
 Use --inputs-only to save the values without deploying components or
-reprovisioning the sandbox. Use --role to select an IAM role; omit it to use
-the default.`,
+reprovisioning the sandbox. Use --operation-role to choose the operation role
+the runner assumes; omit it to use the default.`,
 		Args: cobra.MinimumNArgs(1),
 		Run: c.wrapCmd(func(cmd *cobra.Command, args []string) error {
 			svc := c.installs
@@ -941,7 +937,7 @@ the default.`,
 	}
 	inputsSetCmd.Flags().BoolVar(&deployDependents, "deploy-dependents", true, "Deploy components that depend on the updated inputs")
 	inputsSetCmd.Flags().BoolVar(&inputsOnly, "inputs-only", false, "Record the new input values without deploying components or reprovisioning the sandbox")
-	addInstallRoleFlag(inputsSetCmd, &roleName)
+	addOperationRoleFlag(inputsSetCmd, &roleName)
 	addRequestIDFlag(inputsSetCmd, &requestID)
 	inputsCmd.AddCommand(inputsSetCmd)
 
@@ -1020,7 +1016,7 @@ redeployed. This is the same as ` + "`nuon installs stacks reprovision`" + `.`,
 	reprovisionInstallCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	reprovisionInstallCmd.MarkFlagRequired("install-id")
 	reprovisionInstallCmd.Flags().BoolVar(&reprovisionStackOnly, "stack-only", false, "Only reprovision the install stack, leaving the sandbox untouched")
-	addInstallRoleFlag(reprovisionInstallCmd, &roleName)
+	addOperationRoleFlag(reprovisionInstallCmd, &roleName)
 	addRequestIDFlag(reprovisionInstallCmd, &requestID)
 	installsCmds.AddCommand(reprovisionInstallCmd)
 
@@ -1035,7 +1031,7 @@ redeployed. This is the same as ` + "`nuon installs stacks reprovision`" + `.`,
 	}
 	deprovisionInstallCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	deprovisionInstallCmd.MarkFlagRequired("install-id")
-	addInstallRoleFlag(deprovisionInstallCmd, &roleName)
+	addOperationRoleFlag(deprovisionInstallCmd, &roleName)
 	addRequestIDFlag(deprovisionInstallCmd, &requestID)
 	installsCmds.AddCommand(deprovisionInstallCmd)
 
@@ -1052,7 +1048,7 @@ redeployed. This is the same as ` + "`nuon installs stacks reprovision`" + `.`,
 	}
 	teardownInstallComponentsCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	teardownInstallComponentsCmd.MarkFlagRequired("install-id")
-	addInstallRoleFlag(teardownInstallComponentsCmd, &roleName)
+	addOperationRoleFlag(teardownInstallComponentsCmd, &roleName)
 	addRequestIDFlag(teardownInstallComponentsCmd, &requestID)
 	installsCmds.AddCommand(teardownInstallComponentsCmd)
 
@@ -1071,8 +1067,7 @@ redeployed. This is the same as ` + "`nuon installs stacks reprovision`" + `.`,
 	teardownInstallComponentCmd.MarkFlagRequired("install-id")
 	teardownInstallComponentCmd.Flags().StringVarP(&componentID, "component-id", "c", "", "The ID of the component you want to teardown")
 	teardownInstallComponentCmd.MarkFlagRequired("component-id")
-	teardownInstallComponentCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
-	addInstallRoleFlag(teardownInstallComponentCmd, &roleName)
+	addOperationRoleFlag(teardownInstallComponentCmd, &roleName)
 	addRequestIDFlag(teardownInstallComponentCmd, &requestID)
 	installsCmds.AddCommand(teardownInstallComponentCmd)
 
@@ -1108,8 +1103,7 @@ redeployed. This is the same as ` + "`nuon installs stacks reprovision`" + `.`,
 	deployInstallComponentsCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	deployInstallComponentsCmd.MarkFlagRequired("install-id")
 	deployInstallComponentsCmd.Flags().BoolVar(&planOnly, "plan-only", false, "Only plan, do not actually deploy")
-	addInstallRoleFlag(deployInstallComponentsCmd, &roleName)
-	deployInstallComponentsCmd.Flags().StringVar(&roleName, "role-name", "", "IAM role name to use (alias for --role)")
+	addOperationRoleFlag(deployInstallComponentsCmd, &roleName)
 	addRequestIDFlag(deployInstallComponentsCmd, &requestID)
 	installsCmds.AddCommand(deployInstallComponentsCmd)
 
@@ -1145,7 +1139,7 @@ redeployed. This is the same as ` + "`nuon installs stacks reprovision`" + `.`,
 	}
 	deprovisionInstallSandboxCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use")
 	deprovisionInstallSandboxCmd.MarkFlagRequired("install-id")
-	addInstallRoleFlag(deprovisionInstallSandboxCmd, &roleName)
+	addOperationRoleFlag(deprovisionInstallSandboxCmd, &roleName)
 	addRequestIDFlag(deprovisionInstallSandboxCmd, &requestID)
 	installsCmds.AddCommand(deprovisionInstallSandboxCmd)
 
@@ -1173,7 +1167,7 @@ redeployed. This is the same as ` + "`nuon installs stacks reprovision`" + `.`,
 	}
 	reprovisionInstallSandboxCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID of the install you want to use (shows selector if omitted)")
 	reprovisionInstallSandboxCmd.Flags().BoolVar(&skipComponents, "skip-components", false, "Skip deploying components after reprovisioning the sandbox")
-	addInstallRoleFlag(reprovisionInstallSandboxCmd, &roleName)
+	addOperationRoleFlag(reprovisionInstallSandboxCmd, &roleName)
 	addRequestIDFlag(reprovisionInstallSandboxCmd, &requestID)
 	installsCmds.AddCommand(reprovisionInstallSandboxCmd)
 
@@ -1664,7 +1658,7 @@ Available service names: api, runner (or any service name present in the logs)`,
 	}
 	stacksReprovisionCmd.Flags().StringVarP(&id, "install-id", "i", "", "The ID or name of the install")
 	stacksReprovisionCmd.MarkFlagRequired("install-id")
-	addInstallRoleFlag(stacksReprovisionCmd, &roleName)
+	addOperationRoleFlag(stacksReprovisionCmd, &roleName)
 	addRequestIDFlag(stacksReprovisionCmd, &requestID)
 	stacksCmd.AddCommand(stacksReprovisionCmd)
 
@@ -1826,6 +1820,14 @@ Examples:
 	return installsCmds
 }
 
-func addInstallRoleFlag(cmd *cobra.Command, dest *string) {
-	cmd.Flags().StringVar(dest, "role", "", "IAM role name to use (omit to use the default)")
+// addOperationRoleFlag selects the operation role the runner assumes in the
+// customer's cloud. --role and --role-name are kept as deprecated aliases so
+// --role can mean a Nuon access role elsewhere in the CLI.
+func addOperationRoleFlag(cmd *cobra.Command, dest *string) {
+	cmd.Flags().StringVar(dest, "operation-role", "", "Operation role the runner assumes in the customer's cloud for this run (omit to use the configured default)")
+	for _, alias := range []string{"role", "role-name"} {
+		cmd.Flags().StringVar(dest, alias, "", "Deprecated alias for --operation-role")
+		_ = cmd.Flags().MarkDeprecated(alias, "use --operation-role instead")
+	}
+	cmd.MarkFlagsMutuallyExclusive("operation-role", "role", "role-name")
 }
