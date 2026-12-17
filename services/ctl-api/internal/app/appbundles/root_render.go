@@ -2,6 +2,7 @@ package appbundle
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -38,6 +39,19 @@ func ExportInputSpecs(ctx context.Context, db *gorm.DB, appConfigID string) ([]a
 }
 
 func StackReferencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig) ([]appbundle.InputSpec, error) {
+	return referencedInputs(ctx, db, cfg, func(c *app.AppConfig) []any {
+		return []any{c.PermissionsConfig, c.BreakGlassConfig, c.SecretsConfig, c.StackConfig}
+	})
+}
+
+// PolicyReferencedInputs returns the inputs whose values end up in the stack's IAM policies.
+func PolicyReferencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig) ([]appbundle.InputSpec, error) {
+	return referencedInputs(ctx, db, cfg, func(c *app.AppConfig) []any {
+		return []any{c.PermissionsConfig, c.BreakGlassConfig}
+	})
+}
+
+func referencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig, blocks func(*app.AppConfig) []any) ([]appbundle.InputSpec, error) {
 	inputs, err := exportInputSpecs(ctx, db, cfg.ID)
 	if err != nil || len(inputs) == 0 {
 		return nil, err
@@ -46,16 +60,11 @@ func StackReferencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig)
 	if err != nil {
 		return nil, err
 	}
-	blob, err := json.Marshal([]any{
-		rendered.PermissionsConfig,
-		rendered.BreakGlassConfig,
-		rendered.SecretsConfig,
-		rendered.StackConfig,
-	})
+	blob, err := json.Marshal(blocks(rendered))
 	if err != nil {
 		return nil, err
 	}
-	haystack := string(blob)
+	haystack := string(blob) + decodedBase64Strings(blob)
 	var referenced []appbundle.InputSpec
 	for _, in := range inputs {
 		if strings.Contains(haystack, appbundle.InputPlaceholder(in.Name)) {
@@ -63,6 +72,40 @@ func StackReferencedInputs(ctx context.Context, db *gorm.DB, cfg *app.AppConfig)
 		}
 	}
 	return referenced, nil
+}
+
+// decodedBase64Strings returns the text of every base64 string in blob. Policy documents are
+// []byte fields, which encoding/json writes as base64, so a placeholder inside one is not
+// visible in the marshaled config.
+func decodedBase64Strings(blob []byte) string {
+	var tree any
+	if err := json.Unmarshal(blob, &tree); err != nil {
+		return ""
+	}
+	var out strings.Builder
+	var walk func(any)
+	walk = func(v any) {
+		switch node := v.(type) {
+		case string:
+			if len(node) < 8 {
+				return
+			}
+			if raw, err := base64.StdEncoding.DecodeString(node); err == nil {
+				out.Write(raw)
+				out.WriteByte('\n')
+			}
+		case []any:
+			for _, item := range node {
+				walk(item)
+			}
+		case map[string]any:
+			for _, item := range node {
+				walk(item)
+			}
+		}
+	}
+	walk(tree)
+	return out.String()
 }
 
 func RenderConfigForStackCompile(ctx context.Context, db *gorm.DB, cfg *app.AppConfig, installID string) (*app.AppConfig, error) {
