@@ -49,7 +49,7 @@ export const FleetFiltersDropdown = ({
     {componentChoices.length ? (
       <>
         <hr className="my-1" />
-        <SectionHeading>Compare runs on</SectionHeading>
+        <SectionHeading>Compare desired config on</SectionHeading>
         <RadioChoices
           name="fleet-component"
           allLabel="Whole install"

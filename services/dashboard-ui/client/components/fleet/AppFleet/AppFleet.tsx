@@ -62,15 +62,15 @@ const ROLLOUT_BAR_CLASS = {
 } as const
 
 const ROLLOUT_COUNT = {
-  applied: { theme: 'success', label: 'on latest' },
-  behind: { theme: 'warn', label: 'not on latest' },
+  applied: { theme: 'success', label: 'on desired' },
+  behind: { theme: 'warn', label: 'not on desired' },
 } as const
 
 const fleetPrompt = (orgId: string, appId: string) =>
   `Manage the install fleet for app ${appId} in org ${orgId} with the Nuon MCP.
 
 Start with a read of the fleet. Group installs by branch and report:
-- installs not on the latest branch run, and when each install was last upgraded
+- installs not on their desired configuration, and when each install was last upgraded
 - installs that are unhealthy or degraded
 - installs waiting on approval
 - installs whose runner is not active
@@ -114,7 +114,7 @@ const RolloutBar = ({ counts }: { counts?: TAppFleetCounts }) => {
   return (
     <div
       role="img"
-      aria-label={`${counts?.applied ?? 0} on latest, ${counts?.behind ?? 0} not on latest`}
+      aria-label={`${counts?.applied ?? 0} on desired, ${counts?.behind ?? 0} not on desired`}
       className="flex h-5 w-full overflow-hidden rounded-sm bg-cool-grey-100 dark:bg-dark-grey-800"
     >
       {segments.map(({ state, count }) => (
@@ -299,8 +299,8 @@ const FleetSummary = ({
   const summary = fleet?.summary
   const items: { label: string; value?: number; theme?: TTextTheme }[] = [
     { label: 'Installs', value: summary?.total },
-    { label: 'On latest run', value: summary?.applied, theme: 'success' },
-    { label: 'Not on latest run', value: summary?.behind, theme: 'warn' },
+    { label: 'On desired', value: summary?.applied, theme: 'success' },
+    { label: 'Not on desired', value: summary?.behind, theme: 'warn' },
     {
       label: 'Runner not active',
       value: summary?.runner_not_active,
