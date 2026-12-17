@@ -155,6 +155,9 @@ The control plane publishes two CLI floors on `GET /v1/general/cli-config`.
 not warn. Nuon Cloud leaves warn empty so a routine promote does not nag. Nuon BYOC and Self-Hosted set warn when they
 want an upgrade nudge.
 
+Set `NUON_DISABLE_VERSION_CHECK=true` (or `1`, or `yes`) to skip these checks, for example in CI jobs that pin a CLI
+version.
+
 `min_cli_version` is deprecated. It remains the warning floor for older CLIs, and is used only when
 `min_cli_version_warn` is empty. Set `min_cli_version_warn` to a version, or to `latest`, to follow Nuon's latest
 release. The control plane resolves `latest`. `min_cli_version_error` is a pinned version.
