@@ -115,8 +115,8 @@ export const ReconcileReview = ({
         {restart ? (
           <Text variant="subtext" theme="neutral">
             The running reconcile stops after its current step group, then a new
-            run starts from stage {stage} with the latest configuration and
-            inputs. Changes already applied stay in place.
+            run starts from stage {stage} with the desired configuration and
+            current inputs. Changes already applied stay in place.
           </Text>
         ) : null}
         {confirmedScope ? (

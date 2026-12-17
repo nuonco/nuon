@@ -26,8 +26,8 @@ const run = (overrides: Partial<TAppBranchRun>): TAppBranchRun =>
 
 const appliedRun = run({ id: 'abr-applied' })
 
-const newerRun = run({
-  id: 'abr-latest',
+const desiredRun = run({
+  id: 'abr-desired',
   created_at: ago(0.1),
   head_sha: 'f6e5d4c3b2a10987',
   vcs_connection_commit: {
@@ -60,7 +60,7 @@ const versions = [
     status: { status: 'active' },
     old_app_config_id: 'appcfg-14',
     new_app_config_id: 'appcfg-15',
-    app_branch_run_id: 'abr-latest',
+    app_branch_run_id: 'abr-desired',
     app_branch_run: {
       app_branch: { id: 'brnch-1', name: 'release' },
       vcs_connection_commit: {
@@ -98,28 +98,30 @@ const history = (
 
 const emptyHistory = <InstallVersionsTimelineComponent versions={[]} />
 
-export const Current = () => (
+export const OnDesired = () => (
   <InstallAppBranch
     appliedConfigId="appcfg-15"
+    desiredConfigId="appcfg-15"
     branchName="release"
     branchHref="#"
     branchConfig={connectedVCS}
-    latestRun={appliedRun}
-    latestRunHref="#"
+    desiredRun={appliedRun}
+    desiredRunHref="#"
     appliedRun={appliedRun}
     appliedRunHref="#"
     history={history}
   />
 )
 
-export const UpdateAvailable = () => (
+export const NotOnDesired = () => (
   <InstallAppBranch
     appliedConfigId="appcfg-14"
+    desiredConfigId="appcfg-15"
     branchName="release"
     branchHref="#"
     branchConfig={publicVCS}
-    latestRun={newerRun}
-    latestRunHref="#"
+    desiredRun={desiredRun}
+    desiredRunHref="#"
     appliedRun={appliedRun}
     appliedRunHref="#"
     history={history}
@@ -129,15 +131,16 @@ export const UpdateAvailable = () => (
 export const RunInProgress = () => (
   <InstallAppBranch
     appliedConfigId="appcfg-14"
+    desiredConfigId="appcfg-15"
     branchName="release"
     branchHref="#"
     branchConfig={connectedVCS}
-    latestRun={run({
+    desiredRun={run({
       id: 'abr-running',
       status: 'in-progress',
       created_at: ago(0.01),
     })}
-    latestRunHref="#"
+    desiredRunHref="#"
     appliedRun={appliedRun}
     appliedRunHref="#"
     history={history}
@@ -147,11 +150,12 @@ export const RunInProgress = () => (
 export const RunFailed = () => (
   <InstallAppBranch
     appliedConfigId="appcfg-14"
+    desiredConfigId="appcfg-15"
     branchName="release"
     branchHref="#"
     branchConfig={connectedVCS}
-    latestRun={run({ id: 'abr-failed', status: 'error', created_at: ago(0.05) })}
-    latestRunHref="#"
+    desiredRun={run({ id: 'abr-failed', status: 'error', created_at: ago(0.05) })}
+    desiredRunHref="#"
     appliedRun={appliedRun}
     appliedRunHref="#"
     history={history}
@@ -160,11 +164,12 @@ export const RunFailed = () => (
 
 export const NeverApplied = () => (
   <InstallAppBranch
+    desiredConfigId="appcfg-15"
     branchName="release"
     branchHref="#"
     branchConfig={connectedVCS}
-    latestRun={newerRun}
-    latestRunHref="#"
+    desiredRun={desiredRun}
+    desiredRunHref="#"
     history={emptyHistory}
   />
 )
@@ -182,11 +187,12 @@ export const NoRuns = () => (
 export const CommitMetadataMissing = () => (
   <InstallAppBranch
     appliedConfigId="appcfg-15"
+    desiredConfigId="appcfg-15"
     branchName="release"
     branchHref="#"
     branchConfig={connectedVCS}
-    latestRun={run({ vcs_connection_commit: undefined })}
-    latestRunHref="#"
+    desiredRun={run({ vcs_connection_commit: undefined })}
+    desiredRunHref="#"
     appliedRun={run({ vcs_connection_commit: undefined })}
     appliedRunHref="#"
     history={history}
@@ -196,6 +202,7 @@ export const CommitMetadataMissing = () => (
 export const LongCommitMessage = () => (
   <InstallAppBranch
     appliedConfigId="appcfg-15"
+    desiredConfigId="appcfg-16"
     branchName="release-candidate-with-a-long-branch-name"
     branchHref="#"
     branchConfig={{
@@ -205,7 +212,7 @@ export const LongCommitMessage = () => (
         directory: 'apps/payments/environments/production',
       },
     }}
-    latestRun={run({
+    desiredRun={run({
       vcs_connection_commit: {
         sha: 'f6e5d4c3b2a10987',
         message:
@@ -213,7 +220,7 @@ export const LongCommitMessage = () => (
         author_name: 'Example Developer With A Long Name',
       },
     })}
-    latestRunHref="#"
+    desiredRunHref="#"
     appliedRun={appliedRun}
     appliedRunHref="#"
     history={history}
@@ -223,10 +230,11 @@ export const LongCommitMessage = () => (
 export const NoSourceConfig = () => (
   <InstallAppBranch
     appliedConfigId="appcfg-15"
+    desiredConfigId="appcfg-15"
     branchName="release"
     branchHref="#"
-    latestRun={appliedRun}
-    latestRunHref="#"
+    desiredRun={appliedRun}
+    desiredRunHref="#"
     appliedRun={appliedRun}
     appliedRunHref="#"
     history={history}
