@@ -93,6 +93,7 @@ nuon sync
 		c.orgsCmd(),
 		c.serviceAccountsCmd(),
 		c.rolesCmd(),
+		c.accessCmd(),
 		c.secretsCmd(),
 		c.buildsCmd(),
 		c.loginCmd(),
