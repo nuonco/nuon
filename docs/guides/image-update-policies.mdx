@@ -9,7 +9,9 @@ A container image component normally pins to a literal tag (`v1.10.0`). When ups
 When `update_policy` is set, every time the component is rebuilt the runner lists tags from the source registry, filters them to the semver tags that satisfy your constraint, and selects the highest matching tag. Tags that aren't valid semver (`latest`, `stable`, branch names) are skipped.
 
 <Note>
-Update policies are evaluated **at build time**. There is no background scheduler that polls upstream. You pick up new tags the next time a build runs for the component. An [app branch](/guides/app-branches) run only rebuilds components whose config changed, so to pick up a new upstream tag with no config change, run `nuon branches trigger --branch-id <branch> --force` (or anything else that triggers a build for that component, such as `nuon builds create -c <component>`).
+Update policies are evaluated **at build time**, and Nuon also starts those builds for you. Every hour it checks images in ECR, Artifact Registry, and ACR through your org's [cloud connections](/guides/cloud-connections), and once a day it checks public images. When a newer tag matches the policy, Nuon starts an [app branch](/guides/app-branches) run on each branch whose latest deployable run uses the image. That run rebuilds only the updated image and reuses existing builds for everything else. Orgs in sandbox mode are skipped.
+
+To pick up a new tag sooner, run `nuon branches trigger --branch-id <branch> --force` (or anything else that triggers a build for that component, such as `nuon builds create -c <component>`).
 </Note>
 
 ## Scenario
@@ -133,5 +135,4 @@ Full reference: [container-image config](/config-ref/container-image).
 ## When `update_policy` is **not** the right tool
 
 * **Pinning a specific build for compliance / reproducibility.** Use a literal `tag` (or pin by digest) so nothing changes between builds.
-* **Polling upstream continuously.** `update_policy` only fires when a build runs. There is no background poller. If you need scheduled image refreshes today, run `nuon branches trigger --branch-id main --force --no-wait` from your CI on a cron.
 * **Tracking non-semver tags.** Tags like `latest`, `stable`, or `release-2024` are silently ignored — the highest semver match wins.
