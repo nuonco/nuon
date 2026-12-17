@@ -172,6 +172,7 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 	}
 	contents, err = cloudformation.ToMarketplaceTemplateWithOptions(contents, identities, cloudformation.MarketplaceOptions{
 		Package: pkg, ResourceTagDomain: mp.ResourceTagDomain, WorkloadBoundaries: boundaries,
+		RepositoryPrefix: mp.RepositoryPrefix,
 	})
 	if err != nil {
 		return nil, nil, err

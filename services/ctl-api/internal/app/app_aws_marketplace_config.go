@@ -51,7 +51,6 @@ type AppAWSMarketplaceConfig struct {
 	RepositoryPrefix        string         `json:"repository_prefix,omitempty" gorm:"default null" temporaljson:"repository_prefix,omitempty"`
 	PackageBucketName       string         `json:"package_bucket_name,omitempty" gorm:"default null" temporaljson:"package_bucket_name,omitempty"`
 	PackageBucketRegion     string         `json:"package_bucket_region,omitempty" gorm:"default null" temporaljson:"package_bucket_region,omitempty"`
-	DirectECRPull           bool           `json:"direct_ecr_pull" gorm:"default false" temporaljson:"direct_ecr_pull,omitempty"`
 	AutoPublishTemplates    bool           `json:"auto_publish_templates" gorm:"default false" temporaljson:"auto_publish_templates,omitempty"`
 	BuyerInputs             pq.StringArray `json:"buyer_inputs,omitempty" gorm:"type:text[]" swaggertype:"array,string" temporaljson:"buyer_inputs,omitempty"`
 	GracePeriod             string         `json:"grace_period,omitempty" gorm:"default null" temporaljson:"grace_period,omitempty"`
@@ -164,26 +163,16 @@ func SanitizeMarketplaceRepoLeaf(componentName string) string {
 	return s
 }
 
-func ResolveMarketplaceOCIOutputs(mpCfg *AppAWSMarketplaceConfig, install *Install, build *ComponentBuild, componentName string) (state.OCIArtifactOutputs, bool) {
+func ResolveMarketplaceOCIOutputs(install *Install, build *ComponentBuild) (state.OCIArtifactOutputs, bool) {
 	if build == nil || !IsAWSMarketplaceInstall(install) {
 		return state.OCIArtifactOutputs{}, false
 	}
-	digest := generics.FirstNonEmptyString(build.MarketplaceDigest, build.SourceDigest)
+	digest := build.MarketplaceDigest
 	if !strings.HasPrefix(digest, "sha256:") {
 		return state.OCIArtifactOutputs{}, false
 	}
 
 	repo := strings.TrimSpace(build.MarketplaceRepository)
-	if repo == "" && mpCfg != nil && mpCfg.DirectECRPull && strings.TrimSpace(mpCfg.RepositoryPrefix) != "" {
-		leaf := componentName
-		if leaf == "" {
-			leaf = build.ComponentName
-		}
-		if leaf == "" {
-			leaf = build.ComponentConfigConnection.Component.Name
-		}
-		repo = AWSMarketplaceECRDomain + "/" + strings.Trim(mpCfg.RepositoryPrefix, "/") + "/" + SanitizeMarketplaceRepoLeaf(leaf)
-	}
 	if repo == "" {
 		return state.OCIArtifactOutputs{}, false
 	}

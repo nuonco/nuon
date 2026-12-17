@@ -17,6 +17,9 @@ import (
 // swagger:model service.CreateAWSMarketplaceContainerVersionRequest
 type ServiceCreateAWSMarketplaceContainerVersionRequest struct {
 
+	// app build ids
+	AppBuildIds []string `json:"app_build_ids"`
+
 	// images
 	Images []string `json:"images"`
 
