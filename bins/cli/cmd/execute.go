@@ -14,6 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/fang"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
 	"github.com/nuonco/nuon/bins/cli/internal/agentmode"
@@ -77,7 +78,7 @@ func Execute() {
 		rootCmd,
 		fang.WithColorSchemeFunc(fang.AnsiColorScheme),
 		fang.WithoutVersion(),
-		fang.WithErrorHandler(newFangErrorHandler(os.Args[1:])),
+		fang.WithErrorHandler(newFangErrorHandler(rootCmd, os.Args[1:])),
 	)
 
 	telemetry.Send(c.cfg, err == nil, time.Since(start))
@@ -94,12 +95,12 @@ func Execute() {
 // fangErrorHandler matches fang's default box without the period fang appends
 // to every error.
 func fangErrorHandler(w io.Writer, styles fang.Styles, err error) {
-	newFangErrorHandler(nil)(w, styles, err)
+	newFangErrorHandler(nil, nil)(w, styles, err)
 }
 
-func newFangErrorHandler(args []string) func(io.Writer, fang.Styles, error) {
+func newFangErrorHandler(rootCmd *cobra.Command, args []string) func(io.Writer, fang.Styles, error) {
 	return func(w io.Writer, styles fang.Styles, err error) {
-		switch errorOutputMode(args) {
+		switch errorOutputMode(rootCmd, args) {
 		case OutputAgent:
 			agentmode.SetEnabled(true)
 			if !ui.MachineErrorEmitted() {
@@ -133,14 +134,14 @@ func newFangErrorHandler(args []string) func(io.Writer, fang.Styles, error) {
 	}
 }
 
-func errorOutputMode(args []string) string {
+func errorOutputMode(rootCmd *cobra.Command, args []string) string {
 	if outputResolved {
 		return Output
 	}
 	if agentmode.Enabled() {
 		return OutputAgent
 	}
-	outputChanged, outputFlag, jsonEnabled := parseOutputFlagsFromArgs(args)
+	outputChanged, outputFlag, jsonEnabled := parseOutputFlagsFromArgs(rootCmd, args)
 	if !outputChanged && strings.TrimSpace(Output) != "" && !strings.EqualFold(strings.TrimSpace(Output), OutputTable) {
 		outputChanged = true
 		outputFlag = Output
@@ -151,30 +152,49 @@ func errorOutputMode(args []string) string {
 	return resolveOutputFormat(outputChanged, outputFlag, jsonEnabled)
 }
 
-// parseOutputFlagsFromArgs scans raw CLI arguments before `--` so early Cobra
-// flag-parsing errors (such as an unknown flag appearing before `--output`)
-// still respect explicit output selection over environment variables.
-func parseOutputFlagsFromArgs(args []string) (outputChanged bool, outputFlag string, jsonEnabled bool) {
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			break
+type discardFlagValue struct {
+	typ string
+}
+
+func (d discardFlagValue) String() string   { return "" }
+func (d discardFlagValue) Set(string) error { return nil }
+func (d discardFlagValue) Type() string     { return d.typ }
+
+// parseOutputFlagsFromArgs re-parses args with pflag's unknown-flag allowlist
+// so early Cobra parse errors still follow real pflag rules for --output and
+// --json/-j without mistaking another known flag's value for an output flag.
+func parseOutputFlagsFromArgs(rootCmd *cobra.Command, args []string) (outputChanged bool, outputFlag string, jsonEnabled bool) {
+	fs := pflag.NewFlagSet("output", pflag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.ParseErrorsAllowlist = pflag.ParseErrorsAllowlist{UnknownFlags: true}
+	fs.StringVar(&outputFlag, "output", "", "")
+	fs.BoolVarP(&jsonEnabled, "json", "j", false, "")
+
+	if rootCmd != nil {
+		target, _, _ := rootCmd.Find(args)
+		if target == nil {
+			target = rootCmd
 		}
-		switch {
-		case strings.HasPrefix(arg, "--output="):
-			outputChanged = true
-			outputFlag = strings.TrimPrefix(arg, "--output=")
-		case arg == "--output" && i+1 < len(args):
-			outputChanged = true
-			outputFlag = args[i+1]
-			i++
-		case arg == "--json" || arg == "-j" || arg == "--json=true":
-			jsonEnabled = true
-		case arg == "--json=false":
-			jsonEnabled = false
+		addKnown := func(set *pflag.FlagSet) {
+			set.VisitAll(func(f *pflag.Flag) {
+				if f.Name == "output" || f.Name == "json" || fs.Lookup(f.Name) != nil {
+					return
+				}
+				if f.Shorthand != "" && fs.ShorthandLookup(f.Shorthand) != nil {
+					return
+				}
+				cloned := *f
+				cloned.Value = discardFlagValue{typ: f.Value.Type()}
+				cloned.Changed = false
+				fs.AddFlag(&cloned)
+			})
 		}
+		addKnown(target.Flags())
+		addKnown(target.InheritedFlags())
 	}
-	return outputChanged, outputFlag, jsonEnabled
+
+	_ = fs.Parse(args)
+	return fs.Changed("output"), outputFlag, fs.Changed("json") && jsonEnabled
 }
 
 func wrapCommandError(err error) error {
