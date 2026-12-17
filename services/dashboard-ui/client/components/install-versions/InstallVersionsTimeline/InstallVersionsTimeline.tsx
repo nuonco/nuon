@@ -1,6 +1,5 @@
 import { Badge } from '@/components/common/Badge'
 import { EmptyState } from '@/components/common/EmptyState'
-import { ID } from '@/components/common/ID'
 import { Text } from '@/components/common/Text'
 import { Timeline } from '@/components/common/Timeline'
 import { TimelineEvent } from '@/components/common/TimelineEvent'
@@ -36,8 +35,8 @@ export const InstallVersionsTimeline = ({
     return (
       <EmptyState
         variant="table"
-        emptyTitle="No versions yet"
-        emptyMessage="App config versions appear here after the first sync."
+        emptyTitle="No runs applied yet"
+        emptyMessage="Branch runs appear here once applied to this install."
       />
     )
   }
@@ -50,7 +49,14 @@ export const InstallVersionsTimeline = ({
       pagination={{ hasNext: false, offset: 0, limit: LIMIT }}
       renderEvent={(version) => {
         const branchRun = version?.app_branch_run
+        const isBranchRun = !!branchRun || !!version?.app_branch_run_id
         const commit = branchRun?.vcs_connection_commit
+        const subject = commit?.message?.trim()?.split('\n')[0]?.trim()
+        const sha = commit?.sha ?? branchRun?.head_sha
+        const title =
+          subject ||
+          (isBranchRun && sha ? sha.slice(0, 7) : undefined) ||
+          (isBranchRun ? 'Branch run' : 'Config sync')
 
         return (
           <TimelineEvent
@@ -67,24 +73,21 @@ export const InstallVersionsTimeline = ({
                 triggerButton={{
                   variant: 'ghost',
                   className: panelTriggerClass,
-                  children: commit?.message
-                    ? commit.message.split('\n')[0]?.trim()
-                    : 'App config update',
+                  children: title,
                 }}
               />
             }
-            caption={<ID>{version?.new_app_config_id || version?.id}</ID>}
             additionalCaption={
-              commit ? (
+              commit || branchRun?.app_branch?.name ? (
                 <span className="flex items-center gap-2">
                   {branchRun?.app_branch?.name ? (
                     <Badge size="sm" theme="info">
                       {branchRun.app_branch.name}
                     </Badge>
                   ) : null}
-                  {commit.sha ? (
-                    <Text variant="subtext" family="mono" theme="neutral">
-                      {commit.sha.slice(0, 7)}
+                  {commit?.author_name ? (
+                    <Text variant="subtext" theme="neutral">
+                      {commit.author_name}
                     </Text>
                   ) : null}
                   {branchRun?.pr_number ? (

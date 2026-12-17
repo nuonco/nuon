@@ -281,8 +281,16 @@ export const BranchRunChanges = ({
           title={title}
           headerAction={headerAction}
           isPending={isPending}
-          previousVersion={data?.base_sha?.slice(0, 7) ?? ''}
-          currentVersion={data?.head_sha?.slice(0, 7) ?? ''}
+          previousVersion={
+            data?.base_run?.vcs_connection_commit?.message?.trim()
+              ? ''
+              : (data?.base_sha?.slice(0, 7) ?? '')
+          }
+          currentVersion={
+            data?.head_run?.vcs_connection_commit?.message?.trim()
+              ? ''
+              : (data?.head_sha?.slice(0, 7) ?? '')
+          }
           configSections={sections}
           showConfigSections={showConfigChanges}
           bare={bare}

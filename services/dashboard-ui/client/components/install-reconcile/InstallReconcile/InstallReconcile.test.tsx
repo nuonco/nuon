@@ -546,7 +546,7 @@ test('disabled components are hidden from the reconcile view and omit empty stag
   ).toBeTruthy()
   expect(
     screen.getByText(
-      "1 deployed resource isn't in this configuration. Reconcile leaves it as it is."
+      "1 deployed resource isn't in the target run. Reconcile leaves it as it is."
     )
   ).toBeTruthy()
 })

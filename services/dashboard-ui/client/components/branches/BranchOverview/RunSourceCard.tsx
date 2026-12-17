@@ -258,7 +258,7 @@ export const RunSourceCard = ({
   const commitSha = commit?.sha ?? sha
   const commitUrl = commit?.shaUrl ?? shaUrl
   const commitAuthor = commit?.author ?? author
-  const message = commit?.message
+  const message = commit?.message?.trim()
   const hasIdentity = source.kind === 'pull-request' || source.kind === 'tag'
 
   return (
@@ -276,9 +276,11 @@ export const RunSourceCard = ({
             {message || title}
           </Text>
         </ShowMore>
-        {commitSha || commitAuthor || commit?.committedAt || runAt ? (
+        {(!message && commitSha) || commitAuthor || commit?.committedAt || runAt ? (
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {commitSha ? <CommitLink sha={commitSha} href={commitUrl} /> : null}
+            {!message && commitSha ? (
+              <CommitLink sha={commitSha} href={commitUrl} />
+            ) : null}
             {commit?.avatarUrl ? (
               <Avatar
                 src={commit.avatarUrl}
@@ -312,16 +314,15 @@ export const RunSourceCard = ({
             <Text variant="label" theme="neutral">
               Comparing against
             </Text>
-            {baseline.sha ? (
+            {baseline.runHref ? (
+              <Link href={baseline.runHref}>Previous run</Link>
+            ) : baseline.sha ? (
               <CommitLink sha={baseline.sha} href={baseline.shaUrl} />
             ) : (
               <Text variant="subtext" theme="neutral">
                 No previous run
               </Text>
             )}
-            {baseline.runHref ? (
-              <Link href={baseline.runHref}>Previous run</Link>
-            ) : null}
           </span>
         ) : null}
       </div>

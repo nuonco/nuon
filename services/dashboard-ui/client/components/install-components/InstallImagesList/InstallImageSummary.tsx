@@ -168,7 +168,7 @@ export const InstallImageSummary = ({
                 showStatus={false}
                 href={buildHref}
                 sha={commit.sha}
-                message={commit.message?.split('\n')[0]}
+                message={commit.message}
                 author={commit.author_name}
                 avatarUrl={commit.author_avatar_url}
               />

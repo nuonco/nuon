@@ -4,6 +4,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { AppContext } from '@/providers/app-provider'
+import { DashboardPreferencesContext } from '@/providers/dashboard-preferences-provider'
 import { OrgContext } from '@/providers/org-provider'
 import type { TInstallWorkflowStep } from '@/types'
 import { PlanInstallChangesContainer } from './PlanInstallChangesContainer'
@@ -36,7 +37,9 @@ const renderWithClient = (client: QueryClient, node: ReactNode) =>
             refresh: () => {},
           }}
         >
-          <MemoryRouter>{node}</MemoryRouter>
+          <DashboardPreferencesContext.Provider value={{ planSections: 'expanded' } as never}>
+            <MemoryRouter>{node}</MemoryRouter>
+          </DashboardPreferencesContext.Provider>
         </AppContext.Provider>
       </OrgContext.Provider>
     </QueryClientProvider>
@@ -84,6 +87,7 @@ test('loads plan changes before the review panel opens', async () => {
 
     renderWithClient(client, <PlanInstallChangesContainer step={step} />)
     expect(await screen.findByText('Serval')).toBeTruthy()
+    expect(await screen.findByText('No changes for this install.')).toBeTruthy()
     expect(calls.filter((url) => url.includes(contentsUrl))).toHaveLength(1)
   } finally {
     globalThis.fetch = originalFetch

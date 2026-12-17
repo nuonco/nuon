@@ -41,7 +41,7 @@ export const Overview = () => {
 
       <SectionHeader
         title="Install overview"
-        description="Current install status and applied app configuration."
+        description="Current install status and latest applied branch run."
       />
 
       <div className="grid gap-4 lg:grid-cols-2">

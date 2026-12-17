@@ -169,19 +169,30 @@ export const ResourceAttempts = ({
                 underline={
                   <div className="flex min-w-0 flex-col items-start gap-1">
                     {a.failure && <AttemptFailure message={a.failure} />}
-                    {source ? (
-                      <Link
-                        href={source}
-                        variant="inline"
-                        onClick={() =>
-                          removePanel(panel.panelId, panel.panelKey)
-                        }
-                      >
-                        <Text as="span" variant="subtext" family="mono">
-                          {a.run.branch_run?.sha?.slice(0, 8) || 'Branch run'}
-                        </Text>
-                      </Link>
-                    ) : null}
+                    {source ? (() => {
+                      const subject = a.run.branch_run?.message
+                        ?.split('\n')[0]
+                        ?.trim()
+                      return (
+                        <Link
+                          href={source}
+                          variant="inline"
+                          onClick={() =>
+                            removePanel(panel.panelId, panel.panelKey)
+                          }
+                        >
+                          <Text
+                            as="span"
+                            variant="subtext"
+                            family={subject ? undefined : 'mono'}
+                          >
+                            {subject ||
+                              a.run.branch_run?.sha?.slice(0, 8) ||
+                              'Branch run'}
+                          </Text>
+                        </Link>
+                      )
+                    })() : null}
                     {a.retries.length > 0 && (
                       <Disclosure
                         title={`${a.retries.length} automatic ${a.retries.length === 1 ? 'retry' : 'retries'}`}

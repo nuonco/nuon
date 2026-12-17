@@ -40,7 +40,6 @@ export const WithChanges = () => (
     <AppConfigDiffCard
       sections={[componentsSection]}
       summary={{ added: 1, removed: 0, changed: 1 }}
-      versionLabel="v5 → v6"
     />
   </div>
 )
@@ -50,7 +49,6 @@ export const NoChanges = () => (
     <AppConfigDiffCard
       sections={[]}
       summary={{ added: 0, removed: 0, changed: 0 }}
-      versionLabel="v6"
     />
   </div>
 )
@@ -61,7 +59,6 @@ export const Loading = () => (
       sections={[]}
       summary={null}
       isLoading
-      versionLabel="v6"
     />
   </div>
 )
@@ -78,7 +75,6 @@ export const Failed = () => (
       sections={[]}
       summary={null}
       isError
-      versionLabel="v5 → v6"
     />
   </div>
 )
@@ -111,7 +107,6 @@ export const Collapsed = () => (
     <AppConfigDiffCard
       sections={[componentsSection]}
       summary={{ added: 1, removed: 0, changed: 1 }}
-      versionLabel="v5 → v6"
       isOpen={false}
     />
   </div>

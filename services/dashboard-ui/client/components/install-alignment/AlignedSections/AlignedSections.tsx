@@ -40,7 +40,7 @@ export const AlignedSections = <T extends TAlignedItem>({
             description={
               noun === 'images'
                 ? 'The configured image versions have been synced to this install’s registry. This does not verify which versions workloads are running.'
-                : `These ${noun} match the desired configuration.`
+                : `These ${noun} match the target run.`
             }
           />
           {render(inSync)}

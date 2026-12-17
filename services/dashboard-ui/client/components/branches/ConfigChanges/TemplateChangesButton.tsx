@@ -24,7 +24,6 @@ export interface ITemplateChangesButton {
   sections: DiffSectionData[]
   files?: TConfigSourceFile[]
   builds?: TTemplateBuildChange[]
-  versionLabel?: string
   previousSha?: string
   sha?: string
   message?: string
@@ -32,6 +31,7 @@ export interface ITemplateChangesButton {
   createdAt?: string
   source?: TRunSource
   baseline?: IConfigChangesBaseline | null
+  showCommit?: boolean
   isPending?: boolean
   isLoading?: boolean
   isError?: boolean
@@ -64,7 +64,6 @@ const TemplateChangesPanel = ({
   sections,
   files,
   builds,
-  versionLabel,
   previousSha,
   sha,
   message,
@@ -82,7 +81,6 @@ const TemplateChangesPanel = ({
       sections={sections}
       files={files}
       builds={builds}
-      versionLabel={versionLabel}
       previousSha={previousSha}
       sha={sha}
       message={message}
@@ -119,7 +117,6 @@ export const TemplateChangesButton = (props: ITemplateChangesButton) => {
     sections,
     files,
     builds,
-    props.versionLabel,
     props.previousSha,
     props.sha,
     props.message,

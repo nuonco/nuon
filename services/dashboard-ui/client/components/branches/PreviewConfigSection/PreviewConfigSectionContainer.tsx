@@ -146,10 +146,7 @@ const PreviewConfigEditorContainer = ({
       })
       addToast(
         <Toast heading="Preview settings saved" theme="success">
-          <Text>
-            Saved preview defaults for {branch.name}. A new config version was
-            created.
-          </Text>
+          <Text>Saved preview defaults for {branch.name}.</Text>
         </Toast>
       )
       onSuccess?.()

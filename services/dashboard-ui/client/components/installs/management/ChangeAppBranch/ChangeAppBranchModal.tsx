@@ -90,7 +90,7 @@ export const ChangeAppBranchModal = ({
       <div className="flex flex-col gap-6">
         <Banner theme="warn">
           <strong>Warning:</strong> Moving this install to a different branch
-          will change its app config and affect all future deployments. The
+          will change which branch runs it receives and affect all future deployments. The
           install will be reconciled against the new branch immediately.
         </Banner>
 
@@ -248,7 +248,7 @@ export const ChangeAppBranchModal = ({
           <ul className="flex flex-col gap-1 pl-4 list-disc">
             <li>
               <Text variant="subtext" theme="neutral">
-                Switch the app config this install uses
+                Switch the app branch this install tracks
               </Text>
             </li>
             <li>

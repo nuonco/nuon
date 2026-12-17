@@ -136,7 +136,7 @@ const DriftCell = ({ resource }: { resource: TInstallReconcileResource }) => {
         theme="neutral"
         title={resource.reason || undefined}
       >
-        Not in current config
+        Not in target run
       </Text>
     )
   }

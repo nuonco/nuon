@@ -144,7 +144,6 @@ const install = (
   name: string,
   sections: DiffSectionData[],
   summary: PlanInstallDiff['summary'],
-  versionLabel: string,
   commit: Partial<
     Pick<PlanInstallDiff, 'sha' | 'previousSha' | 'message' | 'author' | 'createdAt'>
   > = releaseCommit,
@@ -155,7 +154,6 @@ const install = (
   installLabels: labels,
   sections,
   summary,
-  versionLabel,
   ...commit,
 })
 
@@ -165,7 +163,6 @@ const mixedInstalls: PlanInstallDiff[] = [
     'acme-us-east',
     [components, ...runnerAndInputs, permissions],
     { added: 3, removed: 1, changed: 4 },
-    'v11 → v14',
     releaseCommit,
     { env: 'prod', tier: 'enterprise' }
   ),
@@ -174,7 +171,6 @@ const mixedInstalls: PlanInstallDiff[] = [
     'northwind-eu-west',
     runnerAndInputs,
     { added: 1, removed: 0, changed: 2 },
-    'v13 → v14',
     { ...releaseCommit, previousSha: OLDER },
     { env: 'prod', tier: 'standard' }
   ),
@@ -183,7 +179,6 @@ const mixedInstalls: PlanInstallDiff[] = [
     'globex-ap-south',
     [sandbox, permissions],
     { added: 1, removed: 0, changed: 1 },
-    'v8 → v14',
     {
       sha: NEXT,
       previousSha: 'aabbccddeeff0011',
@@ -198,7 +193,6 @@ const mixedInstalls: PlanInstallDiff[] = [
     'initech-us-west',
     [],
     null,
-    'v14',
     { sha: NEXT, previousSha: undefined },
     { env: 'prod', tier: 'standard' }
   ),
@@ -237,8 +231,7 @@ const customers = [
 const regions = ['us-east-1', 'us-west-2', 'eu-west-1', 'ap-southeast-2']
 
 const largeInstalls: PlanInstallDiff[] = customers.map((customer, index) => {
-  const behind = index % 5 === 0 ? 11 : index % 3 === 0 ? 13 : 14
-  const unchanged = behind === 14
+  const unchanged = index % 5 !== 0 && index % 3 !== 0
   return install(
     `inst-${customer}`,
     `${customer}-prod`,
@@ -248,7 +241,6 @@ const largeInstalls: PlanInstallDiff[] = customers.map((customer, index) => {
       : index % 2 === 0
         ? { added: 1, removed: 1, changed: 1 }
         : { added: 1, removed: 0, changed: 2 },
-    unchanged ? 'v14' : `v${behind} → v14`,
     unchanged
       ? { sha: NEXT }
       : { ...releaseCommit, previousSha: index % 2 === 0 ? PREVIOUS : OLDER },
@@ -283,6 +275,18 @@ export const SingleInstall = () => (
   </Frame>
 )
 SingleInstall.storyName = 'Single install'
+
+export const NoChanges = () => (
+  <Frame>
+    <PlanInstallChanges installs={mixedInstalls.slice(-1)} />
+  </Frame>
+)
+
+export const AlreadyApplied = () => (
+  <Frame>
+    <PlanInstallChanges installs={[{ ...mixedInstalls[3], alreadyApplied: true }]} />
+  </Frame>
+)
 
 export const LargeGroup = () => (
   <Frame>

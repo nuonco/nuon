@@ -27,7 +27,7 @@ export const BranchRunComparisonCard = ({
   githubHeaderHref,
 }: IBranchRunComparisonCard) => {
   const commit = run?.vcs_connection_commit
-  const message = commit?.message?.split('\n')[0]?.trim()
+  const message = commit?.message?.trim()
   const sha = commit?.sha
   const commitUrl = githubCommitUrl(repoSlug, sha)
   const prLink = resolvePrLink({
