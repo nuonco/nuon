@@ -252,32 +252,19 @@ func readAccessFile(path, expectedOrgID, expectedAccountID string) (*AccessFile,
 
 func (s *Service) buildDesiredAssignments(ctx context.Context, entries []AccessFileBinding) ([]*models.AccountAccessAssignment, error) {
 	desired := make([]*models.AccountAccessAssignment, 0, len(entries))
-	var roleKeyToID map[string]string
-
-	resolveKey := func(key string) (string, error) {
-		if roleKeyToID == nil {
-			views, err := s.api.ListRoleDefinitionViews(ctx)
-			if err != nil {
-				return "", err
-			}
-			SortRoleViews(views)
-			roleKeyToID = make(map[string]string, len(views))
-			for _, v := range views {
-				if v != nil && v.SystemKey != "" && !v.WorkloadOnly {
-					roleKeyToID[string(v.SystemKey)] = v.ID
-				}
-			}
-		}
-		if id, ok := roleKeyToID[key]; ok {
-			return id, nil
-		}
-		return "", &ui.CLIUserError{Msg: fmt.Sprintf("unknown role %q; run `nuon roles list` to see available roles", key)}
-	}
+	var catalog *standardRoleCatalog
 
 	for i, entry := range entries {
 		roleID := strings.TrimSpace(entry.RoleID)
 		if key := strings.TrimSpace(entry.Role); key != "" {
-			resolved, err := resolveKey(key)
+			if catalog == nil {
+				var err error
+				catalog, err = loadStandardRoleCatalog(ctx, s.api)
+				if err != nil {
+					return nil, err
+				}
+			}
+			resolved, err := catalog.resolveKey(key)
 			if err != nil {
 				var userErr *ui.CLIUserError
 				if errors.As(err, &userErr) {
@@ -326,7 +313,7 @@ func renderAccessSnapshot(snapshot *models.AccountAccountAccess) {
 		fmt.Fprintln(out, "Editable bindings: none")
 	} else {
 		fmt.Fprintln(out, "Editable bindings:")
-		rows := [][]string{{"ROLE", "SCOPE", "RESOURCE", "STATUS", "BINDING ID"}}
+		rows := [][]string{{"ROLE", "SCOPE", "RESOURCE ID", "RESOURCE", "STATUS", "BINDING ID"}}
 		for _, b := range snapshot.Bindings {
 			if b == nil {
 				continue
@@ -334,7 +321,8 @@ func renderAccessSnapshot(snapshot *models.AccountAccountAccess) {
 			rows = append(rows, []string{
 				accessBindingRoleLabel(b),
 				string(b.ScopeKind),
-				accessBindingResourceLabel(b),
+				b.ScopeID,
+				accessBindingResourceName(b),
 				b.Status,
 				b.ID,
 			})
@@ -345,7 +333,7 @@ func renderAccessSnapshot(snapshot *models.AccountAccountAccess) {
 	if len(snapshot.ProtectedBindings) > 0 {
 		fmt.Fprintln(out)
 		fmt.Fprintln(out, "Protected bindings:")
-		rows := [][]string{{"ROLE", "SCOPE", "RESOURCE", "SOURCE", "STATUS", "BINDING ID"}}
+		rows := [][]string{{"ROLE", "SCOPE", "RESOURCE ID", "RESOURCE", "SOURCE", "STATUS", "BINDING ID"}}
 		for _, b := range snapshot.ProtectedBindings {
 			if b == nil {
 				continue
@@ -353,7 +341,8 @@ func renderAccessSnapshot(snapshot *models.AccountAccountAccess) {
 			rows = append(rows, []string{
 				accessBindingRoleLabel(b),
 				string(b.ScopeKind),
-				accessBindingResourceLabel(b),
+				b.ScopeID,
+				accessBindingResourceName(b),
 				string(b.Source),
 				b.Status,
 				b.ID,
@@ -379,20 +368,43 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		fmt.Fprintf(out, "Warning: role definitions changed since this file was exported. Review `nuon roles list` and reload with `nuon access get --account-id %s`.\n\n", file.AccountID)
 	}
 
+	currentByID := map[string]*models.AccountAccessBinding{}
 	currentByTuple := map[bindingTuple]*models.AccountAccessBinding{}
 	if current != nil {
 		for _, b := range current.Bindings {
-			if b != nil {
-				currentByTuple[bindingTuple{roleID: b.RoleID, scopeKind: b.ScopeKind, scopeID: b.ScopeID}] = b
+			if b == nil {
+				continue
 			}
+			currentByID[b.ID] = b
+			currentByTuple[bindingTuple{roleID: b.RoleID, scopeKind: b.ScopeKind, scopeID: b.ScopeID}] = b
 		}
 	}
 
 	retained := map[string]bool{}
-	for _, d := range desired {
-		if d != nil && d.BindingID != "" {
-			retained[d.BindingID] = true
+	invalidRetained := map[string]bool{}
+	var invalidLines []string
+	for i, d := range desired {
+		if d == nil || d.BindingID == "" {
+			continue
 		}
+		existing, ok := currentByID[d.BindingID]
+		if !ok {
+			if isProtectedBinding(current, d.BindingID) {
+				invalidLines = append(invalidLines, fmt.Sprintf("  ! binding[%d]: %s is a protected binding and cannot be submitted in editable bindings", i, d.BindingID))
+			} else {
+				invalidLines = append(invalidLines, fmt.Sprintf("  ! binding[%d]: %s is not an editable binding of this account; reload with `nuon access get --account-id %s`", i, d.BindingID, file.AccountID))
+			}
+			continue
+		}
+		roleChanged := d.RoleID != "" && d.RoleID != existing.RoleID
+		scopeChanged := d.Scope != nil && (d.Scope.Kind != "" || d.Scope.ID != "") &&
+			(d.Scope.Kind != existing.ScopeKind || d.Scope.ID != existing.ScopeID)
+		if roleChanged || scopeChanged {
+			invalidRetained[existing.ID] = true
+			invalidLines = append(invalidLines, fmt.Sprintf("  ! binding[%d]: %s was modified; retained bindings must stay unchanged (remove binding_id to submit a replacement)", i, d.BindingID))
+			continue
+		}
+		retained[existing.ID] = true
 	}
 
 	seenNew := map[bindingTuple]bool{}
@@ -418,7 +430,7 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		}
 		scope := ""
 		if d.Scope != nil {
-			scope = fmt.Sprintf("%s/%s", d.Scope.Kind, d.Scope.ID)
+			scope = formatAccessDiffScope(d.Scope.Kind, d.Scope.ID, "")
 		}
 		fmt.Fprintf(out, "  + %-20s %s\n", label, scope)
 		added++
@@ -429,7 +441,10 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 			if b == nil {
 				continue
 			}
-			scope := fmt.Sprintf("%s/%s", b.ScopeKind, accessBindingResourceLabel(b))
+			if invalidRetained[b.ID] {
+				continue
+			}
+			scope := formatAccessDiffScope(b.ScopeKind, b.ScopeID, b.ScopeLabel)
 			if retained[b.ID] {
 				fmt.Fprintf(out, "    %-20s %-30s unchanged (%s)\n", accessBindingRoleLabel(b), scope, b.ID)
 				unchanged++
@@ -440,7 +455,15 @@ func renderAccessDiff(current *models.AccountAccountAccess, file *AccessFile, de
 		}
 	}
 
-	fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged.\n", added, removed, unchanged)
+	for _, line := range invalidLines {
+		fmt.Fprintln(out, line)
+	}
+
+	if len(invalidLines) > 0 {
+		fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged, %d invalid (will be rejected by the server).\n", added, removed, unchanged, len(invalidLines))
+	} else {
+		fmt.Fprintf(out, "\n%d added, %d removed, %d unchanged.\n", added, removed, unchanged)
+	}
 	if len(desired) == 0 && removed > 0 {
 		hasValidEditable := current != nil && slices.ContainsFunc(current.Bindings, func(b *models.AccountAccessBinding) bool {
 			return b != nil && b.Status == "valid"
@@ -469,14 +492,25 @@ func accessBindingRoleLabel(b *models.AccountAccessBinding) string {
 	return b.RoleID
 }
 
-func accessBindingResourceLabel(b *models.AccountAccessBinding) string {
+func accessBindingResourceName(b *models.AccountAccessBinding) string {
 	if b.ScopeID == "*" {
-		return "*"
+		return FormatScope(b.ScopeKind, b.ScopeID)
 	}
-	if b.ScopeLabel != "" {
+	if b.ScopeLabel != "" && b.ScopeLabel != b.ScopeID {
 		return b.ScopeLabel
 	}
-	return b.ScopeID
+	return "-"
+}
+
+func formatAccessDiffScope(kind models.PermissionsResourceKind, id, label string) string {
+	if id == "*" {
+		return fmt.Sprintf("%s/* (%s)", kind, FormatScope(kind, id))
+	}
+	base := fmt.Sprintf("%s/%s", kind, id)
+	if label != "" && label != id {
+		return fmt.Sprintf("%s (%s)", base, label)
+	}
+	return base
 }
 
 func formatAccessError(err error, accountID string) error {

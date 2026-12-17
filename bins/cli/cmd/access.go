@@ -24,6 +24,7 @@ func (c *cli) addAccessCommands(parent *cobra.Command, includeList bool) {
 		listCmd := &cobra.Command{
 			Use:         "list",
 			Short:       "List all bindings for an account in the current org",
+			Args:        cobra.NoArgs,
 			Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 			Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 				return c.roles.ListBindings(cmd.Context(), accountID, PrintJSON)
@@ -31,6 +32,7 @@ func (c *cli) addAccessCommands(parent *cobra.Command, includeList bool) {
 		}
 		listCmd.Flags().StringVar(&accountID, "account-id", "", "The member or service account ID")
 		listCmd.MarkFlagRequired("account-id")
+		config.MarkFlagExplicit(listCmd, "account-id")
 		parent.AddCommand(listCmd)
 	}
 
@@ -39,6 +41,7 @@ func (c *cli) addAccessCommands(parent *cobra.Command, includeList bool) {
 		Use:         "get",
 		Short:       "Inspect editable and protected access for an account",
 		Long:        "Inspect an account's editable and protected bindings. With --output json, exports a versioned access file you can edit and apply with `set --file`.",
+		Args:        cobra.NoArgs,
 		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			return c.roles.GetAccess(cmd.Context(), getAccountID, PrintJSON)
@@ -46,6 +49,7 @@ func (c *cli) addAccessCommands(parent *cobra.Command, includeList bool) {
 	}
 	getCmd.Flags().StringVar(&getAccountID, "account-id", "", "The member or service account ID")
 	getCmd.MarkFlagRequired("account-id")
+	config.MarkFlagExplicit(getCmd, "account-id")
 	parent.AddCommand(getCmd)
 
 	for _, action := range []string{"grant", "replace", "revoke"} {
@@ -58,6 +62,7 @@ func (c *cli) addAccessCommands(parent *cobra.Command, includeList bool) {
 				"replace": "Replace one editable binding while preserving all other bindings",
 				"revoke":  "Revoke one editable binding while preserving all other bindings",
 			}[action],
+			Args:        cobra.NoArgs,
 			Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 			Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 				switch action {
@@ -76,6 +81,7 @@ func (c *cli) addAccessCommands(parent *cobra.Command, includeList bool) {
 			cmd.Flags().StringVar(&bindingID, "binding-id", "", "The single editable binding ID to change")
 			cmd.MarkFlagRequired("binding-id")
 		}
+		config.MarkFlagExplicit(cmd, "account-id", "binding-id")
 		if action == "grant" || action == "replace" {
 			target.bind(cmd, true, true)
 		}
@@ -88,6 +94,7 @@ func (c *cli) addAccessCommands(parent *cobra.Command, includeList bool) {
 		Use:         "set",
 		Short:       "Replace an account's complete editable binding set from a versioned JSON file",
 		Long:        "Atomically replace an account's editable bindings using a versioned JSON file exported by `nuon access get --account-id <id> --output json`. Conflicts stop the write so you can reload and review changes.",
+		Args:        cobra.NoArgs,
 		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			return c.roles.SetAccessFromFile(cmd.Context(), setAccountID, filePath, yes, PrintJSON)
@@ -98,6 +105,6 @@ func (c *cli) addAccessCommands(parent *cobra.Command, includeList bool) {
 	setCmd.Flags().StringVar(&filePath, "file", "", "Path to the versioned access JSON file")
 	setCmd.MarkFlagRequired("file")
 	setCmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation prompt (required in non-interactive, JSON, or agent mode; does not bypass version checks)")
-	config.MarkFlagExplicit(setCmd, "yes")
+	config.MarkFlagExplicit(setCmd, "account-id", "file", "yes")
 	parent.AddCommand(setCmd)
 }

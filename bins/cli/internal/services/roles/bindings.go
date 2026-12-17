@@ -103,57 +103,42 @@ func (s *Service) assignBinding(ctx context.Context, accountID, bindingID, roleK
 	}
 
 	committed, err := s.mutateAccess(ctx, accountID, func(snapshot *models.AccountAccountAccess) ([]*models.AccountAccessAssignment, error) {
-		if bindingID == "" {
-			desired := make([]*models.AccountAccessAssignment, 0, len(snapshot.Bindings)+1)
-			exists := false
-			for _, b := range snapshot.Bindings {
-				if b == nil {
-					continue
-				}
-				desired = append(desired, &models.AccountAccessAssignment{BindingID: b.ID})
-				if b.Status == "valid" && b.RoleID == assignment.RoleID && b.ScopeKind == assignment.Scope.Kind && b.ScopeID == assignment.Scope.ID {
-					exists = true
-				}
-			}
-			if !exists {
-				desired = append(desired, &models.AccountAccessAssignment{
-					RoleID: assignment.RoleID,
-					Scope:  assignment.Scope,
-				})
-			}
-			return desired, nil
-		}
-
 		var target *models.AccountAccessBinding
-		for _, b := range snapshot.Bindings {
-			if b != nil && b.ID == bindingID {
-				target = b
-				break
+		if bindingID != "" {
+			for _, b := range snapshot.Bindings {
+				if b != nil && b.ID == bindingID {
+					target = b
+					break
+				}
 			}
-		}
-		if target == nil {
-			if isProtectedBinding(snapshot, bindingID) {
-				return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %q is protected and cannot be modified", bindingID)}
+			if target == nil {
+				if isProtectedBinding(snapshot, bindingID) {
+					return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %q is protected and cannot be modified", bindingID)}
+				}
+				return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %q not found in editable bindings for account %s", bindingID, accountID)}
 			}
-			return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %q not found in editable bindings for account %s", bindingID, accountID)}
 		}
 
-		unchanged := target.Status == "valid" && target.RoleID == assignment.RoleID && target.ScopeKind == assignment.Scope.Kind && target.ScopeID == assignment.Scope.ID
-		desired := make([]*models.AccountAccessAssignment, 0, len(snapshot.Bindings))
-		duplicateOther := false
+		isValidMatch := func(b *models.AccountAccessBinding) bool {
+			return b.Status == "valid" && b.RoleID == assignment.RoleID && b.ScopeKind == assignment.Scope.Kind && b.ScopeID == assignment.Scope.ID
+		}
+
+		unchangedTarget := target != nil && isValidMatch(target)
+		desired := make([]*models.AccountAccessAssignment, 0, len(snapshot.Bindings)+1)
+		hasValidMatch := unchangedTarget
 		for _, b := range snapshot.Bindings {
 			if b == nil {
 				continue
 			}
-			if b.ID == bindingID && !unchanged {
+			if bindingID != "" && b.ID == bindingID && !unchangedTarget {
 				continue
 			}
 			desired = append(desired, &models.AccountAccessAssignment{BindingID: b.ID})
-			if b.ID != bindingID && b.Status == "valid" && b.RoleID == assignment.RoleID && b.ScopeKind == assignment.Scope.Kind && b.ScopeID == assignment.Scope.ID {
-				duplicateOther = true
+			if isValidMatch(b) {
+				hasValidMatch = true
 			}
 		}
-		if !unchanged && !duplicateOther {
+		if !hasValidMatch {
 			desired = append(desired, &models.AccountAccessAssignment{
 				RoleID: assignment.RoleID,
 				Scope:  assignment.Scope,

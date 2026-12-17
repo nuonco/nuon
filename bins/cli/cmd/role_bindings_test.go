@@ -551,6 +551,42 @@ func TestExplicitAccessFlagsIgnoreAmbientConfigAndEnv(t *testing.T) {
 		}
 	})
 
+	t.Run("ambient account-id, binding-id, and file never satisfy explicit flags", func(t *testing.T) {
+		accessPath := filepath.Join(t.TempDir(), "access.json")
+		require.NoError(t, os.WriteFile(accessPath, []byte(`{"org_id":"org-acme","account_id":"account-env","etag":"\"rev-1\"","catalog_revision":"cat-1","bindings":[]}`), 0o600))
+
+		t.Setenv("NUON_ACCOUNT_ID", "account-env")
+		t.Setenv("NUON_BINDING_ID", "binding-env")
+		t.Setenv("NUON_FILE", accessPath)
+		cfg := newAmbientConfig(t, fmt.Sprintf("org_id: org-acme\naccount_id: account-cfg\nbinding_id: binding-cfg\nfile: %s\n", accessPath))
+
+		for name, args := range map[string][]string{
+			"access get missing account-id":            {"access", "get"},
+			"roles bindings list missing account-id":   {"roles", "bindings", "list"},
+			"access grant missing account-id":          {"access", "grant", "--role-id", "role-1", "--app-id", "app-1"},
+			"access replace missing binding-id":        {"access", "replace", "--account-id", "account-explicit", "--role-id", "role-1", "--app-id", "app-1"},
+			"access revoke missing binding-id":         {"access", "revoke", "--account-id", "account-explicit"},
+			"roles bindings revoke missing account-id": {"roles", "bindings", "revoke", "--binding-id", "bind-1"},
+			"access set missing account-id":            {"access", "set", "--file", accessPath, "--yes"},
+			"access set missing file":                  {"access", "set", "--account-id", "account-explicit", "--yes"},
+			"roles bindings set missing file":          {"roles", "bindings", "set", "--account-id", "account-explicit", "--yes"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				calls := 0
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls++
+					w.WriteHeader(http.StatusInternalServerError)
+				}))
+				defer server.Close()
+
+				root, _ := bindingTestCommandWithConfig(t, server.URL, cfg)
+				_, err := bindingCommandOutput(t, root, args...)
+				require.Error(t, err)
+				require.Zero(t, calls, "ambient target or file config must never satisfy explicit flags")
+			})
+		}
+	})
+
 	t.Run("selected app and install do not interfere with explicit scopes or org presets", func(t *testing.T) {
 		t.Setenv("NUON_APP_ID", "app-env")
 		t.Setenv("NUON_INSTALL_ID", "inst-env")
@@ -657,4 +693,39 @@ func TestExplicitAccessFlagsIgnoreAmbientConfigAndEnv(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestAccessCommandsRejectPositionalArgs(t *testing.T) {
+	accessPath := filepath.Join(t.TempDir(), "access.json")
+	require.NoError(t, os.WriteFile(accessPath, []byte(`{"org_id":"org-acme","account_id":"account-acme","etag":"\"rev-1\"","catalog_revision":"cat-1","bindings":[]}`), 0o600))
+
+	for name, args := range map[string][]string{
+		"access get":             {"access", "get", "--account-id", "account-acme", "extra"},
+		"access grant":           {"access", "grant", "--account-id", "account-acme", "--role-id", "role-1", "--app-id", "app-1", "extra"},
+		"access replace":         {"access", "replace", "--account-id", "account-acme", "--binding-id", "bind-1", "--role-id", "role-1", "--app-id", "app-1", "extra"},
+		"access revoke":          {"access", "revoke", "--account-id", "account-acme", "--binding-id", "bind-1", "extra"},
+		"access set":             {"access", "set", "--account-id", "account-acme", "--file", accessPath, "--yes", "extra"},
+		"roles bindings list":    {"roles", "bindings", "list", "--account-id", "account-acme", "extra"},
+		"roles bindings get":     {"roles", "bindings", "get", "--account-id", "account-acme", "extra"},
+		"roles bindings grant":   {"roles", "bindings", "grant", "--account-id", "account-acme", "--role-id", "role-1", "--app-id", "app-1", "extra"},
+		"roles bindings replace": {"roles", "bindings", "replace", "--account-id", "account-acme", "--binding-id", "bind-1", "--role-id", "role-1", "--app-id", "app-1", "extra"},
+		"roles bindings revoke":  {"roles", "bindings", "revoke", "--account-id", "account-acme", "--binding-id", "bind-1", "extra"},
+		"roles bindings set":     {"roles", "bindings", "set", "--account-id", "account-acme", "--file", accessPath, "--yes", "extra"},
+		"roles list":             {"roles", "list", "extra"},
+		"roles catalog":          {"roles", "catalog", "extra"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				w.WriteHeader(http.StatusInternalServerError)
+			}))
+			defer server.Close()
+
+			root := bindingTestCommand(t, server.URL)
+			_, err := bindingCommandOutput(t, root, args...)
+			require.Error(t, err)
+			require.Zero(t, calls, "positional args must be rejected before issuing HTTP requests")
+		})
+	}
 }

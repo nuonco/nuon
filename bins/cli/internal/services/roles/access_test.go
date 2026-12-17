@@ -708,6 +708,130 @@ func TestRenderAccessDiff(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, out, "clearing editable bindings does not remove the member or delete the service account")
 	})
+
+	t.Run("altered retained bindings and unknown or protected binding IDs are flagged invalid", func(t *testing.T) {
+		withProtected := &models.AccountAccountAccess{
+			OrgID:           "org-acme",
+			AccountID:       "act01k234567890abcdef1234567",
+			CatalogRevision: "cat-1",
+			Bindings: []*models.AccountAccessBinding{
+				{
+					ID:         "rbd01k234567890abcdef1234561",
+					RoleID:     "rol01k234567890abcdef1234561",
+					ScopeKind:  "install",
+					ScopeID:    "ins01k234567890abcdef1234561",
+					ScopeLabel: "acme-prod",
+					Status:     "valid",
+					Role:       &models.AppRoleDefinition{SystemKey: "install_reader", Title: "Install Reader"},
+				},
+				{
+					ID:         "rbd01k234567890abcdef1234562",
+					RoleID:     "rol01k234567890abcdef1234561",
+					ScopeKind:  "install",
+					ScopeID:    "ins01k234567890abcdef1234562",
+					ScopeLabel: "acme-prod",
+					Status:     "valid",
+					Role:       &models.AppRoleDefinition{SystemKey: "install_reader", Title: "Install Reader"},
+				},
+			},
+			ProtectedBindings: []*models.AccountAccessBinding{
+				{ID: "rbd01k234567890abcdef1234569", RoleID: "rol-runner", ScopeKind: "runner", ScopeID: "run-1", Status: "valid"},
+			},
+		}
+		file := &AccessFile{
+			OrgID:           "org-acme",
+			AccountID:       "act01k234567890abcdef1234567",
+			ETag:            `"rev-1"`,
+			CatalogRevision: "cat-1",
+			Bindings: []AccessFileBinding{
+				// Role modified while keeping binding_id.
+				{BindingID: "rbd01k234567890abcdef1234561", RoleID: "rol01k234567890abcdef1234562", Scope: &models.PermissionsBindingScope{Kind: "install", ID: "ins01k234567890abcdef1234561"}},
+				// Scope modified while keeping binding_id.
+				{BindingID: "rbd01k234567890abcdef1234562", RoleID: "rol01k234567890abcdef1234561", Scope: &models.PermissionsBindingScope{Kind: "install", ID: "*"}},
+				// Unknown binding_id.
+				{BindingID: "rbd01k234567890abcdef0000000"},
+				// Protected binding_id.
+				{BindingID: "rbd01k234567890abcdef1234569"},
+			},
+		}
+		desired := []*models.AccountAccessAssignment{
+			{BindingID: "rbd01k234567890abcdef1234561", RoleID: "rol01k234567890abcdef1234562", Scope: &models.PermissionsBindingScope{Kind: "install", ID: "ins01k234567890abcdef1234561"}},
+			{BindingID: "rbd01k234567890abcdef1234562", RoleID: "rol01k234567890abcdef1234561", Scope: &models.PermissionsBindingScope{Kind: "install", ID: "*"}},
+			{BindingID: "rbd01k234567890abcdef0000000"},
+			{BindingID: "rbd01k234567890abcdef1234569"},
+		}
+
+		out, err := captureStdout(t, func() error {
+			renderAccessDiff(withProtected, file, desired, `"rev-1"`)
+			return nil
+		})
+		require.NoError(t, err)
+		require.NotContains(t, out, "unchanged (rbd01k234567890abcdef1234561)")
+		require.NotContains(t, out, "unchanged (rbd01k234567890abcdef1234562)")
+		require.Contains(t, out, "! binding[0]: rbd01k234567890abcdef1234561 was modified")
+		require.Contains(t, out, "! binding[1]: rbd01k234567890abcdef1234562 was modified")
+		require.Contains(t, out, "! binding[2]: rbd01k234567890abcdef0000000 is not an editable binding")
+		require.Contains(t, out, "! binding[3]: rbd01k234567890abcdef1234569 is a protected binding")
+		require.Contains(t, out, "0 added, 0 removed, 0 unchanged, 4 invalid (will be rejected by the server).")
+	})
+
+	t.Run("snapshot and diff distinguish duplicate resource labels by showing IDs and conspicuous wildcards", func(t *testing.T) {
+		snapshot := &models.AccountAccountAccess{
+			OrgID:           "org01k234567890abcdef1234567",
+			AccountID:       "act01k234567890abcdef1234567",
+			CatalogRevision: "cat-1",
+			Bindings: []*models.AccountAccessBinding{
+				{
+					ID:         "rbd01k234567890abcdef1234561",
+					RoleID:     "rol01k234567890abcdef1234561",
+					ScopeKind:  "install",
+					ScopeID:    "ins01k234567890abcdef1234561",
+					ScopeLabel: "acme-prod",
+					Status:     "valid",
+					Role:       &models.AppRoleDefinition{SystemKey: "install_reader", Title: "Install Reader"},
+				},
+				{
+					ID:         "rbd01k234567890abcdef1234562",
+					RoleID:     "rol01k234567890abcdef1234561",
+					ScopeKind:  "install",
+					ScopeID:    "ins01k234567890abcdef1234562",
+					ScopeLabel: "acme-prod",
+					Status:     "valid",
+					Role:       &models.AppRoleDefinition{SystemKey: "install_reader", Title: "Install Reader"},
+				},
+				{
+					ID:         "rbd01k234567890abcdef1234563",
+					RoleID:     "rol01k234567890abcdef1234562",
+					ScopeKind:  "app",
+					ScopeID:    "*",
+					ScopeLabel: "All resources (including future resources)",
+					Status:     "valid",
+					Role:       &models.AppRoleDefinition{SystemKey: "app_editor", Title: "App Editor"},
+				},
+			},
+		}
+
+		snapOut, err := captureStdout(t, func() error {
+			renderAccessSnapshot(snapshot)
+			return nil
+		})
+		require.NoError(t, err)
+		require.Contains(t, snapOut, "RESOURCE ID")
+		require.Contains(t, snapOut, "ins01k234567890abcdef1234561")
+		require.Contains(t, snapOut, "ins01k234567890abcdef1234562")
+		require.Contains(t, snapOut, "acme-prod")
+		require.Contains(t, snapOut, "all apps")
+
+		file := &AccessFile{OrgID: snapshot.OrgID, AccountID: snapshot.AccountID, ETag: `"rev-1"`, CatalogRevision: "cat-1", Bindings: []AccessFileBinding{}}
+		diffOut, err := captureStdout(t, func() error {
+			renderAccessDiff(snapshot, file, nil, `"rev-1"`)
+			return nil
+		})
+		require.NoError(t, err)
+		require.Contains(t, diffOut, "install/ins01k234567890abcdef1234561 (acme-prod)")
+		require.Contains(t, diffOut, "install/ins01k234567890abcdef1234562 (acme-prod)")
+		require.Contains(t, diffOut, "app/* (all apps)")
+	})
 }
 
 func TestSetAccessPreservesCatalogAPIErrorClassification(t *testing.T) {

@@ -58,6 +58,7 @@ func (c *cli) rolesCmd() *cobra.Command {
 		Use:         "list",
 		Aliases:     []string{"ls"},
 		Short:       "List standard Nuon roles and their supported scopes",
+		Args:        cobra.NoArgs,
 		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			return c.roles.ListRoles(cmd.Context(), includeAll, PrintJSON)
@@ -81,6 +82,7 @@ func (c *cli) rolesCmd() *cobra.Command {
 	rolesCmd.AddCommand(&cobra.Command{
 		Use:         "catalog",
 		Short:       "List all role definitions, scope kinds, and workload eligibility",
+		Args:        cobra.NoArgs,
 		Annotations: outputsAnnotation(OutputTable, OutputJSON, OutputAgent),
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			return c.roles.Catalog(cmd.Context(), PrintJSON)
