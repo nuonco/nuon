@@ -97,7 +97,7 @@ test('deploy submits the region and auto-approve choice', async () => {
   })
 })
 
-test('deploy shows live progress and a BYOC reference while waiting for the app template', () => {
+test('deploy shows live progress while waiting for the app template', () => {
   render(
     <DeployStepView
       path="example"
@@ -119,8 +119,6 @@ test('deploy shows live progress and a BYOC reference while waiting for the app 
   expect(screen.getByText('Nuon is setting up the Kitchen Sink App, nothing created in AWS yet')).toBeInTheDocument()
   expect(screen.getByText('Read and validate the app template')).toBeInTheDocument()
   expect(screen.getByText('0:05')).toBeInTheDocument()
-  expect(screen.getByText('Datadog')).toBeInTheDocument()
-  expect(screen.getByText('See all on Awesome BYOC')).toBeInTheDocument()
 })
 
 test('a failed Kitchen Sink sync offers a retry and help instead of a push', () => {
