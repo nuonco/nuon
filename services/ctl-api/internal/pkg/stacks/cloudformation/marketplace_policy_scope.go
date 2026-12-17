@@ -3,6 +3,7 @@ package cloudformation
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -86,6 +87,17 @@ func regionalARN(service, resource string) string {
 func globalARN(service, resource string) string {
 	return "arn:${AWS::Partition}:" + service + "::${AWS::AccountId}:" + resource
 }
+
+// Every RDS resource ARN is <type>:<name>; the default groups are shared by every install.
+var rdsARNs = []string{
+	regionalARN("rds", "*:{install}*"),
+	regionalARN("rds", "pg:default.*"),
+	regionalARN("rds", "cluster-pg:default.*"),
+	regionalARN("rds", "og:default:*"),
+}
+
+// rdsCreateARNs adds the subnet group a new database goes in, which the VPC stack names.
+var rdsCreateARNs = append(slices.Clone(rdsARNs), regionalARN("rds", "subgrp:*"))
 
 func tagScoped(actions map[string]actionScope) serviceScope {
 	return serviceScope{create: tagCreate, mutate: tagMutate, actions: actions}
@@ -358,18 +370,18 @@ var runnerActionScopes = map[string]serviceScope{
 	}),
 	"rds": {
 		create: byName, mutate: byName,
-		// Every RDS resource ARN is <type>:<name>; the default groups are shared by every install.
-		arns: []string{
-			regionalARN("rds", "*:{install}*"),
-			regionalARN("rds", "pg:default.*"),
-			regionalARN("rds", "cluster-pg:default.*"),
-			regionalARN("rds", "og:default:*"),
-		},
+		arns: rdsARNs,
 		// AWS names the final snapshot of a cluster that Cloud Control deletes. The call also
 		// needs the source, which stays confined to the install's name.
 		actions: map[string]actionScope{
-			"createdbclustersnapshot": scopes(byName, regionalARN("rds", "*:{install}*"), regionalARN("rds", "cluster-snapshot:*")),
-			"createdbsnapshot":        scopes(byName, regionalARN("rds", "*:{install}*"), regionalARN("rds", "snapshot:*")),
+			"createdbclustersnapshot":         scopes(byName, regionalARN("rds", "*:{install}*"), regionalARN("rds", "cluster-snapshot:*")),
+			"createdbsnapshot":                scopes(byName, regionalARN("rds", "*:{install}*"), regionalARN("rds", "snapshot:*")),
+			"createdbcluster":                 scopes(byName, rdsCreateARNs...),
+			"createdbinstance":                scopes(byName, rdsCreateARNs...),
+			"restoredbclusterfromsnapshot":    scopes(byName, rdsCreateARNs...),
+			"restoredbclustertopointintime":   scopes(byName, rdsCreateARNs...),
+			"restoredbinstancefromdbsnapshot": scopes(byName, rdsCreateARNs...),
+			"restoredbinstancetopointintime":  scopes(byName, rdsCreateARNs...),
 		},
 	},
 	"route53": {
