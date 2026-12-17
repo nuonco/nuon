@@ -193,7 +193,7 @@ func (c *cli) orgsCmd() *cobra.Command {
 	createInviteCmd := &cobra.Command{
 		Use:   "invite",
 		Short: "Invite a user to org",
-		Long:  "Invite a user by email with a Nuon role (--role or --role-id) and a scope flag (--org, --app-id, --install-id, --all-apps, or --all-installs).\n\nCompatibility: omitting scope flags accepts org-wide presets (org_admin or org_read_only; default org_admin).",
+		Long:  "Invite a user by email with a Nuon role (--role or --role-id) and a scope flag (--org, --app-id, --install-id, --all-apps, or --all-installs). Run `nuon roles list` for role keys.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.orgs
 			return svc.CreateInvite(cmd.Context(), email, inviteTarget.role, inviteTarget.roleID, inviteTarget.scopeInput(cmd), PrintJSON)

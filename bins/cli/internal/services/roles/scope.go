@@ -114,6 +114,22 @@ func ScopeRequiredError() error {
 	return &ui.CLIUserError{Msg: "scope is required: pass --org, --app-id, --install-id, --all-apps, --all-installs, or --scope-kind and --scope-id"}
 }
 
+// IsLegacyOrgPreset reports whether role is one of the org-wide presets that
+// older scripts pass without a scope flag.
+func IsLegacyOrgPreset(role string) bool {
+	switch models.AppRoleType(strings.TrimSpace(role)) {
+	case models.AppRoleTypeOrgAdmin, models.AppRoleTypeOrgReadOnly:
+		return true
+	}
+	return false
+}
+
+// RoleNeedsScopeError is returned when a standard role key such as org_reader
+// is passed without a scope flag.
+func RoleNeedsScopeError(role string) error {
+	return &ui.CLIUserError{Msg: fmt.Sprintf("%s needs a scope: add --org, --app-id, --install-id, --all-apps, or --all-installs (see `nuon roles get %s`)", strings.TrimSpace(role), strings.TrimSpace(role))}
+}
+
 // ResolveRoleID resolves either a standard role key (--role) or a role
 // definition ID (--role-id) into a role definition ID.
 func ResolveRoleID(ctx context.Context, api nuon.Client, roleKey, roleID string) (string, error) {
