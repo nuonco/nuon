@@ -59,3 +59,24 @@ func TestTagBuilderApply_CustomerTagsCannotOverrideEntityTags(t *testing.T) {
 	assert.Equal(t, "app123", applied["app.nuon.co/id"])
 	assert.Equal(t, "platform", applied["team"], "unreserved customer tags still pass through")
 }
+
+func TestTagBuilderApply_CustomResourceTagDomain(t *testing.T) {
+	tb := tagBuilder{
+		installID:         "inl123",
+		orgID:             "org123",
+		appID:             "app123",
+		resourceTagDomain: "example.com",
+	}
+
+	applied := tagMap(tb.apply(nil, "vpc"))
+
+	assert.Equal(t, "inl123", applied["install.example.com/id"])
+	assert.Equal(t, "org123", applied["org.example.com/id"])
+	assert.Equal(t, "app123", applied["app.example.com/id"])
+	assert.NotContains(t, applied, "nuon_install_id")
+	assert.NotContains(t, applied, "install.nuon.co/id")
+	assert.NotContains(t, applied, "org.nuon.co/id")
+	assert.NotContains(t, applied, "app.nuon.co/id")
+	assert.Equal(t, "runner.example.com/assumable", RunnerAssumableTagKey("example.com"))
+	assert.Equal(t, "runner.example.com/id", RunnerIDTagKey("example.com"))
+}
