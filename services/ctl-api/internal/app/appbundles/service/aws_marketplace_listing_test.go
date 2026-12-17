@@ -416,3 +416,37 @@ func (s *AppBundlesServiceTestSuite) TestStaleQueuedListingSignalDoesNotDropSync
 	s.Error(marketplacelisting.Enqueue(s.ctx, s.service.DB, s.service.AppBundlesService.queueClient, "", ""))
 	s.Error(marketplacelisting.EnqueueIfManaged(s.ctx, s.service.DB, s.service.AppBundlesService.queueClient, appID, ""))
 }
+
+func (s *AppBundlesServiceTestSuite) TestGetAppAWSMarketplaceListingExpectedURLs() {
+	plane := awsmarketplace.PlaneDeliveryURLs(s.service.AppBundlesService.cfg.MarketplacePublicBaseURL())
+	const vendorSetup, vendorLaunch = "https://app.acme.example.com/marketplace/setup", "https://app.acme.example.com/marketplace/launch"
+
+	cases := map[string]struct {
+		setup  string
+		launch string
+		want   awsmarketplace.DeliveryURLs
+	}{
+		"plane":  {want: plane},
+		"vendor": {setup: vendorSetup, launch: vendorLaunch, want: awsmarketplace.DeliveryURLs{FulfillmentURL: vendorSetup, LaunchURL: vendorLaunch}},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			appID := s.seedListingApp(listingSetup{
+				marketplace: &app.AppAWSMarketplaceConfig{
+					SellerCloudConnectionID: "cc-missing",
+					SaaSProductID:           "prod-acme",
+					FulfillmentURL:          tc.setup,
+					LaunchURL:               tc.launch,
+				},
+			})
+
+			rr := s.makeRequest(http.MethodGet, fmt.Sprintf("/v1/apps/%s/aws-marketplace/listing", appID), nil)
+			s.Require().Equal(http.StatusOK, rr.Code, rr.Body.String())
+
+			var got AWSMarketplaceListing
+			s.Require().NoError(json.Unmarshal(rr.Body.Bytes(), &got))
+			s.Equal(tc.want.FulfillmentURL, got.ExpectedFulfillmentURL)
+			s.Equal(tc.want.LaunchURL, got.ExpectedLaunchURL)
+		})
+	}
+}
