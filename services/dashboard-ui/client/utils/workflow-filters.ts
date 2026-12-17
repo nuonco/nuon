@@ -113,7 +113,7 @@ export const WORKFLOW_TYPE_LABELS: Record<TWorkflowTypeGroup, string> = {
   'branch-manual': 'Manual run',
   'branch-config-repo': 'Config repo push',
   'branch-component-repo': 'Component repo push',
-  'branch-config': 'Config change',
+  'branch-config': 'Branch run',
   'install-sync': 'Install sync',
   'config-build': 'Config build',
   reconcile: 'Reconcile',

@@ -95,7 +95,7 @@ export const ComponentsGraphTable = ({
       emptyStateProps={{
         emptyTitle: 'No components yet',
         emptyMessage:
-          'Components will appear here once this config version includes them.',
+          'Components will appear here once this branch run includes them.',
       }}
     />
   )

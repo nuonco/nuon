@@ -14,7 +14,7 @@ import { RolloutGroupsCard } from './RolloutGroupsCard'
 import { useRolloutGroups } from './use-rollout-groups'
 
 const RolloutRunCard = ({ rollout }: { rollout: TOverviewRollout }) => {
-  const message = rollout.commit?.message?.split('\n')[0]
+  const message = rollout.commit?.message?.split('\n')[0]?.trim()
   const sha = rollout.commit?.sha ?? rollout.sha
   const shaUrl = rollout.commit?.shaUrl ?? rollout.shaUrl
   const author = rollout.commit?.author ?? rollout.author
@@ -23,9 +23,9 @@ const RolloutRunCard = ({ rollout }: { rollout: TOverviewRollout }) => {
       <Text variant="body" weight="strong" className="break-words">
         {message || rollout.title}
       </Text>
-      {sha || author ? (
+      {(!message && sha) || author ? (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {sha ? <CommitLink sha={sha} href={shaUrl} /> : null}
+          {!message && sha ? <CommitLink sha={sha} href={shaUrl} /> : null}
           {author ? (
             <Text variant="subtext" theme="neutral">
               {author}

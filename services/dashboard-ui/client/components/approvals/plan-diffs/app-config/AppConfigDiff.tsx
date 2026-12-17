@@ -881,7 +881,7 @@ export const AppConfigDiff = ({
             emptyMessage={
               presentation === 'snapshot'
                 ? 'This config has nothing to display.'
-                : 'This config matches the previous version.'
+                : 'Matches the previous run.'
             }
             variant="diagram"
             size="sm"

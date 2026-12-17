@@ -125,7 +125,7 @@ export const ActionDetail = () => {
                       tooltipProps={{
                         position: 'left',
                         tipContent:
-                          "This action is no longer in the install's app config version.",
+                          "This action is no longer in this install's current branch run.",
                       }}
                     >
                       Run action

@@ -8,14 +8,14 @@ const OPTIONS: {
 }[] = [
   {
     value: 'active',
-    label: 'Active config',
-    description: "Roles on the install's current app config.",
+    label: 'Current run',
+    description: "Roles from this install's current branch run.",
   },
   {
     value: 'applied_stack',
     label: 'Applied stack',
     description:
-      'Roles on the app config the last stack version was applied with.',
+      'Roles from the branch run used for the last applied stack version.',
   },
 ]
 

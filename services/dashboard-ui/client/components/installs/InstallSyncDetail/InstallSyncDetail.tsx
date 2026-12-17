@@ -82,32 +82,37 @@ export const InstallSyncDetail = ({
               Source
             </Text>
           </div>
-          {sync.vcs_connection_commit?.sha && (
-            <div className="flex items-start gap-3">
-              <Icon
-                variant="GitCommitIcon"
-                size={16}
-                className="mt-0.5 shrink-0 text-cool-grey-400"
-              />
-              <div className="flex flex-col gap-1 min-w-0">
-                {sync.vcs_connection_commit.message && (
-                  <Text variant="body" weight="strong" className="truncate">
-                    {sync.vcs_connection_commit.message.split('\n')[0]?.trim()}
-                  </Text>
-                )}
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge size="sm" variant="code">
-                    {sync.vcs_connection_commit.sha.slice(0, 8)}
-                  </Badge>
-                  {sync.vcs_connection_commit.author_name && (
-                    <Text variant="subtext" theme="neutral">
-                      {sync.vcs_connection_commit.author_name}
+          {sync.vcs_connection_commit?.sha && (() => {
+            const subject = sync.vcs_connection_commit.message?.trim()?.split('\n')[0]?.trim()
+            return (
+              <div className="flex items-start gap-3">
+                <Icon
+                  variant="GitCommitIcon"
+                  size={16}
+                  className="mt-0.5 shrink-0 text-cool-grey-400"
+                />
+                <div className="flex flex-col gap-1 min-w-0">
+                  {subject && (
+                    <Text variant="body" weight="strong" nowrap className="truncate">
+                      {subject}
                     </Text>
                   )}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {!subject && (
+                      <Badge size="sm" variant="code">
+                        {sync.vcs_connection_commit.sha.slice(0, 7)}
+                      </Badge>
+                    )}
+                    {sync.vcs_connection_commit.author_name && (
+                      <Text variant="subtext" theme="neutral">
+                        {sync.vcs_connection_commit.author_name}
+                      </Text>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )
+          })()}
           {!sync.vcs_connection_commit?.sha && (
             <Text variant="subtext" theme="neutral">
               No commit info available

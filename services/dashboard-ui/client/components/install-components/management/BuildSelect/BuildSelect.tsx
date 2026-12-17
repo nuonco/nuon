@@ -349,8 +349,8 @@ export const BuildSelect = ({
           {selectedConfigMismatch && (
             <Banner theme="warn">
               {selectedBranchName
-                ? `This build is from the ${selectedBranchName} branch and uses a different app config than this install.`
-                : 'This build uses a different app config than this install.'}
+                ? `This build is from the ${selectedBranchName} branch and belongs to a different branch run than this install.`
+                : 'This build is from a different branch run than this install.'}
             </Banner>
           )}
           <div className="flex items-center gap-2">
