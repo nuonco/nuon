@@ -312,3 +312,57 @@ func TestGetAWSTemplate_ImageParametersPreserveExistingOutput(t *testing.T) {
 		})
 	}
 }
+
+var runnerTemplateWithTagKeyParams = strings.Replace(mockRunnerASGTemplateYAML, "Resources:", `  InstallTagKey:
+    Type: String
+    Default: install.nuon.co/id
+  RunnerIdTagKey:
+    Type: String
+    Default: runner.nuon.co/id
+  RunnerAssumableTagKey:
+    Type: String
+    Default: runner.nuon.co/assumable
+Resources:`, 1)
+
+func TestGetRunnerASGNestedStack_TagKeyParameters(t *testing.T) {
+	tpl := &Templates{cfg: &internal.Config{RunnerAPIURL: "https://runner.example.com"}}
+
+	t.Run("passes all three tag key parameters for custom domain", func(t *testing.T) {
+		inp := runnerTemplateInput(t, "", runnerTemplateWithTagKeyParams)
+		inp.Install = &app.Install{ID: "inl123", OrgID: "org123", AppID: "app123"}
+		inp.Runner = &app.Runner{ID: "run123"}
+		tb := tagBuilder{installID: "inl123", orgID: "org123", appID: "app123", resourceTagDomain: "example.com"}
+
+		stack, _, err := tpl.getRunnerASGNestedStack(inp, tb)
+		require.NoError(t, err)
+		assert.Equal(t, "install.example.com/id", stack.Parameters["InstallTagKey"])
+		assert.Equal(t, "runner.example.com/id", stack.Parameters["RunnerIdTagKey"])
+		assert.Equal(t, "runner.example.com/assumable", stack.Parameters["RunnerAssumableTagKey"])
+	})
+
+	t.Run("passes default nuon.co tag keys when domain unset", func(t *testing.T) {
+		inp := runnerTemplateInput(t, "", runnerTemplateWithTagKeyParams)
+		inp.Install = &app.Install{ID: "inl123", OrgID: "org123", AppID: "app123"}
+		inp.Runner = &app.Runner{ID: "run123"}
+		tb := tagBuilder{installID: "inl123", orgID: "org123", appID: "app123"}
+
+		stack, _, err := tpl.getRunnerASGNestedStack(inp, tb)
+		require.NoError(t, err)
+		assert.Equal(t, "install.nuon.co/id", stack.Parameters["InstallTagKey"])
+		assert.Equal(t, "runner.nuon.co/id", stack.Parameters["RunnerIdTagKey"])
+		assert.Equal(t, "runner.nuon.co/assumable", stack.Parameters["RunnerAssumableTagKey"])
+	})
+
+	t.Run("omits tag key parameters when template does not declare them", func(t *testing.T) {
+		inp := runnerTemplateInput(t, "", mockRunnerASGTemplateYAML)
+		inp.Install = &app.Install{ID: "inl123", OrgID: "org123", AppID: "app123"}
+		inp.Runner = &app.Runner{ID: "run123"}
+		tb := tagBuilder{installID: "inl123", orgID: "org123", appID: "app123", resourceTagDomain: "example.com"}
+
+		stack, _, err := tpl.getRunnerASGNestedStack(inp, tb)
+		require.NoError(t, err)
+		assert.NotContains(t, stack.Parameters, "InstallTagKey")
+		assert.NotContains(t, stack.Parameters, "RunnerIdTagKey")
+		assert.NotContains(t, stack.Parameters, "RunnerAssumableTagKey")
+	})
+}
