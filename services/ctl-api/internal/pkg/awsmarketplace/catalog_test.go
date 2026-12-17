@@ -85,7 +85,7 @@ func TestQuickLaunchTemplateChange(t *testing.T) {
 	assert.Equal(t, newURL, tpl.CloudFormationDetails.TemplateURL)
 	assert.Equal(t, "nuon-install", tpl.CloudFormationDetails.DefaultStackName)
 	assert.Equal(t, "Acme 2026-12-16", tpl.Title)
-	assert.Equal(t, `{"Version":"2012-10-17"}`, tpl.IamPolicy)
+	assert.Equal(t, quickLaunchPolicy, tpl.IamPolicy)
 	kept := opt.Details.SaaS.DeploymentTemplates[1]
 	assert.Equal(t, "Acme install", kept.Title)
 	assert.Contains(t, kept.CloudFormationDetails.TemplateURL, "/old/template.json")
