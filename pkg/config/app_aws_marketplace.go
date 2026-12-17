@@ -9,7 +9,14 @@ import (
 	"github.com/invopop/jsonschema"
 )
 
-var awsMarketplaceRepoPrefixPattern = regexp.MustCompile(`^[a-z0-9]+(?:[._/-][a-z0-9]+)*$`)
+var (
+	awsMarketplaceRepoPrefixPattern        = regexp.MustCompile(`^[a-z0-9]+(?:[._/-][a-z0-9]+)*$`)
+	awsMarketplaceResourceTagDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+)
+
+// DefaultAWSMarketplaceResourceTagDomain is the tag domain on buyer AWS resources when
+// resource_tag_domain is unset.
+const DefaultAWSMarketplaceResourceTagDomain = "nuon.co"
 
 type AWSMarketplaceConfig struct {
 	SaaSProductID           string                       `mapstructure:"saas_product_id,omitempty" toml:"saas_product_id,omitempty" json:"saas_product_id,omitempty"`
@@ -24,6 +31,7 @@ type AWSMarketplaceConfig struct {
 	BuyerInputs             []string                     `mapstructure:"buyer_inputs,omitempty" toml:"buyer_inputs,omitempty" json:"buyer_inputs,omitempty"`
 	GracePeriod             string                       `mapstructure:"grace_period,omitempty" toml:"grace_period,omitempty" json:"grace_period,omitempty"`
 	ListingBranch           string                       `mapstructure:"listing_branch,omitempty" toml:"listing_branch,omitempty" json:"listing_branch,omitempty"`
+	ResourceTagDomain       string                       `mapstructure:"resource_tag_domain,omitempty" toml:"resource_tag_domain,omitempty" json:"resource_tag_domain,omitempty"`
 	Listing                 *AWSMarketplaceListingConfig `mapstructure:"listing,omitempty" toml:"listing,omitempty" json:"listing,omitempty"`
 }
 
@@ -63,7 +71,10 @@ func (a AWSMarketplaceConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Example("168h").
 		Field("listing_branch").Short("app branch that drives the listing").
 		Long("Name of the app branch whose aws_marketplace config drives the live listing, for apps with more than one branch that syncs this block. Set it to the listing branch's own name in that branch's config; other branches can leave it unset or set it too, and never take over the listing. Without a branch that names itself, the newest synced config drives the listing, except a config that names a different branch than its own.").
-		Example("main")
+		Example("main").
+		Field("resource_tag_domain").Short("domain used in buyer AWS resource tags").
+		Long("DNS domain used to build install, org, app, and runner tags on buyer-account AWS resources (install.<domain>/id, org.<domain>/id, app.<domain>/id, runner.<domain>/id, runner.<domain>/assumable). Defaults to nuon.co. When set to any other domain, Nuon skips legacy nuon_install_id and uses <domain> for those tags; network.nuon.co/domain stays on the runner security group so sandboxes can find it.").
+		Example("example.com")
 }
 
 func (a *AWSMarketplaceConfig) Validate() error {
@@ -88,5 +99,21 @@ func (a *AWSMarketplaceConfig) Validate() error {
 			Description: fmt.Sprintf("aws_marketplace listing_branch %q is invalid, must be an app branch name without leading or trailing whitespace", a.ListingBranch),
 		}
 	}
+	if a.ResourceTagDomain != "" {
+		domain := strings.ToLower(strings.TrimSpace(a.ResourceTagDomain))
+		if domain != a.ResourceTagDomain || !awsMarketplaceResourceTagDomainPattern.MatchString(domain) {
+			return ErrConfig{
+				Description: fmt.Sprintf("aws_marketplace resource_tag_domain %q is invalid, must be a lowercase DNS domain such as example.com", a.ResourceTagDomain),
+			}
+		}
+	}
 	return a.Listing.Validate()
+}
+
+// ResourceTagDomainOrDefault returns resource_tag_domain, or nuon.co when unset.
+func (a *AWSMarketplaceConfig) ResourceTagDomainOrDefault() string {
+	if a == nil || a.ResourceTagDomain == "" {
+		return DefaultAWSMarketplaceResourceTagDomain
+	}
+	return a.ResourceTagDomain
 }

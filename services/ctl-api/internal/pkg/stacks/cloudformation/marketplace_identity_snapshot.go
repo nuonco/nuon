@@ -1,6 +1,9 @@
 package cloudformation
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Several stacks in one buyer account can be launched from the same deployment secret,
 // which Marketplace overwrites for each new install. CloudFormation resolves dynamic
@@ -96,7 +99,7 @@ def create(event, name, install_id, raw):
             Name=name,
             SecretString=raw,
             Description="Deployment parameters of stack " + event["StackId"],
-            Tags=[{"Key": "install.nuon.co/id", "Value": install_id}],
+            Tags=[{"Key": "__INSTALL_TAG_KEY__", "Value": install_id}],
         )["ARN"]
     except sm.exceptions.ResourceExistsException:
         arn = sm.describe_secret(SecretId=name)["ARN"]
@@ -136,12 +139,16 @@ def handler(event, context):
         cfnresponse.send(event, context, cfnresponse.FAILED, {}, physical or "stack-identity", reason=reason)
 `
 
-func addIdentitySnapshot(resources map[string]any) error {
+func addIdentitySnapshot(resources map[string]any, installTagKey string) error {
 	for _, id := range []string{identitySnapshotID, identitySnapshotFunctionID, identitySnapshotRoleID} {
 		if _, exists := resources[id]; exists {
 			return fmt.Errorf("template already defines %s", id)
 		}
 	}
+	if installTagKey == "" {
+		installTagKey = InstallTagKey("")
+	}
+	snapshotCode := strings.ReplaceAll(identitySnapshotCode, "__INSTALL_TAG_KEY__", installTagKey)
 
 	resources[identitySnapshotRoleID] = map[string]any{
 		"Type": "AWS::IAM::Role",
@@ -200,7 +207,7 @@ func addIdentitySnapshot(resources map[string]any) error {
 			"Handler":      "index.handler",
 			"Timeout":      60,
 			"Role":         map[string]any{"Fn::GetAtt": []any{identitySnapshotRoleID, "Arn"}},
-			"Code":         map[string]any{"ZipFile": identitySnapshotCode},
+			"Code":         map[string]any{"ZipFile": snapshotCode},
 			"Environment": map[string]any{
 				"Variables": map[string]any{
 					"NUON_SECRET_ARN":    map[string]any{"Ref": MarketplaceSecretParam},

@@ -17,3 +17,13 @@ func TestAWSMarketplaceConfigListingBranch(t *testing.T) {
 	_, err = AWSMarketplaceConfig(&config.AWSMarketplaceConfig{ListingBranch: " main"}, "app-acme", "cfg-acme")
 	require.Error(t, err)
 }
+
+func TestAWSMarketplaceConfigResourceTagDomain(t *testing.T) {
+	obj, err := AWSMarketplaceConfig(&config.AWSMarketplaceConfig{ResourceTagDomain: "example.com"}, "app-acme", "cfg-acme")
+	require.NoError(t, err)
+	assert.Equal(t, "example.com", obj.ResourceTagDomain)
+	assert.Equal(t, "install.example.com/id", obj.InstallTagKey())
+
+	_, err = AWSMarketplaceConfig(&config.AWSMarketplaceConfig{ResourceTagDomain: "Example.com"}, "app-acme", "cfg-acme")
+	require.Error(t, err)
+}
