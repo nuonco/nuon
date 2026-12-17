@@ -12,7 +12,6 @@ import type { TApp, TCloudPlatform } from '@/types'
 export type TAppRow = {
   actionHref: string
   appId: string
-  configVersion: number
   createdAt?: string
   defaultBranch: string
   description?: string
@@ -31,7 +30,6 @@ export function parseAppsToTableData(apps: TApp[], orgId: string): TAppRow[] {
     return {
       actionHref: `/${orgId}/apps/${app.id}`,
       appId: app.id,
-      configVersion: app?.app_configs?.length,
       createdAt: app?.created_at,
       defaultBranch: app?.config_repo || 'main',
       name: app.name,
@@ -60,16 +58,6 @@ const columns: ColumnDef<TAppRow>[] = [
         </Text>
         <ID>{info?.row?.original?.appId}</ID>
       </span>
-    ),
-    enableSorting: true,
-  },
-  {
-    accessorKey: 'configVersion',
-    header: 'Config version',
-    cell: (info) => (
-      <Text family="mono" theme="neutral">
-        {info.getValue<number>() === 0 ? 'No config' : info.getValue<number>()}
-      </Text>
     ),
     enableSorting: true,
   },

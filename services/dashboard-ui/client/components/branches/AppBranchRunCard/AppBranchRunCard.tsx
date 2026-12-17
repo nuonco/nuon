@@ -40,7 +40,7 @@ export const AppBranchRunCard = ({
         <BranchRunCommit
           status={buildStatus}
           href={sourceHref}
-          message={sourceCommit.message?.split('\n')[0]}
+          message={sourceCommit.message}
           author={sourceCommit.author_name}
           avatarUrl={sourceCommit.author_avatar_url}
           sha={sourceCommit.sha}

@@ -58,13 +58,6 @@ export const StackVersionDetails = ({
             <Icon variant="MinusIcon" />
           )}
         </LabeledValue>
-        <LabeledValue label="App config">
-          {version?.app_config_id ? (
-            <ID>{version.app_config_id}</ID>
-          ) : (
-            <Icon variant="MinusIcon" />
-          )}
-        </LabeledValue>
         <LabeledValue label="Runs">
           <Text variant="subtext" family="mono">
             {runs.length}
@@ -309,7 +302,6 @@ export const StackVersionMetadata = ({
     <div className="flex flex-col gap-4">
       <KeyValueList
         values={objectToKeyValueArray({
-          app_config_id: version?.app_config_id,
           aws_bucket_key: version?.aws_bucket_key,
           aws_bucket_name: version?.aws_bucket_name,
           phone_home_id: version?.phone_home_id,

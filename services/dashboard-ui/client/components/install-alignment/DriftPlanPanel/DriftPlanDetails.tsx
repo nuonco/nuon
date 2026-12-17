@@ -57,7 +57,9 @@ export const DriftPlanDetails = ({
 }: IDriftPlanDetails) => {
   const summary = resource.plan
   const openDeployment = resource.open_deployment?.id
+  const subject = selectedCommit?.message?.trim()?.split('\n')[0]?.trim()
   const sha = shortSha(selectedCommit?.sha)
+  const runLabel = subject || sha
 
   return (
     <div
@@ -65,17 +67,35 @@ export const DriftPlanDetails = ({
       data-testid="drift-plan-details"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {sha ? (
-          <LabeledValue label="Selected commit">
-            {selectedCommitHref ? (
-              <Link href={selectedCommitHref} className="!font-mono">
-                {sha}
-              </Link>
-            ) : (
-              <Text as="span" family="mono" variant="subtext">
-                {sha}
-              </Text>
-            )}
+        {runLabel ? (
+          <LabeledValue label="Target run" className="min-w-0">
+            <span className="flex flex-col gap-0.5 min-w-0">
+              {selectedCommitHref ? (
+                <Link
+                  href={selectedCommitHref}
+                  className={
+                    subject ? 'block max-w-full truncate' : '!font-mono'
+                  }
+                >
+                  {runLabel}
+                </Link>
+              ) : (
+                <Text
+                  as="span"
+                  family={subject ? undefined : 'mono'}
+                  variant="subtext"
+                  nowrap={!!subject}
+                  className={subject ? 'block max-w-full truncate' : undefined}
+                >
+                  {runLabel}
+                </Text>
+              )}
+              {selectedCommit?.author ? (
+                <Text variant="label" theme="neutral" nowrap className="truncate">
+                  {selectedCommit.author}
+                </Text>
+              ) : null}
+            </span>
           </LabeledValue>
         ) : null}
         {summary?.created_at ? (

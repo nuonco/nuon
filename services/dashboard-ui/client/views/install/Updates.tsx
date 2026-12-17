@@ -33,7 +33,7 @@ export const Updates = () => {
       />
       <SectionHeader
         title="Updates"
-        description="App config updates applied to this install, including stack and component impacts."
+        description="Branch runs and updates applied to this install, including stack and component impacts."
         status={
           install?.app_branch_id ? (
             <Badge size="sm" theme="info">
