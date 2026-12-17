@@ -57,7 +57,7 @@ func (s *Service) GetAccess(ctx context.Context, accountID string, asJSON bool) 
 	}
 	snapshot, etag, err := s.api.GetAccountAccess(ctx, accountID)
 	if err != nil {
-		return ui.PrintError(formatAccessError(err, accountID))
+		return ui.PrintError(formatAccessError(err, accountID, true))
 	}
 	if asJSON {
 		ui.PrintJSON(toAccessFile(snapshot, etag))
@@ -97,7 +97,7 @@ func (s *Service) SetAccessFromFile(ctx context.Context, accountID, filePath str
 	if !yes {
 		current, currentETag, err := s.api.GetAccountAccess(ctx, accountID)
 		if err != nil {
-			return ui.PrintError(formatAccessError(err, accountID))
+			return ui.PrintError(formatAccessError(err, accountID, true))
 		}
 		renderAccessDiff(current, file, desired, currentETag)
 		confirmed, err := bubbles.InlineConfirm("Apply these changes?", false, s.cfg.Interactive)
@@ -114,7 +114,7 @@ func (s *Service) SetAccessFromFile(ctx context.Context, accountID, filePath str
 		CatalogRevision: file.CatalogRevision,
 	})
 	if err != nil {
-		return ui.PrintError(formatAccessError(err, accountID))
+		return ui.PrintError(formatAccessError(err, accountID, true))
 	}
 
 	if asJSON {
@@ -132,7 +132,7 @@ func (s *Service) mutateAccess(
 ) (*models.AccountAccountAccess, error) {
 	before, etag, err := s.api.GetAccountAccess(ctx, accountID)
 	if err != nil {
-		return nil, formatAccessError(err, accountID)
+		return nil, formatAccessError(err, accountID, false)
 	}
 	if strings.TrimSpace(etag) == "" {
 		return nil, fmt.Errorf("account access snapshot did not include an ETag")
@@ -149,7 +149,7 @@ func (s *Service) mutateAccess(
 		CatalogRevision: before.CatalogRevision,
 	})
 	if err != nil {
-		return nil, formatAccessError(err, accountID)
+		return nil, formatAccessError(err, accountID, false)
 	}
 	return committed, nil
 }
@@ -235,14 +235,14 @@ func readAccessFile(path, expectedOrgID, expectedAccountID string) (*AccessFile,
 
 	for i, b := range file.Bindings {
 		if strings.TrimSpace(b.Role) != "" && strings.TrimSpace(b.RoleID) != "" {
-			return nil, fmt.Errorf("binding %d: specify either role or role_id, not both", i)
+			return nil, fmt.Errorf("binding[%d]: specify either role or role_id, not both", i)
 		}
 		if strings.TrimSpace(b.BindingID) == "" {
 			if strings.TrimSpace(b.Role) == "" && strings.TrimSpace(b.RoleID) == "" {
-				return nil, fmt.Errorf("binding %d: new assignment requires role or role_id", i)
+				return nil, fmt.Errorf("binding[%d]: new assignment requires role or role_id", i)
 			}
 			if b.Scope == nil || strings.TrimSpace(string(b.Scope.Kind)) == "" || strings.TrimSpace(b.Scope.ID) == "" {
-				return nil, fmt.Errorf("binding %d: new assignment requires scope.kind and scope.id", i)
+				return nil, fmt.Errorf("binding[%d]: new assignment requires scope.kind and scope.id", i)
 			}
 		}
 	}
@@ -268,7 +268,7 @@ func (s *Service) buildDesiredAssignments(ctx context.Context, entries []AccessF
 			if err != nil {
 				var userErr *ui.CLIUserError
 				if errors.As(err, &userErr) {
-					return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding %d: %s", i, userErr.Msg)}
+					return nil, &ui.CLIUserError{Msg: fmt.Sprintf("binding[%d]: %s", i, userErr.Msg)}
 				}
 				return nil, err
 			}
@@ -517,7 +517,10 @@ func formatAccessDiffScope(kind models.PermissionsResourceKind, id, label string
 	return base
 }
 
-func formatAccessError(err error, accountID string) error {
+// formatAccessError adds the server's binding index only when withIndex is
+// set: grant, replace, and revoke build the binding list themselves, so an
+// index into it would not match anything the user typed.
+func formatAccessError(err error, accountID string, withIndex bool) error {
 	var accessErr interface {
 		IsCode(int) bool
 		GetPayload() *models.ServiceAccessErrorResponse
@@ -538,7 +541,7 @@ func formatAccessError(err error, accountID string) error {
 		msg = err.Error()
 	}
 
-	if payload.BindingIndex > 0 || bindingIndexedAccessCodes[payload.Code] {
+	if withIndex && (payload.BindingIndex > 0 || bindingIndexedAccessCodes[payload.Code]) {
 		msg = fmt.Sprintf("binding[%d]: %s", payload.BindingIndex, msg)
 	}
 	if perm := string(payload.RequiredPermission); perm != "" && !strings.Contains(msg, perm) {

@@ -359,6 +359,7 @@ func TestAtomicGrantReplaceRevoke(t *testing.T) {
 
 				_, err = captureStdout(t, func() error { return tc.run(svc) })
 				require.ErrorContains(t, err, "scope resource is not in this org")
+				require.NotContains(t, err.Error(), "binding[", "the index refers to the CLI-built binding list, not user input")
 				require.JSONEq(t, tc.wantBody, gotPutBody)
 			})
 		}
@@ -899,7 +900,7 @@ func TestSetAccessPreservesCatalogAPIErrorClassification(t *testing.T) {
 			body:       `[{"id":"role-app-editor","system_key":"app_editor","title":"App Editor","managed":true,"workload_only":false}]`,
 			roleKey:    "nonexistent_role",
 			wantCode:   "user_error",
-			wantSubstr: "binding 0: unknown role",
+			wantSubstr: "binding[0]: unknown role",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
