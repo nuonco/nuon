@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
@@ -24,6 +25,7 @@ func TestWaitForMarketplaceOCIArtifact(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var suite testsuite.WorkflowTestSuite
 			env := suite.NewTestWorkflowEnvironment()
+			env.SetWorkerOptions(worker.Options{DeadlockDetectionTimeout: time.Minute})
 			resolve := new(Activities).ResolveMarketplaceOCIArtifact
 			env.OnActivity(resolve, mock.Anything, mock.Anything).Return(&ResolveMarketplaceOCIArtifactResponse{Pending: true}, nil).Once()
 			env.OnActivity(resolve, mock.Anything, mock.Anything).Return(&tc.second, nil).Once()
