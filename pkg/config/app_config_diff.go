@@ -935,6 +935,8 @@ func diffAWSMarketplace(old, new *AWSMarketplaceConfig) *diff.Diff {
 		diff.NewDiff(diff.WithKey("listing_branch"), diff.WithStringDiff(old.ListingBranch, new.ListingBranch)),
 		diff.NewDiff(diff.WithKey("launch_inputs"), diff.WithStringSliceDiff(old.LaunchInputs, new.LaunchInputs)),
 		diff.NewDiff(diff.WithKey("resource_tag_domain"), diff.WithStringDiff(old.ResourceTagDomain, new.ResourceTagDomain)),
+		diff.NewDiff(diff.WithKey("fulfillment_url"), diff.WithStringDiff(old.FulfillmentURL, new.FulfillmentURL)),
+		diff.NewDiff(diff.WithKey("launch_url"), diff.WithStringDiff(old.LaunchURL, new.LaunchURL)),
 	}
 	if d := diffAWSMarketplaceStackInputDefaults(old.StackInputDefaults, new.StackInputDefaults); d != nil {
 		children = append(children, d)
