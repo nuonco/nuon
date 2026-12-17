@@ -707,6 +707,80 @@ func TestExplicitAccessFlagsIgnoreAmbientConfigAndEnv(t *testing.T) {
 	})
 }
 
+func TestUpdateUserRoleAccountIDAndDeprecatedAlias(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args      []string
+		wantCalls int
+	}{
+		"account-id":            {args: []string{"--account-id", "acct-acme", "--role", "org_read_only"}, wantCalls: 1},
+		"deprecated user-id":    {args: []string{"--user-id", "acct-acme", "--role", "org_read_only"}, wantCalls: 1},
+		"both flags":            {args: []string{"--account-id", "acct-acme", "--user-id", "acct-other", "--role", "org_read_only"}},
+		"neither flag":          {args: []string{"--role", "org_read_only"}},
+		"positional account id": {args: []string{"acct-acme", "--role", "org_read_only"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var gotPath string
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				gotPath = r.URL.Path
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"id":"acct-acme","email":"alex@example.com"}`)
+			}))
+			defer server.Close()
+
+			root := bindingTestCommand(t, server.URL)
+			_, err := bindingCommandOutput(t, root, append([]string{"orgs", "update-user-role"}, tc.args...)...)
+			require.Equal(t, tc.wantCalls, calls)
+			if tc.wantCalls == 0 {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, "/v1/orgs/current/accounts/acct-acme/role", gotPath)
+		})
+	}
+
+	t.Run("ambient target and role values never satisfy explicit flags", func(t *testing.T) {
+		// Each case sets one ambient key so the --account-id/--user-id
+		// mutual-exclusion check cannot mask a missing explicit-only marking.
+		for name, tc := range map[string]struct {
+			ambient string
+			args    []string
+		}{
+			"account_id supplies update-user-role target": {"account_id", []string{"orgs", "update-user-role", "--role", "org_read_only"}},
+			"user_id supplies update-user-role target":    {"user_id", []string{"orgs", "update-user-role", "--role", "org_read_only"}},
+			"role supplies update-user-role preset":       {"role", []string{"orgs", "update-user-role", "--account-id", "acct-acme"}},
+			"id supplies service-account target":          {"id", []string{"service-accounts", "update-role", "--role", "org_read_only"}},
+			"role supplies service-account preset":        {"role", []string{"service-accounts", "update-role", "--id", "acct-acme"}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				value := "acct-ambient"
+				if tc.ambient == "role" {
+					value = "org_admin"
+				}
+				t.Setenv("NUON_"+strings.ToUpper(tc.ambient), value)
+				cfgPath := filepath.Join(t.TempDir(), "nuon.yml")
+				require.NoError(t, os.WriteFile(cfgPath, []byte(fmt.Sprintf("org_id: org-acme\n%s: %s\n", tc.ambient, value)), 0o600))
+				cfg, err := config.NewConfig(cfgPath)
+				require.NoError(t, err)
+				args := tc.args
+				calls := 0
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					calls++
+					w.WriteHeader(http.StatusInternalServerError)
+				}))
+				defer server.Close()
+
+				root, _ := bindingTestCommandWithConfig(t, server.URL, cfg)
+				_, err = bindingCommandOutput(t, root, args...)
+				require.Error(t, err)
+				require.Zero(t, calls)
+			})
+		}
+	})
+}
+
 func TestAccessCommandsRejectPositionalArgs(t *testing.T) {
 	accessPath := filepath.Join(t.TempDir(), "access.json")
 	require.NoError(t, os.WriteFile(accessPath, []byte(`{"org_id":"org-acme","account_id":"account-acme","etag":"\"rev-1\"","catalog_revision":"cat-1","bindings":[]}`), 0o600))

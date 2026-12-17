@@ -221,16 +221,21 @@ func (c *cli) orgsCmd() *cobra.Command {
 	updateUserRoleCmd := &cobra.Command{
 		Use:   "update-user-role",
 		Short: "Change an org member's org-wide preset",
-		Long:  "Set an org member's org-wide preset to org_admin or org_read_only without changing their app or install bindings. For scoped roles or full access edits, use `nuon access`. Requires Org Admin.",
+		Long:  "Set an org member's org-wide preset to org_admin or org_read_only without changing their app or install bindings. Find the member's account ID with `nuon orgs list-members`. For scoped roles or full access edits, use `nuon access`. Requires Org Admin.",
+		Args:  cobra.NoArgs,
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.orgs
 			return svc.UpdateUserRole(cmd.Context(), userID, role, PrintJSON)
 		}),
 	}
-	updateUserRoleCmd.Flags().StringVar(&userID, "user-id", "", "The ID of the user whose org preset to change")
-	updateUserRoleCmd.MarkFlagRequired("user-id")
+	updateUserRoleCmd.Flags().StringVar(&userID, "account-id", "", "The member's account ID (see `nuon orgs list-members`)")
+	updateUserRoleCmd.Flags().StringVar(&userID, "user-id", "", "Deprecated alias for --account-id")
+	_ = updateUserRoleCmd.Flags().MarkDeprecated("user-id", "use --account-id instead")
+	updateUserRoleCmd.MarkFlagsMutuallyExclusive("account-id", "user-id")
+	updateUserRoleCmd.MarkFlagsOneRequired("account-id", "user-id")
 	updateUserRoleCmd.Flags().StringVar(&role, "role", "", "The org-wide preset to set (org_admin or org_read_only)")
 	updateUserRoleCmd.MarkFlagRequired("role")
+	config.MarkFlagExplicit(updateUserRoleCmd, "account-id", "user-id", "role")
 	orgsCmd.AddCommand(updateUserRoleCmd)
 
 	var (

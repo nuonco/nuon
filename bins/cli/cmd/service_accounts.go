@@ -103,6 +103,7 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 	updateRoleCmd.MarkFlagRequired("id")
 	updateRoleCmd.Flags().StringVar(&role, "role", "", "The org-wide preset to set (org_admin or org_read_only)")
 	updateRoleCmd.MarkFlagRequired("role")
+	config.MarkFlagExplicit(updateRoleCmd, "id", "role")
 	serviceAccountsCmd.AddCommand(updateRoleCmd)
 
 	deleteCmd := &cobra.Command{

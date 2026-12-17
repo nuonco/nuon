@@ -227,6 +227,33 @@ func TestListInvitesReadableAccess(t *testing.T) {
 	require.Zero(t, roleDefCalls)
 }
 
+func TestUpdateUserRoleDisplaysAllBindings(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{
+			"id": "act01k234567890abcdef1234561",
+			"email": "alex@example.com",
+			"role_bindings": [
+				{"id": "rbd01k234567890abcdef1234561", "role_id": "rol01k234567890abcdef1234561", "scope_kind": "org", "scope_id": "org01k234567890abcdef1234567", "role": {"system_key": "org_reader"}},
+				{"id": "rbd01k234567890abcdef1234562", "role_id": "rol01k234567890abcdef1234562", "scope_kind": "install", "scope_id": "ins01k234567890abcdef1234567", "role": {"system_key": "install_editor"}}
+			]
+		}`)
+	}))
+	defer server.Close()
+
+	api, err := nuon.New(nuon.WithURL(server.URL), nuon.WithOrgID("org01k234567890abcdef1234567"))
+	require.NoError(t, err)
+	svc := New(api, &config.Config{OrgID: "org01k234567890abcdef1234567"})
+
+	out, _, err := captureOrgOutput(t, func() error {
+		return svc.UpdateUserRole(context.Background(), "act01k234567890abcdef1234561", "org_read_only", false)
+	})
+	require.NoError(t, err)
+	for _, want := range []string{"org_reader", "rbd01k234567890abcdef1234561", "install_editor", "ins01k234567890abcdef1234567"} {
+		require.Contains(t, out, want)
+	}
+}
+
 func TestCreateInviteTablePreservesRealisticIDsAndDegradesOnLookupFailure(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

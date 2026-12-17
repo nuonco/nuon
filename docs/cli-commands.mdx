@@ -39,7 +39,7 @@ nuon actions create-run -i customer1 -w pg_status
 | `nuon service-accounts tokens create --id <account-id>` | Create a durable API token for a service account (shown once). Add `--name` to label it and `--duration` to change the one-year default. |
 | `nuon service-accounts tokens list` | List the org's service account API tokens. Add `--id <account-id>` to only list one service account's tokens, or `--search <text>` to search by name or ID. |
 | `nuon service-accounts tokens delete --token-id <token-id>` | Revoke a service account's API token. |
-| `nuon orgs update-user-role --user-id <id> --role <preset>` | Set the member's org-wide preset to `org_admin` (Org Admin) or `org_read_only` (Org Reader). This keeps app and install assignments. Requires Org Admin. |
+| `nuon orgs update-user-role --account-id <id> --role <preset>` | Set the member's org-wide preset to `org_admin` (Org Admin) or `org_read_only` (Org Reader). This keeps app and install assignments. Requires Org Admin. |
 
 ### Manage role assignments with the CLI
 
@@ -99,7 +99,7 @@ Choose one of the following operations:
 </Tabs>
 
 <Note>
-  For scripting compatibility, `nuon roles bindings` (`list`, `get`, `grant`, `replace`, `revoke`, `set`), `--role-id`, `--scope-kind`, `--scope-id`, and `nuon roles catalog` remain supported. Repeating `revoke` for an already removed binding now returns an error rather than succeeding; refresh access with `nuon access get` before revoking again. `nuon roles list --output json` and `--output agent` return native role definitions (`system_key`, `assignment.supported_scopes`) rather than the earlier org-preset shape (`role_type`, `applies_to`). Commands that still accept org-wide presets without scope flags (`orgs invite`, `service-accounts create`, `service-accounts update-role`, `orgs update-user-role`, and `orgs oidc-trust-policies`) take `org_admin` or `org_read_only`.
+  For scripting compatibility, `nuon roles bindings` (`list`, `get`, `grant`, `replace`, `revoke`, `set`), `--role-id`, `--scope-kind`, `--scope-id`, and `nuon roles catalog` remain supported. `orgs update-user-role` also accepts `--user-id` as a deprecated alias for `--account-id`. Repeating `revoke` for an already removed binding now returns an error rather than succeeding; refresh access with `nuon access get` before revoking again. `nuon roles list --output json` and `--output agent` return native role definitions (`system_key`, `assignment.supported_scopes`) rather than the earlier org-preset shape (`role_type`, `applies_to`). Commands that still accept org-wide presets without scope flags (`orgs invite`, `service-accounts create`, `service-accounts update-role`, `orgs update-user-role`, and `orgs oidc-trust-policies`) take `org_admin` or `org_read_only`.
 </Note>
 
 <Warning>
