@@ -36,15 +36,27 @@
         "ec2:*SecurityGroup*",
         "ec2:*LaunchTemplate*",
         "ec2:*ManagedPrefixList*",
+        "ec2:*NetworkAcl*",
+        "ec2:*VpcEndpoint*",
+        "ec2:*RouteTableAssociation",
         "ec2:RunInstances",
         "ec2:*Tags",
         "autoscaling:*AutoScalingGroup",
         "autoscaling:*Tags",
+        "autoscaling:*Processes",
+        "autoscaling:*LoadBalancerTargetGroups",
         "autoscaling:Describe*",
         "elasticloadbalancing:*",
         "route53resolver:*Firewall*",
         "route53resolver:*Tag*",
-        "route53:*HostedZone",
+        "route53:*HostedZone*",
+        "route53:ListQueryLoggingConfigs",
+        "route53:ListResourceRecordSets",
+        "rds:*DBSubnetGroup*",
+        "rds:*TagsFromResource",
+        "rds:*TagsToResource",
+        "rds:ListTagsForResource",
+        "lambda:*NetworkConnector*",
         "route53:GetChange",
         "route53:*TagsForResource",
         "eks:*AccessEntry*",
@@ -63,6 +75,21 @@
     },
     {
       "Effect": "Allow",
+      "Action": "route53:ChangeResourceRecordSets",
+      "Resource": "arn:aws:route53:::hostedzone/*",
+      "Condition": {
+        "ForAllValues:StringEquals": {
+          "route53:ChangeResourceRecordSetsRecordTypes": [
+            "CAA"
+          ]
+        },
+        "Null": {
+          "route53:ChangeResourceRecordSetsRecordTypes": "false"
+        }
+      }
+    },
+    {
+      "Effect": "Allow",
       "Action": [
         "iam:CreateRole",
         "iam:DeleteRole",
@@ -70,6 +97,7 @@
         "iam:*TagRole",
         "iam:*RolePolic*",
         "iam:UpdateAssumeRolePolicy",
+        "iam:UpdateRole*",
         "iam:*RolePermissionsBoundary"
       ],
       "Resource": [
@@ -92,7 +120,8 @@
         "StringEquals": {
           "iam:PassedToService": [
             "lambda.amazonaws.com",
-            "ec2.amazonaws.com"
+            "ec2.amazonaws.com",
+            "network-connectors.lambda.amazonaws.com"
           ]
         }
       }
@@ -105,7 +134,9 @@
         "StringEquals": {
           "iam:AWSServiceName": [
             "autoscaling.amazonaws.com",
-            "elasticloadbalancing.amazonaws.com"
+            "elasticloadbalancing.amazonaws.com",
+            "lambda.amazonaws.com",
+            "rds.amazonaws.com"
           ]
         }
       }
@@ -115,7 +146,9 @@
       "Action": "iam:*Polic*",
       "Resource": [
         "arn:aws:iam::*:policy/inl*",
-        "arn:aws:iam::*:policy/*-workload-boundary"
+        "arn:aws:iam::*:policy/*-workload-boundary",
+        "arn:aws:iam::*:policy/*-boundary-*",
+        "arn:aws:iam::*:policy/*-runner-guard"
       ]
     },
     {
@@ -128,9 +161,11 @@
       "Action": [
         "lambda:*Function*",
         "lambda:GetRuntimeManagementConfig",
-        "lambda:*TagResource"
+        "lambda:*TagResource",
+        "lambda:ListTags"
       ],
       "Resource": [
+        "arn:aws:lambda:*:*:network-connector:*",
         "arn:aws:lambda:*:*:function:inl*",
         "arn:aws:lambda:*:*:function:nuon-setup-guard-*",
         "arn:aws:lambda:*:*:function:nuon-deprovision-*",
