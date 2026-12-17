@@ -23,3 +23,14 @@ func TestAWSMarketplaceConfigListingBranch(t *testing.T) {
 		require.Error(t, (&AWSMarketplaceConfig{ListingBranch: invalid}).Validate(), invalid)
 	}
 }
+
+func TestAWSMarketplaceConfigResourceTagDomain(t *testing.T) {
+	for _, valid := range []string{"", "example.com", "tags.acme.io", "a.co"} {
+		require.NoError(t, (&AWSMarketplaceConfig{ResourceTagDomain: valid}).Validate(), valid)
+	}
+	for _, invalid := range []string{"Example.com", " example.com", "example.com ", "localhost", "nuon", ".com", "example..com"} {
+		require.Error(t, (&AWSMarketplaceConfig{ResourceTagDomain: invalid}).Validate(), invalid)
+	}
+	require.Equal(t, DefaultAWSMarketplaceResourceTagDomain, (&AWSMarketplaceConfig{}).ResourceTagDomainOrDefault())
+	require.Equal(t, "example.com", (&AWSMarketplaceConfig{ResourceTagDomain: "example.com"}).ResourceTagDomainOrDefault())
+}

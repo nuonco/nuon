@@ -116,7 +116,7 @@ func (a *Templates) getRoleResources(role app.AppAWSIAMRoleConfig, named map[str
 		AssumeRolePolicyDocument: map[string]any{
 			"Statement": trustPolicies,
 		},
-		Tags: t.apply([]tags.Tag{{Key: TagKeyRunnerAssumable, Value: "true"}}, fmt.Sprintf("%s-role", role.Type)),
+		Tags: t.apply([]tags.Tag{{Key: RunnerAssumableTagKey(t.domain()), Value: "true"}}, fmt.Sprintf("%s-role", role.Type)),
 	}
 
 	if len(role.PermissionsBoundaryJSON) < 1 || bytes.Equal(role.PermissionsBoundaryJSON, []byte("{}")) {

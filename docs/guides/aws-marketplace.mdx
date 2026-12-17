@@ -71,10 +71,10 @@ set.
 
 When it compiles the template, Nuon rewrites every grant in the runner role policies that applies to `*` or to a
 wildcard resource, so the roles can only reach the install's resources in the buyer's account. A grant that already
-names a resource, or pins `aws:ResourceTag/install.nuon.co/id`, is kept as you wrote it. A grant Nuon can't narrow fails
-the compile with the role, statement and action that caused it.
+names a resource, or pins `aws:ResourceTag/install.<domain>/id` (default `install.nuon.co/id`), is kept as you wrote
+it. A grant Nuon can't narrow fails the compile with the role, statement and action that caused it.
 
-- Creates need the `install.nuon.co/id` tag on the request, in the stack's region. That covers `Create*`, `Run*`,
+- Creates need the install tag (`install.<resource_tag_domain>/id`, default `install.nuon.co/id`) on the request, in the stack's region. That covers `Create*`, `Run*`,
   `Register*`, `Import*`, `Allocate*` and `Request*` actions, and `Put*` actions that create a resource, such as
   `events:PutRule`. Tag everything your Terraform creates with the install ID, for example with the AWS provider's
   `default_tags`.
@@ -168,6 +168,20 @@ seller_cloud_connection_id = "clc0123456789abcdef0123456"
 package_bucket_name        = "nuon-marketplace-123456789012-clc0123456789abcdef0123456"
 package_bucket_region      = "us-east-1"
 ```
+
+Buyer AWS resources are tagged with `install.nuon.co/id`, `org.nuon.co/id`, `app.nuon.co/id`, `runner.nuon.co/id`, and
+`runner.nuon.co/assumable` by default. Set `resource_tag_domain` when those tags must use your own domain instead:
+
+```toml aws_marketplace.toml
+resource_tag_domain = "example.com"
+```
+
+That emits `install.example.com/id`, `org.example.com/id`, `app.example.com/id`, `runner.example.com/id`, and
+`runner.example.com/assumable`, and skips legacy `nuon_install_id`. `network.nuon.co/domain` stays on the runner
+security group because sandboxes look it up by that tag. Sandbox Terraform `default_tags` and runner role policy
+conditions follow the same key. Point `runner_nested_template_url` at a marketplace runner template that accepts
+`InstallTagKey`, `RunnerIdTagKey`, and `RunnerAssumableTagKey` so the nested runner stack tags and assume-role policy
+match.
 
 Nuon finds the Quick Launch delivery option on its own when the product has exactly one. Set `delivery_option_id` only
 if it has more. All fields are in the [config reference](/config-ref/aws-marketplace).
