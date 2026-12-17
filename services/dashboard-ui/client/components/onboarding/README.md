@@ -14,7 +14,7 @@ then a wizard that creates an app template and a first test install.
 | `first-run/ConnectStep.tsx` | Own path only. Agent prompt from `nuon.co/loop.md`, push detection, fine print, Get help. |
 | `first-run/DeployStep.tsx` | Region and auto-approve, waits for an active app config and the branch run's builds, creates the install. |
 | `first-run/StackStep.tsx` | Polls the install stack: AWS quick-create link, GCP Terraform, Azure `az` commands. |
-| `first-run/WaitProgress.tsx` | Live checklist of the workflow steps behind a wait, plus a rotating Awesome BYOC reference. |
+| `first-run/WaitProgress.tsx` | Live checklist of the workflow steps behind a wait. |
 | `first-run/progress.ts` | Maps workflow steps to checklist items. |
 | `first-run/ProvisionStep.tsx` | Static preview of what the install builds. Finish opens the deploy workflow. |
 | `first-run/KitchenSinkPanel.tsx` | Example path only. What Nuon creates in the test account, shown on Deploy, Stack, and Provision. |

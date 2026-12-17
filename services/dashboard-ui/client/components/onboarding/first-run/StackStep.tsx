@@ -33,7 +33,7 @@ import {
 import { KitchenSinkPanel } from './KitchenSinkPanel'
 import { waitItems, type IWaitItem } from './progress'
 import { CopyTextButton, FirstRunCloudRegion } from './shared'
-import { ByocReferences, WaitProgress } from './WaitProgress'
+import { WaitProgress } from './WaitProgress'
 
 const STACK_POLL_MS = 2000
 
@@ -141,16 +141,13 @@ export const StackStepView = ({
       </Card>
 
       {generating && progress ? (
-        <>
-          <WaitProgress
-            title={connect.generating}
-            items={progress}
-            since={progressSince}
-            slowAfterMs={STACK_SLOW_MS}
-            onGetHelp={onGetHelp}
-          />
-          <ByocReferences />
-        </>
+        <WaitProgress
+          title={connect.generating}
+          items={progress}
+          since={progressSince}
+          slowAfterMs={STACK_SLOW_MS}
+          onGetHelp={onGetHelp}
+        />
       ) : null}
 
       {generating && progress ? null : (

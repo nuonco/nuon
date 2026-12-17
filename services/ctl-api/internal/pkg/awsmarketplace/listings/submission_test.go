@@ -12,7 +12,7 @@ func (s *ReconcileTestSuite) stage(f *autoPublishFixture, req listings.StageRequ
 	out, err := listings.Stage(context.Background(), listings.StageDeps{
 		DB:          s.deps.DB,
 		L:           s.deps.L,
-		URLs:        urls,
+		URLs:        listings.DeliveryURLs(urls, f.mp),
 		CreatedByID: f.mp.CreatedByID,
 		Compile: func(context.Context, string, string) ([]listings.PackageFile, error) {
 			return []listings.PackageFile{{Key: listings.RootTemplateKey, Data: []byte(f.template)}}, nil
