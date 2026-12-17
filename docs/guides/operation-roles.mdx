@@ -325,14 +325,18 @@ You can pick a different role for a single run without changing any config.
 
 ### CLI
 
-Pass `--role-name` to `nuon actions create-run` and `nuon installs components deploy-all`. Pass `--role` to sandbox
-runs, reprovisions, deprovisions, and teardowns:
+Pass `--operation-role` to install, action, and runbook commands that start a run, such as `nuon actions create-run`,
+`nuon runbooks create-run`, deploys, sandbox runs, reprovisions, deprovisions, and teardowns:
 
 ```sh
-nuon actions create-run -i <install-id-or-name> -w <action-id-or-name> --role-name <install-id>-api-deploy
+nuon actions create-run -i <install-id-or-name> -w <action-id-or-name> --operation-role <install-id>-api-deploy
 ```
 
 Use the role's full name, including the install ID. If the name doesn't match, the error lists the roles you can use.
+
+<Note>
+`--role` and `--role-name` are still accepted as deprecated aliases for `--operation-role`.
+</Note>
 
 ### Dashboard
 

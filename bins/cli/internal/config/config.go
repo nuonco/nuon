@@ -154,20 +154,40 @@ func (c *Config) readConfigFile(customFP string) error {
 	return fmt.Errorf("unable to load config file: %w", err)
 }
 
+const cobraMutuallyExclusiveAnnotation = "cobra_annotation_mutually_exclusive"
+
+func hasMutuallyExclusiveFlagSet(flags *pflag.FlagSet, f *pflag.Flag) bool {
+	for _, group := range f.Annotations[cobraMutuallyExclusiveAnnotation] {
+		for _, member := range strings.Fields(group) {
+			if member == f.Name {
+				continue
+			}
+			if other := flags.Lookup(member); other != nil && other.Changed {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // BindCobraFlags binds config values to the flags of the provided cobra command.
 func (c *Config) BindCobraFlags(cmd *cobra.Command) {
-	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+	if c == nil || c.Viper == nil {
+		return
+	}
+	flags := cmd.Flags()
+	flags.VisitAll(func(f *pflag.Flag) {
 		name := strings.ReplaceAll(f.Name, "-", "_")
 		// `preview` is the NUON_PREVIEW feature gate (config.Preview()), not a
 		// cobra flag value.
 		if name == "preview" {
 			return
 		}
-		if !f.Changed && c.IsSet(name) {
+		if !f.Changed && !hasMutuallyExclusiveFlagSet(flags, f) && c.IsSet(name) {
 			val := c.Get(name)
 
 			//nolint:all
-			cmd.Flags().Set(f.Name, fmt.Sprintf("%v", val))
+			flags.Set(f.Name, fmt.Sprintf("%v", val))
 		}
 	})
 }
