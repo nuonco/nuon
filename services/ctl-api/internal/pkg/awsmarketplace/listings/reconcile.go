@@ -33,7 +33,8 @@ type ReconcileDeps struct {
 	DB      *gorm.DB
 	L       *zap.Logger
 	Catalog CatalogFactory
-	URLs    awsmarketplace.DeliveryURLs
+	// URLs are the plane's own pages. Reconcile applies the app's overrides.
+	URLs awsmarketplace.DeliveryURLs
 }
 
 type ReconcileResult struct {
@@ -60,6 +61,7 @@ func Reconcile(ctx context.Context, d ReconcileDeps, appID, ownedChangeSetID str
 		d.L.Info("skipping aws marketplace listing reconcile", zap.String("app_id", appID), zap.Error(err))
 		return done()
 	}
+	d.URLs = DeliveryURLs(d.URLs, mp)
 	catalog, err := d.Catalog(ctx, listing.OrgID, mp.SellerCloudConnectionID)
 	if err != nil {
 		return nil, err

@@ -8,6 +8,7 @@ package models
 import (
 	"context"
 	stderrors "errors"
+	"strconv"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -46,11 +47,20 @@ type AppAppAWSMarketplaceConfig struct {
 	// direct ecr pull
 	DirectEcrPull bool `json:"direct_ecr_pull,omitempty"`
 
+	// fulfillment url
+	FulfillmentURL string `json:"fulfillment_url,omitempty"`
+
 	// grace period
 	GracePeriod string `json:"grace_period,omitempty"`
 
 	// id
 	ID string `json:"id,omitempty"`
+
+	// launch inputs
+	LaunchInputs []string `json:"launch_inputs"`
+
+	// launch url
+	LaunchURL string `json:"launch_url,omitempty"`
 
 	// listing
 	Listing *ConfigAWSMarketplaceListingConfig `json:"listing,omitempty"`
@@ -70,14 +80,23 @@ type AppAppAWSMarketplaceConfig struct {
 	// repository prefix
 	RepositoryPrefix string `json:"repository_prefix,omitempty"`
 
+	// resource tag domain
+	ResourceTagDomain string `json:"resource_tag_domain,omitempty"`
+
 	// saas product id
 	SaasProductID string `json:"saas_product_id,omitempty"`
 
 	// seller cloud connection id
 	SellerCloudConnectionID string `json:"seller_cloud_connection_id,omitempty"`
 
+	// stack input defaults
+	StackInputDefaults map[string]string `json:"stack_input_defaults,omitempty"`
+
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
+
+	// workload boundaries
+	WorkloadBoundaries []*ConfigAWSMarketplaceWorkloadBoundary `json:"workload_boundaries"`
 }
 
 // Validate validates this app app a w s marketplace config
@@ -85,6 +104,10 @@ func (m *AppAppAWSMarketplaceConfig) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateListing(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateWorkloadBoundaries(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -117,11 +140,45 @@ func (m *AppAppAWSMarketplaceConfig) validateListing(formats strfmt.Registry) er
 	return nil
 }
 
+func (m *AppAppAWSMarketplaceConfig) validateWorkloadBoundaries(formats strfmt.Registry) error {
+	if swag.IsZero(m.WorkloadBoundaries) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.WorkloadBoundaries); i++ {
+		if swag.IsZero(m.WorkloadBoundaries[i]) { // not required
+			continue
+		}
+
+		if m.WorkloadBoundaries[i] != nil {
+			if err := m.WorkloadBoundaries[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("workload_boundaries" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("workload_boundaries" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this app app a w s marketplace config based on the context it is used
 func (m *AppAppAWSMarketplaceConfig) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidateListing(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateWorkloadBoundaries(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -151,6 +208,35 @@ func (m *AppAppAWSMarketplaceConfig) contextValidateListing(ctx context.Context,
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (m *AppAppAWSMarketplaceConfig) contextValidateWorkloadBoundaries(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.WorkloadBoundaries); i++ {
+
+		if m.WorkloadBoundaries[i] != nil {
+
+			if swag.IsZero(m.WorkloadBoundaries[i]) { // not required
+				return nil
+			}
+
+			if err := m.WorkloadBoundaries[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("workload_boundaries" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("workload_boundaries" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil
