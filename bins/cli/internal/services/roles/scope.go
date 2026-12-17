@@ -3,6 +3,7 @@ package roles
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
@@ -114,6 +115,67 @@ func ScopeRequiredError() error {
 	return &ui.CLIUserError{Msg: "scope is required: pass --org, --app-id, --install-id, --all-apps, --all-installs, or --scope-kind and --scope-id"}
 }
 
+// FormatScope renders a binding scope compactly for CLI tables and summaries.
+func FormatScope(kind models.PermissionsResourceKind, id string) string {
+	switch {
+	case kind == "org":
+		return "org"
+	case kind == "app" && id == "*":
+		return "all apps"
+	case kind == "install" && id == "*":
+		return "all installs"
+	case id == "*" && kind != "":
+		return fmt.Sprintf("all %s", kind)
+	case id == "":
+		return string(kind)
+	case kind == "":
+		return id
+	default:
+		return fmt.Sprintf("%s/%s", kind, id)
+	}
+}
+
+// standardRoleCatalog caches assignable standard role keys from a single
+// ListRoleDefinitionViews response so callers can resolve one or many keys
+// using the same rules without repeated API lookups.
+type standardRoleCatalog struct {
+	byKey map[string]string
+	keys  []string
+}
+
+func loadStandardRoleCatalog(ctx context.Context, api nuon.Client) (*standardRoleCatalog, error) {
+	views, err := api.ListRoleDefinitionViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sorted := slices.Clone(views)
+	SortRoleViews(sorted)
+
+	cat := &standardRoleCatalog{
+		byKey: make(map[string]string, len(sorted)),
+		keys:  make([]string, 0, len(sorted)),
+	}
+	for _, view := range sorted {
+		if view == nil || view.SystemKey == "" || view.WorkloadOnly {
+			continue
+		}
+		key := string(view.SystemKey)
+		cat.byKey[key] = view.ID
+		cat.keys = append(cat.keys, key)
+	}
+	return cat, nil
+}
+
+func (c *standardRoleCatalog) resolveKey(roleKey string) (string, error) {
+	if id, ok := c.byKey[roleKey]; ok {
+		return id, nil
+	}
+	if len(c.keys) == 0 {
+		return "", &ui.CLIUserError{Msg: fmt.Sprintf("unknown role %q; run `nuon roles list` to see available roles", roleKey)}
+	}
+	return "", &ui.CLIUserError{Msg: fmt.Sprintf("unknown role %q; use one of %s (run `nuon roles list` for details)", roleKey, strings.Join(c.keys, ", "))}
+}
+
 // IsLegacyOrgPreset reports whether role is one of the org-wide presets that
 // older scripts pass without a scope flag.
 func IsLegacyOrgPreset(role string) bool {
@@ -145,26 +207,11 @@ func ResolveRoleID(ctx context.Context, api nuon.Client, roleKey, roleID string)
 		return "", &ui.CLIUserError{Msg: "role is required: pass --role or --role-id"}
 	}
 
-	views, err := api.ListRoleDefinitionViews(ctx)
+	cat, err := loadStandardRoleCatalog(ctx, api)
 	if err != nil {
 		return "", err
 	}
-	SortRoleViews(views)
-
-	var keys []string
-	for _, view := range views {
-		if view == nil || view.SystemKey == "" || view.WorkloadOnly {
-			continue
-		}
-		if string(view.SystemKey) == roleKey {
-			return view.ID, nil
-		}
-		keys = append(keys, string(view.SystemKey))
-	}
-	if len(keys) == 0 {
-		return "", &ui.CLIUserError{Msg: fmt.Sprintf("unknown role %q; run `nuon roles list` to see available roles", roleKey)}
-	}
-	return "", &ui.CLIUserError{Msg: fmt.Sprintf("unknown role %q; use one of %s (run `nuon roles list` for details)", roleKey, strings.Join(keys, ", "))}
+	return cat.resolveKey(roleKey)
 }
 
 // ResolveBindingAssignment validates and resolves a role and required scope

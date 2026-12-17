@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/nuonco/nuon/bins/cli/internal/config"
 	"github.com/nuonco/nuon/bins/cli/internal/services/orgs"
+	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
@@ -195,8 +198,20 @@ func (c *cli) orgsCmd() *cobra.Command {
 		Short: "Invite a user to org",
 		Long:  "Invite a user by email with a Nuon role (--role or --role-id) and a scope flag (--org, --app-id, --install-id, --all-apps, or --all-installs). Run `nuon roles list` for role keys.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			scope := inviteTarget.scopeInput(cmd)
+			roleChanged := cmd.Flags().Changed("role")
+			roleIDChanged := cmd.Flags().Changed("role-id")
+			if roleChanged && strings.TrimSpace(inviteTarget.role) == "" {
+				return ui.PrintError(&ui.CLIUserError{Msg: "--role cannot be empty"})
+			}
+			if roleIDChanged && strings.TrimSpace(inviteTarget.roleID) == "" {
+				return ui.PrintError(&ui.CLIUserError{Msg: "--role-id cannot be empty"})
+			}
+			if !roleChanged && !roleIDChanged && !scope.Any() && hasAmbientInviteRole(c.cfg) {
+				return ui.PrintError(&ui.CLIUserError{Msg: "orgs invite ignores ambient role configuration (NUON_ROLE, NUON_ROLE_ID, or config); pass --role or --role-id explicitly"})
+			}
 			svc := c.orgs
-			return svc.CreateInvite(cmd.Context(), email, inviteTarget.role, inviteTarget.roleID, inviteTarget.scopeInput(cmd), PrintJSON)
+			return svc.CreateInvite(cmd.Context(), email, inviteTarget.role, inviteTarget.roleID, scope, PrintJSON)
 		}),
 	}
 	createInviteCmd.Flags().StringVarP(&email, "email", "e", "", "Email of user to invite")
@@ -805,4 +820,11 @@ labeled monitor=false":
 	slackCmd.AddCommand(channelSubsCmd)
 
 	return slackCmd
+}
+
+func hasAmbientInviteRole(cfg *config.Config) bool {
+	if cfg == nil || cfg.Viper == nil {
+		return false
+	}
+	return strings.TrimSpace(cfg.GetString("role")) != "" || strings.TrimSpace(cfg.GetString("role_id")) != ""
 }
