@@ -261,7 +261,7 @@ export const InstallReconcile = (props: IInstallReconcile) => {
                 repo={repo}
               />
             ) : (
-              <Text variant="subtext">Latest app configuration</Text>
+              <Text variant="subtext">Desired app configuration</Text>
             )}
           </LabeledValue>
           <LabeledValue

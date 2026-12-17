@@ -16,7 +16,7 @@
     {
       "target": "fleet.summary",
       "title": "Fleet at a glance",
-      "body": "See how many installs are on each app branch's latest run, how many are behind, and which runners aren't active.",
+      "body": "See how many installs are on their desired config, how many are not, and which runners aren't active.",
       "placement": "bottom"
     },
     {
