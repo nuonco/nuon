@@ -77,29 +77,29 @@ func (s *Service) ListBindings(ctx context.Context, accountID string, asJSON boo
 	return nil
 }
 
-func (s *Service) GrantBinding(ctx context.Context, accountID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
-	return s.assignBinding(ctx, accountID, "", assignment, asJSON)
+func (s *Service) GrantBinding(ctx context.Context, accountID, roleKey, roleID string, scope ScopeInput, asJSON bool) error {
+	return s.assignBinding(ctx, accountID, "", roleKey, roleID, scope, asJSON)
 }
 
-func (s *Service) ReplaceBinding(ctx context.Context, accountID, bindingID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
+func (s *Service) ReplaceBinding(ctx context.Context, accountID, bindingID, roleKey, roleID string, scope ScopeInput, asJSON bool) error {
 	if strings.TrimSpace(bindingID) == "" {
 		return ui.PrintError(&ui.CLIUserError{Msg: "binding-id is required"})
 	}
-	return s.assignBinding(ctx, accountID, bindingID, assignment, asJSON)
+	return s.assignBinding(ctx, accountID, bindingID, roleKey, roleID, scope, asJSON)
 }
 
-func (s *Service) assignBinding(ctx context.Context, accountID, bindingID string, assignment *models.AccountBindingAssignment, asJSON bool) error {
+func (s *Service) assignBinding(ctx context.Context, accountID, bindingID, roleKey, roleID string, scopeInput ScopeInput, asJSON bool) error {
 	if err := s.requireOrg(); err != nil {
 		return ui.PrintError(err)
 	}
 	if strings.TrimSpace(accountID) == "" {
 		return ui.PrintError(&ui.CLIUserError{Msg: "account-id is required"})
 	}
-	if err := ValidateBindingAssignment(assignment); err != nil {
-		return ui.PrintError(&ui.CLIUserError{Msg: err.Error()})
+	assignment, err := ResolveBindingAssignment(ctx, s.api, s.cfg.OrgID, roleKey, roleID, scopeInput)
+	if err != nil {
+		return ui.PrintError(err)
 	}
 	var binding *models.AppRoleBinding
-	var err error
 	if bindingID == "" {
 		binding, err = s.api.GrantAccountBinding(ctx, accountID, assignment)
 	} else {
