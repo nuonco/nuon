@@ -26,6 +26,7 @@ func (a *Templates) getRunnerASGNestedStack(inp *stacks.TemplateInput, t tagBuil
 		return nil, false, fmt.Errorf("runner ASG nested stack: %w", err)
 	}
 
+	domain := t.domain()
 	stackTags := []tags.Tag{
 		{
 			Key:   "Name",
@@ -36,7 +37,7 @@ func (a *Templates) getRunnerASGNestedStack(inp *stacks.TemplateInput, t tagBuil
 			Value: inp.Runner.ID,
 		},
 		{
-			Key:   "runner.nuon.co/id",
+			Key:   RunnerIDTagKey(domain),
 			Value: inp.Runner.ID,
 		},
 		{
@@ -53,6 +54,15 @@ func (a *Templates) getRunnerASGNestedStack(inp *stacks.TemplateInput, t tagBuil
 		"RunnerApiUrl":        a.runnerAPIURL(inp),
 		"InstanceType":        cloudformation.Ref("RunnerInstanceType"),
 		"RootVolumeSize":      cloudformation.Ref("RunnerRootVolumeSize"),
+	}
+	if _, ok := tmpl.Parameters["InstallTagKey"]; ok {
+		params["InstallTagKey"] = InstallTagKey(domain)
+	}
+	if _, ok := tmpl.Parameters["RunnerIdTagKey"]; ok {
+		params["RunnerIdTagKey"] = RunnerIDTagKey(domain)
+	}
+	if _, ok := tmpl.Parameters["RunnerAssumableTagKey"]; ok {
+		params["RunnerAssumableTagKey"] = RunnerAssumableTagKey(domain)
 	}
 
 	if _, ok := tmpl.Parameters["RunnerInitScriptUrl"]; ok {

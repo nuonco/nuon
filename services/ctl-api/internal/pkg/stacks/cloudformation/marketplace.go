@@ -129,6 +129,12 @@ func literalTemplateURL(v any) (string, bool) {
 //
 // With a package, every nested stack loads its template through the MPS3 parameters.
 func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pkg *MarketplacePackage) ([]byte, error) {
+	return ToMarketplaceTemplateWithResourceTagDomain(contents, identities, pkg, "")
+}
+
+// ToMarketplaceTemplateWithResourceTagDomain is ToMarketplaceTemplate with a configured
+// resource tag domain. Empty domain keeps the nuon.co defaults.
+func ToMarketplaceTemplateWithResourceTagDomain(contents []byte, identities []MarketplaceIdentity, pkg *MarketplacePackage, resourceTagDomain string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(contents, &doc); err != nil {
 		return nil, fmt.Errorf("decode template: %w", err)
@@ -139,7 +145,7 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 		}
 	}
 
-	m := marketplaceRewriter{identities: identities, pkg: pkg}
+	m := marketplaceRewriter{identities: identities, pkg: pkg, resourceTagDomain: resourceTagDomain}
 
 	params, _ := doc["Parameters"].(map[string]any)
 	if params == nil {
@@ -200,7 +206,7 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	if err := m.nameUnnamedRoles(resources); err != nil {
 		return nil, err
 	}
-	if err := scopeRunnerRolePolicies(doc, resources, m.installSentinel()); err != nil {
+	if err := scopeRunnerRolePolicies(doc, resources, m.installSentinel(), m.resourceTagDomain); err != nil {
 		return nil, err
 	}
 	for _, logicalID := range sortedKeys(resources) {
@@ -222,7 +228,7 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 	if err := addSetupGuard(resources, pkg); err != nil {
 		return nil, err
 	}
-	if err := addIdentitySnapshot(resources); err != nil {
+	if err := addIdentitySnapshot(resources, InstallTagKey(m.resourceTagDomain)); err != nil {
 		return nil, err
 	}
 	if err := addDeprovision(resources); err != nil {
@@ -274,8 +280,9 @@ func ToMarketplaceTemplate(contents []byte, identities []MarketplaceIdentity, pk
 }
 
 type marketplaceRewriter struct {
-	identities []MarketplaceIdentity
-	pkg        *MarketplacePackage
+	identities        []MarketplaceIdentity
+	pkg               *MarketplacePackage
+	resourceTagDomain string
 }
 
 func (m marketplaceRewriter) contains(s string) bool {

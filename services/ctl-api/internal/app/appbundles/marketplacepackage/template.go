@@ -114,6 +114,11 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		return nil, nil, err
 	}
 
+	resourceTagDomain, err := p.marketplaceResourceTagDomain(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	input := &stacks.TemplateInput{
 		Install:      &app.Install{ID: marketplaceInstallIDSentinel, OrgID: cfg.OrgID, AppID: cfg.AppID, AppConfigID: cfg.ID},
 		InstallState: &state.State{},
@@ -137,6 +142,7 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 		BundleCompile:                true,
 		MarketplaceCompile:           true,
 		MarketplaceRunnerImage:       runnerImage,
+		MarketplaceResourceTagDomain: resourceTagDomain,
 	}
 
 	// A marketplace stack always runs a cloud runner, even on a control plane that
@@ -156,7 +162,7 @@ func (p *Packager) Template(ctx context.Context, cfg *app.AppConfig, pkg *cloudf
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal install stack template: %w", err)
 	}
-	contents, err = cloudformation.ToMarketplaceTemplate(contents, identities, pkg)
+	contents, err = cloudformation.ToMarketplaceTemplateWithResourceTagDomain(contents, identities, pkg, resourceTagDomain)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -173,6 +179,23 @@ func (p *Packager) agreementCheckURL(requested string) string {
 		return requested
 	}
 	return p.cfg.MarketplacePublicBaseURL() + awsmarketplace.AgreementCheckPath
+}
+
+func (p *Packager) marketplaceResourceTagDomain(ctx context.Context, cfg *app.AppConfig) (string, error) {
+	if cfg == nil {
+		return "", nil
+	}
+	if cfg.AWSMarketplaceConfig.ResourceTagDomain != "" {
+		return cfg.AWSMarketplaceConfig.ResourceTagDomain, nil
+	}
+	var mp app.AppAWSMarketplaceConfig
+	if err := p.db.WithContext(ctx).
+		Where(app.AppAWSMarketplaceConfig{AppConfigID: cfg.ID}).
+		Limit(1).
+		Find(&mp).Error; err != nil {
+		return "", fmt.Errorf("load aws marketplace config: %w", err)
+	}
+	return mp.ResourceTagDomain, nil
 }
 
 func (p *Packager) recordedRunnerImage(ctx context.Context, orgID, appID string) (string, error) {
