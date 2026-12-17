@@ -250,6 +250,23 @@ func RefreshChangeSet(ctx context.Context, db *gorm.DB, l *zap.Logger, catalog a
 	}
 	if updates.Status.Terminal() {
 		updates.FinishedAt = &now
+		if cs.Kind == app.AWSMarketplaceChangeSetKindContainerVersion {
+			fields := map[string]any{"marketplace_scan_failed": true}
+			if updates.Status == app.AWSMarketplaceChangeSetStatusSucceeded {
+				fields = map[string]any{
+					"marketplace_repository":         gorm.Expr("marketplace_pending_repository"),
+					"marketplace_digest":             gorm.Expr("source_digest"),
+					"marketplace_pending_repository": nil,
+					"marketplace_change_set_id":      nil,
+					"marketplace_scan_failed":        false,
+				}
+			}
+			if err := db.WithContext(ctx).Model(&app.ComponentBuild{}).
+				Where(app.ComponentBuild{OrgID: cs.OrgID, MarketplaceChangeSetID: cs.ChangeSetID}).
+				Where("marketplace_pending_repository IS NOT NULL").Updates(fields).Error; err != nil {
+				return nil, fmt.Errorf("unable to settle image builds for %s: %w", cs.ChangeSetID, err)
+			}
+		}
 	}
 	if updates.Status == app.AWSMarketplaceChangeSetStatusFailed {
 		updates.Findings, updates.ReportURL = Findings(ctx, l, live.ErrorDetails)

@@ -85,7 +85,11 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 		srcTag    string
 		srcDigest string
 	)
-	if app.IsAWSMarketplaceInstall(install) && build.MarketplaceRepository != "" && strings.HasPrefix(build.MarketplaceDigest, "sha256:") {
+	marketplaceDirect := app.IsAWSMarketplaceInstall(install)
+	if marketplaceDirect && build.ComponentConfigConnection.Type.IsImage() {
+		marketplaceDirect = workflow.GetVersion(ctx, "deploy-marketplace-image-from-install", workflow.DefaultVersion, 1) == workflow.DefaultVersion
+	}
+	if marketplaceDirect && build.MarketplaceRepository != "" && strings.HasPrefix(build.MarketplaceDigest, "sha256:") {
 		sessionName := fmt.Sprintf("oci-pull-%s-%s", installDeploy.InstallID, installDeploy.ID)
 		cloudAuth, authErr := p.getAuthForDeploy(ctx, roleSelection, stack, sessionName)
 		if authErr != nil {
@@ -103,7 +107,7 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 		srcDigest = build.MarketplaceDigest
 	} else {
 		ociConfig, err = p.getInstallRegistryRepositoryConfig(ctx, installDeploy, build, appCfg, stack, installState, roleSelection)
-		if app.IsAWSMarketplaceInstall(install) && (err != nil || ociConfig == nil || strings.TrimSpace(ociConfig.Repository) == "") {
+		if marketplaceDirect && (err != nil || ociConfig == nil || strings.TrimSpace(ociConfig.Repository) == "") {
 			ociConfig, err = p.getOrgRegistryRepositoryConfig(ctx, install.ID, installDeploy.ID, false)
 			if err != nil {
 				return nil, nil, errors.Wrap(err, "unable to get org registry repository config")
@@ -112,6 +116,8 @@ func (p *Planner) createDeployPlan(ctx workflow.Context, req *CreateDeployPlanRe
 			srcDigest = build.SourceDigest
 		} else if err != nil {
 			return nil, nil, errors.Wrap(err, "unable to get install registry repository config")
+		} else if app.IsAWSMarketplaceInstall(install) && (ociConfig == nil || strings.TrimSpace(ociConfig.Repository) == "") {
+			return nil, nil, errors.New("AWS Marketplace image deploy requires an install registry repository")
 		} else {
 			srcTag, srcDigest = DeploySrcRef(deploy, build)
 		}

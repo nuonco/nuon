@@ -33,7 +33,7 @@ func TestResolveMarketplaceOCIOutputs(t *testing.T) {
 			MarketplaceRepository: "709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/enterprise/orchestrator",
 			MarketplaceDigest:     "sha256:2222222222222222222222222222222222222222222222222222222222222222",
 		}
-		out, ok := ResolveMarketplaceOCIOutputs(nil, mpInstall, build, "orchestrator_img")
+		out, ok := ResolveMarketplaceOCIOutputs(mpInstall, build)
 		require.True(t, ok)
 		assert.Equal(t, "709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/enterprise/orchestrator", out.Repository)
 		assert.Equal(t, "main-0123456789abcdef0123456789abcdef01234567@sha256:2222222222222222222222222222222222222222222222222222222222222222", out.Tag)
@@ -41,31 +41,21 @@ func TestResolveMarketplaceOCIOutputs(t *testing.T) {
 		assert.Equal(t, "sha256:2222222222222222222222222222222222222222222222222222222222222222", out.Digest)
 	})
 
-	t.Run("derives repository from DirectECRPull prefix and source digest", func(t *testing.T) {
-		mpCfg := &AppAWSMarketplaceConfig{
-			RepositoryPrefix: "acme/rehearsal",
-			DirectECRPull:    true,
-		}
+	t.Run("skips unpublished builds", func(t *testing.T) {
 		build := &ComponentBuild{
 			ResolvedTag:  "v1.4.2",
 			SourceDigest: "sha256:3333333333333333333333333333333333333333333333333333333333333333",
 		}
-		out, ok := ResolveMarketplaceOCIOutputs(mpCfg, mpInstall, build, "byoc_ai_gateway")
-		require.True(t, ok)
-		assert.Equal(t, "709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/rehearsal/byoc_ai_gateway", out.Repository)
-		assert.Equal(t, "v1.4.2@sha256:3333333333333333333333333333333333333333333333333333333333333333", out.Tag)
-		assert.Equal(t, "709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/rehearsal/byoc_ai_gateway@sha256:3333333333333333333333333333333333333333333333333333333333333333", out.Ref)
+		_, ok := ResolveMarketplaceOCIOutputs(mpInstall, build)
+		assert.False(t, ok)
 	})
 
 	t.Run("skips non-marketplace installs", func(t *testing.T) {
-		mpCfg := &AppAWSMarketplaceConfig{
-			RepositoryPrefix: "acme/rehearsal",
-			DirectECRPull:    true,
-		}
 		build := &ComponentBuild{
-			SourceDigest: "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+			MarketplaceRepository: AWSMarketplaceECRDomain + "/acme/example",
+			MarketplaceDigest:     "sha256:3333333333333333333333333333333333333333333333333333333333333333",
 		}
-		_, ok := ResolveMarketplaceOCIOutputs(mpCfg, nonMPInstall, build, "orchestrator")
+		_, ok := ResolveMarketplaceOCIOutputs(nonMPInstall, build)
 		assert.False(t, ok)
 	})
 }

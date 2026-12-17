@@ -42,6 +42,16 @@ func (c *client) CreateAppAWSMarketplaceContainerVersion(ctx context.Context, ap
 	return resp.Payload, nil
 }
 
+func (c *client) GetAppAWSMarketplaceImages(ctx context.Context, appID string) ([]*models.ServiceAWSMarketplaceImageTarget, error) {
+	resp, err := c.genClient.Operations.GetAppAWSMarketplaceImages(&operations.GetAppAWSMarketplaceImagesParams{
+		Context: ctx, AppID: appID,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
 func (c *client) GetAppAWSMarketplaceRunnerImage(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceRunnerImageTarget, error) {
 	resp, err := c.genClient.Operations.GetAppAWSMarketplaceRunnerImage(&operations.GetAppAWSMarketplaceRunnerImageParams{
 		Context: ctx, AppID: appID,
