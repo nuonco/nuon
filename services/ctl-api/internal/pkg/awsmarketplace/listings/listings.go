@@ -388,3 +388,15 @@ func Backfill(ctx context.Context, db *gorm.DB, listing *app.AppAWSMarketplaceLi
 	}
 	return nil
 }
+
+// DeliveryURLs returns the URLs the app's listing sends buyers to: the plane's
+// pages, or the vendor's where the app config sets them.
+func DeliveryURLs(plane awsmarketplace.DeliveryURLs, mp *app.AppAWSMarketplaceConfig) awsmarketplace.DeliveryURLs {
+	if mp.FulfillmentURL != "" {
+		plane.FulfillmentURL = mp.FulfillmentURL
+	}
+	if mp.LaunchURL != "" {
+		plane.LaunchURL = mp.LaunchURL
+	}
+	return plane
+}
