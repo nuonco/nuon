@@ -154,6 +154,25 @@ func (c *Config) readConfigFile(customFP string) error {
 	return fmt.Errorf("unable to load config file: %w", err)
 }
 
+// ExplicitFlagAnnotation marks a Cobra flag so BindCobraFlags never populates
+// it from config files or NUON_* environment variables.
+const ExplicitFlagAnnotation = "nuon_explicit_only"
+
+// MarkFlagExplicit prevents BindCobraFlags from binding config or env defaults
+// to the named flags on cmd.
+func MarkFlagExplicit(cmd *cobra.Command, names ...string) {
+	for _, name := range names {
+		f := cmd.Flags().Lookup(name)
+		if f == nil {
+			continue
+		}
+		if f.Annotations == nil {
+			f.Annotations = map[string][]string{}
+		}
+		f.Annotations[ExplicitFlagAnnotation] = []string{"true"}
+	}
+}
+
 const cobraMutuallyExclusiveAnnotation = "cobra_annotation_mutually_exclusive"
 
 func anyMutuallyExclusiveSibling(flags *pflag.FlagSet, f *pflag.Flag, match func(*pflag.Flag) bool) bool {
@@ -186,7 +205,7 @@ func (c *Config) BindCobraFlags(cmd *cobra.Command) {
 		name := strings.ReplaceAll(f.Name, "-", "_")
 		// `preview` is the NUON_PREVIEW feature gate (config.Preview()), not a
 		// cobra flag value.
-		if name == "preview" || f.Changed || !c.IsSet(name) {
+		if name == "preview" || f.Changed || !c.IsSet(name) || len(f.Annotations[ExplicitFlagAnnotation]) > 0 {
 			return
 		}
 		if anyMutuallyExclusiveSibling(flags, f, func(o *pflag.Flag) bool {
