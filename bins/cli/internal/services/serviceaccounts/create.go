@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/nuonco/nuon/bins/cli/internal/services/roles"
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
@@ -20,6 +21,9 @@ func (s *Service) CreateServiceAccount(ctx context.Context, name, role string, a
 	}
 	if role == "" {
 		return view.Error(fmt.Errorf("role is required"))
+	}
+	if !roles.IsLegacyOrgPreset(role) {
+		return view.Error(roles.RoleNeedsScopeError(role))
 	}
 
 	account, err := s.api.CreateServiceAccount(ctx, &models.ServiceCreateServiceAccountRequest{
