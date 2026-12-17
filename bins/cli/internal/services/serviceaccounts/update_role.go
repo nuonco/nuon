@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/nuonco/nuon/bins/cli/internal/services/roles"
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
@@ -34,15 +35,17 @@ func (s *Service) UpdateServiceAccountRole(ctx context.Context, accountID, role 
 		return nil
 	}
 
-	role_ := ""
-	if len(account.Roles) > 0 {
-		role_ = string(account.Roles[0].RoleType)
-	}
-
-	view.Render([][]string{
+	rows := [][]string{
 		{"id", account.ID},
 		{"email", account.Email},
-		{"role", role_},
-	})
+	}
+	bindings := roles.RoleBindingsToDisplay(account.RoleBindings)
+	if len(bindings) == 0 {
+		if legacyRole := roles.FormatRoleBindings(nil, account.Roles); legacyRole != "" {
+			rows = append(rows, []string{"role", legacyRole})
+		}
+	}
+	view.Render(rows)
+	roles.RenderBindingTable(bindings, true)
 	return nil
 }

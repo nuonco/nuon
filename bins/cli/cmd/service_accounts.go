@@ -3,6 +3,7 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/nuonco/nuon/bins/cli/internal/config"
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
 )
 
@@ -36,6 +37,7 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List service accounts for the current org",
+		Long:    "List service accounts in the current org and their assigned role bindings. Run `nuon access get --account-id <id>` to inspect binding validity and protected access.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.serviceAccounts
 			return svc.ListServiceAccounts(cmd.Context(), includeRunners, includeStacks, offset, limit, PrintJSON)
@@ -70,6 +72,7 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 	createCmd.Flags().StringVarP(&name, "name", "n", "", "A human-friendly name for the service account")
 	createCmd.MarkFlagRequired("name")
 	createCmd.Flags().StringVar(&bindingsFile, "bindings-file", "", "Path to a JSON array of scoped role assignments")
+	config.MarkFlagExplicit(createCmd, "bindings-file")
 	createTarget.bind(createCmd, true, false, "bindings-file")
 	serviceAccountsCmd.AddCommand(createCmd)
 
@@ -89,7 +92,8 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 
 	updateRoleCmd := &cobra.Command{
 		Use:   "update-role",
-		Short: "Update the role of a service account",
+		Short: "Change a service account's org-wide preset",
+		Long:  "Set a service account's org-wide preset to org_admin or org_read_only without changing its app or install bindings. For scoped roles or full access edits, use `nuon access`. Requires Org Admin.",
 		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
 			svc := c.serviceAccounts
 			return svc.UpdateServiceAccountRole(cmd.Context(), id, role, PrintJSON)
@@ -97,8 +101,9 @@ func (c *cli) serviceAccountsCmd() *cobra.Command {
 	}
 	updateRoleCmd.Flags().StringVar(&id, "id", "", "The ID of the service account")
 	updateRoleCmd.MarkFlagRequired("id")
-	updateRoleCmd.Flags().StringVar(&role, "role", "", "The org preset to grant the service account (org_admin or org_read_only)")
+	updateRoleCmd.Flags().StringVar(&role, "role", "", "The org-wide preset to set (org_admin or org_read_only)")
 	updateRoleCmd.MarkFlagRequired("role")
+	config.MarkFlagExplicit(updateRoleCmd, "id", "role")
 	serviceAccountsCmd.AddCommand(updateRoleCmd)
 
 	deleteCmd := &cobra.Command{
