@@ -43,11 +43,11 @@ nuon marketplace stage --submit
 
 ## Change a member's access from the Team page
 
-Org Admins can now edit a teammate's roles after they join, without the CLI. Give one person several roles, each on the org, one app, or one install, and check exactly what changes before saving.
+Org Admins can now change a teammate's roles from the dashboard. Give one person several roles on the org, an app, or an install, and review every change before saving.
 
 <Steps>
   <Step title="Open Edit access">
-    In the dashboard, open **Team**. Select the **⋯** menu on the member's row, then **Edit access**.
+    Open **Team**, select **⋯** on the member's row, then **Edit access**.
 
 <div style={{
   backgroundImage: 'url(/images/changelog/038-bg.png)',
@@ -72,7 +72,7 @@ Org Admins can now edit a teammate's roles after they join, without the CLI. Giv
 </div>
   </Step>
   <Step title="Add or change a role">
-    **Edit access** lists every role the member holds. Roles add together. Select **Add role** for a new one, or the pencil beside a role to change it.
+    Select **Add role**, or the pencil beside an existing role. Roles add together.
 
 <div style={{
   backgroundImage: 'url(/images/changelog/038-bg.png)',
@@ -96,7 +96,7 @@ Org Admins can now edit a teammate's roles after they join, without the CLI. Giv
   />
 </div>
 
-    Pick **Reader**, **Editor** or **Admin** at the **Org**, **App** or **Install** level, then choose where it applies. The panel below the grid describes the role, flags sensitive permissions, and lists what it excludes. Select **View all permissions** to search everything the role grants. Select **Update draft** when the role is right.
+    Pick a level and role, then choose where it applies. The panel below lists sensitive permissions and what the role excludes. Select **Update draft**.
 
 <div style={{
   backgroundImage: 'url(/images/changelog/038-bg.png)',
@@ -121,7 +121,7 @@ Org Admins can now edit a teammate's roles after they join, without the CLI. Giv
 </div>
   </Step>
   <Step title="Review and save">
-    Select **Review changes**. Each change shows **Current** and **After saving** side by side, with the permissions it adds or removes and a warning when a scope gets wider. Undo any change, then select **Save changes**.
+    Select **Review changes** to compare each role before and after, with the permissions it adds or removes. Then select **Save changes**.
 
 <div style={{
   backgroundImage: 'url(/images/changelog/038-bg.png)',
@@ -147,7 +147,7 @@ Org Admins can now edit a teammate's roles after they join, without the CLI. Giv
   </Step>
 </Steps>
 
-The same editor works for [service accounts](/concepts/service-accounts). Choose a role and scope when you create one, then open the account to edit its access or to issue and delete its tokens. Tokens act with the account's current access, so an access change applies to every token it holds.
+[Service accounts](/concepts/service-accounts) use the same editor. Open an account to change its access or manage its tokens. Every token picks up the change.
 
 <Card title="Team management" icon="users" href="/guides/team-management" horizontal />
 
