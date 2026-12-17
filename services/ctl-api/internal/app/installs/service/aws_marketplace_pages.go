@@ -3,7 +3,6 @@ package service
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -16,8 +15,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
-	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -53,6 +50,10 @@ var marketplaceRegions = []struct{ Code, Name string }{
 	{"ap-northeast-1", "Asia Pacific (Tokyo)"},
 	{"ap-northeast-2", "Asia Pacific (Seoul)"},
 	{"ap-northeast-3", "Asia Pacific (Osaka)"},
+}
+
+func isMarketplaceRegion(code string) bool {
+	return slices.ContainsFunc(marketplaceRegions, func(r struct{ Code, Name string }) bool { return r.Code == code })
 }
 
 var marketplaceURLKeys = []string{"url", "endpoint", "invoke", "hostname", "domain"}
@@ -269,11 +270,12 @@ func (s *service) marketplaceBuyerInputs(ctx context.Context, cfg *app.AppAWSMar
 	}
 	inputs, err := s.marketplaceAppInputs(ctx, cfg.AppConfigID)
 	if err != nil {
+		s.l.Error("unable to load aws marketplace buyer inputs", zap.String("app_config_id", cfg.AppConfigID), zap.Error(err))
 		return nil
 	}
 	var out []app.AppInput
 	for _, in := range inputs {
-		if slices.Contains(cfg.BuyerInputs, in.Name) && !in.Sensitive {
+		if isMarketplaceBuyerInput(cfg, in) {
 			out = append(out, in)
 		}
 	}
@@ -320,7 +322,7 @@ func (s *service) AWSMarketplaceFulfillment(ctx *gin.Context) {
 	var inputs map[string]*string
 	if ctx.PostForm(marketplaceFormStep) == marketplaceStepCreate {
 		region = ctx.PostForm(marketplaceFormRegion)
-		if !slices.ContainsFunc(marketplaceRegions, func(r struct{ Code, Name string }) bool { return r.Code == region }) {
+		if !isMarketplaceRegion(region) {
 			region = ""
 		}
 		inputs = map[string]*string{}
@@ -408,118 +410,37 @@ func (s *service) AWSMarketplaceLaunch(ctx *gin.Context) {
 		enrollment.Region = install.AWSAccount.Region
 	}
 	page.Enrollment = enrollment
-	page.View, page.Title = "launch", "Your software is ready"
-
-	st, err := s.helpers.GetInstallState(ctx, install.ID, true, true)
+	launch, err := s.marketplaceLaunch(ctx, sub.cfg, install, postedLaunchInputs(ctx))
 	if err != nil {
-		page.Title, page.Recheck = "We're setting up your software", true
-		s.renderMarketplacePage(ctx, page)
+		s.l.Error("aws marketplace launch failed", zap.String("install_id", install.ID), zap.Error(err))
+		s.renderMarketplacePage(ctx, marketplaceErrorPage(err))
 		return
 	}
-	var state map[string]any
-	if raw, err := json.Marshal(st); err == nil {
-		_ = json.Unmarshal(raw, &state)
-	}
-	if marketplaceStatus(state["runner"]) == "active" {
-		asked, err := s.marketplaceLaunchInputs(ctx, page, sub.cfg, install)
-		if err != nil {
-			s.l.Error("aws marketplace launch inputs failed", zap.String("install_id", install.ID), zap.Error(err))
-			s.renderMarketplacePage(ctx, marketplaceErrorPage(err))
-			return
-		}
-		if asked {
-			s.renderMarketplacePage(ctx, page)
-			return
-		}
-	}
-	steps, ready, failed := marketplaceLaunchSteps(state)
-	page.Steps, page.Failed = steps, failed
-	switch {
-	case failed:
-		page.Title = "Setup needs attention"
-	case !ready:
-		page.Title, page.Recheck = "We're setting up your software", true
-	default:
-		if urls := marketplaceAppURLs(state); len(urls) > 0 {
-			page.AppURL = urls[0]
-		}
-	}
+	page.showLaunch(launch)
 	s.renderMarketplacePage(ctx, page)
 }
 
-// marketplaceLaunchInputs asks the buyer for launch_inputs until a deploy past the stack
-// succeeds or is running, and starts that deploy once they are submitted. It reports whether
-// page asks for them.
-func (s *service) marketplaceLaunchInputs(ctx *gin.Context, page *marketplacePage, cfg *app.AppAWSMarketplaceConfig, install *app.Install) (bool, error) {
-	if len(cfg.LaunchInputs) == 0 {
-		return false, nil
-	}
-	deploy, err := s.marketplaceDeployState(ctx, install.ID)
-	if err != nil || deploy.started {
-		return false, err
-	}
-	appInputs, err := s.marketplaceAppInputs(ctx, install.AppConfigID)
-	if err != nil {
-		return false, err
-	}
-	page.View, page.Title = "inputs", "Finish setting up your app"
-	for _, in := range appInputs {
-		if slices.Contains(cfg.LaunchInputs, in.Name) && in.Source != app.AppInputSourceCustomer {
-			page.Inputs = append(page.Inputs, in)
-		}
-	}
-	if len(page.Inputs) == 0 {
-		return false, fmt.Errorf("none of the launch inputs exist in app config %s", install.AppConfigID)
-	}
+func postedLaunchInputs(ctx *gin.Context) func(string) string {
 	if ctx.PostForm(marketplaceFormStep) != marketplaceStepDeploy {
-		return true, nil
+		return nil
 	}
+	return ctx.PostForm
+}
 
-	values := make(map[string]*string, len(page.Inputs))
-	if missing := marketplaceSubmittedInputs(page.Inputs, ctx.PostForm, values); len(missing) > 0 {
-		page.Status, page.Message = http.StatusBadRequest, marketplaceInputsRequiredError{names: missing}.Error()
-		return true, nil
-	}
-	if err := s.checkMarketplaceInstallInputsForConfig(ctx, install.OrgID, install.AppID, install.AppConfigID, values); err != nil {
-		var userErr stderr.ErrUser
-		if errors.As(err, &userErr) {
-			page.Status, page.Message = http.StatusBadRequest, userErr.Description
-			return true, nil
+func (p *marketplacePage) showLaunch(launch *marketplaceLaunch) {
+	p.View, p.Title = "launch", "Your software is ready"
+	p.Steps, p.AppURL = launch.steps, launch.appURL
+	switch launch.status {
+	case AWSMarketplaceLaunchStatusInputsRequired:
+		p.View, p.Title, p.Inputs = "inputs", "Finish setting up your app", launch.inputs
+		if launch.inputsErr != nil {
+			p.Status, p.Message = http.StatusBadRequest, launch.inputsErr.Description
 		}
-		return false, fmt.Errorf("unable to validate launch inputs: %w", err)
+	case AWSMarketplaceLaunchStatusFailed:
+		p.Title, p.Failed = "Setup needs attention", true
+	case AWSMarketplaceLaunchStatusStackPending, AWSMarketplaceLaunchStatusDeploying:
+		p.Title, p.Recheck = "We're setting up your software", true
 	}
-	if _, err := s.applyInstallInputsUpdate(ctx, install, values, "", false, true, false, app.WorkflowTypeInputUpdate, nil); err != nil {
-		var userErr stderr.ErrUser
-		if errors.As(err, &userErr) {
-			page.Status, page.Message = http.StatusBadRequest, userErr.Description
-			return true, nil
-		}
-		return false, fmt.Errorf("unable to save launch inputs: %w", err)
-	}
-	// A deploy parked on a failed step holds the install's queue until it is cancelled.
-	for _, id := range deploy.parked {
-		if err := s.cancelSingleWorkflow(ctx, install.OrgID, id); err != nil {
-			return false, fmt.Errorf("unable to cancel the failed deploy %s: %w", id, err)
-		}
-	}
-	requestID := "aws-marketplace-launch"
-	if deploy.failed > 0 {
-		requestID = fmt.Sprintf("aws-marketplace-launch-%d", deploy.failed)
-	}
-	if _, _, err := s.helpers.RunIdempotentInstallWorkflow(ctx, helpers.IdempotentInstallWorkflowRequest{
-		InstallID:    install.ID,
-		WorkflowType: app.WorkflowTypeReprovision,
-		Metadata:     map[string]string{},
-		RequestID:    requestID,
-		RequestHash:  install.ID,
-		Operation:    "reprovision",
-		QueueName:    helpers.InstallWorkflowsQueueName,
-	}, nil); err != nil {
-		return false, fmt.Errorf("unable to start the deploy: %w", err)
-	}
-	page.Inputs = nil
-	page.View, page.Title = "launch", "Your software is ready"
-	return false, nil
 }
 
 // marketplaceSubmittedInputs reads the form into values and returns the labels of empty

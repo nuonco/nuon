@@ -44,6 +44,17 @@ type AWSMarketplaceEnrollment struct {
 	Region      string                         `json:"region,omitempty"`
 	StackName   string                         `json:"stack_name"`
 	LaunchURL   string                         `json:"launch_url"`
+
+	// Inputs and Regions are what to ask the buyer for while status is region_required.
+	Inputs  []AWSMarketplaceInput  `json:"inputs,omitempty"`
+	Regions []AWSMarketplaceRegion `json:"regions,omitempty"`
+	// AddOnURL is where the buyer subscribes to the container add-on while status is addon_required.
+	AddOnURL string `json:"add_on_url,omitempty"`
+}
+
+type AWSMarketplaceRegion struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
 }
 
 type marketplaceSubscription struct {
@@ -91,7 +102,7 @@ func (s *service) resolveMarketplaceSubscription(ctx context.Context, candidates
 		if cfg.SaaSProductID != productID {
 			continue
 		}
-		seller, err := s.helpers.MarketplaceSeller(ctx, cfg.OrgID, cfg.SellerCloudConnectionID)
+		seller, err := s.marketplaceSeller(ctx, cfg.OrgID, cfg.SellerCloudConnectionID)
 		if err != nil {
 			lastErr = err
 			continue
@@ -169,6 +180,29 @@ func (e marketplaceInputsRequiredError) Error() string {
 	return "Enter a value for " + strings.Join(e.names, ", ") + "."
 }
 
+func checkMarketplaceEnrollment(cfg *app.AppAWSMarketplaceConfig, appInputs []app.AppInput, region string, inputs map[string]*string) error {
+	if !isMarketplaceRegion(region) {
+		err := fmt.Errorf("region %q is not supported for AWS Marketplace installs", region)
+		return stderr.ErrUser{Err: err, Description: err.Error() + ", use one of the regions returned while status is region_required"}
+	}
+	var unknown []string
+	for name := range inputs {
+		if !slices.ContainsFunc(appInputs, func(in app.AppInput) bool { return in.Name == name && isMarketplaceBuyerInput(cfg, in) }) {
+			unknown = append(unknown, name)
+		}
+	}
+	if len(unknown) == 0 {
+		return nil
+	}
+	slices.Sort(unknown)
+	err := fmt.Errorf("inputs not collected at AWS Marketplace setup: %s", strings.Join(unknown, ", "))
+	return stderr.ErrUser{Err: err, Description: err.Error() + ". Send only non-sensitive inputs listed in buyer_inputs"}
+}
+
+func isMarketplaceBuyerInput(cfg *app.AppAWSMarketplaceConfig, in app.AppInput) bool {
+	return !in.Sensitive && slices.Contains(cfg.BuyerInputs, in.Name)
+}
+
 func marketplaceMissingBuyerInputs(cfg *app.AppAWSMarketplaceConfig, appInputs []app.AppInput, values map[string]*string) error {
 	var missing []string
 	for _, in := range appInputs {
@@ -198,15 +232,18 @@ func (s *service) createMarketplaceInstall(ctx *gin.Context, sub *marketplaceSub
 	if err != nil {
 		return nil, fmt.Errorf("unable to load app inputs: %w", err)
 	}
+	if err := checkMarketplaceEnrollment(sub.cfg, appInputs, region, inputs); err != nil {
+		return nil, err
+	}
 	merged := make(map[string]*string, len(inputs)+1)
+	for k, v := range inputs {
+		merged[k] = v
+	}
 	for _, in := range appInputs {
 		if in.Name == marketplaceStackNameInput {
 			stackName := awsmarketplace.StackName(sub.agreementID)
 			merged[marketplaceStackNameInput] = &stackName
 		}
-	}
-	for k, v := range inputs {
-		merged[k] = v
 	}
 	for _, in := range appInputs {
 		if in.Required && in.Source != app.AppInputSourceCustomer && in.Default != "" {

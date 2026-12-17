@@ -33,6 +33,8 @@ func AWSMarketplaceConfig(mp *config.AWSMarketplaceConfig, appID, appConfigID st
 		ListingBranch:           mp.ListingBranch,
 		LaunchInputs:            pq.StringArray(mp.LaunchInputs),
 		ResourceTagDomain:       mp.ResourceTagDomain,
+		FulfillmentURL:          mp.FulfillmentURL,
+		LaunchURL:               mp.LaunchURL,
 		StackInputDefaults:      mp.StackInputDefaults,
 		WorkloadBoundaries:      mp.WorkloadBoundaries,
 		Listing:                 mp.Listing,
