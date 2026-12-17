@@ -19,7 +19,7 @@ func moveInlinePolicyOverflow(resources map[string]any) error {
 	if err != nil {
 		return err
 	}
-	roles := runnerRoles(resources)
+	roles := runnerRoles(resources, "")
 	for _, roleID := range sortedKeys(totals) {
 		if roles[roleID] && totals[roleID] > maxInlinePolicyChars {
 			if err := moveRoleInlineOverflow(resources, roleID, totals[roleID]); err != nil {
