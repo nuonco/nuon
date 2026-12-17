@@ -209,20 +209,11 @@ patterns.
 If you can't use OIDC — for example, your organization disallows the `id-token: write` permission — you can
 authenticate using a long-lived [API token](/concepts/api-tokens).
 
-Save the following as `bindings.json`. Replace the placeholders with the App Editor ID from `nuon roles catalog` and the target app ID from `nuon apps list`.
-
-```json bindings.json
-[
-  {
-    "role_id": "<app editor role id>",
-    "scope": { "kind": "app", "id": "<app id>" }
-  }
-]
-```
+Create a service account with App Editor on the target app. Replace `APP_ID` with the ID from `nuon apps list`.
 
 ```sh
 nuon service-accounts create --name github-actions \
-  --bindings-file bindings.json
+  --role app_editor --app-id APP_ID
 ```
 
 Replace `ACCOUNT_ID` with the returned service account ID. Save the token in a GitHub Actions secret named `NUON_API_TOKEN`.

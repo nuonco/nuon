@@ -3,6 +3,7 @@ package orgs
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/nuonco/nuon/bins/cli/internal/services/roles"
@@ -22,10 +23,14 @@ func (s *Service) CreateInvite(ctx context.Context, email, role, roleID string, 
 		Email: &email,
 	}
 	var bindings []*models.AppOrgInviteBinding
+	var roleLabels map[string]string
 	if scopeInput.Any() || roleID != "" {
 		assignment, err := roles.ResolveBindingAssignment(ctx, s.api, s.cfg.OrgID, role, roleID, scopeInput)
 		if err != nil {
 			return view.Error(err)
+		}
+		if key := strings.TrimSpace(role); key != "" {
+			roleLabels = map[string]string{assignment.RoleID: key}
 		}
 		bindings = []*models.AppOrgInviteBinding{{
 			RoleID: assignment.RoleID,
@@ -54,34 +59,26 @@ func (s *Service) CreateInvite(ctx context.Context, email, role, roleID string, 
 		return nil
 	}
 
-	data := [][]string{
-		{
-			"ID",
-			"EMAIL",
-			"STATUS",
-			"ACCESS",
-		},
-		{
-			invite.ID,
-			invite.Email,
-			string(invite.Status),
-			inviteAccess(invite),
-		},
-	}
-	view.Render(data)
-	return nil
-}
-
-func inviteAccess(invite *models.AppOrgInvite) string {
-	if invite.Bindings == nil {
-		return string(invite.RoleType)
-	}
-	access := make([]string, 0, len(invite.Bindings))
-	for _, binding := range invite.Bindings {
-		if binding.Scope == nil {
-			continue
+	if len(invite.Bindings) > 0 && roleLabels == nil {
+		var labelErr error
+		roleLabels, labelErr = roles.LoadRoleLabelMap(ctx, s.api)
+		if labelErr != nil {
+			fmt.Fprintln(os.Stderr, "Warning: invite was created, but role names could not be loaded; showing role IDs instead.")
 		}
-		access = append(access, fmt.Sprintf("%s@%s:%s", binding.RoleID, binding.Scope.Kind, binding.Scope.ID))
 	}
-	return strings.Join(access, ", ")
+
+	if len(invite.Bindings) > 0 {
+		view.Render([][]string{
+			{"ID", "EMAIL", "STATUS"},
+			{invite.ID, invite.Email, string(invite.Status)},
+		})
+		roles.RenderBindingTable(roles.InviteBindingsToDisplay(invite.Bindings, roleLabels), false)
+		return nil
+	}
+
+	view.Render([][]string{
+		{"ID", "EMAIL", "STATUS", "ROLE"},
+		{invite.ID, invite.Email, string(invite.Status), string(invite.RoleType)},
+	})
+	return nil
 }
