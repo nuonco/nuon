@@ -64,7 +64,7 @@ export const NewInstallHeaderContainer = () => {
               appId: install.app_id,
               commit: desiredCommit,
             })}
-            message={desiredCommit.message?.split('\n')[0]}
+            message={desiredCommit.message}
             author={desiredCommit.author}
             sha={desiredCommit.sha}
             repo={repo}
@@ -73,7 +73,7 @@ export const NewInstallHeaderContainer = () => {
           />
         ) : undefined
       }
-      latestCommitLabel="Desired commit"
+      latestCommitLabel="Target run"
       latestCommitLoading={isLoadingOverview}
       installPath={installHref({
         installId: install.id,

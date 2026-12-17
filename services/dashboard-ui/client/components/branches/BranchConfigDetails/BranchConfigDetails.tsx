@@ -5,7 +5,6 @@ import { AppSandbox } from '@/components/apps/config/AppSandbox'
 import { AppStack } from '@/components/apps/config/AppStack'
 import { Badge } from '@/components/common/Badge'
 import { Divider } from '@/components/common/Divider'
-import { ID } from '@/components/common/ID'
 import { Icon } from '@/components/common/Icon'
 import { LabeledValue } from '@/components/common/LabeledValue'
 import { Loading } from '@/components/common/Loading'
@@ -29,19 +28,15 @@ export const BranchConfigDetails = ({
 }: IBranchConfigDetails) => {
   const contents = fullConfig ?? config
   const commit = config?.vcs_connection_commit
+  const subject = commit?.message?.trim()?.split('\n')[0]?.trim()
 
   return (
-    <Panel
-      heading={config?.version ? `Config v${config.version}` : 'App config'}
-      size="half"
-      {...props}
-    >
+    <Panel heading="Branch run" size="half" {...props}>
       <div className="flex items-center gap-2">
         <Status
           variant="badge"
           status={config?.status_v2?.status || config?.status || 'unknown'}
         />
-        <ID>{config?.id}</ID>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
@@ -88,13 +83,13 @@ export const BranchConfigDetails = ({
       {commit ? (
         <LabeledValue label="Commit">
           <span className="flex flex-col gap-1">
-            {commit.message ? (
+            {subject ? (
               <Text variant="body" weight="strong">
-                {commit.message.split('\n')[0]?.trim()}
+                {subject}
               </Text>
             ) : null}
             <span className="flex flex-wrap items-center gap-2">
-              {commit.sha ? (
+              {!subject && commit.sha ? (
                 <Badge size="sm" variant="code">
                   {commit.sha.slice(0, 8)}
                 </Badge>

@@ -130,7 +130,7 @@ export const LatestDeployCard = ({
             <BranchRunCommit
               showStatus={false}
               sha={commit.sha}
-              message={commit.message?.split('\n')[0]}
+              message={commit.message}
               author={commit.author_name}
               avatarUrl={commit.author_avatar_url}
             />

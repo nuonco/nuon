@@ -36,7 +36,7 @@ export const NewInstallHeader = ({
   install,
   labelColors,
   latestCommit,
-  latestCommitLabel = 'Desired commit',
+  latestCommitLabel = 'Target run',
   latestCommitLoading,
   installPath: installPathProp,
   orgId,

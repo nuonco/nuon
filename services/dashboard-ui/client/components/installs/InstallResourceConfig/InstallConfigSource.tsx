@@ -17,7 +17,7 @@ export const InstallConfigBehindBadge = () => (
     position="top"
     tipContent={
       <Text variant="subtext">
-        Still on an older app config than this install.
+        Still on an older branch run than this install.
       </Text>
     }
   >
@@ -50,14 +50,14 @@ export const InstallConfigSource = ({
             avatarUrl={commit?.author_avatar_url}
             createdAt={commit?.created_at ?? run.created_at}
             href={runHref}
-            message={commit?.message?.split('\n')[0]}
+            message={commit?.message}
             sha={sha}
             showStatus={!!run.status}
             status={run.status}
           />
         ) : (
           <Text variant="subtext" theme="neutral">
-            No branch run is recorded for this app config.
+            No branch run is recorded for this resource.
           </Text>
         )}
       </div>

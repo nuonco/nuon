@@ -13,10 +13,10 @@ export const TriggerRuleDetails = ({
   rule: TTriggerRule
 }) => {
   const appHref = rule?.app_id ? `/${orgId}/apps/${rule.app_id}` : undefined
-  const appConfigHref =
+  const branchHref =
     rule?.app_id && rule?.app_branch_id
-      ? `/${orgId}/apps/${rule.app_id}/branches/${rule.app_branch_id}/configs`
-      : appHref
+      ? `/${orgId}/apps/${rule.app_id}/branches/${rule.app_branch_id}`
+      : undefined
   const isRunbookTarget = rule?.target_type === 'runbook' || !!rule?.runbook_id
 
   return (
@@ -29,15 +29,13 @@ export const TriggerRuleDetails = ({
             <Text variant="subtext">Unknown app</Text>
           )}
         </LabeledValue>
-        <LabeledValue label="App config">
-          {appConfigHref && rule?.app_config_id ? (
-            <Link href={appConfigHref} className="font-mono">
-              {rule.app_config_id}
+        {branchHref ? (
+          <LabeledValue label="App branch">
+            <Link href={branchHref}>
+              {rule?.app_branch_name || rule.app_branch_id}
             </Link>
-          ) : (
-            <Text variant="subtext">Unknown config</Text>
-          )}
-        </LabeledValue>
+          </LabeledValue>
+        ) : null}
         <LabeledValue label="Event types">
           <Text variant="subtext">
             {rule?.event_types?.join(', ') || 'All event types'}

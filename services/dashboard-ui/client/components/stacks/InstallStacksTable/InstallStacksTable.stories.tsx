@@ -23,14 +23,8 @@ const mockVersions = Array.from({ length: 3 }, (_, i) => ({
   template_url: 'https://s3.amazonaws.com/nuon-stacks/template.json',
 })) as unknown as TStackVersion[]
 
-export const Default = () => (
-  <InstallStacksTable versions={mockVersions} orgId="org-1" appId="app-1" />
-)
+export const Default = () => <InstallStacksTable versions={mockVersions} />
 
-export const Empty = () => (
-  <InstallStacksTable versions={[]} orgId="org-1" appId="app-1" />
-)
+export const Empty = () => <InstallStacksTable versions={[]} />
 
-export const Loading = () => (
-  <InstallStacksTable versions={[]} orgId="org-1" appId="app-1" isLoading />
-)
+export const Loading = () => <InstallStacksTable versions={[]} isLoading />

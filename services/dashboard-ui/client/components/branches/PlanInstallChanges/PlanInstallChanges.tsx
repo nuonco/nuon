@@ -155,11 +155,6 @@ export const PlanInstallChanges = ({
                       <span className="max-w-full truncate">
                         {install.installName}
                       </span>
-                      {install.versionLabel ? (
-                        <Text variant="label" theme="neutral" family="mono">
-                          {install.versionLabel}
-                        </Text>
-                      ) : null}
                     </span>
                     <InstallCounts install={install} builds={builds} />
                   </Button>
@@ -199,13 +194,16 @@ export const PlanInstallChanges = ({
           key={selected.installId}
           sections={selected.sections}
           builds={buildsFor(selected, builds)}
-          versionLabel={selected.versionLabel}
           previousSha={selected.previousSha}
           sha={selected.sha}
           message={selected.message}
           author={selected.author}
           createdAt={selected.createdAt}
-          emptyMessage="This install already runs this config."
+          emptyMessage={
+            selected.alreadyApplied
+              ? 'This install already matches the target run.'
+              : 'No changes for this install.'
+          }
         />
       )}
     </div>
