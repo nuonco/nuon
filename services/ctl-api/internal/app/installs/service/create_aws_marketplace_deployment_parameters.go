@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	pkgappbundle "github.com/nuonco/nuon/pkg/appbundle"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	appbundles "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
@@ -194,15 +195,60 @@ func (s *service) loadMarketplaceStackInputs(ctx *gin.Context, install *app.Inst
 		currentValues = installInputs[0].Values
 	}
 
+	var mp app.AppAWSMarketplaceConfig
+	if err := s.db.WithContext(ctx).
+		Where(app.AppAWSMarketplaceConfig{AppConfigID: appConfigID}).
+		Limit(1).
+		Find(&mp).Error; err != nil {
+		return nil, fmt.Errorf("unable to load aws marketplace config: %w", err)
+	}
+	out, err := marketplaceStackInputValues(referenced, currentValues, mp.StackInputDefaults, install.ID)
+	if err != nil {
+		return nil, err
+	}
+	policyInputs, err := appbundles.PolicyReferencedInputs(ctx, s.db, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkMarketplacePolicyInputs(policyInputs, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func marketplaceStackInputValues(referenced []pkgappbundle.InputSpec, values map[string]*string, defaults map[string]string, installID string) (map[string]string, error) {
 	out := make(map[string]string, len(referenced))
 	for _, spec := range referenced {
 		val := spec.Default
-		if currentValues != nil {
-			if v, ok := currentValues[spec.Name]; ok && v != nil {
-				val = *v
+		if v, ok := values[spec.Name]; ok && v != nil {
+			val = *v
+		}
+		if def, ok := defaults[spec.Name]; ok && val == "" {
+			rendered, err := appbundles.RenderStackInputDefault(def, installID)
+			if err != nil {
+				return nil, fmt.Errorf("unable to render stack input default %s: %w", spec.Name, err)
 			}
+			val = rendered
 		}
 		out[spec.Name] = val
 	}
 	return out, nil
+}
+
+// checkMarketplacePolicyInputs refuses characters that would widen an IAM policy the value
+// is written into, such as a * that matches every name.
+func checkMarketplacePolicyInputs(policyInputs []pkgappbundle.InputSpec, values map[string]string) error {
+	for _, in := range policyInputs {
+		if strings.ContainsAny(values[in.Name], "*?${}\"\\") {
+			err := marketplacePolicyInputError{name: in.Name}
+			return stderr.ErrUser{Err: err, Description: err.Error()}
+		}
+	}
+	return nil
+}
+
+type marketplacePolicyInputError struct{ name string }
+
+func (e marketplacePolicyInputError) Error() string {
+	return fmt.Sprintf("%s cannot contain *, ?, $, {, }, quotes or backslashes.", e.name)
 }

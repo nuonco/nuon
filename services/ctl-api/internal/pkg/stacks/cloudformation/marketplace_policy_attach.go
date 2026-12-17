@@ -251,9 +251,12 @@ func boundPolicyAttachInDocument(logicalID string, doc map[string]any, boundaryA
 // workload boundary to that boundary. The boundary itself is handled when it is built,
 // where the grants are folded into one statement to stay under the managed policy limit.
 func boundPolicyAttachGrants(resources map[string]any) error {
-	boundaryARN := workloadBoundaryRef()
+	return boundPolicyAttachGrantsTo(resources, map[string]bool{workloadBoundaryID: true}, workloadBoundaryRef())
+}
+
+func boundPolicyAttachGrantsTo(resources map[string]any, skip map[string]bool, boundaryARN any) error {
 	for _, id := range sortedKeys(resources) {
-		if id == workloadBoundaryID {
+		if skip[id] {
 			continue
 		}
 		rsrc, ok := resources[id].(map[string]any)

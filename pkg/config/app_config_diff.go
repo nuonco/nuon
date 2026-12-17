@@ -933,12 +933,68 @@ func diffAWSMarketplace(old, new *AWSMarketplaceConfig) *diff.Diff {
 		diff.NewDiff(diff.WithKey("buyer_inputs"), diff.WithStringSliceDiff(old.BuyerInputs, new.BuyerInputs)),
 		diff.NewDiff(diff.WithKey("grace_period"), diff.WithStringDiff(old.GracePeriod, new.GracePeriod)),
 		diff.NewDiff(diff.WithKey("listing_branch"), diff.WithStringDiff(old.ListingBranch, new.ListingBranch)),
+		diff.NewDiff(diff.WithKey("launch_inputs"), diff.WithStringSliceDiff(old.LaunchInputs, new.LaunchInputs)),
 		diff.NewDiff(diff.WithKey("resource_tag_domain"), diff.WithStringDiff(old.ResourceTagDomain, new.ResourceTagDomain)),
+	}
+	if d := diffAWSMarketplaceStackInputDefaults(old.StackInputDefaults, new.StackInputDefaults); d != nil {
+		children = append(children, d)
+	}
+	if d := diffAWSMarketplaceWorkloadBoundaries(old.WorkloadBoundaries, new.WorkloadBoundaries); d != nil {
+		children = append(children, d)
 	}
 	if d := diffAWSMarketplaceListing(old.Listing, new.Listing); d != nil {
 		children = append(children, d)
 	}
 	return sectionDiff("aws_marketplace", old, new, children)
+}
+
+func diffAWSMarketplaceStackInputDefaults(old, new map[string]string) *diff.Diff {
+	names := make([]string, 0, len(old)+len(new))
+	for name := range old {
+		names = append(names, name)
+	}
+	for name := range new {
+		if _, ok := old[name]; !ok {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	children := make([]*diff.Diff, 0, len(names))
+	for _, name := range names {
+		children = append(children, diff.NewDiff(diff.WithKey(name), diff.WithStringDiff(old[name], new[name])))
+	}
+	return diff.NewDiff(diff.WithKey("stack_input_defaults"), diff.WithChildren(children...))
+}
+
+func diffAWSMarketplaceWorkloadBoundaries(old, new []AWSMarketplaceWorkloadBoundary) *diff.Diff {
+	if len(old) == 0 && len(new) == 0 {
+		return nil
+	}
+	oldByName := make(map[string]AWSMarketplaceWorkloadBoundary, len(old))
+	for _, b := range old {
+		oldByName[b.Name] = b
+	}
+	children := make([]*diff.Diff, 0, len(new))
+	seen := make(map[string]bool, len(new))
+	for _, b := range new {
+		seen[b.Name] = true
+		children = append(children, diffAWSMarketplaceWorkloadBoundary(oldByName[b.Name], b))
+	}
+	for _, b := range old {
+		if !seen[b.Name] {
+			children = append(children, diffAWSMarketplaceWorkloadBoundary(b, AWSMarketplaceWorkloadBoundary{Name: b.Name}))
+		}
+	}
+	return diff.NewDiff(diff.WithKey("workload_boundaries"), diff.WithChildren(children...))
+}
+
+func diffAWSMarketplaceWorkloadBoundary(old, new AWSMarketplaceWorkloadBoundary) *diff.Diff {
+	return sectionDiff("boundary."+new.Name, &old, &new, []*diff.Diff{
+		diff.NewDiff(diff.WithKey("contents"), diff.WithStringDiff(old.Contents, new.Contents)),
+	})
 }
 
 func diffAWSMarketplaceListing(old, new *AWSMarketplaceListingConfig) *diff.Diff {

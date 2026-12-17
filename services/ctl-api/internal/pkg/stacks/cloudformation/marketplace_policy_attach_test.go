@@ -291,60 +291,6 @@ func requireNoDependencyCycle(t *testing.T, resources map[string]any) {
 	}
 }
 
-func collectResourceDeps(v any, resources map[string]any, out map[string]bool) {
-	add := func(name string) {
-		name = strings.SplitN(name, ".", 2)[0]
-		if _, ok := resources[name]; ok {
-			out[name] = true
-		}
-	}
-	switch node := v.(type) {
-	case map[string]any:
-		if ref, ok := node["Ref"].(string); ok && len(node) == 1 {
-			add(ref)
-			return
-		}
-		if getAtt, ok := node["Fn::GetAtt"]; ok && len(node) == 1 {
-			switch g := getAtt.(type) {
-			case []any:
-				if len(g) > 0 {
-					if name, ok := g[0].(string); ok {
-						add(name)
-					}
-				}
-			case string:
-				add(g)
-			}
-			return
-		}
-		if sub, ok := node["Fn::Sub"]; ok && len(node) == 1 {
-			body := ""
-			switch s := sub.(type) {
-			case string:
-				body = s
-			case []any:
-				if len(s) > 0 {
-					body, _ = s[0].(string)
-				}
-				if len(s) > 1 {
-					collectResourceDeps(s[1], resources, out)
-				}
-			}
-			for _, m := range subVarPattern.FindAllStringSubmatch(body, -1) {
-				add(m[1])
-			}
-			return
-		}
-		for _, child := range node {
-			collectResourceDeps(child, resources, out)
-		}
-	case []any:
-		for _, child := range node {
-			collectResourceDeps(child, resources, out)
-		}
-	}
-}
-
 func TestRejectsUnpinnablePolicyAttachGrants(t *testing.T) {
 	for name, action := range map[string]string{
 		"group attach":     "iam:AttachGroupPolicy",
