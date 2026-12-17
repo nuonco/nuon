@@ -56,6 +56,31 @@ func TestApplyMarketplaceEntity(t *testing.T) {
 	}}, out.Drift)
 }
 
+func TestApplyMarketplaceEntityVendorURLs(t *testing.T) {
+	const vendorSetup, vendorLaunch = "https://app.acme.example.com/marketplace/setup", "https://app.acme.example.com/marketplace/launch"
+	vendorURLs := awsmarketplace.DeliveryURLs{FulfillmentURL: vendorSetup, LaunchURL: vendorLaunch}
+
+	entity := map[string]any{
+		"Description": map[string]any{"ProductTitle": "Acme Enterprise", "Visibility": "Limited"},
+		"Versions": []any{map[string]any{"DeliveryOptions": []any{
+			map[string]any{"Id": "do-plain", "Type": "SoftwareRegistration", "Visibility": "Public", "FulfillmentUrl": vendorSetup},
+			map[string]any{
+				"Id": "do-quicklaunch", "Type": "SoftwareRegistration", "Visibility": "Limited",
+				"FulfillmentUrl":      vendorSetup,
+				"LaunchUrl":           vendorLaunch,
+				"DeploymentTemplates": []any{map[string]any{"Title": "Acme install", "TemplateUrl": "https://awsmp-cft.s3.amazonaws.com/abc/template.json"}},
+			},
+		}}},
+	}
+	out := &AWSMarketplaceListing{}
+	applyMarketplaceEntity(out, entity, vendorURLs)
+	assert.Empty(t, out.Drift)
+
+	planeOut := &AWSMarketplaceListing{}
+	applyMarketplaceEntity(planeOut, entity, awsmarketplace.PlaneDeliveryURLs("https://api.acme.example.com"))
+	assert.Len(t, planeOut.Drift, 3)
+}
+
 func TestMarketplaceListingStatus(t *testing.T) {
 	cases := map[string]struct {
 		listing AWSMarketplaceListing
