@@ -43,3 +43,24 @@ func TestMarketplacePublicBaseURL(t *testing.T) {
 		}
 	})
 }
+
+func TestValidatePublicOrigin(t *testing.T) {
+	t.Parallel()
+	for raw, valid := range map[string]bool{
+		"":                                 true,
+		"https://oidc.example.com":         true,
+		"https://oidc.example.com/":        true,
+		"https://oidc.example.com:8443":    true,
+		"oidc.example.com":                 false,
+		"http://oidc.example.com":          false,
+		"https://":                         false,
+		"https://api.example.com/oidc":     false,
+		"https://oidc.example.com?x=1":     false,
+		"https://oidc.example.com#x":       false,
+		"https://user:pw@oidc.example.com": false,
+	} {
+		if err := validatePublicOrigin("oidc_issuer_url", raw); (err == nil) != valid {
+			t.Errorf("%q: valid=%v, err=%v", raw, valid, err)
+		}
+	}
+}

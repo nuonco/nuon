@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
@@ -49,8 +50,12 @@ func New(params Params) (*service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initialize federated OIDC issuer: %w", err)
 	}
-	s.federatedHost = issuerURL.Host
+	s.federatedHost = canonicalHost(issuerURL.Host)
 	return s, nil
+}
+
+func canonicalHost(host string) string {
+	return strings.ToLower(strings.TrimSuffix(host, ":443"))
 }
 
 func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
