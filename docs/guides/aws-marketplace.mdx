@@ -387,8 +387,10 @@ through manual review by AWS Marketplace, which can take days.
 ## Release a container add-on version
 
 To publish all external image components in the current Marketplace app config, set `container_product_id` and
-`repository_prefix` in `aws_marketplace.toml`. Create one repository per component under that prefix in the add-on,
-for example `acme/enterprise/api` for the `api` component. Sign in to private source registries with Docker first.
+`repository_prefix` in `aws_marketplace.toml` to the prefix AWS Marketplace gives your repositories. Add one
+repository per image component to the add-on, named after the component in lowercase, for example `api` for the `api`
+component. AWS Marketplace adds your prefix, so the repository becomes `acme/enterprise/api`. Leave the prefix out of
+the names you add, or it appears twice. Sign in to private source registries with Docker first.
 
 ```bash
 nuon marketplace release --version 1.4.0 --app-images --aws-profile seller
