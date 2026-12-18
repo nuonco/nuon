@@ -6,15 +6,16 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 
-	"github.com/nuonco/nuon/pkg/aws/credentials"
 	"github.com/nuonco/nuon/pkg/oci/marketplacecopy"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 )
 
 type AWSMarketplaceArtifactCopy struct {
@@ -71,12 +72,7 @@ func (s *service) CopyAppAWSMarketplaceArtifact(ctx *gin.Context) {
 		ctx.Error(fmt.Errorf("invalid artifact destination %q: %w", target.Destination, err))
 		return
 	}
-	var current app.App
-	if err := s.db.WithContext(reqCtx).Preload("Repository").Where(app.App{ID: mp.AppID, OrgID: mp.OrgID}).First(&current).Error; err != nil {
-		ctx.Error(fmt.Errorf("unable to get app repository: %w", err))
-		return
-	}
-	srcAuth, err := s.orgRegistryAuth(reqCtx, &current.Repository)
+	srcAuth, err := s.orgRegistryAuth(reqCtx, mp.OrgID, mp.AppID)
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -107,22 +103,16 @@ func (s *service) CopyAppAWSMarketplaceArtifact(ctx *gin.Context) {
 	})
 }
 
-func (s *service) orgRegistryAuth(ctx context.Context, repo *app.AppRepository) (authn.Authenticator, error) {
-	if s.cfg.CloudProvider == string(app.CloudPlatformGCP) {
-		return nil, stderr.ErrUser{Err: fmt.Errorf("artifact release needs an AWS control plane"), Description: "publishing build artifacts to AWS Marketplace needs a control plane on AWS"}
-	}
-	cfg, err := credentials.Fetch(ctx, &credentials.Config{
-		Region:     repo.Region,
-		AssumeRole: &credentials.AssumeRoleConfig{RoleARN: s.cfg.ManagementIAMRoleARN, SessionName: "aws_marketplace_artifacts"},
-	})
+func (s *service) orgRegistryAuth(ctx context.Context, orgID, appID string) (authn.Authenticator, error) {
+	cred, err := orgregistry.New(validator.New(), s.db, s.cfg).Mint(ctx, orgID, appID, false)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get org registry credentials: %w", err)
 	}
-	return marketplacecopy.ECRAuthenticator(ctx, cfg)
+	return &authn.Basic{Username: cred.Username, Password: cred.Password}, nil
 }
 
 func (s *service) resolveOrgArtifact(ctx context.Context, repo *app.AppRepository, buildID string) (string, error) {
-	auth, err := s.orgRegistryAuth(ctx, repo)
+	auth, err := s.orgRegistryAuth(ctx, repo.OrgID, repo.AppID)
 	if err != nil {
 		return "", err
 	}
