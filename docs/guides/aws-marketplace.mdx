@@ -404,7 +404,9 @@ the source images and destinations without publishing.
 `--app-images` waits for AWS to approve the version. Once submitted, Marketplace installs wait for the scan
 before syncing those builds. A failed scan blocks the sync. After approval, the runner copies from Marketplace
 into the buyer's ECR, where workloads pull the image. Update existing Quick Launch stacks with the new template
-before using this feature so the sync role can read the add-on. Other installs and builds outside the release
+before using this feature so the sync role can read the add-on. The copy also needs a runner released after this
+feature, so if your Marketplace installs run a runner image from your add-on, release a current one with `--runner`
+first. An older runner fails the sync with a 403 from the buyer's own registry. Other installs and builds outside the release
 keep their usual image source.
 
 To include an image you already pushed without linking it to a component build, use `--image`:
