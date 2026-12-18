@@ -387,8 +387,10 @@ through manual review by AWS Marketplace, which can take days.
 ## Release a container add-on version
 
 To publish every component of the current Marketplace app config, set `container_product_id` and
-`repository_prefix` in `aws_marketplace.toml`. Create one repository per component under that prefix in the add-on,
-for example `acme/enterprise/api` for the `api` component. Sign in to private source registries with Docker first.
+`repository_prefix` in `aws_marketplace.toml` to the prefix AWS Marketplace gives your repositories. Add one
+repository per component to the add-on, named after the component in lowercase, for example `api` for the `api`
+component. AWS Marketplace adds your prefix, so the repository becomes `acme/enterprise/api`. Leave the prefix out of
+the names you add, or it appears twice. Sign in to private source registries with Docker first.
 
 ```bash
 nuon marketplace release --version 1.4.0 --app-images --aws-profile seller
@@ -408,7 +410,9 @@ give a component that name. Deprovisioning doesn't read the add-on, so it works 
 `--app-images` waits for AWS to approve the version. Once submitted, Marketplace installs wait for the scan
 before syncing those builds. A failed scan blocks the sync. After approval, the runner copies from Marketplace
 into the buyer's ECR, where workloads pull the image. Update existing Quick Launch stacks with the new template
-before using this feature so the sync role can read the add-on. Other installs and builds outside the release
+before using this feature so the sync role can read the add-on. The copy also needs a runner released after this
+feature, so if your Marketplace installs run a runner image from your add-on, release a current one with `--runner`
+first. An older runner fails the sync with a 403 from the buyer's own registry. Other installs and builds outside the release
 keep their usual image source.
 
 To include an image you already pushed without linking it to a component build, use `--image`:
@@ -446,6 +450,16 @@ nuon marketplace release --record-only --runner-tag 0.19.700 --aws-profile selle
 credentials also need `aws-marketplace:DescribeEntity`. Running a release again with the same runner tag skips images
 that are already copied and records the same image again without changing anything. Add `--dry-run` to see what would
 be copied and published.
+
+### What a runner still downloads from elsewhere
+
+The runner binary and its boot script ship inside the runner image, so they come from your add-on when you release it
+with `--runner`. At boot, the Marketplace runner template also installs `docker`, `jq`, `polkit` and
+`amazon-cloudwatch-agent` from the Amazon Linux package repositories.
+
+Your own app can add more, for example a Helm chart from a public repository or an image that isn't one of your
+components. Check your components and sandbox for these, and list every download from outside AWS Marketplace in your
+listing's usage instructions.
 
 ## Test as a buyer
 
