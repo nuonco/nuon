@@ -51,6 +51,9 @@ type ServiceInstallReconcileResource struct {
 	// component type
 	ComponentType string `json:"component_type,omitempty"`
 
+	// dependent ids
+	DependentIds []string `json:"dependent_ids"`
+
 	// drift causes
 	DriftCauses []string `json:"drift_causes"`
 
@@ -65,6 +68,12 @@ type ServiceInstallReconcileResource struct {
 
 	// failure count
 	FailureCount int64 `json:"failure_count,omitempty"`
+
+	// frozen by
+	FrozenBy []string `json:"frozen_by"`
+
+	// frozen upstreams
+	FrozenUpstreams []string `json:"frozen_upstreams"`
 
 	// hooks
 	Hooks []*ServiceInstallReconcileHook `json:"hooks"`

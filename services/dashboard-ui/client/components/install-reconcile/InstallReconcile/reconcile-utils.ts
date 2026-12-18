@@ -24,7 +24,10 @@ export const reconcileScope = (
   fromStage: number
 ) =>
   resources.filter(
-    (resource) => (resource.stage ?? 1) >= fromStage && resource.needs_reconcile
+    (resource) =>
+      (resource.stage ?? 1) >= fromStage &&
+      resource.needs_reconcile &&
+      !resource.frozen_by?.length
   )
 
 export const stageLabel = (stage: TReconcileStage) =>

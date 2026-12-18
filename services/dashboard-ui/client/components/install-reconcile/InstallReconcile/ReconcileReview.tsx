@@ -20,6 +20,7 @@ export type TReconcileReviewValues = z.infer<typeof reconcileReviewSchema>
 export interface IReconcileReview {
   error?: TAPIError | null
   firstStage: boolean
+  frozen?: TInstallReconcileResource[]
   isPending: boolean
   lastStage: number
   onClose: () => void
@@ -33,6 +34,7 @@ export interface IReconcileReview {
 export const ReconcileReview = ({
   error,
   firstStage,
+  frozen = [],
   isPending,
   lastStage,
   onClose,
@@ -140,6 +142,20 @@ export const ReconcileReview = ({
                 ? ` ${skipped} ${skipped === 1 ? 'resource doesn’t' : 'resources don’t'} need changes now and won’t run.`
                 : ''}
             </Text>
+            {frozen.length > 0 && (
+              <Text variant="subtext">
+                Skipped by freeze: {frozen.map((r) => r.name).join(', ')}.
+              </Text>
+            )}
+            {resources
+              .filter((r) => r.frozen_upstreams?.length)
+              .map((r) => (
+                <Text key={r.id} variant="subtext">
+                  {r.name} uses current outputs from frozen resources:{' '}
+                  {r.frozen_upstreams?.join(', ')}. Its plan may change after
+                  unfreeze.
+                </Text>
+              ))}
             {hasPreHooks ? (
               <Banner theme="warn">
                 <Text variant="subtext">

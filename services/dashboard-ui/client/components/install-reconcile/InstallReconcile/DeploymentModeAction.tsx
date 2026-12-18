@@ -98,6 +98,7 @@ export const ExitModeModalHost = ({
   const { href } = useInstallPage()
   const navigate = useNavigate()
   const setMode = useSetInstallReconcileMode()
+  const { data: reconcile } = useInstallReconcile()
   const { addToast } = useToast()
   const { removeModal } = useSurfaces()
 
@@ -107,6 +108,7 @@ export const ExitModeModalHost = ({
 
   return (
     <ExitReconcileModeModal
+      hasFreezes={!!reconcile?.freezes?.length}
       modalId={modalId}
       modalKey={modalKey}
       isVisible={isVisible}

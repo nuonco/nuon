@@ -4,11 +4,13 @@ import {
   ReconcileHistory,
 } from '@/components/install-reconcile/InstallReconcile'
 import { useInstallPage } from '@/hooks/use-install-path'
+import { useInstallReconcile } from '@/hooks/use-install-reconcile'
 import { NotFound } from '@/views/NotFound'
 import { NewInstallSectionLayout } from './NewInstallSectionLayout'
 
 export const NewInstallReconcile = () => {
   const { org } = useInstallPage()
+  const count = useInstallReconcile().data?.freezes?.length
 
   if (!org) return null
   if (!org.features?.reconcile) return <NotFound />
@@ -21,6 +23,7 @@ export const NewInstallReconcile = () => {
         { path: '/', text: 'Overview' },
         { path: '/live', text: 'Live' },
         { path: '/history', text: 'History' },
+        { path: '/freezes', text: count ? `Freezes (${count})` : 'Freezes' },
       ]}
     />
   )
@@ -42,6 +45,16 @@ export const NewInstallReconcileLive = () => {
     <>
       <PageTitle segments={['Live reconcile', install?.name]} />
       <InstallReconcile live />
+    </>
+  )
+}
+
+export const NewInstallReconcileFreezes = () => {
+  const { install } = useInstallPage()
+  return (
+    <>
+      <PageTitle segments={['Reconcile freezes', install?.name]} />
+      <InstallReconcile freezes />
     </>
   )
 }

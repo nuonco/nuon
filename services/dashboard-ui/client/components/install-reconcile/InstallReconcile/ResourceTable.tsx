@@ -23,12 +23,18 @@ import {
 
 import type { IInstallReconcile } from './InstallReconcile'
 import { ResourceRow, RunsBehind } from './ResourceRow'
+import { FreezeAction } from './FreezeAction'
 import { useResourceFilters } from './ResourceFilters'
 
 interface IResourceTable
   extends Pick<
     IInstallReconcile,
-    'data' | 'stackHref' | 'onOpenStep' | 'onViewChanges' | 'onHistory'
+    | 'data'
+    | 'stackHref'
+    | 'onOpenStep'
+    | 'onViewChanges'
+    | 'onHistory'
+    | 'onFreeze'
   > {
   resources: TInstallReconcileResource[]
   stages: ReturnType<typeof reconcileStages>
@@ -39,6 +45,7 @@ interface IResourceTable
 
 export const ResourceTable = ({
   data,
+  onFreeze,
   stackHref,
   resources,
   stages,
@@ -78,8 +85,8 @@ export const ResourceTable = ({
     )
 
   const rowColumns = showRunColumn
-    ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.75fr)_19.5rem]'
-    : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.5fr)_14.5rem]'
+    ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.75fr)_clamp(16rem,30vw,23rem)]'
+    : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1.5fr)_19.5rem]'
 
   const renderedStages = stages.filter((stage) => {
     if (!hasActiveSearchOrDropdown) return true
@@ -171,7 +178,14 @@ export const ResourceTable = ({
                         </Text>
                       ) : null}
                     </div>
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {onFreeze && data && (
+                        <FreezeAction
+                          data={data}
+                          resource={stack}
+                          onFreeze={onFreeze}
+                        />
+                      )}
                       {stack.category === 'changes-not-applied' &&
                       stack.applied_config_id &&
                       stack.expected_config_id &&
@@ -300,6 +314,8 @@ export const ResourceTable = ({
                             key={resource.id}
                             index={index}
                             resource={resource}
+                            data={data}
+                            onFreeze={onFreeze}
                             rowColumns={rowColumns}
                             runActive={runActive}
                             showRunColumn={showRunColumn}
@@ -320,7 +336,12 @@ export const ResourceTable = ({
                               <Text variant="subtext" theme="neutral">
                                 {hiddenByToggleCount}{' '}
                                 {visibleRows.length ? 'more ' : ''}hidden by the
-                                filters above. They still reconcile.
+                                filters above.{' '}
+                                {stage.resources.some(
+                                  (r) => r.frozen_by?.length
+                                )
+                                  ? 'Filters don’t change scope.'
+                                  : 'They still reconcile.'}
                               </Text>
                             </div>
                           </div>
