@@ -332,5 +332,9 @@ func (m *Migrations) All() []migrations.Migration {
 			Name: "164-app-aws-marketplace-template-revision-title-unique",
 			Fn:   m.Migration164AppAWSMarketplaceTemplateRevisionTitleUnique,
 		},
+		migrations.Migration{
+			Name: "165-seed-marketplace-signup-role",
+			Fn:   m.Migration165SeedMarketplaceSignupRole,
+		},
 	)
 }

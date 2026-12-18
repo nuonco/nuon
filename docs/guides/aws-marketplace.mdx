@@ -527,7 +527,8 @@ need a second `nuon marketplace stage --submit` once the first change set finish
 
 ### Authentication
 
-Create a [service account](/concepts/service-accounts) for your backend and assign it **App Editor** scoped to this app.
+Create a [service account](/concepts/service-accounts) for your backend and assign it **Marketplace Signup** scoped to this
+app. The role allows only the enroll and launch endpoints, so a leaked token can't change the app or read its installs.
 Send its token in `Authorization: Bearer <token>` and your org ID in `X-Nuon-Org-ID` on every call. Never expose the
 token to the browser.
 
