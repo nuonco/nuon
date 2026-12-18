@@ -122,6 +122,7 @@ ul.steps li.failed{color:#b91c1c}ul.steps li.failed:before{content:"\2715"}
 <div class="brand">{{if .Product}}{{.Product}} on {{end}}AWS Marketplace</div>
 <h1>{{.Title}}</h1>
 {{- define "hidden"}}<input type="hidden" name="x-amzn-marketplace-token" value="{{.Token}}"><input type="hidden" name="x-amzn-marketplace-agreement-id" value="{{.AgreementID}}"><input type="hidden" name="x-amzn-marketplace-product-id" value="{{.ProductID}}">{{end}}
+{{- define "cleanup"}}{{with .Enrollment}}<p class="muted">If you cancel this subscription later, also delete the CloudFormation stack <code>{{.StackName}}</code>. It stays in your AWS account and keeps costing money until you delete it.</p>{{end}}{{end}}
 {{- define "summary"}}{{with .Enrollment}}<dl><dt>Install</dt><dd><code>{{.InstallID}}</code></dd><dt>AWS account</dt><dd><code>{{.AccountID}}</code></dd>{{if .Region}}<dt>Region</dt><dd><code>{{.Region}}</code></dd>{{end}}</dl>{{end}}{{end}}
 {{- if eq .View "message"}}<p>{{.Message}}</p>{{if .LaunchURL}}<a class="btn" href="{{.LaunchURL}}">Back to AWS Marketplace</a>{{end}}
 {{- else if eq .View "ended"}}
@@ -160,7 +161,7 @@ ul.steps li.failed{color:#b91c1c}ul.steps li.failed:before{content:"\2715"}
 <li>Set the stack name to <code>{{.StackName}}</code>.</li>
 {{if $.AsksLaunchInputs}}<li>When the stack is complete, choose <b>Launch your software</b> and enter the details it asks for. Your app deploys after that.</li>{{end}}</ol>
 <p class="muted">AWS Marketplace pre-fills the same stack name for every subscription to this product, and a CloudFormation stack name must be unique in an account and region. The name above ends with this subscription's ID, so it never collides.</p>
-<a class="btn" href="{{.LaunchURL}}">Back to AWS Marketplace</a>{{end}}
+<a class="btn" href="{{.LaunchURL}}">Back to AWS Marketplace</a>{{end}}{{template "cleanup" .}}
 {{- else if eq .View "inputs"}}
 {{template "summary" .}}<p>Your CloudFormation stack is done. Enter these details to deploy the app into your account.</p>
 {{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
@@ -174,7 +175,7 @@ ul.steps li.failed{color:#b91c1c}ul.steps li.failed:before{content:"\2715"}
 {{if .Failed}}<p>Part of the setup failed. Contact support with your install ID.</p>
 {{else if .Recheck}}<p>Your CloudFormation stack is done. The app is now deploying into your account.</p>
 {{else if .AppURL}}<p><a class="btn" href="{{.AppURL}}" target="_blank" rel="noopener">Open your app</a><br><span class="muted"><code>{{.AppURL}}</code></span></p>
-{{else}}<p class="muted">Your app is running. It does not expose a public URL.</p>{{end}}
+{{else}}<p class="muted">Your app is running. It does not expose a public URL.</p>{{end}}{{if not (or .Failed .Recheck)}}{{template "cleanup" .}}{{end}}
 {{- end}}
 {{if .Recheck}}<div class="working" role="status" aria-live="polite"><span class="spinner"></span><span>{{if .Message}}{{.Message}}{{else}}Working on it. Keep this page open; it refreshes on its own.{{end}}</span></div>
 <form id="recheck" method="post">{{template "hidden" .}}</form>

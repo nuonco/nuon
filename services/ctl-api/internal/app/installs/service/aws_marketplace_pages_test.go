@@ -106,6 +106,25 @@ func TestMarketplacePageTemplateEscapes(t *testing.T) {
 	require.Contains(t, buf.String(), `href="https://aws.amazon.com/marketplace/procurement?productId=prod-b"`)
 }
 
+func TestMarketplacePagesSayToDeleteTheStack(t *testing.T) {
+	for name, tc := range map[string]struct {
+		page marketplacePage
+		want bool
+	}{
+		"ready":     {marketplacePage{View: "ready"}, true},
+		"launched":  {marketplacePage{View: "launch", AppURL: "https://app.acme.example.com"}, true},
+		"deploying": {marketplacePage{View: "launch", Recheck: true}, false},
+		"failed":    {marketplacePage{View: "launch", Failed: true}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.page.Enrollment = &AWSMarketplaceEnrollment{StackName: "nuon-install-acme"}
+			var buf bytes.Buffer
+			require.NoError(t, marketplacePageTemplate.Execute(&buf, &tc.page))
+			require.Equal(t, tc.want, strings.Contains(buf.String(), "also delete the CloudFormation stack <code>nuon-install-acme</code>"))
+		})
+	}
+}
+
 func TestMarketplacePageWithoutSubscriptionDetails(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := &service{l: zap.NewNop()}
