@@ -2,11 +2,17 @@ export default {
   title: 'Features / Installs / Reconcile',
 }
 
+import { useState } from 'react'
 import { ModalStory } from '@/components/__stories__/helpers'
 import { LiveView } from '@/components/installs/DeploymentLiveView/LiveView'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
 import { CycleChanges } from './CyclePanel'
-import type { TInstallReconcile, TInstallReconcileResource } from '@/types'
+import type {
+  TInstallReconcile,
+  TInstallReconcileResource,
+  TSetFreezeBody,
+} from '@/types'
+import { FreezeList } from './ReconcileFreezes'
 import { EnterReconcileModeModal } from './EnterReconcileModeModal'
 import { InstallReconcile } from './InstallReconcile'
 import { ReconcileReview } from './ReconcileReview'
@@ -51,6 +57,14 @@ export const CycleChangeSummary = () => (
             },
           },
           evidence: {
+            freezes: [
+              {
+                freeze_id: 'cert',
+                origin: 'certificate',
+                reason: 'Waiting for rotation.',
+                resources: { cert: 'certificate' },
+              },
+            ],
             resources: [
               {
                 resource_name: 'api',
@@ -209,6 +223,157 @@ const failed: TInstallReconcile = {
 const Frame = ({ children }: { children: React.ReactNode }) => (
   <div className="p-6 max-w-7xl">{children}</div>
 )
+
+export const Freeze = () => <FreezeDemo />
+export const Freezes = () => <FreezeDemo list />
+
+const FreezeDemo = ({ list = false }: { list?: boolean }) => {
+  const [released, setReleased] = useState(false)
+  const [past, setPast] = useState<NonNullable<TInstallReconcile['freezes']>>(
+    []
+  )
+  const [freezes, setFreezes] = useState<
+    NonNullable<TInstallReconcile['freezes']>
+  >([
+    {
+      id: 'hold',
+      resource_id: 'cert',
+      resource_name: 'certificate',
+      created_at: checkedAt,
+      revisions: [
+        {
+          scope: 'resource',
+          actor_id: 'operator',
+          at: checkedAt,
+          reason: 'Waiting for certificate rotation.',
+        },
+      ],
+      scope: 'resource',
+      created_by_id: 'operator',
+      reason: 'Waiting for certificate rotation.',
+    },
+    ...(list
+      ? [
+          {
+            id: 'migration',
+            resource_id: 'db',
+            resource_name: 'database',
+            scope: 'both' as const,
+            created_at: checkedAt,
+            created_by_id: 'alex',
+            reason: 'Migration requires two hours of downtime.',
+            reminder: '2026-12-16',
+            revisions: [
+              {
+                scope: 'resource',
+                actor_id: 'alex',
+                at: checkedAt,
+                reason: 'Migration requires 30 minutes of downtime.',
+              },
+              {
+                scope: 'both',
+                actor_id: 'sam',
+                at: new Date().toISOString(),
+                reason: 'Migration requires two hours of downtime.',
+                reminder: '2026-12-16',
+              },
+            ],
+          },
+        ]
+      : []),
+  ])
+  const dependents: Record<string, string[]> = {
+    stack: resources.map((r) => r.id!),
+    sandbox: ['db', 'api', 'web'],
+    cert: ['api', 'web'],
+    db: ['api', 'web'],
+    api: ['web'],
+  }
+  const data: TInstallReconcile = {
+    ...idle,
+    mode: 'continuous',
+    freezes,
+    resources: resources.map((r) => ({
+      ...r,
+      dependent_ids: dependents[r.id!],
+      frozen_by: freezes
+        .filter((h) =>
+          h.resource_id === r.id
+            ? h.scope !== 'dependents'
+            : h.scope !== 'resource' &&
+              dependents[h.resource_id!]?.includes(r.id!)
+        )
+        .map((h) => h.resource_id!),
+      frozen_upstreams:
+        r.id === 'api' &&
+        freezes.some((h) => h.resource_id === 'cert' && h.scope === 'resource')
+          ? ['certificate']
+          : [],
+    })),
+  }
+  const onFreeze = async ({
+    scope,
+    freeze_id,
+    duration_minutes,
+    expires_at,
+    ...body
+  }: TSetFreezeBody) => {
+    const expiresAt = duration_minutes
+      ? new Date(Date.now() + duration_minutes * 60000).toISOString()
+      : expires_at
+    const previous = freezes.find((h) => h.id === freeze_id)
+    const rest = freezes.filter((h) => h.id !== freeze_id)
+    const at = new Date().toISOString()
+    if (scope === 'release') {
+      setPast([
+        { ...previous, released_at: at, released_by_id: 'operator' },
+        ...past,
+      ])
+      setFreezes(rest)
+    } else
+      setFreezes([
+        ...rest,
+        {
+          id: body.resource_id,
+          resource_name:
+            resources.find((r) => r.id === body.resource_id)?.name ?? 'stack',
+          created_by_id: 'operator',
+          created_at: at,
+          ...previous,
+          ...body,
+          expires_at: expiresAt,
+          scope,
+          revisions: [
+            ...(previous?.revisions ?? []),
+            { ...body, expires_at: expiresAt, scope, actor_id: 'operator', at },
+          ],
+        },
+      ])
+  }
+  return (
+    <Frame>
+      <SurfacesProvider>
+        {list ? (
+          <FreezeList
+            data={data}
+            onFreeze={onFreeze}
+            past={past}
+            released={released}
+            onFilter={setReleased}
+          />
+        ) : (
+          <InstallReconcile
+            data={data}
+            onFreeze={onFreeze}
+            onReconcile={() => {}}
+            onViewChanges={() => {}}
+            onHistory={() => {}}
+          />
+        )}
+      </SurfacesProvider>
+    </Frame>
+  )
+}
 
 export const Live = () => (
   <Frame>

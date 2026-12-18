@@ -39,6 +39,7 @@ import { DRIFT_TYPES } from './reconcile-utils'
 type Props = { run: TInstallReconcileRun }
 
 const SOURCE_LABELS: Record<string, string> = {
+  unfreeze: 'Freeze removed',
   inputs: 'Input revision',
   'drift-step': 'Drift scan',
 }
@@ -169,7 +170,7 @@ export const CycleChanges = ({ run, inputs, deployHref }: ChangeProps) => {
         Nuon didn’t record changes for this cycle.
       </Text>
     )
-  if (!kinds.size)
+  if (!kinds.size && !evidence.freezes?.length)
     return (
       <Text variant="subtext" theme="neutral">
         No changes recorded at the start of this cycle.
@@ -181,6 +182,13 @@ export const CycleChanges = ({ run, inputs, deployHref }: ChangeProps) => {
         <Text weight="strong">Change summary</Text>
         <CauseBadges causes={kinds} />
       </div>
+      {evidence.freezes?.map((freeze) => (
+        <Text key={freeze.freeze_id} className="break-words">
+          Skipped by the freeze on {freeze.origin}:{' '}
+          {Object.values(freeze.resources ?? {}).join(', ')}.
+          {freeze.reason && ` Reason: ${freeze.reason}`}
+        </Text>
+      ))}
       {sections
         .filter(({ key }) => kinds.has(key))
         .map(({ key, title, source }) => {

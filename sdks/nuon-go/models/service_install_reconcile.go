@@ -47,6 +47,9 @@ type ServiceInstallReconcile struct {
 	// exempt runbooks
 	ExemptRunbooks []*ServiceInstallReconcileWorkflowRef `json:"exempt_runbooks"`
 
+	// freezes
+	Freezes []*AppInstallReconcileFreeze `json:"freezes"`
+
 	// in sync count
 	InSyncCount int64 `json:"in_sync_count,omitempty"`
 
@@ -70,6 +73,9 @@ type ServiceInstallReconcile struct {
 
 	// resources
 	Resources []*ServiceInstallReconcileResource `json:"resources"`
+
+	// retry blocked by freeze
+	RetryBlockedByFreeze bool `json:"retry_blocked_by_freeze,omitempty"`
 
 	// stack
 	Stack *ServiceInstallResourceSyncStatusResource `json:"stack,omitempty"`
@@ -95,6 +101,10 @@ func (m *ServiceInstallReconcile) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateExemptRunbooks(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateFreezes(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -244,6 +254,36 @@ func (m *ServiceInstallReconcile) validateExemptRunbooks(formats strfmt.Registry
 	return nil
 }
 
+func (m *ServiceInstallReconcile) validateFreezes(formats strfmt.Registry) error {
+	if swag.IsZero(m.Freezes) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Freezes); i++ {
+		if swag.IsZero(m.Freezes[i]) { // not required
+			continue
+		}
+
+		if m.Freezes[i] != nil {
+			if err := m.Freezes[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("freezes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("freezes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *ServiceInstallReconcile) validateLatestRun(formats strfmt.Registry) error {
 	if swag.IsZero(m.LatestRun) { // not required
 		return nil
@@ -333,6 +373,10 @@ func (m *ServiceInstallReconcile) ContextValidate(ctx context.Context, formats s
 	}
 
 	if err := m.contextValidateExemptRunbooks(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateFreezes(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -426,6 +470,35 @@ func (m *ServiceInstallReconcile) contextValidateExemptRunbooks(ctx context.Cont
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("exempt_runbooks" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallReconcile) contextValidateFreezes(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Freezes); i++ {
+
+		if m.Freezes[i] != nil {
+
+			if swag.IsZero(m.Freezes[i]) { // not required
+				return nil
+			}
+
+			if err := m.Freezes[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("freezes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("freezes" + "." + strconv.Itoa(i))
 				}
 
 				return err
