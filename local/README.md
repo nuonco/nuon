@@ -119,7 +119,7 @@ tailscale funnel reset   # stop Funnel
 
 ## Storage
 
-By default everything is in Docker volumes (`registry`, `blobs`); no AWS account is required. Optional AWS (S3/ECR) Terraform lives in `terraform/` — same module shape as the older CLI path.
+Images and blobs stay in local Docker volumes (`registry`, `blobs`). No AWS account, S3, or ECR is required.
 
 ## Known limitations (WIP)
 
