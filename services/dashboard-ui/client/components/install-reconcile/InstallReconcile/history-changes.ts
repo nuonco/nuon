@@ -53,6 +53,8 @@ export const cycleTrigger = (run: TInstallReconcileRun) => {
       return 'Full recheck'
     case 'notification':
       switch (run.drift_kind) {
+        case 'unfreeze':
+          return 'Freeze removed'
         case 'inputs-change':
           return 'Inputs changed'
         case 'upstream-output-change':

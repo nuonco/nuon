@@ -2550,6 +2550,12 @@ export interface paths {
     /** Retry the latest failed cycle on its pinned target */
     post: operations["RetryInstallReconcileCycle"];
   };
+  "/v1/installs/{install_id}/reconcile/freezes": {
+    /** List released freezes and their revisions, newest release first */
+    get: operations["GetReleasedReconcileFreezes"];
+    /** Create, edit, or release a freeze for future cycles */
+    post: operations["SetInstallReconcileFreeze"];
+  };
   "/v1/installs/{install_id}/reconcile/resources/{resource_id}/attempts": {
     /** List resource attempts grouped by cycle, newest cycles first */
     get: operations["GetInstallReconcileResourceAttempts"];
@@ -6122,6 +6128,22 @@ export interface components {
       /** @description WorkflowID is populated by handlers that create a workflow. Not persisted. */
       workflow_id?: string;
     };
+    "app.InstallReconcileFreeze": {
+      created_at?: string;
+      created_by_id?: string;
+      expired?: boolean;
+      expires_at?: string;
+      id?: string;
+      reason?: string;
+      released_at?: string;
+      released_by_id?: string;
+      reminder?: string;
+      resource_id?: string;
+      resource_name?: string;
+      revisions?: components["schemas"]["app.ReconcileFreezeRevision"][];
+      /** @enum {string} */
+      scope?: "resource" | "dependents" | "both";
+    };
     "app.InstallRoleSelectionRecord": {
       available?: boolean;
       role_id?: string;
@@ -6972,9 +6994,26 @@ export interface components {
       workflow?: components["schemas"]["signaldb.WorkflowRef"];
     };
     "app.ReconcileEvidence": {
+      freezes?: components["schemas"]["app.ReconcileFreezeExclusion"][];
       resources?: components["schemas"]["app.ReconcileResourceDrift"][];
       sources?: components["schemas"]["app.ReconcileSource"][];
       sources_truncated?: boolean;
+    };
+    "app.ReconcileFreezeExclusion": {
+      freeze_id?: string;
+      origin?: string;
+      reason?: string;
+      resources?: {
+        [key: string]: string;
+      };
+    };
+    "app.ReconcileFreezeRevision": {
+      actor_id?: string;
+      at?: string;
+      expires_at?: string;
+      reason?: string;
+      reminder?: string;
+      scope?: string;
     };
     "app.ReconcileResourceDrift": {
       applied_deploy_id?: string;
@@ -10953,6 +10992,7 @@ export interface components {
       draining?: boolean;
       drifted_count?: number;
       exempt_runbooks?: components["schemas"]["service.InstallReconcileWorkflowRef"][];
+      freezes?: components["schemas"]["app.InstallReconcileFreeze"][];
       in_sync_count?: number;
       inputs_id?: string;
       inputs_updated_at?: string;
@@ -10961,6 +11001,7 @@ export interface components {
       mode?: string;
       pending_changes?: boolean;
       resources?: components["schemas"]["service.InstallReconcileResource"][];
+      retry_blocked_by_freeze?: boolean;
       stack?: components["schemas"]["service.InstallResourceSyncStatusResource"];
       unknown_count?: number;
     };
@@ -10985,11 +11026,14 @@ export interface components {
       };
       component_id?: string;
       component_type?: string;
+      dependent_ids?: string[];
       drift_causes?: string[];
       expected_build_id?: string;
       expected_config_id?: string;
       explanation?: components["schemas"]["service.InstallResourceSyncStatusExplanation"];
       failure_count?: number;
+      frozen_by?: string[];
+      frozen_upstreams?: string[];
       hooks?: components["schemas"]["service.InstallReconcileHook"][];
       id?: string;
       inputs_state?: string;
@@ -11533,6 +11577,17 @@ export interface components {
       owner_name?: string;
       owner_type?: string;
       purpose?: string;
+    };
+    "service.SetInstallReconcileFreezeRequest": {
+      duration_minutes?: number;
+      expected_edits?: number;
+      expires_at?: string;
+      freeze_id?: string;
+      reason?: string;
+      reminder?: string;
+      resource_id: string;
+      /** @enum {string} */
+      scope: "resource" | "dependents" | "both" | "release";
     };
     "service.SetInstallReconcileModeRequest": {
       cancel_active_deployments?: boolean;
@@ -12127,6 +12182,10 @@ export interface components {
       description?: string;
       error?: string;
       user_error?: boolean;
+    };
+    "syncstatus.FreezeHistory": {
+      freezes?: components["schemas"]["app.InstallReconcileFreeze"][];
+      next?: string;
     };
     "syncstatus.InstallResourceSyncStatusChangedOutput": {
       masked?: boolean;
@@ -31015,6 +31074,116 @@ export interface operations {
       201: {
         content: {
           "application/json": components["schemas"]["service.ReconcileCycleResponse"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** List released freezes and their revisions, newest release first */
+  GetReleasedReconcileFreezes: {
+    parameters: {
+      query?: {
+        /** @description Previous page's last freeze ID */
+        before?: string;
+      };
+      path: {
+        /** @description Install ID */
+        install_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["syncstatus.FreezeHistory"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /** Create, edit, or release a freeze for future cycles */
+  SetInstallReconcileFreeze: {
+    parameters: {
+      path: {
+        /** @description Install ID */
+        install_id: string;
+      };
+    };
+    /** @description Freeze scope or release with expected freeze ID */
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["service.SetInstallReconcileFreezeRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.InstallReconcile"];
         };
       };
       /** @description Bad Request */

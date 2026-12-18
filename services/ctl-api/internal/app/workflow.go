@@ -544,9 +544,17 @@ type ReconcileTarget struct {
 }
 
 type ReconcileEvidence struct {
-	Sources          []ReconcileSource        `json:"sources,omitempty"`
-	SourcesTruncated bool                     `json:"sources_truncated,omitempty"`
-	Resources        []ReconcileResourceDrift `json:"resources"`
+	Freezes          []ReconcileFreezeExclusion `json:"freezes,omitempty"`
+	Sources          []ReconcileSource          `json:"sources,omitempty"`
+	SourcesTruncated bool                       `json:"sources_truncated,omitempty"`
+	Resources        []ReconcileResourceDrift   `json:"resources"`
+}
+
+type ReconcileFreezeExclusion struct {
+	FreezeID  string            `json:"freeze_id"`
+	Origin    string            `json:"origin"`
+	Reason    string            `json:"reason,omitempty"`
+	Resources map[string]string `json:"resources"`
 }
 
 type ReconcileSource struct {
