@@ -793,6 +793,17 @@ func (c *Config) EmbeddedRegistryInternalHost() (host string, plainHTTP bool, er
 	return registryHost("embedded_registry_internal_url", c.EmbeddedRegistryInternalURL)
 }
 
+func (c *Config) ManagedRegistryDialHost() string {
+	if !c.EmbeddedRegistryEnabled {
+		return ""
+	}
+	host, plainHTTP, err := c.EmbeddedRegistryInternalHost()
+	if err != nil || !plainHTTP {
+		return ""
+	}
+	return host
+}
+
 func registryHost(name, rawURL string) (host string, plainHTTP bool, err error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {

@@ -50,27 +50,45 @@ func For(ctx context.Context) *http.Client {
 	return retry.DefaultClient
 }
 
-// ForManaged is For with one exception: host, the control plane's own registry,
-// may be at a private address. Every other host, including redirects, must
-// still be public. Never pass a host that comes from app config.
+type managedHostKey struct{}
+
+// WithManagedHost sets host, the control plane's own plain-HTTP registry, as the
+// one private address ForManaged may dial under ctx.
+func WithManagedHost(ctx context.Context, host string) context.Context {
+	if host == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, managedHostKey{}, plainHTTPAddress(host))
+}
+
+// ForManaged is For with one exception: host may be at a private address if it
+// is the host set with WithManagedHost. Every other host, including redirects,
+// must still be public.
 func ForManaged(ctx context.Context, host string) *http.Client {
 	if !publicnet.PublicOnly(ctx) {
 		return retry.DefaultClient
 	}
-	if client, ok := managed.Load(host); ok {
+	allowed, _ := ctx.Value(managedHostKey{}).(string)
+	if allowed == "" || plainHTTPAddress(host) != allowed {
+		return publicOnly
+	}
+	if client, ok := managed.Load(allowed); ok {
 		return client.(*http.Client)
 	}
 
-	allowed := host
-	if _, _, err := net.SplitHostPort(host); err != nil {
-		allowed = net.JoinHostPort(host, "443")
-	}
 	direct, public := newDialer(), publicnet.DialContext(newDialer())
-	client, _ := managed.LoadOrStore(host, newClient(func(ctx context.Context, network, address string) (net.Conn, error) {
+	client, _ := managed.LoadOrStore(allowed, newClient(func(ctx context.Context, network, address string) (net.Conn, error) {
 		if address == allowed {
 			return direct.DialContext(ctx, network, address)
 		}
 		return public(ctx, network, address)
 	}))
 	return client.(*http.Client)
+}
+
+func plainHTTPAddress(host string) string {
+	if _, _, err := net.SplitHostPort(host); err == nil {
+		return host
+	}
+	return net.JoinHostPort(host, "80")
 }

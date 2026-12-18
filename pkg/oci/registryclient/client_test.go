@@ -76,3 +76,41 @@ func (r *redirectFirst) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	return r.next.RoundTrip(req)
 }
+
+func TestForManagedRefusesHostsNotSetFromConfig(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer server.Close()
+	host := server.Listener.Addr().String()
+
+	for name, ctx := range map[string]context.Context{
+		"no managed host":    publicnet.WithPublicOnly(context.Background()),
+		"other managed host": WithManagedHost(publicnet.WithPublicOnly(context.Background()), "registry:8094"),
+	} {
+		client := ForManaged(ctx, host)
+		require.Same(t, publicOnly, client, name)
+		_, err := client.Get(server.URL)
+		require.ErrorIs(t, err, publicnet.ErrNonPublic, name)
+	}
+}
+
+func TestForManagedDialsOnlyTheManagedHost(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer server.Close()
+	host := server.Listener.Addr().String()
+
+	ctx := WithManagedHost(publicnet.WithPublicOnly(context.Background()), host)
+	client := ForManaged(ctx, host)
+
+	resp, err := client.Get(server.URL)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+
+	_, err = client.Get("http://10.0.0.1/v2/")
+	require.ErrorIs(t, err, publicnet.ErrNonPublic)
+}
+
+func TestForManagedDefaultsToPort80(t *testing.T) {
+	ctx := WithManagedHost(publicnet.WithPublicOnly(context.Background()), "registry")
+	require.NotSame(t, publicOnly, ForManaged(ctx, "registry:80"))
+	require.Same(t, publicOnly, ForManaged(ctx, "registry:443"))
+}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
 
+	"github.com/nuonco/nuon/pkg/oci/registryclient"
 	"github.com/nuonco/nuon/pkg/publicnet"
 	runnerconfig "github.com/nuonco/nuon/pkg/runner/config"
 	runnerctx "github.com/nuonco/nuon/pkg/runner/ctx"
@@ -56,12 +57,14 @@ type Config struct {
 	RegistryPort             int
 	LogLevel                 string
 	TerraformMirrorPlatforms []string
+	ManagedRegistryHost      string
 }
 
 type Executor struct {
-	client   Client
-	l        *zap.Logger
-	handlers []jobs.JobHandler
+	client              Client
+	l                   *zap.Logger
+	handlers            []jobs.JobHandler
+	managedRegistryHost string
 }
 
 func NewExecutor(client Client, l *zap.Logger, cfg Config) (*Executor, error) {
@@ -135,12 +138,13 @@ func NewExecutor(client Client, l *zap.Logger, cfg Config) (*Executor, error) {
 		return nil, err
 	}
 
-	return &Executor{client: client, l: l, handlers: handlers}, nil
+	return &Executor{client: client, l: l, handlers: handlers, managedRegistryHost: cfg.ManagedRegistryHost}, nil
 }
 
 func (e *Executor) Execute(ctx context.Context, job *models.AppRunnerJob, execution *models.AppRunnerJobExecution) error {
 	// Jobs here run on the control plane against hosts named in app config.
 	ctx = publicnet.WithPublicOnly(ctx)
+	ctx = registryclient.WithManagedHost(ctx, e.managedRegistryHost)
 	l := e.l
 	logProvider, traceProvider := e.telemetryProviders(job)
 	if logProvider != nil {

@@ -229,7 +229,7 @@ func (a *Activities) runJob(ctx context.Context, jobID, executionID string) erro
 }
 
 func (a *Activities) runInProcess(ctx context.Context, job *app.RunnerJob, execution *app.RunnerJobExecution) error {
-	executor, err := runnercontrolplane.NewExecutor(a, a.l, runnercontrolplane.Config{GitRef: a.cfg.GitRef})
+	executor, err := runnercontrolplane.NewExecutor(a, a.l, runnercontrolplane.Config{GitRef: a.cfg.GitRef, ManagedRegistryHost: a.cfg.ManagedRegistryDialHost()})
 	if err != nil {
 		return fmt.Errorf("unable to create control-plane executor: %w", err)
 	}
