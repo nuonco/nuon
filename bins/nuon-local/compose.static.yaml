@@ -3,9 +3,9 @@
 # Project name sets the OrbStack container group to "nuon-local".
 #
 # Bring-up from this directory:
-#   cp .env.local.example .env.local   # once; edit phone-home / session key
 #   docker compose -p nuon-local -f compose.static.yaml \
-#     --env-file .env.defaults --env-file .env.local up -d
+#     --env-file .env.defaults [--env-file .env.local] up -d
+# .env.local is optional (phone-home URLs, temp CTL_API_IMAGE, GitHub App).
 name: nuon-local
 
 networks:
@@ -95,8 +95,10 @@ services:
     platform: linux/amd64
     command: ["startup"]
     env_file:
-      - .env.defaults
-      - .env.local
+      - path: .env.defaults
+        required: true
+      - path: .env.local
+        required: false
     environment:
       AWS_PROFILE: ${AWS_PROFILE:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
@@ -132,8 +134,10 @@ services:
       - "127.0.0.1:8083:8083"
       - "127.0.0.1:8084:8084"
     env_file:
-      - .env.defaults
-      - .env.local
+      - path: .env.defaults
+        required: true
+      - path: .env.local
+        required: false
     environment:
       AWS_PROFILE: ${AWS_PROFILE:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
@@ -153,8 +157,10 @@ services:
     platform: linux/amd64
     command: ["worker"]
     env_file:
-      - .env.defaults
-      - .env.local
+      - path: .env.defaults
+        required: true
+      - path: .env.local
+        required: false
     environment:
       AWS_PROFILE: ${AWS_PROFILE:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
@@ -176,8 +182,10 @@ services:
       - "127.0.0.1:8094:8094"
       - "127.0.0.1:8095:8095"
     env_file:
-      - .env.defaults
-      - .env.local
+      - path: .env.defaults
+        required: true
+      - path: .env.local
+        required: false
     volumes:
       - registry:/data/registry
 
