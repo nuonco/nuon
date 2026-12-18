@@ -122,6 +122,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/aws-marketplace/launch", s.LaunchAWSMarketplaceSubscription)
 
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet", s.GetAppFleet)
+		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet/resource-distribution", s.GetAppFleetResourceDistribution)
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet/installs", s.GetAppFleetInstalls)
 	}
 
@@ -297,6 +298,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.installRoute(installs, permissions.InstallReadOp).GET("/overview", s.GetInstallOverview)
 		s.installRoute(installs, permissions.InstallExecute).POST("/resolve-drift", s.ResolveInstallDrift)
 		s.installRoute(installs, permissions.InstallReadOp).GET("/reconcile", s.GetInstallReconcile)
+		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/freezes", s.GetReleasedReconcileFreezes)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/cycles", s.GetInstallReconcileHistory)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/cycles/:cycle_id", s.GetInstallReconcileCycle)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/reconcile/resources/:resource_id/attempts", s.GetInstallReconcileResourceAttempts)
@@ -304,6 +306,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile/cycles/:cycle_id/retry", s.RetryInstallReconcileCycle)
 		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile/cycles/:cycle_id/restart", s.RestartInstallReconcileCycle)
 		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile/cycles/:cycle_id/cancel", s.CancelInstallReconcileCycle)
+		s.installRoute(installs, permissions.InstallExecute).POST("/reconcile/freezes", s.SetInstallReconcileFreeze)
 		s.installRoute(installs, permissions.InstallExecute).PATCH("/reconcile", s.SetInstallReconcileMode)
 		s.installRoute(installs, permissions.InstallHistoryRead).GET("/activity", s.GetInstallActivity)
 		s.installRoute(installs, permissions.InstallConfigRead).GET("/updates", s.GetInstallUpdates)

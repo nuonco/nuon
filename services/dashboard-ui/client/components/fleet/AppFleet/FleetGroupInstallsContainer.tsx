@@ -9,6 +9,7 @@ const PAGE_SIZE = 50
 export interface IFleetGroupInstallsContainer {
   appId: string
   branchId?: string
+  branchName?: string
   groupName?: string
   filters: TAppFleetFilters
   labelColors?: Record<string, string>
@@ -17,6 +18,7 @@ export interface IFleetGroupInstallsContainer {
 export const FleetGroupInstallsContainer = ({
   appId,
   branchId,
+  branchName,
   groupName,
   filters,
   labelColors,
@@ -60,6 +62,9 @@ export const FleetGroupInstallsContainer = ({
       isLoading={isLoading}
       isLoadingMore={isFetchingNextPage}
       onLoadMore={hasNextPage ? () => void fetchNextPage() : undefined}
+      branchId={branchId}
+      branchName={branchName}
+      currentGroup={groupName}
     />
   )
 }

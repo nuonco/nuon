@@ -1,15 +1,33 @@
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { Button, type IButtonAsButton } from '@/components/common/Button'
 import { Label, type ILabel } from '@/components/common/form/Label'
 import { Text, type IText } from '@/components/common/Text'
 import { cn } from '@/utils/classnames'
 
 export interface ICheckbox
-  extends InputHTMLAttributes<Omit<HTMLInputElement, 'type'>> {}
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'> {
+  indeterminate?: boolean
+}
 
-export const Checkbox = ({ className, ...props }: ICheckbox) => {
+export const Checkbox = ({
+  className,
+  indeterminate = false,
+  ...props
+}: ICheckbox) => {
+  const ref = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate
+  }, [indeterminate])
+
   return (
     <input
+      ref={ref}
       type="checkbox"
       className={cn(
         'focus:ring-primary-500 focus:border-primary-500 accent-primary-600',

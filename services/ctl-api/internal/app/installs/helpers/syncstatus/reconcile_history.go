@@ -141,6 +141,7 @@ func (s *Helpers) ReadReconcileSummary(ctx context.Context, install *app.Install
 	if latest == nil {
 		return view, nil
 	}
+	view.RetryBlockedByFreeze = latest.Status == app.StatusError && !latest.Active && view.retryTouchesFreeze()
 	if latest.Active {
 		view.ActiveCycleID = latest.ID
 		view.PendingChanges = latest.FollowUp || len(latest.Incoming) > 0 || latest.AppConfigID != view.AppConfigID || latest.InputsID != view.InputsID
@@ -332,7 +333,8 @@ func (s *Helpers) attempts(ctx context.Context) *gorm.DB {
 func (s *Helpers) ReadReconcileHistory(ctx context.Context, install *app.Install, resource, before string) (*ReconcileHistory, error) {
 	q := s.cycles(ctx, install)
 	if resource != "" {
-		q = q.Where("evidence->'resources' @> jsonb_build_array(jsonb_build_object('resource_id', ?::text))", resource)
+		q = q.Where(`(evidence->'resources' @> jsonb_build_array(jsonb_build_object('resource_id', ?::text))
+			OR EXISTS (SELECT 1 FROM jsonb_array_elements(evidence->'freezes') f WHERE jsonb_exists(f->'resources', ?)))`, resource, resource)
 	}
 	summary := s.db.WithContext(ctx).Model(&app.WorkflowStep{}).Where(failedAttempt).
 		Select("DISTINCT ON (install_workflow_id) " + attemptFields + ", count(*) OVER (PARTITION BY install_workflow_id) AS failure_count").Order("install_workflow_id, created_at DESC, id DESC")

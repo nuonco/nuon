@@ -8,11 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 )
@@ -132,8 +130,7 @@ func (s *service) GetAppFleet(ctx *gin.Context) {
 func (s *service) getAppFleet(ctx *gin.Context, orgID, appID string, f fleetFilters, perGroup int) (*AppFleetResponse, error) {
 	var resp AppFleetResponse
 	err := s.fleetTx(ctx, func(tx *gorm.DB) error {
-		if err := tx.Model(&app.Install{}).Where(app.Install{OrgID: orgID, AppID: appID}).
-			Scopes(require.CollectionScope(ctx, clause.Column{Name: "id"})).Pluck("id", &f.installIDs).Error; err != nil {
+		if err := f.loadInstallIDs(ctx, tx, orgID, appID); err != nil {
 			return err
 		}
 		branches, err := loadFleetBranches(tx, orgID, appID)

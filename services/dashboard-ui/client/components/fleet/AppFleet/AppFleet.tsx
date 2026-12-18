@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { AgentPromptBanner } from '@/components/common/AgentPromptBanner'
 import { Badge } from '@/components/common/Badge'
 import { Button } from '@/components/common/Button'
 import { Card } from '@/components/common/Card'
 import { DebouncedSearchInput } from '@/components/common/DeboundedSearch'
+import { Divider } from '@/components/common/Divider'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Icon } from '@/components/common/Icon'
 import { LabelBadge } from '@/components/common/LabelBadge'
@@ -18,12 +19,14 @@ import type {
   TAppFleetCounts,
   TAppFleetFilters,
   TAppFleetGroup,
+  TAppFleetInstall,
 } from '@/types'
 import { cn } from '@/utils/classnames'
 import { FleetFiltersDropdown } from './FleetFiltersDropdown'
 import { FleetInstallsTable } from './FleetInstallsTable'
 import { HealthFilterDropdown } from './HealthFilterDropdown'
 import { LabelsFilterDropdown } from './LabelsFilterDropdown'
+import { SelectableFleetInstalls } from './SelectableFleetInstalls'
 import {
   countText,
   healthSet,
@@ -52,6 +55,11 @@ export interface IAppFleet {
   componentChoices?: { value: string; label: string }[]
   labelColors?: Record<string, string>
   renderGroupInstalls: TRenderGroupInstalls
+  onBulkMove?: (
+    branch: TAppFleetBranch,
+    group: TAppFleetGroup,
+    installs: TAppFleetInstall[]
+  ) => void
   emptyAction?: ReactNode
 }
 
@@ -223,6 +231,7 @@ const FleetGroupSection = ({
   isFiltered,
   labelColors,
   renderGroupInstalls,
+  onBulkMove,
 }: {
   branch: TAppFleetBranch
   group: TAppFleetGroup
@@ -231,6 +240,7 @@ const FleetGroupSection = ({
   isFiltered: boolean
   labelColors?: Record<string, string>
   renderGroupInstalls: TRenderGroupInstalls
+  onBulkMove?: IAppFleet['onBulkMove']
 }) => (
   <div className="flex flex-col gap-3">
     <div className="flex flex-wrap items-center gap-2">
@@ -240,11 +250,19 @@ const FleetGroupSection = ({
     </div>
     {group.installs?.length ? (
       <>
-        <FleetInstallsTable
+        <SelectableFleetInstalls
           installs={group.installs}
           orgId={orgId}
           appId={appId}
           labelColors={labelColors}
+          branchId={branch.id}
+          branchName={branch.name}
+          currentGroup={group.name}
+          onBulkMove={
+            onBulkMove
+              ? (installs) => onBulkMove(branch, group, installs)
+              : undefined
+          }
         />
         {group.has_more ? (
           <div className="flex justify-center">
@@ -340,6 +358,7 @@ export const AppFleet = ({
   componentChoices = [],
   labelColors,
   renderGroupInstalls,
+  onBulkMove,
   emptyAction,
 }: IAppFleet) => {
   const total = fleet?.summary?.total ?? 0
@@ -458,66 +477,80 @@ export const AppFleet = ({
           action={<Button onClick={onClearFilters}>Clear filters</Button>}
         />
       ) : view === 'board' ? (
-        <div className="flex flex-col gap-8 md:gap-10">
+        <div className="flex flex-col">
           {branches.map((branch, index) => (
-            <div
-              key={branch.id ?? 'no-branch'}
-              className="flex flex-col gap-4"
-              data-tour={index === 0 ? 'fleet.first-branch' : undefined}
-            >
-              <BranchHeading
-                branch={branch}
-                orgId={orgId}
-                appId={appId}
-                isFiltered={isFiltered}
-              />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {(branch.groups ?? []).map((group) => (
-                  <FleetGroupCard
-                    key={groupKey(branch, group)}
-                    branch={branch}
-                    group={group}
-                    isFiltered={isFiltered}
-                    renderGroupInstalls={renderGroupInstalls}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-8 md:gap-10">
-          {branches.map((branch, index) => (
-            <div
-              key={branch.id ?? 'no-branch'}
-              className="flex flex-col gap-4"
-              data-tour={index === 0 ? 'fleet.first-branch' : undefined}
-            >
-              <BranchHeading
-                branch={branch}
-                orgId={orgId}
-                appId={appId}
-                isFiltered={isFiltered}
-              />
-              <div className="flex flex-col gap-6">
-                {(branch.groups ?? [])
-                  .filter(
-                    (group) => !isFiltered || (group.counts?.matched ?? 0) > 0
-                  )
-                  .map((group) => (
-                    <FleetGroupSection
+            <Fragment key={branch.id ?? 'no-branch'}>
+              {index > 0 ? (
+                <div className="py-8 md:py-10">
+                  <Divider />
+                </div>
+              ) : null}
+              <div
+                className="flex flex-col gap-6"
+                data-tour={index === 0 ? 'fleet.first-branch' : undefined}
+              >
+                <BranchHeading
+                  branch={branch}
+                  orgId={orgId}
+                  appId={appId}
+                  isFiltered={isFiltered}
+                />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {(branch.groups ?? []).map((group) => (
+                    <FleetGroupCard
                       key={groupKey(branch, group)}
                       branch={branch}
                       group={group}
-                      orgId={orgId}
-                      appId={appId}
                       isFiltered={isFiltered}
-                      labelColors={labelColors}
                       renderGroupInstalls={renderGroupInstalls}
                     />
                   ))}
+                </div>
               </div>
-            </div>
+            </Fragment>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col">
+          {branches.map((branch, index) => (
+            <Fragment key={branch.id ?? 'no-branch'}>
+              {index > 0 ? (
+                <div className="py-8 md:py-10">
+                  <Divider />
+                </div>
+              ) : null}
+              <div
+                className="flex flex-col gap-6"
+                data-tour={index === 0 ? 'fleet.first-branch' : undefined}
+              >
+                <BranchHeading
+                  branch={branch}
+                  orgId={orgId}
+                  appId={appId}
+                  isFiltered={isFiltered}
+                />
+                <div className="flex flex-col gap-8">
+                  {(branch.groups ?? [])
+                    .filter(
+                      (group) =>
+                        !isFiltered || (group.counts?.matched ?? 0) > 0
+                    )
+                    .map((group) => (
+                      <FleetGroupSection
+                        key={groupKey(branch, group)}
+                        branch={branch}
+                        group={group}
+                        orgId={orgId}
+                        appId={appId}
+                        isFiltered={isFiltered}
+                        labelColors={labelColors}
+                        renderGroupInstalls={renderGroupInstalls}
+                        onBulkMove={onBulkMove}
+                      />
+                    ))}
+                </div>
+              </div>
+            </Fragment>
           ))}
         </div>
       )}

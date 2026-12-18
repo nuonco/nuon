@@ -9,10 +9,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/pkg/labels"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/plugins/views"
 )
 
@@ -64,6 +66,14 @@ type fleetFilters struct {
 	componentID  string
 	branchID     *string
 	group        *string
+	resourceType string
+	appliedRunID string
+	excludeRunID string
+}
+
+func (f *fleetFilters) loadInstallIDs(ctx *gin.Context, tx *gorm.DB, orgID, appID string) error {
+	return tx.Model(&app.Install{}).Where(app.Install{OrgID: orgID, AppID: appID}).
+		Scopes(require.CollectionScope(ctx, clause.Column{Name: "id"})).Pluck("id", &f.installIDs).Error
 }
 
 func (f fleetFilters) active() bool {
@@ -259,6 +269,9 @@ func fleetRolloutArgs(orgID, appID string, f fleetFilters) []any {
 }
 
 func fleetScopedSQL(view, orgID, appID string, f fleetFilters) (string, []any, error) {
+	if f.resourceType != "" {
+		f.componentID = ""
+	}
 	where, args, err := f.where()
 	if err != nil {
 		return "", nil, err
@@ -326,10 +339,13 @@ ORDER BY ranked.app_branch_id, ranked.app_branch_group, ranked.group_rank`, flee
 	return sql, append(args, perGroup), nil
 }
 
-func fleetInstallsSQL(view, orgID, appID string, f fleetFilters) (string, []any, error) {
-	scoped, args, err := fleetScopedSQL(view, orgID, appID, f)
+func fleetInstallsSQL(tx *gorm.DB, orgID, appID string, f fleetFilters) (string, []any, error) {
+	scoped, args, err := fleetScopedSQL(fleetViewName(tx), orgID, appID, f)
 	if err != nil {
 		return "", nil, err
+	}
+	if f.resourceType != "" {
+		scoped, args = f.matchResource(tx, orgID, scoped, args)
 	}
 	return fmt.Sprintf("SELECT * FROM (%s) fleet ORDER BY %s LIMIT ? OFFSET ?", scoped, fleetOrderBy), args, nil
 }
