@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/go-playground/validator/v10"
-	"github.com/google/go-github/v41/github"
+	"github.com/google/go-github/v50/github"
 	"github.com/stretchr/testify/assert"
 )
 
