@@ -445,6 +445,16 @@ credentials also need `aws-marketplace:DescribeEntity`. Running a release again 
 that are already copied and records the same image again without changing anything. Add `--dry-run` to see what would
 be copied and published.
 
+### What a runner still downloads from elsewhere
+
+The runner binary and its boot script ship inside the runner image, so they come from your add-on when you release it
+with `--runner`. At boot, the Marketplace runner template also installs `docker`, `jq`, `polkit` and
+`amazon-cloudwatch-agent` from the Amazon Linux package repositories.
+
+Your own app can add more, for example a Helm chart from a public repository or an image that isn't one of your
+components. Check your components and sandbox for these, and list every download from outside AWS Marketplace in your
+listing's usage instructions.
+
 ## Test as a buyer
 
 Sign in to the AWS console as an allowlisted buyer account, then:
