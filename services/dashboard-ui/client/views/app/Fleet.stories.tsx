@@ -5,6 +5,7 @@ export default {
 
 import { InstallView } from '@/views/install/InstallView'
 import { appFixture, appPath } from './app-fixtures'
+import { interactiveFleetBulkMoveFixture } from './fleet-bulk-move-fixture'
 
 const page = (state: string, query = '') => (
   <InstallView
@@ -32,3 +33,10 @@ export const BranchesWithoutInstallsBoard = () =>
   page('fleet-no-installs', '?view=board')
 
 export const Loading = () => page('fleet-loading')
+
+export const BulkMove = () => (
+  <InstallView
+    fixture={interactiveFleetBulkMoveFixture()}
+    path={appPath()}
+  />
+)

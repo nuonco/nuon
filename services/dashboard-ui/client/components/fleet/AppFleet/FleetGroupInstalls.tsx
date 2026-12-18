@@ -1,6 +1,5 @@
-import { Button } from '@/components/common/Button'
 import type { TAppFleetInstall } from '@/types'
-import { FleetInstallsTable } from './FleetInstallsTable'
+import { SelectableFleetInstalls } from './SelectableFleetInstalls'
 
 export interface IFleetGroupInstalls {
   installs: TAppFleetInstall[]
@@ -10,6 +9,10 @@ export interface IFleetGroupInstalls {
   isLoading?: boolean
   isLoadingMore?: boolean
   onLoadMore?: () => void
+  branchId?: string
+  branchName?: string
+  currentGroup?: string
+  onBulkMove?: (installs: TAppFleetInstall[]) => void
 }
 
 export const FleetGroupInstalls = ({
@@ -20,22 +23,23 @@ export const FleetGroupInstalls = ({
   isLoading,
   isLoadingMore,
   onLoadMore,
+  branchId,
+  branchName,
+  currentGroup,
+  onBulkMove,
 }: IFleetGroupInstalls) => (
-  <div className="flex flex-col gap-3">
-    <FleetInstallsTable
-      installs={installs}
-      orgId={orgId}
-      appId={appId}
-      labelColors={labelColors}
-      showLabels={false}
-      isLoading={isLoading}
-    />
-    {onLoadMore ? (
-      <div className="flex justify-center">
-        <Button onClick={onLoadMore} disabled={isLoadingMore}>
-          {isLoadingMore ? 'Loading…' : 'Load more'}
-        </Button>
-      </div>
-    ) : null}
-  </div>
+  <SelectableFleetInstalls
+    installs={installs}
+    orgId={orgId}
+    appId={appId}
+    labelColors={labelColors}
+    showLabels={false}
+    isLoading={isLoading}
+    isLoadingMore={isLoadingMore}
+    onLoadMore={onLoadMore}
+    branchId={branchId}
+    branchName={branchName}
+    currentGroup={currentGroup}
+    onBulkMove={onBulkMove}
+  />
 )
