@@ -9,7 +9,16 @@ SELECT
     COALESCE(conn.app_branch_id, '') AS app_branch_id,
     COALESCE(conn.app_branch_group, '') AS app_branch_group,
     health.status AS composite_health_status,
-    COALESCE(runner.status, 'deprovisioned') AS runner_status
+    COALESCE((
+        SELECT r.status
+        FROM runner_groups g
+        JOIN runners r ON r.runner_group_id = g.id AND r.deleted_at = 0
+        WHERE g.owner_id = i.id
+          AND g.owner_type = 'installs'
+          AND g.deleted_at = 0
+        ORDER BY r.created_at DESC
+        LIMIT 1
+    ), 'deprovisioned') AS runner_status
 FROM installs i
 LEFT JOIN LATERAL (
     SELECT c.app_branch_id, c.app_branch_group
@@ -34,16 +43,4 @@ LEFT JOIN LATERAL (
     WHERE ic.install_id = i.id
       AND ic.deleted_at = 0
 ) health ON true
-LEFT JOIN LATERAL (
-    SELECT r.status
-    FROM runner_groups g
-    JOIN runners r
-      ON r.runner_group_id = g.id
-     AND r.deleted_at = 0
-    WHERE g.owner_id = i.id
-      AND g.owner_type = 'installs'
-      AND g.deleted_at = 0
-    ORDER BY r.created_at DESC
-    LIMIT 1
-) runner ON true
 WHERE i.deleted_at = 0

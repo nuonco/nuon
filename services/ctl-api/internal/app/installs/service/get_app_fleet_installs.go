@@ -6,10 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
-	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/require"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db"
 )
@@ -26,6 +23,9 @@ const fleetDefaultPageLimit = 50
 // @Param					runner_status	query	string	false	"runner filter: active or not-active"
 // @Param					rollout			query	string	false	"rollout filter: applied, behind, or unknown"
 // @Param					component_id	query	string	false	"compare rollout on one component's applied config instead of the whole install"
+// @Param resource_type query string false "group distribution drill-down: component (requires component_id), sandbox or stack. Requires app_branch_id and app_branch_group. Rollout stays install-level."
+// @Param applied_run_id query string false "match this branch run's applied config, __unknown__ for no record or __unlinked__ for no tracked run"
+// @Param exclude_applied_run_id query string false "match known applied configs other than this branch run's config"
 // @Param					app_branch_id	query	string	false	"limit to one branch; __none__ for installs without a branch"
 // @Param					app_branch_group	query	string	false	"limit to one install group; __none__ for installs without a group"
 // @Param					offset			query	int		false	"offset of results to return"	Default(0)
@@ -62,6 +62,10 @@ func (s *service) GetAppFleetInstalls(ctx *gin.Context) {
 		return
 	}
 
+	if err := filters.parseResource(ctx, false); err != nil {
+		ctx.Error(err)
+		return
+	}
 	rows, err := s.getAppFleetInstalls(ctx, org.ID, currentApp.ID, filters)
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to get app fleet installs: %w", err))
@@ -84,12 +88,11 @@ func (s *service) getAppFleetInstalls(ctx *gin.Context, orgID, appID string, f f
 
 	var rows []fleetInstallRow
 	err := s.fleetTx(ctx, func(tx *gorm.DB) error {
-		if err := tx.Model(&app.Install{}).Where(app.Install{OrgID: orgID, AppID: appID}).
-			Scopes(require.CollectionScope(ctx, clause.Column{Name: "id"})).Pluck("id", &f.installIDs).Error; err != nil {
+		if err := f.loadInstallIDs(ctx, tx, orgID, appID); err != nil {
 			return err
 		}
 
-		sql, args, err := fleetInstallsSQL(fleetViewName(tx), orgID, appID, f)
+		sql, args, err := fleetInstallsSQL(tx, orgID, appID, f)
 		if err != nil {
 			return err
 		}
