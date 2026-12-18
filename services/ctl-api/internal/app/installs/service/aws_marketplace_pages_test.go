@@ -70,7 +70,7 @@ func TestMarketplacePageTemplateEscapes(t *testing.T) {
 	enrollment := &AWSMarketplaceEnrollment{
 		Status: AWSMarketplaceEnrollmentStatusReady, InstallID: "inst123", AccountID: "111122223333",
 		AgreementID: "agmt-1", ProductID: "prod-a", Region: "us-west-2", StackName: "nuon-install-1",
-		LaunchURL: "https://aws.amazon.com/marketplace/launch?agreementId=agmt-1&productId=prod-a",
+		LaunchURL: "https://us-east-1.console.aws.amazon.com/marketplace/subscriptions/prod-a/launch?agreementId=agmt-1",
 	}
 	views := []*marketplacePage{
 		{View: "message", Title: "t", Message: "<script>alert(1)</script>"},

@@ -225,8 +225,5 @@ func StackConsoleURL(region, stackName string) string {
 }
 
 func LaunchURL(productID, agreementID string) string {
-	return "https://aws.amazon.com/marketplace/launch?" + url.Values{
-		"agreementId": {agreementID},
-		"productId":   {productID},
-	}.Encode()
+	return "https://us-east-1.console.aws.amazon.com/marketplace/subscriptions/" + url.PathEscape(productID) + "/launch?" + url.Values{"agreementId": {agreementID}}.Encode()
 }
