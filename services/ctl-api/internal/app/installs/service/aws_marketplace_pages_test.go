@@ -62,6 +62,8 @@ func TestMarketplaceAppURLs(t *testing.T) {
 				"endpoint":      "acme-db.cluster-abc.us-east-1.rds.amazonaws.com",
 				"s3_endpoint":   "https://s3.us-east-1.amazonaws.com",
 				"lb_dns_url":    "acme-lb-123.us-east-1.elb.amazonaws.com",
+				"nlb_dns_url":   "acme-nlb-456.elb.us-east-1.amazonaws.com",
+				"gateway_url":   "https://abc123.execute-api.us-east-1.amazonaws.com",
 				"bucket_domain": "acme.s3.us-east-1.amazonaws.com",
 			}},
 		},
@@ -73,7 +75,7 @@ func TestMarketplaceAppURLs(t *testing.T) {
 			},
 		}},
 	})
-	require.Equal(t, []string{"https://api.acme.example.com", "https://app.acme.example.com", "https://acme-lb-123.us-east-1.elb.amazonaws.com"}, urls)
+	require.Equal(t, []string{"https://api.acme.example.com", "https://app.acme.example.com", "https://abc123.execute-api.us-east-1.amazonaws.com", "https://acme-lb-123.us-east-1.elb.amazonaws.com", "https://acme-nlb-456.elb.us-east-1.amazonaws.com"}, urls)
 }
 
 func TestMarketplacePageTemplateEscapes(t *testing.T) {

@@ -404,6 +404,26 @@ func (s *InstallsServiceTestSuite) TestAWSMarketplaceEndedPage() {
 	require.Equal(s.T(), http.StatusForbidden, rr.Code, rr.Body.String())
 }
 
+func (s *InstallsServiceTestSuite) TestAWSMarketplacePagesFindTheAgreementsApp() {
+	s.fakeSeller(&fakeMarketplaceSeller{})
+	s.sellApp(s.testApp.ID, s.testAppConfig.ID, nil)
+	install := s.marketplaceInstall()
+	for range 3 {
+		sibling := s.deps.Seeder.CreateApp(s.ctx, s.T())
+		s.sellApp(sibling.ID, s.deps.Seeder.CreateAppConfig(s.ctx, s.T(), sibling.ID).ID, nil)
+	}
+
+	for _, path := range []string{"/v1/aws-marketplace/launch", "/v1/aws-marketplace/fulfillment"} {
+		form := url.Values{marketplaceFormToken: {launchTestToken}, marketplaceFormAgreement: {launchTestAgreement}, marketplaceFormProduct: {s.launchProduct()}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		s.router.ServeHTTP(rr, req)
+		require.Equal(s.T(), http.StatusOK, rr.Code, path)
+		require.Contains(s.T(), rr.Body.String(), install.ID, path)
+	}
+}
+
 func TestMarketplaceLaunchRendersTheSameOnPageAndAPI(t *testing.T) {
 	sub := &marketplaceSubscription{accountID: launchTestAccount, agreementID: launchTestAgreement, productID: "prod-acme"}
 	steps := []marketplaceStep{{Label: "Connect", Class: "done"}, {Label: "Network", Class: "failed"}, {Label: "Deploy", Class: "wait"}}

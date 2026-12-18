@@ -273,6 +273,7 @@ func (s *service) marketplacePageSubscription(ctx *gin.Context) (*marketplaceSub
 		s.l.Warn("aws marketplace registration for an unknown product", zap.String("agreement_id", agreementID), zap.String("product_id", productID))
 		return nil, marketplaceErrorPage(awsmarketplace.ErrAgreementRejected)
 	}
+	candidates = s.marketplaceCandidatesForAgreement(ctx, candidates, agreementID)
 	sub, err := s.resolveMarketplaceSubscription(ctx, candidates, token, agreementID, productID)
 	if err != nil {
 		s.l.Warn("aws marketplace registration rejected", zap.String("agreement_id", agreementID), zap.String("product_id", productID), zap.Error(err))
@@ -288,6 +289,18 @@ func (s *service) marketplacePageSubscription(ctx *gin.Context) (*marketplaceSub
 		return nil, marketplaceErrorPage(err)
 	}
 	return sub, nil
+}
+
+// marketplaceCandidatesForAgreement narrows to the app that already holds the
+// agreement's install, because several apps can sell the same product.
+func (s *service) marketplaceCandidatesForAgreement(ctx context.Context, candidates []*app.AppAWSMarketplaceConfig, agreementID string) []*app.AppAWSMarketplaceConfig {
+	for _, cfg := range candidates {
+		install, err := s.helpers.MarketplaceInstallByAgreement(ctx, cfg.OrgID, agreementID)
+		if err == nil && install.AppID == cfg.AppID {
+			return []*app.AppAWSMarketplaceConfig{cfg}
+		}
+	}
+	return candidates
 }
 
 func (s *service) actAsMarketplaceAccount(ctx *gin.Context, orgID string) error {
@@ -647,12 +660,11 @@ func marketplaceAWSServiceHost(raw string) bool {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	for _, suffix := range []string{".amazonaws.com", ".amazonaws.com.cn"} {
-		if strings.HasSuffix(host, suffix) {
-			return !strings.HasSuffix(host, ".elb"+suffix)
-		}
+	if !strings.HasSuffix(host, ".amazonaws.com") && !strings.HasSuffix(host, ".amazonaws.com.cn") {
+		return false
 	}
-	return false
+	labels := strings.Split(host, ".")
+	return !slices.Contains(labels, "elb") && !slices.Contains(labels, "execute-api")
 }
 
 func marketplaceAppURLs(state map[string]any) []string {
@@ -666,14 +678,14 @@ func marketplaceAppURLs(state map[string]any) []string {
 		urls = append(urls, marketplacePublicURLs(sandbox["outputs"], "")...)
 	}
 	slices.SortFunc(urls, func(a, b string) int {
-		return cmp.Or(cmp.Compare(marketplaceLoadBalancerHost(a), marketplaceLoadBalancerHost(b)), strings.Compare(a, b))
+		return cmp.Or(cmp.Compare(marketplaceAWSHostRank(a), marketplaceAWSHostRank(b)), strings.Compare(a, b))
 	})
 	return slices.Compact(urls)
 }
 
-func marketplaceLoadBalancerHost(raw string) int {
+func marketplaceAWSHostRank(raw string) int {
 	u, err := url.Parse(raw)
-	if err != nil || !strings.Contains(strings.ToLower(u.Hostname()), ".elb.amazonaws.com") {
+	if err != nil || !strings.Contains(strings.ToLower(u.Hostname()), ".amazonaws.com") {
 		return 0
 	}
 	return 1
