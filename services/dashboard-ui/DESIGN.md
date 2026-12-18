@@ -287,9 +287,12 @@ inside `labelProps`:
   - A tab inside `Tabs` / `TabNav` → `tab`, set internally by those components. Never by hand.
   - `ghost` for an ordinary action (a submit, a create button, a row action) is a defect, not a
     lighter style — it reads as disabled or as chrome.
-- **Size:** every component with a `size` prop defaults to its default size. Passing `size` needs a
-  reason the change states (a dense table cell, a toolbar the design calls for) — "it looked too
-  big" is not one.
+- **Size:** every component with a `size` prop defaults to its default size. **Agents must never
+  pass `size` on `Button`** (`size="sm"`, `size="xs"`, etc.) unless a human explicitly asked for
+  that smaller size in the request. Toolbars, table chrome, bulk actions, and modals still use the
+  default. "It looked too big" / "dense UI" is not a reason. For other components, passing `size`
+  still needs a reason the change states. See [PATTERNS.md](./client/components/PATTERNS.md)
+  "Choosing a control".
 
 ### Button tooltips (disabled reasons + nudges)
 The `Button` owns its tooltip via `tooltipProps` — **never hand-wrap `<Tooltip>` around a `Button`,

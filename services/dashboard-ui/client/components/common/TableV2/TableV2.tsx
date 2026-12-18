@@ -9,11 +9,13 @@ import {
 import {
   flexRender,
   getCoreRowModel,
+  getFilteredRowModel,
   getSortedRowModel,
   useReactTable,
   type Cell,
   type Column,
   type ColumnDef,
+  type FilterFn,
   type Row,
   type RowData,
   type SortingState,
@@ -25,6 +27,13 @@ import { EmptyState, type IEmptyState } from '@/components/common/EmptyState'
 import { Icon } from '@/components/common/Icon'
 import { LabeledValue } from '@/components/common/LabeledValue'
 import { Pagination, type IPagination } from '@/components/common/Pagination'
+import { SearchInput } from '@/components/common/SearchInput'
+import {
+  selectColumn,
+  SelectionToolbar,
+  useTableSelection,
+  type TTableSelectionProps,
+} from '@/components/common/table-selection'
 import { Text } from '@/components/common/Text'
 import { ToggleButton } from '@/components/common/ToggleButton'
 import { usePagination } from '@/hooks/use-pagination'
@@ -34,7 +43,13 @@ import { cn } from '@/utils/classnames'
 import type { TTableView } from '@/utils/table-settings-utils'
 import { ColumnSettings } from './ColumnSettings'
 
-export type TTableV2CardSlot = 'title' | 'status' | 'field' | 'actions' | 'hidden'
+export type TTableV2CardSlot =
+  | 'title'
+  | 'status'
+  | 'field'
+  | 'actions'
+  | 'select'
+  | 'hidden'
 
 declare module '@tanstack/react-table' {
   interface ColumnMeta<TData extends RowData, TValue> {
@@ -45,7 +60,10 @@ declare module '@tanstack/react-table' {
   }
 }
 
-export interface ITableV2<TData extends object> {
+export type TTableSearchMode = 'url' | 'local'
+
+export interface ITableV2<TData extends object>
+  extends TTableSelectionProps<TData> {
   className?: string
   columns: ColumnDef<TData, any>[]
   data: TData[]
@@ -57,8 +75,25 @@ export interface ITableV2<TData extends object> {
   isLoading?: boolean
   loadingRows?: number
   pagination?: Omit<IPagination, 'position'>
+  searchMode?: TTableSearchMode
   searchPlaceholder?: string
   tableId: string
+}
+
+const localSearchFilter: FilterFn<any> = (row, _columnId, filterValue) => {
+  const query = String(filterValue ?? '')
+    .trim()
+    .toLowerCase()
+  if (!query) return true
+  return Object.values(row.original as Record<string, unknown>).some(
+    (value) => {
+      if (value == null) return false
+      if (typeof value === 'object') {
+        return JSON.stringify(value).toLowerCase().includes(query)
+      }
+      return String(value).toLowerCase().includes(query)
+    }
+  )
 }
 
 const columnMeta = <TData,>(column: Column<TData, unknown>) =>
@@ -124,27 +159,37 @@ const GridCard = <TData,>({ row }: { row: Row<TData> }) => {
   const status = slots.get('status') ?? []
   const fields = slots.get('field') ?? []
   const actions = slots.get('actions') ?? []
+  const select = slots.get('select') ?? []
 
   return (
     <Card className="@container h-full gap-4 p-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          {title.map((cell) => (
-            <div key={cell.id} className="min-w-0">
-              {renderCell(cell)}
-            </div>
-          ))}
-        </div>
-        {status.length || actions.length ? (
-          <div className="flex shrink-0 items-center gap-2">
-            {status.map((cell) => (
-              <div key={cell.id}>{renderCell(cell)}</div>
-            ))}
-            {actions.map((cell) => (
+      <div className="flex items-start gap-3">
+        {select.length ? (
+          <div className="flex shrink-0 items-start pt-0.5">
+            {select.map((cell) => (
               <div key={cell.id}>{renderCell(cell)}</div>
             ))}
           </div>
         ) : null}
+        <div className="flex min-w-0 flex-1 items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            {title.map((cell) => (
+              <div key={cell.id} className="min-w-0">
+                {renderCell(cell)}
+              </div>
+            ))}
+          </div>
+          {status.length || actions.length ? (
+            <div className="flex shrink-0 items-center gap-2">
+              {status.map((cell) => (
+                <div key={cell.id}>{renderCell(cell)}</div>
+              ))}
+              {actions.map((cell) => (
+                <div key={cell.id}>{renderCell(cell)}</div>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
       {fields.length ? (
         <div className="grid grid-cols-1 gap-4 @xs:grid-cols-2">
@@ -206,17 +251,56 @@ export function TableV2Base<TData extends object>({
   isLoading = false,
   loadingRows = 5,
   pagination,
+  searchMode = 'url',
   searchPlaceholder,
   tableId,
+  selectable = false,
+  getRowId,
+  selectedIds,
+  onSelectedIdsChange,
+  selectionActions,
 }: ITableV2<TData>) {
   const { isPaginating, setIsPaginating } = usePagination()
   const [sorting, setSorting] = useState<SortingState>(initialSorting)
+  const [localSearch, setLocalSearch] = useState('')
   const [containerRef, containerWidth] = useContainerWidth()
+  const selection = useTableSelection({
+    data,
+    selectable,
+    getRowId,
+    selectedIds,
+    onSelectedIdsChange,
+  })
+  const useLocalSearch = enableSearch && searchMode === 'local'
+
+  const resolvedColumns = useMemo(() => {
+    if (!selectable || !getRowId) return columns
+    return [
+      selectColumn<TData>({
+        selectedIds: selection.selectedIds,
+        allSelected: selection.allSelected,
+        someSelected: selection.someSelected,
+        getRowId,
+        onToggle: selection.toggle,
+        onToggleAll: selection.toggleAll,
+      }),
+      ...columns,
+    ]
+  }, [
+    columns,
+    selectable,
+    getRowId,
+    selection.selectedIds,
+    selection.allSelected,
+    selection.someSelected,
+    selection.toggle,
+    selection.toggleAll,
+  ])
 
   const defaultVisibility = useMemo<VisibilityState>(
     () =>
       Object.fromEntries(
-        columns
+        resolvedColumns
           .map((column) => {
             const id =
               column.id ??
@@ -226,16 +310,21 @@ export function TableV2Base<TData extends object>({
           })
           .filter(([id]) => id)
       ),
-    [columns]
+    [resolvedColumns]
   )
 
   const settings = useTableSettings(tableId, defaultVisibility)
 
   const table = useReactTable({
     data,
-    columns,
-    state: { sorting, columnVisibility: settings.columnVisibility },
+    columns: resolvedColumns,
+    state: {
+      sorting,
+      columnVisibility: settings.columnVisibility,
+      globalFilter: useLocalSearch ? localSearch : undefined,
+    },
     onSortingChange: enableSorting ? setSorting : undefined,
+    onGlobalFilterChange: useLocalSearch ? setLocalSearch : undefined,
     onColumnVisibilityChange: (updater) =>
       settings.setColumnVisibility(
         typeof updater === 'function'
@@ -243,7 +332,10 @@ export function TableV2Base<TData extends object>({
           : updater
       ),
     getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: useLocalSearch ? getFilteredRowModel() : undefined,
     getSortedRowModel: enableSorting ? getSortedRowModel() : undefined,
+    globalFilterFn: useLocalSearch ? localSearchFilter : undefined,
+    getRowId: getRowId ? (row) => getRowId(row) : undefined,
   })
 
   useEffect(() => {
@@ -303,25 +395,50 @@ export function TableV2Base<TData extends object>({
   const hasPagination = Boolean(
     pagination && (pagination.hasNext || pagination.offset !== 0)
   )
+  const hasSelectionChrome = selectable && selection.selectionCount > 0
+  const hasLeftChrome = enableSearch || hasSelectionChrome
 
   return (
     <div
       ref={containerRef}
       data-table-view={view}
-      className="flex w-full min-w-0 flex-col gap-4 md:gap-6"
+      className="flex w-full min-w-0 flex-col gap-3"
     >
-      <div className="flex flex-row flex-wrap items-center justify-between gap-4">
-        {enableSearch ? (
-          <DebouncedSearchInput
-            labelClassName="w-full md:w-fit"
-            className="w-full md:w-fit"
-            placeholder={searchPlaceholder}
-          />
+      <div className="flex flex-row flex-wrap items-center justify-between gap-3">
+        {hasLeftChrome ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {enableSearch ? (
+              useLocalSearch ? (
+                <SearchInput
+                  labelClassName="w-full md:w-fit"
+                  className="w-full md:w-fit"
+                  placeholder={searchPlaceholder}
+                  value={localSearch}
+                  onChange={setLocalSearch}
+                />
+              ) : (
+                <DebouncedSearchInput
+                  labelClassName="w-full md:w-fit"
+                  className="w-full md:w-fit"
+                  placeholder={searchPlaceholder}
+                />
+              )
+            ) : null}
+            {hasSelectionChrome ? (
+              <SelectionToolbar
+                selectionCount={selection.selectionCount}
+                selectedIds={selection.selectedIds}
+                selectedRows={selection.selectedRows}
+                clearSelection={selection.clearSelection}
+                selectionActions={selectionActions}
+              />
+            ) : null}
+          </div>
         ) : null}
         <div
-          className={cn('flex flex-wrap items-center gap-4', {
-            'w-full justify-end': !enableSearch,
-            'w-full md:w-fit': enableSearch,
+          className={cn('flex flex-wrap items-center gap-3', {
+            'w-full justify-end': !hasLeftChrome,
+            'w-full md:w-fit': hasLeftChrome,
           })}
         >
           {filterActions}
