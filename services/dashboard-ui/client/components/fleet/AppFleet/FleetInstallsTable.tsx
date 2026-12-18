@@ -7,8 +7,10 @@ import { Link } from '@/components/common/Link'
 import { Status } from '@/components/common/Status'
 import { Table } from '@/components/common/Table'
 import { Text } from '@/components/common/Text'
+import type { TTableSelectionProps } from '@/components/common/table-selection'
 import { useInstallHref } from '@/hooks/use-install-path'
 import type { TAppFleetInstall } from '@/types'
+import { FleetInstallContextTooltip } from './FleetInstallContextTooltip'
 import { NO_SIGNAL, ROLLOUT_OPTIONS } from './fleet-utils'
 
 const Missing = () => <Icon variant="MinusIcon" />
@@ -26,21 +28,31 @@ const InstallName = ({
   install,
   orgId,
   appId,
+  labelColors,
 }: {
   install: TAppFleetInstall
   orgId?: string
   appId?: string
+  labelColors?: Record<string, string>
 }) => {
   const installHref = useInstallHref()
   return (
     <span>
-      <Text variant="body">
+      <Text variant="body" className="inline-flex items-center gap-1.5">
         <Link
           href={installHref({ orgId, appId, installId: install.id })}
           variant="inline"
         >
           {install.name}
         </Link>
+        <FleetInstallContextTooltip
+          install={install}
+          labelColors={labelColors}
+        >
+          <span className="inline-flex cursor-default">
+            <Icon variant="InfoIcon" size={12} theme="neutral" />
+          </span>
+        </FleetInstallContextTooltip>
       </Text>
       <ID>{install.id}</ID>
     </span>
@@ -61,9 +73,15 @@ const buildColumns = ({
   {
     accessorKey: 'name',
     header: 'Install name',
-    meta: { className: 'w-1/4' },
+    enableHiding: false,
+    meta: { className: 'w-1/4', card: 'title' },
     cell: (info) => (
-      <InstallName install={info.row.original} orgId={orgId} appId={appId} />
+      <InstallName
+        install={info.row.original}
+        orgId={orgId}
+        appId={appId}
+        labelColors={labelColors}
+      />
     ),
   },
   {
@@ -77,6 +95,7 @@ const buildColumns = ({
     id: 'health',
     header: 'Health',
     enableSorting: false,
+    meta: { card: 'status' },
     cell: (info) => {
       const health = info.row.original.health
       return !health || health === NO_SIGNAL ? (
@@ -123,7 +142,8 @@ const buildColumns = ({
     : []),
 ]
 
-export interface IFleetInstallsTable {
+export interface IFleetInstallsTable
+  extends TTableSelectionProps<TAppFleetInstall> {
   installs: TAppFleetInstall[]
   orgId?: string
   appId?: string
@@ -139,12 +159,25 @@ export const FleetInstallsTable = ({
   labelColors,
   showLabels = true,
   isLoading,
+  selectable,
+  getRowId,
+  selectedIds,
+  onSelectedIdsChange,
+  selectionActions,
 }: IFleetInstallsTable) => (
   <Table<TAppFleetInstall>
+    tableId={showLabels ? 'fleet-installs' : 'fleet-group-installs'}
     columns={buildColumns({ orgId, appId, labelColors, showLabels })}
     data={installs}
-    enableSearch={false}
+    enableSearch
+    searchMode="local"
+    searchPlaceholder="Search installs..."
     enableSorting={false}
     isLoading={isLoading}
+    selectable={selectable}
+    getRowId={getRowId}
+    selectedIds={selectedIds}
+    onSelectedIdsChange={onSelectedIdsChange}
+    selectionActions={selectionActions}
   />
 )
