@@ -119,27 +119,38 @@ Use this when you want Compose + env files without `nuon-local init` / Tailscale
 
 | File | Role |
 | --- | --- |
-| `compose.static.yaml` | Same stack as `compose.yaml`, with service `env_file` pointing at `.env.defaults` then `.env.local` |
-| `.env.defaults` | Shareable defaults (DB, middleware, fake OIDC, local storage, localhost URLs, empty GitHub App) |
-| `.env.local.example` | Template for per-machine overrides — copy to `.env.local` (gitignored) |
+| `compose.static.yaml` | Same stack as `compose.yaml`; services load `.env.defaults`, then optional `.env.local` |
+| `.env.defaults` | Shareable local-eval defaults (DB, middleware, fake OIDC, fixed session key + registry token, local storage, localhost URLs, empty GitHub App) |
+| `.env.local.example` | Optional per-machine overlays — copy to gitignored `.env.local` when needed |
+
+Auth session key, OIDC client secret, and embedded registry token are fixed in `.env.defaults` for local eval (not rotated per machine). Do not reuse them outside this stack.
 
 ### Prerequisites for the static path
 
 1. **Docker Compose** (OrbStack or Docker Desktop).
-2. **Create `.env.local`** once next to the compose file:
+2. **Optional `.env.local`** — only for overlays (phone-home, temporary image pin, GitHub App). Copy when needed:
    ```bash
    cd bins/nuon-local
    cp .env.local.example .env.local
-   openssl rand -hex 32   # paste into NUON_AUTH_SESSION_KEY
    ```
-   `NUON_AUTH_SESSION_KEY` is required (encrypts auth cookies). Compose fails if `.env.local` is missing because services list it as an `env_file`.
+   Compose treats `.env.local` as optional (`required: false`). If you pass `--env-file .env.local` on the CLI, the file must exist.
 3. **Phone-home / public URLs** (only if cloud installs must reach your laptop) — follow [Tailscale Funnel setup](#tailscale-funnel-setup), then set the four URL keys in `.env.local`. Local-only use can leave them unset (localhost defaults in `.env.defaults`).
 4. **Optional GitHub App** — for private repos only, set both `GITHUB_APP_ID` and `GITHUB_APP_KEY` in `.env.local` (both together, or leave empty).
-5. **Optional image pins** — set `CTL_API_IMAGE` / `DASHBOARD_UI_IMAGE` / `RUNNER_IMAGE` in `.env.local` if you are not using the compose `:main` fallbacks.
+5. **Temporary: pin a local `ctl-api` image** — published `public.ecr.aws/p7e3r5y0/ctl-api:main` does not yet accept empty GitHub App credentials or `BLOB_STORAGE_PROVIDER=filesystem`. Until those ctl-api changes land on `:main` (or a promoted release), build from this tree and point Compose at the local tag:
+   ```bash
+   # from mono / your usual local build path
+   nuonctl builds target ctl-api --target final
+   # → tags/pushes locally as dev.nuon.co/ctl-api:final
+   ```
+   In `.env.local`:
+   ```bash
+   CTL_API_IMAGE=dev.nuon.co/ctl-api:final
+   ```
+   Remove this override once `:main` (or your pinned release) includes those changes. Dashboard/runner can stay on the compose `:main` fallbacks unless you need to pin them too.
 
 ### Bring-up
 
-From `bins/nuon-local`:
+From `bins/nuon-local` (add `--env-file .env.local` when that file exists):
 
 ```bash
 docker compose -p nuon-local -f compose.static.yaml \
@@ -148,13 +159,13 @@ docker compose -p nuon-local -f compose.static.yaml \
   up -d
 ```
 
-After changing `.env.local` (URLs, GitHub App, session key), recreate the ctl-api services so they reload env:
+After changing `.env.local` (URLs, GitHub App, `CTL_API_IMAGE`), recreate the ctl-api services so they reload env / pick up a new image:
 
 ```bash
 docker compose -p nuon-local -f compose.static.yaml \
   --env-file .env.defaults \
   --env-file .env.local \
-  up -d --force-recreate ctl-api-startup ctl-api ctl-api-worker
+  up -d --force-recreate ctl-api-startup ctl-api ctl-api-worker registry
 ```
 
 Do not run the CLI path and the static path against the same ports at once. Prefer one project (`-p nuon-local`) and one compose file per machine.
@@ -287,5 +298,5 @@ Interactive `init` (run in a terminal) asks where to store images and files. Cho
 
 - **Runner container**: may still need a pre-seeded runner ID/token for non-sandbox paths; `run-local` is wired for sandbox installs.
 - **GitHub App**: empty `GITHUB_APP_ID` / `GITHUB_APP_KEY` are enough for public-repo and local-only flows. Private-repo App integrations need a real App in `.env` / `.env.local` (both set together).
-- **Static path**: no Tailscale Funnel auto-detect and no generated secrets — set `NUON_AUTH_SESSION_KEY` and phone-home URLs in `.env.local` yourself (see [Static compose](#static-compose-files-only)).
-- **Published `:main` images** may lag branch changes (empty GitHub + filesystem blobs). Pin a local build with `CTL_API_IMAGE` when needed.
+- **Static path**: no Tailscale Funnel auto-detect — set phone-home URLs in `.env.local` when needed (see [Static compose](#static-compose-files-only) and [Tailscale Funnel setup](#tailscale-funnel-setup)).
+- **Temporary `CTL_API_IMAGE` pin**: published `:main` still rejects empty GitHub + filesystem blobs. Use a local `dev.nuon.co/ctl-api:final` build (see static-path prereq §5) until those ctl-api changes land; then drop the override.
