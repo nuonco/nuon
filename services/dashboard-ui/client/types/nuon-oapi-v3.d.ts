@@ -4922,6 +4922,8 @@ export interface components {
       created_by_id?: string;
       id?: string;
       log_stream?: components["schemas"]["app.LogStream"];
+      marketplace_digest?: string;
+      marketplace_repository?: string;
       runner_job?: components["schemas"]["app.RunnerJob"];
       source_checksum?: string;
       source_identity?: components["schemas"]["sourceidentity.Identity"];
