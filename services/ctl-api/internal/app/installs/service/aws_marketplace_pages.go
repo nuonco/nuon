@@ -201,6 +201,11 @@ func marketplaceErrorPage(err error) *marketplacePage {
 			Status: http.StatusForbidden, View: "message", Title: "This link does not match your subscription",
 			Message: "Go back to AWS Marketplace, open your subscription, and choose Set up your account again.",
 		}
+	case errors.Is(err, errMarketplaceInstallOtherApp):
+		return &marketplacePage{
+			Status: http.StatusConflict, View: "message", Title: "This subscription is set up elsewhere",
+			Message: "Your subscription is already linked to another app from this seller. Contact the seller's support with your AWS account ID.",
+		}
 	}
 	return &marketplacePage{
 		Status: http.StatusInternalServerError, View: "message", Title: "We could not set up your install",
@@ -407,6 +412,9 @@ func (s *service) AWSMarketplaceLaunch(ctx *gin.Context) {
 		LaunchURL:   awsmarketplace.LaunchURL(sub.productID, sub.agreementID),
 	}
 	install, err := s.existingMarketplaceInstall(ctx, sub)
+	if err == nil && install != nil && install.AppID != sub.cfg.AppID {
+		err = errMarketplaceInstallOtherApp
+	}
 	if err != nil {
 		s.renderMarketplacePage(ctx, marketplaceErrorPage(err))
 		return
