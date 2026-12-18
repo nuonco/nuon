@@ -212,7 +212,7 @@ func (s *InstallsServiceTestSuite) TestLaunchAWSMarketplaceSubscriptionRunnerDow
 func (s *InstallsServiceTestSuite) TestLaunchAWSMarketplaceSubscriptionRejects() {
 	s.fakeSeller(&fakeMarketplaceSeller{})
 	s.sellApp(s.testApp.ID, s.testAppConfig.ID, nil)
-	s.marketplaceInstall()
+	install := s.marketplaceInstall()
 
 	rr := s.makeRequest(http.MethodPost, "/v1/apps/"+s.testApp.ID+"/aws-marketplace/launch", LaunchAWSMarketplaceSubscriptionRequest{
 		RegistrationToken: "forged", AgreementID: launchTestAgreement,
@@ -228,6 +228,15 @@ func (s *InstallsServiceTestSuite) TestLaunchAWSMarketplaceSubscriptionRejects()
 	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
 	require.Equal(s.T(), AWSMarketplaceLaunchStatusInstallNotFound, out.Status, "another app's install stays hidden")
 	require.Empty(s.T(), out.InstallID)
+
+	rr = s.makeRequest(http.MethodPost, "/v1/apps/"+sibling.ID+"/aws-marketplace/enroll", EnrollAWSMarketplaceSubscriptionRequest{
+		RegistrationToken: launchTestToken, AgreementID: launchTestAgreement, Region: "us-east-1",
+	})
+	require.Equal(s.T(), http.StatusConflict, rr.Code, rr.Body.String())
+	require.NotContains(s.T(), rr.Body.String(), install.ID, "enroll does not reveal another app's install")
+	var installs int64
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Install{}).Where(app.Install{AppID: sibling.ID}).Count(&installs).Error)
+	require.Zero(s.T(), installs, "enroll creates no second install for the agreement")
 
 	otherCtx := cctx.SetAccountContext(context.Background(), s.testAcc)
 	otherOrg := s.deps.Seeder.CreateOrg(otherCtx, s.T())

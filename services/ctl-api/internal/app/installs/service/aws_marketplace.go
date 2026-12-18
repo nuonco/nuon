@@ -83,9 +83,13 @@ func marketplaceUserError(err error) error {
 		return stderr.ErrUser{Err: err, Description: "the AWS Marketplace registration token is invalid or expired"}
 	case errors.Is(err, awsmarketplace.ErrAgreementRejected):
 		return stderr.ErrAuthorization{Err: err, Description: "the AWS Marketplace agreement does not belong to this account or is not active"}
+	case errors.Is(err, errMarketplaceInstallOtherApp):
+		return stderr.ErrConflict{Err: err, Description: "this AWS Marketplace agreement is already set up by another app"}
 	}
 	return err
 }
+
+var errMarketplaceInstallOtherApp = errors.New("the agreement's install belongs to another app")
 
 // resolveMarketplaceSubscription trusts nothing in the request beyond the
 // registration token: the token names the buyer account, and the seller's
@@ -371,6 +375,9 @@ func (s *service) enrollMarketplaceSubscription(ctx *gin.Context, sub *marketpla
 		if err != nil {
 			return nil, fmt.Errorf("unable to reload install: %w", err)
 		}
+	}
+	if install.AppID != sub.cfg.AppID {
+		return nil, errMarketplaceInstallOtherApp
 	}
 	if err := s.ensureMarketplaceProvisioned(ctx, install, len(sub.cfg.LaunchInputs) > 0); err != nil {
 		return nil, err
