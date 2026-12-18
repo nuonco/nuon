@@ -1,6 +1,7 @@
 package activities
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
 
@@ -18,7 +20,7 @@ func TestWaitForMarketplaceOCIArtifact(t *testing.T) {
 		second  ResolveMarketplaceOCIArtifactResponse
 		wantErr string
 	}{
-		"published":          {second: ResolveMarketplaceOCIArtifactResponse{CopySource: true}},
+		"published":          {second: ResolveMarketplaceOCIArtifactResponse{CopySource: true, Outputs: state.OCIArtifactOutputs{Repository: "709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/api", Digest: "sha256:abc"}}},
 		"pending disappears": {wantErr: "without a published image"},
 		"timeout":            {second: ResolveMarketplaceOCIArtifactResponse{Pending: true}, wantErr: "timed out"},
 	} {
@@ -27,7 +29,13 @@ func TestWaitForMarketplaceOCIArtifact(t *testing.T) {
 			env := suite.NewTestWorkflowEnvironment()
 			env.SetWorkerOptions(worker.Options{DeadlockDetectionTimeout: time.Minute})
 			resolve := new(Activities).ResolveMarketplaceOCIArtifact
-			env.OnActivity(resolve, mock.Anything, mock.Anything).Return(&ResolveMarketplaceOCIArtifactResponse{Pending: true}, nil).Once()
+			env.OnActivity(resolve, mock.Anything, mock.Anything).Return(&ResolveMarketplaceOCIArtifactResponse{Pending: true, ChangeSetID: "cs-1"}, nil).Once()
+			var statuses []string
+			env.OnActivity(new(Activities).UpdateDeployStatus, mock.Anything, mock.Anything).Return(func(_ context.Context, req UpdateDeployStatusRequest) error {
+				require.Equal(t, "deploy", req.DeployID)
+				statuses = append(statuses, req.StatusDescription)
+				return nil
+			})
 			env.OnActivity(resolve, mock.Anything, mock.Anything).Return(&tc.second, nil).Once()
 			env.ExecuteWorkflow(WaitForMarketplaceOCIArtifact, &ResolveMarketplaceOCIArtifactRequest{InstallDeployID: "deploy", InstallID: "install"}, 30*time.Second)
 			env.AssertExpectations(t)
@@ -38,6 +46,10 @@ func TestWaitForMarketplaceOCIArtifact(t *testing.T) {
 			var res ResolveMarketplaceOCIArtifactResponse
 			require.NoError(t, env.GetWorkflowResult(&res))
 			require.True(t, res.CopySource)
+			require.Equal(t, []string{
+				"waiting for AWS Marketplace to scan change set cs-1 before syncing",
+				"copying from AWS Marketplace 709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/api@sha256:abc",
+			}, statuses)
 		})
 	}
 }
