@@ -98,7 +98,7 @@ func (s *service) RunnerAuthAWSIID(ctx *gin.Context) {
 		return
 	}
 
-	runner, err := s.getRunnerWithGroup(ctx.Request.Context(), req.RunnerID)
+	runner, err := s.getRunnerWithGroupSettings(ctx.Request.Context(), req.RunnerID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			s.l.Warn("runner auth iid: runner not found", zap.String("runner_id", req.RunnerID))
@@ -113,6 +113,9 @@ func (s *service) RunnerAuthAWSIID(ctx *gin.Context) {
 		return
 	}
 	metricTags["runner_id"] = runner.ID
+	if s.refuseWeakerAWSAuth(ctx, metricTags, runner) {
+		return
+	}
 
 	reqCtx := ctx.Request.Context()
 	install, err := s.getInstallByRunnerGroup(reqCtx, &runner.RunnerGroup)

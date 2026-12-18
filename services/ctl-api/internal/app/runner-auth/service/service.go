@@ -13,6 +13,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/api"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/features"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/workloadjwt"
 )
 
@@ -25,6 +26,7 @@ type Params struct {
 	Cfg        *internal.Config
 	AcctClient *account.Client
 	MW         metrics.Writer
+	Features   *features.Features
 }
 
 type service struct {
@@ -36,6 +38,7 @@ type service struct {
 	mw          metrics.Writer
 	certStore   *runneraws.IIDCertStore
 	workloadJWT *workloadjwt.Verifier
+	features    *features.Features
 }
 
 var _ api.Service = (*service)(nil)
@@ -62,6 +65,7 @@ func New(params Params) *service {
 		mw:          params.MW,
 		certStore:   certStore,
 		workloadJWT: workloadjwt.NewVerifier(),
+		features:    params.Features,
 	}
 }
 
