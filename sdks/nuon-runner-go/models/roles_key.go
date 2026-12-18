@@ -57,6 +57,9 @@ const (
 	// RolesKeyLogStream captures enum value "log_stream"
 	RolesKeyLogStream RolesKey = "log_stream"
 
+	// RolesKeyMarketplaceSignup captures enum value "marketplace_signup"
+	RolesKeyMarketplaceSignup RolesKey = "marketplace_signup"
+
 	// RolesKeyOrgAdmin captures enum value "org_admin"
 	RolesKeyOrgAdmin RolesKey = "org_admin"
 
@@ -90,7 +93,7 @@ var rolesKeyEnum []any
 
 func init() {
 	var res []RolesKey
-	if err := json.Unmarshal([]byte(`["app_admin","app_editor","app_reader","install_admin","install_editor","install_reader","job_install","job_runner","log_stream","org_admin","org_editor","org_reader","phone_home","runner","runner_install","runner_job","stack","telemetry_collector"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app_admin","app_editor","app_reader","install_admin","install_editor","install_reader","job_install","job_runner","log_stream","marketplace_signup","org_admin","org_editor","org_reader","phone_home","runner","runner_install","runner_job","stack","telemetry_collector"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

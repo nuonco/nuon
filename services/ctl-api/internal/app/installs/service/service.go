@@ -118,8 +118,8 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 	{
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/installs", s.GetAppInstalls)
 		s.POST(require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)), "/installs", s.CreateInstall, api.APIContextTypePublic, true) // Deprecated
-		require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/aws-marketplace/enroll", s.EnrollAWSMarketplaceSubscription)
-		require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/aws-marketplace/launch", s.LaunchAWSMarketplaceSubscription)
+		require.NativeRoute(apps, require.Point(permissions.MarketplaceSignup, s.installCreationTarget)).POST("/aws-marketplace/enroll", s.EnrollAWSMarketplaceSubscription)
+		require.NativeRoute(apps, require.Point(permissions.MarketplaceSignup, s.installCreationTarget)).POST("/aws-marketplace/launch", s.LaunchAWSMarketplaceSubscription)
 
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet", s.GetAppFleet)
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet/resource-distribution", s.GetAppFleetResourceDistribution)

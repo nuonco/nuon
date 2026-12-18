@@ -43,6 +43,7 @@ const (
 	PolicyAnalyticsRead    OperationID = "policy_analytics.read"
 	AppBundleRead          OperationID = "app.bundle.read"
 	AppBundleCreate        OperationID = "app.bundle.create"
+	MarketplaceSignup      OperationID = "app.marketplace.signup"
 	AppBundleDownload      OperationID = "app.bundle.download"
 	QueueRead              OperationID = "queue.read"
 	QueueGraphRead         OperationID = "queue.graph.read"
@@ -140,6 +141,7 @@ func buildDefaultCatalog() (*Catalog, error) {
 		{ID: PolicyReportRead, Domain: DomainObservability, Title: "Read policy reports", Description: "Read and export policy validation reports for builds, deploys and sandbox runs.", Scopes: install, Targets: []ResourceKind{KindOperation}},
 		{ID: PolicyAnalyticsRead, Domain: DomainObservability, Title: "Read policy analytics", Description: "Read aggregate policy results across an app and its installs. Not available at install scope.", Scopes: app, Targets: []ResourceKind{KindApp}},
 		{ID: AppBundleRead, Domain: DomainApps, Title: "Read app bundle metadata", Description: "Read publish status and version metadata for app bundles without downloading archives.", Scopes: app, Targets: []ResourceKind{KindApp}},
+		{ID: MarketplaceSignup, Domain: DomainInstalls, Title: "Sign up AWS Marketplace buyers", Description: "Verify an AWS Marketplace buyer's registration token, create the install for their agreement and launch it. Only buyers with an active agreement for the app's product get an install.", Scopes: app, Targets: []ResourceKind{KindApp}},
 		{ID: AppBundleCreate, Domain: DomainApps, Title: "Create app bundles", Description: "Publish a bundle archive from an app's pinned configuration and build artifacts.", Scopes: app, Targets: []ResourceKind{KindApp}},
 		{ID: AppBundleDownload, Domain: DomainApps, Title: "Download app bundles", Description: "Generate a time-limited download URL for an app bundle archive.", Scopes: app, Targets: []ResourceKind{KindApp}},
 		{ID: QueueRead, Domain: DomainInstalls, Title: "Read queues", Description: "Read execution queues, status and queued signals for scoped resources.", Scopes: install, Targets: []ResourceKind{KindOperation}},

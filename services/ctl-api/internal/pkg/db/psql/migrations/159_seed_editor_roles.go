@@ -27,6 +27,10 @@ func (m *Migrations) Migration159SeedEditorRoles(ctx context.Context, db *gorm.D
 		UpdateColumn("description", installEditor.Description).Error; err != nil {
 		return fmt.Errorf("update install editor description: %w", err)
 	}
+	return m.seedStandardRoles(ctx, db)
+}
+
+func (m *Migrations) seedStandardRoles(ctx context.Context, db *gorm.DB) error {
 	client := authz.New(authz.Params{DB: db})
 	for lastID := ""; ; {
 		var ids []string

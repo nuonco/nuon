@@ -36,6 +36,9 @@ const (
 	// PermissionsBundleIDAppEditor captures enum value "app:editor"
 	PermissionsBundleIDAppEditor PermissionsBundleID = "app:editor"
 
+	// PermissionsBundleIDAppMarketplaceSignup captures enum value "app:marketplace_signup"
+	PermissionsBundleIDAppMarketplaceSignup PermissionsBundleID = "app:marketplace_signup"
+
 	// PermissionsBundleIDAppRead captures enum value "app:read"
 	PermissionsBundleIDAppRead PermissionsBundleID = "app:read"
 
@@ -108,7 +111,7 @@ var permissionsBundleIdEnum []any
 
 func init() {
 	var res []PermissionsBundleID
-	if err := json.Unmarshal([]byte(`["app:admin","app:editor","app:read","app_definition:read","app_definition:write","collector:protocol","install:admin","install:editor","install:read","install:write","job_install:protocol","job_runner:protocol","log_writer:protocol","org:edit","org:read","org:write","org_access:read","org_reader:compatibility","phone_home:protocol","runner:protocol","runner_install:protocol","runner_job:protocol","runner_job:read","stack:protocol"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["app:admin","app:editor","app:marketplace_signup","app:read","app_definition:read","app_definition:write","collector:protocol","install:admin","install:editor","install:read","install:write","job_install:protocol","job_runner:protocol","log_writer:protocol","org:edit","org:read","org:write","org_access:read","org_reader:compatibility","phone_home:protocol","runner:protocol","runner_install:protocol","runner_job:protocol","runner_job:read","stack:protocol"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
