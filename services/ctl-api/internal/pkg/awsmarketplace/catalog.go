@@ -260,6 +260,9 @@ func ContainerVersionChange(productID string, v ContainerVersion) (Change, error
 		if !strings.HasPrefix(img, app.AWSMarketplaceECRDomain+"/") {
 			return Change{}, fmt.Errorf("image %s is not in the AWS Marketplace registry %s", img, app.AWSMarketplaceECRDomain)
 		}
+		if tag := marketplaceImageTag(img); tag == "" || strings.EqualFold(tag, "latest") {
+			return Change{}, fmt.Errorf("image %s needs a version tag: AWS Marketplace rejects images without a tag or tagged latest", img)
+		}
 	}
 	services := v.CompatibleServices
 	if len(services) == 0 {
@@ -669,4 +672,13 @@ func quickLaunchDeliveryOption(entity map[string]any, deliveryOptionID string) (
 func asSlice(v any) []any {
 	s, _ := v.([]any)
 	return s
+}
+
+func marketplaceImageTag(img string) string {
+	name := img[strings.LastIndex(img, "/")+1:]
+	if strings.Contains(name, "@") {
+		return ""
+	}
+	_, tag, _ := strings.Cut(name, ":")
+	return tag
 }
