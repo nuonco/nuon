@@ -58,12 +58,22 @@ func TestMarketplaceAppURLs(t *testing.T) {
 			"web": map[string]any{"outputs": map[string]any{
 				"domain": "app.acme.example.com",
 			}},
+			"db": map[string]any{"outputs": map[string]any{
+				"endpoint":      "acme-db.cluster-abc.us-east-1.rds.amazonaws.com",
+				"s3_endpoint":   "https://s3.us-east-1.amazonaws.com",
+				"lb_dns_url":    "acme-lb-123.us-east-1.elb.amazonaws.com",
+				"bucket_domain": "acme.s3.us-east-1.amazonaws.com",
+			}},
 		},
 		"sandbox": map[string]any{"outputs": map[string]any{
 			"nuon_dns": map[string]any{"public_domain": map[string]any{"name": "x"}},
+			"cluster": map[string]any{
+				"endpoint":        "https://B45486269F5E4D74.gr7.us-east-1.eks.amazonaws.com",
+				"oidc_issuer_url": "https://oidc.eks.us-east-1.amazonaws.com/id/B45486269F5E4D74",
+			},
 		}},
 	})
-	require.Equal(t, []string{"https://api.acme.example.com", "https://app.acme.example.com"}, urls)
+	require.Equal(t, []string{"https://api.acme.example.com", "https://app.acme.example.com", "https://acme-lb-123.us-east-1.elb.amazonaws.com"}, urls)
 }
 
 func TestMarketplacePageTemplateEscapes(t *testing.T) {

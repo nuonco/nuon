@@ -2,11 +2,13 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -591,14 +593,33 @@ func marketplacePublicURLs(obj any, key string) []string {
 		if strings.Contains(v, ".dkr.ecr.") || strings.Contains(v, "$") || strings.Contains(lk, "_target_") || strings.HasPrefix(lk, "target_") {
 			return nil
 		}
+		candidate := v
 		switch {
 		case strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://"):
-			found = append(found, v)
 		case strings.Contains(v, ".") && !strings.ContainsAny(v, " /"):
-			found = append(found, "https://"+v)
+			candidate = "https://" + v
+		default:
+			return nil
+		}
+		if !marketplaceAWSServiceHost(candidate) {
+			found = append(found, candidate)
 		}
 	}
 	return found
+}
+
+func marketplaceAWSServiceHost(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, suffix := range []string{".amazonaws.com", ".amazonaws.com.cn"} {
+		if strings.HasSuffix(host, suffix) {
+			return !strings.HasSuffix(host, ".elb"+suffix)
+		}
+	}
+	return false
 }
 
 func marketplaceAppURLs(state map[string]any) []string {
@@ -611,6 +632,16 @@ func marketplaceAppURLs(state map[string]any) []string {
 	if sandbox, ok := state["sandbox"].(map[string]any); ok {
 		urls = append(urls, marketplacePublicURLs(sandbox["outputs"], "")...)
 	}
-	slices.Sort(urls)
+	slices.SortFunc(urls, func(a, b string) int {
+		return cmp.Or(cmp.Compare(marketplaceLoadBalancerHost(a), marketplaceLoadBalancerHost(b)), strings.Compare(a, b))
+	})
 	return slices.Compact(urls)
+}
+
+func marketplaceLoadBalancerHost(raw string) int {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.Contains(strings.ToLower(u.Hostname()), ".elb.amazonaws.com") {
+		return 0
+	}
+	return 1
 }
