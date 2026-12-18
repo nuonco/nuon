@@ -7,6 +7,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
@@ -16,6 +17,7 @@ func (a *Activities) restoreRunnerStatus(ctx context.Context, p *app.RunnerProce
 		return
 	}
 
+	ctx = routing.WithoutReplica(ctx)
 	presence, err := a.activeProcessPresence(ctx, []string{p.RunnerID})
 	if err != nil {
 		a.l.Warn("unable to check runner processes", zap.String("runner_id", p.RunnerID), zap.Error(err))
