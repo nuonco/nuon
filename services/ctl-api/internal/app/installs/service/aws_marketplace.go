@@ -90,6 +90,7 @@ func marketplaceUserError(err error) error {
 // resolveMarketplaceSubscription trusts nothing in the request beyond the
 // registration token: the token names the buyer account, and the seller's
 // Agreement API confirms that account holds an active agreement for the product.
+// An agreement that has ended returns the subscription together with ErrAgreementEnded.
 func (s *service) resolveMarketplaceSubscription(ctx context.Context, candidates []*app.AppAWSMarketplaceConfig, token, agreementID, productID string) (*marketplaceSubscription, error) {
 	if token == "" || agreementID == "" || productID == "" {
 		return nil, stderr.ErrUser{
@@ -116,17 +117,21 @@ func (s *service) resolveMarketplaceSubscription(ctx context.Context, candidates
 		if err != nil {
 			return nil, err
 		}
-		if err := awsmarketplace.VerifySubscription(agreement, customer.AccountID, productID); err != nil {
-			return nil, err
-		}
-		return &marketplaceSubscription{
+		sub := &marketplaceSubscription{
 			cfg:         cfg,
 			seller:      seller,
 			accountID:   customer.AccountID,
 			licenseARN:  customer.LicenseArn,
 			agreementID: agreementID,
 			productID:   productID,
-		}, nil
+		}
+		if err := awsmarketplace.VerifySubscription(agreement, customer.AccountID, productID); err != nil {
+			if errors.Is(err, awsmarketplace.ErrAgreementEnded) {
+				return sub, err
+			}
+			return nil, err
+		}
+		return sub, nil
 	}
 	return nil, lastErr
 }

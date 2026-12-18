@@ -28,6 +28,7 @@ const (
 type fakeMarketplaceSeller struct {
 	product string
 	addOns  []string
+	status  string
 }
 
 func (f *fakeMarketplaceSeller) ResolveCustomer(_ context.Context, token string) (*awsmarketplace.Customer, error) {
@@ -38,8 +39,12 @@ func (f *fakeMarketplaceSeller) ResolveCustomer(_ context.Context, token string)
 }
 
 func (f *fakeMarketplaceSeller) DescribeAgreement(_ context.Context, id string) (*awsmarketplace.Agreement, error) {
+	status := f.status
+	if status == "" {
+		status = awsmarketplace.AgreementStatusActive
+	}
 	return &awsmarketplace.Agreement{
-		ID: id, Status: awsmarketplace.AgreementStatusActive, AcceptorAccountID: launchTestAccount, ResourceIDs: []string{f.product},
+		ID: id, Status: status, AcceptorAccountID: launchTestAccount, ResourceIDs: []string{f.product},
 	}, nil
 }
 
@@ -358,6 +363,36 @@ func (s *InstallsServiceTestSuite) TestAWSMarketplaceLaunchPage() {
 	require.Contains(s.T(), body, "setting up your software")
 	require.Contains(s.T(), body, `id="recheck"`)
 	require.EqualValues(s.T(), 1, s.countReprovisions(install.ID))
+}
+
+func (s *InstallsServiceTestSuite) TestAWSMarketplaceEndedPage() {
+	s.fakeSeller(&fakeMarketplaceSeller{status: "CANCELLED"})
+	s.sellApp(s.testApp.ID, s.testAppConfig.ID, nil)
+	post := func(path string) string {
+		form := url.Values{marketplaceFormToken: {launchTestToken}, marketplaceFormAgreement: {launchTestAgreement}, marketplaceFormProduct: {s.launchProduct()}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		s.router.ServeHTTP(rr, req)
+		require.Equal(s.T(), http.StatusForbidden, rr.Code)
+		require.Contains(s.T(), rr.Body.String(), "Your subscription has ended")
+		return rr.Body.String()
+	}
+
+	require.Contains(s.T(), post("/v1/aws-marketplace/launch"), "Subscribe again in AWS Marketplace")
+
+	install := s.marketplaceInstall()
+	stack := awsmarketplace.StackName(launchTestAgreement)
+	for _, path := range []string{"/v1/aws-marketplace/launch", "/v1/aws-marketplace/fulfillment"} {
+		body := post(path)
+		require.Contains(s.T(), body, install.ID)
+		require.Contains(s.T(), body, stack)
+		require.Contains(s.T(), body, "filteringText="+stack)
+		require.Contains(s.T(), body, "Delete this CloudFormation stack")
+	}
+
+	rr, _ := s.launch(s.testApp.ID, nil)
+	require.Equal(s.T(), http.StatusForbidden, rr.Code, rr.Body.String())
 }
 
 func TestMarketplaceLaunchRendersTheSameOnPageAndAPI(t *testing.T) {

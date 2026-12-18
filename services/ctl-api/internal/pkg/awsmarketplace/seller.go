@@ -33,6 +33,7 @@ var DeploymentParameterExpiry = time.Date(2099, 12, 31, 0, 0, 0, 0, time.UTC)
 var (
 	ErrRegistrationToken = errors.New("aws marketplace registration token is invalid or expired")
 	ErrAgreementRejected = errors.New("aws marketplace agreement does not match this subscription")
+	ErrAgreementEnded    = errors.New("aws marketplace agreement has ended")
 	ErrSetupIncomplete   = errors.New("aws marketplace quick launch permissions step is not finished")
 )
 
@@ -184,7 +185,13 @@ func (s *seller) PutDeploymentParameter(ctx context.Context, productID, agreemen
 // VerifySubscription confirms the agreement belongs to the account that holds
 // the registration token, covers the product, and is active.
 func VerifySubscription(agreement *Agreement, accountID, productID string) error {
-	if agreement == nil || accountID == "" || agreement.AcceptorAccountID != accountID || !agreement.HasResource(productID) || !agreement.Active() {
+	if agreement == nil || accountID == "" || agreement.AcceptorAccountID != accountID || !agreement.HasResource(productID) {
+		return ErrAgreementRejected
+	}
+	if IsEndedStatus(agreement.Status) {
+		return fmt.Errorf("%w: %w", ErrAgreementRejected, ErrAgreementEnded)
+	}
+	if !agreement.Active() {
 		return ErrAgreementRejected
 	}
 	return nil
@@ -211,6 +218,10 @@ func StackName(agreementID string) string {
 
 func SubscribeURL(productID string) string {
 	return "https://aws.amazon.com/marketplace/procurement?" + url.Values{"productId": {productID}}.Encode()
+}
+
+func StackConsoleURL(region, stackName string) string {
+	return "https://" + region + ".console.aws.amazon.com/cloudformation/home?region=" + region + "#/stacks?" + url.Values{"filteringText": {stackName}}.Encode()
 }
 
 func LaunchURL(productID, agreementID string) string {
