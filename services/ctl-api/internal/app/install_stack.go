@@ -39,6 +39,12 @@ type InstallStack struct {
 func (a *InstallStack) Indexes(db *gorm.DB) []migrations.Index {
 	return []migrations.Index{
 		{
+			Name:         indexes.Name(db, &InstallStack{}, "latest"),
+			Columns:      []string{"install_id", "created_at DESC", "id DESC"},
+			Option:       "WHERE deleted_at = 0",
+			Concurrently: true,
+		},
+		{
 			Name: indexes.Name(db, &InstallStack{}, "org_id"),
 			Columns: []string{
 				"org_id",
