@@ -1,16 +1,169 @@
 # nuon-local (Dev Setup)
 
-`nuon-local` prepares local configuration (`~/.nuon-local/.env`) for running a local Nuon control plane (Postgres, ClickHouse, Temporal, `ctl-api`, `dashboard-ui`, and a local fake OIDC provider) via Docker Compose in a project named `nuon-local` (shown as the `nuon-local` container group in OrbStack).
+`nuon-local` runs a local Nuon control plane (Postgres, ClickHouse, Temporal, `ctl-api`, `dashboard-ui`, and a local fake OIDC provider) via Docker Compose in a project named `nuon-local` (shown as the `nuon-local` container group in OrbStack).
+
+Two bring-up paths coexist for now:
+
+| Path | Config | Phone-home / tunnel URLs |
+| --- | --- | --- |
+| **CLI** (`nuon-local init` / `start`) | Generated `~/.nuon-local/.env` | Auto-detects Tailscale Funnel on first `EnsureEnv`, or `--tunnel-url` / env overrides |
+| **Static compose** (files only) | Colocated `.env.defaults` + gitignored `.env.local` | Manual — no Funnel detection; set URLs in `.env.local` (see [Static compose](#static-compose-files-only)) |
 
 This is currently a **dev-only** build. Public ECR publishing and Homebrew packaging are not set up yet.
 
 ## Prerequisites
 
 - **OrbStack** (or Docker Desktop with `docker compose`)
-- **Go** (matches the repo's Go toolchain)
-- **Tailscale Funnel** (optional): if active, `nuon-local init` auto-detects your Funnel URLs for `PUBLIC_API_URL`, `RUNNER_API_URL`, and `STACK_API_URL` on first run
+- **Go** (matches the repo's Go toolchain) — required for the CLI path (`go run ./bins/nuon-local`); not required for static compose alone
+- **Tailscale Funnel** (optional, for cloud installs that phone home): see [Tailscale Funnel setup](#tailscale-funnel-setup)
+  - CLI path: if Funnel is already active, `nuon-local init` auto-detects URLs on first run
+  - Static path: start Funnel yourself and copy the public URLs into `.env.local` — no auto-detect
 
-## 1. Pick images
+## Tailscale Funnel setup
+
+Cloud installs need a public HTTPS address for your laptop (phone-home + image pulls). Tailscale Funnel is the usual option for internal/dev use. The hostname is automatic (`<machine>.<tailnet>.ts.net`); enabling Funnel and the path proxies is not.
+
+Local-only dashboard/API work does **not** need Funnel — skip this section.
+
+### 1. Prerequisites
+
+- [Tailscale](https://tailscale.com/download) installed and logged in (`tailscale status` shows this machine)
+- Funnel allowed for the node (Tailscale admin / ACL; first `funnel` command may prompt)
+- The nuon-local stack running so targets exist (`proxy` on `:8100`, or API/registry ports below)
+
+### 2. Preferred: one Funnel to the proxy (`:8100`)
+
+The compose `proxy` service path-routes everything runners need:
+
+| Path | Goes to |
+| --- | --- |
+| `/api` | Public API (`:8081`) |
+| `/runner` | Runner API / phone-home (`:8083`) |
+| `/v2` | Embedded registry (`:8094`) |
+
+Start Funnel (background) after the stack is up:
+
+```bash
+tailscale funnel --bg 8100
+```
+
+Confirm:
+
+```bash
+tailscale funnel status
+# expect something like:
+#   https://<machine>.<tailnet>.ts.net (Funnel on)
+#   |-- /   proxy http://127.0.0.1:8100
+```
+
+Your public host is the HTTPS URL printed there (e.g. `https://rb.tail2117d3.ts.net`). Discover it anytime with:
+
+```bash
+tailscale status --json | python3 -c "import sys,json; print(json.load(sys.stdin)['Self']['DNSName'].rstrip('.'))"
+# or: tailscale funnel status
+```
+
+### 3. Alternative: path handlers to each port
+
+If you already Funnel individual services (or prefer not to use `:8100`), set path proxies instead:
+
+```bash
+tailscale funnel --bg --set-path=/api    http://localhost:8081
+tailscale funnel --bg --set-path=/runner http://localhost:8083
+tailscale funnel --bg --set-path=/v2     http://localhost:8094/v2
+```
+
+`tailscale funnel status` should list `/api`, `/runner`, and `/v2` under your Funnel-on host.
+
+### 4. Wire URLs into nuon-local
+
+**Static compose** — no auto-detect. Put the Funnel host into `.env.local` (then recreate ctl-api services):
+
+```bash
+# Preferred (:8100 proxy) — use your host from step 2
+PUBLIC_API_URL=https://<machine>.<tailnet>.ts.net/api
+RUNNER_API_URL=https://<machine>.<tailnet>.ts.net/runner
+STACK_API_URL=https://<machine>.<tailnet>.ts.net/runner
+EMBEDDED_REGISTRY_URL=https://<machine>.<tailnet>.ts.net
+```
+
+For the path-handler layout (step 3), the same URL shape applies: `/api`, `/runner`, and registry at the Funnel host root (registry clients always use `/v2` on that host).
+
+**CLI path** — start Funnel **before** first `init` (or pass the base URL explicitly):
+
+```bash
+tailscale funnel --bg 8100
+go run ./bins/nuon-local init
+# or, any tunnel base:
+go run ./bins/nuon-local init --tunnel-url https://<machine>.<tailnet>.ts.net
+```
+
+`init` keeps an existing `~/.nuon-local/.env` unless you pass `--force`. To pick up Funnel later without regenerating secrets, edit `PUBLIC_API_URL`, `RUNNER_API_URL`, `STACK_API_URL`, and `EMBEDDED_REGISTRY_URL` in that file and recreate ctl-api.
+
+### 5. Other tunnels (ngrok, etc.)
+
+Forward HTTPS to `localhost:8100`, then use the public base the same way (`--tunnel-url` for CLI, or the four keys in `.env.local` for static). Free ngrok has a monthly transfer cap; image pulls go through the tunnel.
+
+### 6. Stop Funnel
+
+```bash
+tailscale funnel reset
+# or turn off individual handlers via `tailscale funnel status` / docs for your Tailscale version
+```
+
+## Static compose (files only)
+
+Use this when you want Compose + env files without `nuon-local init` / Tailscale detection. Topology matches `compose.yaml`; config is layered via multiple `--env-file` flags (later file wins per key).
+
+### Files
+
+| File | Role |
+| --- | --- |
+| `compose.static.yaml` | Same stack as `compose.yaml`, with service `env_file` pointing at `.env.defaults` then `.env.local` |
+| `.env.defaults` | Shareable defaults (DB, middleware, fake OIDC, local storage, localhost URLs, empty GitHub App) |
+| `.env.local.example` | Template for per-machine overrides — copy to `.env.local` (gitignored) |
+
+### Prerequisites for the static path
+
+1. **Docker Compose** (OrbStack or Docker Desktop).
+2. **Create `.env.local`** once next to the compose file:
+   ```bash
+   cd bins/nuon-local
+   cp .env.local.example .env.local
+   openssl rand -hex 32   # paste into NUON_AUTH_SESSION_KEY
+   ```
+   `NUON_AUTH_SESSION_KEY` is required (encrypts auth cookies). Compose fails if `.env.local` is missing because services list it as an `env_file`.
+3. **Phone-home / public URLs** (only if cloud installs must reach your laptop) — follow [Tailscale Funnel setup](#tailscale-funnel-setup), then set the four URL keys in `.env.local`. Local-only use can leave them unset (localhost defaults in `.env.defaults`).
+4. **Optional GitHub App** — for private repos only, set both `GITHUB_APP_ID` and `GITHUB_APP_KEY` in `.env.local` (both together, or leave empty).
+5. **Optional image pins** — set `CTL_API_IMAGE` / `DASHBOARD_UI_IMAGE` / `RUNNER_IMAGE` in `.env.local` if you are not using the compose `:main` fallbacks.
+
+### Bring-up
+
+From `bins/nuon-local`:
+
+```bash
+docker compose -p nuon-local -f compose.static.yaml \
+  --env-file .env.defaults \
+  --env-file .env.local \
+  up -d
+```
+
+After changing `.env.local` (URLs, GitHub App, session key), recreate the ctl-api services so they reload env:
+
+```bash
+docker compose -p nuon-local -f compose.static.yaml \
+  --env-file .env.defaults \
+  --env-file .env.local \
+  up -d --force-recreate ctl-api-startup ctl-api ctl-api-worker
+```
+
+Do not run the CLI path and the static path against the same ports at once. Prefer one project (`-p nuon-local`) and one compose file per machine.
+
+---
+
+## CLI path (`nuon-local init` / `start`)
+
+### 1. Pick images
 
 `nuon-local` runs the public control-plane images:
 
@@ -22,7 +175,7 @@ A dev build (`go run`) uses `:main`, the default in `compose.yaml`. A released `
 its own version. Pin a release yourself with `--image-version <version>` or `NUON_LOCAL_IMAGE_VERSION`, or override any
 single image with `--ctl-api-image`, `--dashboard-ui-image`, `--runner-image` or the matching `*_IMAGE` env var.
 
-## 2. Initialize local config
+### 2. Initialize local config
 
 From the repository root:
 
@@ -30,15 +183,15 @@ From the repository root:
 go run ./bins/nuon-local init
 ```
 
-On first run, `nuon-local init` creates `~/.nuon-local/.env` (mode `0600`) with generated local secrets, a throwaway RSA PEM for `GITHUB_APP_KEY`, required `ctl-api` middleware stacks, local storage settings, and Tailscale Funnel URLs if detected. Existing `.env` files are preserved on subsequent runs.
+On first run, `nuon-local init` creates `~/.nuon-local/.env` (mode `0600`) with generated local secrets, required `ctl-api` middleware stacks, local storage settings, and Tailscale Funnel URLs if detected. `GITHUB_APP_ID` / `GITHUB_APP_KEY` stay empty unless you supply a real App. Existing `.env` files are preserved on subsequent runs.
 
 If you want to skip Tailscale Funnel detection and keep `http://localhost:8081` / `http://localhost:8083`, pass `--disable-tailscale` (or set `DISABLE_TAILSCALE=true`).
 
-`nuon-local init` does not start Docker containers automatically — it prints the exact `docker compose` commands to run.
+`nuon-local init` does not start Docker containers automatically — it prints next steps (typically `nuon-local start`).
 
-## 3. Start and manage with Docker Compose
+### 3. Start and manage with Docker Compose
 
-From the repository root:
+From the repository root (or use `go run ./bins/nuon-local start`):
 
 ```bash
 # Start the stack
@@ -59,7 +212,7 @@ docker compose -p nuon-local -f bins/nuon-local/compose.yaml --env-file ~/.nuon-
 
 `ctl-api` can take ~20 seconds after `up -d` before `/livez` responds.
 
-## 4. Logging in
+### 4. Logging in
 
 Open `http://localhost:4000`. You will be redirected to the local fake OIDC login page (`http://oidc.localtest.me:5556/default`), which runs as the `oidc` service in `compose.yaml`.
 
@@ -110,29 +263,9 @@ Without a CloudFormation template bucket, AWS install stacks have no CloudFormat
 
 ## Installs in a real cloud account
 
-Runners in a cloud account need a public address for your machine. The `proxy` service puts everything they need on `localhost:8100`, so one tunnel is enough:
+Runners in a cloud account need a public address for your machine. Set up the tunnel first ([Tailscale Funnel setup](#tailscale-funnel-setup)), then point `PUBLIC_API_URL` / `RUNNER_API_URL` / `STACK_API_URL` / `EMBEDDED_REGISTRY_URL` at it (CLI auto-detect or static `.env.local`).
 
-| Path | Goes to |
-| --- | --- |
-| `/api` | Public API |
-| `/runner` | Runner API |
-| `/v2` | Image registry. Image clients always use this path |
-
-With Tailscale, start the Funnel before `init`, which detects it:
-
-```bash
-tailscale funnel --bg 8100
-```
-
-With any other tunnel, such as ngrok, forward it to port 8100 and pass its address:
-
-```bash
-go run ./bins/nuon-local init --tunnel-url https://example.ngrok-free.app
-```
-
-If you already have Funnel routes for ports 8081 and 8083, add one from `/v2` to the registry instead: `tailscale funnel --bg --set-path=/v2 http://localhost:8094/v2`.
-
-This puts the public API, runner API and registry on the internet. The registry requires a login for every request, and its cleanup port is not exposed. Images are pulled through the tunnel, so check its transfer limit: free ngrok stops at 1 GB a month.
+The registry requires a login for every request, and its cleanup port is not exposed. Images are pulled through the tunnel — check transfer limits on free tunnels (e.g. ngrok).
 
 ## Optional: store images and files in AWS
 
@@ -152,6 +285,7 @@ Interactive `init` (run in a terminal) asks where to store images and files. Cho
 
 ## Known limitations (WIP)
 
-- **Runner container**: currently exits `0` immediately because `compose.yaml` does not yet pass the `run` subcommand or a pre-seeded runner ID/token.
-- **Temporal `general` namespace**: `temporalio/auto-setup` only creates the `default` namespace; `ctl-api` will log `Namespace general is not found` until namespace bootstrap is added.
-- **GitHub App**: `GITHUB_APP_KEY` is a throwaway RSA key so `ctl-api` boots, which means GitHub App integrations (private repo webhooks/installations) will not work until a real GitHub App key is configured.
+- **Runner container**: may still need a pre-seeded runner ID/token for non-sandbox paths; `run-local` is wired for sandbox installs.
+- **GitHub App**: empty `GITHUB_APP_ID` / `GITHUB_APP_KEY` are enough for public-repo and local-only flows. Private-repo App integrations need a real App in `.env` / `.env.local` (both set together).
+- **Static path**: no Tailscale Funnel auto-detect and no generated secrets — set `NUON_AUTH_SESSION_KEY` and phone-home URLs in `.env.local` yourself (see [Static compose](#static-compose-files-only)).
+- **Published `:main` images** may lag branch changes (empty GitHub + filesystem blobs). Pin a local build with `CTL_API_IMAGE` when needed.
