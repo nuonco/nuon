@@ -122,6 +122,7 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		require.NativeRoute(apps, require.Point(permissions.InstallCreate, s.installCreationTarget)).POST("/aws-marketplace/launch", s.LaunchAWSMarketplaceSubscription)
 
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet", s.GetAppFleet)
+		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet/resource-distribution", s.GetAppFleetResourceDistribution)
 		require.NativeRoute(apps, s.appInstallsParent(), require.Collection(permissions.InstallReadOp, s.installCollection)).GET("/fleet/installs", s.GetAppFleetInstalls)
 	}
 
