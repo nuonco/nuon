@@ -108,6 +108,8 @@ type releaseTestClient struct {
 	recorded  *models.ServiceCreateAWSMarketplaceRunnerImageRequest
 	recordErr error
 	published *models.ServiceCreateAWSMarketplaceContainerVersionRequest
+
+	artifactDigestSuffix string
 }
 
 func (c *releaseTestClient) GetApp(_ context.Context, appID string) (*models.AppApp, error) {
@@ -117,6 +119,16 @@ func (c *releaseTestClient) GetApp(_ context.Context, appID string) (*models.App
 func (c *releaseTestClient) GetAppAWSMarketplaceImages(context.Context, string) ([]*models.ServiceAWSMarketplaceImageTarget, error) {
 	c.events = append(c.events, "targets")
 	return c.targets, nil
+}
+
+func (c *releaseTestClient) CopyAppAWSMarketplaceArtifact(_ context.Context, _, buildID string) (*models.ServiceAWSMarketplaceArtifactCopy, error) {
+	c.events = append(c.events, "artifact:"+buildID)
+	for _, target := range c.targets {
+		if target.BuildID == buildID {
+			return &models.ServiceAWSMarketplaceArtifactCopy{BuildID: buildID, Digest: target.Digest + c.artifactDigestSuffix, Action: "copied"}, nil
+		}
+	}
+	return nil, fmt.Errorf("unknown build %s", buildID)
 }
 
 func (c *releaseTestClient) GetAppAWSMarketplaceRunnerImage(context.Context, string) (*models.ServiceAWSMarketplaceRunnerImageTarget, error) {
@@ -331,6 +343,29 @@ func TestMarketplaceReleaseAppImages(t *testing.T) {
 		require.Equal(t, []string{testRunnerRepository + ":0.19.700", manual, api.Destination, worker.Destination}, h.client.published.Images)
 		require.Equal(t, []string{api.BuildID, worker.BuildID}, h.client.published.AppBuildIds)
 		require.NotNil(t, h.client.recorded)
+	})
+
+	t.Run("asks the API to copy artifacts", func(t *testing.T) {
+		tf := &models.ServiceAWSMarketplaceImageTarget{BuildID: "bld3", Kind: "artifact", Digest: testOtherDigest, Source: "111122223333.dkr.ecr.us-west-2.amazonaws.com/acme/app@" + testOtherDigest, Destination: marketplacecopy.Registry + "/acme/infra:bld3"}
+		h := newReleaseHarness(t)
+		h.client.targets = []*models.ServiceAWSMarketplaceImageTarget{api, tf}
+		h.client.statuses = []string{"SUCCEEDED"}
+		require.NoError(t, h.release(opts, time.Minute))
+		require.Equal(t, []string{"targets", "app:bld1", "artifact:bld3", "publish", "poll:SUCCEEDED"}, h.client.events)
+		require.Len(t, h.appCopies, 1)
+		require.Equal(t, []string{api.Destination, tf.Destination}, h.client.published.Images)
+		require.Equal(t, []string{api.BuildID, tf.BuildID}, h.client.published.AppBuildIds)
+
+		h = newReleaseHarness(t)
+		h.client.targets = []*models.ServiceAWSMarketplaceImageTarget{tf}
+		require.NoError(t, h.release(MarketplaceRunnerRelease{AppImages: true, DryRun: true}, time.Minute))
+		require.Equal(t, []string{"targets"}, h.client.events)
+
+		h = newReleaseHarness(t)
+		h.client.targets = []*models.ServiceAWSMarketplaceImageTarget{tf}
+		h.client.artifactDigestSuffix = "0"
+		require.ErrorContains(t, h.release(opts, time.Minute), "was copied as")
+		require.Nil(t, h.client.published)
 	})
 
 	t.Run("failed scan fails release", func(t *testing.T) {

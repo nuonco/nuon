@@ -318,6 +318,13 @@ export interface paths {
      */
     get: operations["GetAppAllowedHosts"];
   };
+  "/v1/apps/{app_id}/aws-marketplace/artifacts/{build_id}": {
+    /**
+     * Copy a build artifact into the app's AWS Marketplace container product
+     * @description Copies a Terraform, Helm, Kubernetes manifest or Pulumi build of the current Marketplace app config from Nuon's registry into the add-on's repository for that component, by digest and tagged with the build ID, using the seller cloud connection. `nuon marketplace release --app-images` calls this for every artifact target before it creates the version.
+     */
+    post: operations["CopyAppAWSMarketplaceArtifact"];
+  };
   "/v1/apps/{app_id}/aws-marketplace/change-sets": {
     /**
      * list AWS Marketplace change sets
@@ -885,6 +892,13 @@ export interface paths {
      * @description Returns the app's installs matching the fleet filters, ordered by rollout, health severity, then name. Pass app_branch_id and app_branch_group to page through one install group, for example when a lane card's panel is opened.
      */
     get: operations["GetAppFleetInstalls"];
+  };
+  "/v1/apps/{app_id}/fleet/resource-distribution": {
+    /**
+     * Applied run distribution by resource in one install group
+     * @description Counts each resource once per matching install. Runs sharing an applied config share a bucket labeled by the newest tracking run. Returns the five largest buckets per resource, or all buckets when resource_type is set. Unknown means no applied config; unlinked means no matching tracked branch run.
+     */
+    get: operations["GetAppFleetResourceDistribution"];
   };
   "/v1/apps/{app_id}/input-config": {
     /**
@@ -8616,11 +8630,11 @@ export interface components {
     /** @enum {string} */
     "permissions.OperationDomain": "apps" | "installs" | "runners" | "actions" | "infrastructure" | "triggers" | "integrations" | "access" | "observability" | "organization";
     /** @enum {string} */
-    "permissions.OperationID": "org.update" | "org.delete" | "org.telemetry.update" | "member.read" | "member.join" | "member.remove" | "member.role.update" | "invite.read" | "invite.create" | "invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "webhook.read" | "webhook.create" | "webhook.update" | "webhook.delete" | "onboarding.manage" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credential.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secret.read" | "app.secret.manage" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.sandbox_build.read" | "app.sandbox_build.create" | "component.read" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.component.build_all" | "component.build.create" | "component.build.read" | "component.build.cancel" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack_connection.read" | "slack_connection.start" | "slack_connection.delete" | "slack_subscription.manage" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.read" | "app.read" | "install.read" | "install.create" | "install.configure" | "install.execute" | "runner_job.read" | "runner_job.cancel" | "log_stream.append" | "workflow.read" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.read" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.read" | "queue.graph.read" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "runner.read" | "runner.control" | "runner.settings.update" | "runner.token.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "action.read" | "action.create" | "action.update" | "action.delete" | "action.config.write" | "install.action.read" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.read" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.write" | "install.runbook.read" | "notebook.read" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute";
+    "permissions.OperationID": "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack_connection.read" | "slack_connection.start" | "slack_connection.delete" | "slack_subscription.manage" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.read" | "app.read" | "install.read" | "install.create" | "install.configure" | "install.execute" | "runner_job.read" | "runner_job.cancel" | "log_stream.append" | "workflow.read" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.read" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.read" | "queue.graph.read" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "org.update" | "org.delete" | "org.telemetry.update" | "member.read" | "member.join" | "member.remove" | "member.role.update" | "invite.read" | "invite.create" | "invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "webhook.read" | "webhook.create" | "webhook.update" | "webhook.delete" | "onboarding.manage" | "action.read" | "action.create" | "action.update" | "action.delete" | "action.config.write" | "install.action.read" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.read" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.write" | "install.runbook.read" | "notebook.read" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credential.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secret.read" | "app.secret.manage" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.sandbox_build.read" | "app.sandbox_build.create" | "component.read" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.component.build_all" | "component.build.create" | "component.build.read" | "component.build.cancel" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "runner.read" | "runner.control" | "runner.settings.update" | "runner.token.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete";
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
     /** @enum {string} */
-    "permissions.ResourceKind": "workflow" | "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job";
+    "permissions.ResourceKind": "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job" | "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "workflow";
     "permissions.Set": {
       [key: string]: components["schemas"]["permissions.Permission"];
     };
@@ -9126,6 +9140,14 @@ export interface components {
     "refs.RefType": "sandbox" | "install_stack" | "component" | "inputs" | "install_inputs" | "secrets" | "actions";
     /** @enum {string} */
     "roles.Key": "org_admin" | "org_editor" | "org_reader" | "app_reader" | "app_editor" | "app_admin" | "install_reader" | "install_editor" | "install_admin" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
+    "service.AWSMarketplaceArtifactCopy": {
+      /** @enum {string} */
+      action?: "copied" | "tagged" | "unchanged";
+      build_id?: string;
+      destination?: string;
+      digest?: string;
+      source?: string;
+    };
     "service.AWSMarketplaceDeliveryOption": {
       fulfillment_url?: string;
       id?: string;
@@ -9172,6 +9194,9 @@ export interface components {
     "service.AWSMarketplaceImageTarget": {
       build_id?: string;
       destination?: string;
+      digest?: string;
+      /** @enum {string} */
+      kind?: "image" | "artifact";
       source?: string;
     };
     "service.AWSMarketplaceInput": {
@@ -9417,6 +9442,29 @@ export interface components {
       name?: string;
       rollout?: string;
       runner_status?: string;
+    };
+    "service.AppFleetResource": {
+      component_id?: string;
+      distinct_runs?: number;
+      name?: string;
+      remaining_count?: number;
+      runs?: components["schemas"]["service.AppFleetResourceRun"][];
+      total?: number;
+      type?: string;
+      unknown?: number;
+      unlinked?: number;
+    };
+    "service.AppFleetResourceDistribution": {
+      resources?: components["schemas"]["service.AppFleetResource"][];
+      runs?: {
+        [key: string]: components["schemas"]["service.InstallOverviewCommit"];
+      };
+      total_installs?: number;
+    };
+    "service.AppFleetResourceRun": {
+      app_config_id?: string;
+      count?: number;
+      run_id?: string;
     };
     "service.AppFleetResponse": {
       branches?: components["schemas"]["service.AppFleetBranch"][];
@@ -14506,6 +14554,46 @@ export interface operations {
     };
   };
   /**
+   * Copy a build artifact into the app's AWS Marketplace container product
+   * @description Copies a Terraform, Helm, Kubernetes manifest or Pulumi build of the current Marketplace app config from Nuon's registry into the add-on's repository for that component, by digest and tagged with the build ID, using the seller cloud connection. `nuon marketplace release --app-images` calls this for every artifact target before it creates the version.
+   */
+  CopyAppAWSMarketplaceArtifact: {
+    parameters: {
+      path: {
+        /** @description app ID */
+        app_id: string;
+        /** @description component build ID */
+        build_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AWSMarketplaceArtifactCopy"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
    * list AWS Marketplace change sets
    * @description Returns the change sets Nuon started on the app's AWS Marketplace products, newest first. Change sets still in progress are refreshed from AWS Marketplace.
    */
@@ -19085,6 +19173,12 @@ export interface operations {
         rollout?: string;
         /** @description compare rollout on one component's applied config instead of the whole install */
         component_id?: string;
+        /** @description group distribution drill-down: component (requires component_id), sandbox or stack. Requires app_branch_id and app_branch_group. Rollout stays install-level. */
+        resource_type?: string;
+        /** @description match this branch run's applied config, __unknown__ for no record or __unlinked__ for no tracked run */
+        applied_run_id?: string;
+        /** @description match known applied configs other than this branch run's config */
+        exclude_applied_run_id?: string;
         /** @description limit to one branch; __none__ for installs without a branch */
         app_branch_id?: string;
         /** @description limit to one install group; __none__ for installs without a group */
@@ -19106,6 +19200,76 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["service.AppFleetInstall"][];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Applied run distribution by resource in one install group
+   * @description Counts each resource once per matching install. Runs sharing an applied config share a bucket labeled by the newest tracking run. Returns the five largest buckets per resource, or all buckets when resource_type is set. Unknown means no applied config; unlinked means no matching tracked branch run.
+   */
+  GetAppFleetResourceDistribution: {
+    parameters: {
+      query: {
+        /** @description branch ID */
+        app_branch_id: string;
+        /** @description install group name; __none__ for ungrouped installs */
+        app_branch_group: string;
+        /** @description component, sandbox or stack */
+        resource_type?: string;
+        /** @description required for resource_type=component */
+        component_id?: string;
+        /** @description search by install name or ID */
+        q?: string;
+        /** @description label filter (key:value,key:value) */
+        labels?: string;
+        /** @description comma-separated health states */
+        health?: string;
+        /** @description active or not-active */
+        runner_status?: string;
+        /** @description applied, behind or unknown */
+        rollout?: string;
+      };
+      path: {
+        /** @description app ID */
+        app_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["service.AppFleetResourceDistribution"];
         };
       };
       /** @description Bad Request */

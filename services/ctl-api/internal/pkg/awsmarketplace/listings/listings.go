@@ -255,7 +255,7 @@ func RefreshChangeSet(ctx context.Context, db *gorm.DB, l *zap.Logger, catalog a
 			if updates.Status == app.AWSMarketplaceChangeSetStatusSucceeded {
 				fields = map[string]any{
 					"marketplace_repository":         gorm.Expr("marketplace_pending_repository"),
-					"marketplace_digest":             gorm.Expr("source_digest"),
+					"marketplace_digest":             gorm.Expr("COALESCE(NULLIF(marketplace_digest, ''), source_digest)"),
 					"marketplace_pending_repository": nil,
 					"marketplace_change_set_id":      nil,
 					"marketplace_scan_failed":        false,

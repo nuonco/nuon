@@ -89,7 +89,7 @@ func marketplaceImageSource(cfg *app.AppAWSMarketplaceConfig, build *app.Compone
 		!strings.HasPrefix(repo, app.AWSMarketplaceECRDomain+"/"+cfg.RepositoryPrefix+"/") {
 		return nil, fmt.Errorf("invalid AWS Marketplace repository for build %s: expected a repository under the configured prefix", build.ID)
 	}
-	if !strings.HasPrefix(build.MarketplaceDigest, "sha256:") || digest.Digest(build.MarketplaceDigest).Validate() != nil || build.MarketplaceDigest != build.SourceDigest {
+	if !strings.HasPrefix(build.MarketplaceDigest, "sha256:") || digest.Digest(build.MarketplaceDigest).Validate() != nil || (build.SourceDigest != "" && build.MarketplaceDigest != build.SourceDigest) {
 		return nil, fmt.Errorf("invalid AWS Marketplace digest for build %s: expected the source SHA-256 digest", build.ID)
 	}
 	return &ResolveMarketplaceOCIArtifactResponse{CopySource: true, Outputs: state.OCIArtifactOutputs{Repository: repo, Digest: build.MarketplaceDigest}}, nil
@@ -171,7 +171,7 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 	if err != nil {
 		return nil, fmt.Errorf("unable to check aws-marketplace feature: %w", err)
 	}
-	if build.ComponentConfigConnection.Type.IsImage() {
+	if build.ComponentConfigConnection.Type.IsImage() || build.MarketplaceRepository != "" || build.MarketplaceChangeSetID != "" {
 		var mpCfg app.AppAWSMarketplaceConfig
 		if build.MarketplaceRepository != "" && !build.MarketplaceScanFailed {
 			appCfgID := generics.FirstNonEmptyString(deploy.AppConfigID, install.AppConfigID)

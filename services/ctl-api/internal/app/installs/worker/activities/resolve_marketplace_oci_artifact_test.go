@@ -49,6 +49,7 @@ func TestMarketplaceImageSource(t *testing.T) {
 	for name, tc := range map[string]struct {
 		repository, digest, changeSet string
 		failed, pending, copySource   bool
+		artifact                      bool
 		wantErr                       string
 	}{
 		"unpublished":        {},
@@ -62,10 +63,16 @@ func TestMarketplaceImageSource(t *testing.T) {
 		"similar prefix":     {repository: app.AWSMarketplaceECRDomain + "/acme/addon2/api", digest: digest, wantErr: "repository"},
 		"tagged repository":  {repository: repo + ":latest", digest: digest, wantErr: "repository"},
 		"path traversal":     {repository: repo + "/../other", digest: digest, wantErr: "repository"},
+		"artifact pending":   {digest: digest, changeSet: "scan", artifact: true, pending: true},
+		"artifact published": {repository: repo, digest: digest, artifact: true, copySource: true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			sourceDigest := digest
+			if tc.artifact {
+				sourceDigest = ""
+			}
 			res, err := marketplaceImageSource(cfg, &app.ComponentBuild{
-				SourceDigest: digest, MarketplaceRepository: tc.repository, MarketplaceDigest: tc.digest,
+				SourceDigest: sourceDigest, MarketplaceRepository: tc.repository, MarketplaceDigest: tc.digest,
 				MarketplaceChangeSetID: tc.changeSet, MarketplaceScanFailed: tc.failed,
 			})
 			if tc.wantErr != "" {

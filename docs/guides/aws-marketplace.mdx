@@ -386,7 +386,7 @@ through manual review by AWS Marketplace, which can take days.
 
 ## Release a container add-on version
 
-To publish all external image components in the current Marketplace app config, set `container_product_id` and
+To publish every component of the current Marketplace app config, set `container_product_id` and
 `repository_prefix` in `aws_marketplace.toml`. Create one repository per component under that prefix in the add-on,
 for example `acme/enterprise/api` for the `api` component. Sign in to private source registries with Docker first.
 
@@ -398,6 +398,11 @@ The CLI copies each active build by digest, tags it with its build ID, and inclu
 attestations. If an image index contains embedded attestations that Marketplace rejects, rebuild with separate
 attestations and sign the new digest. The CLI won't strip entries from a signed index. Use `--dry-run` to check
 the source images and destinations without publishing.
+
+Terraform, Helm, Kubernetes manifest and Pulumi components ship as Nuon build artifacts in Nuon's registry, which
+only Nuon can read. For those, the CLI asks Nuon to copy each artifact by digest into the component's repository with
+the seller cloud connection, so they come from the add-on too. Add a repository for each of these components as
+well.
 
 `--app-images` waits for AWS to approve the version. Once submitted, Marketplace installs wait for the scan
 before syncing those builds. A failed scan blocks the sync. After approval, the runner copies from Marketplace

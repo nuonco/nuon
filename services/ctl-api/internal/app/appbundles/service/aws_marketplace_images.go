@@ -16,10 +16,17 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
 )
 
+const (
+	AWSMarketplaceTargetKindImage    = "image"
+	AWSMarketplaceTargetKindArtifact = "artifact"
+)
+
 type AWSMarketplaceImageTarget struct {
 	BuildID     string `json:"build_id"`
 	Source      string `json:"source"`
 	Destination string `json:"destination"`
+	Kind        string `json:"kind" enums:"image,artifact"`
+	Digest      string `json:"digest"`
 }
 
 // @ID GetAppAWSMarketplaceImages
@@ -57,25 +64,49 @@ func (s *service) marketplaceImageTargets(ctx context.Context, mp *app.AppAWSMar
 		return nil, err
 	}
 	targets := make([]AWSMarketplaceImageTarget, 0)
+	var appRepo *app.AppRepository
 	for _, conn := range connections {
-		if conn.ExternalImageComponentConfig == nil {
+		if conn.ExternalImageComponentConfig == nil && !marketplaceArtifactType(conn.Component.Type) {
 			continue
 		}
 		build, err := s.activeComponentBuild(ctx, mp.OrgID, conn)
 		if err != nil {
 			return nil, fmt.Errorf("active image build for %s: %w", conn.Component.Name, err)
 		}
-		if build.SourceImage == "" || !imageDigestPattern.MatchString(build.SourceDigest) {
-			return nil, stderr.NewInvalidRequest(fmt.Errorf("rebuild %s: build %s has no resolved image digest", conn.Component.Name, build.ID))
-		}
 		repo := app.AWSMarketplaceECRDomain + "/" + mp.RepositoryPrefix + "/" + app.SanitizeMarketplaceRepoLeaf(conn.Component.Name)
 		if build.MarketplaceRepository != "" && build.MarketplaceRepository != repo {
 			return nil, stderr.NewInvalidRequest(fmt.Errorf("build %s already belongs to another Marketplace repository", build.ID))
 		}
+		if conn.ExternalImageComponentConfig != nil {
+			if build.SourceImage == "" || !imageDigestPattern.MatchString(build.SourceDigest) {
+				return nil, stderr.NewInvalidRequest(fmt.Errorf("rebuild %s: build %s has no resolved image digest", conn.Component.Name, build.ID))
+			}
+			targets = append(targets, AWSMarketplaceImageTarget{
+				BuildID:     build.ID,
+				Source:      dockerhub.NormalizeReference(build.SourceImage) + "@" + build.SourceDigest,
+				Destination: repo + ":" + build.ID,
+				Kind:        AWSMarketplaceTargetKindImage,
+				Digest:      build.SourceDigest,
+			})
+			continue
+		}
+		if appRepo == nil {
+			var current app.App
+			if err := s.db.WithContext(ctx).Preload("Repository").Where(app.App{ID: mp.AppID, OrgID: mp.OrgID}).First(&current).Error; err != nil {
+				return nil, fmt.Errorf("unable to get app repository: %w", err)
+			}
+			appRepo = &current.Repository
+		}
+		digest, err := s.resolveArtifact(ctx, appRepo, build.ID)
+		if err != nil {
+			return nil, fmt.Errorf("artifact for %s build %s: %w", conn.Component.Name, build.ID, err)
+		}
 		targets = append(targets, AWSMarketplaceImageTarget{
 			BuildID:     build.ID,
-			Source:      dockerhub.NormalizeReference(build.SourceImage) + "@" + build.SourceDigest,
+			Source:      appRepo.RepositoryURI + "@" + digest,
 			Destination: repo + ":" + build.ID,
+			Kind:        AWSMarketplaceTargetKindArtifact,
+			Digest:      digest,
 		})
 	}
 	return targets, nil
@@ -104,11 +135,7 @@ func (s *service) trackImageRelease(ctx context.Context, cs *app.AppAWSMarketpla
 				Where(app.ComponentBuild{OrgID: cs.OrgID, ID: target.BuildID}).
 				Where("marketplace_repository IS NULL OR marketplace_repository = ''").
 				Where("COALESCE(marketplace_change_set_id, '') = '' OR (marketplace_scan_failed AND marketplace_change_set_id <> ?)", cs.ChangeSetID).
-				Updates(map[string]any{
-					"marketplace_pending_repository": repo,
-					"marketplace_change_set_id":      cs.ChangeSetID,
-					"marketplace_scan_failed":        false,
-				})
+				Updates(marketplaceReleaseFields(target, repo, cs.ChangeSetID))
 			if result.Error != nil {
 				return result.Error
 			}
@@ -125,4 +152,24 @@ func (s *service) trackImageRelease(ctx context.Context, cs *app.AppAWSMarketpla
 		}
 		return nil
 	})
+}
+
+func marketplaceReleaseFields(target AWSMarketplaceImageTarget, repo, changeSetID string) map[string]any {
+	fields := map[string]any{
+		"marketplace_pending_repository": repo,
+		"marketplace_change_set_id":      changeSetID,
+		"marketplace_scan_failed":        false,
+	}
+	if target.Kind == AWSMarketplaceTargetKindArtifact {
+		fields["marketplace_digest"] = target.Digest
+	}
+	return fields
+}
+
+func marketplaceArtifactType(t app.ComponentType) bool {
+	switch t {
+	case app.ComponentTypeTerraformModule, app.ComponentTypeHelmChart, app.ComponentTypeKubernetesManifest, app.ComponentTypePulumi:
+		return true
+	}
+	return false
 }

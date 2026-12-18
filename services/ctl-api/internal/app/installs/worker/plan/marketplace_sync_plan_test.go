@@ -27,7 +27,8 @@ func TestMarketplaceSyncPlan(t *testing.T) {
 		"published image":   {true, app.ComponentTypeExternalImage, image, true},
 		"unpublished image": {true, app.ComponentTypeExternalImage, nil, false},
 		"ordinary install":  {false, app.ComponentTypeExternalImage, image, false},
-		"chart":             {true, app.ComponentTypeHelmChart, image, false},
+		"published chart":   {true, app.ComponentTypeHelmChart, image, true},
+		"unpublished chart": {true, app.ComponentTypeHelmChart, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			install := &app.Install{}
@@ -60,4 +61,29 @@ func TestMarketplaceSyncPlan(t *testing.T) {
 			require.Equal(t, "eu-west-1", dst.ECRAuth.Region)
 		})
 	}
+}
+
+func TestMarketplaceSyncPlanArtifactWithoutSourceDigest(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("b", 64)
+	dst := &configs.OCIRegistryRepository{
+		Plugin: "oci", RegistryType: configs.OCIRegistryTypeECR, Region: "us-east-1",
+		Repository: "123456789012.dkr.ecr.us-east-1.amazonaws.com/install",
+		ECRAuth:    &awscredentials.Config{Region: "us-east-1", AssumeRole: &awscredentials.AssumeRoleConfig{RoleARN: "arn:aws:iam::123456789012:role/deploy"}},
+	}
+	in := &RenderSyncOCIPlanInput{
+		Deploy:            &app.InstallDeploy{ComponentBuildID: "bld1", ComponentName: "infra"},
+		CompBuild:         &app.ComponentBuild{ComponentConfigConnection: app.ComponentConfigConnection{Type: app.ComponentTypeTerraformModule}},
+		Install:           &app.Install{Labels: labels.Labels{app.InstallLabelAWSMarketplace: "true"}},
+		DstCfg:            dst,
+		MarketplaceSource: &state.OCIArtifactOutputs{Repository: app.AWSMarketplaceECRDomain + "/acme/infra", Digest: digest},
+	}
+	got, err := (&Planner{}).RenderSyncOCIPlan(zap.NewNop(), in)
+	require.NoError(t, err)
+	require.Equal(t, digest, got.SrcTag)
+	require.Equal(t, app.AWSMarketplaceECRDomain+"/acme/infra", got.Src.Repository)
+	require.Equal(t, "us-east-1", got.Src.ECRAuth.Region)
+
+	in.CompBuild.SourceDigest = "sha256:" + strings.Repeat("c", 64)
+	_, err = (&Planner{}).RenderSyncOCIPlan(zap.NewNop(), in)
+	require.ErrorContains(t, err, "does not match")
 }
