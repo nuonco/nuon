@@ -49,6 +49,7 @@ account/RBAC models.
 | `bins/runner` | Customer-cloud execution binary |
 | `bins/lsp` | Language server for Nuon configs |
 | `bins/telemetry-relay` | Telemetry relay |
+| `local/` | Local-eval control plane (Compose + `.env.defaults`; no binary) |
 | `services/ctl-api` | Control plane (Go) |
 | `services/dashboard-ui` | Dashboard UI |
 | `pkg/` | Shared Go libraries (API clients, kube, terraform, temporal, etc.) |
