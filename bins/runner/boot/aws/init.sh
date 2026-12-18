@@ -23,6 +23,13 @@ if [ ! -x "$RUNNER_BIN" ]; then
   exit 1
 fi
 
+# Like systemd's EnvironmentFile, the last assignment wins.
+boot_auth_method() {
+  local method
+  method=$(sed -n 's/^RUNNER_AUTH_METHOD=//p' "$1" | tail -n 1 | tr -d "\"'[:space:]")
+  printf '%s' "${method:-iid}"
+}
+
 imds_once() {
   local token
   token=$(curl -fsS --max-time 5 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' http://169.254.169.254/latest/api/token) || return 1
@@ -113,9 +120,10 @@ if [ -f "$RUNNER_HOME/env.extra" ]; then
 fi
 chown -R runner:runner "$RUNNER_HOME"
 
+AUTH_METHOD=$(boot_auth_method "$RUNNER_HOME/env")
 token_ok=0
 for _ in $(seq 1 12); do
-  if sudo -u runner env RUNNER_ID="$RUNNER_ID" RUNNER_API_URL="$RUNNER_API_URL" RUNNER_AUTH_METHOD=iid "$RUNNER_BIN" mng fetch-token; then
+  if sudo -u runner env RUNNER_ID="$RUNNER_ID" RUNNER_API_URL="$RUNNER_API_URL" AWS_REGION="$AWS_REGION" RUNNER_AUTH_METHOD="$AUTH_METHOD" "$RUNNER_BIN" mng fetch-token; then
     token_ok=1
     break
   fi
