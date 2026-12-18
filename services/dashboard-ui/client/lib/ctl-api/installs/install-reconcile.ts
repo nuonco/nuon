@@ -3,6 +3,8 @@ import type {
   TInstallReconcile,
   TInstallReconcileRun,
   TReconcileHistory,
+  TFreezeHistory,
+  TSetFreezeBody,
   TSetInstallReconcileModeBody,
   TStartInstallReconcileBody,
   TReconcileCycleResponse,
@@ -92,6 +94,28 @@ export const cancelReconcileCycle = (
     method: 'POST',
     orgId,
     path: `installs/${installId}/reconcile/cycles/${cycleId}/cancel`,
+  })
+
+export const getReleasedFreezes = (
+  orgId: string,
+  installId: string,
+  before: string
+) =>
+  api<TFreezeHistory>({
+    orgId,
+    path: `installs/${installId}/reconcile/freezes?${new URLSearchParams({ before })}`,
+  })
+
+export const setInstallReconcileFreeze = (
+  orgId: string,
+  installId: string,
+  body: TSetFreezeBody
+) =>
+  api<TInstallReconcile>({
+    body,
+    method: 'POST',
+    orgId,
+    path: `installs/${installId}/reconcile/freezes`,
   })
 
 export const setInstallReconcileMode = ({

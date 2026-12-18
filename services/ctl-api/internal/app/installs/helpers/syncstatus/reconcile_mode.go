@@ -33,6 +33,7 @@ const (
 )
 
 var errCycleStarted = errors.New("a reconcile cycle started while handling a notification")
+var errRestartEmpty = errors.New("no eligible work remains for restart")
 
 type SetReconcileModeRequest struct {
 	Mode                    app.InstallReconcileMode `json:"mode" validate:"required" swaggertype:"string"`
@@ -439,12 +440,6 @@ func (s *Helpers) startRestart(ctx context.Context, wf *app.Workflow, stageValue
 	if view.LatestRun == nil || view.LatestRun.WorkflowID != wf.ID {
 		return nil
 	}
-	if !slices.ContainsFunc(view.Resources, func(r InstallReconcileResource) bool { return r.Stage >= stage && r.NeedsReconcile }) {
-		if err := s.db.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{ID: wf.ID}).Update("metadata", gorm.Expr("delete(metadata, ?::text)", reconcileRestartStageMetadataKey)).Error; err != nil {
-			return err
-		}
-		return s.triggerContinuous(ctx, wf.OrgID, wf.OwnerID, "", 1, wf.ReconcileCycleID, app.ReconcileSource{})
-	}
 	req := &StartReconcileRequest{
 		predecessor:         wf.ReconcileCycleID,
 		Stage:               stage,
@@ -456,7 +451,13 @@ func (s *Helpers) startRestart(ctx context.Context, wf *app.Workflow, stageValue
 		req.ApprovalOption = app.InstallApprovalOption(*v)
 	}
 	_, err = s.StartReconcile(ctx, wf.OrgID, wf.OwnerID, req)
-	return err
+	if !errors.Is(err, errRestartEmpty) {
+		return err
+	}
+	if err := s.db.WithContext(ctx).Model(&app.Workflow{}).Where(app.Workflow{ID: wf.ID}).Update("metadata", gorm.Expr("delete(metadata, ?::text)", reconcileRestartStageMetadataKey)).Error; err != nil {
+		return err
+	}
+	return s.triggerContinuous(ctx, wf.OrgID, wf.OwnerID, "", 1, wf.ReconcileCycleID, app.ReconcileSource{})
 }
 
 func (s *Helpers) NotifyDriftDetected(ctx context.Context, orgID, installID, ownerID, ownerType, stepID string) error {
@@ -496,7 +497,7 @@ func (s *Helpers) NotifyDriftDetected(ctx context.Context, orgID, installID, own
 func earliestDriftStage(resources []InstallReconcileResource, driftKind string, fromStage int) int {
 	earliest := 0
 	for _, res := range resources {
-		if !res.NeedsReconcile || res.Stage < fromStage || (driftKind != "" && !slices.Contains(res.DriftCauses, driftKind)) {
+		if !res.NeedsReconcile || len(res.FrozenBy) > 0 || res.Stage < fromStage || (driftKind != "" && !slices.Contains(res.DriftCauses, driftKind)) {
 			continue
 		}
 		if earliest == 0 || res.Stage < earliest {

@@ -19,6 +19,7 @@ import {
   cycleTrigger,
 } from './history-changes'
 import { InstallReconcile } from './InstallReconcile'
+import { FreezeList } from './ReconcileFreezes'
 import { mergeHistory } from './merge-history'
 import { reconcileScope } from './reconcile-utils'
 
@@ -243,6 +244,225 @@ const stage = (label: string) => screen.getByRole('region', { name: label })
 
 const row = (id: string) =>
   document.querySelector(`[data-resource-id="${id}"]`) as HTMLElement
+
+test('freeze previews transitive dependents and warns about active work', async () => {
+  const submitted: unknown[] = []
+  renderPage(
+    {
+      mode: 'manual',
+      latest_run: { active: true },
+      resources: resources.map((r) =>
+        r.id === 'db' ? { ...r, dependent_ids: ['api', 'web'] } : r
+      ),
+    },
+    {
+      onFreeze: async (body) => {
+        submitted.push(body)
+      },
+    }
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Freeze for database' }))
+  await screen.findByText(/This change takes effect next cycle/)
+  fireEvent.click(screen.getByText('Dependents only'))
+  expect(screen.getByText('api, web')).toBeTruthy()
+  fireEvent.click(screen.getByText('This resource and all dependents'))
+  expect(screen.getByText('database, api, web')).toBeTruthy()
+  fireEvent.click(screen.getByText('Save freeze'))
+  await waitFor(() =>
+    expect(submitted).toEqual([
+      { resource_id: 'db', scope: 'both', reason: '', reminder: '' },
+    ])
+  )
+})
+
+test('a reminder survives changing from a fixed end time to a duration', async () => {
+  const submitted: unknown[] = []
+  renderPage(
+    { mode: 'continuous', resources },
+    {
+      onFreeze: async (body) => {
+        submitted.push(body)
+      },
+    }
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Freeze for database' }))
+  fireEvent.change(await screen.findByLabelText('Reminder date (optional)'), {
+    target: { value: '2032-01-02' },
+  })
+  fireEvent.click(screen.getByText('At a specific time'))
+  fireEvent.change(screen.getByLabelText('Expiration date and time (UTC)'), {
+    target: { value: '2020-01-02T10:00' },
+  })
+  expect(await screen.findByText(/Choose a future date/)).toBeTruthy()
+  fireEvent.click(screen.getByText('After a duration'))
+  fireEvent.change(screen.getByLabelText('Duration in minutes'), {
+    target: { value: '90' },
+  })
+  expect(screen.getByText(/may deploy pending changes/)).toBeTruthy()
+  fireEvent.click(screen.getByText('Save freeze'))
+  await waitFor(() =>
+    expect(submitted).toEqual([
+      {
+        resource_id: 'db',
+        scope: 'resource',
+        reason: '',
+        reminder: '2032-01-02',
+        duration_minutes: 90,
+      },
+    ])
+  )
+})
+
+test('editing a freeze previews releases and saves against the viewed revision', async () => {
+  const submitted: unknown[] = []
+  renderPage(
+    {
+      mode: 'continuous',
+      resources: resources.map((r) => ({
+        ...r,
+        dependent_ids: r.id === 'db' ? ['api', 'web'] : [],
+        frozen_by:
+          r.id === 'web' ? ['db', 'web'] : r.kind === 'sandbox' ? [] : ['db'],
+      })),
+      freezes: [
+        {
+          resource_id: 'db',
+          id: 'f1',
+          scope: 'both',
+          reason: 'Migration',
+          expires_at: '2099-01-02T10:15:31.123Z',
+          revisions: [{}, {}],
+        },
+      ],
+    },
+    {
+      onFreeze: async (body) => {
+        submitted.push(body)
+      },
+    }
+  )
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Manage freeze for database' })
+  )
+  expect(await screen.findByLabelText('Reason (optional)')).toHaveValue(
+    'Migration'
+  )
+  expect(screen.getByLabelText('Reminder date (optional)')).toBeTruthy()
+  fireEvent.click(screen.getByText('This resource only'))
+  expect(screen.getByText('Released after saving: api.')).toBeTruthy()
+  expect(screen.getByText(/Also frozen by other holds: web/)).toBeTruthy()
+  fireEvent.click(screen.getByText('Save changes'))
+  await waitFor(() =>
+    expect(submitted).toEqual([
+      {
+        resource_id: 'db',
+        scope: 'resource',
+        freeze_id: 'f1',
+        expected_edits: 1,
+        reason: 'Migration',
+        expires_at: '2099-01-02T10:15:31.123Z',
+        reminder: '',
+      },
+    ])
+  )
+})
+
+test('stack release preserves independent holds and requires confirmation', async () => {
+  const submitted: unknown[] = []
+  const held = resources.map((r) => ({
+    ...r,
+    frozen_by: r.id === 'db' ? ['stack', 'db'] : ['stack'],
+  }))
+  renderPage(
+    {
+      mode: 'continuous',
+      stack: { kind: 'stack', id: 'stack', name: 'stack' },
+      resources: held,
+      freezes: [
+        { resource_id: 'stack', scope: 'dependents', id: 'f1' },
+        { resource_id: 'db', id: 'f2', scope: 'resource' },
+      ],
+    },
+    {
+      onFreeze: async (body) => {
+        submitted.push(body)
+      },
+    }
+  )
+  expect(reconcileScope(held, 1)).toEqual([])
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Manage freeze for stack' })
+  )
+  fireEvent.click(await screen.findByText('Unfreeze'))
+  await screen.findByText(/Also frozen by other holds: database/)
+  expect(screen.getByText('sandbox, api, web')).toBeTruthy()
+  expect(submitted).toHaveLength(0)
+  fireEvent.click(screen.getByText('Remove freeze'))
+  await waitFor(() =>
+    expect(submitted).toEqual([
+      {
+        resource_id: 'stack',
+        scope: 'release',
+        freeze_id: 'f1',
+        expected_edits: 0,
+      },
+    ])
+  )
+})
+
+test('released freezes retain the original resource and revisions without live controls', async () => {
+  render(
+    <MemoryRouter>
+      <SurfacesProvider>
+        <FreezeList
+          released
+          onFilter={() => {}}
+          onFreeze={async () => {}}
+          data={{ resources: [] }}
+          past={[
+            {
+              id: 'f2',
+              resource_id: 'api',
+              resource_name: 'api',
+              expired: true,
+              released_at: '2026-12-13T10:00:00Z',
+            },
+            {
+              id: 'f1',
+              resource_id: 'db',
+              resource_name: 'database',
+              released_by_id: 'sam',
+              released_at: '2026-12-12T10:00:00Z',
+              revisions: [
+                {
+                  actor_id: 'alex',
+                  at: '2026-12-10T10:00:00Z',
+                  scope: 'resource',
+                  reason: 'Initial migration',
+                },
+                {
+                  actor_id: 'sam',
+                  at: '2026-12-11T10:00:00Z',
+                  scope: 'both',
+                  reason: 'Longer downtime',
+                },
+              ],
+            },
+          ]}
+        />
+      </SurfacesProvider>
+    </MemoryRouter>
+  )
+  expect(screen.getByText(/Expired automatically/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'History for database' }))
+  expect(
+    await screen.findByText(/Resource only · Initial migration/)
+  ).toBeTruthy()
+  expect(
+    screen.getByText(/Resource and dependents · Longer downtime/)
+  ).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Manage freeze/ })).toBeNull()
+})
 
 test('Live follows the blocker and keeps incoming changes separate', () => {
   const failed = resource({

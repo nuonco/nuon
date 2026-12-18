@@ -889,6 +889,8 @@ type ClientService interface {
 
 	GetQueueStatus(params *GetQueueStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetQueueStatusOK, error)
 
+	GetReleasedReconcileFreezes(params *GetReleasedReconcileFreezesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetReleasedReconcileFreezesOK, error)
+
 	GetRunbook(params *GetRunbookParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetRunbookOK, error)
 
 	GetRunbookConfigs(params *GetRunbookConfigsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetRunbookConfigsOK, error)
@@ -1098,6 +1100,8 @@ type ClientService interface {
 	RunNotebookCell(params *RunNotebookCellParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RunNotebookCellAccepted, error)
 
 	SetAccountAccess(params *SetAccountAccessParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetAccountAccessOK, error)
+
+	SetInstallReconcileFreeze(params *SetInstallReconcileFreezeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetInstallReconcileFreezeOK, error)
 
 	SetInstallReconcileMode(params *SetInstallReconcileModeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetInstallReconcileModeOK, error)
 
@@ -19093,6 +19097,50 @@ func (a *Client) GetQueueStatus(params *GetQueueStatusParams, authInfo runtime.C
 }
 
 /*
+GetReleasedReconcileFreezes lists released freezes and their revisions newest release first
+*/
+func (a *Client) GetReleasedReconcileFreezes(params *GetReleasedReconcileFreezesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetReleasedReconcileFreezesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetReleasedReconcileFreezesParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetReleasedReconcileFreezes",
+		Method:             "GET",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/freezes",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetReleasedReconcileFreezesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetReleasedReconcileFreezesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetReleasedReconcileFreezes: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
 GetRunbook gets a runbook
 */
 func (a *Client) GetRunbook(params *GetRunbookParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetRunbookOK, error) {
@@ -23949,6 +23997,50 @@ func (a *Client) SetAccountAccess(params *SetAccountAccessParams, authInfo runti
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for SetAccountAccess: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+SetInstallReconcileFreeze creates edit or release a freeze for future cycles
+*/
+func (a *Client) SetInstallReconcileFreeze(params *SetInstallReconcileFreezeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetInstallReconcileFreezeOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetInstallReconcileFreezeParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "SetInstallReconcileFreeze",
+		Method:             "POST",
+		PathPattern:        "/v1/installs/{install_id}/reconcile/freezes",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &SetInstallReconcileFreezeReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetInstallReconcileFreezeOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for SetInstallReconcileFreeze: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

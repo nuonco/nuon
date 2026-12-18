@@ -19,6 +19,7 @@ import {
 } from './reconcile-utils'
 
 import type { IInstallReconcile } from './InstallReconcile'
+import { FreezeAction } from './FreezeAction'
 
 export const RunsBehind = ({
   resource,
@@ -159,6 +160,8 @@ const DriftCell = ({ resource }: { resource: TInstallReconcileResource }) => {
 }
 
 export const ResourceRow = ({
+  data,
+  onFreeze,
   index,
   onHistory,
   onOpenStep,
@@ -169,6 +172,8 @@ export const ResourceRow = ({
   showRunColumn,
 }: {
   index: number
+  data?: IInstallReconcile['data']
+  onFreeze?: IInstallReconcile['onFreeze']
   onHistory?: IInstallReconcile['onHistory']
   onOpenStep?: IInstallReconcile['onOpenStep']
   onViewChanges?: IInstallReconcile['onViewChanges']
@@ -230,6 +235,25 @@ export const ResourceRow = ({
       </div>
       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
         <DriftCell resource={resource} />
+        {resource.frozen_by?.map((id) => {
+          const origin =
+            id === data?.stack?.id
+              ? 'stack'
+              : data?.resources?.find((r) => r.id === id)?.name
+          const hold = data?.freezes?.find((h) => h.resource_id === id)
+          return (
+            <Tooltip
+              key={id}
+              tipContentClassName="max-w-xs whitespace-normal break-words"
+              tipContent={`Frozen by ${hold?.created_by_id}. ${hold?.reason || 'No reason given.'} ${hold?.reminder ? `Reminder: ${hold.reminder}.` : ''} Unfreeze from ${origin}.`}
+            >
+              <Badge size="xs" theme="info">
+                {runActive ? 'Frozen next cycle' : 'Frozen'}
+                {id !== resource.id ? ` by ${origin}` : ''}
+              </Badge>
+            </Tooltip>
+          )
+        })}
         {resource.newer_branch_runs ? <RunsBehind resource={resource} /> : null}
         {resource.keeps_drifting ? (
           <Tooltip
@@ -254,7 +278,10 @@ export const ResourceRow = ({
           )}
         </div>
       ) : null}
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {onFreeze && data && (
+          <FreezeAction data={data} resource={resource} onFreeze={onFreeze} />
+        )}
         {stepAction && onOpenStep ? (
           <Button size="sm" onClick={() => onOpenStep(resource)}>
             {stepAction}

@@ -62,6 +62,59 @@ func (s *service) bindCycleRequest(ctx *gin.Context, req any) bool {
 
 type SetInstallReconcileModeRequest syncstatus.SetReconcileModeRequest
 
+type SetInstallReconcileFreezeRequest syncstatus.SetFreezeRequest
+
+// @ID GetReleasedReconcileFreezes
+// @Summary List released freezes and their revisions, newest release first
+// @Param install_id path string true "Install ID"
+// @Param before query string false "Previous page's last freeze ID"
+// @Tags installs
+// @Produce json
+// @Security APIKey
+// @Security OrgID
+// @Failure 400,401,403,404,500 {object} stderr.ErrResponse
+// @Success 200 {object} syncstatus.FreezeHistory
+// @Router /v1/installs/{install_id}/reconcile/freezes [get]
+func (s *service) GetReleasedReconcileFreezes(ctx *gin.Context) {
+	install, ok := s.reconcileInstall(ctx)
+	if !ok {
+		return
+	}
+	page, err := s.syncStatus.ReleasedFreezes(ctx, install, ctx.Query("before"))
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	ctx.JSON(http.StatusOK, page)
+}
+
+// @ID SetInstallReconcileFreeze
+// @Summary Create, edit, or release a freeze for future cycles
+// @Param install_id path string true "Install ID"
+// @Param req body SetInstallReconcileFreezeRequest true "Freeze scope or release with expected freeze ID"
+// @Tags installs
+// @Accept json
+// @Produce json
+// @Security APIKey
+// @Security OrgID
+// @Failure 400,401,403,404,409,500 {object} stderr.ErrResponse
+// @Success 200 {object} InstallReconcile
+// @Router /v1/installs/{install_id}/reconcile/freezes [post]
+func (s *service) SetInstallReconcileFreeze(ctx *gin.Context) {
+	install, ok := s.reconcileInstall(ctx)
+	var req SetInstallReconcileFreezeRequest
+	if !ok || !s.bindCycleRequest(ctx, &req) {
+		return
+	}
+	view, err := s.syncStatus.SetFreeze(ctx, install, (*syncstatus.SetFreezeRequest)(&req))
+	if err != nil {
+		ctx.Error(err)
+		return
+	}
+	s.logFlowAPIAction(ctx, "install.reconcile_freeze_updated", zap.String("install_id", install.ID), zap.String("resource_id", req.ResourceID), zap.String("scope", req.Scope))
+	ctx.JSON(http.StatusOK, view)
+}
+
 func (r *SetInstallReconcileModeRequest) Validate(v *validator.Validate) error {
 	if err := v.Struct(r); err != nil {
 		return validatorPkg.FormatValidationError(err)

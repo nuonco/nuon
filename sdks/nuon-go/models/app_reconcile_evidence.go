@@ -20,6 +20,9 @@ import (
 // swagger:model app.ReconcileEvidence
 type AppReconcileEvidence struct {
 
+	// freezes
+	Freezes []*AppReconcileFreezeExclusion `json:"freezes"`
+
 	// resources
 	Resources []*AppReconcileResourceDrift `json:"resources"`
 
@@ -34,6 +37,10 @@ type AppReconcileEvidence struct {
 func (m *AppReconcileEvidence) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateFreezes(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateResources(formats); err != nil {
 		res = append(res, err)
 	}
@@ -45,6 +52,36 @@ func (m *AppReconcileEvidence) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AppReconcileEvidence) validateFreezes(formats strfmt.Registry) error {
+	if swag.IsZero(m.Freezes) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Freezes); i++ {
+		if swag.IsZero(m.Freezes[i]) { // not required
+			continue
+		}
+
+		if m.Freezes[i] != nil {
+			if err := m.Freezes[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("freezes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("freezes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -112,6 +149,10 @@ func (m *AppReconcileEvidence) validateSources(formats strfmt.Registry) error {
 func (m *AppReconcileEvidence) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateFreezes(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateResources(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -123,6 +164,35 @@ func (m *AppReconcileEvidence) ContextValidate(ctx context.Context, formats strf
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AppReconcileEvidence) contextValidateFreezes(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Freezes); i++ {
+
+		if m.Freezes[i] != nil {
+
+			if swag.IsZero(m.Freezes[i]) { // not required
+				return nil
+			}
+
+			if err := m.Freezes[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("freezes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("freezes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Text } from '@/components/common/Text'
 import { DriftChangesPanel } from '@/components/install-alignment/DriftChangesPanel'
 import { useOriginHref } from '@/components/install-alignment/LiveBuild'
@@ -7,24 +7,32 @@ import { Toast } from '@/components/surfaces/Toast'
 import { CancelWorkflowButton } from '@/components/workflows/CancelWorkflow'
 import { useInstall } from '@/hooks/use-install'
 import { useInstallPage } from '@/hooks/use-install-path'
-import { useInstallReconcile } from '@/hooks/use-install-reconcile'
+import {
+  useInstallReconcile,
+  invalidateReconcile,
+  INSTALL_RECONCILE_QUERY_KEY,
+} from '@/hooks/use-install-reconcile'
 import { useOrg } from '@/hooks/use-org'
 import { useSetInstallReconcileMode } from '@/hooks/use-set-install-reconcile-mode'
 import { useStartInstallReconcile } from '@/hooks/use-start-install-reconcile'
 import { useSurfaces } from '@/hooks/use-surfaces'
 import { useToast } from '@/hooks/use-toast'
-import { getWorkflow } from '@/lib'
+import { getWorkflow, setInstallReconcileFreeze } from '@/lib'
 import { useReconcileStep } from './use-reconcile-step'
 import { InstallReconcile } from './InstallReconcile'
 import { ResourceAttempts } from './ResourceAttempts'
 import { StackChangesPanel } from './StackChangesPanel'
 import { ExitModeModalHost } from './DeploymentModeAction'
 import { ReconcileLiveContainer } from './ReconcileLiveContainer'
+import { ReconcileFreezes } from './ReconcileFreezes'
+import type { TSetFreezeBody } from '@/types'
 
 export const InstallReconcileContainer = ({
   live = false,
+  freezes = false,
 }: {
   live?: boolean
+  freezes?: boolean
 }) => {
   const { org } = useOrg()
   const { install } = useInstall()
@@ -34,9 +42,10 @@ export const InstallReconcileContainer = ({
   const openStep = useReconcileStep()
   const originHref = useOriginHref()
   const { data, error, isLoading, refetch } = useInstallReconcile({
-    watchStack: !live,
+    watchStack: !live && !freezes,
   })
   const setMode = useSetInstallReconcileMode()
+  const client = useQueryClient()
   const start = useStartInstallReconcile()
   const run = data?.latest_run
   const pinnedRun = run?.active ? run.branch_run : data?.branch_run
@@ -45,9 +54,32 @@ export const InstallReconcileContainer = ({
     queryKey: ['workflow', org?.id, run?.workflow_id],
     queryFn: () =>
       getWorkflow({ orgId: org!.id, workflowId: run!.workflow_id! }),
-    enabled: !!org?.id && !!run?.active && !!run?.workflow_id,
+    enabled: !freezes && !!org?.id && !!run?.active && !!run?.workflow_id,
   })
 
+  const onFreeze = async (body: TSetFreezeBody) => {
+    try {
+      const updated = await setInstallReconcileFreeze(org.id, install.id, body)
+      client.setQueryData(
+        [INSTALL_RECONCILE_QUERY_KEY, org.id, install.id],
+        updated
+      )
+      addToast(
+        <Toast
+          heading={body.scope === 'release' ? 'Freeze removed' : 'Freeze saved'}
+          theme="success"
+        >
+          <Text>
+            New cycles use the updated scope. Active work is unchanged.
+          </Text>
+        </Toast>
+      )
+    } finally {
+      invalidateReconcile(client, org.id, install.id)
+    }
+  }
+  if (freezes)
+    return <ReconcileFreezes data={data} error={error} onFreeze={onFreeze} />
   const Page = live ? ReconcileLiveContainer : InstallReconcile
   return (
     <Page
@@ -58,6 +90,7 @@ export const InstallReconcileContainer = ({
       }
       liveHref={href('/reconcile/live')}
       stackHref={href('/stacks')}
+      onFreeze={onFreeze}
       onHistory={(resource) =>
         addPanel(
           <ResourceAttempts
