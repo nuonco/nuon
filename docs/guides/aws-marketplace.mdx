@@ -402,7 +402,8 @@ the source images and destinations without publishing.
 Terraform, Helm, Kubernetes manifest and Pulumi components ship as Nuon build artifacts in Nuon's registry, which
 only Nuon can read. For those, the CLI asks Nuon to copy each artifact by digest into the component's repository with
 the seller cloud connection, so they come from the add-on too. Add a repository for each of these components as
-well.
+well. The sandbox's own build ships the same way: add a repository named `nuon-sandbox` under the prefix, and don't
+give a component that name. Deprovisioning doesn't read the add-on, so it works after the buyer cancels.
 
 `--app-images` waits for AWS to approve the version. Once submitted, Marketplace installs wait for the scan
 before syncing those builds. A failed scan blocks the sync. After approval, the runner copies from Marketplace

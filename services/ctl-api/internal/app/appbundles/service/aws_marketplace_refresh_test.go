@@ -121,6 +121,52 @@ func (s *AppBundlesServiceTestSuite) TestMarketplaceArtifactRelease() {
 	s.Equal(digest, got.MarketplaceDigest)
 }
 
+func (s *AppBundlesServiceTestSuite) TestMarketplaceSandboxRelease() {
+	seed, db := s.service.Seeder, s.service.DB.WithContext(s.ctx)
+	a := seed.CreateApp(s.ctx, s.T())
+	s.Require().NoError(db.Create(&app.AppRepository{OrgID: s.testOrg.ID, AppID: a.ID, RepositoryURI: "111122223333.dkr.ecr.us-west-2.amazonaws.com/acme/app", Region: "us-west-2"}).Error)
+	cfg := seed.CreateBareAppConfig(s.ctx, s.T(), a.ID)
+	mp := &app.AppAWSMarketplaceConfig{AppID: a.ID, AppConfigID: cfg.ID, ContainerProductID: "prod-acme", RepositoryPrefix: "acme/addon"}
+	s.Require().NoError(db.Create(mp).Error)
+	sandboxCfg := seed.CreateAppSandboxConfig(s.ctx, s.T(), a.ID, cfg.ID)
+	build := &app.AppSandboxBuild{OrgID: s.testOrg.ID, AppID: a.ID, AppConfigID: cfg.ID, AppSandboxConfigID: sandboxCfg.ID, Status: app.AppSandboxBuildStatusActive, StatusDescription: "built"}
+	s.Require().NoError(db.Create(build).Error)
+	digest := "sha256:" + strings.Repeat("e", 64)
+	svc := s.service.AppBundlesService
+	prev := svc.resolveArtifact
+	s.T().Cleanup(func() { svc.resolveArtifact = prev })
+	svc.resolveArtifact = func(context.Context, *app.AppRepository, string) (string, error) { return digest, nil }
+
+	targets, err := svc.marketplaceImageTargets(s.ctx, mp)
+	s.Require().NoError(err)
+	repo := app.AWSMarketplaceECRDomain + "/acme/addon/nuon-sandbox"
+	s.Require().Len(targets, 1)
+	s.Equal(repo+":"+build.ID, targets[0].Destination)
+	s.Equal(AWSMarketplaceTargetKindArtifact, targets[0].Kind)
+
+	read := func() app.AppSandboxBuild {
+		var b app.AppSandboxBuild
+		s.Require().NoError(db.First(&b, "id = ?", build.ID).Error)
+		return b
+	}
+	for _, status := range []string{"FAILED", "SUCCEEDED"} {
+		cs := &app.AppAWSMarketplaceChangeSet{OrgID: s.testOrg.ID, AppID: a.ID, AppConfigID: cfg.ID, ChangeSetID: "cs-" + a.ID + status, EntityID: mp.ContainerProductID, Kind: app.AWSMarketplaceChangeSetKindContainerVersion}
+		s.Require().NoError(svc.trackImageRelease(s.ctx, cs, targets))
+		s.Empty(read().MarketplaceRepository)
+		s.Equal(cs.ChangeSetID, read().MarketplaceChangeSetID)
+		_, err = listings.RefreshChangeSet(s.ctx, db, s.service.L, &describeOnlyCatalog{changeSet: &awsmarketplace.ChangeSet{Status: status}}, cs, 0)
+		s.Require().NoError(err)
+		s.Equal(status == "FAILED", read().MarketplaceScanFailed)
+	}
+	s.Equal(repo, read().MarketplaceRepository)
+	s.Equal(digest, read().MarketplaceDigest)
+	s.Empty(read().MarketplaceChangeSetID)
+
+	again := &app.AppAWSMarketplaceChangeSet{OrgID: s.testOrg.ID, AppID: a.ID, AppConfigID: cfg.ID, ChangeSetID: "cs-" + a.ID + "again", EntityID: mp.ContainerProductID, Kind: app.AWSMarketplaceChangeSetKindContainerVersion}
+	s.Require().NoError(svc.trackImageRelease(s.ctx, again, targets))
+	s.Equal(repo, read().MarketplaceRepository)
+}
+
 func (s *AppBundlesServiceTestSuite) TestRefreshMarketplaceChangeSetReleasesClaimOnError() {
 	previous := time.Now().Add(-time.Minute).Truncate(time.Microsecond)
 	cases := map[string]struct {

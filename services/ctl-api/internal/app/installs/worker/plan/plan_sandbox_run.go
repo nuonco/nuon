@@ -117,6 +117,18 @@ func (p *Planner) createSandboxRunPlan(ctx workflow.Context, req *CreateSandboxR
 
 				if sandboxBuild != nil {
 					l.Info("found active sandbox build, resolving OCI source", zap.String("sandbox_build_id", sandboxBuild.ID))
+					if app.IsAWSMarketplaceInstall(install) && run.RunType != app.SandboxRunTypeDeprovision &&
+						workflow.GetVersion(ctx, "sandbox-plan-marketplace-source-v1", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+						res, mpErr := activities.AwaitResolveMarketplaceSandboxArtifact(ctx, &activities.ResolveMarketplaceSandboxArtifactRequest{
+							InstallID: install.ID, SandboxBuildID: sandboxBuild.ID,
+						})
+						if mpErr != nil {
+							return nil, nil, errors.Wrap(mpErr, "unable to resolve AWS Marketplace sandbox source")
+						}
+						if res.CopySource {
+							return nil, marketplaceSandboxSource(res.Outputs), nil
+						}
+					}
 					registry, regErr := activities.AwaitGetOrgRegistryRepository(ctx, &activities.GetOrgRegistryRepositoryRequest{
 						OrgID: install.OrgID,
 						AppID: install.AppID,
@@ -287,6 +299,10 @@ func (p *Planner) RenderSandboxRunPlan(l *zap.Logger, in *RenderSandboxRunPlanIn
 	cloudAuth, roleSelection, err := p.AuthForSandbox(l, stack.InstallStackOutputs, run, appCfg, stack, state, in.LegacyAzureRoleFallback, in.LegacyGCPRoleFallback)
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "unable to get sandbox run auth")
+	}
+
+	if err := authorizeMarketplaceSource(ociSource, cloudAuth); err != nil {
+		return nil, nil, err
 	}
 
 	plan := &plantypes.SandboxRunPlan{

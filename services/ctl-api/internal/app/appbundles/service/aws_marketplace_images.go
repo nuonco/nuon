@@ -14,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/configdiff"
 )
 
 const (
@@ -27,7 +28,11 @@ type AWSMarketplaceImageTarget struct {
 	Destination string `json:"destination"`
 	Kind        string `json:"kind" enums:"image,artifact"`
 	Digest      string `json:"digest"`
+
+	sandbox bool
 }
+
+const marketplaceSandboxRepository = "nuon-sandbox"
 
 // @ID GetAppAWSMarketplaceImages
 // @Summary Get image builds to publish for the current Marketplace app config
@@ -73,7 +78,11 @@ func (s *service) marketplaceImageTargets(ctx context.Context, mp *app.AppAWSMar
 		if err != nil {
 			return nil, fmt.Errorf("active image build for %s: %w", conn.Component.Name, err)
 		}
-		repo := app.AWSMarketplaceECRDomain + "/" + mp.RepositoryPrefix + "/" + app.SanitizeMarketplaceRepoLeaf(conn.Component.Name)
+		leaf := app.SanitizeMarketplaceRepoLeaf(conn.Component.Name)
+		if leaf == marketplaceSandboxRepository {
+			return nil, stderr.NewInvalidRequest(fmt.Errorf("component %s uses the repository name reserved for the sandbox", conn.Component.Name))
+		}
+		repo := app.AWSMarketplaceECRDomain + "/" + mp.RepositoryPrefix + "/" + leaf
 		if build.MarketplaceRepository != "" && build.MarketplaceRepository != repo {
 			return nil, stderr.NewInvalidRequest(fmt.Errorf("build %s already belongs to another Marketplace repository", build.ID))
 		}
@@ -90,12 +99,8 @@ func (s *service) marketplaceImageTargets(ctx context.Context, mp *app.AppAWSMar
 			})
 			continue
 		}
-		if appRepo == nil {
-			var current app.App
-			if err := s.db.WithContext(ctx).Preload("Repository").Where(app.App{ID: mp.AppID, OrgID: mp.OrgID}).First(&current).Error; err != nil {
-				return nil, fmt.Errorf("unable to get app repository: %w", err)
-			}
-			appRepo = &current.Repository
+		if appRepo, err = s.marketplaceAppRepository(ctx, mp, appRepo); err != nil {
+			return nil, err
 		}
 		digest, err := s.resolveArtifact(ctx, appRepo, build.ID)
 		if err != nil {
@@ -109,7 +114,39 @@ func (s *service) marketplaceImageTargets(ctx context.Context, mp *app.AppAWSMar
 			Digest:      digest,
 		})
 	}
-	return targets, nil
+	sandbox, err := configdiff.LatestActiveSandboxBuild(ctx, s.db, mp.AppConfigID)
+	if err != nil {
+		return nil, fmt.Errorf("active sandbox build: %w", err)
+	}
+	if sandbox == nil {
+		return targets, nil
+	}
+	if appRepo, err = s.marketplaceAppRepository(ctx, mp, appRepo); err != nil {
+		return nil, err
+	}
+	digest, err := s.resolveArtifact(ctx, appRepo, sandbox.ID)
+	if err != nil {
+		return nil, fmt.Errorf("artifact for sandbox build %s: %w", sandbox.ID, err)
+	}
+	return append(targets, AWSMarketplaceImageTarget{
+		BuildID:     sandbox.ID,
+		Source:      appRepo.RepositoryURI + "@" + digest,
+		Destination: app.AWSMarketplaceECRDomain + "/" + mp.RepositoryPrefix + "/" + marketplaceSandboxRepository + ":" + sandbox.ID,
+		Kind:        AWSMarketplaceTargetKindArtifact,
+		Digest:      digest,
+		sandbox:     true,
+	}), nil
+}
+
+func (s *service) marketplaceAppRepository(ctx context.Context, mp *app.AppAWSMarketplaceConfig, loaded *app.AppRepository) (*app.AppRepository, error) {
+	if loaded != nil {
+		return loaded, nil
+	}
+	var current app.App
+	if err := s.db.WithContext(ctx).Preload("Repository").Where(app.App{ID: mp.AppID, OrgID: mp.OrgID}).First(&current).Error; err != nil {
+		return nil, fmt.Errorf("unable to get app repository: %w", err)
+	}
+	return &current.Repository, nil
 }
 
 func (req *CreateAWSMarketplaceContainerVersionRequest) matchesTargets(targets []AWSMarketplaceImageTarget) bool {
@@ -131,8 +168,12 @@ func (s *service) trackImageRelease(ctx context.Context, cs *app.AppAWSMarketpla
 		}
 		for _, target := range targets {
 			repo, _, _ := strings.Cut(target.Destination, ":")
-			result := tx.Model(&app.ComponentBuild{}).
-				Where(app.ComponentBuild{OrgID: cs.OrgID, ID: target.BuildID}).
+			var model any = &app.ComponentBuild{}
+			if target.sandbox {
+				model = &app.AppSandboxBuild{}
+			}
+			result := tx.Model(model).
+				Where("org_id = ? AND id = ?", cs.OrgID, target.BuildID).
 				Where("marketplace_repository IS NULL OR marketplace_repository = ''").
 				Where("COALESCE(marketplace_change_set_id, '') = '' OR (marketplace_scan_failed AND marketplace_change_set_id <> ?)", cs.ChangeSetID).
 				Updates(marketplaceReleaseFields(target, repo, cs.ChangeSetID))
@@ -142,8 +183,12 @@ func (s *service) trackImageRelease(ctx context.Context, cs *app.AppAWSMarketpla
 			if result.RowsAffected != 0 {
 				continue
 			}
-			var build app.ComponentBuild
-			if err := tx.Where(app.ComponentBuild{OrgID: cs.OrgID, ID: target.BuildID}).First(&build).Error; err != nil {
+			var build struct {
+				MarketplaceRepository        string
+				MarketplaceChangeSetID       string
+				MarketplacePendingRepository string
+			}
+			if err := tx.Model(model).Where("org_id = ? AND id = ?", cs.OrgID, target.BuildID).Take(&build).Error; err != nil {
 				return err
 			}
 			if build.MarketplaceRepository != repo && (build.MarketplaceChangeSetID != cs.ChangeSetID || build.MarketplacePendingRepository != repo) {
