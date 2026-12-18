@@ -469,6 +469,20 @@ template. The provision and maintenance roles stay optional. A stack launched fr
 deprovision role disabled has to be updated to the current template, with `EnableRunnerDeprovision` set to `true`,
 before it can be deleted cleanly.
 
+## When a buyer cancels
+
+When a buyer's agreement ends, Nuon suspends the install right away and deprovisions it once `grace_period` is over. A
+buyer who subscribes again gets a new install.
+
+The buyer's Quick Launch stack stays in their account after the install is deprovisioned, because the buyer owns it.
+Its runner instance, NAT gateway and Elastic IP addresses keep running, and the buyer keeps paying for them, until
+the buyer deletes the stack. Deleting it after the install is deprovisioned finishes in minutes and starts no second
+uninstall. Deleting it during the grace period deprovisions the install straight away.
+
+Tell buyers to delete the stack after they cancel, for example in your listing's usage instructions and in your
+cancellation emails. Each stack uses two Elastic IP addresses, and AWS allows five per region by default, so a stack
+left behind can also stop the buyer from launching a new one in the same region.
+
 ## Host your own setup and launch pages
 
 By default, AWS Marketplace sends buyers to pages served by your control plane. You can host your own setup
