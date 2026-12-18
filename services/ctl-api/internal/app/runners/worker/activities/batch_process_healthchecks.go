@@ -418,6 +418,7 @@ func (a *Activities) handleBatchProcessActive(ectx context.Context, p *app.Runne
 		}
 		a.l.Info("process back online",
 			zap.String("runner_id", p.RunnerID), zap.String("process_id", p.ID))
+		a.restoreRunnerStatus(ectx, p)
 	}
 	resp.Active++
 	return a.batchHealthCheckRow(p, app.RunnerStatusActive, now), true
