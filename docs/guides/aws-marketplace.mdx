@@ -579,7 +579,7 @@ and (when an install exists) `install_id` and `region`.
 | `inputs_required` | Runner is active and waiting for `launch_inputs`, or the last deploy failed and can be retried | `inputs` (with `name`, `label`, `description`, `required`, `sensitive`) |
 | `deploying` | Sandbox and components are deploying | `steps` |
 | `failed` | Setup needs attention | `steps` |
-| `ready` | App is up | `steps`, `app_url` |
+| `ready` | App is up | `steps`, and `app_url` when an output has a public URL or a domain that resolves |
 | `ended` | The agreement was cancelled, expired or terminated. Tell the buyer to delete the stack | `stack_name`, `stack_url` when this app has an install for the agreement |
 
 Sending `inputs` while `status` is `inputs_required` saves them and starts the deploy (returning `400` if any are
