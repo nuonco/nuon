@@ -39,6 +39,9 @@ type Monitor struct {
 	wg       *conc.WaitGroup
 	startTS  time.Time
 	mw       metrics.Writer
+
+	docker               dockerFn
+	lastRunnerImagePrune time.Time
 }
 
 func New(params Params) (*Monitor, error) {
@@ -55,6 +58,7 @@ func New(params Params) (*Monitor, error) {
 		ctx:       ctx,
 		cancelFn:  cancelFn,
 		mw:        params.MW,
+		docker:    execDocker,
 	}
 
 	params.LC.Append(hb.LifecycleHook())
