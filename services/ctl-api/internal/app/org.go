@@ -84,6 +84,8 @@ const (
 	// sts-vendor auth method, and enabling it runs the vendor role backfill for
 	// every AWS install runner in the org (plans/runner-job-sts-identity.md §4.2.1).
 	OrgFeatureRunnerVendorSTS OrgFeature = "runner-vendor-sts"
+	// OrgFeatureRunnerRefuseWeakerAuth needs runners on a boot script that honors RUNNER_AUTH_METHOD.
+	OrgFeatureRunnerRefuseWeakerAuth OrgFeature = "runner-refuse-weaker-auth"
 	// OrgFeatureDesiredConfigRollout makes app branch group approvals and installs
 	// joining a branch only move the install's desired app config. Nothing deploys;
 	// users reconcile live state to desired from the drift view. One-way: once
@@ -262,6 +264,7 @@ func DefaultFeatures() map[OrgFeature]bool {
 		OrgFeatureInstallUIWizards:        false,
 		OrgFeatureManualBuildSelection:    false,
 		OrgFeatureRunnerVendorSTS:         false,
+		OrgFeatureRunnerRefuseWeakerAuth:  false,
 		OrgFeatureDesiredConfigRollout:    false,
 		OrgFeatureFleetView:               false,
 		OrgFeatureDeploymentLiveView:      false,
@@ -289,6 +292,7 @@ func GetFeatures() []OrgFeature {
 		OrgFeaturePRPreviewUI,
 		OrgFeatureManualBuildSelection,
 		OrgFeatureRunnerVendorSTS,
+		OrgFeatureRunnerRefuseWeakerAuth,
 		OrgFeatureDesiredConfigRollout,
 		OrgFeatureFleetView,
 		OrgFeatureDeploymentLiveView,
@@ -326,6 +330,7 @@ func GetFeatureDescriptions() map[OrgFeature]string {
 		OrgFeaturePRPreviewUI:             "Enable the pull request preview page in the dashboard.",
 		OrgFeatureManualBuildSelection:    "Temporarily allow manual component build selection for installs with branch-run app configs whose builds are pinned, bypassing the requirement to deploy through an app branch run.",
 		OrgFeatureRunnerVendorSTS:         "Allow this org's runner groups to use the sts-vendor AWS auth method (runner assumes its Nuon-side identity role and authenticates via POST /v1/runner-auth/aws/sts). Enabling it provisions the vendor identity role for every AWS install runner in the org; each runner group is then switched individually.",
+		OrgFeatureRunnerRefuseWeakerAuth:  "Refuse instance identity document and plain STS logins from AWS runners whose auth method is sts-bound. Runners on an older boot script fail to start.",
 		OrgFeatureDesiredConfigRollout:    "Ship app branch config changes by desired state: approving a branch run only moves each install's desired app config; nothing deploys until you reconcile from the drift view.",
 		OrgFeatureFleetView:               "Enable the app fleet view in the dashboard: installs grouped by app branch and install group, with rollout state, health, and runner status, served by the paginated /v1/apps/:app_id/fleet endpoints.",
 		OrgFeatureDeploymentLiveView:      "Enable the deployment live view in the dashboard: follow an in-progress deployment step by step, including its logs, approvals, and attempts.",
@@ -357,10 +362,11 @@ func GetFeaturesWithDescriptions() []OrgFeatureInfo {
 // because they gate the flag system itself or because enabling them depends on
 // infrastructure prerequisites outside the org's control.
 var adminOnlyFeatures = map[OrgFeature]struct{}{
-	OrgFeatureRunnerVendorSTS:      {},
-	OrgFeatureUserManagedFeatures:  {},
-	OrgFeaturePhoneHomeAuth:        {},
-	OrgFeatureDesiredConfigRollout: {},
+	OrgFeatureRunnerVendorSTS:        {},
+	OrgFeatureRunnerRefuseWeakerAuth: {},
+	OrgFeatureUserManagedFeatures:    {},
+	OrgFeaturePhoneHomeAuth:          {},
+	OrgFeatureDesiredConfigRollout:   {},
 }
 
 // GetUserManageableFeatures returns features that users are allowed to toggle

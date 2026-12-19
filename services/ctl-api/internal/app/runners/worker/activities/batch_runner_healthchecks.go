@@ -221,6 +221,8 @@ func (a *Activities) applyRunnerHealthDecision(ectx context.Context, r *app.Runn
 			StatusDescription: d.Reason,
 			SkipIfDisabled:    true,
 			Metadata:          metadata,
+
+			UnlessInstallProcessActive: d.TargetStatus == app.RunnerStatusOffline,
 		}); err != nil {
 			return fmt.Errorf("unable to transition runner status: %w", err)
 		}

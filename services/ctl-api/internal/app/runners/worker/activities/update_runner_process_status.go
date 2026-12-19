@@ -44,6 +44,9 @@ func (a *Activities) UpdateRunnerProcessStatus(ctx context.Context, req UpdateRu
 	if res.Error != nil {
 		return nil, fmt.Errorf("unable to update runner process status: %w", res.Error)
 	}
+	if current.ProcessStatus() == app.RunnerProcessStatusOffline && req.Status == app.RunnerProcessStatusActive {
+		a.restoreRunnerStatus(ctx, &current)
+	}
 
 	var updated app.RunnerProcess
 	if res := a.db.WithContext(ctx).Preload("Shutdowns").First(&updated, "id = ?", req.ProcessID); res.Error != nil {

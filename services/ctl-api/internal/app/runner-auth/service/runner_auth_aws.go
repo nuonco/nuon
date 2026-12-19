@@ -318,7 +318,7 @@ func (s *service) RunnerAuthAWS(ctx *gin.Context) {
 		return
 	}
 
-	runner, err := s.getRunnerWithGroup(reqCtx, runnerID)
+	runner, err := s.getRunnerWithGroupSettings(reqCtx, runnerID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			s.l.Warn("runner auth: runner not found", zap.String("runner_id", runnerID))
@@ -333,6 +333,9 @@ func (s *service) RunnerAuthAWS(ctx *gin.Context) {
 		return
 	}
 	metricTags["runner_id"] = runner.ID
+	if s.refuseWeakerAWSAuth(ctx, metricTags, runner) {
+		return
+	}
 
 	install, err := s.getInstallByRunnerGroup(reqCtx, &runner.RunnerGroup)
 	if err != nil {
