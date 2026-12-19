@@ -25,6 +25,7 @@ const (
 	AppEditor              BundleID = "app:editor"
 	AppAdmin               BundleID = "app:admin"
 	OrgEdit                BundleID = "org:edit"
+	AppMarketplaceSignup   BundleID = "app:marketplace_signup"
 )
 
 func BundleDefinitions() []BundleDefinition {
@@ -43,7 +44,7 @@ func BundleDefinitions() []BundleDefinition {
 			AppRead.Ref(), AppDefinitionWrite.Ref(), AppAutomationManage.Ref(), AppBundleCreate.Ref(), AppBundleDownload.Ref(),
 			ActionCreate.Ref(), ActionUpdate.Ref(), ActionDelete.Ref(), ActionConfigWrite.Ref(),
 			RunbookCreate.Ref(), RunbookUpdate.Ref(), RunbookDelete.Ref(), RunbookConfigWrite.Ref(),
-			InstallCreate.Ref(), InstallEditor.Ref(),
+			InstallCreate.Ref(), MarketplaceSignup.Ref(), InstallEditor.Ref(),
 		}},
 		{ID: AppAdmin, Title: "App Admin", Description: "App Editor plus deleting and forgetting the app's install and component records. Cannot delete the app or manage access.", Scopes: app, Members: []PermissionRef{AppEditor.Ref(), InstallAdminister.Ref()}},
 		{ID: OrgEdit, Title: "Org Editor", Description: "Create and operate apps and installs across the organization, including org-owned runner control, Slack and webhook delivery, and the full trigger lifecycle including ingress credentials. Excludes app deletion, install record administration, direct break-glass operations, cloud/VCS/image-repository administration, Nuon credential administration, org settings and access management.", Scopes: org, Members: []PermissionRef{
@@ -55,7 +56,7 @@ func BundleDefinitions() []BundleDefinition {
 			OrgUpdate.Ref(), OrgDelete.Ref(), OrgTelemetryUpdate.Ref(), MemberJoin.Ref(), MemberRemove.Ref(), MemberRoleUpdate.Ref(),
 			InviteCreate.Ref(), InviteRevoke.Ref(), OrgFeaturesUpdate.Ref(), WebhookCreate.Ref(), WebhookUpdate.Ref(), WebhookDelete.Ref(),
 			AppCreate.Ref(), AppDelete.Ref(), AppAutomationManage.Ref(), AppDefinitionWrite.Ref(), AppBundleCreate.Ref(), AppBundleDownload.Ref(),
-			InstallCreate.Ref(), InstallWrite.Ref(), ActionCreate.Ref(), ActionUpdate.Ref(), ActionDelete.Ref(), ActionConfigWrite.Ref(), ActionRunLogsDelete.Ref(),
+			InstallCreate.Ref(), MarketplaceSignup.Ref(), InstallWrite.Ref(), ActionCreate.Ref(), ActionUpdate.Ref(), ActionDelete.Ref(), ActionConfigWrite.Ref(), ActionRunLogsDelete.Ref(),
 			RunbookCreate.Ref(), RunbookUpdate.Ref(), RunbookDelete.Ref(), RunbookConfigWrite.Ref(), OnboardingManage.Ref(),
 			CloudConnectionCreate.Ref(), CloudConnectionDelete.Ref(), CloudConnectionVerify.Ref(), ImageRepositoryCreate.Ref(), ImageRepositoryDelete.Ref(),
 			VCSConnectionCreate.Ref(), VCSConnectionDelete.Ref(), VCSWebhookSubscribe.Ref(), SlackConnectionStart.Ref(), SlackConnectionDelete.Ref(), SlackSubscriptionManage.Ref(),
@@ -64,6 +65,7 @@ func BundleDefinitions() []BundleDefinition {
 			TokenCreate.Ref(), TokenDelete.Ref(), TrustPolicyCreate.Ref(), TrustPolicyUpdate.Ref(), TrustPolicyDelete.Ref(),
 			TelemetryTokenCreate.Ref(), TerraformStateDelete.Ref(), HelmReleaseWrite.Ref(), HelmReleaseDelete.Ref(),
 		}},
+		{ID: AppMarketplaceSignup, Title: "Marketplace Signup", Description: "Enroll and launch AWS Marketplace buyers' installs for an app, and nothing else.", Scopes: app, Members: []PermissionRef{MarketplaceSignup.Ref()}},
 		{ID: AppDefinitionRead, Title: "Read app definitions", Description: "Read app configuration, branches, secrets, components and builds.", Scopes: app, Members: []PermissionRef{AppConfigRead.Ref(), AppSecretRead.Ref(), AppBranchRead.Ref(), AppSandboxBuildRead.Ref(), ComponentRead.Ref(), ComponentConfigRead.Ref(), ComponentBuildRead.Ref()}},
 		{ID: AppDefinitionWrite, Title: "Write app definitions", Description: "Update app definitions, including branch/component deletion and builds; applying configuration or disconnecting a branch additionally checks installs.", Scopes: app, Members: []PermissionRef{AppUpdate.Ref(), AppConfigWrite.Ref(), AppConfigApply.Ref(), AppSecretManage.Ref(), AppBranchWrite.Ref(), AppBranchDelete.Ref(), AppSandboxBuildCreate.Ref(), AppComponentBuildAll.Ref(), ComponentCreate.Ref(), ComponentUpdate.Ref(), ComponentDelete.Ref(), ComponentConfigWrite.Ref(), ComponentBuildCreate.Ref(), ComponentBuildCancel.Ref()}},
 		{ID: OrgAccessRead, Title: "Read org credentials", Description: "Inspect service accounts, tokens and trust policies.", Scopes: org, Members: []PermissionRef{ServiceAccountRead.Ref(), TokenRead.Ref(), TrustPolicyRead.Ref()}},

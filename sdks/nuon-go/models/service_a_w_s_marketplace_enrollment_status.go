@@ -33,6 +33,9 @@ const (
 	// ServiceAWSMarketplaceEnrollmentStatusAddonRequired captures enum value "addon_required"
 	ServiceAWSMarketplaceEnrollmentStatusAddonRequired ServiceAWSMarketplaceEnrollmentStatus = "addon_required"
 
+	// ServiceAWSMarketplaceEnrollmentStatusEnded captures enum value "ended"
+	ServiceAWSMarketplaceEnrollmentStatusEnded ServiceAWSMarketplaceEnrollmentStatus = "ended"
+
 	// ServiceAWSMarketplaceEnrollmentStatusPending captures enum value "pending"
 	ServiceAWSMarketplaceEnrollmentStatusPending ServiceAWSMarketplaceEnrollmentStatus = "pending"
 
@@ -51,7 +54,7 @@ var serviceAWSMarketplaceEnrollmentStatusEnum []any
 
 func init() {
 	var res []ServiceAWSMarketplaceEnrollmentStatus
-	if err := json.Unmarshal([]byte(`["addon_required","pending","ready","region_required","setup_incomplete"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["addon_required","ended","pending","ready","region_required","setup_incomplete"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

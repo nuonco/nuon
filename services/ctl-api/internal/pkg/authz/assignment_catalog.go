@@ -94,6 +94,10 @@ var standardRolePresentation = map[roles.Key]RolePresentation{
 		Summary:    "Everything in App Editor, plus deleting or forgetting install and installed component records.",
 		Exclusions: []string{"Creating or deleting apps", "Running ad hoc actions or notebook cells", "Managing access"},
 	},
+	roles.MarketplaceSignup: {
+		Summary:    "Call the AWS Marketplace enroll and launch endpoints from a vendor-hosted signup page.",
+		Exclusions: []string{"Reading or changing apps and installs"},
+	},
 	roles.InstallReader: {
 		Grid:       &RoleGridPlacement{Row: "install", Column: "reader"},
 		Summary:    "View install inputs, state, releases, workflows, logs and runner health.",
@@ -225,8 +229,11 @@ func assignmentMetadata(catalog *permissions.Catalog, definition app.RoleDefinit
 		if template, err := roles.Lookup(*definition.SystemKey); err == nil {
 			standard = template
 			if presentation, ok := standardRolePresentation[template.Key]; ok && definition.Managed && !definition.WorkloadOnly {
-				grid := *presentation.Grid
-				metadata.Presentation = &RolePresentation{Grid: &grid}
+				metadata.Presentation = &RolePresentation{}
+				if presentation.Grid != nil {
+					grid := *presentation.Grid
+					metadata.Presentation.Grid = &grid
+				}
 				if slices.Equal(definition.Permissions, template.Permissions) && slices.Equal(definition.Scopes, template.Scopes) {
 					metadata.Presentation.Summary = presentation.Summary
 					metadata.Presentation.Exclusions = slices.Clone(presentation.Exclusions)

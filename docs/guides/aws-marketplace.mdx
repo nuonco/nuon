@@ -386,9 +386,11 @@ through manual review by AWS Marketplace, which can take days.
 
 ## Release a container add-on version
 
-To publish all external image components in the current Marketplace app config, set `container_product_id` and
-`repository_prefix` in `aws_marketplace.toml`. Create one repository per component under that prefix in the add-on,
-for example `acme/enterprise/api` for the `api` component. Sign in to private source registries with Docker first.
+To publish every component of the current Marketplace app config, set `container_product_id` and
+`repository_prefix` in `aws_marketplace.toml` to the prefix AWS Marketplace gives your repositories. Add one
+repository per component to the add-on, named after the component in lowercase, for example `api` for the `api`
+component. AWS Marketplace adds your prefix, so the repository becomes `acme/enterprise/api`. Leave the prefix out of
+the names you add, or it appears twice. Sign in to private source registries with Docker first.
 
 ```bash
 nuon marketplace release --version 1.4.0 --app-images --aws-profile seller
@@ -399,10 +401,18 @@ attestations. If an image index contains embedded attestations that Marketplace 
 attestations and sign the new digest. The CLI won't strip entries from a signed index. Use `--dry-run` to check
 the source images and destinations without publishing.
 
+Terraform, Helm, Kubernetes manifest and Pulumi components ship as Nuon build artifacts in Nuon's registry, which
+only Nuon can read. For those, the CLI asks Nuon to copy each artifact by digest into the component's repository with
+the seller cloud connection, so they come from the add-on too. Add a repository for each of these components as
+well. The sandbox's own build ships the same way: add a repository named `nuon-sandbox` under the prefix, and don't
+give a component that name. Deprovisioning doesn't read the add-on, so it works after the buyer cancels.
+
 `--app-images` waits for AWS to approve the version. Once submitted, Marketplace installs wait for the scan
 before syncing those builds. A failed scan blocks the sync. After approval, the runner copies from Marketplace
 into the buyer's ECR, where workloads pull the image. Update existing Quick Launch stacks with the new template
-before using this feature so the sync role can read the add-on. Other installs and builds outside the release
+before using this feature so the sync role can read the add-on. The copy also needs a runner released after this
+feature, so if your Marketplace installs run a runner image from your add-on, release a current one with `--runner`
+first. An older runner fails the sync with a 403 from the buyer's own registry. Other installs and builds outside the release
 keep their usual image source.
 
 To include an image you already pushed without linking it to a component build, use `--image`:
@@ -441,6 +451,16 @@ credentials also need `aws-marketplace:DescribeEntity`. Running a release again 
 that are already copied and records the same image again without changing anything. Add `--dry-run` to see what would
 be copied and published.
 
+### What a runner still downloads from elsewhere
+
+The runner binary and its boot script ship inside the runner image, so they come from your add-on when you release it
+with `--runner`. At boot, the Marketplace runner template also installs `docker`, `jq`, `polkit` and
+`amazon-cloudwatch-agent` from the Amazon Linux package repositories.
+
+Your own app can add more, for example a Helm chart from a public repository or an image that isn't one of your
+components. Check your components and sandbox for these, and list every download from outside AWS Marketplace in your
+listing's usage instructions.
+
 ## Test as a buyer
 
 Sign in to the AWS console as an allowlisted buyer account, then:
@@ -469,6 +489,20 @@ template. The provision and maintenance roles stay optional. A stack launched fr
 deprovision role disabled has to be updated to the current template, with `EnableRunnerDeprovision` set to `true`,
 before it can be deleted cleanly.
 
+## When a buyer cancels
+
+When a buyer's agreement ends, Nuon suspends the install right away and deprovisions it once `grace_period` is over. A
+buyer who subscribes again gets a new install.
+
+The buyer's Quick Launch stack stays in their account after the install is deprovisioned, because the buyer owns it.
+Its runner instance, NAT gateway and Elastic IP addresses keep running, and the buyer keeps paying for them, until
+the buyer deletes the stack. Deleting it after the install is deprovisioned finishes in minutes and starts no second
+uninstall. Deleting it during the grace period deprovisions the install straight away.
+
+Tell buyers to delete the stack after they cancel, for example in your listing's usage instructions and in your
+cancellation emails. Each stack uses two Elastic IP addresses, and AWS allows five per region by default, so a stack
+left behind can also stop the buyer from launching a new one in the same region.
+
 ## Host your own setup and launch pages
 
 By default, AWS Marketplace sends buyers to pages served by your control plane. You can host your own setup
@@ -493,7 +527,8 @@ need a second `nuon marketplace stage --submit` once the first change set finish
 
 ### Authentication
 
-Create a [service account](/concepts/service-accounts) for your backend and assign it **App Editor** scoped to this app.
+Create a [service account](/concepts/service-accounts) for your backend and assign it **Marketplace Signup** scoped to this
+app. The role allows only the enroll and launch endpoints, so a leaked token can't change the app or read its installs.
 Send its token in `Authorization: Bearer <token>` and your org ID in `X-Nuon-Org-ID` on every call. Never expose the
 token to the browser.
 
@@ -530,6 +565,7 @@ token to the browser.
 | `setup_incomplete` | Buyer hasn't finished Quick Launch step 1 in AWS (`AWSServiceRoleForMarketplaceDeployment`) | |
 | `pending` | Install is creating its runner and stack version; poll again | |
 | `ready` | Launch values have been shared with AWS Quick Launch | |
+| `ended` | The agreement was cancelled, expired or terminated. Tell the buyer to delete the stack | `stack_url` when this app has an install for the agreement; `stack_name` is empty when it does not |
 
 ### Launch statuses
 
@@ -544,6 +580,7 @@ and (when an install exists) `install_id` and `region`.
 | `deploying` | Sandbox and components are deploying | `steps` |
 | `failed` | Setup needs attention | `steps` |
 | `ready` | App is up | `steps`, `app_url` |
+| `ended` | The agreement was cancelled, expired or terminated. Tell the buyer to delete the stack | `stack_name`, `stack_url` when this app has an install for the agreement |
 
 Sending `inputs` while `status` is `inputs_required` saves them and starts the deploy (returning `400` if any are
 missing or invalid). Inputs sent in any other status are ignored, so a repeat call doesn't start a second deploy while one

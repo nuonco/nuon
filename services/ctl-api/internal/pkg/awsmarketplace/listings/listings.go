@@ -255,7 +255,7 @@ func RefreshChangeSet(ctx context.Context, db *gorm.DB, l *zap.Logger, catalog a
 			if updates.Status == app.AWSMarketplaceChangeSetStatusSucceeded {
 				fields = map[string]any{
 					"marketplace_repository":         gorm.Expr("marketplace_pending_repository"),
-					"marketplace_digest":             gorm.Expr("source_digest"),
+					"marketplace_digest":             gorm.Expr("COALESCE(NULLIF(marketplace_digest, ''), source_digest)"),
 					"marketplace_pending_repository": nil,
 					"marketplace_change_set_id":      nil,
 					"marketplace_scan_failed":        false,
@@ -265,6 +265,14 @@ func RefreshChangeSet(ctx context.Context, db *gorm.DB, l *zap.Logger, catalog a
 				Where(app.ComponentBuild{OrgID: cs.OrgID, MarketplaceChangeSetID: cs.ChangeSetID}).
 				Where("marketplace_pending_repository IS NOT NULL").Updates(fields).Error; err != nil {
 				return nil, fmt.Errorf("unable to settle image builds for %s: %w", cs.ChangeSetID, err)
+			}
+			if updates.Status == app.AWSMarketplaceChangeSetStatusSucceeded {
+				fields["marketplace_digest"] = gorm.Expr("marketplace_digest")
+			}
+			if err := db.WithContext(ctx).Model(&app.AppSandboxBuild{}).
+				Where(app.AppSandboxBuild{OrgID: cs.OrgID, MarketplaceChangeSetID: cs.ChangeSetID}).
+				Where("marketplace_pending_repository IS NOT NULL").Updates(fields).Error; err != nil {
+				return nil, fmt.Errorf("unable to settle sandbox build for %s: %w", cs.ChangeSetID, err)
 			}
 		}
 	}

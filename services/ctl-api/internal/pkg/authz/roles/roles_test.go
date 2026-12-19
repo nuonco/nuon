@@ -1,6 +1,7 @@
 package roles
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,8 +38,11 @@ func TestBuiltinRoleContracts(t *testing.T) {
 			[]permissions.OperationID{permissions.OrgReadOp, permissions.AppCreate, permissions.AppAutomationManage, permissions.AppConfigWrite, permissions.InstallCreate, permissions.InstallExecute, permissions.RunnerControl, permissions.ActionCreate, permissions.TriggerRead, permissions.TriggerCreate, permissions.TriggerDelete, permissions.TriggerCredentialManage, permissions.TriggerUpdate, permissions.TriggerReplay, permissions.TriggerRetry, permissions.SlackSubscriptionManage},
 			[]permissions.OperationID{permissions.AppDelete, permissions.InstallAdminister, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap, permissions.InstallCollectorManage, permissions.RunnerSettingsUpdate, permissions.RunnerTokenPrune, permissions.TerraformStateWrite, permissions.HelmReleaseWrite, permissions.ActionRunLogsDelete, permissions.OrgUpdate, permissions.OrgDelete, permissions.MemberJoin, permissions.InviteCreate, permissions.ServiceAccountCreate, permissions.ServiceAccountRead, permissions.TokenCreate, permissions.TrustPolicyCreate, permissions.TelemetryTokenCreate, permissions.CloudConnectionCreate, permissions.VCSConnectionCreate, permissions.VCSWebhookSubscribe}},
 		"app editor": {AppEditor, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp}, false,
-			[]permissions.OperationID{permissions.AppReadOp, permissions.AppConfigWrite, permissions.AppAutomationManage, permissions.AppBranchWrite, permissions.AppBundleCreate, permissions.ActionConfigWrite, permissions.RunbookConfigWrite, permissions.InstallCreate, permissions.InstallConfigure, permissions.InstallExecute, permissions.RunnerControl},
+			[]permissions.OperationID{permissions.AppReadOp, permissions.AppConfigWrite, permissions.AppAutomationManage, permissions.AppBranchWrite, permissions.AppBundleCreate, permissions.ActionConfigWrite, permissions.RunbookConfigWrite, permissions.InstallCreate, permissions.MarketplaceSignup, permissions.InstallConfigure, permissions.InstallExecute, permissions.RunnerControl},
 			[]permissions.OperationID{permissions.InstallAdminister, permissions.AppDelete, permissions.AppCreate, permissions.MemberRead, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap, permissions.RunnerSettingsUpdate, permissions.TerraformStateWrite, permissions.ActionRunLogsDelete, permissions.TriggerRead, permissions.TriggerCreate, permissions.TriggerDelete, permissions.TriggerCredentialManage, permissions.TriggerUpdate, permissions.TriggerReplay, permissions.TriggerRetry}},
+		"marketplace signup": {MarketplaceSignup, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp}, false,
+			[]permissions.OperationID{permissions.MarketplaceSignup},
+			[]permissions.OperationID{permissions.OrgReadOp, permissions.AppReadOp, permissions.AppConfigRead, permissions.AppConfigWrite, permissions.InstallCreate, permissions.InstallReadOp, permissions.InstallConfigure, permissions.InstallExecute, permissions.MemberRead}},
 		"app admin": {AppAdmin, []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp}, false,
 			[]permissions.OperationID{permissions.AppAutomationManage, permissions.InstallCreate, permissions.InstallExecute, permissions.InstallAdminister, permissions.RunnerControl},
 			[]permissions.OperationID{permissions.AppDelete, permissions.AppCreate, permissions.MemberJoin, permissions.TokenCreate, permissions.ActionAdhocExecute, permissions.NotebookExecute, permissions.InstallRunnerBootstrap, permissions.InstallCollectorManage, permissions.RunnerSettingsUpdate, permissions.TerraformStateWrite, permissions.HelmReleaseWrite}},
@@ -220,5 +224,18 @@ func TestOrgAdminCoversEditors(t *testing.T) {
 			require.NoError(t, err)
 			assert.Subset(t, admin.Operations(), editor.Operations())
 		})
+	}
+}
+
+func TestInstallCreatorsCanSignUpMarketplaceBuyers(t *testing.T) {
+	catalog, err := permissions.DefaultCatalog()
+	require.NoError(t, err)
+	for _, role := range Definitions() {
+		operations, err := catalog.Expand(role.Permissions...)
+		require.NoError(t, err)
+		if !slices.Contains(operations, permissions.InstallCreate) {
+			continue
+		}
+		require.Contains(t, operations, permissions.MarketplaceSignup, role.Key)
 	}
 }

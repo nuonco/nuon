@@ -14,6 +14,7 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/stretchr/testify/require"
 	"oras.land/oras-go/v2"
 )
@@ -138,4 +139,36 @@ func TestCopyAppImageSeparateCredentials(t *testing.T) {
 	got, err := remote.Head(dst, remote.WithAuth(seller))
 	require.NoError(t, err)
 	require.Equal(t, digest, got.Digest)
+}
+
+func TestCopyArtifactKeepsDigest(t *testing.T) {
+	ctx := t.Context()
+	host := newRegistry(t)
+	src, err := name.NewTag(host + "/acme/builds:bld1")
+	require.NoError(t, err)
+	dst, err := name.NewTag(host + "/acme/product:bld1")
+	require.NoError(t, err)
+	repo, err := appRepository(ctx, src.Context(), nil)
+	require.NoError(t, err)
+	layer, err := oras.PushBytes(ctx, repo, "application/vnd.acme.archive.layer.v1.tar+gzip", []byte("archive"))
+	require.NoError(t, err)
+	desc, err := oras.PackManifest(ctx, repo, oras.PackManifestVersion1_1, "artifact/acme", oras.PackManifestOptions{Layers: []ocispec.Descriptor{layer}})
+	require.NoError(t, err)
+	require.NoError(t, repo.Tag(ctx, desc, src.TagStr()))
+
+	req := Request{Source: src.Context().Digest(desc.Digest.String()), Destination: dst}
+	_, err = CopyAppImage(ctx, req)
+	require.Error(t, err, "an artifact has no image platform")
+	for _, action := range []Action{ActionCopied, ActionUnchanged} {
+		res, err := CopyArtifact(ctx, req)
+		require.NoError(t, err)
+		require.Equal(t, action, res.Action)
+		require.Equal(t, desc.Digest.String(), res.Digest)
+	}
+	got, ok := head(t, dst)
+	require.True(t, ok)
+	require.Equal(t, desc.Digest.String(), got.Digest.String())
+
+	_, err = CopyArtifact(ctx, Request{Source: src, Destination: dst})
+	require.ErrorContains(t, err, "pinned by digest")
 }

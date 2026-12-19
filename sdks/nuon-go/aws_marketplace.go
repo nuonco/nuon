@@ -52,6 +52,16 @@ func (c *client) GetAppAWSMarketplaceImages(ctx context.Context, appID string) (
 	return resp.Payload, nil
 }
 
+func (c *client) CopyAppAWSMarketplaceArtifact(ctx context.Context, appID, buildID string, dryRun bool) (*models.ServiceAWSMarketplaceArtifactCopy, error) {
+	resp, err := c.genClient.Operations.CopyAppAWSMarketplaceArtifact(&operations.CopyAppAWSMarketplaceArtifactParams{
+		Context: ctx, AppID: appID, BuildID: buildID, DryRun: &dryRun,
+	}, c.getOrgIDAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+	return resp.Payload, nil
+}
+
 func (c *client) GetAppAWSMarketplaceRunnerImage(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceRunnerImageTarget, error) {
 	resp, err := c.genClient.Operations.GetAppAWSMarketplaceRunnerImage(&operations.GetAppAWSMarketplaceRunnerImageParams{
 		Context: ctx, AppID: appID,

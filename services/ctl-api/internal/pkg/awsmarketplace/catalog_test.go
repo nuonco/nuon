@@ -213,6 +213,10 @@ func TestContainerVersionChange(t *testing.T) {
 
 	_, err = ContainerVersionChange("prod-addon", ContainerVersion{Version: "1.2.0", Images: []string{"123456789012.dkr.ecr.us-east-1.amazonaws.com/acme/runner:1.2.0"}})
 	assert.ErrorContains(t, err, "not in the AWS Marketplace registry")
+	for _, bad := range []string{"acme/runner", "acme/runner:latest", "acme/runner:LATEST", "acme/runner@sha256:" + strings.Repeat("a", 64)} {
+		_, err = ContainerVersionChange("prod-addon", ContainerVersion{Version: "1.2.0", Images: []string{"709825985650.dkr.ecr.us-east-1.amazonaws.com/" + bad}})
+		assert.ErrorContains(t, err, "needs a version tag", bad)
+	}
 	_, err = ContainerVersionChange("prod-addon", ContainerVersion{Version: "", Images: []string{img}})
 	assert.Error(t, err)
 	_, err = ContainerVersionChange("", ContainerVersion{Version: "1", Images: []string{img}})

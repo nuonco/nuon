@@ -33,8 +33,18 @@ func MarketplaceSyncOptions(install *app.Install) *workflow.ChildWorkflowOptions
 	return &workflow.ChildWorkflowOptions{WorkflowExecutionTimeout: activities.MarketplaceScanTimeout + 5*time.Minute}
 }
 
+func syncsFromMarketplace(version workflow.Version, component app.ComponentType, deploy app.InstallDeployType) bool {
+	switch version {
+	case workflow.DefaultVersion, 1:
+		return false
+	case 2:
+		return component.IsImage()
+	}
+	return deploy != app.InstallDeployTypeTeardown
+}
+
 func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanRequest) (*plantypes.SyncOCIPlan, error) {
-	version := workflow.GetVersion(ctx, "sync-plan-skip-marketplace-resolve", workflow.DefaultVersion, 2)
+	version := workflow.GetVersion(ctx, "sync-plan-skip-marketplace-resolve", workflow.DefaultVersion, 3)
 	if version == workflow.DefaultVersion {
 		pln, err := p.legacyMarketplaceSyncPlan(ctx, req)
 		if err != nil || pln != nil {
@@ -53,7 +63,7 @@ func (p *Planner) createSyncPlan(ctx workflow.Context, req *CreateSyncPlanReques
 	}
 
 	var marketplaceSource *state.OCIArtifactOutputs
-	if version >= 2 && compBuild.ComponentConfigConnection.Type.IsImage() {
+	if syncsFromMarketplace(version, compBuild.ComponentConfigConnection.Type, deploy.Type) {
 		res, err := activities.WaitForMarketplaceOCIArtifact(ctx, &activities.ResolveMarketplaceOCIArtifactRequest{
 			InstallID: req.InstallID, InstallDeployID: req.InstallDeployID,
 		}, activities.MarketplaceScanTimeout)
@@ -170,10 +180,11 @@ func (p *Planner) RenderSyncOCIPlan(l *zap.Logger, in *RenderSyncOCIPlanInput) (
 		srcTag = in.CompBuild.SourceDigest
 	}
 	src := in.SrcCfg
-	if source := in.MarketplaceSource; source != nil && in.CompBuild.ComponentConfigConnection.Type.IsImage() && app.IsAWSMarketplaceInstall(in.Install) {
-		if source.Digest == "" || source.Digest != in.CompBuild.SourceDigest {
+	if source := in.MarketplaceSource; source != nil && app.IsAWSMarketplaceInstall(in.Install) {
+		if source.Digest == "" || (in.CompBuild.SourceDigest != "" && source.Digest != in.CompBuild.SourceDigest) {
 			return nil, errors.New("AWS Marketplace image digest does not match the sync build")
 		}
+		srcTag = source.Digest
 		if in.DstCfg.ECRAuth == nil || strings.TrimSpace(in.DstCfg.Repository) == "" {
 			return nil, errors.New("AWS Marketplace image sync requires an install ECR repository and deploy role")
 		}

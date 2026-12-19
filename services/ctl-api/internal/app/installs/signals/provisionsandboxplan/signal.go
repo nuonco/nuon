@@ -326,7 +326,7 @@ func (s *Signal) executeSandboxPlan(ctx workflow.Context, install *app.Install, 
 		InstallID:  install.ID,
 		RootDomain: dnsRootDomain,
 		WorkflowID: fmt.Sprintf("%s-create-api-plan", workflow.GetInfo(ctx).WorkflowExecution.ID),
-	})
+	}, plan.MarketplaceSyncOptions(install))
 	if planErr != nil {
 		s.updateRunStatusWithoutStatusSync(ctx, installRun.ID, app.SandboxRunStatusError, "unable to create install plan request")
 		if stackerrors.IsPlanRenderFailed(planErr) {

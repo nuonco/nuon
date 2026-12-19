@@ -48,6 +48,12 @@ type AppSandboxBuild struct {
 	SourceChecksum     string                   `json:"source_checksum,omitzero" temporaljson:"source_checksum,omitempty"`
 	SourceIdentity     *sourceidentity.Identity `json:"source_identity,omitempty" gorm:"type:jsonb;serializer:json" temporaljson:"source_identity,omitempty"`
 
+	MarketplaceRepository        string `json:"marketplace_repository,omitzero" gorm:"default null" temporaljson:"marketplace_repository,omitzero,omitempty"`
+	MarketplaceDigest            string `json:"marketplace_digest,omitzero" gorm:"default null" temporaljson:"marketplace_digest,omitzero,omitempty"`
+	MarketplaceChangeSetID       string `json:"-" gorm:"default null;index" temporaljson:"marketplace_change_set_id,omitempty"`
+	MarketplacePendingRepository string `json:"-" gorm:"default null" temporaljson:"-"`
+	MarketplaceScanFailed        bool   `json:"-" gorm:"default false" temporaljson:"marketplace_scan_failed,omitempty"`
+
 	VCSConnectionCommitID *string              `json:"vcs_connection_commit_id,omitempty" temporaljson:"vcs_connection_commit_id,omitzero,omitempty"`
 	VCSConnectionCommit   *VCSConnectionCommit `json:"vcs_connection_commit,omitzero" temporaljson:"vcs_connection_commit,omitzero,omitempty"`
 

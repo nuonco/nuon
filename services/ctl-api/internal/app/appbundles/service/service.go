@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/gin-gonic/gin"
@@ -48,17 +49,20 @@ type service struct {
 	installsHelpers     *installshelpers.Helpers
 	runnersHelpers      *runnershelpers.Helpers
 	marketplacePackager *marketplacepackage.Packager
+	resolveArtifact     func(ctx context.Context, repo *app.AppRepository, buildID string) (string, error)
 }
 
 var _ api.Service = (*service)(nil)
 
 func New(params Params) *service {
-	return &service{
+	s := &service{
 		db: params.DB, store: params.Store, cfg: params.Config, appsHelpers: params.AppsHelpers, queueClient: params.QueueClient, l: params.L, featuresClient: params.FeaturesClient,
 		installsHelpers:     params.InstallsHelpers,
 		runnersHelpers:      params.RunnersHelpers,
 		marketplacePackager: marketplacepackage.New(params.DB, params.Config, params.L, params.InstallsHelpers.MarketplaceSellerAWSConfig),
 	}
+	s.resolveArtifact = s.resolveOrgArtifact
+	return s
 }
 
 // requireBundleExport is the per-org kill switch for the bundle export surface.
@@ -90,6 +94,7 @@ func (s *service) RegisterPublicRoutes(api *gin.Engine) error {
 	marketplace := api.Group("/v1/apps/:app_id/aws-marketplace")
 	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/images", s.requireAWSMarketplace, s.GetAppAWSMarketplaceImages)
 	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/container-versions", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceContainerVersion)
+	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/artifacts/:build_id", s.requireAWSMarketplace, s.CopyAppAWSMarketplaceArtifact)
 	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/runner-image", s.requireAWSMarketplace, s.GetAppAWSMarketplaceRunnerImage)
 	s.bundleRoute(marketplace, permissions.AppBundleCreate).POST("/runner-images", s.requireAWSMarketplace, s.CreateAppAWSMarketplaceRunnerImage)
 	s.bundleRoute(marketplace, permissions.AppBundleRead).GET("/change-sets", s.requireAWSMarketplace, s.GetAppAWSMarketplaceChangeSets)
