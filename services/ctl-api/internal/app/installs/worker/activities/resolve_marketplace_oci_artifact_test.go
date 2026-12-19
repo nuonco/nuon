@@ -13,6 +13,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
 func TestWaitForMarketplaceOCIArtifact(t *testing.T) {
@@ -36,9 +37,15 @@ func TestWaitForMarketplaceOCIArtifact(t *testing.T) {
 				statuses = append(statuses, req.StatusDescription)
 				return nil
 			})
+			var shown []string
+			env.OnActivity(new(statusactivities.Activities).UpdateDeployStatusV2, mock.Anything, mock.Anything).Return(func(_ context.Context, req statusactivities.UpdateDeployStatusV2Request) error {
+				shown = append(shown, req.StatusDescription)
+				return nil
+			})
 			env.OnActivity(resolve, mock.Anything, mock.Anything).Return(&tc.second, nil).Once()
 			env.ExecuteWorkflow(WaitForMarketplaceOCIArtifact, &ResolveMarketplaceOCIArtifactRequest{InstallDeployID: "deploy", InstallID: "install"}, 30*time.Second)
 			env.AssertExpectations(t)
+			require.Equal(t, statuses, shown, "the dashboard reads the v2 status")
 			if tc.wantErr != "" {
 				require.ErrorContains(t, env.GetWorkflowError(), tc.wantErr)
 				return
