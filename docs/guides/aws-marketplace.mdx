@@ -1,706 +1,92 @@
 ---
 title: "Sell through AWS Marketplace"
-description: "List an app on AWS Marketplace with Quick Launch, so buyers subscribe and launch the install stack from their own AWS account."
-keywords: ["AWS Marketplace", "Quick Launch", "SaaS listing", "aws_marketplace.toml", "seller cloud connection", "nuon marketplace stage", "fulfillment URL"]
+sidebarTitle: "Overview"
+description: "Let customers buy your app on AWS Marketplace and launch it into their own AWS account with Quick Launch."
+keywords: ["AWS Marketplace", "Quick Launch", "SaaS listing", "aws_marketplace.toml", "BYOC marketplace", "sell on AWS"]
 ---
 
-This guide takes an app from nothing to a buyer-launched install through an AWS Marketplace SaaS listing with Quick
-Launch. When you're done, a buyer subscribes in AWS Marketplace, registers on your control plane's fulfillment page,
-and launches the install stack from Quick Launch. Nuon then provisions the install the same way it does for any other
-customer.
+List your Nuon app on AWS Marketplace, and customers can subscribe with their AWS account and launch it themselves. The
+app runs in the buyer's account, and you manage it in Nuon like any other install.
 
-## How it works
+## What the buyer does
 
-1. You create a SaaS product in the AWS Marketplace Management Portal.
-2. A seller [cloud connection](/guides/cloud-connections) lets Nuon manage that product from your seller account. It
-   also creates the S3 bucket that holds Quick Launch templates.
-3. `aws_marketplace.toml` in your app config points the app at the product, the connection and the bucket.
-4. `nuon marketplace stage --submit` compiles the install stack into a Quick Launch template, uploads it, and points the
-   listing at it. It also sets the listing's fulfillment and launch URLs to your control plane, or to your own URLs when
-   `fulfillment_url` or `launch_url` is set.
-5. When a buyer subscribes, AWS sends them to the fulfillment URL. Nuon creates the install and sends the buyer to
-   Quick Launch, which deploys the stack in their account. The stack phones home and the install provisions.
+1. **Subscribes** to your listing in AWS Marketplace, and to its free container add-on.
+2. **Sets up their account** on a page Nuon hosts, or [one you host](/guides/aws-marketplace/custom-pages). They pick a
+   region, and Nuon creates the install.
+3. **Launches the stack** with Quick Launch, which opens AWS CloudFormation with everything filled in except the region
+   and the stack name. The setup page shows both.
+4. **Waits for the app.** The stack connects to Nuon, and Nuon deploys your sandbox and components.
 
-## Prerequisites
-
-- An AWS account registered as an AWS Marketplace seller.
-- The AWS Marketplace feature enabled for your Nuon org. Ask Nuon to turn it on.
-- The [Nuon CLI](/cli), authenticated with `nuon auth login`, with your org selected.
-- At least one AWS account to test as a buyer. It can be any account other than the seller account.
-
-## Start from the example app
-
-The [aws-marketplace example](https://github.com/nuonco/example-app-configs/tree/main/aws-marketplace) is a Lambda
-function behind API Gateway that passes the Marketplace template scan as is. Copy it into your own config repository
-and use it as the starting point.
-
-Marketplace rejects templates that grant `AdministratorAccess` or broad IAM permissions, so the example differs from a
-regular app in three ways:
-
-- The provision, maintenance and deprovision roles share one scoped policy,
-  [`permissions/workload_policy.json`](https://github.com/nuonco/example-app-configs/blob/main/aws-marketplace/permissions/workload_policy.json).
-- Every role a component creates inherits the install's permissions boundary. The install stack outputs its ARN as
-  `workload_boundary_arn`. Pass `{{.nuon.install_stack.outputs.workload_boundary_arn}}` to the component as a variable
-  and set it as `permissions_boundary` on each role the component creates.
-- There is no break glass role and no managed policy.
-
-If you adapt your own app instead, apply the same three rules, plus these, which `nuon marketplace stage` enforces when
-it compiles the template:
-
-- Name every IAM role `{{.nuon.install.id}}-<name>`. Quick Launch can only create roles named after the install. A
-  role without a name gets one in that form.
-- Don't set a `permissions_boundary` on a role. Nuon attaches its own workload boundary to every role, and a role can
-  have only one.
-- If the permissions of your roles don't fit in one boundary, [declare your own](#permissions-boundaries-for-larger-apps).
-- List `iam:CreateRole`, `iam:AttachRolePolicy`, `iam:PutRolePolicy`, `iam:AttachUserPolicy` and `iam:PutUserPolicy`
-  explicitly, with no wildcard such as `iam:*`, `iam:Create*` or `iam:*Role` that covers them. Nuon pins each of these
-  actions to the workload boundary, and it can't pin a wildcard without narrowing everything else the wildcard grants.
-- Keep IAM roles, users, groups and policies out of custom nested stacks. Nuon can't bound roles inside them, so
-  define roles in the app's permissions config instead. The one exception is the operator role of a Lambda network
-  connector: only `network-connectors.lambda.amazonaws.com` may assume it, and
-  `AWSLambdaNetworkConnectorOperatorPolicy` is the only policy it may have.
-- Don't branch on whether an input is set in the stack or permissions config. One template serves every buyer, so a
-  condition on an input always takes the branch for a set input. Give the stack a value for an empty input with
-  [`stack_input_defaults`](#inputs-the-buyer-leaves-empty).
-- Use runner template v0.7.1 or later for `runner_nested_template_url` in `stack.toml`. Earlier versions leave the
-  runner role unnamed, which Quick Launch can't create.
-- Point `vpc_nested_template_url` and `runner_nested_template_url` at the Nuon templates under
-  `https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/`. A self-hosted control plane can
-  [allow other prefixes](/guides/byoc/optional#restrict-aws-marketplace-nested-templates). Nuon doesn't attach its
-  boundary to roles inside these templates, so a role there must end in `-runner-instance` or `-subnet-validator-role`,
-  the names the boundary protects.
-- Keep the compiled template under 60 distinct dynamic references (`{{resolve:...}}`), the CloudFormation limit.
-
-The scan report names the resource it rejected, and the listing page in the dashboard shows it after a failed change
-set.
-
-### Permissions boundaries for larger apps
-
-Every role your Terraform creates must carry a permissions boundary. By default Nuon derives one from the policies of
-the provision, maintenance and deprovision roles. IAM limits a boundary to 6,144 characters, so an app with many
-permissions doesn't fit, and the derived boundary also lacks permissions that only your app's own roles need. Declare
-your own boundaries instead, one for each kind of role:
-
-```toml aws_marketplace.toml
-[[workload_boundaries]]
-name = "nodes"
-contents = "./permissions/boundaries/nodes.json"
-
-[[workload_boundaries]]
-name = "app"
-contents = "./permissions/boundaries/app.json"
+```mermaid
+sequenceDiagram
+    actor Buyer
+    participant AWS as AWS Marketplace
+    participant Nuon
+    participant Account as Buyer's AWS account
+    Buyer->>AWS: Subscribe
+    AWS->>Nuon: Open the setup page
+    Buyer->>Nuon: Pick a region
+    Nuon->>AWS: Share the launch values
+    Buyer->>AWS: Launch the template
+    AWS->>Account: Create the stack
+    Account->>Nuon: Runner connects
+    Nuon->>Account: Deploy the app
 ```
 
-Set one of them on each role your sandbox and components create. The stack outputs their ARNs by name:
+## Key terms
 
-```toml
-[vars]
-permissions_boundary_arn = "{{ .nuon.install_stack.outputs.workload_boundary_arns.app }}"
-```
-
-A boundary is an IAM policy document. It grants nothing on its own: a role gets only what both its own policies and its
-boundary allow. The compile fails if a boundary:
-
-- uses a wildcard action other than `Describe*` or `List*`,
-- reaches a resource that isn't named for the install, or pinned to it with a condition such as
-  `aws:ResourceTag/install.nuon.co/id`,
-- passes a role without a `StringEquals` condition on `iam:PassedToService` that names the AWS service,
-- connects to every database user with `rds-db:connect`, instead of naming one,
-- allows creating or changing IAM roles, users or policies.
-
-Only an exact `StringEquals` condition on a resource's tags pins an existing resource. `aws:RequestTag` counts for what
-an action creates, and other condition keys don't count.
-
-Use `{{.nuon.install.id}}` for the install ID and `${nuon:VpcId}` for the install's VPC ID. A few actions that AWS can't
-scope, such as attaching a node's network interface, are allowed in the stack's region only.
-
-With declared boundaries, the runner's own roles carry a deny policy instead of a boundary. It stops them from changing
-themselves, their policies, the boundaries or the install stack, and from creating a role without one of the boundaries.
-
-### Inputs the buyer leaves empty
-
-The stack reads inputs from a secret when the buyer launches it. Set the value it uses for an input that is empty then:
-
-```toml aws_marketplace.toml
-buyer_inputs = ["root_domain"]
-
-[stack_input_defaults]
-root_domain = "{{ .nuon.install.id }}.example.com"
-```
-
-The stack keeps the value it was launched with. A value used in an IAM policy can't contain `*`, `?`, `$`, braces,
-quotes or backslashes.
-
-### Inputs the buyer enters after the stack is up
-
-`buyer_inputs` are collected before the buyer launches the stack. List a value that would expire by then, such as a
-one-time token, in `launch_inputs` instead:
-
-```toml aws_marketplace.toml
-launch_inputs = ["client_id", "bootstrap_token"]
-```
-
-The install then stops once the stack and runner are up. The buyer chooses **Launch your software** in AWS Marketplace,
-enters the values on your launch page, and Nuon deploys the sandbox and components. You can also set the inputs and
-reprovision the install yourself; the page then shows the progress instead of the form. If the
-deploy fails, the page asks for the values again and starts a new deploy with them.
-
-### How runner role policies are scoped
-
-When it compiles the template, Nuon rewrites every grant in the runner role policies that applies to `*` or to a
-wildcard resource, so the roles can only reach the install's resources in the buyer's account. A grant that already
-names a resource, or pins `aws:ResourceTag/install.<domain>/id` (default `install.nuon.co/id`), is kept as you wrote
-it. A grant Nuon can't narrow fails the compile with the role, statement and action that caused it.
-
-- Creates need the install tag (`install.<resource_tag_domain>/id`, default `install.nuon.co/id`) on the request, in the stack's region. That covers `Create*`, `Run*`,
-  `Register*`, `Import*`, `Allocate*` and `Request*` actions, and `Put*` actions that create a resource, such as
-  `events:PutRule`. Tag everything your Terraform creates with the install ID, for example with the AWS provider's
-  `default_tags`.
-- Changes and deletes need the install tag on the resource. Some resources go by name instead: S3 buckets, DynamoDB
-  tables, RDS resources, EKS clusters, KMS aliases and Lambda layers must start with the install ID, and SSM
-  parameters and the log groups of log streams must contain it.
-- Reads that return a resource's contents need the install tag on the resource: `lambda:GetFunction`,
-  `lambda:GetFunctionConfiguration`, `cloudformation:GetTemplate`, `ec2:GetPasswordData`, `ec2:GetConsoleOutput`,
-  `ec2:GetLaunchTemplateData` and `secretsmanager:GetSecretValue`. CloudWatch Logs event reads and queries also accept
-  a log group whose name contains the install ID, and ECR image pulls a repository whose name starts with it. S3,
-  DynamoDB and SSM parameter reads go by name. Describe and List reads stay allowed on every resource in the region.
-- `ecs:DescribeTaskDefinition` and `ssm:GetCommandInvocation` are an exception. They support no resource type or tag
-  condition, so they can't be scoped to the install. Nuon allows them on every resource in the stack's region, and
-  `ecs:Describe*` and `ssm:Get*` get the same treatment. The rest of `ssm:Get*` stays limited to the install's
-  parameters. If AWS Marketplace review rejects the exception, the compile fails on a grant of either action.
-- A wildcard such as `lambda:Get*` that covers a read Nuon has to narrow fails the compile. List the actions you need
-  instead.
-- IAM roles, policies and instance profiles go by name only. The name must contain the install ID, for example
-  `{{.nuon.install.id}}-cluster` or `ebs-csi-{{.nuon.install.id}}`, and `iam:PassRole` follows the same rule. IAM can't
-  be scoped by tag, because tagging a new role can't be told apart from tagging an existing one.
-- Route 53 record changes are limited to names with the install ID as a label, such as
-  `api.{{.nuon.install.id}}.example.com`. A statement whose record names all end in an install input, such as
-  `*.{{.nuon.install.inputs.root_domain}}`, is kept as you wrote it.
-- Route 53 hosted zones are the other exception. `route53:CreateHostedZone`, `DeleteHostedZone`,
-  `AssociateVPCWithHostedZone`, `DisassociateVPCFromHostedZone`, `UpdateHostedZoneComment` and
-  `ChangeTagsForResource` support no tag or name condition, so a runner role granted any of them can use it on every
-  hosted zone in the buyer's account, not only the install's. A condition on the caller, such as `aws:PrincipalTag`,
-  doesn't change that. Nuon allows them so a sandbox can create and delete the install's zones. Expect AWS Marketplace
-  review to ask about them, and leave them out of the runner role policies if your app doesn't manage hosted zones. If
-  review rejects the exception, the compile fails on a grant of any of these actions.
-- In a service Nuon has no specific rules for, creates need the install tag on the request, and every other action
-  except Describe and List needs it on the resource. If an action doesn't support those conditions, AWS denies it when
-  the runner calls it. Name the resource in `Resource` instead.
-
-### Check your Terraform and Helm charts
-
-`nuon marketplace stage` checks the roles in the stack, but it doesn't read the Terraform or Helm charts of your
-components. A resource there that breaks the rules fails in the buyer's account with an access denied error. Run
-`nuon marketplace check` in CI to find it first. It reads local files and needs no Nuon login:
-
-```bash
-terraform plan -out plan.bin -var install_id=inlexample
-terraform show -json plan.bin > plan.json
-helm template my-chart ./chart -f values.yaml > manifests.yaml
-
-nuon marketplace check --install-id inlexample --plan plan.json --manifests manifests.yaml
-```
-
-Use any placeholder install ID, as long as the plan and the manifests are rendered with it. If you set
-`resource_tag_domain` in `aws_marketplace.toml`, pass it with `--tag-domain`. Repeat `--plan` and `--manifests` for more
-files. The command exits with 1 if it finds an error:
-
-| Rule | What it checks |
+| Term | Meaning |
 | --- | --- |
-| `permissions-boundary` | Every IAM role has a `permissions_boundary`. |
-| `install-tag` | Every AWS resource that supports tags has the install tag. That includes Auto Scaling groups and `awscc` resources, which the AWS provider's `default_tags` don't reach. In manifests, it covers load balancers, EBS storage classes and Karpenter node classes. |
-| `naming` | Resources that go by name, such as IAM roles, log groups, S3 buckets, DynamoDB tables, EKS clusters and RDS resources, have the install ID in the name, or start with it where the [scoping rules](#how-runner-role-policies-are-scoped) need that. |
-
-A value Terraform only knows after apply is a warning and doesn't fail the command. The check doesn't compare the boundary
-with the ones your stack declares, and it doesn't cover Route 53 record names or roles created inside the cluster.
-
-If the AWS Load Balancer Controller or the EBS CSI driver adds the install tag to everything it creates, pass its rendered
-manifests too, and the check takes its `--default-tags` or `--extra-tags` argument into account.
-
-## Create the seller cloud connection
-
-Create the connection with the `aws-marketplace-seller` preset. The target is your seller account ID.
-
-```bash
-nuon cloud-connections create \
-  --name marketplace-seller \
-  --platform aws \
-  --preset aws-marketplace-seller \
-  --target-id 123456789012 \
-  --default-region us-east-1
-```
-
-The command prints a setup link in the dashboard. Open it and deploy the CloudFormation template it gives you in the
-seller account, in **us-east-1**. The template creates:
-
-- an IAM OIDC provider for your control plane,
-- the role Nuon assumes, with Marketplace Catalog, agreement and package bucket permissions,
-- the package bucket `nuon-marketplace-<account id>-<connection id>`,
-- an EventBridge rule that forwards agreement events to your control plane.
-
-<Note>
-An AWS account can have only one IAM OIDC provider per issuer. If the seller account already has one for your control
-plane (for example, from an earlier connection), the stack fails on `NuonOIDCProvider`. Delete the `NuonOIDCProvider`
-resource and the `DependsOn` on `NuonConnectionRole` from the template, then deploy it. The role trusts the existing
-provider by ARN.
-</Note>
-
-Then verify the connection:
-
-```bash
-nuon cloud-connections verify <connection id>
-```
-
-## Create the SaaS product
-
-In the [AWS Marketplace Management Portal](https://aws.amazon.com/marketplace/management/), create a SaaS product
-from the seller account:
-
-1. Set the visibility to **Limited** while you test, and add your test buyer accounts to the allowlist. Only allowlisted
-   accounts can see a limited listing.
-2. Add a free or contract offer, so a test subscription costs nothing.
-3. For the fulfillment URL, enter `https://<your control plane API host>/v1/aws-marketplace/fulfillment` (for example
-   `https://api.nuon.co/v1/aws-marketplace/fulfillment`), or your own setup page URL if you set `fulfillment_url`. Nuon
-   keeps it in sync with config from then on.
-
-Note the product ID (`prod-...`). Quick Launch comes later, once Nuon has a template to give it.
-
-To have Nuon create the product, its Quick Launch delivery option and a free contract offer instead, skip this section
-and follow [Create the listing from config](#create-the-listing-from-config) after you configure the app.
-
-## Configure the app
-
-Fill in `aws_marketplace.toml`:
-
-```toml aws_marketplace.toml
-saas_product_id            = "prod-0123456789abcdef0"
-seller_cloud_connection_id = "clc0123456789abcdef0123456"
-package_bucket_name        = "nuon-marketplace-123456789012-clc0123456789abcdef0123456"
-package_bucket_region      = "us-east-1"
-```
-
-Buyer AWS resources are tagged with `install.nuon.co/id`, `org.nuon.co/id`, `app.nuon.co/id`, `runner.nuon.co/id`, and
-`runner.nuon.co/assumable` by default. Set `resource_tag_domain` when those tags must use your own domain instead:
-
-```toml aws_marketplace.toml
-resource_tag_domain = "example.com"
-```
-
-That emits `install.example.com/id`, `org.example.com/id`, `app.example.com/id`, `runner.example.com/id`, and
-`runner.example.com/assumable`, and skips legacy `nuon_install_id`. `network.nuon.co/domain` stays on the runner
-security group because sandboxes look it up by that tag. Sandbox Terraform `default_tags` and runner role policy
-conditions follow the same key. Point `runner_nested_template_url` at a marketplace runner template that accepts
-`InstallTagKey`, `RunnerIdTagKey`, and `RunnerAssumableTagKey` so the nested runner stack tags and assume-role policy
-match.
-
-Nuon finds the Quick Launch delivery option on its own when the product has exactly one. Set `delivery_option_id` only
-if it has more. All fields are in the [config reference](/config-ref/aws-marketplace).
-
-Sync the config through an [app branch](/guides/app-branches): add a branch file, run
-`nuon branches sync --file <branch file>` once, then push to the tracked git branch. Wait for the config to sync and the
-components to build.
-
-If more than one branch syncs an `aws_marketplace` block, set `listing_branch` to the listing branch's name in that
-branch's config. Only that branch then updates the listing and Quick Launch template. A config that names a different
-branch never drives the listing. Without `listing_branch`, whichever branch synced last drives it.
-`nuon marketplace stage --submit` refuses a config that doesn't drive the listing unless you pass `--force`.
-
-## Create the listing from config
-
-Skip this section if you created the product by hand. Otherwise, describe the listing in `aws_marketplace.toml`, leave
-`saas_product_id` unset, and sync:
-
-```toml aws_marketplace.toml
-seller_cloud_connection_id = "clc0123456789abcdef0123456"
-package_bucket_name        = "nuon-marketplace-123456789012-clc0123456789abcdef0123456"
-package_bucket_region      = "us-east-1"
-
-[listing]
-title             = "Acme Enterprise"
-short_description = "Acme Enterprise, deployed into your AWS account."
-long_description  = "Acme Enterprise runs in your own AWS account and is managed by Acme."
-logo_url          = "https://acme-assets.s3.amazonaws.com/logo.png"
-highlights        = ["Runs in your AWS account"]
-categories        = ["Infrastructure Software"]
-support           = "Email support@example.com with your AWS account ID."
-eula              = "standard"
-visibility        = "limited"
-allowlist         = ["111122223333"]
-
-[listing.pricing]
-model = "contract"
-
-[[listing.pricing.dimension]]
-key             = "installs"
-name            = "Installs"
-unit            = "Units"
-price_12_months = 0
-```
-
-Then create it:
-
-```bash
-nuon marketplace listing create --wait
-```
-
-This stages the Quick Launch template and starts one change set that creates the product, limited to the allowlist,
-with the Quick Launch delivery option and a free contract offer. AWS scans the template first, which takes about 15
-minutes. After that, every sync brings the listing back in line with `[listing]`, and you don't need to turn on Quick
-Launch by hand. `nuon marketplace listing status` shows any drift from config and the latest change set.
-
-To make the listing public, set `visibility = "public"`, sync, and run `nuon marketplace listing publish`. AWS reviews
-the request, which can take several days. The listing stays limited until AWS approves it.
-
-## Publish the Quick Launch template
-
-Stage the template:
-
-```bash
-nuon marketplace stage --output json
-```
-
-The output includes `template_url`, the S3 URL of the compiled template in your package bucket.
-
-The first time only, turn on Quick Launch for the product in the Management Portal. Use `template_url` as the
-CloudFormation template and `https://<your control plane API host>/v1/aws-marketplace/launch` (or your own `launch_url`)
-as the launch URL. After that, publish every stack change with:
-
-```bash
-nuon marketplace stage --submit
-```
-
-`stage` uploads a new package only when the stack changed. A new app config with the same stack does not produce a new
-template. Pass `--force` to upload and submit anyway. `--submit` starts an AWS Marketplace change set that adds the
-new template to Quick Launch, titled with your app name and the date (`<app> 2026-12-16`, then `.2` for a second
-template that day), and sets the fulfillment and launch URLs to your control plane, or to your own URLs when
-`fulfillment_url` or `launch_url` is set. Follow it until it finishes:
-
-```bash
-nuon marketplace change-set <change set id> --wait
-```
-
-AWS scans every template before accepting it, which usually takes about 15 minutes. If the scan rejects the template,
-the app's **AWS Marketplace** page in the dashboard shows the findings and links to the full report. Fix the cause and
-run `nuon marketplace stage --submit` again. Nuon resubmits a template that AWS rejected, even when it didn't change.
-
-To publish on every sync instead, set `auto_publish_templates = true` in `aws_marketplace.toml`. After each sync, Nuon
-stages the package and submits a change set when the compiled template changed. AWS runs one change set per product at
-a time, so Nuon first waits for any change set already running on the product, including listing updates, then
-follows its own change set until the scan finishes. It keeps any `--agreement-check-url` you passed on your last
-manual `stage`. If Nuon can't submit the template, the dashboard page shows **Automatic template publish failed** with
-the reason. If AWS rejects it, the page shows the scan findings, and the next sync submits the template again.
-
-### Template revisions
-
-Older templates stay listed, so buyers who launched from them can still update their stacks. Nuon never removes one
-on its own. List them, with how many installs run each:
-
-```bash
-nuon marketplace templates list
-```
-
-AWS Marketplace allows 20 templates on a Quick Launch delivery option. When a new template would be the 21st, the
-publish fails and asks you to retire an old revision first:
-
-```bash
-nuon marketplace templates retire <revision id>
-```
-
-Retiring starts a change set that removes the template. Stacks launched from it keep running, but buyers can no longer
-launch or update from it. The newest revision can't be retired.
-
-<Note>
-Keep the Quick Launch delivery option at **Limited** visibility while you test. Making a delivery option public goes
-through manual review by AWS Marketplace, which can take days.
-</Note>
-
-## Release a container add-on version
-
-To publish every component of the current Marketplace app config, set `container_product_id` and
-`repository_prefix` in `aws_marketplace.toml` to the prefix AWS Marketplace gives your repositories. Add one
-repository per component to the add-on, named after the component in lowercase, for example `api` for the `api`
-component. AWS Marketplace adds your prefix, so the repository becomes `acme/enterprise/api`. Leave the prefix out of
-the names you add, or it appears twice. Sign in to private source registries with Docker first.
-
-```bash
-nuon marketplace release --version 1.4.0 --app-images --aws-profile seller
-```
-
-The CLI copies each active build by digest, tags it with its build ID, and includes its signatures and attached
-attestations. If an image index contains embedded attestations that Marketplace rejects, rebuild with separate
-attestations and sign the new digest. The CLI won't strip entries from a signed index. Use `--dry-run` to check
-the source images and destinations without publishing.
-
-Terraform, Helm, Kubernetes manifest and Pulumi components ship as Nuon build artifacts in Nuon's registry, which
-only Nuon can read. For those, the CLI asks Nuon to copy each artifact by digest into the component's repository with
-the seller cloud connection, so they come from the add-on too. Add a repository for each of these components as
-well. The sandbox's own build ships the same way: add a repository named `nuon-sandbox` under the prefix, and don't
-give a component that name. Deprovisioning doesn't read the add-on, so it works after the buyer cancels.
-
-`--app-images` waits for AWS to approve the version. Once submitted, Marketplace installs wait for the scan
-before syncing those builds. A failed scan blocks the sync. After approval, the runner copies from Marketplace
-into the buyer's ECR, where workloads pull the image. Update existing Quick Launch stacks with the new template
-before using this feature so the sync role can read the add-on. The copy also needs a runner released after this
-feature, so if your Marketplace installs run a runner image from your add-on, release a current one with `--runner`
-first. An older runner fails the sync with a 403 from the buyer's own registry. Other installs and builds outside the release
-keep their usual image source.
-
-To include an image you already pushed without linking it to a component build, use `--image`:
-
-```bash
-nuon marketplace release --version 1.4.0 \
-  --image 709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/enterprise/api:1.4.0 --wait
-```
-
-AWS Marketplace scans the images before the version is available. `--wait` follows the change set for up to
-`--timeout`, which defaults to two hours.
-
-To have Marketplace installs run a runner image from your own container product, add `--runner`. Set
-`repository_prefix` in `aws_marketplace.toml` to the prefix of the product's repositories first, for example
-`acme/enterprise`, and create a `runner` repository under it:
-
-```bash
-nuon marketplace release --version 1.4.0 --runner --aws-profile seller
-```
-
-With `--runner`, the command copies the runner version your control plane runs into
-`<repository_prefix>/runner` with your AWS credentials, and adds it to the version. Pass `--runner-tag` to copy a
-different version; it implies `--runner`. The command always waits for the change set to succeed before using the new
-version. It then checks that the runner tag still points at the digest it copied, and records
-the image. The runners of the app's Marketplace installs pull it the next time their container restarts.
-
-If the change set fails or the wait times out, nothing is recorded and runners keep their current image. Once the
-version is published, record the runner with the command the error prints:
-
-```bash
-nuon marketplace release --record-only --runner-tag 0.19.700 --aws-profile seller
-```
-
-`--record-only` checks that a version of the container product includes the image before it records it, so the AWS
-credentials also need `aws-marketplace:DescribeEntity`. Running a release again with the same runner tag skips images
-that are already copied and records the same image again without changing anything. Add `--dry-run` to see what would
-be copied and published.
-
-### What a runner still downloads from elsewhere
-
-The runner binary and its boot script ship inside the runner image, so they come from your add-on when you release it
-with `--runner`. At boot, the Marketplace runner template also installs `docker`, `jq`, `polkit` and
-`amazon-cloudwatch-agent` from the Amazon Linux package repositories.
-
-Your own app can add more, for example a Helm chart from a public repository or an image that isn't one of your
-components. Check your components and sandbox for these, and list every download from outside AWS Marketplace in your
-listing's usage instructions.
-
-## Test as a buyer
-
-Sign in to the AWS console as an allowlisted buyer account, then:
-
-1. Open the listing and subscribe to the offer.
-2. Choose **Set up your account**. AWS sends you to the fulfillment page on your control plane.
-3. Pick a region and choose **Create install**. The install can't move regions later.
-4. The page asks you to open Quick Launch and complete its first step, which creates the
-   `AWSServiceRoleForMarketplaceDeployment` role in the buyer account. Then return to the page. The identity that
-   launches the stack needs the permissions in the listing's Quick Launch policy, which the listing shows to buyers.
-5. The page shows the region and stack name to use. In Quick Launch, choose **Launch template**, select that region,
-   and set that stack name. The stack's setup guard stops it from running in any other region.
-6. When the stack completes, it phones home. The fulfillment page tracks progress, and the install shows up in the
-   dashboard with the `aws-marketplace` label while the runner, sandbox and components provision.
-
-To update a buyer's stack after you publish a new template, update the existing stack in CloudFormation rather than
-deleting it. Deleting a Quick Launch stack deprovisions the install. Each stack reports the template revision it runs
-when it phones home. `GET /v1/installs/<install id>/aws-marketplace-template` returns that revision and, for a stack on
-an older one, a CloudFormation console link that updates it to the newest template. The link sets `MPS3KeyPrefix` to
-the new revision, because CloudFormation otherwise keeps the old value and the nested templates would still load from
-the old revision.
-
-Deprovisioning runs as the deprovision role, so a Marketplace stack always creates it. The `EnableRunnerDeprovision`
-parameter accepts only `true`, and `enabled_in_stack = false` on the deprovision role has no effect in a Marketplace
-template. The provision and maintenance roles stay optional. A stack launched from an earlier template with the
-deprovision role disabled has to be updated to the current template, with `EnableRunnerDeprovision` set to `true`,
-before it can be deleted cleanly.
-
-## When a buyer cancels
-
-When a buyer's agreement ends, Nuon suspends the install right away and deprovisions it once `grace_period` is over. A
-buyer who subscribes again gets a new install.
-
-The buyer's Quick Launch stack stays in their account after the install is deprovisioned, because the buyer owns it.
-Its runner instance, NAT gateway and Elastic IP addresses keep running, and the buyer keeps paying for them, until
-the buyer deletes the stack. Deleting it after the install is deprovisioned finishes in minutes and starts no second
-uninstall. Deleting it during the grace period deprovisions the install straight away.
-
-Tell buyers to delete the stack after they cancel, for example in your listing's usage instructions and in your
-cancellation emails. Each stack uses two Elastic IP addresses, and AWS allows five per region by default, so a stack
-left behind can also stop the buyer from launching a new one in the same region.
-
-## Host your own setup and launch pages
-
-By default, AWS Marketplace sends buyers to pages served by your control plane. You can host your own setup
-(fulfillment) page, launch page, or both, and have your backend call the Nuon API for agreement verification, install
-creation, launch values, and deploy progress.
-
-### Configure the URLs
-
-Add `fulfillment_url`, `launch_url`, or both to `aws_marketplace.toml`:
-
-```toml aws_marketplace.toml
-fulfillment_url = "https://app.acme.example.com/marketplace/setup"
-launch_url      = "https://app.acme.example.com/marketplace/launch"
-```
-
-Both must be absolute `https://` URLs with no credentials or fragment. Leave either unset to keep Nuon's page for that
-step.
-
-After syncing the config, run `nuon marketplace stage --submit` to apply a URL change on the listing. Each submit starts
-one AWS Marketplace change set, so a product that also has a plain delivery option (in addition to Quick Launch) may
-need a second `nuon marketplace stage --submit` once the first change set finishes.
-
-### Authentication
-
-Create a [service account](/concepts/service-accounts) for your backend and assign it **Marketplace Signup** scoped to this
-app. The role allows only the enroll and launch endpoints, so a leaked token can't change the app or read its installs.
-Send its token in `Authorization: Bearer <token>` and your org ID in `X-Nuon-Org-ID` on every call. Never expose the
-token to the browser.
-
-### Sequence
-
-1. **Setup page (`fulfillment_url`).** When a buyer subscribes and chooses **Set up your account**, AWS Marketplace
-   sends them to your setup URL with a form POST containing `x-amzn-marketplace-token`,
-   `x-amzn-marketplace-agreement-id`, and `x-amzn-marketplace-product-id`.
-2. Your backend calls `POST /v1/apps/<app id>/aws-marketplace/enroll` with `registration_token`, `agreement_id`, and
-   `product_id`.
-3. If the response status is `addon_required`, send the buyer to `add_on_url` and recheck once they subscribe. If it is
-   `region_required`, show a form with the returned `regions` and `inputs`, then post the buyer's choices back to
-   `enroll` with `region` and `inputs`. `enroll` returns `400` for any other
-   region or input.
-4. Once an install exists, poll `enroll` until `status` is `ready`. Nuon only shares the launch values with AWS
-   Marketplace when `enroll` reaches `ready`. Show the buyer `stack_name`, `region`, and a link to `launch_url` (AWS
-   Quick Launch). The buyer must set the CloudFormation stack name to `stack_name`.
-5. **Launch page (`launch_url`).** After the buyer launches the stack and chooses **Launch your software**, AWS sends
-   them to your launch URL. Your backend calls `POST /v1/apps/<app id>/aws-marketplace/launch` with `registration_token`,
-   `agreement_id`, and `product_id`.
-6. If `status` is `inputs_required`, show the returned `inputs` (or supply values your backend already knows, such as a
-   one-time token) and post them to `launch` in `inputs`. Poll `launch` while `status` is `stack_pending` or
-   `deploying` until it reaches `ready`, then send the buyer to `app_url`.
-
-### Enroll statuses
-
-`POST /v1/apps/{app_id}/aws-marketplace/enroll` returns `200` with `status`, `account_id`, `agreement_id`, `product_id`,
-`stack_name`, `launch_url`, and (once created) `install_id` and `region`.
-
-| `status` | Meaning | Also returned |
-| --- | --- | --- |
-| `addon_required` | Buyer hasn't subscribed to the container add-on yet | `add_on_url` |
-| `region_required` | Ask the buyer for a region and any `buyer_inputs` | `regions`, `inputs` (non-sensitive only) |
-| `setup_incomplete` | Buyer hasn't finished Quick Launch step 1 in AWS (`AWSServiceRoleForMarketplaceDeployment`) | |
-| `pending` | Install is creating its runner and stack version; poll again | |
-| `ready` | Launch values have been shared with AWS Quick Launch | |
-| `ended` | The agreement was cancelled, expired or terminated. Tell the buyer to delete the stack | `stack_url` when this app has an install for the agreement; `stack_name` is empty when it does not |
-
-### Launch statuses
-
-`POST /v1/apps/{app_id}/aws-marketplace/launch` returns `200` with `status`, `account_id`, `agreement_id`, `product_id`,
-and (when an install exists) `install_id` and `region`.
-
-| `status` | Meaning | Also returned |
-| --- | --- | --- |
-| `install_not_found` | No install for this agreement on this app yet; send buyer to setup | |
-| `stack_pending` | Stack or runner isn't active yet | `steps` |
-| `inputs_required` | Runner is active and waiting for `launch_inputs`, or the last deploy failed and can be retried | `inputs` (with `name`, `label`, `description`, `required`, `sensitive`) |
-| `deploying` | Sandbox and components are deploying | `steps` |
-| `failed` | Setup needs attention | `steps` |
-| `ready` | App is up | `steps`, and `app_url` when an output has a public URL or a domain that resolves |
-| `ended` | The agreement was cancelled, expired or terminated. Tell the buyer to delete the stack | `stack_name`, `stack_url` when this app has an install for the agreement |
-
-Sending `inputs` while `status` is `inputs_required` saves them and starts the deploy (returning `400` if any are
-missing or invalid). Inputs sent in any other status are ignored, so a repeat call doesn't start a second deploy while one
-is running or has succeeded.
-
-If a deploy fails and the app has `launch_inputs`, `status` goes back to `inputs_required`. Sending `inputs` then cancels
-the failed deploy and starts a new one. Send `inputs` only when the buyer submits or asks to retry, never on every poll, or
-a failing deploy restarts each time.
-
-### Example backend handlers
-
-```ts
-const NUON_API = "https://api.nuon.co";
-const APP_ID = process.env.NUON_APP_ID!;
-const ORG_ID = process.env.NUON_ORG_ID!;
-const TOKEN = process.env.NUON_API_TOKEN!;
-
-async function callNuon(path: string, body: Record<string, unknown>) {
-  const res = await fetch(`${NUON_API}/v1/apps/${APP_ID}/aws-marketplace/${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${TOKEN}`,
-      "X-Nuon-Org-ID": ORG_ID,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`nuon ${path} failed: ${res.status}`);
-  return res.json();
-}
-
-// POST /marketplace/setup (exempt from CSRF checks)
-export async function handleSetup(form: FormData) {
-  const region = form.get("region")?.toString() || undefined;
-  const inputs = region ? collectInputs(form) : undefined;
-  const enrollment = await callNuon("enroll", {
-    registration_token: form.get("x-amzn-marketplace-token")?.toString(),
-    agreement_id: form.get("x-amzn-marketplace-agreement-id")?.toString(),
-    product_id: form.get("x-amzn-marketplace-product-id")?.toString(),
-    region,
-    inputs,
-  });
-  // Render by enrollment.status:
-  // - addon_required: link to enrollment.add_on_url
-  // - region_required: form with enrollment.regions and enrollment.inputs
-  // - setup_incomplete / pending: ask buyer to complete step 1 or poll again
-  // - ready: show enrollment.stack_name, enrollment.region, and link to enrollment.launch_url
-  return enrollment;
-}
-
-// POST /marketplace/launch (exempt from CSRF checks)
-export async function handleLaunch(form: FormData) {
-  const inputs = form.get("submit_inputs") ? collectLaunchInputs(form) : undefined;
-  const launch = await callNuon("launch", {
-    registration_token: form.get("x-amzn-marketplace-token")?.toString(),
-    agreement_id: form.get("x-amzn-marketplace-agreement-id")?.toString(),
-    product_id: form.get("x-amzn-marketplace-product-id")?.toString(),
-    inputs,
-  });
-  // Render by launch.status:
-  // - install_not_found: send buyer back to setup
-  // - inputs_required: form with launch.inputs (use password inputs when input.sensitive is true)
-  // - stack_pending / deploying: show launch.steps and poll again
-  // - failed: show launch.steps and support instructions
-  // - ready: show launch.steps and link to launch.app_url
-  return launch;
-}
-```
-
-### Rules for your pages
-
-- AWS Marketplace sends the buyer to your setup page with a **form POST** holding `x-amzn-marketplace-token`,
-  `x-amzn-marketplace-agreement-id`, and `x-amzn-marketplace-product-id`. Both routes must accept POST without a CSRF
-  token. Test the launch page with a limited listing before you publish, to confirm it receives the same fields.
-- Call Nuon from your **backend only**. The Nuon API token must never reach the browser.
-- Treat `x-amzn-marketplace-token` as a secret. Don't log it or put it in a URL.
-- Don't trust any account or agreement ID posted by the browser. Nuon verifies the token and agreement with AWS and
-  returns the real `account_id`.
-- Poll `enroll` until `status` is `ready`; AWS only receives the launch values then.
-- Tell the buyer to set the CloudFormation stack name to the returned `stack_name`.
-
-## Self-hosted control planes
-
-If your control plane's API sits behind an IP allowlist, AWS and buyer accounts still need to reach some of its paths
-from addresses you don't control:
-
-- `/v1/aws-marketplace/*` for fulfillment, launch, the agreement check and agreement events
-- `/.well-known/openid-configuration` and `/.well-known/jwks.json`, which AWS reads when Nuon assumes the seller role
-- `/v1/installs/*/phone-home/*` for the stack's phone home and uninstall callbacks from the buyer account
-
-Allow these paths on the API host, or serve the first two from dedicated hosts. See
-[Keep the API private](/guides/byoc/optional#keep-the-api-private). For phone home, set `public_api_url` in
-`runner.toml` to your runner API host.
+| **Listing** | Your SaaS product page on AWS Marketplace. A *limited* listing is visible only to accounts you allow. |
+| **Quick Launch** | The AWS Marketplace feature that launches your install stack in the buyer's account. |
+| **Seller connection** | A [cloud connection](/guides/cloud-connections) that lets Nuon manage the listing in your seller account. |
+| **Change set** | A request to AWS to change a listing. AWS scans or reviews it before it takes effect. |
+| **Agreement** | One buyer's subscription. Each agreement gets its own install. |
+| **Container add-on** | A second, free product that holds the Nuon runner image. It can hold your app's images too. Buyers subscribe to both. |
+
+## Before you start
+
+You need:
+
+- An AWS account [registered as an AWS Marketplace seller](https://docs.aws.amazon.com/marketplace/latest/userguide/seller-registration-process.html).
+  AWS verifies your identity and business, so start this early.
+- AWS Marketplace turned on for your Nuon org. Ask Nuon to enable it.
+- The [Nuon CLI](/cli), signed in with `nuon auth login`, with your org selected.
+- A second AWS account to test as a buyer.
+
+If you run your own control plane behind an IP allowlist, also
+[open the paths AWS and buyers need](/guides/aws-marketplace/troubleshooting#the-control-plane-is-behind-an-ip-allowlist).
+
+## Where to go next
+
+Start with the quickstart. It uses an example app that already passes the AWS scan, so you can see the whole flow
+before you adapt your own app.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/guides/aws-marketplace/quickstart">
+    List the example app and launch it as a buyer.
+  </Card>
+  <Card title="Prepare your app" icon="shield-check" href="/guides/aws-marketplace/prepare-your-app">
+    Meet the AWS Marketplace rules and check them in CI.
+  </Card>
+  <Card title="Publish and update" icon="upload" href="/guides/aws-marketplace/publish">
+    Ship new templates, automate publishing and go public.
+  </Card>
+  <Card title="Container add-on" icon="box" href="/guides/aws-marketplace/container-add-on">
+    Serve the runner and your images from a container add-on.
+  </Card>
+  <Card title="Manage buyer installs" icon="users" href="/guides/aws-marketplace/manage-installs">
+    Update buyers' stacks and handle cancellations.
+  </Card>
+  <Card title="Host your own pages" icon="browser" href="/guides/aws-marketplace/custom-pages">
+    Replace Nuon's setup and launch pages with yours.
+  </Card>
+  <Card title="Policy scoping" icon="key" href="/guides/aws-marketplace/policy-scoping">
+    Look up how Nuon limits each AWS permission.
+  </Card>
+  <Card title="Troubleshooting" icon="wrench" href="/guides/aws-marketplace/troubleshooting">
+    Fix common setup, scan and launch problems.
+  </Card>
+</CardGroup>
+
+Every `aws_marketplace.toml` field is in the [config reference](/config-ref/aws-marketplace).

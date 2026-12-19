@@ -1,0 +1,145 @@
+---
+title: "Troubleshoot AWS Marketplace"
+sidebarTitle: "Troubleshooting"
+description: "Fix common problems with the seller connection, template scans, Quick Launch access and buyer installs."
+keywords: ["AWS Marketplace troubleshooting", "Quick Launch access", "DetailsDocument is not valid", "template scan failed", "NuonOIDCProvider", "Your account needs Quick Launch access", "InvalidIdentityToken"]
+---
+
+Find the message or symptom you see. To check a listing's state first, run `nuon marketplace listing status`, or open the
+app's **AWS Marketplace** page in the dashboard.
+
+## Seller setup
+
+### The seller stack fails on NuonOIDCProvider
+
+An AWS account can have only one IAM OIDC provider per issuer, and yours already has one for this control plane, for
+example from an earlier connection.
+
+Delete the `NuonOIDCProvider` resource and the `DependsOn` on `NuonConnectionRole` from the template, then deploy it
+again. The role trusts the existing provider.
+
+### The seller connection stops working with InvalidIdentityToken
+
+The IAM OIDC provider or the role from the connection's setup was deleted, or AWS can't reach your control plane. Open the
+connection's setup in the dashboard and apply it again, then run `nuon cloud-connections verify <connection id>`.
+
+If your control plane is behind an IP allowlist, see
+[below](#the-control-plane-is-behind-an-ip-allowlist).
+
+### The control plane is behind an IP allowlist
+
+AWS and buyer accounts call these paths on your API host, from addresses you don't control:
+
+| Path | Used for |
+| --- | --- |
+| `/v1/aws-marketplace/*` | Setup and launch pages, the agreement check, and agreement events |
+| `/.well-known/openid-configuration`, `/.well-known/jwks.json` | AWS verifies Nuon when it assumes the seller role |
+| `/v1/installs/*/phone-home/*` | The buyer's stack reports that it's up, or that it's being deleted |
+
+Allow them, or serve the first two from dedicated hosts. See
+[Keep the API private](/guides/byoc/optional#keep-the-api-private). For the last one, set `public_api_url` in `runner.toml`
+to your runner API host.
+
+## Publishing
+
+### The runner template needs a runner image
+
+The Marketplace runner template starts from the image in your container add-on, and none is released yet. Run this, then
+publish the template again:
+
+```bash
+nuon marketplace release --version 1.0.0 --runner --aws-profile seller
+```
+
+### AWS rejected the template
+
+The app's **AWS Marketplace** page in the dashboard shows the findings, names the rejected resource and links to the full
+report. Most findings are about permissions, so compare your roles with
+[Prepare your app](/guides/aws-marketplace/prepare-your-app#scope-your-install-roles).
+
+Fix the cause, sync, and run `nuon marketplace stage --submit` again. If nothing in the template had to change, Nuon still
+resubmits one that AWS rejected.
+
+### Another change set is still running
+
+AWS runs one change set per product at a time. Follow the running one, then try again:
+
+```bash
+nuon marketplace change-set <change set id> --wait
+```
+
+### DetailsDocument is not valid
+
+AWS shows this in the Management Portal when a field is empty, even if it's marked optional. Fill in every description
+and instruction field.
+
+### The app config doesn't drive the listing
+
+Another app branch does. See
+[Choose the branch that drives the listing](/guides/aws-marketplace/publish#choose-the-branch-that-drives-the-listing).
+
+### A custom page URL didn't change
+
+A product with a plain delivery option as well as Quick Launch may need two change sets. Run
+`nuon marketplace stage --submit` again when the first one finishes.
+
+## Buyer setup
+
+### The buyer can subscribe, but Quick Launch doesn't load
+
+The setup page may also say **Your account needs Quick Launch access**. The buyer's account isn't on the Quick Launch
+allowlist, which is separate from the product's.
+
+- **Nuon manages the listing:** add the account to `allowlist` in the `[listing]` block and sync.
+- **You manage the product:** on the listing's **Delivery** tab, choose **Update visibility** under Quick Launch. The
+  field replaces the whole list, so include the accounts that are already there.
+
+The buyer then refreshes **Configure and launch**. They don't need to subscribe again.
+
+### This sign-in link has expired
+
+The link from AWS Marketplace is only valid for a while. The buyer refreshes the **Configure and launch** page and chooses
+**Set up your account** again.
+
+### This link does not match your subscription
+
+The page was opened with another account or an old subscription. The buyer opens their current subscription in AWS
+Marketplace and chooses **Set up your account** again.
+
+### The stack fails right after launch
+
+Check these first:
+
+- **The region and the stack name** match the setup page. The stack stops itself in any other region.
+- **Elastic IP addresses.** Each stack needs two, and AWS allows five per region by default. Delete old stacks or ask AWS
+  for a higher limit.
+- **The buyer's permissions.** The identity that launches the stack needs the permissions in the listing's Quick Launch
+  policy.
+
+## After launch
+
+### A component fails with an access denied error
+
+A resource is probably missing its install tag, permissions boundary or install ID in the name. Run
+[`nuon marketplace check`](/guides/aws-marketplace/prepare-your-app#check-your-terraform-and-helm-charts) on that
+component.
+
+### An image sync fails with a 403 from the buyer's registry
+
+The install's runner is too old to copy images from AWS Marketplace. Release a current one with
+[`--runner`](/guides/aws-marketplace/container-add-on#update-the-runner).
+
+### An image sync is waiting
+
+AWS is still scanning the add-on version. The sync continues once AWS publishes it. If the scan fails, fix the image and
+release a new version.
+
+### The launch page has no link to the app
+
+The page only links to a public URL in your app's outputs, or to a domain that resolves. If DNS was set up a moment ago,
+wait and refresh. A private app has no link.
+
+### The buyer still pays after canceling
+
+The CloudFormation stack stays until the buyer deletes it. See
+[When a buyer cancels](/guides/aws-marketplace/manage-installs#when-a-buyer-cancels).
