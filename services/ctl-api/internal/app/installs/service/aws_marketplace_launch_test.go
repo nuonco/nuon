@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -448,6 +449,35 @@ func (s *InstallsServiceTestSuite) TestAWSMarketplacePagesFindTheAgreementsApp()
 		require.Equal(s.T(), http.StatusOK, rr.Code, path)
 		require.Contains(s.T(), rr.Body.String(), install.ID, path)
 	}
+}
+
+func (s *InstallsServiceTestSuite) TestAWSMarketplacePagesKeepTryingWhenAWSFails() {
+	s.sellApp(s.testApp.ID, s.testAppConfig.ID, nil)
+	prev := s.installsService.marketplaceSeller
+	s.T().Cleanup(func() { s.installsService.marketplaceSeller = prev })
+	failure := errors.New("unable to assume seller role: InvalidIdentityToken")
+	s.installsService.marketplaceSeller = func(context.Context, string, string) (awsmarketplace.Seller, error) { return nil, failure }
+
+	for _, path := range []string{"/v1/aws-marketplace/launch", "/v1/aws-marketplace/fulfillment"} {
+		form := url.Values{marketplaceFormToken: {launchTestToken}, marketplaceFormAgreement: {launchTestAgreement}, marketplaceFormProduct: {s.launchProduct()}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		s.router.ServeHTTP(rr, req)
+		require.Equal(s.T(), http.StatusInternalServerError, rr.Code, path)
+		require.Contains(s.T(), rr.Body.String(), `id="recheck"`, path)
+		require.Contains(s.T(), rr.Body.String(), `value="`+launchTestToken+`"`, path)
+		require.NotContains(s.T(), rr.Body.String(), "InvalidIdentityToken", path)
+	}
+
+	failure = awsmarketplace.ErrRegistrationToken
+	form := url.Values{marketplaceFormToken: {"expired"}, marketplaceFormAgreement: {launchTestAgreement}, marketplaceFormProduct: {s.launchProduct()}}
+	req := httptest.NewRequest(http.MethodPost, "/v1/aws-marketplace/launch", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	s.router.ServeHTTP(rr, req)
+	require.Equal(s.T(), http.StatusBadRequest, rr.Code)
+	require.NotContains(s.T(), rr.Body.String(), `id="recheck"`, "an expired link does not retry")
 }
 
 func TestMarketplaceLaunchRendersTheSameOnPageAndAPI(t *testing.T) {

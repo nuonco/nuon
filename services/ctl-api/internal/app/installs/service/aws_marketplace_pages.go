@@ -275,6 +275,11 @@ func (s *service) marketplacePageSubscription(ctx *gin.Context) (*marketplaceSub
 		}
 		page := marketplaceErrorPage(err)
 		page.LaunchURL = awsmarketplace.LaunchURL(productID, agreementID)
+		if page.Status == http.StatusInternalServerError {
+			page.Token, page.AgreementID, page.ProductID = token, agreementID, productID
+			page.Title, page.Recheck = "We can't check your subscription right now", true
+			page.Message = "AWS Marketplace is not answering. Keep this page open; it tries again on its own."
+		}
 		return nil, page
 	}
 	if err := s.actAsMarketplaceAccount(ctx, sub.cfg.OrgID); err != nil {
