@@ -60,7 +60,7 @@ func (s *weakerAuthSuite) TestRefusal() {
 		refused bool
 	}{
 		"bound with flag":     {app.RunnerAWSAuthMethodSTSBound, true, true},
-		"vendor with flag":    {app.RunnerAWSAuthMethodSTSVendor, true, true},
+		"vendor with flag":    {app.RunnerAWSAuthMethodSTSVendor, true, false},
 		"bound without flag":  {app.RunnerAWSAuthMethodSTSBound, false, false},
 		"plain sts with flag": {app.RunnerAWSAuthMethodSTS, true, false},
 		"iid with flag":       {app.RunnerAWSAuthMethodIID, true, false},

@@ -12,7 +12,7 @@ import (
 
 func (s *service) refuseWeakerAWSAuth(ctx *gin.Context, metricTags map[string]string, runner *app.Runner) bool {
 	method := runner.RunnerGroup.Settings.AWSAuthMethod
-	if method != app.RunnerAWSAuthMethodSTSBound && method != app.RunnerAWSAuthMethodSTSVendor {
+	if method != app.RunnerAWSAuthMethodSTSBound {
 		return false
 	}
 

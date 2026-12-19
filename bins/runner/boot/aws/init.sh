@@ -23,11 +23,15 @@ if [ ! -x "$RUNNER_BIN" ]; then
   exit 1
 fi
 
-# Like systemd's EnvironmentFile, the last assignment wins.
+# Like systemd's EnvironmentFile, the last assignment wins. fetch-token has no
+# sts-vendor login yet, so those runners still start with iid.
 boot_auth_method() {
   local method
   method=$(sed -n 's/^RUNNER_AUTH_METHOD=//p' "$1" | tail -n 1 | tr -d "\"'[:space:]")
-  printf '%s' "${method:-iid}"
+  case "$method" in
+    "" | sts-vendor) method=iid ;;
+  esac
+  printf '%s' "$method"
 }
 
 imds_once() {

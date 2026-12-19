@@ -112,3 +112,52 @@ func (s *restoreRunnerStatusSuite) TestProcessRecovery() {
 		}
 	}
 }
+
+func (s *restoreRunnerStatusSuite) TestStaleOfflineDecision() {
+	for name, tc := range map[string]struct {
+		process app.RunnerProcessStatus
+		want    app.RunnerStatus
+	}{
+		"recovered after the snapshot": {app.RunnerProcessStatusActive, app.RunnerStatusActive},
+		"still down":                   {app.RunnerProcessStatusOffline, app.RunnerStatusOffline},
+		"no process":                   {"", app.RunnerStatusOffline},
+	} {
+		for _, batch := range []bool{false, true} {
+			path := " signal"
+			if batch {
+				path = " batch"
+			}
+			s.Run(name+path, func() {
+				ctx, _ := s.deps.Seeder.EnsureAccount(context.Background(), s.T())
+				ctx, _ = s.deps.Seeder.EnsureOrg(ctx, s.T())
+				group := &app.RunnerGroup{Type: app.RunnerGroupTypeInstall, OwnerType: "installs", OwnerID: "inl-stale"}
+				require.NoError(s.T(), s.deps.DB.WithContext(ctx).Create(group).Error)
+				runner := &app.Runner{RunnerGroupID: group.ID, Name: "default", Status: app.RunnerStatusActive, StatusV2: app.NewCompositeStatus(ctx, app.Status(app.RunnerStatusActive))}
+				require.NoError(s.T(), s.deps.DB.WithContext(ctx).Create(runner).Error)
+				if tc.process != "" {
+					s.process(ctx, runner.ID, app.RunnerProcessTypeInstall, tc.process, time.Hour)
+				}
+
+				if batch {
+					now := time.Now()
+					runner.RunnerGroup = *group
+					runner.CreatedAt = now.Add(-24 * time.Hour)
+					decision := runnerHealthDecision{Result: runnerHealthResultUnhealthy, TargetStatus: app.RunnerStatusOffline, Reason: "no active install process", SetOfflineTS: true, UpdateLegacy: true, UpdateV2: true}
+					require.NoError(s.T(), s.deps.Acts.applyRunnerHealthDecision(ctx, runner, decision, now))
+				} else {
+					require.NoError(s.T(), s.deps.Acts.UpdateStatus(ctx, UpdateStatusRequest{
+						RunnerID: runner.ID, Status: app.RunnerStatusOffline, StatusDescription: "no active install process", UnlessInstallProcessActive: true,
+					}))
+				}
+
+				var got app.Runner
+				require.NoError(s.T(), s.deps.DB.WithContext(ctx).First(&got, "id = ?", runner.ID).Error)
+				require.Equal(s.T(), tc.want, got.Status)
+				require.Equal(s.T(), app.Status(tc.want), got.StatusV2.Status)
+				if tc.want == app.RunnerStatusActive {
+					require.NotContains(s.T(), got.StatusV2.Metadata, app.RunnerOfflineTSMetadataKey)
+				}
+			})
+		}
+	}
+}

@@ -18,11 +18,12 @@ func TestBootAuthMethod(t *testing.T) {
 	require.Contains(t, string(script), `RUNNER_AUTH_METHOD="$AUTH_METHOD" "$RUNNER_BIN" mng fetch-token`)
 
 	for name, tc := range map[string]struct{ env, want string }{
-		"default":           {"RUNNER_ID=run1\nRUNNER_AUTH_METHOD=iid\n", "iid"},
-		"template override": {"RUNNER_AUTH_METHOD=iid\nRUNNER_AUTH_METHOD=sts-bound\n", "sts-bound"},
-		"quoted override":   {"RUNNER_AUTH_METHOD=iid\nRUNNER_AUTH_METHOD=\"sts-bound\"\n", "sts-bound"},
-		"missing":           {"RUNNER_ID=run1\n", "iid"},
-		"similar name":      {"RUNNER_AUTH_METHOD=iid\nMY_RUNNER_AUTH_METHOD=sts\n", "iid"},
+		"default":            {"RUNNER_ID=run1\nRUNNER_AUTH_METHOD=iid\n", "iid"},
+		"template override":  {"RUNNER_AUTH_METHOD=iid\nRUNNER_AUTH_METHOD=sts-bound\n", "sts-bound"},
+		"quoted override":    {"RUNNER_AUTH_METHOD=iid\nRUNNER_AUTH_METHOD=\"sts-bound\"\n", "sts-bound"},
+		"missing":            {"RUNNER_ID=run1\n", "iid"},
+		"unsupported vendor": {"RUNNER_AUTH_METHOD=iid\nRUNNER_AUTH_METHOD=sts-vendor\n", "iid"},
+		"similar name":       {"RUNNER_AUTH_METHOD=iid\nMY_RUNNER_AUTH_METHOD=sts\n", "iid"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := filepath.Join(t.TempDir(), "env")

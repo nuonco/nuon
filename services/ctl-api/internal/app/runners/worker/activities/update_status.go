@@ -14,6 +14,8 @@ type UpdateStatusRequest struct {
 	StatusDescription string           `validate:"required"`
 	SkipIfDisabled    bool
 	Metadata          map[string]any
+
+	UnlessInstallProcessActive bool
 }
 
 // @temporal-gen-v2 activity
@@ -26,6 +28,8 @@ func (a *Activities) UpdateStatus(ctx context.Context, req UpdateStatusRequest) 
 		StatusDescription: req.StatusDescription,
 		SkipIfDisabled:    req.SkipIfDisabled,
 		Metadata:          req.Metadata,
+
+		UnlessInstallProcessActive: req.UnlessInstallProcessActive,
 	}); err != nil {
 		return fmt.Errorf("unable to transition runner status: %w", err)
 	}

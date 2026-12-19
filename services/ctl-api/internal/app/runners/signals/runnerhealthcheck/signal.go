@@ -361,6 +361,8 @@ func (s *Signal) updateRunnerStatus(ctx workflow.Context, status app.RunnerStatu
 		Status:            status,
 		StatusDescription: description,
 		SkipIfDisabled:    true,
+
+		UnlessInstallProcessActive: status == app.RunnerStatusOffline,
 	}); err != nil {
 		return errors.Wrap(err, "unable to update runner status")
 	}
