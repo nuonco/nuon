@@ -2,6 +2,8 @@ package service
 
 import (
 	"bytes"
+	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -74,7 +76,7 @@ func TestMarketplaceAppURLs(t *testing.T) {
 				"oidc_issuer_url": "https://oidc.eks.us-east-1.amazonaws.com/id/B45486269F5E4D74",
 			},
 		}},
-	})
+	}, func(string) bool { return false })
 	require.Equal(t, []string{"https://api.acme.example.com", "https://app.acme.example.com", "https://abc123.execute-api.us-east-1.amazonaws.com", "https://acme-lb-123.us-east-1.elb.amazonaws.com", "https://acme-nlb-456.elb.us-east-1.amazonaws.com"}, urls)
 }
 
@@ -232,4 +234,30 @@ func TestMarketplaceLaunchInputsForm(t *testing.T) {
 	require.Contains(t, buf.String(), `type="password" id="input-bootstrap_token"`)
 	require.Contains(t, buf.String(), `value="acme"`)
 	require.NotContains(t, buf.String(), "secret")
+}
+
+func TestMarketplaceAppURLsDropDomainsWithoutARecord(t *testing.T) {
+	var asked []string
+	lookup := func(_ context.Context, host string) ([]string, error) {
+		asked = append(asked, host)
+		switch host {
+		case "previews.acme.example.com.":
+			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+		case "slow.acme.example.com.":
+			return nil, &net.DNSError{Err: "i/o timeout", Name: host, IsTimeout: true}
+		}
+		return []string{"192.0.2.10"}, nil
+	}
+	urls := func(outputs map[string]any) []string {
+		return marketplaceAppURLs(map[string]any{"components": map[string]any{"nlb": map[string]any{"outputs": outputs}}},
+			marketplaceHostMissing(t.Context(), lookup))
+	}
+
+	require.Empty(t, urls(map[string]any{"preview_domain": "previews.acme.example.com"}))
+	require.Equal(t, []string{"https://app.acme.example.com"}, urls(map[string]any{"preview_domain": "previews.acme.example.com", "app_domain": "app.acme.example.com"}))
+	require.Equal(t, []string{"https://slow.acme.example.com"}, urls(map[string]any{"app_domain": "slow.acme.example.com"}), "a DNS outage hides nothing")
+
+	asked = nil
+	require.Equal(t, []string{"https://previews.acme.example.com"}, urls(map[string]any{"app_url": "https://previews.acme.example.com"}), "a full URL is the vendor's choice")
+	require.Empty(t, asked)
 }

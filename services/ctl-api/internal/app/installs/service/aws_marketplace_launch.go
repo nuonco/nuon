@@ -1,11 +1,14 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -157,7 +160,9 @@ func (s *service) marketplaceLaunch(ctx *gin.Context, cfg *app.AppAWSMarketplace
 		out.status = AWSMarketplaceLaunchStatusFailed
 	case ready:
 		out.status = AWSMarketplaceLaunchStatusReady
-		if urls := marketplaceAppURLs(state); len(urls) > 0 {
+		lookupCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if urls := marketplaceAppURLs(state, marketplaceHostMissing(lookupCtx, net.DefaultResolver.LookupHost)); len(urls) > 0 {
 			out.appURL = urls[0]
 		}
 	case runnerActive:
