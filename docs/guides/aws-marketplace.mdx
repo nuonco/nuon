@@ -187,6 +187,36 @@ it. A grant Nuon can't narrow fails the compile with the role, statement and act
   except Describe and List needs it on the resource. If an action doesn't support those conditions, AWS denies it when
   the runner calls it. Name the resource in `Resource` instead.
 
+### Check your Terraform and Helm charts
+
+`nuon marketplace stage` checks the roles in the stack, but it doesn't read the Terraform or Helm charts of your
+components. A resource there that breaks the rules fails in the buyer's account with an access denied error. Run
+`nuon marketplace check` in CI to find it first. It reads local files and needs no Nuon login:
+
+```bash
+terraform plan -out plan.bin -var install_id=inlexample
+terraform show -json plan.bin > plan.json
+helm template my-chart ./chart -f values.yaml > manifests.yaml
+
+nuon marketplace check --install-id inlexample --plan plan.json --manifests manifests.yaml
+```
+
+Use any placeholder install ID, as long as the plan and the manifests are rendered with it. If you set
+`resource_tag_domain` in `aws_marketplace.toml`, pass it with `--tag-domain`. Repeat `--plan` and `--manifests` for more
+files. The command exits with 1 if it finds an error:
+
+| Rule | What it checks |
+| --- | --- |
+| `permissions-boundary` | Every IAM role has a `permissions_boundary`. |
+| `install-tag` | Every AWS resource that supports tags has the install tag. That includes Auto Scaling groups and `awscc` resources, which the AWS provider's `default_tags` don't reach. In manifests, it covers load balancers, EBS storage classes and Karpenter node classes. |
+| `naming` | Resources that go by name, such as IAM roles, S3 buckets, DynamoDB tables, EKS clusters and RDS resources, have the install ID in the name, or start with it where the [scoping rules](#how-runner-role-policies-are-scoped) need that. |
+
+A value Terraform only knows after apply is a warning and doesn't fail the command. The check doesn't compare the boundary
+with the ones your stack declares, and it doesn't cover Route 53 record names or roles created inside the cluster.
+
+If the AWS Load Balancer Controller or the EBS CSI driver adds the install tag to everything it creates, pass its rendered
+manifests too, and the check takes its `--default-tags` or `--extra-tags` argument into account.
+
 ## Create the seller cloud connection
 
 Create the connection with the `aws-marketplace-seller` preset. The target is your seller account ID.

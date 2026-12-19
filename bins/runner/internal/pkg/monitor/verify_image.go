@@ -2,11 +2,13 @@ package monitor
 
 import (
 	"context"
+	"runtime"
 	"sync"
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/pkg/errors"
 	"go.uber.org/zap"
@@ -31,8 +33,9 @@ type imageConfig struct {
 const failedVerificationTTL = time.Hour
 
 type verificationResult struct {
-	err error
-	at  time.Time
+	digest string
+	err    error
+	at     time.Time
 }
 
 var verifiedImages sync.Map
@@ -83,26 +86,57 @@ func verifyRunnerImage(ctx context.Context, s *settings.Settings) (string, error
 	if cached, ok := verifiedImages.Load(key); ok {
 		result := cached.(verificationResult)
 		if result.err == nil {
-			return digest, nil
+			return result.digest, nil
 		}
 		if time.Since(result.at) < failedVerificationTTL {
 			return "", result.err
 		}
 	}
 
-	err = signature.VerifyReference(ctx, digestRef, nameOpts, remoteOpts, &signaturecfg.Verification{
-		RequireSignature: true,
-		Authorities: []signaturecfg.Authority{{
-			Type:          signaturecfg.AuthorityTypeKeyless,
-			Issuer:        s.ContainerImageSignatureIssuer,
-			SubjectRegexp: s.ContainerImageSignatureIdentityRegexp,
-		}},
+	verified, err := verifiedDigest(digestRef, remoteOpts, func(ref name.Digest) error {
+		return signature.VerifyReference(ctx, ref, nameOpts, remoteOpts, &signaturecfg.Verification{
+			RequireSignature: true,
+			Authorities: []signaturecfg.Authority{{
+				Type:          signaturecfg.AuthorityTypeKeyless,
+				Issuer:        s.ContainerImageSignatureIssuer,
+				SubjectRegexp: s.ContainerImageSignatureIdentityRegexp,
+			}},
+		})
 	})
-	verifiedImages.Store(key, verificationResult{err: err, at: time.Now()})
-	if err != nil {
-		return "", err
+	verifiedImages.Store(key, verificationResult{digest: verified, err: err, at: time.Now()})
+	return verified, err
+}
+
+// AWS Marketplace copies have a rewritten index, so only their platform images are signed.
+// The returned digest is the one that was verified, never the unsigned index.
+func verifiedDigest(ref name.Digest, remoteOpts []remote.Option, verify func(name.Digest) error) (string, error) {
+	indexErr := verify(ref)
+	if indexErr == nil {
+		return ref.DigestStr(), nil
 	}
-	return digest, nil
+	desc, err := remote.Get(ref, remoteOpts...)
+	if err != nil || !desc.MediaType.IsIndex() {
+		return "", indexErr
+	}
+	idx, err := desc.ImageIndex()
+	if err != nil {
+		return "", errors.Wrap(err, "unable to read runner image index")
+	}
+	manifest, err := idx.IndexManifest()
+	if err != nil {
+		return "", errors.Wrap(err, "unable to read runner image index")
+	}
+	want := v1.Platform{OS: "linux", Architecture: runtime.GOARCH}
+	for _, child := range manifest.Manifests {
+		if child.Platform == nil || !child.Platform.Satisfies(want) {
+			continue
+		}
+		if err := verify(ref.Context().Digest(child.Digest.String())); err != nil {
+			return "", errors.Wrapf(err, "neither the runner image index nor its %s image is signed", want.String())
+		}
+		return child.Digest.String(), nil
+	}
+	return "", indexErr
 }
 
 // a stale credential helper must not make a public runner image unverifiable

@@ -8,6 +8,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/nuonco/nuon/bins/cli/internal/services/apps"
+	"github.com/nuonco/nuon/pkg/config"
+	"github.com/nuonco/nuon/pkg/marketplacecheck"
 	"github.com/nuonco/nuon/sdks/nuon-go/models"
 )
 
@@ -82,6 +84,27 @@ func (c *cli) marketplaceCmd() *cobra.Command {
 	release.Flags().BoolVar(&releaseRunner.DryRun, "dry-run", false, "Show what would be copied and published without changing anything")
 	release.Flags().BoolVar(&releaseRunner.RecordOnly, "record-only", false, "Only record a runner image that is already published, for example after a timed out release; reads its digest from the registry and needs aws-marketplace:DescribeEntity")
 	command.AddCommand(release)
+
+	var checkPlans, checkManifests []string
+	var checkOpts marketplacecheck.Options
+	check := &cobra.Command{
+		Use: "check", Short: "Check Terraform plans and Kubernetes manifests against the AWS Marketplace rules", Args: cobra.NoArgs,
+		Annotations: annotations(skipAuthAnnotation(), outputs),
+		Long: "Checks that every IAM role has a permissions boundary, that AWS resources carry the install tag, and that resources whose permissions go by name are named after the install. It reads local files only and needs no login, so it can run in CI. It exits with 1 when a check fails.\n\n" +
+			"Plan and render with a placeholder install ID, then pass the same value to --install-id.",
+		Example: "  terraform plan -out plan.bin && terraform show -json plan.bin > plan.json\n" +
+			"  helm template my-chart ./chart -f values.yaml > manifests.yaml\n" +
+			"  nuon marketplace check --install-id inlexample --plan plan.json --manifests manifests.yaml",
+		Run: c.wrapCmd(func(cmd *cobra.Command, _ []string) error {
+			return c.apps.MarketplaceCheck(checkPlans, checkManifests, checkOpts, cmd.InOrStdin(), PrintJSON)
+		}),
+	}
+	check.Flags().StringArrayVar(&checkPlans, "plan", nil, "Terraform plan from `terraform show -json`, or - for stdin; repeat for each plan")
+	check.Flags().StringArrayVar(&checkManifests, "manifests", nil, "Rendered Kubernetes manifests, such as helm template output, or - for stdin; repeat for each file")
+	check.Flags().StringVar(&checkOpts.InstallID, "install-id", "", "Install ID the plan and manifests were rendered with")
+	check.Flags().StringVar(&checkOpts.TagDomain, "tag-domain", config.DefaultAWSMarketplaceResourceTagDomain, "resource_tag_domain from aws_marketplace.toml")
+	_ = check.MarkFlagRequired("install-id")
+	command.AddCommand(check)
 
 	var csWait bool
 	var csTimeout time.Duration

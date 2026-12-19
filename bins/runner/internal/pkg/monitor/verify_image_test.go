@@ -6,12 +6,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/stretchr/testify/require"
@@ -97,4 +101,57 @@ func TestResolveRunnerImageDigestFallsBackToAnonymous(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, want.String(), got)
 	require.NotEmpty(t, opts)
+}
+
+func TestVerifiedDigest(t *testing.T) {
+	srv := httptest.NewServer(registry.New())
+	t.Cleanup(srv.Close)
+	repo, err := name.NewRepository(strings.TrimPrefix(srv.URL, "http://")+"/runner", name.WeakValidation)
+	require.NoError(t, err)
+
+	otherArch := "arm64"
+	if runtime.GOARCH == otherArch {
+		otherArch = "amd64"
+	}
+	idx := v1.ImageIndex(empty.Index)
+	digests := map[string]string{}
+	for _, arch := range []string{otherArch, runtime.GOARCH} {
+		img, err := random.Image(64, 1)
+		require.NoError(t, err)
+		d, err := img.Digest()
+		require.NoError(t, err)
+		digests[arch] = d.String()
+		idx = mutate.AppendManifests(idx, mutate.IndexAddendum{
+			Add: img, Descriptor: v1.Descriptor{Platform: &v1.Platform{OS: "linux", Architecture: arch}},
+		})
+	}
+	require.NoError(t, remote.WriteIndex(repo.Tag("main"), idx))
+	h, err := idx.Digest()
+	require.NoError(t, err)
+	index, host, other := h.String(), digests[runtime.GOARCH], digests[otherArch]
+
+	for _, tc := range []struct {
+		name, ref, signed, want string
+	}{
+		{"signed index is pinned as is", index, index, index},
+		{"unsigned index pins the signed image of this platform", index, host, host},
+		{"a signature on another platform does not count", index, other, ""},
+		{"nothing signed", index, "", ""},
+		{"unsigned single image", host, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := verifiedDigest(repo.Digest(tc.ref), nil, func(ref name.Digest) error {
+				if ref.DigestStr() == tc.signed {
+					return nil
+				}
+				return errors.New("no signatures found")
+			})
+			require.Equal(t, tc.want, got)
+			if tc.want == "" {
+				require.ErrorContains(t, err, "no signatures found")
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
 }
