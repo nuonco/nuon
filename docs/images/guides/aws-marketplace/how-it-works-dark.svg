@@ -1,63 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 502" width="720" height="502" role="img" aria-labelledby="t d" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 244" width="640" height="244" role="img" aria-labelledby="t d" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
 <title id="t">How a buyer gets your app from AWS Marketplace</title>
-<desc id="d">1. The buyer subscribes to your listing and its add-on in AWS Marketplace. 2. AWS Marketplace sends them to the Nuon setup page, which creates the install. 3. They launch the Quick Launch stack in their own AWS account, which starts a runner. 4. Nuon deploys your app through the runner.</desc>
+<desc id="d">Four steps in order. 1. The buyer subscribes in AWS Marketplace. 2. They pick a region on the Nuon setup page. 3. They launch the Quick Launch stack in their own AWS account. 4. Nuon deploys your app there automatically.</desc>
 <defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M1 1 9 5 1 9z" fill="#4CC9F0"/></marker><marker id="m" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M1 1 9 5 1 9z" fill="#6F848B"/></marker></defs>
-<rect x="16" y="96" width="280" height="152" rx="14" fill="#12191C" stroke="#2A363B"/>
-<text x="34" y="123" font-size="13.5" font-weight="700" fill="#EAF2F4" text-anchor="start">AWS Marketplace</text>
-<rect x="408" y="96" width="296" height="152" rx="14" fill="#0E2129" stroke="#24566A"/>
-<text x="426" y="123" font-size="13.5" font-weight="700" fill="#EAF2F4" text-anchor="start">Nuon</text>
-<rect x="16" y="336" width="688" height="152" rx="14" fill="#12191C" stroke="#2A363B"/>
-<text x="34" y="363" font-size="13.5" font-weight="700" fill="#EAF2F4" text-anchor="start">Buyer’s AWS account</text>
-<rect x="32" y="138" width="116" height="94" rx="10" fill="#1A2327" stroke="#334248"/>
-<g transform="translate(79.0 152) scale(0.9166666666666666)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r=".9"/></g>
-<text x="90.0" y="196" font-size="13" font-weight="600" fill="#EAF2F4" text-anchor="middle">Your listing</text>
-<text x="90.0" y="214" font-size="11.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">SaaS product</text>
-<rect x="164" y="138" width="116" height="94" rx="10" fill="#1A2327" stroke="#334248"/>
-<g transform="translate(211.0 152) scale(0.9166666666666666)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></g>
-<text x="222.0" y="196" font-size="13" font-weight="600" fill="#EAF2F4" text-anchor="middle">Add-on</text>
-<text x="222.0" y="214" font-size="11.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">Runner image</text>
-<rect x="424" y="138" width="116" height="94" rx="10" fill="#1A2327" stroke="#334248"/>
-<g transform="translate(471.0 152) scale(0.9166666666666666)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 14h6"/></g>
-<text x="482.0" y="196" font-size="13" font-weight="600" fill="#EAF2F4" text-anchor="middle">Setup page</text>
-<text x="482.0" y="214" font-size="11.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">Asks for a region</text>
-<rect x="572" y="138" width="116" height="94" rx="10" fill="#1A2327" stroke="#334248"/>
-<g transform="translate(619.0 152) scale(0.9166666666666666)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></g>
-<text x="630.0" y="196" font-size="13" font-weight="600" fill="#EAF2F4" text-anchor="middle">Install</text>
-<text x="630.0" y="214" font-size="11.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">One per buyer</text>
-<rect x="32" y="378" width="248" height="94" rx="10" fill="#1A2327" stroke="#334248"/>
-<g transform="translate(145.0 392) scale(0.9166666666666666)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2.5 9.5 5L12 12.5l-9.5-5z"/><path d="m2.5 12 9.5 5 9.5-5M2.5 16.5l9.5 5 9.5-5"/></g>
-<text x="156.0" y="436" font-size="13" font-weight="600" fill="#EAF2F4" text-anchor="middle">Quick Launch stack</text>
-<text x="156.0" y="454" font-size="11.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">Network, roles and the runner’s instance</text>
-<rect x="424" y="378" width="116" height="94" rx="10" fill="#1A2327" stroke="#334248"/>
-<g transform="translate(471.0 392) scale(0.9166666666666666)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".8"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></g>
-<text x="482.0" y="436" font-size="13" font-weight="600" fill="#EAF2F4" text-anchor="middle">Runner</text>
-<text x="482.0" y="454" font-size="11.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">Runs the deploys</text>
-<rect x="572" y="378" width="116" height="94" rx="10" fill="#1A2327" stroke="#334248"/>
-<g transform="translate(619.0 392) scale(0.9166666666666666)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></g>
-<text x="630.0" y="436" font-size="13" font-weight="600" fill="#EAF2F4" text-anchor="middle">Your app</text>
-<text x="630.0" y="454" font-size="11.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">In their network</text>
-<rect x="102" y="14" width="108" height="38" rx="19" fill="#1A2327" stroke="#334248"/>
-<g transform="translate(118 23) scale(0.8333333333333334)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g>
-<text x="167" y="38" font-size="13.5" font-weight="700" fill="#EAF2F4" text-anchor="middle">Buyer</text>
-<path d="M156 52V89" fill="none" stroke="#4CC9F0" stroke-width="2" stroke-linecap="round" marker-end="url(#a)"/>
-<circle cx="156" cy="70" r="12" fill="#4CC9F0"/>
-<text x="156" y="74.6" font-size="13" font-weight="700" fill="#06212A" text-anchor="middle">1</text>
-<text x="176" y="74.5" font-size="12.5" font-weight="600" fill="#EAF2F4" text-anchor="start">Subscribes</text>
-<path d="M296 185H401" fill="none" stroke="#4CC9F0" stroke-width="2" stroke-linecap="round" marker-end="url(#a)"/>
-<circle cx="352" cy="185" r="12" fill="#4CC9F0"/>
-<text x="352" y="189.6" font-size="13" font-weight="700" fill="#06212A" text-anchor="middle">2</text>
-<text x="352" y="154" font-size="12.5" font-weight="600" fill="#EAF2F4" text-anchor="middle">Sets up</text>
-<text x="352" y="168" font-size="12.5" font-weight="600" fill="#EAF2F4" text-anchor="middle">the account</text>
-<path d="M156 248V329" fill="none" stroke="#4CC9F0" stroke-width="2" stroke-linecap="round" marker-end="url(#a)"/>
-<circle cx="156" cy="286" r="12" fill="#4CC9F0"/>
-<text x="156" y="290.6" font-size="13" font-weight="700" fill="#06212A" text-anchor="middle">3</text>
-<text x="176" y="290.5" font-size="12.5" font-weight="600" fill="#EAF2F4" text-anchor="start">Launches the stack</text>
-<path d="M482 248V371" fill="none" stroke="#4CC9F0" stroke-width="2" stroke-linecap="round" marker-end="url(#a)"/>
-<circle cx="482" cy="286" r="12" fill="#4CC9F0"/>
-<text x="482" y="290.6" font-size="13" font-weight="700" fill="#06212A" text-anchor="middle">4</text>
-<text x="502" y="290.5" font-size="12.5" font-weight="600" fill="#EAF2F4" text-anchor="start">Nuon deploys the app</text>
-<path d="M540 185H565" fill="none" stroke="#6F848B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#m)"/>
-<path d="M280 425H417" fill="none" stroke="#6F848B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#m)"/>
-<text x="349" y="416" font-size="11.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">starts</text>
-<path d="M540 425H565" fill="none" stroke="#6F848B" stroke-width="1.5" stroke-linecap="round" marker-end="url(#m)"/>
+<path d="M8 34V26a6 6 0 0 1 6-6H168.3M309.7 20H464a6 6 0 0 1 6 6V34" fill="none" stroke="#6F848B" stroke-width="1.3" stroke-linecap="round"/>
+<text x="239.0" y="24.5" font-size="13" font-weight="700" fill="#EAF2F4" text-anchor="middle">The buyer does this</text>
+<path d="M494 34V26a6 6 0 0 1 6-6H508.8M617.2 20H626a6 6 0 0 1 6 6V34" fill="none" stroke="#6F848B" stroke-width="1.3" stroke-linecap="round"/>
+<text x="563.0" y="24.5" font-size="13" font-weight="700" fill="#EAF2F4" text-anchor="middle">Nuon does this</text>
+<rect x="8" y="50" width="138" height="186" rx="12" fill="#1A2327" stroke="#334248"/>
+<circle cx="30" cy="74" r="12" fill="#4CC9F0"/>
+<text x="30" y="78.6" font-size="13" font-weight="700" fill="#06212A" text-anchor="middle">1</text>
+<g transform="translate(64.0 76) scale(1.0833333333333333)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r=".9"/></g>
+<text x="77.0" y="128" font-size="14.5" font-weight="700" fill="#EAF2F4" text-anchor="middle">Subscribe</text>
+<text x="77.0" y="148" font-size="12" font-weight="400" fill="#9DB0B6" text-anchor="middle">To your listing and</text>
+<text x="77.0" y="164" font-size="12" font-weight="400" fill="#9DB0B6" text-anchor="middle">its free add-on</text>
+<path d="M22 182H132" stroke="#334248"/>
+<text x="77.0" y="201" font-size="10.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">Where</text>
+<text x="77.0" y="218" font-size="11.5" font-weight="600" fill="#EAF2F4" text-anchor="middle">AWS Marketplace</text>
+<path d="M149 143.0H163" fill="none" stroke="#4CC9F0" stroke-width="2" stroke-linecap="round" marker-end="url(#a)"/>
+<rect x="170" y="50" width="138" height="186" rx="12" fill="#1A2327" stroke="#334248"/>
+<circle cx="192" cy="74" r="12" fill="#4CC9F0"/>
+<text x="192" y="78.6" font-size="13" font-weight="700" fill="#06212A" text-anchor="middle">2</text>
+<g transform="translate(226.0 76) scale(1.0833333333333333)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 14h6"/></g>
+<text x="239.0" y="128" font-size="14.5" font-weight="700" fill="#EAF2F4" text-anchor="middle">Set up</text>
+<text x="239.0" y="148" font-size="12" font-weight="400" fill="#9DB0B6" text-anchor="middle">Pick a region on</text>
+<text x="239.0" y="164" font-size="12" font-weight="400" fill="#9DB0B6" text-anchor="middle">the setup page</text>
+<path d="M184 182H294" stroke="#334248"/>
+<text x="239.0" y="201" font-size="10.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">Where</text>
+<text x="239.0" y="218" font-size="11.5" font-weight="600" fill="#EAF2F4" text-anchor="middle">Nuon</text>
+<path d="M311 143.0H325" fill="none" stroke="#4CC9F0" stroke-width="2" stroke-linecap="round" marker-end="url(#a)"/>
+<rect x="332" y="50" width="138" height="186" rx="12" fill="#1A2327" stroke="#334248"/>
+<circle cx="354" cy="74" r="12" fill="#4CC9F0"/>
+<text x="354" y="78.6" font-size="13" font-weight="700" fill="#06212A" text-anchor="middle">3</text>
+<g transform="translate(388.0 76) scale(1.0833333333333333)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2.5 9.5 5L12 12.5l-9.5-5z"/><path d="m2.5 12 9.5 5 9.5-5M2.5 16.5l9.5 5 9.5-5"/></g>
+<text x="401.0" y="128" font-size="14.5" font-weight="700" fill="#EAF2F4" text-anchor="middle">Launch</text>
+<text x="401.0" y="148" font-size="12" font-weight="400" fill="#9DB0B6" text-anchor="middle">Create the stack</text>
+<text x="401.0" y="164" font-size="12" font-weight="400" fill="#9DB0B6" text-anchor="middle">with Quick Launch</text>
+<path d="M346 182H456" stroke="#334248"/>
+<text x="401.0" y="201" font-size="10.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">Where</text>
+<text x="401.0" y="218" font-size="11.5" font-weight="600" fill="#EAF2F4" text-anchor="middle">Buyer’s AWS account</text>
+<path d="M473 143.0H487" fill="none" stroke="#4CC9F0" stroke-width="2" stroke-linecap="round" marker-end="url(#a)"/>
+<rect x="494" y="50" width="138" height="186" rx="12" fill="#0E2129" stroke="#24566A"/>
+<circle cx="516" cy="74" r="12" fill="#4CC9F0"/>
+<text x="516" y="78.6" font-size="13" font-weight="700" fill="#06212A" text-anchor="middle">4</text>
+<g transform="translate(550.0 76) scale(1.0833333333333333)" fill="none" stroke="#4CC9F0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></g>
+<text x="563.0" y="128" font-size="14.5" font-weight="700" fill="#EAF2F4" text-anchor="middle">App is deployed</text>
+<text x="563.0" y="148" font-size="12" font-weight="400" fill="#9DB0B6" text-anchor="middle">Nuon installs your</text>
+<text x="563.0" y="164" font-size="12" font-weight="400" fill="#9DB0B6" text-anchor="middle">app automatically</text>
+<path d="M508 182H618" stroke="#24566A"/>
+<text x="563.0" y="201" font-size="10.5" font-weight="400" fill="#9DB0B6" text-anchor="middle">Where</text>
+<text x="563.0" y="218" font-size="11.5" font-weight="600" fill="#EAF2F4" text-anchor="middle">Buyer’s AWS account</text>
 </svg>
