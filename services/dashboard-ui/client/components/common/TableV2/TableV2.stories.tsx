@@ -186,7 +186,7 @@ export const ColumnVisibility = () => (
 )
 
 export const GridCards = () => (
-  <Frame description="In a narrow container the table switches to the grid and hides the layout toggle. The first column is the card title, meta.card: 'status' and header-less columns sit in the top right, and every other visible column becomes a labelled value. meta.card: 'hidden' keeps a column in the table only.">
+  <Frame description="In a narrow container the table switches to the grid and hides the layout toggle. The first column is the card title, meta.card: 'status' and header-less action columns sit in the top right, meta.card: 'select' sits left of the title, and every other visible column becomes a labelled value. meta.card: 'hidden' keeps a column in the table only.">
     <div className="max-w-xl">
       <TableV2
         tableId="ui-table-v2-grid"
@@ -253,6 +253,40 @@ export const Empty = () => (
     />
   </Frame>
 )
+
+export const Selectable = () => {
+  const [lastAction, setLastAction] = useState('')
+  return (
+    <Frame description="selectable injects a checkbox column. Selection chrome sits beside search (search stays visible): Deselect, selectionActions, then the count. Layout and column settings stay on the right.">
+      {lastAction ? (
+        <Text variant="subtext" theme="neutral">
+          Last action: {lastAction}
+        </Text>
+      ) : null}
+      <TableV2
+        tableId="ui-table-v2-selectable"
+        columns={columns}
+        data={mockComponents.slice(0, 6)}
+        searchPlaceholder="Search by name or ID..."
+        selectable
+        getRowId={(row) => row.id}
+        selectionActions={({ selectedRows, clearSelection }) => (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setLastAction(
+                `Archived ${selectedRows.length} component${selectedRows.length === 1 ? '' : 's'}`
+              )
+              clearSelection()
+            }}
+          >
+            Archive
+          </Button>
+        )}
+      />
+    </Frame>
+  )
+}
 
 const ColumnSettingsMenu = () => {
   const [options, setOptions] = useState<IColumnSettingsOption[]>([

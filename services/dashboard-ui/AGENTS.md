@@ -172,6 +172,7 @@ Before building UI: check `common/` and domain dirs; read `.stories.tsx` first.
 - Icons: only `Icon` from `@/components/common/Icon`
 - Links: `Link` from `@/components/common/Link` (`href`, not `to`)
 - Actions: `Button` from `@/components/common/Button`. A raw `<button>` is only for a control `Button` cannot represent (a full row that contains other content). It still needs `cursor-pointer`, a hover background in both themes, and a visible focus state. `focus:outline-none` alone is not a focus state.
+- **Button size — hard rule for agents:** Never pass `size` on `Button`. Use the component default. Do not write `size="sm"`, `size="xs"`, or any other size because a toolbar, table chrome, modal footer, or bulk-action bar "looks dense." Wait until a human explicitly asks for a smaller button. No exceptions. Ignoring this is a defect.
 - Disabled button reasons: `tooltipProps` on `Button`
 - Admin tools: `AdminDashboardLink` / `TemporalLink` from `client/components/admin/`
 - Modals/panels: `Modal` / `Panel` from `surfaces/` — never `*Base`

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { mergeFleetBranchOrder } from '@/components/fleet/ReorderFleetBranches'
 import { useApp } from '@/hooks/use-app'
 import { useOrg } from '@/hooks/use-org'
 import {
@@ -22,10 +23,12 @@ import {
 
 export const AppFleetContainer = ({
   emptyAction,
+  branchOrder = [],
   pollInterval = 20000,
   shouldPoll = true,
 }: {
   emptyAction?: ReactNode
+  branchOrder?: string[]
   pollInterval?: number
   shouldPoll?: boolean
 }) => {
@@ -93,9 +96,16 @@ export const AppFleetContainer = ({
       else params.delete('view')
     })
 
+  const orderedFleet = fleet
+    ? {
+        ...fleet,
+        branches: mergeFleetBranchOrder(fleet.branches ?? [], branchOrder),
+      }
+    : fleet
+
   return (
     <AppFleet
-      fleet={fleet}
+      fleet={orderedFleet}
       orgId={org?.id}
       appId={app?.id}
       isLoading={isLoading}
@@ -118,6 +128,7 @@ export const AppFleetContainer = ({
         <FleetGroupInstallsContainer
           appId={app?.id ?? ''}
           branchId={branch.id}
+          branchName={branch.name}
           groupName={group.name}
           filters={filters}
           labelColors={labelColors}
