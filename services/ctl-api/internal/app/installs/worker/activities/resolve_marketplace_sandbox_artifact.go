@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"go.temporal.io/sdk/workflow"
+	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
+	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
 type ResolveMarketplaceSandboxArtifactRequest struct {
@@ -43,7 +45,8 @@ func (a *Activities) ResolveMarketplaceSandboxArtifact(ctx context.Context, req 
 	}
 	if build.MarketplaceRepository == "" && !build.MarketplaceScanFailed {
 		if err := a.refreshMarketplaceImageScan(ctx, &install, build.MarketplaceChangeSetID); err != nil {
-			return nil, fmt.Errorf("unable to refresh AWS Marketplace scan: %w", err)
+			a.l.Warn("unable to refresh AWS Marketplace scan", zap.String("sandbox_build_id", build.ID), zap.Error(err))
+			return &ResolveMarketplaceOCIArtifactResponse{Pending: true, ChangeSetID: build.MarketplaceChangeSetID, RefreshError: err.Error()}, nil
 		}
 		if build, err = load(); err != nil {
 			return nil, err
@@ -69,6 +72,14 @@ func WaitForMarketplaceSandboxArtifact(ctx workflow.Context, req *ResolveMarketp
 				return
 			}
 			if err := AwaitUpdateRunStatus(ctx, UpdateRunStatusRequest{
+				RunID: runID, Status: app.SandboxRunStatusPlanning, StatusDescription: description, SkipStatusSync: true,
+			}); err != nil {
+				workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "sandbox_run_id", runID, "error", err)
+			}
+			if !logMarketplaceSource(ctx, description) {
+				return
+			}
+			if err := statusactivities.AwaitUpdateRunStatusV2(ctx, statusactivities.UpdateRunStatusV2Request{
 				RunID: runID, Status: app.SandboxRunStatusPlanning, StatusDescription: description, SkipStatusSync: true,
 			}); err != nil {
 				workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "sandbox_run_id", runID, "error", err)

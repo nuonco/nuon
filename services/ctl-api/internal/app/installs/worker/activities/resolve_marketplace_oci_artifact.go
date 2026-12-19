@@ -10,6 +10,7 @@ import (
 	"github.com/distribution/reference"
 	"github.com/opencontainers/go-digest"
 	"go.temporal.io/sdk/workflow"
+	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/pkg/render"
@@ -18,7 +19,9 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
+	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
 type ResolveMarketplaceOCIArtifactRequest struct {
@@ -27,16 +30,21 @@ type ResolveMarketplaceOCIArtifactRequest struct {
 }
 
 type ResolveMarketplaceOCIArtifactResponse struct {
-	Resolved    bool                     `json:"resolved"`
-	Pending     bool                     `json:"pending,omitempty"`
-	ChangeSetID string                   `json:"change_set_id,omitempty"`
-	CopySource  bool                     `json:"copy_source,omitempty"`
-	Outputs     state.OCIArtifactOutputs `json:"outputs,omitempty"`
+	Resolved    bool   `json:"resolved"`
+	Pending     bool   `json:"pending,omitempty"`
+	ChangeSetID string `json:"change_set_id,omitempty"`
+	// RefreshError is why the last scan check failed while the scan is still pending.
+	RefreshError string                   `json:"refresh_error,omitempty"`
+	CopySource   bool                     `json:"copy_source,omitempty"`
+	Outputs      state.OCIArtifactOutputs `json:"outputs,omitempty"`
 }
 
 const resolveMarketplaceOCIArtifactChange = "resolve-marketplace-oci-artifact-v1"
 
 const MarketplaceScanTimeout = 2 * time.Hour
+
+// marketplaceRefreshFailures is how many scan checks in a row may fail, at 30 seconds each.
+const marketplaceRefreshFailures = 20
 
 const marketplaceSourceStatusChange = "marketplace-source-status-v1"
 
@@ -59,11 +67,16 @@ func WaitForMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarketplace
 
 func waitForMarketplaceSource(ctx workflow.Context, subject string, timeout time.Duration, resolve func() (*ResolveMarketplaceOCIArtifactResponse, error), report func(description string, waiting bool)) (*ResolveMarketplaceOCIArtifactResponse, error) {
 	deadline := workflow.Now(ctx).Add(timeout)
-	waited := false
+	waited, failures := false, 0
 	for {
 		res, err := resolve()
 		if err != nil {
 			return nil, err
+		}
+		if res.RefreshError == "" {
+			failures = 0
+		} else if failures++; failures >= marketplaceRefreshFailures {
+			return nil, fmt.Errorf("unable to check the AWS Marketplace scan for %s: %s", subject, res.RefreshError)
 		}
 		if !res.Pending {
 			if waited && !res.CopySource {
@@ -210,7 +223,8 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 		}
 		if res.Pending {
 			if err := a.refreshMarketplaceImageScan(ctx, &install, build.MarketplaceChangeSetID); err != nil {
-				return nil, fmt.Errorf("unable to refresh AWS Marketplace image scan: %w", err)
+				a.l.Warn("unable to refresh AWS Marketplace image scan", zap.String("build_id", build.ID), zap.Error(err))
+				res.RefreshError = err.Error()
 			}
 		}
 		return res, nil
@@ -283,4 +297,21 @@ func reportMarketplaceSource(ctx workflow.Context, deployID, description string)
 	}); err != nil {
 		workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "deploy_id", deployID, "error", err)
 	}
+	if !logMarketplaceSource(ctx, description) {
+		return
+	}
+	if err := statusactivities.AwaitUpdateDeployStatusV2(ctx, statusactivities.UpdateDeployStatusV2Request{
+		DeployID: deployID, Status: app.Status(app.InstallDeployStatusSyncing), StatusDescription: description, SkipStatusSync: true,
+	}); err != nil {
+		workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "deploy_id", deployID, "error", err)
+	}
+}
+
+// logMarketplaceSource writes to the step's log stream, and reports whether this
+// workflow also sets the status that the dashboard reads.
+func logMarketplaceSource(ctx workflow.Context, description string) bool {
+	if l, err := log.WorkflowLogger(ctx); err == nil {
+		l.Info(description)
+	}
+	return workflow.GetVersion(ctx, "marketplace-source-status-v2", workflow.DefaultVersion, 1) != workflow.DefaultVersion
 }
