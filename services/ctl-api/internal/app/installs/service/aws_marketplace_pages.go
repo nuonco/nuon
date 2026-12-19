@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -618,16 +619,16 @@ func marketplaceLaunchSteps(state map[string]any) ([]marketplaceStep, bool, bool
 	return steps, ready, failed
 }
 
-func marketplacePublicURLs(obj any, key string) []string {
+func marketplacePublicURLs(obj any, key string, hostMissing func(string) bool) []string {
 	var found []string
 	switch v := obj.(type) {
 	case map[string]any:
 		for k, child := range v {
-			found = append(found, marketplacePublicURLs(child, k)...)
+			found = append(found, marketplacePublicURLs(child, k, hostMissing)...)
 		}
 	case []any:
 		for _, child := range v {
-			found = append(found, marketplacePublicURLs(child, key)...)
+			found = append(found, marketplacePublicURLs(child, key, hostMissing)...)
 		}
 	case string:
 		lk := strings.ToLower(key)
@@ -642,6 +643,10 @@ func marketplacePublicURLs(obj any, key string) []string {
 		case strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://"):
 		case strings.Contains(v, ".") && !strings.ContainsAny(v, " /"):
 			candidate = "https://" + v
+			// a domain output can be only the parent of the app's real hosts, with no record of its own
+			if u, err := url.Parse(candidate); err != nil || hostMissing(u.Hostname()) {
+				return nil
+			}
 		default:
 			return nil
 		}
@@ -665,15 +670,24 @@ func marketplaceAWSServiceHost(raw string) bool {
 	return !slices.Contains(labels, "elb") && !slices.Contains(labels, "execute-api")
 }
 
-func marketplaceAppURLs(state map[string]any) []string {
+// marketplaceHostMissing reports whether DNS says host has no address. A lookup that fails any other way does not count.
+func marketplaceHostMissing(ctx context.Context, lookup func(context.Context, string) ([]string, error)) func(string) bool {
+	return func(host string) bool {
+		_, err := lookup(ctx, strings.TrimSuffix(host, ".")+".")
+		var dnsErr *net.DNSError
+		return errors.As(err, &dnsErr) && dnsErr.IsNotFound
+	}
+}
+
+func marketplaceAppURLs(state map[string]any, hostMissing func(string) bool) []string {
 	var urls []string
 	components, _ := state["components"].(map[string]any)
 	for _, c := range components {
 		m, _ := c.(map[string]any)
-		urls = append(urls, marketplacePublicURLs(m["outputs"], "")...)
+		urls = append(urls, marketplacePublicURLs(m["outputs"], "", hostMissing)...)
 	}
 	if sandbox, ok := state["sandbox"].(map[string]any); ok {
-		urls = append(urls, marketplacePublicURLs(sandbox["outputs"], "")...)
+		urls = append(urls, marketplacePublicURLs(sandbox["outputs"], "", hostMissing)...)
 	}
 	slices.SortFunc(urls, func(a, b string) int {
 		return cmp.Or(cmp.Compare(marketplaceAWSHostRank(a), marketplaceAWSHostRank(b)), strings.Compare(a, b))
