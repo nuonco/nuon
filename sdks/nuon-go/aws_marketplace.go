@@ -52,9 +52,9 @@ func (c *client) GetAppAWSMarketplaceImages(ctx context.Context, appID string) (
 	return resp.Payload, nil
 }
 
-func (c *client) CopyAppAWSMarketplaceArtifact(ctx context.Context, appID, buildID string) (*models.ServiceAWSMarketplaceArtifactCopy, error) {
+func (c *client) CopyAppAWSMarketplaceArtifact(ctx context.Context, appID, buildID string, dryRun bool) (*models.ServiceAWSMarketplaceArtifactCopy, error) {
 	resp, err := c.genClient.Operations.CopyAppAWSMarketplaceArtifact(&operations.CopyAppAWSMarketplaceArtifactParams{
-		Context: ctx, AppID: appID, BuildID: buildID,
+		Context: ctx, AppID: appID, BuildID: buildID, DryRun: &dryRun,
 	}, c.getOrgIDAuthInfo())
 	if err != nil {
 		return nil, err

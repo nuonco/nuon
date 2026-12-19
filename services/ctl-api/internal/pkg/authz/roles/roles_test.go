@@ -1,6 +1,7 @@
 package roles
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -223,5 +224,18 @@ func TestOrgAdminCoversEditors(t *testing.T) {
 			require.NoError(t, err)
 			assert.Subset(t, admin.Operations(), editor.Operations())
 		})
+	}
+}
+
+func TestInstallCreatorsCanSignUpMarketplaceBuyers(t *testing.T) {
+	catalog, err := permissions.DefaultCatalog()
+	require.NoError(t, err)
+	for _, role := range Definitions() {
+		operations, err := catalog.Expand(role.Permissions...)
+		require.NoError(t, err)
+		if !slices.Contains(operations, permissions.InstallCreate) {
+			continue
+		}
+		require.Contains(t, operations, permissions.MarketplaceSignup, role.Key)
 	}
 }

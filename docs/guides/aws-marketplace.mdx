@@ -565,6 +565,7 @@ token to the browser.
 | `setup_incomplete` | Buyer hasn't finished Quick Launch step 1 in AWS (`AWSServiceRoleForMarketplaceDeployment`) | |
 | `pending` | Install is creating its runner and stack version; poll again | |
 | `ready` | Launch values have been shared with AWS Quick Launch | |
+| `ended` | The agreement was cancelled, expired or terminated. Tell the buyer to delete the stack | `stack_url` when this app has an install for the agreement; `stack_name` is empty when it does not |
 
 ### Launch statuses
 
@@ -579,6 +580,7 @@ and (when an install exists) `install_id` and `region`.
 | `deploying` | Sandbox and components are deploying | `steps` |
 | `failed` | Setup needs attention | `steps` |
 | `ready` | App is up | `steps`, `app_url` |
+| `ended` | The agreement was cancelled, expired or terminated. Tell the buyer to delete the stack | `stack_name`, `stack_url` when this app has an install for the agreement |
 
 Sending `inputs` while `status` is `inputs_required` saves them and starts the deploy (returning `400` if any are
 missing or invalid). Inputs sent in any other status are ignored, so a repeat call doesn't start a second deploy while one

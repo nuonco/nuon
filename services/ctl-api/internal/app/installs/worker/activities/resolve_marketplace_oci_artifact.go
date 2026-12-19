@@ -50,28 +50,36 @@ func MaybeResolveMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarket
 }
 
 func WaitForMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarketplaceOCIArtifactRequest, timeout time.Duration) (*ResolveMarketplaceOCIArtifactResponse, error) {
+	return waitForMarketplaceSource(ctx, "deploy "+req.InstallDeployID, timeout,
+		func() (*ResolveMarketplaceOCIArtifactResponse, error) {
+			return AwaitResolveMarketplaceOCIArtifact(ctx, req)
+		},
+		func(description string, _ bool) { reportMarketplaceSource(ctx, req.InstallDeployID, description) })
+}
+
+func waitForMarketplaceSource(ctx workflow.Context, subject string, timeout time.Duration, resolve func() (*ResolveMarketplaceOCIArtifactResponse, error), report func(description string, waiting bool)) (*ResolveMarketplaceOCIArtifactResponse, error) {
 	deadline := workflow.Now(ctx).Add(timeout)
 	waited := false
 	for {
-		res, err := AwaitResolveMarketplaceOCIArtifact(ctx, req)
+		res, err := resolve()
 		if err != nil {
 			return nil, err
 		}
 		if !res.Pending {
 			if waited && !res.CopySource {
-				return nil, fmt.Errorf("AWS Marketplace scan ended without a published image for deploy %s", req.InstallDeployID)
+				return nil, fmt.Errorf("AWS Marketplace scan ended without a published image for %s", subject)
 			}
 			if res.CopySource {
-				reportMarketplaceSource(ctx, req.InstallDeployID, fmt.Sprintf("copying from AWS Marketplace %s@%s", res.Outputs.Repository, res.Outputs.Digest))
+				report(fmt.Sprintf("copying from AWS Marketplace %s@%s", res.Outputs.Repository, res.Outputs.Digest), waited)
 			}
 			return res, nil
 		}
 		if !waited {
-			reportMarketplaceSource(ctx, req.InstallDeployID, fmt.Sprintf("waiting for AWS Marketplace to scan change set %s before syncing", res.ChangeSetID))
+			report(fmt.Sprintf("waiting for AWS Marketplace to scan change set %s before syncing", res.ChangeSetID), true)
 		}
 		remaining := deadline.Sub(workflow.Now(ctx))
 		if remaining <= 0 {
-			return nil, fmt.Errorf("timed out waiting for AWS Marketplace image scan for deploy %s", req.InstallDeployID)
+			return nil, fmt.Errorf("timed out waiting for AWS Marketplace image scan for %s", subject)
 		}
 		if err := workflow.Sleep(ctx, min(30*time.Second, remaining)); err != nil {
 			return nil, err

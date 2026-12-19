@@ -506,10 +506,7 @@ func (s *Service) copyMarketplaceArtifact(ctx context.Context, appID string, tar
 		Source: target.Source, SourceDigest: target.Digest, Digest: target.Digest,
 		Repository: dst.Context().Name(), Tag: dst.TagStr(), Action: marketplacecopy.ActionCopied, DryRun: dryRun,
 	}
-	if dryRun {
-		return res, nil
-	}
-	copied, err := s.api.CopyAppAWSMarketplaceArtifact(ctx, appID, target.BuildID)
+	copied, err := s.api.CopyAppAWSMarketplaceArtifact(ctx, appID, target.BuildID, dryRun)
 	if err != nil {
 		return nil, fmt.Errorf("unable to copy artifact %s to %s: %w", target.Source, target.Destination, err)
 	}

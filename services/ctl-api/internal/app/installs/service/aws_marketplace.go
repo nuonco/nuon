@@ -30,6 +30,7 @@ const (
 	AWSMarketplaceEnrollmentStatusSetupIncomplete AWSMarketplaceEnrollmentStatus = "setup_incomplete"
 	AWSMarketplaceEnrollmentStatusAddonRequired   AWSMarketplaceEnrollmentStatus = "addon_required"
 	AWSMarketplaceEnrollmentStatusRegionRequired  AWSMarketplaceEnrollmentStatus = "region_required"
+	AWSMarketplaceEnrollmentStatusEnded           AWSMarketplaceEnrollmentStatus = "ended"
 )
 
 // AWSMarketplaceEnrollment reports how far a Marketplace subscription got
@@ -50,6 +51,8 @@ type AWSMarketplaceEnrollment struct {
 	Regions []AWSMarketplaceRegion `json:"regions,omitempty"`
 	// AddOnURL is where the buyer subscribes to the container add-on while status is addon_required.
 	AddOnURL string `json:"add_on_url,omitempty"`
+	// StackURL is where the buyer deletes the stack while status is ended.
+	StackURL string `json:"stack_url,omitempty"`
 }
 
 type AWSMarketplaceRegion struct {

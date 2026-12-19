@@ -41,6 +41,12 @@ type ServiceAWSMarketplaceLaunch struct {
 	// region
 	Region string `json:"region,omitempty"`
 
+	// StackName and StackURL are the stack the buyer should delete while status is ended.
+	StackName string `json:"stack_name,omitempty"`
+
+	// stack url
+	StackURL string `json:"stack_url,omitempty"`
+
 	// status
 	Status ServiceAWSMarketplaceLaunchStatus `json:"status,omitempty"`
 

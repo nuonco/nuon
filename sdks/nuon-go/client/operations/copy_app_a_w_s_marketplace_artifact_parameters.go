@@ -14,6 +14,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+	"github.com/go-openapi/swag"
 )
 
 // NewCopyAppAWSMarketplaceArtifactParams creates a new CopyAppAWSMarketplaceArtifactParams object,
@@ -73,6 +74,12 @@ type CopyAppAWSMarketplaceArtifactParams struct {
 	*/
 	BuildID string
 
+	/* DryRun.
+
+	   check the add-on repository without copying
+	*/
+	DryRun *bool
+
 	timeout    time.Duration
 	Context    context.Context
 	HTTPClient *http.Client
@@ -90,7 +97,18 @@ func (o *CopyAppAWSMarketplaceArtifactParams) WithDefaults() *CopyAppAWSMarketpl
 //
 // All values with no default are reset to their zero value.
 func (o *CopyAppAWSMarketplaceArtifactParams) SetDefaults() {
-	// no default values defined for this parameter
+	var (
+		dryRunDefault = bool(false)
+	)
+
+	val := CopyAppAWSMarketplaceArtifactParams{
+		DryRun: &dryRunDefault,
+	}
+
+	val.timeout = o.timeout
+	val.Context = o.Context
+	val.HTTPClient = o.HTTPClient
+	*o = val
 }
 
 // WithTimeout adds the timeout to the copy app a w s marketplace artifact params
@@ -148,6 +166,17 @@ func (o *CopyAppAWSMarketplaceArtifactParams) SetBuildID(buildID string) {
 	o.BuildID = buildID
 }
 
+// WithDryRun adds the dryRun to the copy app a w s marketplace artifact params
+func (o *CopyAppAWSMarketplaceArtifactParams) WithDryRun(dryRun *bool) *CopyAppAWSMarketplaceArtifactParams {
+	o.SetDryRun(dryRun)
+	return o
+}
+
+// SetDryRun adds the dryRun to the copy app a w s marketplace artifact params
+func (o *CopyAppAWSMarketplaceArtifactParams) SetDryRun(dryRun *bool) {
+	o.DryRun = dryRun
+}
+
 // WriteToRequest writes these params to a swagger request
 func (o *CopyAppAWSMarketplaceArtifactParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Registry) error {
 
@@ -164,6 +193,23 @@ func (o *CopyAppAWSMarketplaceArtifactParams) WriteToRequest(r runtime.ClientReq
 	// path param build_id
 	if err := r.SetPathParam("build_id", o.BuildID); err != nil {
 		return err
+	}
+
+	if o.DryRun != nil {
+
+		// query param dry_run
+		var qrDryRun bool
+
+		if o.DryRun != nil {
+			qrDryRun = *o.DryRun
+		}
+		qDryRun := swag.FormatBool(qrDryRun)
+		if qDryRun != "" {
+
+			if err := r.SetQueryParam("dry_run", qDryRun); err != nil {
+				return err
+			}
+		}
 	}
 
 	if len(res) > 0 {

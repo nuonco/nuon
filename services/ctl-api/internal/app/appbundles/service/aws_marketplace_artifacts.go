@@ -35,6 +35,7 @@ type AWSMarketplaceArtifactCopy struct {
 // @Security OrgID
 // @Param app_id path string true "app ID"
 // @Param build_id path string true "component build ID"
+// @Param dry_run query bool false "check the add-on repository without copying" Default(false)
 // @Success 200 {object} AWSMarketplaceArtifactCopy
 // @Failure 400 {object} stderr.ErrResponse
 // @Failure 404 {object} stderr.ErrResponse
@@ -93,6 +94,7 @@ func (s *service) CopyAppAWSMarketplaceArtifact(ctx *gin.Context) {
 		Destination:     dst,
 		SourceKeychain:  registryKeychain{host: src.RegistryStr(), auth: srcAuth},
 		DestinationAuth: dstAuth,
+		DryRun:          ctx.Query("dry_run") == "true",
 	})
 	if err != nil {
 		ctx.Error(fmt.Errorf("unable to copy %s to %s: %w", src, dst, err))

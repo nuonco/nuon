@@ -73,7 +73,6 @@ type marketplacePage struct {
 	Message     string
 	LaunchURL   string
 	AddOnURL    string
-	StackURL    string
 
 	Enrollment *AWSMarketplaceEnrollment
 	Region     string
@@ -131,7 +130,7 @@ ul.steps li.failed{color:#b91c1c}ul.steps li.failed:before{content:"\2715"}
 {{if .Enrollment}}{{template "summary" .}}<dl><dt>Stack name</dt><dd><code>{{.Enrollment.StackName}}</code></dd></dl>
 <p>Delete this CloudFormation stack to stop paying for it. It stays in your AWS account after a cancellation, and its instance, NAT gateway and IP addresses keep costing money until you delete it.</p>
 <p class="muted">If your app has not been removed yet, deleting the stack removes it right away.</p>
-{{if .StackURL}}<a class="btn" href="{{.StackURL}}" target="_blank" rel="noopener">Open CloudFormation</a>{{end}}
+{{if .Enrollment.StackURL}}<a class="btn" href="{{.Enrollment.StackURL}}" target="_blank" rel="noopener">Open CloudFormation</a>{{end}}
 {{else}}<p>Subscribe again in AWS Marketplace to set up a new install. If you launched a CloudFormation stack for this subscription, delete it to stop paying for it.</p>{{end}}
 {{- else if eq .View "region"}}
 <p>Your subscription is active. Pick the AWS region to run the install in, and we will prepare the launch template for AWS account <code>{{.AccountID}}</code>.</p>
@@ -228,19 +227,13 @@ func (s *service) marketplaceEndedPage(ctx context.Context, sub *marketplaceSubs
 		Status: http.StatusForbidden, View: "ended", Title: "Your subscription has ended",
 		Product: s.marketplaceProductName(ctx, sub.cfg.AppID),
 	}
-	install, err := s.existingMarketplaceInstall(ctx, sub)
+	ended, err := s.endedMarketplaceEnrollment(ctx, sub)
 	if err != nil {
 		s.l.Error("unable to look up the install of an ended aws marketplace agreement", zap.String("agreement_id", sub.agreementID), zap.Error(err))
 		return page
 	}
-	if install == nil {
-		return page
-	}
-	page.Enrollment = sub.enrollment(AWSMarketplaceEnrollmentStatusReady)
-	page.Enrollment.InstallID = install.ID
-	if install.AWSAccount != nil && isMarketplaceRegion(install.AWSAccount.Region) {
-		page.Enrollment.Region = install.AWSAccount.Region
-		page.StackURL = awsmarketplace.StackConsoleURL(install.AWSAccount.Region, page.Enrollment.StackName)
+	if ended.InstallID != "" {
+		page.Enrollment = ended
 	}
 	return page
 }

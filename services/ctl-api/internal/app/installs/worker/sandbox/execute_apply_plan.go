@@ -77,7 +77,7 @@ func (w *Workflows) executeApplyPlan(ctx workflow.Context, install *app.Install,
 		InstallID:  install.ID,
 		RootDomain: w.cfg.DNSRootDomain,
 		WorkflowID: fmt.Sprintf("%s-create-api-plan", workflow.GetInfo(ctx).WorkflowExecution.ID),
-	})
+	}, plan.MarketplaceSyncOptions(install))
 	if err != nil {
 		w.updateRunStatus(ctx, installRun.ID, app.SandboxRunStatusError, "unable to create install plan request")
 		return errors.Wrap(err, "unable to create plan")

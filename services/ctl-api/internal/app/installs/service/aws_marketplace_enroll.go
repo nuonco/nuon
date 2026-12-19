@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -51,6 +53,15 @@ func (s *service) EnrollAWSMarketplaceSubscription(ctx *gin.Context) {
 	}
 
 	sub, err := s.marketplaceAPISubscription(ctx, appID, req.RegistrationToken, req.AgreementID, req.ProductID)
+	if sub != nil && errors.Is(err, awsmarketplace.ErrAgreementEnded) {
+		ended, err := s.endedMarketplaceEnrollment(ctx, sub)
+		if err != nil {
+			ctx.Error(marketplaceUserError(err))
+			return
+		}
+		ctx.JSON(http.StatusOK, ended)
+		return
+	}
 	if err != nil {
 		ctx.Error(err)
 		return
@@ -72,7 +83,28 @@ func (s *service) EnrollAWSMarketplaceSubscription(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, out)
 }
 
+// endedMarketplaceEnrollment names the stack a buyer should delete. It leaves the
+// stack out when this app has no install for the agreement.
+func (s *service) endedMarketplaceEnrollment(ctx context.Context, sub *marketplaceSubscription) (*AWSMarketplaceEnrollment, error) {
+	out := sub.enrollment(AWSMarketplaceEnrollmentStatusEnded)
+	install, err := s.existingMarketplaceInstall(ctx, sub)
+	if err != nil {
+		return nil, err
+	}
+	if install == nil || install.AppID != sub.cfg.AppID {
+		out.StackName = ""
+		return out, nil
+	}
+	out.InstallID = install.ID
+	if install.AWSAccount != nil && isMarketplaceRegion(install.AWSAccount.Region) {
+		out.Region = install.AWSAccount.Region
+		out.StackURL = awsmarketplace.StackConsoleURL(out.Region, out.StackName)
+	}
+	return out, nil
+}
+
 // marketplaceAPISubscription resolves a buyer for the app the caller is authorized on.
+// An agreement that has ended returns the subscription together with ErrAgreementEnded.
 func (s *service) marketplaceAPISubscription(ctx *gin.Context, appID, token, agreementID, productID string) (*marketplaceSubscription, error) {
 	org, err := cctx.OrgFromContext(ctx)
 	if err != nil {
@@ -89,6 +121,9 @@ func (s *service) marketplaceAPISubscription(ctx *gin.Context, appID, token, agr
 		productID = cfg.SaaSProductID
 	}
 	sub, err := s.resolveMarketplaceSubscription(ctx, []*app.AppAWSMarketplaceConfig{cfg}, token, agreementID, productID)
+	if sub != nil && errors.Is(err, awsmarketplace.ErrAgreementEnded) {
+		return sub, err
+	}
 	if err != nil {
 		return nil, marketplaceUserError(err)
 	}

@@ -400,8 +400,34 @@ func (s *InstallsServiceTestSuite) TestAWSMarketplaceEndedPage() {
 		require.Contains(s.T(), body, "Delete this CloudFormation stack")
 	}
 
-	rr, _ := s.launch(s.testApp.ID, nil)
-	require.Equal(s.T(), http.StatusForbidden, rr.Code, rr.Body.String())
+	rr, launched := s.launch(s.testApp.ID, nil)
+	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
+	require.Equal(s.T(), AWSMarketplaceLaunchStatusEnded, launched.Status)
+	require.Equal(s.T(), install.ID, launched.InstallID)
+	require.Equal(s.T(), stack, launched.StackName)
+	require.Contains(s.T(), launched.StackURL, "filteringText="+stack)
+
+	enroll := func(appID string) AWSMarketplaceEnrollment {
+		rr := s.makeRequest(http.MethodPost, "/v1/apps/"+appID+"/aws-marketplace/enroll", EnrollAWSMarketplaceSubscriptionRequest{
+			RegistrationToken: launchTestToken, AgreementID: launchTestAgreement, Region: "us-east-1",
+		})
+		require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
+		var out AWSMarketplaceEnrollment
+		require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &out))
+		require.Equal(s.T(), AWSMarketplaceEnrollmentStatusEnded, out.Status)
+		return out
+	}
+	ended := enroll(s.testApp.ID)
+	require.Equal(s.T(), install.ID, ended.InstallID)
+	require.Equal(s.T(), stack, ended.StackName)
+	require.Contains(s.T(), ended.StackURL, "filteringText="+stack)
+
+	sibling := s.deps.Seeder.CreateApp(s.ctx, s.T())
+	s.sellApp(sibling.ID, s.deps.Seeder.CreateAppConfig(s.ctx, s.T(), sibling.ID).ID, nil)
+	hidden := enroll(sibling.ID)
+	require.Empty(s.T(), hidden.InstallID, "another app's install stays hidden")
+	require.Empty(s.T(), hidden.StackName)
+	require.Empty(s.T(), hidden.StackURL)
 }
 
 func (s *InstallsServiceTestSuite) TestAWSMarketplacePagesFindTheAgreementsApp() {

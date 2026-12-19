@@ -3,6 +3,9 @@ package activities
 import (
 	"context"
 	"fmt"
+	"time"
+
+	"go.temporal.io/sdk/workflow"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
@@ -50,15 +53,25 @@ func (a *Activities) ResolveMarketplaceSandboxArtifact(ctx context.Context, req 
 	if err := a.db.WithContext(ctx).Where(app.AppAWSMarketplaceConfig{OrgID: install.OrgID, AppID: install.AppID, AppConfigID: install.AppConfigID}).First(&cfg).Error; err != nil {
 		return nil, fmt.Errorf("unable to get AWS Marketplace config: %w", err)
 	}
-	res, err := marketplaceImageSource(&cfg, &app.ComponentBuild{
+	return marketplaceImageSource(&cfg, &app.ComponentBuild{
 		ID: build.ID, MarketplaceRepository: build.MarketplaceRepository, MarketplaceDigest: build.MarketplaceDigest,
 		MarketplaceChangeSetID: build.MarketplaceChangeSetID, MarketplaceScanFailed: build.MarketplaceScanFailed,
 	})
-	if err != nil {
-		return nil, err
-	}
-	if res.Pending {
-		return nil, fmt.Errorf("AWS Marketplace is still scanning change set %s, which includes the sandbox build; retry when it succeeds", res.ChangeSetID)
-	}
-	return res, nil
+}
+
+func WaitForMarketplaceSandboxArtifact(ctx workflow.Context, req *ResolveMarketplaceSandboxArtifactRequest, runID string, timeout time.Duration) (*ResolveMarketplaceOCIArtifactResponse, error) {
+	return waitForMarketplaceSource(ctx, "sandbox run "+runID, timeout,
+		func() (*ResolveMarketplaceOCIArtifactResponse, error) {
+			return AwaitResolveMarketplaceSandboxArtifact(ctx, req)
+		},
+		func(description string, waiting bool) {
+			if !waiting {
+				return
+			}
+			if err := AwaitUpdateRunStatus(ctx, UpdateRunStatusRequest{
+				RunID: runID, Status: app.SandboxRunStatusPlanning, StatusDescription: description, SkipStatusSync: true,
+			}); err != nil {
+				workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "sandbox_run_id", runID, "error", err)
+			}
+		})
 }

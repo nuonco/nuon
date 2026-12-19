@@ -9228,10 +9228,12 @@ export interface components {
       region?: string;
       regions?: components["schemas"]["service.AWSMarketplaceRegion"][];
       stack_name?: string;
+      /** @description StackURL is where the buyer deletes the stack while status is ended. */
+      stack_url?: string;
       status?: components["schemas"]["service.AWSMarketplaceEnrollmentStatus"];
     };
     /** @enum {string} */
-    "service.AWSMarketplaceEnrollmentStatus": "ready" | "pending" | "setup_incomplete" | "addon_required" | "region_required";
+    "service.AWSMarketplaceEnrollmentStatus": "ready" | "pending" | "setup_incomplete" | "addon_required" | "region_required" | "ended";
     "service.AWSMarketplaceImageTarget": {
       build_id?: string;
       destination?: string;
@@ -9263,11 +9265,14 @@ export interface components {
       install_id?: string;
       product_id?: string;
       region?: string;
+      /** @description StackName and StackURL are the stack the buyer should delete while status is ended. */
+      stack_name?: string;
+      stack_url?: string;
       status?: components["schemas"]["service.AWSMarketplaceLaunchStatus"];
       steps?: components["schemas"]["service.AWSMarketplaceLaunchStep"][];
     };
     /** @enum {string} */
-    "service.AWSMarketplaceLaunchStatus": "install_not_found" | "stack_pending" | "inputs_required" | "deploying" | "failed" | "ready";
+    "service.AWSMarketplaceLaunchStatus": "install_not_found" | "stack_pending" | "inputs_required" | "deploying" | "failed" | "ready" | "ended";
     "service.AWSMarketplaceLaunchStep": {
       label?: string;
       status?: components["schemas"]["service.AWSMarketplaceLaunchStepStatus"];
@@ -14620,6 +14625,10 @@ export interface operations {
    */
   CopyAppAWSMarketplaceArtifact: {
     parameters: {
+      query?: {
+        /** @description check the add-on repository without copying */
+        dry_run?: boolean;
+      };
       path: {
         /** @description app ID */
         app_id: string;
