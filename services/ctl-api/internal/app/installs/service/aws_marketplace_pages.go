@@ -2,11 +2,13 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -121,8 +123,15 @@ ul.steps li.failed{color:#b91c1c}ul.steps li.failed:before{content:"\2715"}
 <div class="brand">{{if .Product}}{{.Product}} on {{end}}AWS Marketplace</div>
 <h1>{{.Title}}</h1>
 {{- define "hidden"}}<input type="hidden" name="x-amzn-marketplace-token" value="{{.Token}}"><input type="hidden" name="x-amzn-marketplace-agreement-id" value="{{.AgreementID}}"><input type="hidden" name="x-amzn-marketplace-product-id" value="{{.ProductID}}">{{end}}
+{{- define "cleanup"}}{{with .Enrollment}}<p class="muted">If you cancel this subscription later, also delete the CloudFormation stack <code>{{.StackName}}</code>. It stays in your AWS account and keeps costing money until you delete it.</p>{{end}}{{end}}
 {{- define "summary"}}{{with .Enrollment}}<dl><dt>Install</dt><dd><code>{{.InstallID}}</code></dd><dt>AWS account</dt><dd><code>{{.AccountID}}</code></dd>{{if .Region}}<dt>Region</dt><dd><code>{{.Region}}</code></dd>{{end}}</dl>{{end}}{{end}}
 {{- if eq .View "message"}}<p>{{.Message}}</p>{{if .LaunchURL}}<a class="btn" href="{{.LaunchURL}}">Back to AWS Marketplace</a>{{end}}
+{{- else if eq .View "ended"}}
+{{if .Enrollment}}{{template "summary" .}}<dl><dt>Stack name</dt><dd><code>{{.Enrollment.StackName}}</code></dd></dl>
+<p>Delete this CloudFormation stack to stop paying for it. It stays in your AWS account after a cancellation, and its instance, NAT gateway and IP addresses keep costing money until you delete it.</p>
+<p class="muted">If your app has not been removed yet, deleting the stack removes it right away.</p>
+{{if .Enrollment.StackURL}}<a class="btn" href="{{.Enrollment.StackURL}}" target="_blank" rel="noopener">Open CloudFormation</a>{{end}}
+{{else}}<p>Subscribe again in AWS Marketplace to set up a new install. If you launched a CloudFormation stack for this subscription, delete it to stop paying for it.</p>{{end}}
 {{- else if eq .View "region"}}
 <p>Your subscription is active. Pick the AWS region to run the install in, and we will prepare the launch template for AWS account <code>{{.AccountID}}</code>.</p>
 {{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
@@ -153,7 +162,7 @@ ul.steps li.failed{color:#b91c1c}ul.steps li.failed:before{content:"\2715"}
 <li>Set the stack name to <code>{{.StackName}}</code>.</li>
 {{if $.AsksLaunchInputs}}<li>When the stack is complete, choose <b>Launch your software</b> and enter the details it asks for. Your app deploys after that.</li>{{end}}</ol>
 <p class="muted">AWS Marketplace pre-fills the same stack name for every subscription to this product, and a CloudFormation stack name must be unique in an account and region. The name above ends with this subscription's ID, so it never collides.</p>
-<a class="btn" href="{{.LaunchURL}}">Back to AWS Marketplace</a>{{end}}
+<a class="btn" href="{{.LaunchURL}}">Back to AWS Marketplace</a>{{end}}{{template "cleanup" .}}
 {{- else if eq .View "inputs"}}
 {{template "summary" .}}<p>Your CloudFormation stack is done. Enter these details to deploy the app into your account.</p>
 {{if .Message}}<p class="error" role="alert">{{.Message}}</p>{{end}}
@@ -167,7 +176,7 @@ ul.steps li.failed{color:#b91c1c}ul.steps li.failed:before{content:"\2715"}
 {{if .Failed}}<p>Part of the setup failed. Contact support with your install ID.</p>
 {{else if .Recheck}}<p>Your CloudFormation stack is done. The app is now deploying into your account.</p>
 {{else if .AppURL}}<p><a class="btn" href="{{.AppURL}}" target="_blank" rel="noopener">Open your app</a><br><span class="muted"><code>{{.AppURL}}</code></span></p>
-{{else}}<p class="muted">Your app is running. It does not expose a public URL.</p>{{end}}
+{{else}}<p class="muted">Your app is running. It does not expose a public URL.</p>{{end}}{{if not (or .Failed .Recheck)}}{{template "cleanup" .}}{{end}}
 {{- end}}
 {{if .Recheck}}<div class="working" role="status" aria-live="polite"><span class="spinner"></span><span>{{if .Message}}{{.Message}}{{else}}Working on it. Keep this page open; it refreshes on its own.{{end}}</span></div>
 <form id="recheck" method="post">{{template "hidden" .}}</form>
@@ -201,11 +210,32 @@ func marketplaceErrorPage(err error) *marketplacePage {
 			Status: http.StatusForbidden, View: "message", Title: "This link does not match your subscription",
 			Message: "Go back to AWS Marketplace, open your subscription, and choose Set up your account again.",
 		}
+	case errors.Is(err, errMarketplaceInstallOtherApp):
+		return &marketplacePage{
+			Status: http.StatusConflict, View: "message", Title: "This subscription is set up elsewhere",
+			Message: "Your subscription is already linked to another app from this seller. Contact the seller's support with your AWS account ID.",
+		}
 	}
 	return &marketplacePage{
 		Status: http.StatusInternalServerError, View: "message", Title: "We could not set up your install",
 		Message: "Try again from AWS Marketplace in a few minutes. If it keeps failing, contact support with your AWS account ID.",
 	}
+}
+
+func (s *service) marketplaceEndedPage(ctx context.Context, sub *marketplaceSubscription) *marketplacePage {
+	page := &marketplacePage{
+		Status: http.StatusForbidden, View: "ended", Title: "Your subscription has ended",
+		Product: s.marketplaceProductName(ctx, sub.cfg.AppID),
+	}
+	ended, err := s.endedMarketplaceEnrollment(ctx, sub)
+	if err != nil {
+		s.l.Error("unable to look up the install of an ended aws marketplace agreement", zap.String("agreement_id", sub.agreementID), zap.Error(err))
+		return page
+	}
+	if ended.InstallID != "" {
+		page.Enrollment = ended
+	}
+	return page
 }
 
 func marketplaceMissingDetailsPage() *marketplacePage {
@@ -236,9 +266,13 @@ func (s *service) marketplacePageSubscription(ctx *gin.Context) (*marketplaceSub
 		s.l.Warn("aws marketplace registration for an unknown product", zap.String("agreement_id", agreementID), zap.String("product_id", productID))
 		return nil, marketplaceErrorPage(awsmarketplace.ErrAgreementRejected)
 	}
+	candidates = s.marketplaceCandidatesForAgreement(ctx, candidates, agreementID)
 	sub, err := s.resolveMarketplaceSubscription(ctx, candidates, token, agreementID, productID)
 	if err != nil {
 		s.l.Warn("aws marketplace registration rejected", zap.String("agreement_id", agreementID), zap.String("product_id", productID), zap.Error(err))
+		if sub != nil && errors.Is(err, awsmarketplace.ErrAgreementEnded) {
+			return nil, s.marketplaceEndedPage(ctx, sub)
+		}
 		page := marketplaceErrorPage(err)
 		page.LaunchURL = awsmarketplace.LaunchURL(productID, agreementID)
 		return nil, page
@@ -248,6 +282,18 @@ func (s *service) marketplacePageSubscription(ctx *gin.Context) (*marketplaceSub
 		return nil, marketplaceErrorPage(err)
 	}
 	return sub, nil
+}
+
+// marketplaceCandidatesForAgreement narrows to the app that already holds the
+// agreement's install, because several apps can sell the same product.
+func (s *service) marketplaceCandidatesForAgreement(ctx context.Context, candidates []*app.AppAWSMarketplaceConfig, agreementID string) []*app.AppAWSMarketplaceConfig {
+	for _, cfg := range candidates {
+		install, err := s.helpers.MarketplaceInstallByAgreement(ctx, cfg.OrgID, agreementID)
+		if err == nil && install.AppID == cfg.AppID {
+			return []*app.AppAWSMarketplaceConfig{cfg}
+		}
+	}
+	return candidates
 }
 
 func (s *service) actAsMarketplaceAccount(ctx *gin.Context, orgID string) error {
@@ -407,6 +453,9 @@ func (s *service) AWSMarketplaceLaunch(ctx *gin.Context) {
 		LaunchURL:   awsmarketplace.LaunchURL(sub.productID, sub.agreementID),
 	}
 	install, err := s.existingMarketplaceInstall(ctx, sub)
+	if err == nil && install != nil && install.AppID != sub.cfg.AppID {
+		err = errMarketplaceInstallOtherApp
+	}
 	if err != nil {
 		s.renderMarketplacePage(ctx, marketplaceErrorPage(err))
 		return
@@ -583,14 +632,32 @@ func marketplacePublicURLs(obj any, key string) []string {
 		if strings.Contains(v, ".dkr.ecr.") || strings.Contains(v, "$") || strings.Contains(lk, "_target_") || strings.HasPrefix(lk, "target_") {
 			return nil
 		}
+		candidate := v
 		switch {
 		case strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://"):
-			found = append(found, v)
 		case strings.Contains(v, ".") && !strings.ContainsAny(v, " /"):
-			found = append(found, "https://"+v)
+			candidate = "https://" + v
+		default:
+			return nil
+		}
+		if !marketplaceAWSServiceHost(candidate) {
+			found = append(found, candidate)
 		}
 	}
 	return found
+}
+
+func marketplaceAWSServiceHost(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if !strings.HasSuffix(host, ".amazonaws.com") && !strings.HasSuffix(host, ".amazonaws.com.cn") {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	return !slices.Contains(labels, "elb") && !slices.Contains(labels, "execute-api")
 }
 
 func marketplaceAppURLs(state map[string]any) []string {
@@ -603,6 +670,16 @@ func marketplaceAppURLs(state map[string]any) []string {
 	if sandbox, ok := state["sandbox"].(map[string]any); ok {
 		urls = append(urls, marketplacePublicURLs(sandbox["outputs"], "")...)
 	}
-	slices.Sort(urls)
+	slices.SortFunc(urls, func(a, b string) int {
+		return cmp.Or(cmp.Compare(marketplaceAWSHostRank(a), marketplaceAWSHostRank(b)), strings.Compare(a, b))
+	})
 	return slices.Compact(urls)
+}
+
+func marketplaceAWSHostRank(raw string) int {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.Contains(strings.ToLower(u.Hostname()), ".amazonaws.com") {
+		return 0
+	}
+	return 1
 }

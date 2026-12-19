@@ -74,6 +74,39 @@ func CopyAppImage(ctx context.Context, req Request) (*Result, error) {
 		return nil, fmt.Errorf("%s has unsupported media type %s", req.Source, desc.MediaType)
 	}
 
+	return publishPinned(ctx, req, srcAuth, res, children)
+}
+
+// CopyArtifact publishes a digest-pinned OCI artifact, such as a Nuon build
+// archive, whose config is not an image config and so has no platform.
+func CopyArtifact(ctx context.Context, req Request) (*Result, error) {
+	if _, ok := req.Source.(name.Digest); !ok {
+		return nil, errors.New("artifact source must be pinned by digest")
+	}
+	if len(req.SourceOptions)+len(req.DestinationOptions) != 0 {
+		return nil, errors.New("CopyArtifact requires SourceKeychain and DestinationAuth instead of remote options")
+	}
+	desc, _, srcAuth, err := getSource(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("unable to get %s: %w", req.Source, err)
+	}
+	digest := desc.Digest.String()
+	if digest != req.Source.Identifier() {
+		return nil, fmt.Errorf("%s resolved to unexpected digest %s", req.Source, digest)
+	}
+	if desc.MediaType.IsIndex() || !desc.MediaType.IsImage() {
+		return nil, fmt.Errorf("%s is %s, not a single OCI manifest", req.Source, desc.MediaType)
+	}
+	res := &Result{
+		Source: req.Source.String(), SourceDigest: digest, Digest: digest,
+		Repository: req.Destination.Context().Name(), Tag: req.Destination.TagStr(),
+		MediaType: string(desc.MediaType), DryRun: req.DryRun,
+	}
+	return publishPinned(ctx, req, srcAuth, res, nil)
+}
+
+func publishPinned(ctx context.Context, req Request, srcAuth authn.Authenticator, res *Result, children []string) (*Result, error) {
+	digest := res.Digest
 	src, err := appRepository(ctx, req.Source.Context(), srcAuth)
 	if err != nil {
 		return nil, err

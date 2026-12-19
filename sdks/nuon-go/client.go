@@ -112,6 +112,7 @@ type Client interface {
 	StageAppConfigAWSMarketplacePackage(ctx context.Context, appID, configID string, req *models.ServiceStageAWSMarketplacePackageRequest) (*models.ServiceAWSMarketplaceStagedPackage, error)
 	CreateAppAWSMarketplaceContainerVersion(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceContainerVersionRequest) (*models.AwsmarketplaceChangeSet, error)
 	GetAppAWSMarketplaceImages(ctx context.Context, appID string) ([]*models.ServiceAWSMarketplaceImageTarget, error)
+	CopyAppAWSMarketplaceArtifact(ctx context.Context, appID, buildID string, dryRun bool) (*models.ServiceAWSMarketplaceArtifactCopy, error)
 	GetAppAWSMarketplaceRunnerImage(ctx context.Context, appID string) (*models.ServiceAWSMarketplaceRunnerImageTarget, error)
 	CreateAppAWSMarketplaceRunnerImage(ctx context.Context, appID string, req *models.ServiceCreateAWSMarketplaceRunnerImageRequest) (*models.ServiceAWSMarketplaceRunnerImageRecorded, error)
 	GetAppAWSMarketplaceChangeSet(ctx context.Context, appID, changeSetID string) (*models.AwsmarketplaceChangeSet, error)

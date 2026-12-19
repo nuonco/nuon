@@ -28,6 +28,7 @@ const (
 type fakeMarketplaceSeller struct {
 	product string
 	addOns  []string
+	status  string
 }
 
 func (f *fakeMarketplaceSeller) ResolveCustomer(_ context.Context, token string) (*awsmarketplace.Customer, error) {
@@ -38,8 +39,12 @@ func (f *fakeMarketplaceSeller) ResolveCustomer(_ context.Context, token string)
 }
 
 func (f *fakeMarketplaceSeller) DescribeAgreement(_ context.Context, id string) (*awsmarketplace.Agreement, error) {
+	status := f.status
+	if status == "" {
+		status = awsmarketplace.AgreementStatusActive
+	}
 	return &awsmarketplace.Agreement{
-		ID: id, Status: awsmarketplace.AgreementStatusActive, AcceptorAccountID: launchTestAccount, ResourceIDs: []string{f.product},
+		ID: id, Status: status, AcceptorAccountID: launchTestAccount, ResourceIDs: []string{f.product},
 	}, nil
 }
 
@@ -212,7 +217,7 @@ func (s *InstallsServiceTestSuite) TestLaunchAWSMarketplaceSubscriptionRunnerDow
 func (s *InstallsServiceTestSuite) TestLaunchAWSMarketplaceSubscriptionRejects() {
 	s.fakeSeller(&fakeMarketplaceSeller{})
 	s.sellApp(s.testApp.ID, s.testAppConfig.ID, nil)
-	s.marketplaceInstall()
+	install := s.marketplaceInstall()
 
 	rr := s.makeRequest(http.MethodPost, "/v1/apps/"+s.testApp.ID+"/aws-marketplace/launch", LaunchAWSMarketplaceSubscriptionRequest{
 		RegistrationToken: "forged", AgreementID: launchTestAgreement,
@@ -228,6 +233,15 @@ func (s *InstallsServiceTestSuite) TestLaunchAWSMarketplaceSubscriptionRejects()
 	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
 	require.Equal(s.T(), AWSMarketplaceLaunchStatusInstallNotFound, out.Status, "another app's install stays hidden")
 	require.Empty(s.T(), out.InstallID)
+
+	rr = s.makeRequest(http.MethodPost, "/v1/apps/"+sibling.ID+"/aws-marketplace/enroll", EnrollAWSMarketplaceSubscriptionRequest{
+		RegistrationToken: launchTestToken, AgreementID: launchTestAgreement, Region: "us-east-1",
+	})
+	require.Equal(s.T(), http.StatusConflict, rr.Code, rr.Body.String())
+	require.NotContains(s.T(), rr.Body.String(), install.ID, "enroll does not reveal another app's install")
+	var installs int64
+	require.NoError(s.T(), s.deps.DB.WithContext(s.ctx).Model(&app.Install{}).Where(app.Install{AppID: sibling.ID}).Count(&installs).Error)
+	require.Zero(s.T(), installs, "enroll creates no second install for the agreement")
 
 	otherCtx := cctx.SetAccountContext(context.Background(), s.testAcc)
 	otherOrg := s.deps.Seeder.CreateOrg(otherCtx, s.T())
@@ -358,6 +372,82 @@ func (s *InstallsServiceTestSuite) TestAWSMarketplaceLaunchPage() {
 	require.Contains(s.T(), body, "setting up your software")
 	require.Contains(s.T(), body, `id="recheck"`)
 	require.EqualValues(s.T(), 1, s.countReprovisions(install.ID))
+}
+
+func (s *InstallsServiceTestSuite) TestAWSMarketplaceEndedPage() {
+	s.fakeSeller(&fakeMarketplaceSeller{status: "CANCELLED"})
+	s.sellApp(s.testApp.ID, s.testAppConfig.ID, nil)
+	post := func(path string) string {
+		form := url.Values{marketplaceFormToken: {launchTestToken}, marketplaceFormAgreement: {launchTestAgreement}, marketplaceFormProduct: {s.launchProduct()}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		s.router.ServeHTTP(rr, req)
+		require.Equal(s.T(), http.StatusForbidden, rr.Code)
+		require.Contains(s.T(), rr.Body.String(), "Your subscription has ended")
+		return rr.Body.String()
+	}
+
+	require.Contains(s.T(), post("/v1/aws-marketplace/launch"), "Subscribe again in AWS Marketplace")
+
+	install := s.marketplaceInstall()
+	stack := awsmarketplace.StackName(launchTestAgreement)
+	for _, path := range []string{"/v1/aws-marketplace/launch", "/v1/aws-marketplace/fulfillment"} {
+		body := post(path)
+		require.Contains(s.T(), body, install.ID)
+		require.Contains(s.T(), body, stack)
+		require.Contains(s.T(), body, "filteringText="+stack)
+		require.Contains(s.T(), body, "Delete this CloudFormation stack")
+	}
+
+	rr, launched := s.launch(s.testApp.ID, nil)
+	require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
+	require.Equal(s.T(), AWSMarketplaceLaunchStatusEnded, launched.Status)
+	require.Equal(s.T(), install.ID, launched.InstallID)
+	require.Equal(s.T(), stack, launched.StackName)
+	require.Contains(s.T(), launched.StackURL, "filteringText="+stack)
+
+	enroll := func(appID string) AWSMarketplaceEnrollment {
+		rr := s.makeRequest(http.MethodPost, "/v1/apps/"+appID+"/aws-marketplace/enroll", EnrollAWSMarketplaceSubscriptionRequest{
+			RegistrationToken: launchTestToken, AgreementID: launchTestAgreement, Region: "us-east-1",
+		})
+		require.Equal(s.T(), http.StatusOK, rr.Code, rr.Body.String())
+		var out AWSMarketplaceEnrollment
+		require.NoError(s.T(), json.Unmarshal(rr.Body.Bytes(), &out))
+		require.Equal(s.T(), AWSMarketplaceEnrollmentStatusEnded, out.Status)
+		return out
+	}
+	ended := enroll(s.testApp.ID)
+	require.Equal(s.T(), install.ID, ended.InstallID)
+	require.Equal(s.T(), stack, ended.StackName)
+	require.Contains(s.T(), ended.StackURL, "filteringText="+stack)
+
+	sibling := s.deps.Seeder.CreateApp(s.ctx, s.T())
+	s.sellApp(sibling.ID, s.deps.Seeder.CreateAppConfig(s.ctx, s.T(), sibling.ID).ID, nil)
+	hidden := enroll(sibling.ID)
+	require.Empty(s.T(), hidden.InstallID, "another app's install stays hidden")
+	require.Empty(s.T(), hidden.StackName)
+	require.Empty(s.T(), hidden.StackURL)
+}
+
+func (s *InstallsServiceTestSuite) TestAWSMarketplacePagesFindTheAgreementsApp() {
+	s.fakeSeller(&fakeMarketplaceSeller{})
+	s.sellApp(s.testApp.ID, s.testAppConfig.ID, nil)
+	install := s.marketplaceInstall()
+	for range 3 {
+		sibling := s.deps.Seeder.CreateApp(s.ctx, s.T())
+		s.sellApp(sibling.ID, s.deps.Seeder.CreateAppConfig(s.ctx, s.T(), sibling.ID).ID, nil)
+	}
+
+	for _, path := range []string{"/v1/aws-marketplace/launch", "/v1/aws-marketplace/fulfillment"} {
+		form := url.Values{marketplaceFormToken: {launchTestToken}, marketplaceFormAgreement: {launchTestAgreement}, marketplaceFormProduct: {s.launchProduct()}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		s.router.ServeHTTP(rr, req)
+		require.Equal(s.T(), http.StatusOK, rr.Code, path)
+		require.Contains(s.T(), rr.Body.String(), install.ID, path)
+	}
 }
 
 func TestMarketplaceLaunchRendersTheSameOnPageAndAPI(t *testing.T) {

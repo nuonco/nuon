@@ -7,9 +7,12 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag"
+	"github.com/go-openapi/validate"
 )
 
 // ServiceAWSMarketplaceImageTarget service a w s marketplace image target
@@ -23,12 +26,70 @@ type ServiceAWSMarketplaceImageTarget struct {
 	// destination
 	Destination string `json:"destination,omitempty"`
 
+	// digest
+	Digest string `json:"digest,omitempty"`
+
+	// kind
+	// Enum: ["artifact","image"]
+	Kind string `json:"kind,omitempty"`
+
 	// source
 	Source string `json:"source,omitempty"`
 }
 
 // Validate validates this service a w s marketplace image target
 func (m *ServiceAWSMarketplaceImageTarget) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateKind(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+var serviceAWSMarketplaceImageTargetTypeKindPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["artifact","image"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		serviceAWSMarketplaceImageTargetTypeKindPropEnum = append(serviceAWSMarketplaceImageTargetTypeKindPropEnum, v)
+	}
+}
+
+const (
+
+	// ServiceAWSMarketplaceImageTargetKindArtifact captures enum value "artifact"
+	ServiceAWSMarketplaceImageTargetKindArtifact string = "artifact"
+
+	// ServiceAWSMarketplaceImageTargetKindImage captures enum value "image"
+	ServiceAWSMarketplaceImageTargetKindImage string = "image"
+)
+
+// prop value enum
+func (m *ServiceAWSMarketplaceImageTarget) validateKindEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, serviceAWSMarketplaceImageTargetTypeKindPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *ServiceAWSMarketplaceImageTarget) validateKind(formats strfmt.Registry) error {
+	if swag.IsZero(m.Kind) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateKindEnum("kind", "body", m.Kind); err != nil {
+		return err
+	}
+
 	return nil
 }
 
