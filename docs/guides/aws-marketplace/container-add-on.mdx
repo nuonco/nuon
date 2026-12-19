@@ -1,0 +1,137 @@
+---
+title: "Set up the AWS Marketplace container add-on"
+sidebarTitle: "Container add-on"
+description: "Publish your images, build artifacts and the Nuon runner in an AWS Marketplace container product, so buyers pull them from AWS."
+keywords: ["container add-on", "nuon marketplace release", "container_product_id", "repository_prefix", "app-images", "runner image", "AWS Marketplace ECR"]
+---
+
+The container add-on is a second, free AWS Marketplace product that holds images for your installs:
+
+- **The Nuon runner.** The Marketplace runner template starts from it, so every listing that uses that template needs one.
+- **Your app's images and build artifacts**, if you want buyers to get those from AWS Marketplace too. Otherwise installs
+  get them from your usual registries.
+
+AWS scans every version before buyers can use it. Buyers subscribe to the add-on during setup, and the setup page sends
+them there.
+
+## How app images reach the buyer
+
+1. You run `nuon marketplace release --app-images`. It copies the current builds into the add-on's repositories.
+2. AWS scans the version, then publishes it.
+3. The runner in the buyer's account copies each image from AWS Marketplace into the buyer's own ECR.
+4. Your workloads pull from the buyer's ECR, so running apps don't depend on AWS Marketplace.
+
+Uninstalling doesn't read the add-on, so it works after the buyer cancels.
+
+## Set up the add-on
+
+<Steps>
+<Step title="Create the container product">
+
+In the [AWS Marketplace Management Portal](https://aws.amazon.com/marketplace/management/), create a container product and
+note its product ID. AWS gives it a repository prefix, such as `acme/enterprise`. While you test, keep it **Limited**, and
+add your test buyers to its allowlist as well as the listing's.
+
+</Step>
+<Step title="Add the repositories">
+
+If you only ship the runner, add the `runner` repository and skip the others.
+
+| Repository | Holds |
+| --- | --- |
+| The component's name in lowercase, for example `api` | That component's image or build artifact. Add one for **every** component, including Terraform, Helm, Kubernetes manifest and Pulumi components. |
+| `nuon-sandbox` | The sandbox build. Don't give a component this name. |
+| `runner` | The Nuon runner image |
+
+Enter the names without the prefix. AWS adds it for you, so `api` becomes `acme/enterprise/api`.
+
+</Step>
+<Step title="Point the app at it">
+
+```toml aws_marketplace.toml
+container_product_id = "prod-abcdef0123456789a"
+repository_prefix    = "acme/enterprise"
+```
+
+Sync the config, then [publish the template](/guides/aws-marketplace/publish#publish-a-template), so the install roles can
+read the add-on. Existing buyers must [update their stack](/guides/aws-marketplace/manage-installs#update-a-buyers-stack).
+
+</Step>
+</Steps>
+
+## Release a version
+
+Sign in to your private source registries with Docker, then preview the release:
+
+```bash
+nuon marketplace release \
+  --version 1.4.0 \
+  --app-images \
+  --runner \
+  --aws-profile seller \
+  --dry-run
+```
+
+Run it again without `--dry-run` to publish. The command waits for the AWS scan, for up to two hours by default. Change
+that with `--timeout`.
+
+| Flag | What it does |
+| --- | --- |
+| `--app-images` | Copies every component and the sandbox from the current Marketplace config |
+| `--runner` | Copies the runner version your control plane runs, and moves your Marketplace installs to it |
+| `--runner-tag` | Copies a different runner version. Implies `--runner`. |
+| `--image` | Adds an image you already pushed to AWS Marketplace. Repeat it for each image. |
+| `--aws-profile` | The AWS profile that can push to the add-on's repositories |
+
+<Warning>
+Include `--runner` in your first release with `--app-images`. An older runner can't copy images from AWS Marketplace, and
+the sync fails with a 403 from the buyer's registry.
+</Warning>
+
+While AWS scans a version, Marketplace installs wait before they sync those builds. If the scan fails, the sync is
+blocked. Other installs aren't affected.
+
+### How images are copied
+
+The CLI copies each build by digest, tags it with its build ID, and includes its signatures and attached attestations.
+Nuon copies build artifacts for Terraform, Helm, Kubernetes manifest and Pulumi components itself, through the seller
+connection, because only Nuon can read them.
+
+AWS rejects an image index with attestations embedded in it. The CLI won't remove entries from a signed index, because
+that breaks its signature. Rebuild the image with separate attestations and sign the new digest.
+
+## Update the runner
+
+Marketplace installs run the runner version you last released to the add-on, not the one your control plane runs. After you upgrade your
+control plane, release the new runner too:
+
+```bash
+nuon marketplace release \
+  --version 1.4.1 \
+  --runner \
+  --aws-profile seller
+```
+
+Nuon points your installs at the new version only after AWS has published it. Each runner switches the next time its
+container restarts.
+
+If the scan fails or the command times out, your installs keep their current runner. If AWS publishes the version later,
+finish with the command that the error prints:
+
+```bash
+nuon marketplace release \
+  --record-only \
+  --runner-tag 0.19.700 \
+  --aws-profile seller
+```
+
+This checks that the version is published, so the AWS profile also needs `aws-marketplace:DescribeEntity`. It's safe to
+run a release again with the same runner tag.
+
+## List outside downloads
+
+AWS Marketplace expects your usage instructions to list everything an install downloads from elsewhere.
+
+- **The runner** installs Docker, jq, polkit and the CloudWatch agent from the Amazon Linux repositories at boot. Its binary and boot script are in the runner image.
+- **Your app** may download more, such as a Helm chart from a public repository, or an image that isn't one of your
+  components. Check your components and sandbox.

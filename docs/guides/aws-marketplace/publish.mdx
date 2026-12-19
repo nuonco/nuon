@@ -1,0 +1,189 @@
+---
+title: "Publish and update your AWS Marketplace listing"
+sidebarTitle: "Publish and update"
+description: "Publish Quick Launch templates, automate publishing, manage template revisions and make a listing public."
+keywords: ["nuon marketplace stage", "nuon marketplace listing", "auto_publish_templates", "template revisions", "listing_branch", "go public", "change set", "existing SaaS product"]
+---
+
+After the [quickstart](/guides/aws-marketplace/quickstart), use this guide to ship changes to your listing and its Quick
+Launch template.
+
+## How changes reach buyers
+
+| You change | What to do | What AWS does |
+| --- | --- | --- |
+| The `[listing]` block | Sync. Nuon updates the listing. | Applies the change set |
+| The install stack, roles or stack inputs | Sync, then [publish the template](#publish-a-template) | Scans it, about 15 minutes |
+| Only components or the sandbox | Sync. No new template is needed. | Nothing, unless you ship images in a [container add-on](/guides/aws-marketplace/container-add-on) |
+| `fulfillment_url` or `launch_url` | Sync, then [publish the template](#publish-a-template) | Applies the change set |
+| `visibility` to `public` | [Request it](#make-the-listing-public) | Reviews it, which can take several days |
+
+A new template applies to new buyers. Existing buyers [update their stack](/guides/aws-marketplace/manage-installs#update-a-buyers-stack)
+to get it.
+
+## Publish a template
+
+```bash
+nuon marketplace stage --submit
+```
+
+Nuon compiles the install stack, uploads it to your package bucket, and starts a change set that adds it to Quick Launch.
+It skips all of this when the stack hasn't changed since the last publish. Pass `--force` to publish anyway.
+
+Follow the change set until AWS finishes:
+
+```bash
+nuon marketplace change-set CHANGE_SET_ID --wait
+```
+
+If AWS rejects the template, the app's **AWS Marketplace** page in the dashboard shows why. See
+[troubleshooting](/guides/aws-marketplace/troubleshooting#aws-rejected-the-template).
+
+To compile the template without submitting it, leave out `--submit`. This is a quick way to find problems in your roles
+and stack before the AWS scan.
+
+### Publish on every sync
+
+```toml aws_marketplace.toml
+auto_publish_templates = true
+```
+
+After each sync, Nuon publishes the template if it changed. AWS runs one change set per product at a time, so Nuon waits
+for any other change set on the product first.
+
+If Nuon can't submit the template, the dashboard shows **Automatic template publish failed** with the reason. If AWS
+rejects it, the page shows the scan findings, and the next sync submits it again. An `--agreement-check-url` from your
+last manual `stage` stays in use.
+
+### Choose the branch that drives the listing
+
+If several app branches sync an `aws_marketplace` block, the one that synced last drives the listing. To pick one, set
+`listing_branch` to that branch's name in its own config:
+
+```toml aws_marketplace.toml
+listing_branch = "production"
+```
+
+Only that branch then updates the listing and the template. A config that names another branch never does, and
+`nuon marketplace stage --submit` refuses it unless you pass `--force`.
+
+## Manage template revisions
+
+Each publish adds a template revision, titled with your app name and the date. Older revisions stay on the listing, so
+buyers who launched from them can still update their stacks.
+
+```bash
+nuon marketplace templates list
+```
+
+The list shows how many installs run each revision. AWS allows 20 on a listing, and publishing fails at the limit. Retire
+one that no install uses:
+
+```bash
+nuon marketplace templates retire REVISION_ID
+```
+
+Stacks launched from a retired revision keep running, but nobody can launch or update from it. You can't retire the newest
+one.
+
+## Add test buyers
+
+While the listing is limited, only accounts on the allowlist can use it. Add the account and sync:
+
+```toml aws_marketplace.toml
+[listing]
+allowlist = ["111122223333", "444455556666"]
+```
+
+Add the account to your container add-on's allowlist too, in the Management Portal.
+
+<Warning>
+If you manage the product by hand, AWS keeps **two** allowlists: one for the product and one for Quick Launch. An account
+that's only on the first can subscribe but can't launch. See
+[Use an existing product](#use-an-existing-product).
+</Warning>
+
+## Make the listing public
+
+1. Test the whole flow as a buyer, including cancellation.
+2. List every [download from outside AWS Marketplace](/guides/aws-marketplace/container-add-on#list-outside-downloads) in
+   your usage instructions.
+3. Set `visibility = "public"` in the `[listing]` block and sync.
+4. Ask AWS to publish it:
+
+   ```bash
+   nuon marketplace listing publish
+   ```
+
+AWS reviews the request, which can take several days. The listing stays limited until AWS approves it.
+
+## Use an existing product
+
+Nuon can also publish to a SaaS product that you create in the
+[AWS Marketplace Management Portal](https://aws.amazon.com/marketplace/management/). You then manage the listing content
+and allowlists there, and Nuon manages the template and URLs.
+
+<Steps>
+<Step title="Create the product">
+
+In the portal, create a SaaS product from the seller account:
+
+- Set the visibility to **Limited** and add your test buyer accounts to the allowlist.
+- Add a free or contract offer, so a test subscription costs nothing.
+- For the fulfillment URL, enter Nuon's setup page, or [your own](/guides/aws-marketplace/custom-pages):
+
+  ```text
+  https://api.nuon.co/v1/aws-marketplace/fulfillment
+  ```
+
+If you run your own control plane, use its API host instead of `api.nuon.co`.
+
+</Step>
+<Step title="Point the app at it">
+
+Set the product ID, leave out the `[listing]` block, and sync:
+
+```toml aws_marketplace.toml
+saas_product_id            = "prod-0123456789abcdef0"
+seller_cloud_connection_id = "clc0123456789abcdef0123456"
+package_bucket_name        = "nuon-marketplace-..."
+package_bucket_region      = "us-east-1"
+```
+
+If the product has more than one Quick Launch delivery option, also set `delivery_option_id`.
+
+</Step>
+<Step title="Turn on Quick Launch">
+
+You do this once per product. If you use the Marketplace runner template,
+[release the runner](/guides/aws-marketplace/container-add-on#release-a-version) first. Then upload the first template:
+
+```bash
+nuon marketplace stage --output json
+```
+
+In the portal, turn on Quick Launch for the product:
+
+- For the CloudFormation template, enter the `template_url` from the output.
+- For the launch URL, enter Nuon's launch page, or your own:
+
+  ```text
+  https://api.nuon.co/v1/aws-marketplace/launch
+  ```
+
+- Fill in every description and instruction field, including the ones marked optional. AWS can reject empty ones with
+  `DetailsDocument is not valid`.
+
+</Step>
+<Step title="Allow buyers to use Quick Launch">
+
+Quick Launch has its own allowlist. On the listing's **Delivery** tab, choose **Update visibility** under Quick Launch, not
+**Edit**. Keep **Limited** selected and enter the account IDs, separated by commas.
+
+The field replaces the whole list, so include the accounts that are already there.
+
+</Step>
+</Steps>
+
+From then on, [publish templates](#publish-a-template) with `nuon marketplace stage --submit`. It also keeps the
+fulfillment and launch URLs in step with your config.
