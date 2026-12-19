@@ -381,6 +381,14 @@ func (s *Service) copyMarketplaceAppImages(ctx context.Context, appID string, op
 		if err != nil || dst.Context().RegistryStr() != marketplacecopy.Registry || dst.TagStr() != target.BuildID {
 			return nil, fmt.Errorf("invalid AWS Marketplace destination %q for build %s", target.Destination, target.BuildID)
 		}
+		if target.Kind == "artifact" {
+			img, err := s.copyMarketplaceArtifact(ctx, appID, target, dst, opts.DryRun)
+			if err != nil {
+				return nil, err
+			}
+			images = append(images, img)
+			continue
+		}
 		img, err := releaseCopyAppImage(ctx, marketplacecopy.Request{
 			Source:                  src,
 			Destination:             dst,
@@ -491,4 +499,20 @@ func renderRunnerCopy(out *marketplaceReleaseOutput) {
 	if r.IndexSignatureDropped {
 		ui.PrintWarning("the runner image index has a different digest than the source index, so the source index signature does not cover it; each platform's signature was copied")
 	}
+}
+
+func (s *Service) copyMarketplaceArtifact(ctx context.Context, appID string, target *models.ServiceAWSMarketplaceImageTarget, dst name.Tag, dryRun bool) (*marketplacecopy.Result, error) {
+	res := &marketplacecopy.Result{
+		Source: target.Source, SourceDigest: target.Digest, Digest: target.Digest,
+		Repository: dst.Context().Name(), Tag: dst.TagStr(), Action: marketplacecopy.ActionCopied, DryRun: dryRun,
+	}
+	copied, err := s.api.CopyAppAWSMarketplaceArtifact(ctx, appID, target.BuildID, dryRun)
+	if err != nil {
+		return nil, fmt.Errorf("unable to copy artifact %s to %s: %w", target.Source, target.Destination, err)
+	}
+	if copied.Digest != target.Digest {
+		return nil, fmt.Errorf("artifact %s was copied as %s, not %s", target.BuildID, copied.Digest, target.Digest)
+	}
+	res.Action = marketplacecopy.Action(copied.Action)
+	return res, nil
 }

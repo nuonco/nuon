@@ -27,15 +27,18 @@ type ResolveMarketplaceOCIArtifactRequest struct {
 }
 
 type ResolveMarketplaceOCIArtifactResponse struct {
-	Resolved   bool                     `json:"resolved"`
-	Pending    bool                     `json:"pending,omitempty"`
-	CopySource bool                     `json:"copy_source,omitempty"`
-	Outputs    state.OCIArtifactOutputs `json:"outputs,omitempty"`
+	Resolved    bool                     `json:"resolved"`
+	Pending     bool                     `json:"pending,omitempty"`
+	ChangeSetID string                   `json:"change_set_id,omitempty"`
+	CopySource  bool                     `json:"copy_source,omitempty"`
+	Outputs     state.OCIArtifactOutputs `json:"outputs,omitempty"`
 }
 
 const resolveMarketplaceOCIArtifactChange = "resolve-marketplace-oci-artifact-v1"
 
 const MarketplaceScanTimeout = 2 * time.Hour
+
+const marketplaceSourceStatusChange = "marketplace-source-status-v1"
 
 // MaybeResolveMarketplaceOCIArtifact skips the activity when replaying a workflow
 // history recorded before the activity existed.
@@ -47,22 +50,36 @@ func MaybeResolveMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarket
 }
 
 func WaitForMarketplaceOCIArtifact(ctx workflow.Context, req *ResolveMarketplaceOCIArtifactRequest, timeout time.Duration) (*ResolveMarketplaceOCIArtifactResponse, error) {
+	return waitForMarketplaceSource(ctx, "deploy "+req.InstallDeployID, timeout,
+		func() (*ResolveMarketplaceOCIArtifactResponse, error) {
+			return AwaitResolveMarketplaceOCIArtifact(ctx, req)
+		},
+		func(description string, _ bool) { reportMarketplaceSource(ctx, req.InstallDeployID, description) })
+}
+
+func waitForMarketplaceSource(ctx workflow.Context, subject string, timeout time.Duration, resolve func() (*ResolveMarketplaceOCIArtifactResponse, error), report func(description string, waiting bool)) (*ResolveMarketplaceOCIArtifactResponse, error) {
 	deadline := workflow.Now(ctx).Add(timeout)
 	waited := false
 	for {
-		res, err := AwaitResolveMarketplaceOCIArtifact(ctx, req)
+		res, err := resolve()
 		if err != nil {
 			return nil, err
 		}
 		if !res.Pending {
 			if waited && !res.CopySource {
-				return nil, fmt.Errorf("AWS Marketplace scan ended without a published image for deploy %s", req.InstallDeployID)
+				return nil, fmt.Errorf("AWS Marketplace scan ended without a published image for %s", subject)
+			}
+			if res.CopySource {
+				report(fmt.Sprintf("copying from AWS Marketplace %s@%s", res.Outputs.Repository, res.Outputs.Digest), waited)
 			}
 			return res, nil
 		}
+		if !waited {
+			report(fmt.Sprintf("waiting for AWS Marketplace to scan change set %s before syncing", res.ChangeSetID), true)
+		}
 		remaining := deadline.Sub(workflow.Now(ctx))
 		if remaining <= 0 {
-			return nil, fmt.Errorf("timed out waiting for AWS Marketplace image scan for deploy %s", req.InstallDeployID)
+			return nil, fmt.Errorf("timed out waiting for AWS Marketplace image scan for %s", subject)
 		}
 		if err := workflow.Sleep(ctx, min(30*time.Second, remaining)); err != nil {
 			return nil, err
@@ -77,7 +94,7 @@ func marketplaceImageSource(cfg *app.AppAWSMarketplaceConfig, build *app.Compone
 	}
 	if build.MarketplaceRepository == "" {
 		if build.MarketplaceChangeSetID != "" {
-			return &ResolveMarketplaceOCIArtifactResponse{Pending: true}, nil
+			return &ResolveMarketplaceOCIArtifactResponse{Pending: true, ChangeSetID: build.MarketplaceChangeSetID}, nil
 		}
 		if build.MarketplaceDigest == "" {
 			return &ResolveMarketplaceOCIArtifactResponse{}, nil
@@ -89,7 +106,7 @@ func marketplaceImageSource(cfg *app.AppAWSMarketplaceConfig, build *app.Compone
 		!strings.HasPrefix(repo, app.AWSMarketplaceECRDomain+"/"+cfg.RepositoryPrefix+"/") {
 		return nil, fmt.Errorf("invalid AWS Marketplace repository for build %s: expected a repository under the configured prefix", build.ID)
 	}
-	if !strings.HasPrefix(build.MarketplaceDigest, "sha256:") || digest.Digest(build.MarketplaceDigest).Validate() != nil || build.MarketplaceDigest != build.SourceDigest {
+	if !strings.HasPrefix(build.MarketplaceDigest, "sha256:") || digest.Digest(build.MarketplaceDigest).Validate() != nil || (build.SourceDigest != "" && build.MarketplaceDigest != build.SourceDigest) {
 		return nil, fmt.Errorf("invalid AWS Marketplace digest for build %s: expected the source SHA-256 digest", build.ID)
 	}
 	return &ResolveMarketplaceOCIArtifactResponse{CopySource: true, Outputs: state.OCIArtifactOutputs{Repository: repo, Digest: build.MarketplaceDigest}}, nil
@@ -171,7 +188,7 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 	if err != nil {
 		return nil, fmt.Errorf("unable to check aws-marketplace feature: %w", err)
 	}
-	if build.ComponentConfigConnection.Type.IsImage() {
+	if build.ComponentConfigConnection.Type.IsImage() || build.MarketplaceRepository != "" || build.MarketplaceChangeSetID != "" {
 		var mpCfg app.AppAWSMarketplaceConfig
 		if build.MarketplaceRepository != "" && !build.MarketplaceScanFailed {
 			appCfgID := generics.FirstNonEmptyString(deploy.AppConfigID, install.AppConfigID)
@@ -255,4 +272,15 @@ func (a *Activities) ResolveMarketplaceOCIArtifact(ctx context.Context, req *Res
 			URLs:       []string{ref},
 		},
 	}, nil
+}
+
+func reportMarketplaceSource(ctx workflow.Context, deployID, description string) {
+	if workflow.GetVersion(ctx, marketplaceSourceStatusChange, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return
+	}
+	if err := AwaitUpdateDeployStatus(ctx, UpdateDeployStatusRequest{
+		DeployID: deployID, Status: app.InstallDeployStatusSyncing, StatusDescription: description, SkipStatusSync: true,
+	}); err != nil {
+		workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "deploy_id", deployID, "error", err)
+	}
 }

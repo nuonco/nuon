@@ -50,6 +50,9 @@ type ServiceAWSMarketplaceEnrollment struct {
 	// stack name
 	StackName string `json:"stack_name,omitempty"`
 
+	// StackURL is where the buyer deletes the stack while status is ended.
+	StackURL string `json:"stack_url,omitempty"`
+
 	// status
 	Status ServiceAWSMarketplaceEnrollmentStatus `json:"status,omitempty"`
 }
