@@ -58,6 +58,8 @@ func TestCheckPlan(t *testing.T) {
 		{"untaggable resource", "aws_lambda_permission", object{"function_name": "x"}, object{"id": true}, nil},
 		{"name prefix", "aws_iam_policy", object{"name_prefix": "inlexample-", "tags_all": tag}, object{"name": true}, nil},
 		{"bucket must start with the install ID", "aws_s3_bucket", object{"bucket": "data-inlexample", "tags_all": tag}, nil, []string{"error naming"}},
+		{"log group", "aws_cloudwatch_log_group", object{"name": "/aws/lambda/app-inlexample", "tags_all": tag}, nil, nil},
+		{"tagged log group without the install ID", "aws_cloudwatch_log_group", object{"name": "/aws/lambda/app", "tags_all": tag}, nil, []string{"error naming"}},
 		{"kms alias", "aws_kms_alias", object{"name": "alias/inlexample-key"}, nil, nil},
 		{"bad kms alias", "aws_kms_alias", object{"name": "alias/key-inlexample"}, nil, []string{"error naming"}},
 		{"asg ignores default tags", "aws_autoscaling_group", object{"name": "a", "tag": []object{}}, nil, []string{"error install-tag"}},

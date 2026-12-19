@@ -25,6 +25,7 @@ var nameRules = map[string]nameRule{
 	"aws_iam_policy":           contains("name"),
 	"aws_iam_instance_profile": contains("name"),
 	"aws_ssm_parameter":        contains("name"),
+	"aws_cloudwatch_log_group": contains("name"),
 
 	"aws_s3_bucket":            startsWith("bucket"),
 	"aws_dynamodb_table":       startsWith("name"),

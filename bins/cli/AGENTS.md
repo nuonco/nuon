@@ -154,7 +154,9 @@ stderr:
 - Success: `{"ok":true,"data":<command output>}` — wraps whatever the command passes to `ui.PrintJSON`.
 - Error: `{"ok":false,"error":{"code":"<code>","message":"..."}}` with a non-zero exit. Codes come from
   `classifyError` in `internal/ui/agent.go` (`not_found`, `unauthorized`, `forbidden`, `invalid_request`,
-  `server_error`, `user_error`, `api_error`, `builds_failed`, `error`).
+  `server_error`, `user_error`, `api_error`, `builds_failed`, `checks_failed`, `error`).
+- Failure with output: `{"ok":false,"data":<command output>,"error":{...}}` with a non-zero exit, from
+  `ui.PrintJSONFailure`, for a command that ran but whose result is a failure, such as `nuon marketplace check`.
 
 Commands can attach a stable code and a custom exit code to an error via `ui.ErrExitCode` (honored by `wrapCmd`).
 `nuon sync` / `nuon apps sync` use this to split outcomes: exit 0 = synced (+ builds completed), exit 1 = sync

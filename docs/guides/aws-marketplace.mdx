@@ -209,7 +209,7 @@ files. The command exits with 1 if it finds an error:
 | --- | --- |
 | `permissions-boundary` | Every IAM role has a `permissions_boundary`. |
 | `install-tag` | Every AWS resource that supports tags has the install tag. That includes Auto Scaling groups and `awscc` resources, which the AWS provider's `default_tags` don't reach. In manifests, it covers load balancers, EBS storage classes and Karpenter node classes. |
-| `naming` | Resources that go by name, such as IAM roles, S3 buckets, DynamoDB tables, EKS clusters and RDS resources, have the install ID in the name, or start with it where the [scoping rules](#how-runner-role-policies-are-scoped) need that. |
+| `naming` | Resources that go by name, such as IAM roles, log groups, S3 buckets, DynamoDB tables, EKS clusters and RDS resources, have the install ID in the name, or start with it where the [scoping rules](#how-runner-role-policies-are-scoped) need that. |
 
 A value Terraform only knows after apply is a warning and doesn't fail the command. The check doesn't compare the boundary
 with the ones your stack declares, and it doesn't cover Route 53 record names or roles created inside the cluster.

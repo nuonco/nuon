@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/nuonco/nuon/bins/cli/internal/ui"
 	"github.com/nuonco/nuon/pkg/marketplacecheck"
@@ -14,31 +15,43 @@ func (s *Service) MarketplaceCheck(plans, manifests []string, opts marketplacech
 	if len(plans)+len(manifests) == 0 {
 		return ui.PrintError(&ui.CLIUserError{Msg: "pass at least one --plan or --manifests file"})
 	}
+	fromStdin := 0
+	for _, path := range append(slices.Clone(plans), manifests...) {
+		if path == "-" {
+			fromStdin++
+		}
+	}
+	if fromStdin > 1 {
+		return ui.PrintError(&ui.CLIUserError{Msg: "only one --plan or --manifests can be read from stdin, pass the others as files"})
+	}
 	report, err := marketplaceCheck(plans, manifests, opts, stdin)
 	if err != nil {
 		return ui.PrintError(&ui.CLIUserError{Msg: err.Error()})
 	}
 
 	failed := report.Errors()
+	var failure error
+	if failed > 0 {
+		failure = &ui.ErrExitCode{Err: fmt.Errorf("%d of the AWS Marketplace checks failed", failed), Code: "checks_failed", Exit: 1}
+	}
 	if asJSON {
+		if failure != nil {
+			return ui.PrintJSONFailure(report, failure)
+		}
 		ui.PrintJSON(report)
-	} else if len(report.Findings) > 0 {
+		return nil
+	}
+	if len(report.Findings) > 0 {
 		rows := [][]string{{"SEVERITY", "RULE", "RESOURCE", "PROBLEM", "FILE"}}
 		for _, f := range report.Findings {
 			rows = append(rows, []string{string(f.Severity), string(f.Rule), f.Resource, f.Message, f.Source})
 		}
 		ui.NewListView().Render(rows)
 	}
-	if failed > 0 {
-		err := fmt.Errorf("%d of the AWS Marketplace checks failed", failed)
-		if asJSON {
-			return err
-		}
-		return ui.PrintError(&ui.CLIUserError{Msg: err.Error()})
+	if failure != nil {
+		return ui.PrintError(failure)
 	}
-	if !asJSON {
-		ui.PrintSuccess(fmt.Sprintf("checked %d AWS resources, %d warnings", report.Checked, len(report.Findings)))
-	}
+	ui.PrintSuccess(fmt.Sprintf("checked %d AWS resources, %d warnings", report.Checked, len(report.Findings)))
 	return nil
 }
 
