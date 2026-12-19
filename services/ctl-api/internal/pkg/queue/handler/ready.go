@@ -1,8 +1,12 @@
 package handler
 
 import (
+	"time"
+
 	"github.com/pkg/errors"
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/queue/signal"
 )
 
 const (
@@ -13,7 +17,8 @@ const (
 type ReadyRequest struct{}
 
 type ReadyResponse struct {
-	RunID string `json:"run_id"`
+	RunID          string        `json:"run_id"`
+	ExecuteTimeout time.Duration `json:"execute_timeout"`
 }
 
 func (h *handler) readyHandler(ctx workflow.Context, req *ReadyRequest) (*ReadyResponse, error) {
@@ -24,6 +29,7 @@ func (h *handler) readyHandler(ctx workflow.Context, req *ReadyRequest) (*ReadyR
 	}
 
 	return &ReadyResponse{
-		RunID: workflow.GetInfo(ctx).WorkflowExecution.RunID,
+		RunID:          workflow.GetInfo(ctx).WorkflowExecution.RunID,
+		ExecuteTimeout: signal.DeriveTimeout(h.sig),
 	}, nil
 }
