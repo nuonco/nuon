@@ -125,6 +125,8 @@ fi
 chown -R runner:runner "$RUNNER_HOME"
 
 AUTH_METHOD=$(boot_auth_method "$RUNNER_HOME/env")
+# The management service and install container log in again from this file.
+printf '\nRUNNER_AUTH_METHOD=%s\n' "$AUTH_METHOD" >> "$RUNNER_HOME/env"
 token_ok=0
 for _ in $(seq 1 12); do
   if sudo -u runner env RUNNER_ID="$RUNNER_ID" RUNNER_API_URL="$RUNNER_API_URL" AWS_REGION="$AWS_REGION" RUNNER_AUTH_METHOD="$AUTH_METHOD" "$RUNNER_BIN" mng fetch-token; then
