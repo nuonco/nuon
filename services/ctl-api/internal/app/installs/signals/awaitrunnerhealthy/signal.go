@@ -150,16 +150,26 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 			return s.awaitActiveProcess(ctx, processReq)
 		}
 		err := requireActiveProcess(ctx, processReq)
-		if err != nil && runner.Status == app.RunnerStatusActive && installProcessStarting(ctx, processReq) {
-			return s.awaitActiveProcess(ctx, processReq)
+		if err == nil || runner.Status != app.RunnerStatusActive {
+			return err
 		}
-		return err
+		if workflow.GetVersion(ctx, "await-first-install-process-v1", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+			return err
+		}
+		if !installProcessStarting(ctx, processReq) {
+			return err
+		}
+		return s.awaitActiveProcessFor(ctx, processReq, firstProcessTimeout)
 	}
 	return s.awaitActiveProcess(ctx, processReq)
 }
 
+// firstProcessTimeout bounds the wait for a process that usually takes about a minute.
+const firstProcessTimeout = 5 * time.Minute
+
 // installProcessStarting reports a first boot: the management process marks the
-// runner active about a minute before its install process registers.
+// runner active about a minute before its install process registers. A process
+// that turned active since the first read counts too.
 func installProcessStarting(ctx workflow.Context, processReq activities.GetCurrentRunnerProcessRequest) bool {
 	if processReq.ProcessType != app.RunnerProcessTypeInstall {
 		return false
@@ -175,7 +185,8 @@ func installProcessStarting(ctx workflow.Context, processReq activities.GetCurre
 		})
 		return err == nil && mng.ProcessStatus() == app.RunnerProcessStatusActive
 	}
-	return process.ProcessStatus() == app.RunnerProcessStatus(app.StatusPending)
+	status := process.ProcessStatus()
+	return status == app.RunnerProcessStatusActive || status == app.RunnerProcessStatus(app.StatusPending)
 }
 
 func requireActiveProcess(ctx workflow.Context, processReq activities.GetCurrentRunnerProcessRequest) error {
@@ -194,8 +205,12 @@ func requireActiveProcess(ctx workflow.Context, processReq activities.GetCurrent
 }
 
 func (s *Signal) awaitActiveProcess(ctx workflow.Context, processReq activities.GetCurrentRunnerProcessRequest) error {
+	return s.awaitActiveProcessFor(ctx, processReq, time.Hour)
+}
+
+func (s *Signal) awaitActiveProcessFor(ctx workflow.Context, processReq activities.GetCurrentRunnerProcessRequest, timeout time.Duration) error {
 	if err := poll.Poll(ctx, s.v, poll.PollOpts{
-		MaxTS:           workflow.Now(ctx).Add(time.Hour),
+		MaxTS:           workflow.Now(ctx).Add(timeout),
 		InitialInterval: time.Second * 15,
 		MaxInterval:     time.Minute * 1,
 		BackoffFactor:   1.1,

@@ -97,6 +97,62 @@ func TestRequireActiveWaitsForFirstInstallProcess(t *testing.T) {
 	}
 }
 
+func TestRequireActiveFirstProcessEdges(t *testing.T) {
+	missing := temporal.NewNonRetryableApplicationError("not found", "not found", nil)
+	for name, tc := range map[string]struct {
+		oldHistory bool
+		install    func(read int) *app.RunnerProcess
+		wantErr    string
+		reads      int
+		maxWait    time.Duration
+	}{
+		"active between the two reads": {install: func(read int) *app.RunnerProcess {
+			if read > 1 {
+				return testRunnerProcess(app.RunnerProcessStatusActive)
+			}
+			return nil
+		}, reads: 3},
+		"never registers": {install: func(int) *app.RunnerProcess { return nil }, wantErr: "did not become healthy", maxWait: 6 * time.Minute},
+		"stays pending": {install: func(int) *app.RunnerProcess {
+			return testRunnerProcess(app.RunnerProcessStatus(app.StatusPending))
+		}, wantErr: "did not become healthy", maxWait: 6 * time.Minute},
+		"recorded before the wait existed": {oldHistory: true, install: func(int) *app.RunnerProcess { return nil }, wantErr: "runner has no active process", reads: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, sig, _ := readinessTestEnvironment(t, ModeRequireActive)
+			startedAt := env.Now()
+			if tc.oldHistory {
+				env.OnGetVersion("await-first-install-process-v1", workflow.DefaultVersion, workflow.Version(1)).Return(workflow.DefaultVersion)
+			}
+			reads := 0
+			env.OnActivity(new(activities.Activities).GetCurrentRunnerProcess, mock.Anything, mock.Anything).
+				Return(func(_ context.Context, req activities.GetCurrentRunnerProcessRequest) (*app.RunnerProcess, error) {
+					if req.ProcessType == app.RunnerProcessTypeMng {
+						return testRunnerProcess(app.RunnerProcessStatusActive), nil
+					}
+					reads++
+					if process := tc.install(reads); process != nil {
+						return process, nil
+					}
+					return nil, missing
+				})
+
+			env.ExecuteWorkflow(func(ctx workflow.Context) error { return sig.Execute(ctx) })
+
+			require.True(t, env.IsWorkflowCompleted())
+			if tc.wantErr == "" {
+				require.NoError(t, env.GetWorkflowError())
+			} else {
+				require.ErrorContains(t, env.GetWorkflowError(), tc.wantErr)
+			}
+			if tc.reads != 0 {
+				require.Equal(t, tc.reads, reads)
+			}
+			require.LessOrEqual(t, env.Now().Sub(startedAt), tc.maxWait)
+		})
+	}
+}
+
 func TestRequireActiveWaitsForStartingRunner(t *testing.T) {
 	for _, status := range []app.RunnerStatus{app.RunnerStatusAwaitingHeartbeat, app.RunnerStatusProvisioning, app.RunnerStatusReprovisioning} {
 		t.Run(string(status), func(t *testing.T) {
