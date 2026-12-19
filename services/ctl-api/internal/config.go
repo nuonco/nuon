@@ -458,6 +458,7 @@ type Config struct {
 
 	PostHogKey  string `config:"posthog_key"`
 	PostHogHost string `config:"posthog_host"`
+	BYOCName    string `config:"nuon_byoc_name"`
 
 	// links
 	AppURL       string `config:"app_url" validate:"required"`

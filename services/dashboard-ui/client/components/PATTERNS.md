@@ -63,7 +63,7 @@ These are the places people invent a one-off instead of reaching for what alread
 
 **Filtering a list.** One value → `RadioFilterDropdown`. Several values → `CheckboxFilterDropdown`. Both are a funnel-icon dropdown with a built-in clear action. `Select` / `FormSelect` are for form input, not for filtering a list — a `Select` driving a table or timeline filter is a defect, not a style choice. Stories: `common/RadioFilterDropdown.stories.tsx`, `common/CheckboxFilterDropdown.stories.tsx`.
 
-**Size.** Every component with a `size` prop (`Button`, `Badge`, `Avatar`, ...) defaults to its default size. Do not pass `size` without a reason the PR states — a dense table cell, a toolbar the design calls for. "It looked too big" is not a reason. `ToggleButton` sets its own internal size; never pass `size` to it either.
+**Size — especially `Button`.** Every component with a `size` prop defaults to its default size. **Agents: never pass `size` on `Button`.** Do not write `size="sm"` / `size="xs"` for toolbars, table selection chrome, bulk actions, modals, or filters. The default size is correct until a human explicitly asks for smaller. "It looked too big," "dense UI," and matching a nearby small control are not reasons. For non-`Button` components (`Badge`, `Avatar`, …), still do not pass `size` without a reason the PR states. `ToggleButton` sets its own internal size; never pass `size` to it either.
 
 **Button variant.** One question per button: what is it?
 | It is | Variant |
