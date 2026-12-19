@@ -9,6 +9,7 @@ import (
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
+	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
 type ResolveMarketplaceSandboxArtifactRequest struct {
@@ -69,6 +70,14 @@ func WaitForMarketplaceSandboxArtifact(ctx workflow.Context, req *ResolveMarketp
 				return
 			}
 			if err := AwaitUpdateRunStatus(ctx, UpdateRunStatusRequest{
+				RunID: runID, Status: app.SandboxRunStatusPlanning, StatusDescription: description, SkipStatusSync: true,
+			}); err != nil {
+				workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "sandbox_run_id", runID, "error", err)
+			}
+			if !logMarketplaceSource(ctx, description) {
+				return
+			}
+			if err := statusactivities.AwaitUpdateRunStatusV2(ctx, statusactivities.UpdateRunStatusV2Request{
 				RunID: runID, Status: app.SandboxRunStatusPlanning, StatusDescription: description, SkipStatusSync: true,
 			}); err != nil {
 				workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "sandbox_run_id", runID, "error", err)

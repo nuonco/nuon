@@ -149,9 +149,33 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 		if runnerStarting(runner.Status) {
 			return s.awaitActiveProcess(ctx, processReq)
 		}
-		return requireActiveProcess(ctx, processReq)
+		err := requireActiveProcess(ctx, processReq)
+		if err != nil && runner.Status == app.RunnerStatusActive && installProcessStarting(ctx, processReq) {
+			return s.awaitActiveProcess(ctx, processReq)
+		}
+		return err
 	}
 	return s.awaitActiveProcess(ctx, processReq)
+}
+
+// installProcessStarting reports a first boot: the management process marks the
+// runner active about a minute before its install process registers.
+func installProcessStarting(ctx workflow.Context, processReq activities.GetCurrentRunnerProcessRequest) bool {
+	if processReq.ProcessType != app.RunnerProcessTypeInstall {
+		return false
+	}
+	process, err := activities.AwaitGetCurrentRunnerProcess(ctx, processReq)
+	if err != nil {
+		var appErr *temporal.ApplicationError
+		if !errors.As(err, &appErr) || appErr.Type() != "not found" {
+			return false
+		}
+		mng, err := activities.AwaitGetCurrentRunnerProcess(ctx, activities.GetCurrentRunnerProcessRequest{
+			RunnerID: processReq.RunnerID, ProcessType: app.RunnerProcessTypeMng,
+		})
+		return err == nil && mng.ProcessStatus() == app.RunnerProcessStatusActive
+	}
+	return process.ProcessStatus() == app.RunnerProcessStatus(app.StatusPending)
 }
 
 func requireActiveProcess(ctx workflow.Context, processReq activities.GetCurrentRunnerProcessRequest) error {

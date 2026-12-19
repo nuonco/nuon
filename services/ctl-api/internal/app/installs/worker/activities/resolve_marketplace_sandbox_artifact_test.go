@@ -13,6 +13,7 @@ import (
 
 	"github.com/nuonco/nuon/pkg/types/state"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
 func TestWaitForMarketplaceSandboxArtifact(t *testing.T) {
@@ -41,11 +42,17 @@ func TestWaitForMarketplaceSandboxArtifact(t *testing.T) {
 				statuses = append(statuses, req)
 				return nil
 			}).Maybe()
+			var shown []string
+			env.OnActivity(new(statusactivities.Activities).UpdateRunStatusV2, mock.Anything, mock.Anything).Return(func(_ context.Context, req statusactivities.UpdateRunStatusV2Request) error {
+				shown = append(shown, req.StatusDescription)
+				return nil
+			}).Maybe()
 			env.ExecuteWorkflow(func(ctx workflow.Context) (*ResolveMarketplaceOCIArtifactResponse, error) {
 				return WaitForMarketplaceSandboxArtifact(ctx, &ResolveMarketplaceSandboxArtifactRequest{InstallID: "install", SandboxBuildID: "build"}, "run", MarketplaceScanTimeout)
 			})
 			env.AssertExpectations(t)
 			require.Len(t, statuses, tc.statuses)
+			require.Len(t, shown, tc.statuses, "the dashboard reads the v2 status")
 			for _, status := range statuses {
 				require.Equal(t, "run", status.RunID)
 				require.Equal(t, app.SandboxRunStatusPlanning, status.Status)

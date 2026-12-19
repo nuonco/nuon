@@ -1,6 +1,7 @@
 package awaitrunnerhealthy
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -44,7 +45,7 @@ func TestRequireActiveFailsImmediatelyWhenProcessMissing(t *testing.T) {
 
 	env.OnActivity((*activities.Activities).GetCurrentRunnerProcess, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, temporal.NewNonRetryableApplicationError("not found", "not found", nil)).
-		Once()
+		Times(3)
 
 	env.ExecuteWorkflow(func(ctx workflow.Context) error { return sig.Execute(ctx) })
 
@@ -59,15 +60,41 @@ func TestRequireActiveFailsImmediatelyWhenProcessIsNotActive(t *testing.T) {
 	startedAt := env.Now()
 
 	env.OnActivity((*activities.Activities).GetCurrentRunnerProcess, mock.Anything, mock.Anything, mock.Anything).
-		Return(testRunnerProcess(app.RunnerProcessStatus(app.StatusPending)), nil).
-		Once()
+		Return(testRunnerProcess(app.RunnerProcessStatusOffline), nil).
+		Twice()
 
 	env.ExecuteWorkflow(func(ctx workflow.Context) error { return sig.Execute(ctx) })
 
 	require.True(t, env.IsWorkflowCompleted())
-	require.ErrorContains(t, env.GetWorkflowError(), "runner process is pending")
+	require.ErrorContains(t, env.GetWorkflowError(), "runner process is offline")
 	require.Equal(t, startedAt, env.Now())
 	env.AssertExpectations(t)
+}
+
+func TestRequireActiveWaitsForFirstInstallProcess(t *testing.T) {
+	missing := temporal.NewNonRetryableApplicationError("not found", "not found", nil)
+	for name, install := range map[string]*app.RunnerProcess{"not registered": nil, "pending": testRunnerProcess(app.RunnerProcessStatus(app.StatusPending))} {
+		t.Run(name, func(t *testing.T) {
+			env, sig, _ := readinessTestEnvironment(t, ModeRequireActive)
+			startedAt := env.Now()
+			env.OnActivity(new(activities.Activities).GetCurrentRunnerProcess, mock.Anything, mock.Anything).
+				Return(func(_ context.Context, req activities.GetCurrentRunnerProcessRequest) (*app.RunnerProcess, error) {
+					if req.ProcessType == app.RunnerProcessTypeMng || env.Now().Sub(startedAt) >= time.Minute {
+						return testRunnerProcess(app.RunnerProcessStatusActive), nil
+					}
+					if install == nil {
+						return nil, missing
+					}
+					return install, nil
+				})
+
+			env.ExecuteWorkflow(func(ctx workflow.Context) error { return sig.Execute(ctx) })
+
+			require.True(t, env.IsWorkflowCompleted())
+			require.NoError(t, env.GetWorkflowError())
+			require.GreaterOrEqual(t, env.Now().Sub(startedAt), time.Minute)
+		})
+	}
 }
 
 func TestRequireActiveWaitsForStartingRunner(t *testing.T) {

@@ -18,7 +18,9 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace/listings"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/log"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
+	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
 
 type ResolveMarketplaceOCIArtifactRequest struct {
@@ -283,4 +285,21 @@ func reportMarketplaceSource(ctx workflow.Context, deployID, description string)
 	}); err != nil {
 		workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "deploy_id", deployID, "error", err)
 	}
+	if !logMarketplaceSource(ctx, description) {
+		return
+	}
+	if err := statusactivities.AwaitUpdateDeployStatusV2(ctx, statusactivities.UpdateDeployStatusV2Request{
+		DeployID: deployID, Status: app.Status(app.InstallDeployStatusSyncing), StatusDescription: description, SkipStatusSync: true,
+	}); err != nil {
+		workflow.GetLogger(ctx).Warn("unable to report AWS Marketplace source", "deploy_id", deployID, "error", err)
+	}
+}
+
+// logMarketplaceSource writes to the step's log stream, and reports whether this
+// workflow also sets the status that the dashboard reads.
+func logMarketplaceSource(ctx workflow.Context, description string) bool {
+	if l, err := log.WorkflowLogger(ctx); err == nil {
+		l.Info(description)
+	}
+	return workflow.GetVersion(ctx, "marketplace-source-status-v2", workflow.DefaultVersion, 1) != workflow.DefaultVersion
 }
