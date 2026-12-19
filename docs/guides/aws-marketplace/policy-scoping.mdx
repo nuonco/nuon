@@ -1,0 +1,91 @@
+---
+title: "AWS Marketplace policy scoping"
+sidebarTitle: "Policy scoping"
+description: "Reference for how Nuon limits the permissions of your install roles to one install in the buyer's account."
+keywords: ["policy scoping", "install tag", "aws:ResourceTag", "aws:RequestTag", "runner role policies", "iam:PassRole", "route53:CreateHostedZone"]
+---
+
+When Nuon compiles a Marketplace template, it narrows the policies of your install roles so they can only reach the
+install's own resources in the buyer's account. Use this page to look up what happens to a permission. For what to change
+in your app, see [Prepare your app](/guides/aws-marketplace/prepare-your-app).
+
+## What Nuon changes
+
+| Your grant | Result |
+| --- | --- |
+| Names a resource | Kept as you wrote it |
+| Pins the install with `aws:ResourceTag/install.nuon.co/id` | Kept as you wrote it |
+| Applies to `*` or a wildcard resource | Narrowed to the install, using the rules below |
+| Can't be narrowed | The compile fails and names the role, statement and action |
+
+If you set [`resource_tag_domain`](/guides/aws-marketplace/prepare-your-app#use-your-own-tag-domain), the install tag is
+`install.<your domain>/id` everywhere on this page.
+
+## Rules by kind of action
+
+| Kind of action | What it needs |
+| --- | --- |
+| **Create**, [listed below](#actions-that-count-as-create) | The install tag on the request, in the stack's region |
+| **Change or delete** | The install tag on the resource |
+| **Describe and List** | Nothing. Allowed on every resource in the region. |
+| **Reads that return contents**, [listed below](#reads-that-return-contents) | The install tag on the resource, or a matching name |
+
+Some services go by name instead of tag:
+
+| Service | The name must |
+| --- | --- |
+| S3, DynamoDB, RDS, EKS, KMS aliases, Lambda layers | Start with the install ID |
+| IAM roles, policies and instance profiles, including `iam:PassRole` | Contain the install ID, for example `{{.nuon.install.id}}-cluster` or `ebs-csi-{{.nuon.install.id}}` |
+| SSM parameters | Contain the install ID |
+| CloudWatch log streams | Belong to a log group whose name contains the install ID |
+
+IAM goes by name because AWS can't tell tagging a new role apart from tagging an existing one.
+
+### Actions that count as create
+
+- Actions that start with Create, Run, Register, Import, Allocate or Request.
+- Put actions that create a resource, such as `events:PutRule`.
+
+### Reads that return contents
+
+These actions need the install tag on the resource:
+
+- `lambda:GetFunction`, `lambda:GetFunctionConfiguration`
+- `cloudformation:GetTemplate`
+- `ec2:GetPasswordData`, `ec2:GetConsoleOutput`, `ec2:GetLaunchTemplateData`
+- `secretsmanager:GetSecretValue`
+
+These accept a matching name:
+
+- **CloudWatch Logs** event reads and queries: a log group whose name contains the install ID, or that has the tag.
+- **ECR** image pulls: a repository whose name starts with the install ID, or that has the tag.
+- **S3, DynamoDB and SSM parameters:** the naming rules above.
+
+A wildcard that covers one of these reads, such as `lambda:Get*`, fails the compile. List the actions you need instead.
+
+### Route 53 records
+
+Record changes are limited to names with the install ID as a label, such as `api.{{.nuon.install.id}}.example.com`. If all
+the record names in a statement end in an install input, such as `*.{{.nuon.install.inputs.root_domain}}`, Nuon keeps the
+statement as you wrote it.
+
+### Other services
+
+For a service that isn't covered here, creates need the install tag on the request, and every other action except
+Describe and List needs it on the resource. If an action doesn't support those conditions, AWS denies it when the runner
+calls it. Name the resource in `Resource` instead.
+
+## Exceptions
+
+AWS has no way to limit a few actions to one install. Nuon allows them, so expect questions about them in the AWS
+Marketplace review. If AWS stops accepting an exception, the compile fails on a grant of those actions.
+
+| Actions | What a role can reach |
+| --- | --- |
+| `ecs:DescribeTaskDefinition`, `ssm:GetCommandInvocation` | Every resource in the stack's region. `ecs:Describe*` and `ssm:Get*` can include them. The rest of `ssm:Get*` stays limited to the install's parameters. |
+| `route53:CreateHostedZone`, `DeleteHostedZone`, `AssociateVPCWithHostedZone`, `DisassociateVPCFromHostedZone`, `UpdateHostedZoneComment`, `ChangeTagsForResource` | Every hosted zone in the buyer's account |
+
+<Warning>
+Leave the hosted zone actions out of your roles if your app doesn't manage hosted zones. A condition on the caller, such as
+`aws:PrincipalTag`, doesn't limit them.
+</Warning>

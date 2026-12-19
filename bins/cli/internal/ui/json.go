@@ -20,6 +20,19 @@ func PrintJSON(data interface{}) {
 	fmt.Println(string(j))
 }
 
+// PrintJSONFailure prints data for a command that ran but whose outcome is a failure, such as a
+// check with findings. The agent envelope carries the error next to the data.
+func PrintJSONFailure(data interface{}, err error) error {
+	machineErrorEmitted = true
+	if agentEnabled() {
+		code, msg := classifyError(err)
+		emitAgent(agentEnvelope{Data: data, Error: &agentError{Code: code, Message: msg}})
+		return err
+	}
+	PrintJSON(data)
+	return err
+}
+
 type jsonError struct {
 	Error string `json:"error"`
 }
