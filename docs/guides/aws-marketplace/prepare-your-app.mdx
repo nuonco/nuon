@@ -15,15 +15,17 @@ these rules, so use it as a reference.
 
 | What to change | Where | Checked by |
 | --- | --- | --- |
-| [Scope the permissions of your install roles](#scope-your-install-roles) | `permissions/` | `nuon marketplace stage` |
-| [Use supported stack templates](#use-supported-stack-templates) | `stack.toml` | `nuon marketplace stage` |
-| [Set a permissions boundary on every role you create](#set-a-permissions-boundary) | Terraform | `nuon marketplace check` |
-| [Tag every AWS resource with the install ID](#tag-every-resource) | Terraform, Helm | `nuon marketplace check` |
-| [Put the install ID in resource names](#name-resources-after-the-install) | Terraform | `nuon marketplace check` |
-| [Choose which inputs buyers fill in](#collect-inputs-from-buyers) | `aws_marketplace.toml` | Config sync |
+| [Scope the permissions of your install roles](#scope-your-install-roles) | Permissions config | `stage` |
+| [Use supported stack templates](#use-supported-stack-templates) | Stack config | `stage` |
+| [Set a permissions boundary on every role you create](#set-a-permissions-boundary) | Terraform | `check` |
+| [Tag every AWS resource with the install ID](#tag-every-resource) | Terraform, Helm | `check` |
+| [Put the install ID in resource names](#name-resources-after-the-install) | Terraform | `check` |
+| [Choose which inputs buyers fill in](#collect-inputs-from-buyers) | Marketplace config | Config sync |
 
-`stage` compiles the install stack and reports what it can't accept. `check` reads your Terraform plans and rendered
-Helm charts, and runs [in CI](#check-your-terraform-and-helm-charts).
+The two commands cover different parts of your app:
+
+- **`nuon marketplace stage`** compiles the install stack and reports what it can't accept.
+- **`nuon marketplace check`** reads your Terraform plans and Helm charts. [Run it in CI](#check-your-terraform-and-helm-charts).
 
 ## Scope your install roles
 
@@ -35,30 +37,57 @@ These rules apply to the roles in your app's permissions config:
 - **Name roles `{{.nuon.install.id}}-<name>`.** Quick Launch can only create roles named after the install. Nuon names a
   role this way if you leave the name out.
 - **Don't set `permissions_boundary` here.** Nuon adds its own boundary to these roles, and a role can have only one.
-- **List these IAM actions by name:** `iam:CreateRole`, `iam:AttachRolePolicy`, `iam:PutRolePolicy`,
-  `iam:AttachUserPolicy` and `iam:PutUserPolicy`. A wildcard that covers them, such as `iam:*` or `iam:Create*`, fails the
-  compile.
+- **List the IAM write actions by name.** A wildcard that covers one of them, such as `iam:*` or `iam:Create*`, fails the
+  compile. [See the list](#iam-actions-to-list-by-name).
 - **Keep IAM out of custom nested stacks.** Define roles, users, groups and policies in the permissions config instead.
-  The one exception is the operator role of a Lambda network connector. Only
-  `network-connectors.lambda.amazonaws.com` may assume it, and `AWSLambdaNetworkConnectorOperatorPolicy` must be its only
-  policy.
 
 You can write grants on `*`. Nuon narrows them to the install's own resources when it compiles the template, and tells
 you which ones it can't narrow. See [policy scoping](/guides/aws-marketplace/policy-scoping) for the details.
 
+### IAM actions to list by name
+
+```json
+"iam:CreateRole",
+"iam:AttachRolePolicy",
+"iam:PutRolePolicy",
+"iam:AttachUserPolicy",
+"iam:PutUserPolicy"
+```
+
+<Accordion title="Exception: Lambda network connectors">
+A custom nested stack can define the operator role of a Lambda network connector, if:
+
+- only `network-connectors.lambda.amazonaws.com` can assume it, and
+- `AWSLambdaNetworkConnectorOperatorPolicy` is its only policy.
+</Accordion>
+
 ## Use supported stack templates
 
-In `stack.toml`:
+Use Nuon's VPC and runner templates in your stack config. The runner template for AWS Marketplace is `asg-marketplace`:
 
-- Use the Marketplace runner template, `runner/asg-marketplace`, for `runner_nested_template_url`. It starts the runner from
-  the image in your [container add-on](/guides/aws-marketplace/container-add-on), so release a runner before you publish.
-  Any other runner template must be v0.7.1 or later, because earlier ones leave the runner role unnamed, which Quick Launch
-  can't create.
-- Point `vpc_nested_template_url` and `runner_nested_template_url` at the Nuon templates under
-  `https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/`. A self-hosted control plane can
-  [allow other prefixes](/guides/byoc/optional#restrict-aws-marketplace-nested-templates). Nuon doesn't add its boundary
-  to roles inside these templates, so their names must end in `-runner-instance` or `-subnet-validator-role`.
-- Keep the compiled template under 60 different dynamic references (`{{resolve:...}}`), which is the CloudFormation limit.
+| Setting in `stack.toml` | Nuon template |
+| --- | --- |
+| `vpc_nested_template_url` | `v0.10.1/vpc/eks/default/stack.yaml` |
+| `runner_nested_template_url` | `v0.10.1/runner/asg-marketplace/stack.yaml` |
+
+Put this in front of each one to get the full URL:
+
+```text
+https://nuon-artifacts.s3.us-west-2.amazonaws.com/aws-cloudformation-templates/
+```
+
+The runner template starts from the image in your [container add-on](/guides/aws-marketplace/container-add-on), so
+release a runner before you publish.
+
+If you use something else:
+
+- **Another runner template** must be v0.7.1 or later. Earlier ones leave the runner role unnamed, and Quick Launch can't
+  create it.
+- **Your own templates** only work on a self-hosted control plane that
+  [allows their location](/guides/byoc/optional#restrict-aws-marketplace-nested-templates). Roles inside them must have
+  names that end in `-runner-instance` or `-subnet-validator-role`.
+
+CloudFormation also limits a template to 60 different dynamic references, the values that start with `{{resolve:`.
 
 ## Set a permissions boundary
 
@@ -70,7 +99,7 @@ creates a role:
 
 ```toml components/api.toml
 [vars]
-permissions_boundary_arn = "{{ .nuon.install_stack.outputs.workload_boundary_arn }}"
+boundary_arn = "{{.nuon.install_stack.outputs.workload_boundary_arn}}"
 ```
 
 Then set it on each role:
@@ -78,7 +107,7 @@ Then set it on each role:
 ```hcl main.tf
 resource "aws_iam_role" "api" {
   name                 = "${var.install_id}-api"
-  permissions_boundary = var.permissions_boundary_arn
+  permissions_boundary = var.boundary_arn
   # ...
 }
 ```
@@ -106,7 +135,7 @@ The stack outputs each ARN by name:
 
 ```toml components/api.toml
 [vars]
-permissions_boundary_arn = "{{ .nuon.install_stack.outputs.workload_boundary_arns.app }}"
+boundary_arn = "{{.nuon.install_stack.outputs.workload_boundary_arns.app}}"
 ```
 
 In a boundary file, write `{{.nuon.install.id}}` for the install ID and `${nuon:VpcId}` for the install's VPC ID.
@@ -119,9 +148,18 @@ The compile fails if a boundary:
 - connects to every database user with `rds-db:connect` instead of naming one,
 - allows creating or changing IAM roles, users or policies.
 
-To pin an existing resource, use an exact `StringEquals` condition on its tag, such as `aws:ResourceTag/install.nuon.co/id`.
-`aws:RequestTag` only counts for what an action creates, and other condition keys don't count. A few actions that AWS
-can't scope, such as attaching a node's network interface, are allowed in the stack's region only.
+To pin an existing resource, use an exact match on its install tag. Other condition keys don't count, and
+`aws:RequestTag` only counts for resources that the action creates:
+
+```json
+"Condition": {
+  "StringEquals": {
+    "aws:ResourceTag/install.nuon.co/id": "{{.nuon.install.id}}"
+  }
+}
+```
+
+A few actions that AWS can't scope, such as attaching a node's network interface, are allowed in the stack's region only.
 
 When you declare boundaries, the install roles get a deny policy instead of a boundary. It stops them from changing
 themselves, their policies, the boundaries or the install stack, and from creating a role without one of your boundaries.
@@ -173,10 +211,11 @@ resource_tag_domain = "example.com"
 | `runner.nuon.co/id` | `runner.example.com/id` |
 | `runner.nuon.co/assumable` | `runner.example.com/assumable` |
 
-Use the same key in your Terraform, Helm charts and policy conditions. `runner_nested_template_url` must point at a
-Marketplace runner template that accepts `InstallTagKey`, `RunnerIdTagKey` and `RunnerAssumableTagKey`. The
-`nuon_install_id` tag is no longer added. `network.nuon.co/domain` stays on the runner security group, because sandboxes
-look it up by that tag.
+Then use the same tag in your Terraform, Helm charts and policy conditions. Two more things change:
+
+- The runner template must accept custom tags. `asg-marketplace` does from v0.10.0.
+- Nuon stops adding the older `nuon_install_id` tag. The `network.nuon.co/domain` tag on the runner's security group stays,
+  because sandboxes look it up.
 
 ## Name resources after the install
 
@@ -207,16 +246,21 @@ launch_inputs = ["client_id", "bootstrap_token"]
 root_domain = "{{ .nuon.install.id }}.example.com"
 ```
 
-**With `launch_inputs`, the install pauses** once the stack and runner are up. The buyer chooses **Launch your software**
-in AWS Marketplace and enters the values, and Nuon deploys the sandbox and components. If the deploy fails, the page asks
-for the values again and starts a new one. You can also set the inputs and reprovision the install yourself. The page
-then shows the progress instead of the form.
+### How launch inputs work
 
-**The stack keeps the value it was launched with**, including a default. A value used in an IAM policy can't contain `*`,
-`?`, `$`, braces, quotes or backslashes.
+1. The install pauses once the stack and the runner are up.
+2. The buyer chooses **Launch your software** in AWS Marketplace and enters the values.
+3. Nuon deploys the sandbox and components.
 
-**Don't branch on whether an input is set** in the stack or permissions config. The template is compiled once for all
-buyers, so the condition always takes the branch for a set input. Use `stack_input_defaults` instead.
+If the deploy fails, the page asks for the values again and starts a new one. You can also set the inputs yourself and
+reprovision the install. The page then shows the progress instead of the form.
+
+### Things to know
+
+- **The stack keeps the value it was launched with**, including a default.
+- **Keep policy values simple.** A value used in an IAM policy can't contain `*`, `?`, `$`, braces, quotes or backslashes.
+- **Don't branch on whether an input is set** in the stack or permissions config. The template is compiled once for all
+  buyers, so the condition always acts as if the input is set. Use `stack_input_defaults` instead.
 
 ## Check your Terraform and Helm charts
 
@@ -233,7 +277,7 @@ Any value works, as long as the plan and the manifests both use it.
 terraform plan -out plan.bin -var install_id=inlexample
 terraform show -json plan.bin > plan.json
 
-helm template my-chart ./chart -f values.yaml > manifests.yaml
+helm template my-chart ./chart > manifests.yaml
 ```
 
 </Step>
@@ -246,7 +290,7 @@ nuon marketplace check \
   --manifests manifests.yaml
 ```
 
-Repeat `--plan` and `--manifests` to check more files. If you set `resource_tag_domain`, pass it with `--tag-domain`.
+To check more files, repeat the plan and manifests flags. If you use your own tag domain, add `--tag-domain example.com`.
 
 </Step>
 <Step title="Fix what it finds">

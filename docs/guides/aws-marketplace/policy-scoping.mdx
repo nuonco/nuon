@@ -25,7 +25,7 @@ If you set [`resource_tag_domain`](/guides/aws-marketplace/prepare-your-app#use-
 
 | Kind of action | What it needs |
 | --- | --- |
-| **Create**: `Create*`, `Run*`, `Register*`, `Import*`, `Allocate*`, `Request*`, and `Put*` actions that create a resource, such as `events:PutRule` | The install tag on the request, in the stack's region |
+| **Create**, [listed below](#actions-that-count-as-create) | The install tag on the request, in the stack's region |
 | **Change or delete** | The install tag on the resource |
 | **Describe and List** | Nothing. Allowed on every resource in the region. |
 | **Reads that return contents**, [listed below](#reads-that-return-contents) | The install tag on the resource, or a matching name |
@@ -40,6 +40,11 @@ Some services go by name instead of tag:
 | CloudWatch log streams | Belong to a log group whose name contains the install ID |
 
 IAM goes by name because AWS can't tell tagging a new role apart from tagging an existing one.
+
+### Actions that count as create
+
+- Actions that start with Create, Run, Register, Import, Allocate or Request.
+- Put actions that create a resource, such as `events:PutRule`.
 
 ### Reads that return contents
 

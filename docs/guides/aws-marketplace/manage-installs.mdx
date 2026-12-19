@@ -20,7 +20,8 @@ Buyers must **update** the stack, not delete it and launch again. Deleting it un
 Get an update link for the install from the Nuon API:
 
 ```bash
-curl "https://api.nuon.co/v1/installs/<install id>/aws-marketplace-template" \
+curl \
+  "https://api.nuon.co/v1/installs/$INSTALL_ID/aws-marketplace-template" \
   -H "Authorization: Bearer $NUON_API_TOKEN" \
   -H "X-Nuon-Org-ID: $NUON_ORG_ID"
 ```
@@ -66,8 +67,11 @@ emails. For example:
 | During the grace period | Nuon uninstalls the app right away |
 | After Nuon has uninstalled the app | The stack deletes in minutes |
 
-Uninstalling uses the deprovision role, so a Marketplace stack always creates it. `EnableRunnerDeprovision` only accepts
-`true`, and `enabled_in_stack = false` has no effect on that role. The provision and maintenance roles stay optional.
+<Accordion title="The deprovision role">
+Uninstalling uses the deprovision role, so a Marketplace stack always creates it. You can't turn it off, either with the
+`EnableRunnerDeprovision` parameter or with `enabled_in_stack` in your config. The provision and maintenance roles stay
+optional.
 
-If a stack was launched from an earlier template with the deprovision role turned off, update it to the current template
-with `EnableRunnerDeprovision` set to `true` before deleting it.
+A stack launched from an earlier template may have the role turned off. Before deleting it, update it to the current
+template and set `EnableRunnerDeprovision` to `true`.
+</Accordion>

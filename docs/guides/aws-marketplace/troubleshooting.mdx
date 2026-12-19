@@ -21,7 +21,7 @@ again. The role trusts the existing provider.
 ### The seller connection stops working with InvalidIdentityToken
 
 The IAM OIDC provider or the role from the connection's setup was deleted, or AWS can't reach your control plane. Open the
-connection's setup in the dashboard and apply it again, then run `nuon cloud-connections verify <connection id>`.
+connection's setup in the dashboard and apply it again, then run `nuon cloud-connections verify CONNECTION_ID`.
 
 If your control plane is behind an IP allowlist, see
 [below](#the-control-plane-is-behind-an-ip-allowlist).
@@ -48,7 +48,10 @@ The Marketplace runner template starts from the image in your container add-on, 
 publish the template again:
 
 ```bash
-nuon marketplace release --version 1.0.0 --runner --aws-profile seller
+nuon marketplace release \
+  --version 1.0.0 \
+  --runner \
+  --aws-profile seller
 ```
 
 ### AWS rejected the template
@@ -65,7 +68,7 @@ resubmits one that AWS rejected.
 AWS runs one change set per product at a time. Follow the running one, then try again:
 
 ```bash
-nuon marketplace change-set <change set id> --wait
+nuon marketplace change-set CHANGE_SET_ID --wait
 ```
 
 ### DetailsDocument is not valid

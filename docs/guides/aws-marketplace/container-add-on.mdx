@@ -64,8 +64,12 @@ read the add-on. Existing buyers must [update their stack](/guides/aws-marketpla
 Sign in to your private source registries with Docker, then preview the release:
 
 ```bash
-nuon marketplace release --version 1.4.0 --app-images --runner \
-  --aws-profile seller --dry-run
+nuon marketplace release \
+  --version 1.4.0 \
+  --app-images \
+  --runner \
+  --aws-profile seller \
+  --dry-run
 ```
 
 Run it again without `--dry-run` to publish. The command waits for the AWS scan, for up to two hours by default. Change
@@ -102,7 +106,10 @@ Marketplace installs run the runner version you last released to the add-on, not
 control plane, release the new runner too:
 
 ```bash
-nuon marketplace release --version 1.4.1 --runner --aws-profile seller
+nuon marketplace release \
+  --version 1.4.1 \
+  --runner \
+  --aws-profile seller
 ```
 
 Nuon points your installs at the new version only after AWS has published it. Each runner switches the next time its
@@ -112,7 +119,10 @@ If the scan fails or the command times out, your installs keep their current run
 finish with the command that the error prints:
 
 ```bash
-nuon marketplace release --record-only --runner-tag 0.19.700 --aws-profile seller
+nuon marketplace release \
+  --record-only \
+  --runner-tag 0.19.700 \
+  --aws-profile seller
 ```
 
 This checks that the version is published, so the AWS profile also needs `aws-marketplace:DescribeEntity`. It's safe to
@@ -122,7 +132,6 @@ run a release again with the same runner tag.
 
 AWS Marketplace expects your usage instructions to list everything an install downloads from elsewhere.
 
-- **The runner** installs `docker`, `jq`, `polkit` and `amazon-cloudwatch-agent` from the Amazon Linux repositories at
-  boot. Its binary and boot script are in the runner image.
+- **The runner** installs Docker, jq, polkit and the CloudWatch agent from the Amazon Linux repositories at boot. Its binary and boot script are in the runner image.
 - **Your app** may download more, such as a Helm chart from a public repository, or an image that isn't one of your
   components. Check your components and sandbox.

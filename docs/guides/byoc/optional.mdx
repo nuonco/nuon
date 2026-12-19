@@ -301,7 +301,7 @@ Set `OIDC_ISSUER_URL` before you create AWS or Azure connections. Cloud trust po
 
 `MARKETPLACE_PUBLIC_URL` does not update what is already in AWS. After you set or change it:
 
-1. Apply the [seller connection](/guides/aws-marketplace/quickstart#set-up-the-listing) setup again, so AWS sends agreement events to the new host.
+1. Apply the [seller connection](/guides/aws-marketplace#create-the-seller-cloud-connection) setup again, so AWS sends agreement events to the new host.
 2. Stage and submit the Quick Launch template again, so new installs run the agreement check against the new host. The listing's fulfillment and launch URLs change the next time Nuon updates the listing.
 
 A stack's phone home and uninstall callbacks use neither variable. They go to `public_api_url` in the app's `runner.toml`, or to `PUBLIC_API_URL` when that is not set. If the public API is private, set `public_api_url` to your runner API URL and publish the template again. Stacks launched from an earlier template keep the URLs they were launched with until they are updated.

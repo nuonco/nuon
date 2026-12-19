@@ -50,7 +50,7 @@ The command prints a setup link. Open it, then deploy the CloudFormation templat
 When the stack is complete, verify the connection:
 
 ```bash
-nuon cloud-connections verify <connection id>
+nuon cloud-connections verify CONNECTION_ID
 ```
 
 If the stack fails on `NuonOIDCProvider`, see
@@ -76,17 +76,17 @@ Replace the example's `aws_marketplace.toml` with this. Use your own IDs, bucket
 container_product_id       = "prod-abcdef0123456789a"
 repository_prefix          = "acme/enterprise"
 seller_cloud_connection_id = "clc0123456789abcdef0123456"
-package_bucket_name        = "nuon-marketplace-123456789012-clc0123456789abcdef0123456"
+package_bucket_name        = "nuon-marketplace-..."
 package_bucket_region      = "us-east-1"
 
 [listing]
 title             = "Acme Enterprise"
-short_description = "Acme Enterprise, deployed into your AWS account."
-long_description  = "Acme Enterprise runs in your own AWS account and is managed by Acme."
-logo_url          = "https://acme-assets.s3.amazonaws.com/logo.png"
+short_description = "Acme in your AWS account."
+long_description  = "Runs in your account, managed by Acme."
+logo_url          = "https://acme.s3.amazonaws.com/logo.png"
 highlights        = ["Runs in your AWS account"]
 categories        = ["Infrastructure Software"]
-support           = "Email support@example.com with your AWS account ID."
+support           = "Email support@example.com."
 eula              = "standard"
 visibility        = "limited"
 allowlist         = ["111122223333"]
@@ -114,7 +114,7 @@ Sync through an [app branch](/guides/app-branches): add a branch file, run this 
 branch.
 
 ```bash
-nuon branches sync --file <branch file>
+nuon branches sync --file branches/main.toml
 ```
 
 Wait until the config has synced and the components have built.
@@ -125,7 +125,10 @@ Wait until the config has synced and the components have built.
 Copy the runner image into the add-on. Use an AWS profile that can push to its repositories.
 
 ```bash
-nuon marketplace release --version 1.0.0 --runner --aws-profile seller
+nuon marketplace release \
+  --version 1.0.0 \
+  --runner \
+  --aws-profile seller
 ```
 
 The command returns when AWS has scanned and published the version. Do this before the next step, because the template
