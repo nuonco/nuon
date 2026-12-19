@@ -662,6 +662,8 @@ type TransitionRunnerStatusRequest struct {
 	SkipIfDisabled    bool
 	Metadata          map[string]any
 	OnlyIfStatus      *app.RunnerStatus
+	// UnlessInstallProcessActive drops a decision made before the install process recovered.
+	UnlessInstallProcessActive bool
 }
 
 func (a *Activities) TransitionRunnerStatus(ctx context.Context, req TransitionRunnerStatusRequest) (bool, error) {
@@ -679,6 +681,17 @@ func (a *Activities) TransitionRunnerStatus(ctx context.Context, req TransitionR
 		}
 		if req.OnlyIfStatus != nil && runner.Status != *req.OnlyIfStatus {
 			return nil
+		}
+		if req.UnlessInstallProcessActive {
+			var process app.RunnerProcess
+			err := tx.Where(app.RunnerProcess{RunnerID: req.RunnerID, Type: app.RunnerProcessTypeInstall}).
+				Order("created_at DESC").First(&process).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return errors.Wrap(err, "unable to get current install process")
+			}
+			if err == nil && process.ProcessStatus() == app.RunnerProcessStatusActive {
+				return nil
+			}
 		}
 
 		statusMatches := runner.Status == req.Status &&
