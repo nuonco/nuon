@@ -1,0 +1,289 @@
+---
+title: "Host your own AWS Marketplace pages"
+sidebarTitle: "Host your own pages"
+description: "Replace Nuon's AWS Marketplace setup and launch pages with your own, backed by the Nuon API."
+keywords: ["fulfillment_url", "launch_url", "aws-marketplace/enroll", "aws-marketplace/launch", "Marketplace Signup role", "custom fulfillment page", "x-amzn-marketplace-token"]
+---
+
+By default, buyers set up and launch your app on pages that Nuon hosts. You can replace either page with your own, so
+buyers stay on your site.
+
+You build the page. Nuon still does the work behind it: it verifies the subscription with AWS, creates the install and
+deploys the app. Each page needs one Nuon API endpoint.
+
+| Page | What the buyer does there | Endpoint |
+| --- | --- | --- |
+| **Setup** | Picks a region after subscribing | `enroll` |
+| **Launch** | Follows the deploy after launching the stack | `launch` |
+
+You can replace one and keep Nuon's page for the other.
+
+## Connect your backend
+
+<Steps>
+<Step title="Create a service account">
+
+Create a [service account](/concepts/service-accounts) and give it the **Marketplace Signup** role for this app. The role
+can only call these two endpoints, so a leaked token can't change your app or read its installs.
+
+</Step>
+<Step title="Add your URLs">
+
+Set one or both, sync, then run `nuon marketplace stage --submit` to update the listing.
+
+```toml aws_marketplace.toml
+fulfillment_url = "https://app.example.com/marketplace/setup"
+launch_url      = "https://app.example.com/marketplace/launch"
+```
+
+Use full HTTPS URLs, without credentials or a fragment.
+
+</Step>
+<Step title="Accept the form from AWS">
+
+AWS Marketplace opens both pages with a form POST that identifies the buyer. Pass its three fields to Nuon:
+
+| Form field from AWS | Send to Nuon as |
+| --- | --- |
+| `x-amzn-marketplace-token` | `registration_token` |
+| `x-amzn-marketplace-agreement-id` | `agreement_id` |
+| `x-amzn-marketplace-product-id` | `product_id` |
+
+Turn off CSRF checks for these two routes, because the POST comes from AWS. Keep the values for as long as the buyer is on
+the page. You send them with every call.
+
+</Step>
+</Steps>
+
+<Warning>
+Call Nuon from your backend, never from the browser. Treat the AWS token like a password: don't log it or put it in a URL.
+</Warning>
+
+## Build the setup page
+
+Call `enroll` when the page opens. The response tells you what to show next.
+
+<CodeGroup>
+
+```bash Request
+curl -X POST \
+  "https://api.nuon.co/v1/apps/$NUON_APP_ID/aws-marketplace/enroll" \
+  -H "Authorization: Bearer $NUON_API_TOKEN" \
+  -H "X-Nuon-Org-ID: $NUON_ORG_ID" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "registration_token": "<token from AWS>",
+    "agreement_id": "agmt-0123456789abcdef",
+    "product_id": "prod-0123456789abcdef0"
+  }'
+```
+
+```json Response
+{
+  "status": "region_required",
+  "account_id": "111122223333",
+  "agreement_id": "agmt-0123456789abcdef",
+  "product_id": "prod-0123456789abcdef0",
+  "regions": [
+    { "code": "us-east-1", "name": "US East (N. Virginia)" },
+    { "code": "us-west-2", "name": "US West (Oregon)" }
+  ],
+  "inputs": [
+    {
+      "name": "root_domain",
+      "label": "Root domain",
+      "required": true,
+      "sensitive": false
+    }
+  ]
+}
+```
+
+</CodeGroup>
+
+### Show the right screen
+
+| Status | What to show | What happens next |
+| --- | --- | --- |
+| `addon_required` | A link to subscribe to the container add-on, from `add_on_url` | Call again every 20 seconds |
+| `region_required` | A form with the regions and inputs from the response | [Create the install](#create-the-install) |
+| `setup_incomplete` | A link to AWS, from `launch_url`, to finish the permissions step | Call again every 20 seconds |
+| `pending` | A loading state | Call again every 5 seconds |
+| `ready` | [The launch instructions](#send-the-buyer-to-aws) | The buyer goes to AWS |
+| `ended` | That the subscription ended, and a link to delete the stack, from `stack_url` | Stop |
+
+Keep calling until the status is `ready`. Until then, AWS doesn't have what it needs to launch the stack.
+
+### Create the install
+
+When the buyer submits the form, call `enroll` again and add their choices:
+
+```json
+{
+  "registration_token": "<token from AWS>",
+  "agreement_id": "agmt-0123456789abcdef",
+  "product_id": "prod-0123456789abcdef0",
+  "region": "us-west-2",
+  "inputs": { "root_domain": "apps.example.com" }
+}
+```
+
+Send only regions and inputs from the last response. Nuon rejects anything else with a 400.
+
+### Send the buyer to AWS
+
+When the status is `ready`, the response has the three things the buyer needs:
+
+```json
+{
+  "status": "ready",
+  "install_id": "inl0123456789abcdef0123456",
+  "region": "us-west-2",
+  "stack_name": "nuon-install-89abcdef",
+  "launch_url": "https://console.aws.amazon.com/marketplace/..."
+}
+```
+
+Show the region and the stack name with copy buttons, and link to the launch URL. Tell the buyer to enter **both** in AWS.
+The launch doesn't work with another region.
+
+## Build the launch page
+
+AWS opens this page when the buyer chooses **Launch your software**, after the stack is up. Call `launch` with the same three
+values as before.
+
+<CodeGroup>
+
+```bash Request
+curl -X POST \
+  "https://api.nuon.co/v1/apps/$NUON_APP_ID/aws-marketplace/launch" \
+  -H "Authorization: Bearer $NUON_API_TOKEN" \
+  -H "X-Nuon-Org-ID: $NUON_ORG_ID" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "registration_token": "<token from AWS>",
+    "agreement_id": "agmt-0123456789abcdef",
+    "product_id": "prod-0123456789abcdef0"
+  }'
+```
+
+```json Response
+{
+  "status": "ready",
+  "install_id": "inl0123456789abcdef0123456",
+  "region": "us-west-2",
+  "steps": [
+    { "label": "Connect to your AWS account", "status": "done" },
+    { "label": "Set up networking and DNS", "status": "done" },
+    { "label": "Deploy your app (3 of 3 parts)", "status": "done" }
+  ],
+  "app_url": "https://app.example.com"
+}
+```
+
+</CodeGroup>
+
+### Follow the deploy
+
+| Status | What to show | What happens next |
+| --- | --- | --- |
+| `install_not_found` | A link back to your setup page | Stop |
+| `stack_pending` | The steps from the response | Call again every 20 seconds |
+| `inputs_required` | A form with the inputs from the response | [Send the inputs](#ask-for-launch-inputs) |
+| `deploying` | The steps from the response | Call again every 20 seconds |
+| `ready` | A link to the app, from `app_url` | Done |
+| `failed` | The steps, and how to contact your support | Stop |
+| `ended` | That the subscription ended, and a link to delete the stack, from `stack_url` | Stop |
+
+Each step has a label and a status: pending, done or failed. A private app has no `app_url`, so show that it's running
+instead of a link.
+
+### Ask for launch inputs
+
+You only see `inputs_required` if your app has [launch inputs](/guides/aws-marketplace/prepare-your-app#collect-inputs-from-buyers).
+Show a password field for inputs marked sensitive. If your backend already knows a value, such as a one-time token, you can
+fill it in yourself.
+
+Send the values with the next call, which starts the deploy:
+
+```json
+{
+  "registration_token": "<token from AWS>",
+  "agreement_id": "agmt-0123456789abcdef",
+  "product_id": "prod-0123456789abcdef0",
+  "inputs": {
+    "client_id": "acme",
+    "bootstrap_token": "<one-time token>"
+  }
+}
+```
+
+<Warning>
+Send the inputs once, when the buyer submits the form. Don't include them when you check the status. If a deploy fails, the
+status goes back to `inputs_required`, and sending inputs starts a new deploy every time.
+</Warning>
+
+## Example backend
+
+Both pages share one small client. This example is TypeScript, and works with any framework that gives you the posted form.
+
+```ts marketplace.ts
+const APP_ID = process.env.NUON_APP_ID;
+const BASE = `https://api.nuon.co/v1/apps/${APP_ID}/aws-marketplace`;
+
+async function callNuon(
+  endpoint: "enroll" | "launch",
+  form: FormData,
+  extra: object,
+) {
+  const res = await fetch(`${BASE}/${endpoint}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.NUON_API_TOKEN}`,
+      "X-Nuon-Org-ID": process.env.NUON_ORG_ID!,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      registration_token: form.get("x-amzn-marketplace-token"),
+      agreement_id: form.get("x-amzn-marketplace-agreement-id"),
+      product_id: form.get("x-amzn-marketplace-product-id"),
+      ...extra,
+    }),
+  });
+  if (!res.ok) throw new Error(`${endpoint} failed: ${res.status}`);
+  return res.json();
+}
+
+// POST /marketplace/setup
+export function setup(form: FormData) {
+  const region = form.get("region");
+  const extra = region ? { region, inputs: readInputs(form) } : {};
+  return callNuon("enroll", form, extra);
+}
+
+// POST /marketplace/launch
+export function launch(form: FormData) {
+  const submitted = form.has("submitted");
+  const extra = submitted ? { inputs: readInputs(form) } : {};
+  return callNuon("launch", form, extra);
+}
+
+// Your form names each app input "input.<name>".
+function readInputs(form: FormData) {
+  const inputs: Record<string, string> = {};
+  for (const [key, value] of form) {
+    if (key.startsWith("input.")) inputs[key.slice(6)] = String(value);
+  }
+  return inputs;
+}
+```
+
+## Before you go live
+
+Test both pages with a [limited listing](/guides/aws-marketplace/quickstart), and check that:
+
+- both routes accept a POST from AWS without a CSRF token,
+- the API token never reaches the browser, and the AWS token never reaches your logs,
+- you show the account ID that Nuon returns, not one sent by the browser,
+- the setup page keeps checking until the status is `ready`,
+- the buyer can see and copy the region and the stack name.

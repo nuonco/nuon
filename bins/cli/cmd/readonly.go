@@ -94,7 +94,7 @@ func guardReadOnly(cmd *cobra.Command) error {
 		return nil
 	}
 	switch cmd.CommandPath() {
-	case "nuon apps bundles wait", "nuon apps bundles download", "nuon marketplace listing status", "nuon marketplace change-set", "nuon marketplace package":
+	case "nuon apps bundles wait", "nuon apps bundles download", "nuon marketplace listing status", "nuon marketplace change-set", "nuon marketplace package", "nuon marketplace check":
 		return nil
 	}
 

@@ -1,0 +1,77 @@
+---
+title: "Manage AWS Marketplace installs"
+sidebarTitle: "Manage installs"
+description: "Update a buyer's Quick Launch stack, and know what happens when a buyer cancels or deletes the stack."
+keywords: ["update Quick Launch stack", "marketplace cancellation", "grace_period", "delete Quick Launch stack", "MPS3KeyPrefix", "EnableRunnerDeprovision"]
+---
+
+A Marketplace install works like any other install, and has the `aws-marketplace` label in the dashboard. Two things
+differ: the buyer owns the CloudFormation stack, and the subscription decides how long the install lives.
+
+## Update a buyer's stack
+
+App and sandbox changes deploy as usual. A new [Quick Launch template](/guides/aws-marketplace/publish#publish-a-template)
+reaches an existing install only when the buyer updates their stack.
+
+<Warning>
+Buyers must **update** the stack, not delete it and launch again. Deleting it uninstalls the app.
+</Warning>
+
+Get an update link for the install from the Nuon API:
+
+```bash
+curl \
+  "https://api.nuon.co/v1/installs/$INSTALL_ID/aws-marketplace-template" \
+  -H "Authorization: Bearer $NUON_API_TOKEN" \
+  -H "X-Nuon-Org-ID: $NUON_ORG_ID"
+```
+
+The response has the template revision the stack runs. If there's a newer one, it also has a CloudFormation console link
+that the buyer opens to update.
+
+Send buyers this link rather than the template URL. It also sets the `MPS3KeyPrefix` parameter. CloudFormation otherwise
+keeps the old value, and the stack's nested templates don't change.
+
+## When a buyer cancels
+
+1. **The agreement ends.** Nuon suspends the install right away.
+2. **The grace period runs.** It's 7 days by default.
+3. **Nuon uninstalls the app.**
+4. **The buyer deletes the CloudFormation stack.** Nuon can't do this, because the buyer owns it.
+
+A buyer who subscribes again gets a new install.
+
+Set the grace period as a duration of at least one minute:
+
+```toml aws_marketplace.toml
+grace_period = "72h"
+```
+
+### Tell buyers to delete the stack
+
+Until the buyer deletes the stack, its runner instance, NAT gateway and two Elastic IP addresses keep running, and the
+buyer pays for them. AWS allows five Elastic IP addresses per region by default, so old stacks can also stop a new one
+from launching.
+
+Nuon's setup and launch pages tell buyers this. Repeat it in your listing's usage instructions and your cancellation
+emails. For example:
+
+> After you cancel, delete the CloudFormation stack in your AWS account. It keeps running, and you keep paying for it,
+> until you delete it.
+
+## When a buyer deletes the stack
+
+| When | What happens |
+| --- | --- |
+| The subscription is active | Nuon uninstalls the app, then the stack finishes deleting |
+| During the grace period | Nuon uninstalls the app right away |
+| After Nuon has uninstalled the app | The stack deletes in minutes |
+
+<Accordion title="The deprovision role">
+Uninstalling uses the deprovision role, so a Marketplace stack always creates it. You can't turn it off, either with the
+`EnableRunnerDeprovision` parameter or with `enabled_in_stack` in your config. The provision and maintenance roles stay
+optional.
+
+A stack launched from an earlier template may have the role turned off. Before deleting it, update it to the current
+template and set `EnableRunnerDeprovision` to `true`.
+</Accordion>

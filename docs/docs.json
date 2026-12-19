@@ -185,7 +185,21 @@
                   "guides/provision-stacks-with-terraform-module",
                   "guides/provision-stacks-with-terraform",
                   "guides/provision-stacks-with-spacelift",
-                  "guides/aws-marketplace"
+                  {
+                    "group": "AWS Marketplace",
+                    "pages": [
+                      "guides/aws-marketplace",
+                      "guides/aws-marketplace/quickstart",
+                      "guides/aws-marketplace/prepare-your-app",
+                      "guides/aws-marketplace/publish",
+                      "guides/aws-marketplace/container-add-on",
+                      "guides/aws-marketplace/manage-installs",
+                      "guides/aws-marketplace/custom-pages",
+                      "guides/aws-marketplace/policy-scoping",
+                      "guides/aws-marketplace/troubleshooting"
+                    ],
+                    "expanded": false
+                  }
                 ],
                 "expanded": false
               },
