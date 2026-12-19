@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.temporal.io/sdk/workflow"
+	"go.uber.org/zap"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/routing"
@@ -44,7 +45,8 @@ func (a *Activities) ResolveMarketplaceSandboxArtifact(ctx context.Context, req 
 	}
 	if build.MarketplaceRepository == "" && !build.MarketplaceScanFailed {
 		if err := a.refreshMarketplaceImageScan(ctx, &install, build.MarketplaceChangeSetID); err != nil {
-			return nil, fmt.Errorf("unable to refresh AWS Marketplace scan: %w", err)
+			a.l.Warn("unable to refresh AWS Marketplace scan", zap.String("sandbox_build_id", build.ID), zap.Error(err))
+			return &ResolveMarketplaceOCIArtifactResponse{Pending: true, ChangeSetID: build.MarketplaceChangeSetID, RefreshError: err.Error()}, nil
 		}
 		if build, err = load(); err != nil {
 			return nil, err

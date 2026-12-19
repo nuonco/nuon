@@ -19,6 +19,7 @@ import (
 func TestWaitForMarketplaceSandboxArtifact(t *testing.T) {
 	pending := &ResolveMarketplaceOCIArtifactResponse{Pending: true, ChangeSetID: "cs-1"}
 	published := &ResolveMarketplaceOCIArtifactResponse{CopySource: true, Outputs: state.OCIArtifactOutputs{Repository: "709825985650.dkr.ecr.us-east-1.amazonaws.com/acme/nuon-sandbox", Digest: "sha256:abc"}}
+	unreachable := &ResolveMarketplaceOCIArtifactResponse{Pending: true, ChangeSetID: "cs-1", RefreshError: "InvalidIdentityToken"}
 	for name, tc := range map[string]struct {
 		responses []*ResolveMarketplaceOCIArtifactResponse
 		statuses  int
@@ -26,6 +27,8 @@ func TestWaitForMarketplaceSandboxArtifact(t *testing.T) {
 		wantErr   string
 	}{
 		"waits out a long scan":      {append(repeatResponse(pending, 60), published), 2, true, ""},
+		"rides out failed checks":    {append(append(repeatResponse(unreachable, 19), pending), append(repeatResponse(unreachable, 19), published)...), 2, true, ""},
+		"seller stays unreachable":   {repeatResponse(unreachable, 20), 1, false, "unable to check the AWS Marketplace scan for sandbox run run: InvalidIdentityToken"},
 		"published already":          {[]*ResolveMarketplaceOCIArtifactResponse{published}, 0, true, ""},
 		"not released":               {[]*ResolveMarketplaceOCIArtifactResponse{{}}, 0, false, ""},
 		"scan ends without an image": {[]*ResolveMarketplaceOCIArtifactResponse{pending, {}}, 1, false, "without a published image for sandbox run run"},
