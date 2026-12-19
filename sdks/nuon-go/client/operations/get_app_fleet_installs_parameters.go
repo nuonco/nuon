@@ -80,11 +80,23 @@ type GetAppFleetInstallsParams struct {
 	*/
 	AppID string
 
+	/* AppliedRunID.
+
+	   match this branch run's applied config, __unknown__ for no record or __unlinked__ for no tracked run
+	*/
+	AppliedRunID *string
+
 	/* ComponentID.
 
 	   compare rollout on one component's applied config instead of the whole install
 	*/
 	ComponentID *string
+
+	/* ExcludeAppliedRunID.
+
+	   match known applied configs other than this branch run's config
+	*/
+	ExcludeAppliedRunID *string
 
 	/* Health.
 
@@ -123,6 +135,12 @@ type GetAppFleetInstallsParams struct {
 	   search by install name or ID
 	*/
 	Q *string
+
+	/* ResourceType.
+
+	   group distribution drill-down: component (requires component_id), sandbox or stack. Requires app_branch_id and app_branch_group. Rollout stays install-level.
+	*/
+	ResourceType *string
 
 	/* Rollout.
 
@@ -239,6 +257,17 @@ func (o *GetAppFleetInstallsParams) SetAppID(appID string) {
 	o.AppID = appID
 }
 
+// WithAppliedRunID adds the appliedRunID to the get app fleet installs params
+func (o *GetAppFleetInstallsParams) WithAppliedRunID(appliedRunID *string) *GetAppFleetInstallsParams {
+	o.SetAppliedRunID(appliedRunID)
+	return o
+}
+
+// SetAppliedRunID adds the appliedRunId to the get app fleet installs params
+func (o *GetAppFleetInstallsParams) SetAppliedRunID(appliedRunID *string) {
+	o.AppliedRunID = appliedRunID
+}
+
 // WithComponentID adds the componentID to the get app fleet installs params
 func (o *GetAppFleetInstallsParams) WithComponentID(componentID *string) *GetAppFleetInstallsParams {
 	o.SetComponentID(componentID)
@@ -248,6 +277,17 @@ func (o *GetAppFleetInstallsParams) WithComponentID(componentID *string) *GetApp
 // SetComponentID adds the componentId to the get app fleet installs params
 func (o *GetAppFleetInstallsParams) SetComponentID(componentID *string) {
 	o.ComponentID = componentID
+}
+
+// WithExcludeAppliedRunID adds the excludeAppliedRunID to the get app fleet installs params
+func (o *GetAppFleetInstallsParams) WithExcludeAppliedRunID(excludeAppliedRunID *string) *GetAppFleetInstallsParams {
+	o.SetExcludeAppliedRunID(excludeAppliedRunID)
+	return o
+}
+
+// SetExcludeAppliedRunID adds the excludeAppliedRunId to the get app fleet installs params
+func (o *GetAppFleetInstallsParams) SetExcludeAppliedRunID(excludeAppliedRunID *string) {
+	o.ExcludeAppliedRunID = excludeAppliedRunID
 }
 
 // WithHealth adds the health to the get app fleet installs params
@@ -314,6 +354,17 @@ func (o *GetAppFleetInstallsParams) WithQ(q *string) *GetAppFleetInstallsParams 
 // SetQ adds the q to the get app fleet installs params
 func (o *GetAppFleetInstallsParams) SetQ(q *string) {
 	o.Q = q
+}
+
+// WithResourceType adds the resourceType to the get app fleet installs params
+func (o *GetAppFleetInstallsParams) WithResourceType(resourceType *string) *GetAppFleetInstallsParams {
+	o.SetResourceType(resourceType)
+	return o
+}
+
+// SetResourceType adds the resourceType to the get app fleet installs params
+func (o *GetAppFleetInstallsParams) SetResourceType(resourceType *string) {
+	o.ResourceType = resourceType
 }
 
 // WithRollout adds the rollout to the get app fleet installs params
@@ -385,6 +436,23 @@ func (o *GetAppFleetInstallsParams) WriteToRequest(r runtime.ClientRequest, reg 
 		return err
 	}
 
+	if o.AppliedRunID != nil {
+
+		// query param applied_run_id
+		var qrAppliedRunID string
+
+		if o.AppliedRunID != nil {
+			qrAppliedRunID = *o.AppliedRunID
+		}
+		qAppliedRunID := qrAppliedRunID
+		if qAppliedRunID != "" {
+
+			if err := r.SetQueryParam("applied_run_id", qAppliedRunID); err != nil {
+				return err
+			}
+		}
+	}
+
 	if o.ComponentID != nil {
 
 		// query param component_id
@@ -397,6 +465,23 @@ func (o *GetAppFleetInstallsParams) WriteToRequest(r runtime.ClientRequest, reg 
 		if qComponentID != "" {
 
 			if err := r.SetQueryParam("component_id", qComponentID); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.ExcludeAppliedRunID != nil {
+
+		// query param exclude_applied_run_id
+		var qrExcludeAppliedRunID string
+
+		if o.ExcludeAppliedRunID != nil {
+			qrExcludeAppliedRunID = *o.ExcludeAppliedRunID
+		}
+		qExcludeAppliedRunID := qrExcludeAppliedRunID
+		if qExcludeAppliedRunID != "" {
+
+			if err := r.SetQueryParam("exclude_applied_run_id", qExcludeAppliedRunID); err != nil {
 				return err
 			}
 		}
@@ -499,6 +584,23 @@ func (o *GetAppFleetInstallsParams) WriteToRequest(r runtime.ClientRequest, reg 
 		if qQ != "" {
 
 			if err := r.SetQueryParam("q", qQ); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.ResourceType != nil {
+
+		// query param resource_type
+		var qrResourceType string
+
+		if o.ResourceType != nil {
+			qrResourceType = *o.ResourceType
+		}
+		qResourceType := qrResourceType
+		if qResourceType != "" {
+
+			if err := r.SetQueryParam("resource_type", qResourceType); err != nil {
 				return err
 			}
 		}

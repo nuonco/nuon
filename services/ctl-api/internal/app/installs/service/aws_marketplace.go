@@ -30,6 +30,7 @@ const (
 	AWSMarketplaceEnrollmentStatusSetupIncomplete AWSMarketplaceEnrollmentStatus = "setup_incomplete"
 	AWSMarketplaceEnrollmentStatusAddonRequired   AWSMarketplaceEnrollmentStatus = "addon_required"
 	AWSMarketplaceEnrollmentStatusRegionRequired  AWSMarketplaceEnrollmentStatus = "region_required"
+	AWSMarketplaceEnrollmentStatusEnded           AWSMarketplaceEnrollmentStatus = "ended"
 )
 
 // AWSMarketplaceEnrollment reports how far a Marketplace subscription got
@@ -50,6 +51,8 @@ type AWSMarketplaceEnrollment struct {
 	Regions []AWSMarketplaceRegion `json:"regions,omitempty"`
 	// AddOnURL is where the buyer subscribes to the container add-on while status is addon_required.
 	AddOnURL string `json:"add_on_url,omitempty"`
+	// StackURL is where the buyer deletes the stack while status is ended.
+	StackURL string `json:"stack_url,omitempty"`
 }
 
 type AWSMarketplaceRegion struct {
@@ -83,13 +86,18 @@ func marketplaceUserError(err error) error {
 		return stderr.ErrUser{Err: err, Description: "the AWS Marketplace registration token is invalid or expired"}
 	case errors.Is(err, awsmarketplace.ErrAgreementRejected):
 		return stderr.ErrAuthorization{Err: err, Description: "the AWS Marketplace agreement does not belong to this account or is not active"}
+	case errors.Is(err, errMarketplaceInstallOtherApp):
+		return stderr.ErrConflict{Err: err, Description: "this AWS Marketplace agreement is already set up by another app"}
 	}
 	return err
 }
 
+var errMarketplaceInstallOtherApp = errors.New("the agreement's install belongs to another app")
+
 // resolveMarketplaceSubscription trusts nothing in the request beyond the
 // registration token: the token names the buyer account, and the seller's
 // Agreement API confirms that account holds an active agreement for the product.
+// An agreement that has ended returns the subscription together with ErrAgreementEnded.
 func (s *service) resolveMarketplaceSubscription(ctx context.Context, candidates []*app.AppAWSMarketplaceConfig, token, agreementID, productID string) (*marketplaceSubscription, error) {
 	if token == "" || agreementID == "" || productID == "" {
 		return nil, stderr.ErrUser{
@@ -116,17 +124,21 @@ func (s *service) resolveMarketplaceSubscription(ctx context.Context, candidates
 		if err != nil {
 			return nil, err
 		}
-		if err := awsmarketplace.VerifySubscription(agreement, customer.AccountID, productID); err != nil {
-			return nil, err
-		}
-		return &marketplaceSubscription{
+		sub := &marketplaceSubscription{
 			cfg:         cfg,
 			seller:      seller,
 			accountID:   customer.AccountID,
 			licenseARN:  customer.LicenseArn,
 			agreementID: agreementID,
 			productID:   productID,
-		}, nil
+		}
+		if err := awsmarketplace.VerifySubscription(agreement, customer.AccountID, productID); err != nil {
+			if errors.Is(err, awsmarketplace.ErrAgreementEnded) {
+				return sub, err
+			}
+			return nil, err
+		}
+		return sub, nil
 	}
 	return nil, lastErr
 }
@@ -371,6 +383,9 @@ func (s *service) enrollMarketplaceSubscription(ctx *gin.Context, sub *marketpla
 		if err != nil {
 			return nil, fmt.Errorf("unable to reload install: %w", err)
 		}
+	}
+	if install.AppID != sub.cfg.AppID {
+		return nil, errMarketplaceInstallOtherApp
 	}
 	if err := s.ensureMarketplaceProvisioned(ctx, install, len(sub.cfg.LaunchInputs) > 0); err != nil {
 		return nil, err

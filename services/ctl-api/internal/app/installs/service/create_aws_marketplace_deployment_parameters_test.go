@@ -38,6 +38,15 @@ func TestAWSMarketplaceDeploymentParametersMarshalJSON(t *testing.T) {
 	require.Equal(t, "app.example.com", decoded["input_root_domain"])
 	require.Contains(t, decoded, "input_kms_identity_unique_id")
 	require.Equal(t, "", decoded["input_kms_identity_unique_id"])
+
+	keys := make([]string, 0, len(decoded))
+	for k := range decoded {
+		keys = append(keys, k)
+	}
+	require.ElementsMatch(t, []string{
+		"install_id", "runner_id", "phone_home_id", "region", "phone_home_token", "agreement_id",
+		"stack_inputs", "input_root_domain", "input_kms_identity_unique_id",
+	}, keys, "the buyer's secret carries only IDs, stack inputs and the scoped phone-home token")
 }
 
 func TestMarketplaceStackInputValues(t *testing.T) {

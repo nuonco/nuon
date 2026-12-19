@@ -33,6 +33,9 @@ const (
 	// ServiceAWSMarketplaceLaunchStatusDeploying captures enum value "deploying"
 	ServiceAWSMarketplaceLaunchStatusDeploying ServiceAWSMarketplaceLaunchStatus = "deploying"
 
+	// ServiceAWSMarketplaceLaunchStatusEnded captures enum value "ended"
+	ServiceAWSMarketplaceLaunchStatusEnded ServiceAWSMarketplaceLaunchStatus = "ended"
+
 	// ServiceAWSMarketplaceLaunchStatusFailed captures enum value "failed"
 	ServiceAWSMarketplaceLaunchStatusFailed ServiceAWSMarketplaceLaunchStatus = "failed"
 
@@ -54,7 +57,7 @@ var serviceAWSMarketplaceLaunchStatusEnum []any
 
 func init() {
 	var res []ServiceAWSMarketplaceLaunchStatus
-	if err := json.Unmarshal([]byte(`["deploying","failed","inputs_required","install_not_found","ready","stack_pending"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["deploying","ended","failed","inputs_required","install_not_found","ready","stack_pending"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

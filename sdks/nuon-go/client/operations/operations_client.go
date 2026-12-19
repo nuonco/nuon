@@ -169,6 +169,8 @@ type ClientService interface {
 
 	CompleteUserJourney(params *CompleteUserJourneyParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CompleteUserJourneyOK, error)
 
+	CopyAppAWSMarketplaceArtifact(params *CopyAppAWSMarketplaceArtifactParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CopyAppAWSMarketplaceArtifactOK, error)
+
 	CreateActionConfig(params *CreateActionConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateActionConfigCreated, error)
 
 	CreateActionWorkflowConfig(params *CreateActionWorkflowConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateActionWorkflowConfigCreated, error)
@@ -524,6 +526,8 @@ type ClientService interface {
 	GetAppFleet(params *GetAppFleetParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppFleetOK, error)
 
 	GetAppFleetInstalls(params *GetAppFleetInstallsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppFleetInstallsOK, error)
+
+	GetAppFleetResourceDistribution(params *GetAppFleetResourceDistributionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppFleetResourceDistributionOK, error)
 
 	GetAppInputConfig(params *GetAppInputConfigParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppInputConfigOK, error)
 
@@ -2332,6 +2336,52 @@ func (a *Client) CompleteUserJourney(params *CompleteUserJourneyParams, authInfo
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for CompleteUserJourney: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+CopyAppAWSMarketplaceArtifact copies a build artifact into the app s a w s marketplace container product
+
+Copies a Terraform, Helm, Kubernetes manifest or Pulumi build of the current Marketplace app config from Nuon's registry into the add-on's repository for that component, by digest and tagged with the build ID, using the seller cloud connection. `nuon marketplace release --app-images` calls this for every artifact target before it creates the version.
+*/
+func (a *Client) CopyAppAWSMarketplaceArtifact(params *CopyAppAWSMarketplaceArtifactParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CopyAppAWSMarketplaceArtifactOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewCopyAppAWSMarketplaceArtifactParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "CopyAppAWSMarketplaceArtifact",
+		Method:             "POST",
+		PathPattern:        "/v1/apps/{app_id}/aws-marketplace/artifacts/{build_id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &CopyAppAWSMarketplaceArtifactReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*CopyAppAWSMarketplaceArtifactOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for CopyAppAWSMarketplaceArtifact: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -10561,7 +10611,7 @@ func (a *Client) GetAppConflgV2(params *GetAppConflgV2Params, authInfo runtime.C
 /*
 GetAppFleet apps fleet summary branches and install groups
 
-Returns the app's installs grouped by app branch and install group, with counts per lane and the first installs of each group. Without filters, every app branch and configured install group is listed, including ones with no installs. Filters apply to counts and to the returned installs. Rollout compares each install's applied app config against the target run of its branch.
+Returns the app's installs grouped by app branch and install group, with counts per lane and the first installs of each group. Without filters, every app branch and configured install group is listed, including ones with no installs. Filters apply to counts and to the returned installs. Rollout compares each install's applied app config against its desired app config (app_config_id).
 */
 func (a *Client) GetAppFleet(params *GetAppFleetParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppFleetOK, error) {
 	// NOTE: parameters are not validated before sending
@@ -10647,6 +10697,52 @@ func (a *Client) GetAppFleetInstalls(params *GetAppFleetInstallsParams, authInfo
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GetAppFleetInstalls: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetAppFleetResourceDistribution applieds run distribution by resource in one install group
+
+Counts each resource once per matching install. Runs sharing an applied config share a bucket labeled by the newest tracking run. Returns the five largest buckets per resource, or all buckets when resource_type is set. Unknown means no applied config; unlinked means no matching tracked branch run.
+*/
+func (a *Client) GetAppFleetResourceDistribution(params *GetAppFleetResourceDistributionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAppFleetResourceDistributionOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAppFleetResourceDistributionParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetAppFleetResourceDistribution",
+		Method:             "GET",
+		PathPattern:        "/v1/apps/{app_id}/fleet/resource-distribution",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetAppFleetResourceDistributionReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAppFleetResourceDistributionOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetAppFleetResourceDistribution: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -15764,7 +15860,7 @@ func (a *Client) GetInstallLatestDeploy(params *GetInstallLatestDeployParams, au
 /*
 GetInstallOverview installs overview
 
-Returns branch tracking, config drift, and per-resource sync status for an install. The desired app branch run is the run that produced the install's selected app_config_id, and the applied app branch run is the run that produced the app config it last applied. runs_behind counts successful runs after the applied app branch run, up to and including the desired app branch run, excluding previews, no-config-change runs, and runs that reproduce the applied configuration. It is omitted when the desired app config has no recorded app branch run. successful_runs includes the newest 50 runs behind with their associated commits, ordered by run creation time. commits_behind and pending_commits are deprecated aliases of runs_behind and successful_runs. config_drift compares applied app config IDs for compatibility. resource_sync_status compares resources against the selected app config's builds and relevant inputs, separating changes not applied from state drift detected by scans.
+Returns branch tracking, config drift, and per-resource sync status for an install. The desired app branch run (desired_run) is the run that produced the install's selected app_config_id, and the applied app branch run (applied_run) is the run that produced the app config it last applied. runs_behind counts successful runs after the applied app branch run, up to and including the desired app branch run, excluding previews, no-config-change runs, and runs that reproduce the applied configuration. It is omitted when the desired app config has no recorded app branch run. successful_runs includes the newest 50 runs behind with their associated commits, ordered by run creation time. applied_commit, selected_commit, expected_commit, commits_behind, and pending_commits are deprecated aliases of applied_run, desired_run, desired_run, runs_behind, and successful_runs. config_drift compares applied app config IDs for compatibility. resource_sync_status compares resources against the selected app config's builds and relevant inputs, separating changes not applied from state drift detected by scans.
 */
 func (a *Client) GetInstallOverview(params *GetInstallOverviewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetInstallOverviewOK, error) {
 	// NOTE: parameters are not validated before sending

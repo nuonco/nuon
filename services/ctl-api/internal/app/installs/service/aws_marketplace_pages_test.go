@@ -58,19 +58,31 @@ func TestMarketplaceAppURLs(t *testing.T) {
 			"web": map[string]any{"outputs": map[string]any{
 				"domain": "app.acme.example.com",
 			}},
+			"db": map[string]any{"outputs": map[string]any{
+				"endpoint":      "acme-db.cluster-abc.us-east-1.rds.amazonaws.com",
+				"s3_endpoint":   "https://s3.us-east-1.amazonaws.com",
+				"lb_dns_url":    "acme-lb-123.us-east-1.elb.amazonaws.com",
+				"nlb_dns_url":   "acme-nlb-456.elb.us-east-1.amazonaws.com",
+				"gateway_url":   "https://abc123.execute-api.us-east-1.amazonaws.com",
+				"bucket_domain": "acme.s3.us-east-1.amazonaws.com",
+			}},
 		},
 		"sandbox": map[string]any{"outputs": map[string]any{
 			"nuon_dns": map[string]any{"public_domain": map[string]any{"name": "x"}},
+			"cluster": map[string]any{
+				"endpoint":        "https://B45486269F5E4D74.gr7.us-east-1.eks.amazonaws.com",
+				"oidc_issuer_url": "https://oidc.eks.us-east-1.amazonaws.com/id/B45486269F5E4D74",
+			},
 		}},
 	})
-	require.Equal(t, []string{"https://api.acme.example.com", "https://app.acme.example.com"}, urls)
+	require.Equal(t, []string{"https://api.acme.example.com", "https://app.acme.example.com", "https://abc123.execute-api.us-east-1.amazonaws.com", "https://acme-lb-123.us-east-1.elb.amazonaws.com", "https://acme-nlb-456.elb.us-east-1.amazonaws.com"}, urls)
 }
 
 func TestMarketplacePageTemplateEscapes(t *testing.T) {
 	enrollment := &AWSMarketplaceEnrollment{
 		Status: AWSMarketplaceEnrollmentStatusReady, InstallID: "inst123", AccountID: "111122223333",
 		AgreementID: "agmt-1", ProductID: "prod-a", Region: "us-west-2", StackName: "nuon-install-1",
-		LaunchURL: "https://aws.amazon.com/marketplace/launch?agreementId=agmt-1&productId=prod-a",
+		LaunchURL: "https://console.aws.amazon.com/marketplace/subscriptions/prod-a/launch?agreementId=agmt-1",
 	}
 	views := []*marketplacePage{
 		{View: "message", Title: "t", Message: "<script>alert(1)</script>"},
@@ -104,6 +116,25 @@ func TestMarketplacePageTemplateEscapes(t *testing.T) {
 	buf.Reset()
 	require.NoError(t, marketplacePageTemplate.Execute(&buf, views[2]))
 	require.Contains(t, buf.String(), `href="https://aws.amazon.com/marketplace/procurement?productId=prod-b"`)
+}
+
+func TestMarketplacePagesSayToDeleteTheStack(t *testing.T) {
+	for name, tc := range map[string]struct {
+		page marketplacePage
+		want bool
+	}{
+		"ready":     {marketplacePage{View: "ready"}, true},
+		"launched":  {marketplacePage{View: "launch", AppURL: "https://app.acme.example.com"}, true},
+		"deploying": {marketplacePage{View: "launch", Recheck: true}, false},
+		"failed":    {marketplacePage{View: "launch", Failed: true}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.page.Enrollment = &AWSMarketplaceEnrollment{StackName: "nuon-install-acme"}
+			var buf bytes.Buffer
+			require.NoError(t, marketplacePageTemplate.Execute(&buf, &tc.page))
+			require.Equal(t, tc.want, strings.Contains(buf.String(), "also delete the CloudFormation stack <code>nuon-install-acme</code>"))
+		})
+	}
 }
 
 func TestMarketplacePageWithoutSubscriptionDetails(t *testing.T) {

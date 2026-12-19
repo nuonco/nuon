@@ -13,6 +13,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/awsmarketplace"
 )
 
 type AWSMarketplaceLaunchStatus string
@@ -24,6 +25,7 @@ const (
 	AWSMarketplaceLaunchStatusDeploying       AWSMarketplaceLaunchStatus = "deploying"
 	AWSMarketplaceLaunchStatusFailed          AWSMarketplaceLaunchStatus = "failed"
 	AWSMarketplaceLaunchStatusReady           AWSMarketplaceLaunchStatus = "ready"
+	AWSMarketplaceLaunchStatusEnded           AWSMarketplaceLaunchStatus = "ended"
 )
 
 type AWSMarketplaceLaunchStepStatus string
@@ -59,6 +61,9 @@ type AWSMarketplaceLaunch struct {
 	Steps       []AWSMarketplaceLaunchStep `json:"steps,omitempty"`
 	Inputs      []AWSMarketplaceInput      `json:"inputs,omitempty"`
 	AppURL      string                     `json:"app_url,omitempty"`
+	// StackName and StackURL are the stack the buyer should delete while status is ended.
+	StackName string `json:"stack_name,omitempty"`
+	StackURL  string `json:"stack_url,omitempty"`
 }
 
 type LaunchAWSMarketplaceSubscriptionRequest struct {
@@ -264,6 +269,18 @@ func (s *service) LaunchAWSMarketplaceSubscription(ctx *gin.Context) {
 		return
 	}
 	sub, err := s.marketplaceAPISubscription(ctx, ctx.Param("app_id"), req.RegistrationToken, req.AgreementID, req.ProductID)
+	if sub != nil && errors.Is(err, awsmarketplace.ErrAgreementEnded) {
+		ended, err := s.endedMarketplaceEnrollment(ctx, sub)
+		if err != nil {
+			ctx.Error(marketplaceUserError(err))
+			return
+		}
+		ctx.JSON(http.StatusOK, &AWSMarketplaceLaunch{
+			Status: AWSMarketplaceLaunchStatusEnded, InstallID: ended.InstallID, AccountID: ended.AccountID, AgreementID: ended.AgreementID,
+			ProductID: ended.ProductID, Region: ended.Region, StackName: ended.StackName, StackURL: ended.StackURL,
+		})
+		return
+	}
 	if err != nil {
 		ctx.Error(err)
 		return

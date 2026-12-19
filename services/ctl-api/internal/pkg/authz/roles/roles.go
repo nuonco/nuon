@@ -17,6 +17,7 @@ const (
 	AppReader          Key = "app_reader"
 	AppEditor          Key = "app_editor"
 	AppAdmin           Key = "app_admin"
+	MarketplaceSignup  Key = "marketplace_signup"
 	InstallReader      Key = "install_reader"
 	InstallEditor      Key = "install_editor"
 	InstallAdmin       Key = "install_admin"
@@ -67,6 +68,11 @@ var builtins = map[Key]Role{
 	AppAdmin: {
 		Key: AppAdmin, Title: "App Admin", Description: "Manage the scoped apps and their installs, including deleting or forgetting installs. Cannot create or delete apps or manage access.",
 		Permissions: []permissions.PermissionRef{permissions.AppAdmin.Ref()},
+		Scopes:      []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp},
+	},
+	MarketplaceSignup: {
+		Key: MarketplaceSignup, Title: "Marketplace Signup", Description: "Enroll and launch AWS Marketplace buyers' installs for the scoped apps. Cannot read or change apps or installs.",
+		Permissions: []permissions.PermissionRef{permissions.AppMarketplaceSignup.Ref()},
 		Scopes:      []permissions.ResourceKind{permissions.KindOrg, permissions.KindApp},
 	},
 	AppReader: {
