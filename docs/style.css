@@ -1557,6 +1557,16 @@ section[data-layout-item="sidebar-group"] > h2 [data-layout-item="sidebar-label"
   visibility: visible;
 }
 
+/* Mermaid diagrams: natural size instead of the 30rem height cap */
+[data-component-item="mermaid-stage"] svg.pele {
+  width: var(--mermaid-width);
+}
+
+/* Looping videos: use the video's own shape instead of a 16:9 box */
+[data-component-item="video-loop-player"] {
+  aspect-ratio: auto;
+}
+
 /* Docs home: full-width layout without the page header, table of contents or pagination */
 html[data-current-path="/get-started/introduction"] [data-layout-item="layout"] {
   --rail-width: 0px;
