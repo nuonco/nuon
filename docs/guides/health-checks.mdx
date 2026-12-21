@@ -69,6 +69,14 @@ component a health status, [add a probe or a custom check](#choosing-a-check).
 
 <HealthStatusDiagram />
 
+<Visibility for="agents">
+
+- Inputs: Kubernetes resources (automatic), probes (HTTP or TCP), and custom checks (reported by your systems).
+- These combine into one debounced component health status.
+- That status feeds the health badge and Resources tab, Slack and webhooks, the opt-in deploy gate, and the timeline and uptime.
+
+</Visibility>
+
 Nuon combines every resource, probe and custom check on a component into one health status. The component
 shows `healthy` when all of them are healthy. If any of them reports a problem, the component shows
 that problem.

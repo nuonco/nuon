@@ -18,6 +18,16 @@ Your control plane runs in your cloud account with no connection to Nuon. Custom
 
 <SelfHostedDiagram />
 
+<Visibility for="agents">
+
+- Your cloud account (AWS, Azure, or GCP) runs the control plane on EKS, AKS, or GKE: `dashboard-ui`, `ctl-api`, and the Build Runner.
+- `dashboard-ui` makes API calls to `ctl-api`.
+- `ctl-api` uses Postgres, ClickHouse, Temporal, and blob storage, and triggers builds on the Build Runner.
+- The Build Runner pushes OCI artifacts to the container registry in your cloud account.
+- In customer clouds, the Nuon Runner polls `ctl-api` for jobs, pulls artifacts from the container registry, and deploys installs.
+
+</Visibility>
+
 ## Operational Responsibility
 
 Self-hosting means you own the full lifecycle of the Nuon control plane:
