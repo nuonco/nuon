@@ -354,6 +354,9 @@ func (k *Dispatcher) jobSpec(name string, labels map[string]string, req Request)
 		{Name: runnercontrolplane.EnvOrgID, Value: req.OrgID},
 		{Name: runnercontrolplane.EnvRunnerAPIURL, Value: k.cfg.BuildExecutorRunnerAPIURL()},
 	}
+	if host := k.cfg.ManagedRegistryDialHost(); host != "" {
+		env = append(env, corev1.EnvVar{Name: runnercontrolplane.EnvManagedRegistryHost, Value: host})
+	}
 
 	var runtimeClass *string
 	if k.cfg.ControlPlaneBuildRuntimeClass != "" {

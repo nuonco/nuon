@@ -32,6 +32,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	appbundles "github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/appbundles/transport"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/stacks/cloudformation"
 )
 
@@ -165,9 +166,35 @@ func (a *Activities) bundlePins(ctx context.Context, bundleRow *app.AppBundle, c
 	}
 	// No auth block on purpose: the offline runner serves this source from the
 	// bundle by tag, so the registry is a fail-closed placeholder.
+	if currentApp.Repository.InNuonRegistry() {
+		registry, err := orgregistry.New(a.v, a.db, a.cfg).Repository(ctx, currentApp.ID)
+		if err != nil {
+			return pins, err
+		}
+		registry.ManagedCredential = false
+		pins.SandboxRegistry = registry
+		return pins, nil
+	}
 	pins.SandboxRegistry = a.bundleRegistryRepository(currentApp.Repository)
 	pins.SandboxRegistry.ECRAuth = nil
 	return pins, nil
+}
+
+func (a *Activities) bundlePullRegistry(ctx context.Context, currentApp *app.App) (*configs.OCIRegistryRepository, error) {
+	if !currentApp.Repository.InNuonRegistry() {
+		return a.bundleRegistryRepository(currentApp.Repository), nil
+	}
+	client := orgregistry.New(a.v, a.db, a.cfg)
+	cfg, err := client.InternalRepository(ctx, currentApp.ID)
+	if err != nil {
+		return nil, fmt.Errorf("unable to get app registry: %w", err)
+	}
+	cred, err := client.Mint(ctx, currentApp.OrgID, currentApp.ID, false)
+	if err != nil {
+		return nil, fmt.Errorf("unable to mint registry credential: %w", err)
+	}
+	cfg.OCIAuth = &configs.OCIRegistryAuth{Username: cred.Username, Password: cred.Password}
+	return cfg, nil
 }
 
 func (a *Activities) bundleRegistryRepository(repository app.AppRepository) *configs.OCIRegistryRepository {
@@ -195,7 +222,10 @@ func (a *Activities) bundleInputs(ctx context.Context, bundleRow *app.AppBundle,
 	if err := a.db.WithContext(ctx).Preload("Repository").Where(app.App{ID: bundleRow.AppID, OrgID: bundleRow.OrgID}).First(&currentApp).Error; err != nil {
 		return logical, nil, nil, err
 	}
-	repoCfg := a.bundleRegistryRepository(currentApp.Repository)
+	repoCfg, err := a.bundlePullRegistry(ctx, &currentApp)
+	if err != nil {
+		return logical, nil, nil, err
+	}
 	repo, err := oci.GetRepo(pkgctx.SetLogger(ctx, a.l), repoCfg)
 	if err != nil {
 		return logical, nil, nil, err
