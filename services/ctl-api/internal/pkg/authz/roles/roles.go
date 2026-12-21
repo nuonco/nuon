@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
 )
@@ -150,6 +151,14 @@ func Lookup(key Key) (Role, error) {
 	role.Permissions = slices.Clone(role.Permissions)
 	role.Scopes = slices.Clone(role.Scopes)
 	return role, nil
+}
+
+func ParseSelfSignupKey(raw string) (Key, error) {
+	key := Key(strings.ToLower(strings.TrimSpace(raw)))
+	if key != OrgReader && key != OrgEditor {
+		return "", fmt.Errorf("role %q is not allowed for self-signup", key)
+	}
+	return key, nil
 }
 
 func Definitions() []Role {

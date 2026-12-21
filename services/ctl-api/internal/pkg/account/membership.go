@@ -155,7 +155,7 @@ func (c *Client) RemoveOrgAccess(ctx context.Context, orgID, accountID string, r
 					}
 				}
 			}
-			if err := tx.Unscoped().Where(app.OrgInvite{OrgID: orgID, Email: acct.Email}).Delete(&app.OrgInvite{}).Error; err != nil {
+			if err := tx.Unscoped().Scopes(app.InviteEmail(acct.Email)).Where(app.OrgInvite{OrgID: orgID}).Delete(&app.OrgInvite{}).Error; err != nil {
 				return err
 			}
 			if revokeAll {

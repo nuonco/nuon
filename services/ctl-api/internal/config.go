@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/nuonco/nuon/pkg/services/config"
 	"github.com/nuonco/nuon/pkg/urlpolicy"
 	"github.com/nuonco/nuon/pkg/workflows/worker"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/ociregistrytoken"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgfeatures"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/urlprefix"
@@ -215,6 +217,9 @@ func init() {
 	config.RegisterDefault("nuon_auth_session_ttl", 24*60)
 	config.RegisterDefault("nuon_auth_token_ttl", 24*60)
 	config.RegisterDefault("nuon_auth_allowed_domains", []string{}) // defaults to an empty list so the empty string doesn't raise errors
+	config.RegisterDefault("nuon_auth_self_signup_org_id", "")
+	config.RegisterDefault("nuon_auth_self_signup_domains", []string{})
+	config.RegisterDefault("nuon_auth_self_signup_role", "")
 
 	config.RegisterDefault("allowed_hosts_mode", "enforce")
 	config.RegisterDefault("allowed_hosts_runner_api", []string{})
@@ -411,11 +416,14 @@ type Config struct {
 	SlackOAuthRedirectURL string `config:"slack_oauth_redirect_url"`
 
 	// Nuon Auth Config
-	NuonAuthSessionKey     string   `config:"nuon_auth_session_key"`
-	NuonAuthSessionTTL     int      `config:"nuon_auth_session_ttl"`
-	NuonAuthTokenTTL       int      `config:"nuon_auth_token_ttl"`
-	NuonAuthAllowedDomains []string `config:"nuon_auth_allowed_domains"` // domains from which emails can register
-	NuonAuthAllowAllUsers  bool     `config:"nuon_auth_allow_all_users"` // if true, any user with an allowedDomain can sign in
+	NuonAuthSessionKey        string   `config:"nuon_auth_session_key"`
+	NuonAuthSessionTTL        int      `config:"nuon_auth_session_ttl"`
+	NuonAuthTokenTTL          int      `config:"nuon_auth_token_ttl"`
+	NuonAuthAllowedDomains    []string `config:"nuon_auth_allowed_domains"` // domains from which emails can register
+	NuonAuthAllowAllUsers     bool     `config:"nuon_auth_allow_all_users"` // if true, any user with an allowedDomain can sign in
+	NuonAuthSelfSignupOrgID   string   `config:"nuon_auth_self_signup_org_id"`
+	NuonAuthSelfSignupDomains []string `config:"nuon_auth_self_signup_domains"`
+	NuonAuthSelfSignupRole    string   `config:"nuon_auth_self_signup_role"`
 
 	DisableAccountSignup bool `config:"disable_account_signup"`
 	DisableOrgCreation   bool `config:"disable_org_creation"`
@@ -1160,4 +1168,58 @@ func (c *Config) BuildExecutorRunnerAPIURL() string {
 		return c.ControlPlaneBuildRunnerAPIURL
 	}
 	return c.RunnerAPIURL
+}
+
+type SelfSignupConfig struct {
+	OrgID   string
+	Domains []string
+	Role    roles.Key
+}
+
+func (s SelfSignupConfig) Enabled() bool {
+	return s.OrgID != "" && len(s.Domains) > 0 && s.Role != ""
+}
+
+func (c *Config) SelfSignupConfig() (SelfSignupConfig, error) {
+	orgID := strings.TrimSpace(c.NuonAuthSelfSignupOrgID)
+
+	var domains []string
+	for _, raw := range c.NuonAuthSelfSignupDomains {
+		domain := strings.ToLower(strings.TrimSpace(raw))
+		if domain == "" {
+			continue
+		}
+		if strings.ContainsAny(domain, "@ \t\r\n") || !strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") {
+			return SelfSignupConfig{}, fmt.Errorf("invalid nuon_auth_self_signup_domains entry %q", raw)
+		}
+		if !slices.Contains(domains, domain) {
+			domains = append(domains, domain)
+		}
+	}
+
+	rawRole := strings.TrimSpace(c.NuonAuthSelfSignupRole)
+	var roleKey roles.Key
+	if rawRole != "" {
+		parsed, err := roles.ParseSelfSignupKey(rawRole)
+		if err != nil {
+			return SelfSignupConfig{}, fmt.Errorf("invalid nuon_auth_self_signup_role: %w", err)
+		}
+		roleKey = parsed
+	}
+
+	if orgID == "" && len(domains) == 0 {
+		return SelfSignupConfig{}, nil
+	}
+	if orgID == "" || len(domains) == 0 {
+		return SelfSignupConfig{}, fmt.Errorf("nuon_auth_self_signup_org_id and nuon_auth_self_signup_domains must both be set")
+	}
+	if roleKey == "" {
+		roleKey = roles.OrgReader
+	}
+
+	return SelfSignupConfig{
+		OrgID:   orgID,
+		Domains: domains,
+		Role:    roleKey,
+	}, nil
 }

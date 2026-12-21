@@ -167,7 +167,7 @@ func (s *AccountIdentityTestSuite) TestSameSubFromTwoProvidersResolvesToDifferen
 	})
 	require.NoError(s.T(), err)
 
-	resolved, err := s.service.AuthService.getOrCreateAccountByIdentityStrict(ctx, second, &providers.UserInfo{
+	resolved, err := s.service.AuthService.resolveAccount(ctx, second, &providers.UserInfo{
 		Subject: sharedSub,
 		Email:   secondEmail,
 	})

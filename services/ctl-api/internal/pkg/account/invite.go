@@ -75,7 +75,8 @@ func (h *Client) AcceptInvite(ctx context.Context, invite *app.OrgInvite, acct *
 		}
 		var current app.OrgInvite
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where(app.OrgInvite{ID: invite.ID, OrgID: invite.OrgID, Email: member.Email}).Take(&current).Error; err != nil {
+			Scopes(app.InviteEmail(member.Email)).
+			Where(app.OrgInvite{ID: invite.ID, OrgID: invite.OrgID}).Take(&current).Error; err != nil {
 			return err
 		}
 		if current.Status == app.OrgInviteStatusAccepted {

@@ -54,6 +54,7 @@ type service struct {
 
 	domain         string   // domain the service is served at
 	allowedDomains []string // email domains that are allowed to use this service for auth
+	selfSignup     internal.SelfSignupConfig
 
 	stopCleanup chan struct{}
 }
@@ -147,6 +148,12 @@ func New(params Params) (*service, error) {
 		}
 	}
 
+	selfSignup, err := s.cfg.SelfSignupConfig()
+	if err != nil {
+		return nil, fmt.Errorf("invalid self-signup config: %w", err)
+	}
+	s.selfSignup = selfSignup
+
 	// configure domain name for the auth service.
 	if s.cfg.RootDomain != "localhost" {
 		// TODO: consider returning an error if the NuonRootDomain is localhost but the env is not dev
@@ -167,6 +174,13 @@ func New(params Params) (*service, error) {
 
 	s.l.Info("allowed domains configured",
 		zap.Strings("domains", s.allowedDomains))
+
+	if s.selfSignup.Enabled() {
+		s.l.Info("self-signup org enrollment configured",
+			zap.String("org_id", s.selfSignup.OrgID),
+			zap.Strings("domains", s.selfSignup.Domains),
+			zap.String("role", string(s.selfSignup.Role)))
+	}
 
 	s.l.Info("auth service initialized",
 		zap.String("provider_type", string(defaultIP.ProviderType)),
