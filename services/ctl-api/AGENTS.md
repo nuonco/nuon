@@ -30,6 +30,9 @@ Each surface is a separate HTTP listener (defaults in `internal/config.go`). Run
 | nuonctl MCP | 8091 | `RegisterMCPTools` on `nuonctl_mcp_services` | Bearer + employee | Employee-only nuonctl MCP |
 | Stack API | 8093 | `RegisterStackRoutes` | Stack phone-home | Install stack callbacks |
 
+The OCI registry runs separately with `go run . api-registry` on 8094, with cleanup on 8095. See
+[internal/pkg/ociregistry/README.md](internal/pkg/ociregistry/README.md).
+
 Health: `/livez`, `/readyz` on each Gin server. Despite the method name, most authenticated customer routes live on the
 public server via `RegisterPublicRoutes` at `/v1/*`. `RegisterAuthRoutes` is for the auth listener, not org-scoped API
 auth.

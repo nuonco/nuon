@@ -101,7 +101,9 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 
 	// Deprovision ECR repository (only for default org type)
-	if currentApp.Org.OrgType == app.OrgTypeDefault {
+	if currentApp.Repository.InNuonRegistry() {
+		l.Info("leaving app images in the nuon registry", zap.String("app_id", currentApp.ID))
+	} else if currentApp.Org.OrgType == app.OrgTypeDefault {
 		repoDeprovisionReq := &ecrrepository.DeprovisionECRRepositoryRequest{
 			OrgID: currentApp.OrgID,
 			AppID: s.AppID,

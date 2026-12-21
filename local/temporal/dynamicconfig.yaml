@@ -1,0 +1,6 @@
+# Temporal file-based dynamic config, mounted over the auto-setup image's
+# default docker.yaml. Temporal 1.25 gates the ExecuteMultiOperation API
+# (used by update-with-start in the queue handler) behind this key, and it
+# defaults to false, which leaves queued apps stuck.
+frontend.enableExecuteMultiOperation:
+  - value: true
