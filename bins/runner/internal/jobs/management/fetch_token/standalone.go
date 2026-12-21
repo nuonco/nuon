@@ -237,11 +237,10 @@ func fetchTokenAWSSTSBound(ctx context.Context, apiClient nuonrunner.Client, run
 		return nil, fmt.Errorf("authentication failed: runner was not authenticated")
 	}
 
-	// ExpiresAt stays zero on purpose: the token is not refreshable, and a zero
-	// expiry is what keeps auth.Refresher from starting.
 	return &FetchTokenResult{
-		RunnerID: resp.RunnerID,
-		Token:    resp.Token,
+		RunnerID:  resp.RunnerID,
+		Token:     resp.Token,
+		ExpiresAt: tokenfetcher.ParseExpiresAt(resp.ExpiresAt),
 	}, nil
 }
 
