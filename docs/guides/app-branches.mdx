@@ -299,11 +299,11 @@ to decide whether a build is needed.
 | Any file, when the repository's directory trees add up to more than 128 MiB | Every branch run |
 | Remote dependencies whose declarations inside the source directory did not change | A forced rebuild |
 
-<Tip>
+<Check title="Tip">
 When a component's source lives in your app repository, set its `branch` to the branch your
 [branch file](#write-a-branch-config) tracks. Each branch run then builds the component from that run's commit. With a
 different `branch`, the component builds from the latest commit on that branch instead.
-</Tip>
+</Check>
 
 A build can read files elsewhere in its repository through symlinks, Helm `file://` dependencies, or kustomize
 references. The runner records each repository path the build reads, and the next run rebuilds when any of them
@@ -525,7 +525,7 @@ exactly one install group.
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="How app branches work" icon="lightbulb" href="/concepts/app-branches">
     Triggers, structure patterns, and install version history.
   </Card>
@@ -538,4 +538,4 @@ exactly one install group.
   <Card title="Webhooks" icon="webhook" href="/guides/webhooks">
     React to branch runs from your own systems.
   </Card>
-</CardGroup>
+</Columns>

@@ -9,7 +9,7 @@ import { TryWithYourAgent } from "/snippets/try-with-your-agent.jsx";
 Nuon monitors the components running on each install, shows their live status, and alerts you through Slack or
 webhooks when one becomes unhealthy.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="See what's running" icon="eyes">
     Every resource each component manages, with live status, browsable per install.
   </Card>
@@ -22,7 +22,7 @@ webhooks when one becomes unhealthy.
   <Card title="Track uptime" icon="chart-line">
     90 days of timeline and uptime per component and install.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Turn it on
 
@@ -100,11 +100,11 @@ bring it back. A single pod restart or a controller backing off doesn't alert.
 **Missing data is never a failure.** If observations stop for five minutes, the status becomes
 `unknown`. It's shown differently from a failure and never alerts.
 
-<Tip>
+<Check title="Tip">
 Nuon reports a rollout that can't converge, such as one with a bad image tag or an unschedulable
 pod, as `degraded` right away instead of waiting out the Kubernetes progress deadline. A component
 that stays `progressing` for 30 minutes is also treated as `degraded`.
-</Tip>
+</Check>
 
 ## Choosing a check
 

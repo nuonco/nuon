@@ -10,20 +10,20 @@ Nuon uses it to create every [install](/concepts/installs) in a customer's cloud
 
 ## What you deploy
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Components" href="/concepts/components">
     The Helm charts, Terraform modules, Kubernetes manifests, and container images you already use.
   </Card>
   <Card title="Sandbox" href="/concepts/sandboxes">
     The network and base compute your components deploy into, such as a Kubernetes cluster.
   </Card>
-</CardGroup>
+</Columns>
 
 ## What changes per install
 
 You declare these once. Each install gets its own values.
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="Inputs" href="/concepts/app-inputs">
     Settings that differ per install, such as region or a domain.
   </Card>
@@ -33,22 +33,22 @@ You declare these once. Each install gets its own values.
   <Card title="App Variables" href="/concepts/app-variables">
     Values you store once in Nuon and share across every install.
   </Card>
-</CardGroup>
+</Columns>
 
 ## How it reaches the customer's account
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Stack" href="/concepts/stacks">
     The first thing deployed in the customer's account. The customer applies it with their own credentials.
   </Card>
   <Card title="Runner" href="/concepts/runners">
     Runs every deploy and operation from inside the customer's account.
   </Card>
-</CardGroup>
+</Columns>
 
 ## How you operate it
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Policies" href="/concepts/policies">
     Rules that check your infrastructure during builds and deploys.
   </Card>
@@ -64,11 +64,11 @@ You declare these once. Each install gets its own values.
   <Card title="Break Glass" href="/concepts/break-glass">
     Elevated access your customer can grant when you need it.
   </Card>
-</CardGroup>
+</Columns>
 
 The [configuration reference](/config-ref) covers every file.
 
-<Tip>
+<Check title="Tip">
 Push to git, and an [app branch](/concepts/app-branches) rolls the change out to your
 installs.
-</Tip>
+</Check>

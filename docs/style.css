@@ -477,7 +477,7 @@ wistia-player[media-id='tsb1nu547c']:not(:defined) {
 }
 
 /* Agents tab: hide sidebar group titles but keep the dividers between groups */
-.sidebar-group-header:has(+ .sidebar-group a[href^="/guides/agents/"]) {
+[data-layout-item="sidebar-group"]:has(a[href^="/guides/agents/"]) [data-layout-item="sidebar-group-trigger"] {
   display: none;
 }
 
@@ -1512,21 +1512,21 @@ wistia-player[media-id='tsb1nu547c']:not(:defined) {
 }
 
 /* Marketplace guides: brighter text, and inline code without the heavy box. */
-.mdx-content[data-page-href*="/guides/aws-marketplace"] {
+[data-layout-item="article"][data-page-href*="/guides/aws-marketplace"] {
   --mp-text: #374151;
   --mp-code: #1d5568;
   --mp-code-bg: rgba(37, 106, 127, 0.08);
 }
-.dark .mdx-content[data-page-href*="/guides/aws-marketplace"] {
+.dark [data-layout-item="article"][data-page-href*="/guides/aws-marketplace"] {
   --mp-text: #d3dade;
   --mp-code: #a9e2f5;
   --mp-code-bg: rgba(76, 201, 240, 0.08);
 }
-.mdx-content[data-page-href*="/guides/aws-marketplace"],
-.mdx-content[data-page-href*="/guides/aws-marketplace"] :is(li, td, [data-as="p"]) {
+[data-layout-item="article"][data-page-href*="/guides/aws-marketplace"],
+[data-layout-item="article"][data-page-href*="/guides/aws-marketplace"] :is(li, td, p) {
   color: var(--mp-text);
 }
-.mdx-content[data-page-href*="/guides/aws-marketplace"] code:not(pre code) {
+[data-layout-item="article"][data-page-href*="/guides/aws-marketplace"] code:not(pre code) {
   padding: 0.1em 0.3em !important;
   border: 0 !important;
   border-radius: 4px !important;
@@ -1535,15 +1535,34 @@ wistia-player[media-id='tsb1nu547c']:not(:defined) {
   color: var(--mp-code) !important;
   font-size: 0.875em !important;
 }
-.mdx-content[data-page-href*="/guides/aws-marketplace"] :is(td, th) {
+[data-layout-item="article"][data-page-href*="/guides/aws-marketplace"] :is(td, th) {
   padding-top: 0.7rem;
   padding-bottom: 0.7rem;
   line-height: 1.5;
 }
-.mdx-content[data-page-href*="/guides/aws-marketplace"] td:first-child code {
+[data-layout-item="article"][data-page-href*="/guides/aws-marketplace"] td:first-child code {
   white-space: nowrap;
 }
-.mdx-content[data-page-href*="/guides/aws-marketplace"] table {
+[data-layout-item="article"][data-page-href*="/guides/aws-marketplace"] table {
   margin-top: 0.25rem;
   margin-bottom: 0.75rem;
+}
+
+/* Docs home: full-width layout without the page header, table of contents or pagination */
+html[data-current-path="/get-started/introduction"] [data-layout-item="layout"] {
+  --rail-width: 0px;
+}
+html[data-current-path="/get-started/introduction"] :is([data-rail="toc"], [data-layout-item="page-header"], [data-layout-item="pagination"]) {
+  display: none;
+}
+html[data-current-path="/get-started/introduction"] [data-layout-item="article"] {
+  width: auto;
+  margin-inline: 0;
+  padding: 0 var(--spacing-gutter);
+}
+#nuon-in-3-parts [data-component-item="link-end-icon"] {
+  display: none;
+}
+#nuon-in-3-parts [data-component-item="link-label"] {
+  border-bottom: 0;
 }

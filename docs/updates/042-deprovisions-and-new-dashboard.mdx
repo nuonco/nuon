@@ -32,10 +32,10 @@ OTEL_EXPORTER_OTLP_ENDPOINT = "{{ .nuon.install_stack.outputs.telemetry_endpoint
   style={{ width: '100%', borderRadius: '12px', margin: '24px 0' }}
 />
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Install telemetry" icon="chart-line" href="/concepts/install-telemetry" horizontal />
   <Card title="Set up install telemetry" icon="rocket" href="/guides/byoc/telemetry" horizontal />
-</CardGroup>
+</Columns>
 
 ---
 
@@ -85,10 +85,10 @@ contents          = "./protect-rds-cluster.rego"
 apply_on_teardown = false
 ```
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Retaining resources on teardown" icon="box-archive" href="/guides/retaining-resources-on-teardown" horizontal />
   <Card title="Skipping policies during teardown" icon="shield-check" href="/concepts/policies#skipping-policies-during-teardown" horizontal />
-</CardGroup>
+</Columns>
 
 ---
 

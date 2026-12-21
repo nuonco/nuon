@@ -17,7 +17,7 @@ and installs provision from the artifact instead of reaching for Git.
 
 To learn more about sandboxes, see the [Sandboxes](/concepts/sandboxes) concept page.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Reprovision what you provisioned" icon="lock">
     An artifact is immutable and pinned to an app config version. A reprovision a year later applies
     the exact code that install was created with.
@@ -34,7 +34,7 @@ To learn more about sandboxes, see the [Sandboxes](/concepts/sandboxes) concept 
     A bad sandbox fails at build time, in your branch run, instead of part-way through a customer's
     provision.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Get a sandbox build
 
@@ -140,11 +140,11 @@ repo      = "nuonco/aws-eks-sandbox"
 branch    = "main"
 ```
 
-<Tip>
+<Check title="Tip">
 Together, the sandbox artifact and vendored providers take a provision from "needs GitHub *and*
 `registry.terraform.io`" to "pulls one more artifact from the registry it already pulls component
 artifacts from." That is a much smaller ask of a customer with a restricted egress policy.
-</Tip>
+</Check>
 
 ## Troubleshooting
 
