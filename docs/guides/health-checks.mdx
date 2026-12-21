@@ -4,6 +4,8 @@ description: "Monitor the health of every component on every install, and get Sl
 keywords: ["health checks", "health check", "healthcheck", "healthchecks", "health-check", "health checking", "component health", "component health check", "kubernetes health check", "helm health check", "terraform health check", "install health", "liveness", "readiness", "probe", "probes", "http probe", "tcp probe", "custom health check", "required checks", "verified deploys", "deploy gate", "block_deploy", "stabilization window", "uptime", "uptime monitoring", "canary", "bake period", "degraded", "unhealthy", "monitoring", "alerting", "resource explorer"]
 ---
 
+import { BranchRunDiagram } from "/snippets/branch-run-diagram.jsx";
+import { HealthStatusDiagram } from "/snippets/health-status-diagram.jsx";
 import { TryWithYourAgent } from "/snippets/try-with-your-agent.jsx";
 
 Nuon monitors the components running on each install, shows their live status, and alerts you through Slack or
@@ -65,19 +67,7 @@ component a health status, [add a probe or a custom check](#choosing-a-check).
 
 ## How component health is determined
 
-```mermaid
-flowchart LR
-    v{"Component health<br/>debounced"}
-
-    k8s["Kubernetes resources<br/>automatic"] --> v
-    probes["Probes<br/>http, tcp"] --> v
-    custom["Custom checks<br/>your systems"] --> v
-
-    v --> badge["Health badge<br/>and Resources tab"]
-    v --> alerts["Slack and webhooks"]
-    v --> gate["Deploy gate<br/>opt-in"]
-    v --> history["Timeline and uptime"]
-```
+<HealthStatusDiagram />
 
 Nuon combines every resource, probe and custom check on a component into one health status. The component
 shows `healthy` when all of them are healthy. If any of them reports a problem, the component shows
@@ -249,22 +239,46 @@ stabilization_window = "10m"          # room for the suite to run
 required_checks      = ["smoke-tests", "error-budget"]
 ```
 
-```mermaid
-sequenceDiagram
-    participant N as Nuon
-    participant CI as Your CI
-    participant K as k6 / Datadog
+<BranchRunDiagram
+  rows={[
+    {
+      title: "Nuon",
+      note: "Waits for your checks",
+      steps: [
+        { name: "Apply finishes", detail: "The new version is on the install", plain: true },
+        { name: "Verify health starts", detail: "Both checks are unknown", plain: true },
+        { name: "Deploy is held", detail: "Until both checks report", gate: true },
+      ],
+    },
+    {
+      title: "Your CI",
+      note: "Runs whenever it's ready",
+      steps: [
+        { name: "Run the checks", detail: "k6 smoke suite, Datadog error budget", plain: true },
+        { name: "PUT smoke-tests", detail: "Reports healthy" },
+        { name: "PUT error-budget", detail: "Reports healthy" },
+      ],
+    },
+    {
+      title: "Nuon",
+      note: "Finishes the deploy",
+      steps: [
+        { name: "Both checks reported", detail: "Inside the window", plain: true },
+        { name: "Resources are healthy", detail: "On the install", plain: true },
+        { name: "Deploy succeeds", detail: "When the window closes", plain: true },
+      ],
+    },
+  ]}
+/>
 
-    N->>N: apply finishes
-    N->>N: verify health starts<br/>both checks unknown
-    Note over N: deploy is held here
-    CI->>K: run smoke suite, query error budget
-    K-->>CI: results
-    CI->>N: PUT smoke-tests = healthy
-    CI->>N: PUT error-budget = healthy
-    N->>N: both reported in-window,<br/>resources healthy
-    N->>N: window closes, deploy succeeds
-```
+<Visibility for="agents">
+
+1. Nuon finishes the apply and starts verifying health. Both checks are `unknown`, so the deploy is held.
+2. Your CI runs the k6 smoke suite and queries the Datadog error budget.
+3. Your CI sends `PUT smoke-tests = healthy` and `PUT error-budget = healthy` to Nuon.
+4. Both checks reported inside the window and the resources are healthy, so the deploy succeeds when the window closes.
+
+</Visibility>
 
 Your pipeline pushes the results whenever they're ready:
 

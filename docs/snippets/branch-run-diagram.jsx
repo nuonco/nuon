@@ -6,9 +6,9 @@ export const BranchRunDiagram = ({ rows = [] }) => (
           <span className="nuon-run-title">{row.title}</span>
           <span className="nuon-run-note">{row.note}</span>
         </div>
-        <div className="nuon-run-steps">
+        <div className="nuon-run-steps" data-cols={row.steps.length}>
           {row.steps.map((step) => (
-            <div key={step.name} className="nuon-run-step" data-gate={step.gate ? "true" : "false"}>
+            <div key={step.name} className="nuon-run-step" data-gate={step.gate ? "true" : "false"} data-plain={step.plain ? "true" : "false"}>
               <span className="nuon-run-name">{step.name}</span>
               <span className="nuon-run-detail">{step.detail}</span>
             </div>

@@ -4,6 +4,8 @@ description: 'Run Nuon entirely within your own infrastructure, with no path for
 keywords: ['Nuon Self-Hosted', 'air-gapped Nuon', 'fully self-hosted', 'no remote management', 'compliance Nuon', 'sovereign Nuon']
 ---
 
+import { SelfHostedDiagram } from "/snippets/self-hosted-diagram.jsx";
+
 Nuon Self-Hosted is a single-tenant Nuon control plane running in your own AWS, Azure, or Google Cloud account, with no path for Nuon to reach in. It is the most disconnected deployment option: you install it, operate it, and upgrade it.
 
 This is the same software as [Nuon BYOC](/guides/byoc), but without the remote operator. There is no Nuon Runner in your account polling Nuon Cloud for jobs, no managed upgrades, and no remote troubleshooting. In exchange, the installation has no mechanism for Nuon to access, which is useful for compliance, sovereignty, or air-gap requirements where any remote-managed control plane (even a single-tenant one) is ruled out.
@@ -14,41 +16,7 @@ Nuon Self-Hosted is open source. You can deploy and operate it yourself at no co
 
 Your control plane runs in your cloud account with no connection to Nuon. Customer Runners poll your control plane for jobs and pull artifacts from your container registry, the same flow as every other deployment model.
 
-```mermaid
-flowchart TD
-    subgraph YourCloud["Your Cloud Account: AWS · Azure · GCP"]
-        subgraph CP["Control Plane: EKS · AKS · GKE"]
-            DASH["dashboard-ui"]
-            CTL["ctl-api"]
-            BR["Build Runner"]
-        end
-
-        subgraph Deps["Dependencies"]
-            TMP["Temporal"]
-            CH["ClickHouse"]
-            DB[("Postgres")]
-            REG[("Container Registry")]
-            BLOB[("Blob Storage")]
-        end
-    end
-
-    subgraph EndCustomers["Customer Clouds: AWS · Azure · GCP"]
-        R["Nuon Runner"]
-        I["Installs"]
-    end
-
-    DASH -->|"API calls"| CTL
-    CTL --> TMP
-    CTL --> CH
-    CTL --> DB
-    CTL --> BLOB
-    CTL -->|"trigger builds"| BR
-    BR -->|"push OCI artifacts"| REG
-
-    R -->|"polls for jobs"| CTL
-    R -->|"pull artifacts"| REG
-    R -->|"deploys"| I
-```
+<SelfHostedDiagram />
 
 ## Operational Responsibility
 
