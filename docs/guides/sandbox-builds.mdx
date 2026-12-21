@@ -4,6 +4,8 @@ description: "Provision from an immutable artifact instead of cloning Git at app
 keywords: ["sandbox builds", "sandbox build", "sandbox artifact", "sandbox OCI artifact", "build sandbox", "immutable sandbox", "pin sandbox version", "reproducible provision", "air-gapped sandbox", "provider mirror", "vendored providers"]
 ---
 
+import { ForkDiagram } from "/snippets/fork-diagram.jsx";
+
 A customer's install provisioned cleanly in March. It's November, and you need to reprovision it.
 
 By default, that reprovision clones your sandbox repo *right then* and applies whatever is at the
@@ -17,7 +19,7 @@ and installs provision from the artifact instead of reaching for Git.
 
 To learn more about sandboxes, see the [Sandboxes](/concepts/sandboxes) concept page.
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Reprovision what you provisioned" icon="lock">
     An artifact is immutable and pinned to an app config version. A reprovision a year later applies
     the exact code that install was created with.
@@ -34,7 +36,7 @@ To learn more about sandboxes, see the [Sandboxes](/concepts/sandboxes) concept 
     A bad sandbox fails at build time, in your branch run, instead of part-way through a customer's
     provision.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Get a sandbox build
 
@@ -59,14 +61,22 @@ something you have to set up.
 Every sandbox run (provision, reprovision, or deprovision) resolves where to get the code from before
 it runs anything:
 
-```mermaid
-flowchart TD
-    run["sandbox run starts"] --> lookup{"active sandbox build<br/>for this install's<br/>app config version?"}
-    lookup -->|yes| oci["pull and unpack<br/>the OCI artifact"]
-    lookup -->|no| git["clone Git<br/>at the configured ref"]
-    oci --> apply["terraform / pulumi apply"]
-    git --> apply
-```
+<ForkDiagram
+  start={{ name: "Sandbox run starts", detail: "Is there an active sandbox build for this install's app config version?" }}
+  branches={[
+    { label: "Yes", name: "Use the artifact", detail: "Pull and unpack the OCI artifact", tone: "accent" },
+    { label: "No", name: "Use Git", detail: "Clone the repo at the configured ref" },
+  ]}
+  end={{ name: "Terraform or Pulumi apply", detail: "Same from here, whichever source was used" }}
+/>
+
+<Visibility for="agents">
+
+1. A sandbox run starts and looks for an active sandbox build for this install's app config version.
+2. If there is one, the runner pulls and unpacks the OCI artifact. If there isn't, it clones Git at the configured ref.
+3. Terraform or Pulumi apply runs on that code.
+
+</Visibility>
 
 **The lookup is per install, not per app.** It keys off the app config version *that install is
 pinned to*, so two installs on different versions of your app provision from two different sandbox
@@ -94,15 +104,23 @@ If your app uses [app branches](/concepts/app-branches), the `building component
 builds the sandbox alongside your components. It appears as its own row in that step, next to each
 component, and links through to its logs.
 
-```mermaid
-flowchart LR
-    push["git push"] --> config["fetch app config"]
-    config --> build["building components and sandbox"]
-    build --> comps["component artifacts"]
-    build --> sbx["sandbox artifact"]
-    comps --> plan["plan install group"]
-    sbx --> plan
-```
+<ForkDiagram
+  start={{ name: "building components and sandbox", detail: "Runs after a git push and fetch app config", code: true }}
+  branches={[
+    { name: "Component artifacts", detail: "One for each component built" },
+    { name: "Sandbox artifact", detail: "Built from your sandbox config", tone: "accent" },
+  ]}
+  end={{ name: "plan install group", detail: "Starts when the builds finish", code: true }}
+/>
+
+<Visibility for="agents">
+
+1. A git push starts the run.
+2. `fetch app config` runs.
+3. `building components and sandbox` produces the component artifacts and the sandbox artifact.
+4. `plan install group` runs after both.
+
+</Visibility>
 
 **Which ref gets built:** if your sandbox lives in the same repo as the app config being built, the
 build is pinned to that run's commit SHA, so the sandbox and the components come from one commit. If
@@ -140,11 +158,11 @@ repo      = "nuonco/aws-eks-sandbox"
 branch    = "main"
 ```
 
-<Tip>
+<Check title="Tip">
 Together, the sandbox artifact and vendored providers take a provision from "needs GitHub *and*
 `registry.terraform.io`" to "pulls one more artifact from the registry it already pulls component
 artifacts from." That is a much smaller ask of a customer with a restricted egress policy.
-</Tip>
+</Check>
 
 ## Troubleshooting
 

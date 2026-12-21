@@ -8,6 +8,7 @@ keywords: ["app branches", "app branch", "what are app branches", "continuous de
 ---
 
 import { TryWithYourAgent } from "/snippets/try-with-your-agent.jsx";
+import { BranchRunDiagram } from "/snippets/branch-run-diagram.jsx";
 
 ## What is an App Branch?
 
@@ -24,19 +25,53 @@ branch makes the git event the trigger, and makes the rollout a single reviewabl
 
 ## The end-to-end flow
 
-```mermaid
-flowchart TD
-    push["Commit pushed to the tracked branch"] --> fetch["fetch commit<br/>clone the repo at that SHA"]
-    fetch --> config["fetch app config<br/>parse and sync the app config"]
-    config --> build["building components and sandbox<br/>only what changed since the last successful run"]
-    build --> plan1["plan install group: stage<br/>diff per install"]
-    plan1 -->|approve| deploy1["deploy install group: stage"]
-    deploy1 --> plan2["plan install group: production<br/>diff per install"]
-    plan2 -->|approve| deploy2["deploy install group: production"]
-```
+<BranchRunDiagram
+  rows={[
+    {
+      title: "Commit pushed to the tracked branch",
+      note: "Runs once",
+      steps: [
+        { name: "fetch commit", detail: "Clone the repo at that commit" },
+        { name: "fetch app config", detail: "Parse and sync the app config" },
+        { name: "building components and sandbox", detail: "Only what changed since the last successful run" },
+      ],
+    },
+    {
+      title: "Install group: stage",
+      note: "Starts when the build finishes",
+      steps: [
+        { name: "plan install group: stage", detail: "See the diff for each install" },
+        { name: "You approve", detail: "Nothing changes until you do", gate: true },
+        { name: "deploy install group: stage", detail: "Update every install in the group" },
+      ],
+    },
+    {
+      title: "Install group: production",
+      note: "Starts when stage finishes",
+      steps: [
+        { name: "plan install group: production", detail: "See the diff for each install" },
+        { name: "You approve", detail: "Nothing changes until you do", gate: true },
+        { name: "deploy install group: production", detail: "Update every install in the group" },
+      ],
+    },
+  ]}
+/>
 
-Each box is a step in a single workflow, visible in the dashboard and in the CLI workflow TUI. The step names above
-are the real ones you will see. Two of them behave specially:
+<Visibility for="agents">
+
+1. A commit is pushed to the tracked branch.
+2. `fetch commit`: clone the repo at that commit.
+3. `fetch app config`: parse and sync the app config.
+4. `building components and sandbox`: build only what changed since the last successful run.
+5. `plan install group: stage`: compute the diff for each install, then wait for approval.
+6. `deploy install group: stage`: runs after approval.
+7. `plan install group: production`: compute the diff for each install, then wait for approval.
+8. `deploy install group: production`: runs after approval.
+
+</Visibility>
+
+This is one workflow, visible in the dashboard and in the CLI workflow TUI. The step names in code style are the real
+ones you will see. Two of them behave specially:
 
 - **`plan install group: <name>`** is an approval step. It computes the config diff for every install in the install
   group and then waits. Nothing is applied to those installs until a human approves it in the dashboard, or an API
@@ -180,7 +215,7 @@ If you’re moving off CLI-driven syncs, see the [App branch migration](/guides/
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Configure app branches" icon="screwdriver-wrench" href="/guides/app-branches">
     Write a branch config, structure install groups, sync with `nuon branches sync`, and optionally set up previews.
   </Card>
@@ -190,4 +225,4 @@ If you’re moving off CLI-driven syncs, see the [App branch migration](/guides/
   <Card title="Workflows" icon="circle-nodes" href="/concepts/workflows">
     How plans, approvals, and diffs work for an individual install.
   </Card>
-</CardGroup>
+</Columns>

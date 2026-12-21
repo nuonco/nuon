@@ -4,6 +4,8 @@ description: "Connect a git branch to your app template, organize installs into 
 keywords: ["configure app branches", "branch.toml", "install_groups", "install groups", "label installs", "nuon branches sync", "nuon branches trigger", "nuon branches preview", "PR preview setup", "staged rollout setup", "ignore_changes_regex", "paths", "paths_ignore"]
 ---
 
+import { BranchRunDiagram } from "/snippets/branch-run-diagram.jsx";
+
 This guide walks through setting up an [app branch](/concepts/app-branches) on an existing app template: writing the branch
 config, choosing how to structure branches and install groups, syncing settings into Nuon, triggering runs, and
 approving them.
@@ -299,11 +301,11 @@ to decide whether a build is needed.
 | Any file, when the repository's directory trees add up to more than 128 MiB | Every branch run |
 | Remote dependencies whose declarations inside the source directory did not change | A forced rebuild |
 
-<Tip>
+<Check title="Tip">
 When a component's source lives in your app repository, set its `branch` to the branch your
 [branch file](#write-a-branch-config) tracks. Each branch run then builds the component from that run's commit. With a
 different `branch`, the component builds from the latest commit on that branch instead.
-</Tip>
+</Check>
 
 A build can read files elsewhere in its repository through symlinks, Helm `file://` dependencies, or kustomize
 references. The runner records each repository path the build reads, and the next run rebuilds when any of them
@@ -374,14 +376,38 @@ roll out from push, tag, label, or manual trigger with no `[preview]` block. `[p
 A preview never rolls install groups. It shares the early steps of a fleet run (fetch, sync config, build), then plans
 or applies against a single **preview target install** only:
 
-```mermaid
-flowchart TD
-    start["PR or nuon branches preview"] --> fetch["fetch commit"]
-    fetch --> config["fetch app config"]
-    config --> build["building components and sandbox"]
-    build --> plan["plan against preview target"]
-    plan -->|"optional: apply mode"| apply["apply to preview install only"]
-```
+<BranchRunDiagram
+  rows={[
+    {
+      title: "Preview run starts",
+      note: "From a pull request or nuon branches preview",
+      steps: [
+        { name: "fetch commit", detail: "Clone the repo at that commit" },
+        { name: "fetch app config", detail: "Parse and sync the app config" },
+        { name: "building components and sandbox", detail: "build-only stops here" },
+      ],
+    },
+    {
+      title: "Preview target install",
+      note: "Install groups are never rolled",
+      steps: [
+        { name: "Plan against the preview target", detail: "plan-only stops here", plain: true },
+        { name: "Apply to the preview install", detail: "Only in apply mode", plain: true },
+      ],
+    },
+  ]}
+/>
+
+<Visibility for="agents">
+
+1. A pull request or `nuon branches preview` starts the run.
+2. `fetch commit` runs.
+3. `fetch app config` runs.
+4. `building components and sandbox` runs. `build-only` mode stops here.
+5. The run plans against the preview target install. `plan-only` mode stops here.
+6. In `apply` mode only, the run applies to the preview install.
+
+</Visibility>
 
 `build-only` stops after build, `plan-only` after plan, and `apply` continues to the preview install. Fleet runs
 (push, tag, label, `nuon branches trigger`) are separate and do not run `[preview]`.
@@ -525,7 +551,7 @@ exactly one install group.
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="How app branches work" icon="lightbulb" href="/concepts/app-branches">
     Triggers, structure patterns, and install version history.
   </Card>
@@ -538,4 +564,4 @@ exactly one install group.
   <Card title="Webhooks" icon="webhook" href="/guides/webhooks">
     React to branch runs from your own systems.
   </Card>
-</CardGroup>
+</Columns>
