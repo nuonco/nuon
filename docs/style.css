@@ -1837,6 +1837,164 @@ wistia-player[media-id='tsb1nu547c']:not(:defined) {
   }
 }
 
+/* Fork: one step splits into two paths, then rejoins (snippets/fork-diagram.jsx) */
+.nuon-fork {
+  --fork-accent: #256a7f;
+  --fork-on-accent: #ffffff;
+  --fork-border: rgba(37, 106, 127, 0.28);
+  --fork-text: #1f2937;
+  --fork-muted: #5b6472;
+  --fork-bg: rgba(37, 106, 127, 0.04);
+  --fork-box-bg: #ffffff;
+  --fork-gap: 1.5rem;
+  margin: 1.25rem 0 1.75rem;
+  padding: 1rem;
+  border: 1px solid var(--fork-border);
+  border-radius: 12px;
+  background: var(--fork-bg);
+  color: var(--fork-text);
+  line-height: 1.35;
+}
+.dark .nuon-fork {
+  --fork-accent: #4cc9f0;
+  --fork-on-accent: #0b1d24;
+  --fork-border: rgba(76, 201, 240, 0.3);
+  --fork-text: #e5e7eb;
+  --fork-muted: #9ca3af;
+  --fork-bg: rgba(76, 201, 240, 0.04);
+  --fork-box-bg: rgba(76, 201, 240, 0.08);
+}
+.nuon-fork-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  height: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--fork-border);
+  border-radius: 8px;
+  background: var(--fork-box-bg);
+  text-align: center;
+}
+.nuon-fork > .nuon-fork-box {
+  max-width: 26rem;
+  height: auto;
+  margin: 0 auto;
+}
+.nuon-fork-box[data-tone="accent"] {
+  border-color: var(--fork-accent);
+  background: var(--fork-accent);
+  color: var(--fork-on-accent);
+}
+.nuon-fork-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.nuon-fork-box[data-code="true"] .nuon-fork-name {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.nuon-fork-detail {
+  color: var(--fork-muted);
+  font-size: 0.8125rem;
+  text-wrap: balance;
+}
+.nuon-fork-box[data-tone="accent"] .nuon-fork-detail {
+  color: inherit;
+}
+.nuon-fork-split,
+.nuon-fork-branches,
+.nuon-fork-join {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fork-gap);
+}
+.nuon-fork-split,
+.nuon-fork-join {
+  position: relative;
+}
+.nuon-fork-split {
+  height: 3rem;
+  padding-top: 0.875rem;
+}
+.nuon-fork-join {
+  height: 2rem;
+  padding-bottom: 1.125rem;
+}
+.nuon-fork-split > span,
+.nuon-fork-join > span {
+  position: relative;
+}
+.nuon-fork-split > span::before,
+.nuon-fork-join > span::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--fork-gap) / -2) 0 50%;
+  border: 0 solid var(--fork-accent);
+  border-left-width: 1.5px;
+}
+.nuon-fork-split > span:last-child::before,
+.nuon-fork-join > span:last-child::before {
+  inset: 0 50% 0 calc(var(--fork-gap) / -2);
+  border-left-width: 0;
+  border-right-width: 1.5px;
+}
+.nuon-fork-split > span::before {
+  border-top-width: 1.5px;
+}
+.nuon-fork-join > span::before {
+  border-bottom-width: 1.5px;
+}
+.nuon-fork-split::before,
+.nuon-fork-join::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 0.75px);
+  border-left: 1.5px solid var(--fork-accent);
+}
+.nuon-fork-split::before {
+  top: 0;
+  height: 0.875rem;
+}
+.nuon-fork-join::before {
+  bottom: 5px;
+  height: calc(1.125rem - 5px);
+}
+.nuon-fork-split > span::after,
+.nuon-fork-join::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  bottom: 0;
+  border: 5px solid transparent;
+  border-top: 7px solid var(--fork-accent);
+  border-bottom: 0;
+}
+.nuon-fork-split > span:first-child::after {
+  left: calc(50% - 4px);
+}
+.nuon-fork-split > span:last-child::after {
+  left: calc(50% - 6px);
+}
+.nuon-fork-split em {
+  position: absolute;
+  top: 0.4rem;
+  left: calc(50% + 0.625rem);
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .nuon-fork {
+    --fork-gap: 0.75rem;
+    padding: 0.75rem;
+  }
+  .nuon-fork-box {
+    padding: 0.625rem;
+  }
+}
+
 /* Sidebar: top-level group titles are static labels, not dropdowns. Nested groups still collapse. */
 section[data-layout-item="sidebar-group"] > h2 > [data-layout-item="sidebar-group-trigger"] {
   visibility: hidden;
