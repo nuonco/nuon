@@ -1548,6 +1548,133 @@ wistia-player[media-id='tsb1nu547c']:not(:defined) {
   margin-bottom: 0.75rem;
 }
 
+/* Branch run: prepare once, then plan, approve and deploy per install group (snippets/branch-run-diagram.jsx) */
+.nuon-run {
+  --run-accent: #256a7f;
+  --run-on-accent: #ffffff;
+  --run-border: rgba(37, 106, 127, 0.28);
+  --run-text: #1f2937;
+  --run-muted: #5b6472;
+  --run-bg: rgba(37, 106, 127, 0.04);
+  --run-step-bg: #ffffff;
+  margin: 1.25rem 0 1.75rem;
+  color: var(--run-text);
+}
+.dark .nuon-run {
+  --run-accent: #4cc9f0;
+  --run-on-accent: #0b1d24;
+  --run-border: rgba(76, 201, 240, 0.3);
+  --run-text: #e5e7eb;
+  --run-muted: #9ca3af;
+  --run-bg: rgba(76, 201, 240, 0.04);
+  --run-step-bg: rgba(76, 201, 240, 0.08);
+}
+.nuon-run-row {
+  position: relative;
+  padding: 0.875rem 1rem 1rem;
+  border: 1px solid var(--run-border);
+  border-radius: 12px;
+  background: var(--run-bg);
+}
+.nuon-run-row + .nuon-run-row {
+  margin-top: 1.5rem;
+}
+.nuon-run-row + .nuon-run-row::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  height: 1.5rem;
+  border-left: 1.5px solid var(--run-accent);
+}
+.nuon-run-row + .nuon-run-row::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 4px);
+  top: -7px;
+  border: 5px solid transparent;
+  border-top: 7px solid var(--run-accent);
+  border-bottom: 0;
+}
+.nuon-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.125rem 1rem;
+  margin-bottom: 0.625rem;
+  line-height: 1.35;
+}
+.nuon-run-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.nuon-run-note,
+.nuon-run-detail {
+  color: var(--run-muted);
+  font-size: 0.8125rem;
+}
+.nuon-run-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+.nuon-run-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--run-border);
+  border-radius: 8px;
+  background: var(--run-step-bg);
+  line-height: 1.35;
+}
+.nuon-run-step + .nuon-run-step::before {
+  content: "";
+  position: absolute;
+  right: calc(100% + 1px);
+  top: 50%;
+  width: 1.5rem;
+  border-top: 1.5px solid var(--run-accent);
+}
+.nuon-run-name {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  font-weight: 500;
+  overflow-wrap: break-word;
+}
+.nuon-run-step[data-gate="true"] {
+  justify-content: center;
+  border-color: var(--run-accent);
+  background: var(--run-accent);
+  color: var(--run-on-accent);
+  text-align: center;
+}
+.nuon-run-step[data-gate="true"] .nuon-run-name {
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.nuon-run-step[data-gate="true"] .nuon-run-detail {
+  color: inherit;
+}
+@media (max-width: 720px) {
+  .nuon-run-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.875rem;
+  }
+  .nuon-run-step + .nuon-run-step::before {
+    right: auto;
+    left: 50%;
+    top: auto;
+    bottom: calc(100% + 1px);
+    width: 0;
+    height: 0.875rem;
+    border-top: 0;
+    border-left: 1.5px solid var(--run-accent);
+  }
+}
+
 /* Sidebar: top-level group titles are static labels, not dropdowns. Nested groups still collapse. */
 section[data-layout-item="sidebar-group"] > h2 > [data-layout-item="sidebar-group-trigger"] {
   visibility: hidden;
