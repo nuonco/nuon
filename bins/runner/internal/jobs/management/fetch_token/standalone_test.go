@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	nuonrunner "github.com/nuonco/nuon/sdks/nuon-runner-go"
 	"github.com/nuonco/nuon/sdks/nuon-runner-go/models"
@@ -81,5 +82,31 @@ func TestFetchTokenGCP_SendsIdentityTokenAndRunnerIDOnly(t *testing.T) {
 		if strings.HasSuffix(p, "/service-accounts/default/token") {
 			t.Fatalf("runner requested an access token from the metadata server (%s)", p)
 		}
+	}
+}
+
+type boundSTSClient struct {
+	nuonrunner.Client
+}
+
+func (boundSTSClient) RunnerAuthAWSSTS(context.Context, *models.ServiceRunnerAuthAWSSTSRequest) (*models.ServiceRunnerAuthAWSSTSResponse, error) {
+	return &models.ServiceRunnerAuthAWSSTSResponse{RunnerID: "runner123", Token: "nuon-token", ExpiresAt: "2027-01-01T12:30:00Z"}, nil
+}
+
+func TestFetchTokenAWSSTSBoundReturnsExpiry(t *testing.T) {
+	t.Setenv("CLOUD_PROVIDER", "aws")
+	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_ACCESS_KEY_ID", "example")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "example")
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+
+	result, err := FetchToken(t.Context(), boundSTSClient{}, AuthMethodSTSBound, "runner123", true,
+		WithTTL(InstallTokenTTL), WithAPIURL("https://runner.example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2027, time.January, 1, 12, 30, 0, 0, time.UTC)
+	if !result.ExpiresAt.Equal(want) {
+		t.Fatalf("expires_at = %v, want %v", result.ExpiresAt, want)
 	}
 }
