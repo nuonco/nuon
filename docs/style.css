@@ -1548,6 +1548,15 @@ wistia-player[media-id='tsb1nu547c']:not(:defined) {
   margin-bottom: 0.75rem;
 }
 
+/* Sidebar: top-level group titles are static labels, not dropdowns. Nested groups still collapse. */
+section[data-layout-item="sidebar-group"] > h2 > [data-layout-item="sidebar-group-trigger"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+section[data-layout-item="sidebar-group"] > h2 [data-layout-item="sidebar-label"] {
+  visibility: visible;
+}
+
 /* Docs home: full-width layout without the page header, table of contents or pagination */
 html[data-current-path="/get-started/introduction"] [data-layout-item="layout"] {
   --rail-width: 0px;
