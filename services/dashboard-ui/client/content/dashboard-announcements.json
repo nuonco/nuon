@@ -10,15 +10,6 @@
       "image": "/images/announcements/nuon-changelog-047.png",
       "imageDark": "/images/announcements/nuon-changelog-047.png",
       "dismissible": false
-    },
-    {
-      "id": "spacelift-cli-038",
-      "title": "Spacelift install stacks and CLI automation",
-      "date": "July 10, 2026",
-      "description": "Provision install stacks through Spacelift and drive the nuon CLI reliably from CI/CD.",
-      "ctaText": "Learn more",
-      "ctaUrl": "https://docs.nuon.co/updates/038-spacelift-and-cli-automation",
-      "dismissible": true
     }
   ]
 }
