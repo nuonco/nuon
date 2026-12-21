@@ -6,17 +6,28 @@ name: auto update label
       - main
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  id-token: write
 
 jobs:
   update-prs:
     runs-on: ubuntu-latest
     steps:
+      - name: Mint installation token via OIDC
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.NUON_ACTIONS_OIDC_CLIENT_ID }}
+          owner: nuonco
+          repositories: nuon
+          permission-contents: write
+          permission-metadata: read
+          permission-pull-requests: write
+
       - name: update labelled prs
         uses: docker://chinthakagodawita/autoupdate-action:v1
         env:
-          GITHUB_TOKEN: "${{ secrets.NUON_BOT_GITHUB_TOKEN }}"
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_FILTER: "labelled"
           PR_LABELS: "auto-update"
           PR_READY_STATE: "ready_for_review"
@@ -26,7 +37,7 @@ jobs:
       - name: update auto-merge prs
         uses: docker://chinthakagodawita/autoupdate-action:v1
         env:
-          GITHUB_TOKEN: "${{ secrets.NUON_BOT_GITHUB_TOKEN }}"
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_FILTER: "auto_merge"
           PR_READY_STATE: "ready_for_review"
           MERGE_CONFLICT_ACTION: "ignore"
