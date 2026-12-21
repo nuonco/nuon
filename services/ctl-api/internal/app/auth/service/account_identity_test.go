@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/go-playground/validator/v10"
@@ -18,7 +19,12 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/auth/providers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
+	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
 
 type AccountIdentityTestService struct {
@@ -29,6 +35,7 @@ type AccountIdentityTestService struct {
 	L           *zap.Logger
 	Cfg         *internal.Config
 	AuthService *service
+	Seeder      *testseed.Seeder
 }
 
 type AccountIdentityTestSuite struct {
@@ -220,4 +227,93 @@ func (s *AccountIdentityTestSuite) TestOpenProviderAdmitsUnknownUsers() {
 	account, err := s.service.AuthService.resolveAccount(ctx, provider, stranger)
 	require.NoError(s.T(), err)
 	require.Equal(s.T(), stranger.Email, account.Email)
+}
+
+func (s *AccountIdentityTestSuite) signupService(orgID string) (*service, *app.IdentityProvider, *providers.UserInfo) {
+	svc := *s.service.AuthService
+	cfg := *svc.cfg
+	cfg.NuonAuthAllowAllUsers = false
+	cfg.DisableAccountSignup = false
+	svc.cfg = &cfg
+	svc.allowedDomains = []string{"acme.com"}
+	svc.selfSignup = internal.SelfSignupConfig{OrgID: orgID, Domains: svc.allowedDomains, Role: roles.OrgEditor}
+	id := domains.NewAccountID()
+	ip := s.seedOIDCProvider(context.Background(), "signup", "https://signup.example.com")
+	return &svc, ip, &providers.UserInfo{Subject: id, Email: id + "@acme.com", EmailVerified: true}
+}
+
+func (s *AccountIdentityTestSuite) TestSelfSignupGrantsConfiguredRoleOnlyOnce() {
+	t := s.T()
+	ctx, admin := s.service.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.service.Seeder.EnsureOrg(ctx, t)
+	svc, ip, user := s.signupService(org.ID)
+	auth := authz.New(authz.Params{DB: svc.db})
+	require.NoError(t, auth.EnsureStandardRoles(ctx, org.ID))
+	require.NoError(t, svc.acctClient.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
+	editor, err := auth.StandardRole(ctx, org.ID, roles.OrgEditor)
+	require.NoError(t, err)
+	other := s.service.Seeder.CreateOrg(ctx, t)
+	require.NoError(t, svc.db.Create(&app.OrgInvite{OrgID: other.ID, CreatedByID: admin.ID, Email: user.Email, Status: app.OrgInviteStatusPending}).Error)
+
+	acct, err := svc.resolveAccount(context.Background(), ip, user)
+	require.NoError(t, err)
+	var bindings []app.RoleBinding
+	require.NoError(t, svc.db.Where(app.RoleBinding{PrincipalID: acct.ID}).Find(&bindings).Error)
+	require.Len(t, bindings, 1)
+	require.Equal(t, editor.ID, bindings[0].RoleID)
+	require.Equal(t, permissions.KindOrg, bindings[0].ScopeKind)
+	require.Equal(t, org.ID, bindings[0].ScopeID)
+	require.NoError(t, svc.db.Where(app.AccessAuditEvent{OrgID: org.ID, AccountID: acct.ID, Source: "self_signup"}).Take(&app.AccessAuditEvent{}).Error)
+
+	require.NoError(t, svc.acctClient.RemoveOrgAccess(ctx, org.ID, acct.ID, false))
+	again, err := svc.resolveAccount(context.Background(), ip, user)
+	require.NoError(t, err)
+	require.Equal(t, acct.ID, again.ID)
+	require.NoError(t, svc.db.Where(app.RoleBinding{PrincipalID: acct.ID}).Find(&bindings).Error)
+	require.Empty(t, bindings)
+}
+
+func (s *AccountIdentityTestSuite) TestSelfSignupRespectsScopedInvite() {
+	t := s.T()
+	ctx, admin := s.service.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.service.Seeder.EnsureOrg(ctx, t)
+	svc, ip, user := s.signupService(org.ID)
+	auth := authz.New(authz.Params{DB: svc.db})
+	require.NoError(t, auth.EnsureStandardRoles(ctx, org.ID))
+	reader, err := auth.StandardRole(ctx, org.ID, roles.AppReader)
+	require.NoError(t, err)
+	scope := permissions.BindingScope{Kind: permissions.KindApp, ID: s.service.Seeder.CreateApp(ctx, t).ID}
+	invite := &app.OrgInvite{OrgID: org.ID, CreatedByID: admin.ID, Email: user.Email, Status: app.OrgInviteStatusPending,
+		Bindings: []app.OrgInviteBinding{{RoleID: reader.ID, Scope: scope}}}
+	require.NoError(t, svc.db.Create(invite).Error)
+	require.NoError(t, svc.db.Model(invite).UpdateColumn("email", strings.ToUpper(user.Email)).Error)
+
+	acct, err := svc.resolveAccount(context.Background(), ip, user)
+	require.NoError(t, err)
+	var bindings []app.RoleBinding
+	require.NoError(t, svc.db.Where(app.RoleBinding{PrincipalID: acct.ID}).Find(&bindings).Error)
+	require.Empty(t, bindings)
+	require.NoError(t, svc.acctClient.AcceptInvite(cctx.SetAccountContext(context.Background(), acct), invite, acct))
+	require.NoError(t, svc.db.Where(app.RoleBinding{PrincipalID: acct.ID}).Find(&bindings).Error)
+	require.Len(t, bindings, 1)
+	require.Equal(t, reader.ID, bindings[0].RoleID)
+	require.Equal(t, scope.ID, bindings[0].ScopeID)
+	require.Equal(t, scope.Kind, bindings[0].ScopeKind)
+}
+
+func (s *AccountIdentityTestSuite) TestSelfSignupFailureLeavesNoAccountOrIdentity() {
+	t := s.T()
+	ctx := context.Background()
+	org := s.service.Seeder.CreateOrg(ctx, t)
+	svc, ip, user := s.signupService(org.ID)
+	svc.cfg.DisableAccountSignup = true
+	_, err := svc.resolveAccount(ctx, ip, user)
+	require.ErrorIs(t, err, ErrAccountSignupDisabled)
+
+	svc.cfg.DisableAccountSignup = false
+	_, err = svc.resolveAccount(ctx, ip, user)
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	require.ErrorContains(t, err, "resolve self-signup role")
+	require.ErrorIs(t, svc.db.Unscoped().Where(app.Account{Email: user.Email}).Take(&app.Account{}).Error, gorm.ErrRecordNotFound)
+	require.ErrorIs(t, svc.db.Unscoped().Where(app.AccountIdentity{Sub: user.Subject}).Take(&app.AccountIdentity{}).Error, gorm.ErrRecordNotFound)
 }
