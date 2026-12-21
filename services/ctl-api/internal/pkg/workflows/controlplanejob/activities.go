@@ -43,6 +43,7 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/compositeerrors"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/db/scopes"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/kafka"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/ociregistrytoken"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/orgregistry"
 	statusactivities "github.com/nuonco/nuon/services/ctl-api/internal/pkg/workflows/status/activities"
 )
@@ -228,7 +229,7 @@ func (a *Activities) runJob(ctx context.Context, jobID, executionID string) erro
 }
 
 func (a *Activities) runInProcess(ctx context.Context, job *app.RunnerJob, execution *app.RunnerJobExecution) error {
-	executor, err := runnercontrolplane.NewExecutor(a, a.l, runnercontrolplane.Config{GitRef: a.cfg.GitRef})
+	executor, err := runnercontrolplane.NewExecutor(a, a.l, runnercontrolplane.Config{GitRef: a.cfg.GitRef, ManagedRegistryHost: a.cfg.ManagedRegistryDialHost()})
 	if err != nil {
 		return fmt.Errorf("unable to create control-plane executor: %w", err)
 	}
@@ -478,7 +479,7 @@ func (a *Activities) CreateJobRegistryCredentials(ctx context.Context, jobID str
 	if job.Status != app.RunnerJobStatusInProgress {
 		return nil, fmt.Errorf("%w: runner job %s is %s", ErrJobNotInProgress, job.ID, job.Status)
 	}
-	if a.cfg.IsGCP() {
+	if a.cfg.IsGCP() && !a.cfg.EmbeddedRegistryEnabled {
 		return nil, fmt.Errorf("control-plane job registry credentials are not supported on GCP")
 	}
 	compositePlan, err := a.storedCompositePlan(ctx, jobID)
@@ -488,6 +489,10 @@ func (a *Activities) CreateJobRegistryCredentials(ctx context.Context, jobID str
 	cred, err := a.orgRegistry.MintForJob(ctx, job, compositePlan)
 	if err != nil {
 		return nil, fmt.Errorf("unable to mint registry credentials for job %s: %w", job.ID, err)
+	}
+
+	if a.cfg.IsGCP() && cred.Username != ociregistrytoken.Username {
+		return nil, fmt.Errorf("control-plane job registry credentials are not supported on GCP")
 	}
 
 	a.l.Info("minted control-plane job registry credentials",

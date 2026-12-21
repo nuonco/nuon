@@ -22,6 +22,10 @@ var awsCheck = Check{
 			return "cloud_provider=" + cfg.CloudProvider, true
 		}
 
+		if cfg.EmbeddedRegistryEnabled && cfg.ManagementIAMRoleARN == "" {
+			return "embedded_registry_enabled=true", true
+		}
+
 		return "", false
 	},
 

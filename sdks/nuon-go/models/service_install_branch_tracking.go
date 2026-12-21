@@ -21,7 +21,12 @@ import (
 type ServiceInstallBranchTracking struct {
 
 	// applied commit
-	AppliedCommit *ServiceInstallOverviewCommit `json:"applied_commit,omitempty"`
+	AppliedCommit struct {
+		ServiceInstallOverviewCommit
+	} `json:"applied_commit,omitempty"`
+
+	// applied run
+	AppliedRun *ServiceInstallOverviewCommit `json:"applied_run,omitempty"`
 
 	// branch id
 	BranchID string `json:"branch_id,omitempty"`
@@ -29,11 +34,16 @@ type ServiceInstallBranchTracking struct {
 	// commits behind
 	CommitsBehind *int64 `json:"commits_behind,omitempty"`
 
+	// desired run
+	DesiredRun *ServiceInstallOverviewCommit `json:"desired_run,omitempty"`
+
 	// directory
 	Directory string `json:"directory,omitempty"`
 
 	// expected commit
-	ExpectedCommit *ServiceInstallOverviewCommit `json:"expected_commit,omitempty"`
+	ExpectedCommit struct {
+		ServiceInstallOverviewCommit
+	} `json:"expected_commit,omitempty"`
 
 	// git branch
 	GitBranch string `json:"git_branch,omitempty"`
@@ -48,7 +58,9 @@ type ServiceInstallBranchTracking struct {
 	RunsBehind *int64 `json:"runs_behind,omitempty"`
 
 	// selected commit
-	SelectedCommit *ServiceInstallOverviewCommit `json:"selected_commit,omitempty"`
+	SelectedCommit struct {
+		ServiceInstallOverviewCommit
+	} `json:"selected_commit,omitempty"`
 
 	// status
 	Status string `json:"status,omitempty"`
@@ -65,6 +77,14 @@ func (m *ServiceInstallBranchTracking) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateAppliedCommit(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateAppliedRun(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateDesiredRun(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -95,15 +115,46 @@ func (m *ServiceInstallBranchTracking) validateAppliedCommit(formats strfmt.Regi
 		return nil
 	}
 
-	if m.AppliedCommit != nil {
-		if err := m.AppliedCommit.Validate(formats); err != nil {
+	return nil
+}
+
+func (m *ServiceInstallBranchTracking) validateAppliedRun(formats strfmt.Registry) error {
+	if swag.IsZero(m.AppliedRun) { // not required
+		return nil
+	}
+
+	if m.AppliedRun != nil {
+		if err := m.AppliedRun.Validate(formats); err != nil {
 			ve := new(errors.Validation)
 			if stderrors.As(err, &ve) {
-				return ve.ValidateName("applied_commit")
+				return ve.ValidateName("applied_run")
 			}
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
-				return ce.ValidateName("applied_commit")
+				return ce.ValidateName("applied_run")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallBranchTracking) validateDesiredRun(formats strfmt.Registry) error {
+	if swag.IsZero(m.DesiredRun) { // not required
+		return nil
+	}
+
+	if m.DesiredRun != nil {
+		if err := m.DesiredRun.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("desired_run")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("desired_run")
 			}
 
 			return err
@@ -116,21 +167,6 @@ func (m *ServiceInstallBranchTracking) validateAppliedCommit(formats strfmt.Regi
 func (m *ServiceInstallBranchTracking) validateExpectedCommit(formats strfmt.Registry) error {
 	if swag.IsZero(m.ExpectedCommit) { // not required
 		return nil
-	}
-
-	if m.ExpectedCommit != nil {
-		if err := m.ExpectedCommit.Validate(formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("expected_commit")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("expected_commit")
-			}
-
-			return err
-		}
 	}
 
 	return nil
@@ -169,21 +205,6 @@ func (m *ServiceInstallBranchTracking) validatePendingCommits(formats strfmt.Reg
 func (m *ServiceInstallBranchTracking) validateSelectedCommit(formats strfmt.Registry) error {
 	if swag.IsZero(m.SelectedCommit) { // not required
 		return nil
-	}
-
-	if m.SelectedCommit != nil {
-		if err := m.SelectedCommit.Validate(formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("selected_commit")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("selected_commit")
-			}
-
-			return err
-		}
 	}
 
 	return nil
@@ -227,6 +248,14 @@ func (m *ServiceInstallBranchTracking) ContextValidate(ctx context.Context, form
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateAppliedRun(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateDesiredRun(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateExpectedCommit(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -251,20 +280,50 @@ func (m *ServiceInstallBranchTracking) ContextValidate(ctx context.Context, form
 
 func (m *ServiceInstallBranchTracking) contextValidateAppliedCommit(ctx context.Context, formats strfmt.Registry) error {
 
-	if m.AppliedCommit != nil {
+	return nil
+}
 
-		if swag.IsZero(m.AppliedCommit) { // not required
+func (m *ServiceInstallBranchTracking) contextValidateAppliedRun(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.AppliedRun != nil {
+
+		if swag.IsZero(m.AppliedRun) { // not required
 			return nil
 		}
 
-		if err := m.AppliedCommit.ContextValidate(ctx, formats); err != nil {
+		if err := m.AppliedRun.ContextValidate(ctx, formats); err != nil {
 			ve := new(errors.Validation)
 			if stderrors.As(err, &ve) {
-				return ve.ValidateName("applied_commit")
+				return ve.ValidateName("applied_run")
 			}
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
-				return ce.ValidateName("applied_commit")
+				return ce.ValidateName("applied_run")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *ServiceInstallBranchTracking) contextValidateDesiredRun(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.DesiredRun != nil {
+
+		if swag.IsZero(m.DesiredRun) { // not required
+			return nil
+		}
+
+		if err := m.DesiredRun.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("desired_run")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("desired_run")
 			}
 
 			return err
@@ -275,26 +334,6 @@ func (m *ServiceInstallBranchTracking) contextValidateAppliedCommit(ctx context.
 }
 
 func (m *ServiceInstallBranchTracking) contextValidateExpectedCommit(ctx context.Context, formats strfmt.Registry) error {
-
-	if m.ExpectedCommit != nil {
-
-		if swag.IsZero(m.ExpectedCommit) { // not required
-			return nil
-		}
-
-		if err := m.ExpectedCommit.ContextValidate(ctx, formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("expected_commit")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("expected_commit")
-			}
-
-			return err
-		}
-	}
 
 	return nil
 }
@@ -329,26 +368,6 @@ func (m *ServiceInstallBranchTracking) contextValidatePendingCommits(ctx context
 }
 
 func (m *ServiceInstallBranchTracking) contextValidateSelectedCommit(ctx context.Context, formats strfmt.Registry) error {
-
-	if m.SelectedCommit != nil {
-
-		if swag.IsZero(m.SelectedCommit) { // not required
-			return nil
-		}
-
-		if err := m.SelectedCommit.ContextValidate(ctx, formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("selected_commit")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("selected_commit")
-			}
-
-			return err
-		}
-	}
 
 	return nil
 }

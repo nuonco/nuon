@@ -120,6 +120,11 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 			zap.Any("org_type", currentApp.Org.OrgType),
 			zap.String("org_id", currentApp.Org.ID),
 			zap.String("org_name", currentApp.Org.Name))
+	case ecrrepository.UseNuonRegistry(s.cfg, currentApp):
+		repoResp, err = ecrrepository.BuildNuonRegistryResponse(s.cfg, currentApp.OrgID, s.AppID)
+		if err != nil {
+			return errors.Wrap(err, "unable to build app repository")
+		}
 	case s.cfg.IsGCP():
 		repoResp = ecrrepository.BuildGARResponse(
 			s.cfg.ManagementGARRepositoryURL,

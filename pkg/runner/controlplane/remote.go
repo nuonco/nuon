@@ -14,23 +14,25 @@ import (
 
 // The only inputs a dispatcher hands an isolated build executor.
 const (
-	EnvRunnerAPIURL   = "NUON_RUNNER_API_URL"
-	EnvJobTokenFile   = "NUON_JOB_TOKEN_FILE"
-	EnvOrgID          = "NUON_ORG_ID"
-	EnvJobID          = "NUON_JOB_ID"
-	EnvJobExecutionID = "NUON_JOB_EXECUTION_ID"
+	EnvRunnerAPIURL        = "NUON_RUNNER_API_URL"
+	EnvJobTokenFile        = "NUON_JOB_TOKEN_FILE"
+	EnvOrgID               = "NUON_ORG_ID"
+	EnvJobID               = "NUON_JOB_ID"
+	EnvJobExecutionID      = "NUON_JOB_EXECUTION_ID"
+	EnvManagedRegistryHost = "NUON_MANAGED_REGISTRY_HOST"
 
 	DefaultJobTokenFile = "/var/run/nuon/job-token"
 )
 
 type RemoteConfig struct {
-	RunnerAPIURL string
-	TokenFile    string
-	OrgID        string
-	JobID        string
-	ExecutionID  string
-	GitRef       string
-	LogLevel     string
+	RunnerAPIURL        string
+	TokenFile           string
+	OrgID               string
+	JobID               string
+	ExecutionID         string
+	GitRef              string
+	LogLevel            string
+	ManagedRegistryHost string
 }
 
 func RemoteConfigFromEnv() RemoteConfig {
@@ -39,13 +41,14 @@ func RemoteConfigFromEnv() RemoteConfig {
 		tokenFile = DefaultJobTokenFile
 	}
 	return RemoteConfig{
-		RunnerAPIURL: os.Getenv(EnvRunnerAPIURL),
-		TokenFile:    tokenFile,
-		OrgID:        os.Getenv(EnvOrgID),
-		JobID:        os.Getenv(EnvJobID),
-		ExecutionID:  os.Getenv(EnvJobExecutionID),
-		GitRef:       os.Getenv("GIT_REF"),
-		LogLevel:     os.Getenv("LOG_LEVEL"),
+		RunnerAPIURL:        os.Getenv(EnvRunnerAPIURL),
+		TokenFile:           tokenFile,
+		OrgID:               os.Getenv(EnvOrgID),
+		JobID:               os.Getenv(EnvJobID),
+		ExecutionID:         os.Getenv(EnvJobExecutionID),
+		GitRef:              os.Getenv("GIT_REF"),
+		LogLevel:            os.Getenv("LOG_LEVEL"),
+		ManagedRegistryHost: os.Getenv(EnvManagedRegistryHost),
 	}
 }
 
@@ -71,7 +74,7 @@ func RunRemote(ctx context.Context, l *zap.Logger, cfg RemoteConfig) error {
 	if err != nil {
 		return fmt.Errorf("unable to get job: %w", err)
 	}
-	executor, err := NewExecutor(client, l, Config{GitRef: cfg.GitRef, LogLevel: cfg.LogLevel})
+	executor, err := NewExecutor(client, l, Config{GitRef: cfg.GitRef, LogLevel: cfg.LogLevel, ManagedRegistryHost: cfg.ManagedRegistryHost})
 	if err != nil {
 		return fmt.Errorf("unable to create executor: %w", err)
 	}
