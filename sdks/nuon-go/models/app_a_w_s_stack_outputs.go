@@ -65,6 +65,9 @@ type AppAWSStackOutputs struct {
 
 	// workload boundary arn
 	WorkloadBoundaryArn string `json:"workload_boundary_arn,omitempty"`
+
+	// workload boundary arns
+	WorkloadBoundaryArns map[string]string `json:"workload_boundary_arns,omitempty"`
 }
 
 // Validate validates this app a w s stack outputs
