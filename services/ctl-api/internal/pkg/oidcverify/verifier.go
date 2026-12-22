@@ -17,10 +17,6 @@ import (
 )
 
 const (
-	// RS256 is the only algorithm accepted. Discovery may advertise more, but
-	// widening that set is a policy decision, not something an issuer gets to make.
-	signingAlgorithm = oidc.RS256
-
 	// issuedAtSkew bounds how far in the future an iat claim may be. go-oidc
 	// checks exp strictly and does not expose a skew setting.
 	issuedAtSkew = time.Minute
@@ -40,6 +36,7 @@ type Verifier struct {
 	// permitted. Read per request so a config change takes effect without
 	// rebuilding the verifier.
 	allowInsecure func() bool
+	signingAlgs   []string
 
 	mu        sync.Mutex
 	providers map[string]*oidc.Provider
@@ -52,8 +49,20 @@ type Verifier struct {
 func NewVerifier(allowInsecure func() bool) *Verifier {
 	return &Verifier{
 		allowInsecure: allowInsecure,
+		signingAlgs:   []string{oidc.RS256},
 		providers:     map[string]*oidc.Provider{},
 	}
+}
+
+func NewFederationVerifier(allowInsecure func() bool) *Verifier {
+	v := NewVerifier(allowInsecure)
+	v.signingAlgs = []string{
+		oidc.RS256, oidc.RS384, oidc.RS512,
+		oidc.PS256, oidc.PS384, oidc.PS512,
+		oidc.ES256, oidc.ES384, oidc.ES512,
+		oidc.EdDSA,
+	}
+	return v
 }
 
 // Discover confirms the issuer serves a discovery document whose issuer matches,
@@ -77,7 +86,7 @@ func (v *Verifier) Verify(ctx context.Context, rawToken, issuer, audience string
 
 	idToken, err := provider.Verifier(&oidc.Config{
 		ClientID:             audience,
-		SupportedSigningAlgs: []string{signingAlgorithm},
+		SupportedSigningAlgs: v.signingAlgs,
 	}).Verify(ctx, rawToken)
 	if err != nil {
 		return nil, fmt.Errorf("token verification failed: %w", err)
