@@ -95,9 +95,27 @@ const writeStaleReturn = (stale: StaleReturn | null) => {
   }
 }
 
+export const posthogRegistrationProps = ({
+  isByoc,
+  byocName,
+  version,
+  apiVersion,
+}: {
+  isByoc: boolean
+  byocName?: string
+  version?: string
+  apiVersion?: string
+}): Record<string, string> => ({
+  deployment: isByoc ? 'byoc' : 'cloud',
+  ...(byocName ? { byoc_name: byocName } : {}),
+  ...(version ? { nuon_version: version } : {}),
+  ...(apiVersion ? { api_version: apiVersion } : {}),
+})
+
 export const InitPostHog = ({ apiKey }: { apiKey: string }) => {
   const { user, isLoading } = useAuth()
-  const { isByoc, byocName, version, posthogReplayEnabled } = useConfig()
+  const { isByoc, byocName, version, apiVersion, posthogReplayEnabled } =
+    useConfig()
   const { pathname } = useLocation()
   const identifiedSubRef = useRef<string | null>(null)
 
@@ -110,13 +128,11 @@ export const InitPostHog = ({ apiKey }: { apiKey: string }) => {
       capture_pageview: false,
       disable_session_recording: !posthogReplayEnabled,
     })
-    posthog.register({
-      deployment: isByoc ? 'byoc' : 'cloud',
-      ...(byocName ? { byoc_name: byocName } : {}),
-      ...(version ? { nuon_version: version } : {}),
-    })
+    posthog.register(
+      posthogRegistrationProps({ isByoc, byocName, version, apiVersion })
+    )
     initialized = true
-  }, [apiKey, isByoc, byocName, version, posthogReplayEnabled])
+  }, [apiKey, isByoc, byocName, version, apiVersion, posthogReplayEnabled])
 
   useEffect(() => {
     if (!initialized || isLoading) return
