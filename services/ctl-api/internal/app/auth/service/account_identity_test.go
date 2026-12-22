@@ -286,7 +286,7 @@ func (s *AccountIdentityTestSuite) TestSignupOfferGrantsRoleOnlyWhenAccepted() {
 	require.NoError(t, err)
 	require.Len(t, offers, 1)
 	require.Equal(t, org.ID, offers[0].OrgID)
-	require.Equal(t, roles.OrgEditor, offers[0].Roles[0].Key)
+	require.Equal(t, org.Name, offers[0].OrgName)
 	joinURL, err := svc.signupJoinURL(ctx, acct, "https://auth.example.com/oauth/finish?rid=1")
 	require.NoError(t, err)
 	require.Equal(t, "https://app.example.com/join?url=https%3A%2F%2Fauth.example.com%2Foauth%2Ffinish%3Frid%3D1", joinURL)
