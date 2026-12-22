@@ -6,7 +6,7 @@ keywords: ["cloud connections", "OIDC", "AWS", "GCP", "Azure", "install stacks"]
 
 A cloud connection is an org-level identity Nuon assumes in your cloud: a target (AWS account, GCP project, or Azure container registry) plus a principal that trusts Nuon's OIDC tokens. Nuon does not store a long-lived cloud credential.
 
-1. Create a connection with a preset (`stacks`, `ecr`, `gar`, `acr`, or `custom`).
+1. Create a connection with a preset (`stacks`, `ecr`, `gar`, `acr`, `aws-marketplace-seller`, or `custom`).
 2. Apply the generated setup in your cloud.
 3. Verify the connection.
 4. Use it for [install stacks](#use-for-install-stacks) or [private image registries](/guides/private-image-registries).
@@ -22,6 +22,7 @@ A cloud connection is an org-level identity Nuon assumes in your cloud: a target
 | `ecr` | AWS | Read-only Amazon ECR repository access |
 | `gar` | GCP | Google Artifact Registry image access |
 | `acr` | Azure | Azure Container Registry image access |
+| `aws-marketplace-seller` | AWS | [Manage AWS Marketplace listings](#aws-marketplace-seller) |
 
 The preset shapes setup and verification. The cloud provider enforces whatever permissions are on the principal.
 
@@ -75,6 +76,15 @@ Nuon pins it for CloudFormation create, update, and delete. That binding cannot 
 Skip a connection → the install stays customer-managed.
 
 A connection referenced by an install cannot be deleted; the API returns HTTP 409. Delete the referencing installs before deleting the connection.
+
+## AWS Marketplace seller
+
+The `aws-marketplace-seller` preset lets Nuon manage your [AWS Marketplace](/guides/aws-marketplace) listing. Deploy its setup in your seller account, in **us-east-1**. It creates:
+
+- an IAM OIDC provider for your control plane
+- the role Nuon assumes, with permissions for AWS Marketplace, its image registry, and the package bucket
+- the package bucket, `nuon-marketplace-<seller-aws-account-id>-<connection-id>`. Templates under `pkg/` are publicly readable, because buyers' CloudFormation stacks download them.
+- an EventBridge rule that tells Nuon when a subscription starts or ends, with the connection, API destination, and role it uses
 
 ## Share a principal
 

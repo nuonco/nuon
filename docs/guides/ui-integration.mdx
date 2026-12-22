@@ -16,11 +16,11 @@ Your app calls the Nuon [API](/concepts/api) in the background.
 Create a [service account](/concepts/service-accounts) for your app with the least access that works, and store its
 token with your other secrets. Every call in this guide uses that token.
 
-<Tip>
+<Check title="Tip">
 Creating cloud resources in your customer's account takes a while. Run setup as a background job, and send a
 `request_id` on each call that starts work, so a retry after a timeout doesn't run it twice. See
 [Idempotent operations](/guides/idempotent-operations).
-</Tip>
+</Check>
 
 ## 1. Collect the [customer's inputs](/concepts/app-inputs)
 

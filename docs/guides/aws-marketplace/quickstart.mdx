@@ -5,27 +5,30 @@ description: "List an example app on AWS Marketplace as a limited listing, then 
 keywords: ["AWS Marketplace quickstart", "seller cloud connection", "nuon marketplace listing create", "fulfillment URL", "Quick Launch allowlist", "test as a buyer"]
 ---
 
-In this quickstart you create a limited listing for an example app, then subscribe and launch it from a second AWS
-account. Only accounts you allow can see the listing, and the subscription is free. The AWS resources the buyer account
-runs are not free, so [clean up](#clean-up) when you finish.
+List an example app on AWS Marketplace, then subscribe and launch it from a second AWS account. Only accounts you allow
+can see the listing.
 
-Plan for a few hours, most of it waiting. AWS scans the runner image, which took 30 to 45 minutes in our tests, and then
-the template, which takes about 15.
+Plan for a few hours, most of it waiting for AWS scans. The subscription is free, but the AWS resources in the buyer
+account are not, so [clean up](#clean-up) when you finish.
 
 ## Before you start
 
-Complete the [prerequisites](/guides/aws-marketplace#before-you-start), and have these two account IDs ready:
+Complete the [prerequisites](/guides/aws-marketplace#before-you-start). You need two AWS accounts: your **seller** account,
+and a **buyer** account to test with.
 
-- **Seller account**: the account registered as an AWS Marketplace seller. This guide uses `123456789012`.
-- **Buyer account**: any other AWS account you can sign in to. This guide uses `111122223333`.
+Replace the values in `<angle brackets>` with your own.
 
 ## Set up the listing
 
 <Steps>
-<Step title="Copy the example app">
+<Step title="Create the app">
 
 Copy the [aws-marketplace example](https://github.com/nuonco/example-app-configs/tree/main/aws-marketplace) into your own
-config repository. It's a Lambda function behind API Gateway that passes the AWS scan as is.
+config repository, then create the app:
+
+```bash
+nuon apps create --name aws-marketplace
+```
 
 </Step>
 <Step title="Connect your seller account">
@@ -35,22 +38,17 @@ nuon cloud-connections create \
   --name marketplace-seller \
   --platform aws \
   --preset aws-marketplace-seller \
-  --target-id 123456789012 \
+  --target-id <seller-aws-account-id> \
   --default-region us-east-1
 ```
 
-The command prints a setup link. Open it, then deploy the CloudFormation template it gives you in the seller account, in
-**us-east-1**. The template creates:
-
-- an IAM OIDC provider for your control plane,
-- the role Nuon assumes, with AWS Marketplace and package bucket permissions,
-- the package bucket, `nuon-marketplace-<account id>-<connection id>`,
-- an EventBridge rule that tells Nuon when a subscription starts or ends.
+Open the setup link it prints, and deploy the CloudFormation template in the seller account, in **us-east-1**. See
+[what it creates](/guides/cloud-connections#aws-marketplace-seller).
 
 When the stack is complete, verify the connection:
 
 ```bash
-nuon cloud-connections verify CONNECTION_ID
+nuon cloud-connections verify <connection-id>
 ```
 
 If the stack fails on `NuonOIDCProvider`, see
@@ -59,37 +57,36 @@ If the stack fails on `NuonOIDCProvider`, see
 </Step>
 <Step title="Create the container add-on">
 
-The install stack starts a Nuon runner in the buyer's account, and pulls its image from a container product you own. In
-the [AWS Marketplace Management Portal](https://aws.amazon.com/marketplace/management/), signed in to the seller account:
+In the [AWS Marketplace Management Portal](https://aws.amazon.com/marketplace/management/), signed in to the seller
+account:
 
 1. Create a container product with **Limited** visibility, a free offer, and your buyer account on the allowlist.
-2. Add a repository named `runner`. AWS puts your prefix in front of it, for example `acme/enterprise/runner`.
-
-Note the product ID and the prefix.
+2. Add a repository named `runner`.
+3. Note the product ID and the prefix AWS puts in front of `runner`, such as `acme/enterprise`.
 
 </Step>
 <Step title="Describe the listing">
 
-Replace the example's `aws_marketplace.toml` with this. Use your own IDs, bucket name, prefix and buyer account.
+Replace the example's `aws_marketplace.toml` with this:
 
 ```toml aws_marketplace.toml
-container_product_id       = "prod-abcdef0123456789a"
-repository_prefix          = "acme/enterprise"
-seller_cloud_connection_id = "clc0123456789abcdef0123456"
-package_bucket_name        = "nuon-marketplace-..."
+container_product_id       = "<container-product-id>"
+repository_prefix          = "<repository-prefix>"
+seller_cloud_connection_id = "<connection-id>"
+package_bucket_name        = "nuon-marketplace-<seller-aws-account-id>-<connection-id>"
 package_bucket_region      = "us-east-1"
 
 [listing]
 title             = "Acme Enterprise"
 short_description = "Acme in your AWS account."
 long_description  = "Runs in your account, managed by Acme."
-logo_url          = "https://acme.s3.amazonaws.com/logo.png"
+logo_url          = "<public-s3-logo-url>"
 highlights        = ["Runs in your AWS account"]
 categories        = ["Infrastructure Software"]
 support           = "Email support@example.com."
 eula              = "standard"
 visibility        = "limited"
-allowlist         = ["111122223333"]
+allowlist         = ["<buyer-aws-account-id>"]
 
 [listing.pricing]
 model = "contract"
@@ -101,17 +98,23 @@ unit            = "Units"
 price_12_months = 0
 ```
 
-- `logo_url` must be a publicly readable object in Amazon S3.
-- `allowlist` holds the buyer accounts that can see the listing and use Quick Launch.
-- Leave out `saas_product_id`. Nuon creates the SaaS product for you.
-
-Already have a SaaS product? See [Use an existing product](/guides/aws-marketplace/publish#use-an-existing-product).
+The logo must be a publicly readable object in Amazon S3.
 
 </Step>
 <Step title="Sync the config">
 
-Sync through an [app branch](/guides/app-branches): add a branch file, run this once, then push to the tracked git
-branch.
+Add a [branch file](/guides/app-branches#write-a-branch-config) for your repository:
+
+```toml branches/main.toml
+name = "main"
+
+[connected_repo]
+repo      = "<your-org>/<your-repo>"
+directory = "."
+branch    = "main"
+```
+
+Commit and push the config, then run:
 
 ```bash
 nuon branches sync --file branches/main.toml
@@ -122,17 +125,16 @@ Wait until the config has synced and the components have built.
 </Step>
 <Step title="Release the runner">
 
-Copy the runner image into the add-on. Use an AWS profile that can push to its repositories.
+Do this before you create the listing. Use an AWS profile that can push to the add-on's repositories.
 
 ```bash
 nuon marketplace release \
   --version 1.0.0 \
   --runner \
-  --aws-profile seller
+  --aws-profile <seller-aws-profile>
 ```
 
-The command returns when AWS has scanned and published the version. Do this before the next step, because the template
-includes the runner image.
+The command waits for the AWS scan, which took 30 to 45 minutes in our tests.
 
 </Step>
 <Step title="Create the listing">
@@ -141,16 +143,7 @@ includes the runner image.
 nuon marketplace listing create --wait
 ```
 
-Nuon compiles the install stack into a Quick Launch template, uploads it to your package bucket, and asks AWS to create
-the product with a free offer. The command returns when AWS has scanned the template and created the listing.
-
-Check the result at any time:
-
-```bash
-nuon marketplace listing status
-```
-
-If AWS rejects the template, see
+This scan takes about 15 minutes. If AWS rejects the template, see
 [troubleshooting](/guides/aws-marketplace/troubleshooting#aws-rejected-the-template).
 
 </Step>
@@ -169,15 +162,15 @@ Open the listing and subscribe to the offer.
 </Step>
 <Step title="Set up the account">
 
-Choose **Set up your account**. AWS sends you to the setup page on your control plane. If the
-page asks you to subscribe to the container add-on, follow its link, then come back. Pick a region and choose **Create
-install**. An install can't move to another region later.
+1. Choose **Set up your account**, which opens the setup page.
+2. If the page asks you to subscribe to the container add-on, follow its link, then come back.
+3. Pick a region and choose **Create install**. You can't change the region later.
 
 </Step>
 <Step title="Allow AWS Marketplace to deploy">
 
-The setup page links to Quick Launch. Complete the first step there, which creates the
-`AWSServiceRoleForMarketplaceDeployment` role, then go back to the setup page. An account does this only once.
+Follow the link to Quick Launch and complete the first step there, then go back to the setup page. An account does this
+only once.
 
 </Step>
 <Step title="Launch the stack">
@@ -192,8 +185,8 @@ The setup page now shows a region and a stack name. In AWS Marketplace:
 </Step>
 <Step title="Watch it deploy">
 
-When the stack is complete, choose **Launch your software** in AWS Marketplace to see the progress. The install also shows
-up in the Nuon dashboard with the `aws-marketplace` label. The page says **Your software is ready** when the app is up.
+When the stack is complete, choose **Launch your software** in AWS Marketplace. The page says **Your software is ready**
+when the app is up.
 
 </Step>
 </Steps>
@@ -202,6 +195,5 @@ You now have a working listing. Next, [prepare your own app](/guides/aws-marketp
 
 ## Clean up
 
-In the buyer account, cancel both subscriptions in AWS Marketplace, then delete the CloudFormation stack. Deleting the
-stack removes the app first, then the stack's own resources. Canceling alone leaves the stack running, and it keeps
-costing money.
+In the buyer account, cancel both subscriptions in AWS Marketplace, then delete the CloudFormation stack. Canceling alone
+leaves the stack running, and it keeps costing money.

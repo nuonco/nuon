@@ -47,7 +47,7 @@ func New(params Params) *service {
 		cfg:         params.Cfg,
 		authzClient: params.AuthzClient,
 		mw:          params.MW,
-		verifier:    oidcverify.NewVerifier(func() bool { return params.Cfg.OIDCFederationAllowInsecureIssuers }),
+		verifier:    oidcverify.NewFederationVerifier(func() bool { return params.Cfg.OIDCFederationAllowInsecureIssuers }),
 	}
 }
 

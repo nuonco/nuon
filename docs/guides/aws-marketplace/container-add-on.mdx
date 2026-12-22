@@ -49,8 +49,8 @@ Enter the names without the prefix. AWS adds it for you, so `api` becomes `acme/
 <Step title="Point the app at it">
 
 ```toml aws_marketplace.toml
-container_product_id = "prod-abcdef0123456789a"
-repository_prefix    = "acme/enterprise"
+container_product_id = "<container-product-id>"
+repository_prefix    = "<repository-prefix>"
 ```
 
 Sync the config, then [publish the template](/guides/aws-marketplace/publish#publish-a-template), so the install roles can
@@ -68,7 +68,7 @@ nuon marketplace release \
   --version 1.4.0 \
   --app-images \
   --runner \
-  --aws-profile seller \
+  --aws-profile <seller-aws-profile> \
   --dry-run
 ```
 
@@ -109,7 +109,7 @@ control plane, release the new runner too:
 nuon marketplace release \
   --version 1.4.1 \
   --runner \
-  --aws-profile seller
+  --aws-profile <seller-aws-profile>
 ```
 
 Nuon points your installs at the new version only after AWS has published it. Each runner switches the next time its
@@ -122,7 +122,7 @@ finish with the command that the error prints:
 nuon marketplace release \
   --record-only \
   --runner-tag 0.19.700 \
-  --aws-profile seller
+  --aws-profile <seller-aws-profile>
 ```
 
 This checks that the version is published, so the AWS profile also needs `aws-marketplace:DescribeEntity`. It's safe to
