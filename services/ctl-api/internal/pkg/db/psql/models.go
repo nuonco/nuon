@@ -35,6 +35,7 @@ func AllModels() []any {
 		&app.AccessAuditEvent{},
 		&app.Webhook{},
 		&app.OrgInvite{},
+		&app.OrgSignupOffer{},
 		&app.CloudConnection{},
 		&app.ImageRepository{},
 

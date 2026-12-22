@@ -157,6 +157,16 @@ func (h *RootHandler) Handle(c *gin.Context) {
 		return
 	}
 
+	offers, err := client.GetSignupOffers(c.Request.Context())
+	if err != nil {
+		h.l.Warn("root: failed to fetch signup offers", zap.Error(err))
+	}
+	if len(offers) > 0 {
+		h.l.Info("root: no orgs found, redirecting to signup offer", zap.Duration("duration", time.Since(start)))
+		c.Redirect(http.StatusFound, "/join")
+		return
+	}
+
 	if h.cfg.IsBYOC {
 		h.l.Info("root: no orgs found (BYOC), redirecting to setup",
 			zap.Duration("duration", time.Since(start)),

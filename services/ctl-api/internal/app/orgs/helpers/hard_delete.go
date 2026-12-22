@@ -79,6 +79,7 @@ func (h *Helpers) HardDelete(ctx context.Context, orgID string) error {
 		&app.InstallerMetadata{},
 		&app.Installer{},
 		&app.OrgInvite{},
+		&app.OrgSignupOffer{},
 		&app.NotificationsConfig{},
 		&app.Policy{},
 		&app.AccountRole{},

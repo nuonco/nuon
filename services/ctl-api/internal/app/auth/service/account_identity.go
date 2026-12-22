@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -108,10 +109,10 @@ func (s *service) resolveAccount(
 	if !s.isEmailDomainAllowed(userInfo.Email) {
 		return nil, ErrEmailDomainNotAllowed
 	}
-	var grant *account.SelfSignupGrant
+	var signupOrgID string
 	userJourneys := account.NoUserJourneys()
 	if s.isSelfSignupEligible(identityProvider, userInfo) {
-		grant = &account.SelfSignupGrant{OrgID: s.selfSignup.OrgID, Role: s.selfSignup.Role}
+		signupOrgID = s.selfSignup.OrgID
 	} else if !s.allowAllUsers(identityProvider) {
 		var invite app.OrgInvite
 		err := s.db.WithContext(ctx).Scopes(app.InviteEmail(userInfo.Email)).
@@ -146,7 +147,7 @@ func (s *service) resolveAccount(
 			Name:               userInfo.Name,
 			Picture:            userInfo.Picture,
 		},
-		grant,
+		signupOrgID,
 	)
 	if err != nil {
 		return nil, err
@@ -193,24 +194,49 @@ func (s *service) linkIdentityToAccount(
 }
 
 func (s *service) isSelfSignupEligible(identityProvider *app.IdentityProvider, userInfo *providers.UserInfo) bool {
-	if !s.selfSignup.Enabled() || !userInfo.EmailVerified {
+	if !s.selfSignup.Enabled() || !userInfo.EmailVerified || !app.IsEnvIdentityProviderID(identityProvider.ID) {
 		return false
 	}
-	if identityProvider.AllowAllUsers != nil && !*identityProvider.AllowAllUsers {
-		return false
-	}
-	local, domain, ok := strings.Cut(userInfo.Email, "@")
-	if !ok || local == "" || !slices.Contains(s.selfSignup.Domains, strings.ToLower(domain)) {
+	if !s.selfSignup.AllowsEmail(userInfo.Email) {
 		return false
 	}
 	switch identityProvider.ProviderType {
 	case app.ProviderTypeGoogle:
 		hd, _ := userInfo.RawClaims["hd"].(string)
-		hd = strings.ToLower(strings.TrimSpace(hd))
-		return hd != "" && slices.Contains(s.selfSignup.Domains, hd)
+		return slices.Contains(s.selfSignup.Domains, strings.ToLower(strings.TrimSpace(hd)))
 	case app.ProviderTypeOIDC:
 		return true
 	default:
 		return false
 	}
+}
+
+func (s *service) signupJoinURL(ctx context.Context, acct *app.Account, requestedURL string) (string, error) {
+	if !s.selfSignup.Enabled() || s.cfg.AppURL == "" {
+		return "", nil
+	}
+	offers, err := s.acctClient.ListSignupOffers(ctx, acct)
+	if err != nil || len(offers) == 0 {
+		return "", err
+	}
+	member := *acct
+	if err := s.acctClient.LoadMemberships(ctx, &member); err != nil {
+		return "", err
+	}
+	if len(member.OrgIDs) > 0 {
+		return "", nil
+	}
+	var invites int64
+	if err := s.db.WithContext(ctx).Model(&app.OrgInvite{}).Scopes(app.InviteEmail(acct.Email)).
+		Where(app.OrgInvite{Status: app.OrgInviteStatusPending}).Count(&invites).Error; err != nil {
+		return "", err
+	}
+	if invites > 0 {
+		return "", nil
+	}
+	joinURL := strings.TrimRight(s.cfg.AppURL, "/") + "/join"
+	if requestedURL != "" {
+		joinURL += "?" + url.Values{"url": {requestedURL}}.Encode()
+	}
+	return joinURL, nil
 }

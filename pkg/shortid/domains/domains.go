@@ -121,6 +121,10 @@ func NewOAuthRefreshTokenID() string {
 	return shortid.NewNanoID("ort")
 }
 
+func NewOrgSignupOfferID() string {
+	return shortid.NewNanoID("oso")
+}
+
 func NewAccountPolicyID() string {
 	return shortid.NewNanoID("acp")
 }

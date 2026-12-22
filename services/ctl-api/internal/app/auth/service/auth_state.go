@@ -164,6 +164,15 @@ func (s *service) AuthState(c *gin.Context) {
 	// Clear the session now that auth is complete
 	s.clearSession(c)
 
+	joinURL, err := s.signupJoinURL(c.Request.Context(), account, sessionData.RequestedURL)
+	if err != nil {
+		s.l.Error("failed to check signup offers", zap.String("account_id", account.ID), zap.Error(err))
+	}
+	if joinURL != "" {
+		s.redirect302(c, joinURL)
+		return
+	}
+
 	// Redirect to the originally requested URL, or show success page
 	if sessionData.RequestedURL != "" {
 		s.l.Debug("redirecting to requested URL", zap.String("url", sessionData.RequestedURL))

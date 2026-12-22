@@ -73,3 +73,14 @@ func (c *client) UpdateOrg(ctx context.Context, req *models.ServiceUpdateOrgRequ
 
 	return resp.Payload, nil
 }
+
+func (c *client) GetSignupOffers(ctx context.Context) ([]*models.AccountSignupOffer, error) {
+	resp, err := c.genClient.Operations.GetSignupOffers(&operations.GetSignupOffersParams{
+		Context: ctx,
+	}, c.getApiKeyAuthInfo())
+	if err != nil {
+		return nil, err
+	}
+
+	return resp.Payload, nil
+}

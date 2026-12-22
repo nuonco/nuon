@@ -1170,6 +1170,16 @@ func (c *Config) BuildExecutorRunnerAPIURL() string {
 	return c.RunnerAPIURL
 }
 
+func (c *Config) AllowedLoginDomains() []string {
+	var domains []string
+	for _, raw := range c.NuonAuthAllowedDomains {
+		if domain := strings.ToLower(strings.TrimSpace(raw)); domain != "" {
+			domains = append(domains, domain)
+		}
+	}
+	return domains
+}
+
 type SelfSignupConfig struct {
 	OrgID   string
 	Domains []string
@@ -1178,6 +1188,11 @@ type SelfSignupConfig struct {
 
 func (s SelfSignupConfig) Enabled() bool {
 	return s.OrgID != "" && len(s.Domains) > 0 && s.Role != ""
+}
+
+func (s SelfSignupConfig) AllowsEmail(email string) bool {
+	local, domain, ok := strings.Cut(email, "@")
+	return ok && local != "" && slices.Contains(s.Domains, strings.ToLower(domain))
 }
 
 func (c *Config) SelfSignupConfig() (SelfSignupConfig, error) {
@@ -1212,6 +1227,13 @@ func (c *Config) SelfSignupConfig() (SelfSignupConfig, error) {
 	}
 	if orgID == "" || len(domains) == 0 {
 		return SelfSignupConfig{}, fmt.Errorf("nuon_auth_self_signup_org_id and nuon_auth_self_signup_domains must both be set")
+	}
+	if allowed := c.AllowedLoginDomains(); len(allowed) > 0 {
+		for _, domain := range domains {
+			if !slices.Contains(allowed, domain) {
+				return SelfSignupConfig{}, fmt.Errorf("nuon_auth_self_signup_domains entry %q is not in nuon_auth_allowed_domains, so its users could never sign in", domain)
+			}
+		}
 	}
 	if roleKey == "" {
 		roleKey = roles.OrgReader

@@ -522,6 +522,8 @@ export type TBuild = TComponentBuild & {
 
 export type TOrg = components['schemas']['app.Org']
 export type TOrgInvite = components['schemas']['app.OrgInvite']
+export type TOrgSignupOffer = components['schemas']['app.OrgSignupOffer']
+export type TSignupOffer = components['schemas']['account.SignupOffer']
 export type TOrgInviteBinding = components['schemas']['app.OrgInviteBinding']
 export type TResourceKind = components['schemas']['permissions.ResourceKind']
 // Hand-written mirror of app.OrgFeatureInfo: the generated schema lags until

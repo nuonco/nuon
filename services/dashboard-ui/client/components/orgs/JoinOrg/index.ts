@@ -1,0 +1,1 @@
+export { JoinOrg } from './JoinOrgContainer'

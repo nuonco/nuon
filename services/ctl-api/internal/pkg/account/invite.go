@@ -59,6 +59,9 @@ func (c *Client) CreateOrgInvite(ctx context.Context, invite *app.OrgInvite) err
 				return assignmentError(err, index)
 			}
 		}
+		if err := supersedeSignupOffersByEmail(tx, invite.OrgID, invite.Email); err != nil {
+			return err
+		}
 		return tx.Create(invite).Error
 	})
 }
@@ -120,11 +123,15 @@ func (c *Client) applyInvite(ctx context.Context, invite *app.OrgInvite, account
 	if len(invite.Bindings) == 0 {
 		return accessFailure(http.StatusConflict, "invalid_invite", "invite grants no access; revoke it and send a new invite")
 	}
-	for index, binding := range invite.Bindings {
-		if err := c.requireStandardRole(invite.OrgID, index, binding.RoleID); err != nil {
+	return c.applyInviteBindings(ctx, invite.OrgID, accountID, invite.Bindings)
+}
+
+func (c *Client) applyInviteBindings(ctx context.Context, orgID, accountID string, bindings []app.OrgInviteBinding) error {
+	for index, binding := range bindings {
+		if err := c.requireStandardRole(orgID, index, binding.RoleID); err != nil {
 			return err
 		}
-		if _, err := c.grantBinding(ctx, invite.OrgID, accountID, BindingAssignment(binding), nil); err != nil {
+		if _, err := c.grantBinding(ctx, orgID, accountID, BindingAssignment(binding), nil); err != nil {
 			return assignmentError(err, index)
 		}
 	}

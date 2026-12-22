@@ -57,6 +57,12 @@ func (s *service) RegisterPublicRoutes(ge *gin.Engine) error {
 		s.GET(require.NativeRoute(account, require.Organization(permissions.TokenRead)), "/static-tokens", s.ListStaticTokens, api.APIContextTypePublic, true)
 		s.DELETE(require.NativeRoute(account, require.Organization(permissions.TokenDelete)), "/static-tokens/:token_id", s.DeleteStaticToken, api.APIContextTypePublic, true)
 
+		signupOffers := require.IdentityRoute(account).Group("/signup-offers")
+		{
+			signupOffers.GET("", s.GetSignupOffers)
+			signupOffers.POST("/:offer_id/accept", s.AcceptSignupOffer)
+		}
+
 		// user journeys
 		userJourneys := require.IdentityRoute(account).Group("/user-journeys")
 		{

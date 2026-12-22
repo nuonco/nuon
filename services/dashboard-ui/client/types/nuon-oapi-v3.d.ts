@@ -54,6 +54,20 @@ export interface paths {
      */
     get: operations["GetCurrentAccount"];
   };
+  "/v1/account/signup-offers": {
+    /**
+     * List orgs the current account can join
+     * @description Offers created when the account signed up under the deployment's self-signup policy. An offer grants no access until it is accepted.
+     */
+    get: operations["GetSignupOffers"];
+  };
+  "/v1/account/signup-offers/{offer_id}/accept": {
+    /**
+     * Join an org by accepting a signup offer
+     * @description Grants the role configured by the deployment's self-signup policy. Accepting the same offer again changes nothing.
+     */
+    post: operations["AcceptSignupOffer"];
+  };
   "/v1/account/static-token": {
     /**
      * create a static API token for your org
@@ -4007,6 +4021,18 @@ export interface components {
       bindings?: components["schemas"]["account.AccessAssignment"][];
       catalog_revision?: string;
     };
+    "account.SignupOffer": {
+      id?: string;
+      org_id?: string;
+      org_logo_url?: string;
+      org_name?: string;
+      roles?: components["schemas"]["account.SignupOfferRole"][];
+    };
+    "account.SignupOfferRole": {
+      description?: string;
+      key?: components["schemas"]["roles.Key"];
+      title?: string;
+    };
     "app.AWSAccount": {
       created_at?: string;
       created_by_id?: string;
@@ -6753,6 +6779,17 @@ export interface components {
     };
     /** @enum {string} */
     "app.OrgMemberStatus": "active" | "invited";
+    "app.OrgSignupOffer": {
+      account_id?: string;
+      created_at?: string;
+      id?: string;
+      identity_provider_id?: string;
+      org_id?: string;
+      status?: components["schemas"]["app.OrgSignupOfferStatus"];
+      updated_at?: string;
+    };
+    /** @enum {string} */
+    "app.OrgSignupOfferStatus": "pending" | "accepted" | "superseded";
     "app.OrgTelemetrySettings": {
       enabled?: boolean;
       relay_endpoint?: string | null;
@@ -8671,11 +8708,11 @@ export interface components {
     /** @enum {string} */
     "permissions.OperationDomain": "apps" | "installs" | "runners" | "actions" | "infrastructure" | "triggers" | "integrations" | "access" | "observability" | "organization";
     /** @enum {string} */
-    "permissions.OperationID": "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack_connection.read" | "slack_connection.start" | "slack_connection.delete" | "slack_subscription.manage" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.read" | "app.read" | "install.read" | "install.create" | "install.configure" | "install.execute" | "runner_job.read" | "runner_job.cancel" | "log_stream.append" | "workflow.read" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.read" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.bundle.download" | "queue.read" | "queue.graph.read" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete" | "org.update" | "org.delete" | "org.telemetry.update" | "member.read" | "member.join" | "member.remove" | "member.role.update" | "invite.read" | "invite.create" | "invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "webhook.read" | "webhook.create" | "webhook.update" | "webhook.delete" | "onboarding.manage" | "action.read" | "action.create" | "action.update" | "action.delete" | "action.config.write" | "install.action.read" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.read" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.write" | "install.runbook.read" | "notebook.read" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credential.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secret.read" | "app.secret.manage" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.sandbox_build.read" | "app.sandbox_build.create" | "component.read" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.component.build_all" | "component.build.create" | "component.build.read" | "component.build.cancel" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "runner.read" | "runner.control" | "runner.settings.update" | "runner.token.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "app.marketplace.signup";
+    "permissions.OperationID": "app.create" | "app.update" | "app.automation.manage" | "app.config.read" | "app.config.write" | "app.config.apply" | "app.secret.read" | "app.secret.manage" | "app.branch.read" | "app.branch.write" | "app.branch.delete" | "app.sandbox_build.read" | "app.sandbox_build.create" | "component.read" | "component.create" | "component.update" | "component.delete" | "component.config.read" | "component.config.write" | "app.component.build_all" | "component.build.create" | "component.build.read" | "component.build.cancel" | "execution.config.read" | "action.run.report" | "stack.config.read" | "stack.version.report" | "telemetry.settings.read" | "telemetry.token.create" | "role.read" | "service_account.read" | "service_account.create" | "service_account.update" | "service_account.role.update" | "service_account.delete" | "token.read" | "token.create" | "token.delete" | "trust_policy.read" | "trust_policy.create" | "trust_policy.update" | "trust_policy.delete" | "org.update" | "org.delete" | "org.telemetry.update" | "member.read" | "member.join" | "member.remove" | "member.role.update" | "invite.read" | "invite.create" | "invite.revoke" | "org.stats.read" | "org.features.read" | "org.features.update" | "webhook.read" | "webhook.create" | "webhook.update" | "webhook.delete" | "onboarding.manage" | "action.read" | "action.create" | "action.update" | "action.delete" | "action.config.write" | "install.action.read" | "action.adhoc.execute" | "action.run.logs.delete" | "runbook.read" | "runbook.create" | "runbook.update" | "runbook.delete" | "runbook.config.write" | "install.runbook.read" | "notebook.read" | "notebook.create" | "notebook.update" | "notebook.delete" | "notebook.execute" | "runner.read" | "runner.control" | "runner.settings.update" | "runner.token.prune" | "terraform.read" | "terraform.create" | "terraform.delete" | "terraform.lock" | "terraform.state.write" | "app.delete" | "install.administer" | "log_stream.read" | "runner_job.claim" | "stack.report" | "org.read" | "app.read" | "install.read" | "install.create" | "install.configure" | "install.execute" | "runner_job.read" | "runner_job.cancel" | "log_stream.append" | "workflow.read" | "install.state.read" | "install.config.read" | "install.history.read" | "install.runner.bootstrap" | "install.collector.manage" | "policy_report.read" | "policy_analytics.read" | "app.bundle.read" | "app.bundle.create" | "app.marketplace.signup" | "app.bundle.download" | "queue.read" | "queue.graph.read" | "cloud_connection.read" | "cloud_connection.create" | "cloud_connection.delete" | "cloud_connection.verify" | "image_repository.read" | "image_repository.create" | "image_repository.delete" | "vcs_connection.read" | "vcs_connection.create" | "vcs_connection.delete" | "vcs_webhook.subscribe" | "slack_connection.read" | "slack_connection.start" | "slack_connection.delete" | "slack_subscription.manage" | "trigger.read" | "trigger.create" | "trigger.delete" | "trigger.credential.manage" | "trigger.update" | "trigger.replay" | "trigger.dispatch.retry" | "runner.health.report" | "runner.component_health.read" | "runner.component_health.report" | "runner.queue.read" | "runner.process.report" | "runner.telemetry.write" | "runner.telemetry_token.create" | "runner.sandbox_config.read" | "runner_job.plan.read" | "runner_job.report" | "terraform.state.delete" | "helm.release.read" | "helm.release.write" | "helm.release.delete";
     /** @enum {string} */
     "permissions.Permission": "unknown" | "all" | "create" | "read" | "update" | "delete";
     /** @enum {string} */
-    "permissions.ResourceKind": "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job" | "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "workflow";
+    "permissions.ResourceKind": "component" | "component_build" | "component_config" | "runner" | "log_stream" | "execution_state" | "event" | "notification" | "operation" | "workflow" | "org" | "app" | "install" | "stack" | "telemetry" | "phone_home" | "runner-job";
     "permissions.Set": {
       [key: string]: components["schemas"]["permissions.Permission"];
     };
@@ -9180,7 +9217,7 @@ export interface components {
     /** @enum {string} */
     "refs.RefType": "sandbox" | "install_stack" | "component" | "inputs" | "install_inputs" | "secrets" | "actions";
     /** @enum {string} */
-    "roles.Key": "org_admin" | "org_editor" | "org_reader" | "app_reader" | "app_editor" | "app_admin" | "install_reader" | "install_editor" | "install_admin" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream" | "marketplace_signup";
+    "roles.Key": "org_admin" | "org_editor" | "org_reader" | "app_reader" | "app_editor" | "app_admin" | "marketplace_signup" | "install_reader" | "install_editor" | "install_admin" | "runner" | "runner_install" | "runner_job" | "job_runner" | "job_install" | "stack" | "telemetry_collector" | "phone_home" | "log_stream";
     "service.AWSMarketplaceArtifactCopy": {
       /** @enum {string} */
       action?: "copied" | "tagged" | "unchanged";
@@ -12443,6 +12480,76 @@ export interface operations {
       404: {
         content: {
           "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * List orgs the current account can join
+   * @description Offers created when the account signed up under the deployment's self-signup policy. An offer grants no access until it is accepted.
+   */
+  GetSignupOffers: {
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["account.SignupOffer"][];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Join an org by accepting a signup offer
+   * @description Grants the role configured by the deployment's self-signup policy. Accepting the same offer again changes nothing.
+   */
+  AcceptSignupOffer: {
+    parameters: {
+      path: {
+        /** @description Signup offer ID */
+        offer_id: string;
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        content: {
+          "application/json": components["schemas"]["app.OrgSignupOffer"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        content: {
+          "application/json": components["schemas"]["stderr.ErrResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        content: {
+          "application/json": components["schemas"]["service.AccessErrorResponse"];
         };
       };
       /** @description Internal Server Error */

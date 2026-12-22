@@ -2,22 +2,14 @@ package account
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
-
-type SelfSignupGrant struct {
-	OrgID string
-	Role  roles.Key
-}
 
 func (m *Client) CreateAuthAccount(ctx context.Context, email, subject string, userJourneys app.UserJourneys) (*app.Account, error) {
 	acct, err := m.insertAuthAccount(ctx, email, subject, userJourneys)
@@ -33,13 +25,13 @@ func (m *Client) CreateAuthAccountWithIdentity(
 	email string,
 	userJourneys app.UserJourneys,
 	identity app.AccountIdentity,
-	grant *SelfSignupGrant,
+	signupOrgID string,
 ) (*app.Account, *app.AccountIdentity, error) {
 	ctx = cctx.Snapshot(ctx)
 	var acct *app.Account
 	err := m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if grant != nil {
-			if err := lockOrgMembership(tx, grant.OrgID); err != nil {
+		if signupOrgID != "" {
+			if err := lockOrgMembership(tx, signupOrgID); err != nil {
 				return err
 			}
 		}
@@ -56,10 +48,10 @@ func (m *Client) CreateAuthAccountWithIdentity(
 			return fmt.Errorf("failed to create account identity: %w", err)
 		}
 
-		if grant == nil {
+		if signupOrgID == "" {
 			return nil
 		}
-		return client.applySelfSignup(cctx.SetAccountContext(ctx, acct), acct, *grant)
+		return client.createSignupOffer(signupOrgID, acct, identity.IdentityProviderID)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -67,29 +59,6 @@ func (m *Client) CreateAuthAccountWithIdentity(
 
 	m.analyticsClient.Identify(cctx.SetAccountContext(ctx, acct))
 	return acct, &identity, nil
-}
-
-func (c *Client) applySelfSignup(ctx context.Context, acct *app.Account, grant SelfSignupGrant) error {
-	var invite app.OrgInvite
-	err := c.db.Scopes(app.InviteEmail(acct.Email)).Where(app.OrgInvite{OrgID: grant.OrgID, Status: app.OrgInviteStatusPending}).Take(&invite).Error
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
-	}
-	key, err := roles.ParseSelfSignupKey(string(grant.Role))
-	if err != nil {
-		return err
-	}
-	definition, err := c.authzClient.StandardRole(ctx, grant.OrgID, key)
-	if err != nil {
-		return fmt.Errorf("resolve self-signup role: %w", err)
-	}
-	return c.auditAccess(ctx, grant.OrgID, acct.ID, "self_signup", func(ctx context.Context, client *Client) error {
-		_, err := client.grantBinding(ctx, grant.OrgID, acct.ID, BindingAssignment{
-			RoleID: definition.ID,
-			Scope:  permissions.BindingScope{Kind: permissions.KindOrg, ID: grant.OrgID},
-		}, nil)
-		return err
-	})
 }
 
 // CreateTestAccount creates an integration or canary account for subject. Canary

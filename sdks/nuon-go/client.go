@@ -24,6 +24,7 @@ type Client interface {
 
 	//  get / create org
 	GetOrgs(ctx context.Context, query *models.GetPaginatedQuery) ([]*models.AppOrg, bool, error)
+	GetSignupOffers(ctx context.Context) ([]*models.AccountSignupOffer, error)
 	CreateOrg(ctx context.Context, req *models.ServiceCreateOrgRequest) (*models.AppOrg, error)
 
 	//  current org
