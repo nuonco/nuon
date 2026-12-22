@@ -6,7 +6,7 @@ keywords: ["OIDC", "workload identity federation", "token exchange", "GitHub Act
 
 **OIDC federation** lets a workload exchange an OIDC token it already has for a short-lived [Nuon API token](/concepts/api-tokens) — with no long-lived secret stored anywhere. You configure a **trust policy** that tells Nuon which issuer to trust and which token claims to require; any workload presenting a matching token gets a short-lived token in return.
 
-This works with **any OIDC-compatible identity**, and from any client, since the exchange is a plain API call. Unlike an [API token](/concepts/api-tokens) or a token minted for a [service account](/concepts/service-accounts), there is no credential to store, distribute, or rotate.
+Any client can call the exchange endpoint. Your issuer must publish its public signing keys through OIDC discovery and JWKS. Nuon accepts `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`, `ES256`, `ES384`, `ES512`, and `EdDSA` (Ed25519). It rejects unsigned tokens and tokens signed with a shared secret.
 
 Managing OIDC federation requires **Org Admin** access.
 
