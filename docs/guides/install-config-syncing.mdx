@@ -137,6 +137,12 @@ An [app branch](/guides/app-branches) run does not trigger an install config syn
 
 `nuon installs sync` is a separate mechanism: it pushes install config files from your working copy straight to the API, without going through a connected repo. It's useful for iterating on a config before committing it, or for managing installs from CI without connecting a repo at all.
 
+If you created the install by hand, turn on config file syncing for it first. Until you do, `nuon installs sync` refuses to update it, so a file can't overwrite an install that is managed elsewhere:
+
+```sh
+nuon installs toggle-sync -i <install-name> --enable
+```
+
 Sync a single file:
 
 ```sh
