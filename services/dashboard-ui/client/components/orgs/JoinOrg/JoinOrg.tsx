@@ -74,16 +74,6 @@ export const JoinOrg = ({
               {offer.org_name}
             </Text>
           </div>
-          {offer.roles?.map((role) => (
-            <div key={role.key} className="flex flex-col gap-1">
-              <Text variant="body" weight="strong">
-                You will join as {role.title}
-              </Text>
-              <Text variant="subtext" theme="neutral">
-                {role.description}
-              </Text>
-            </div>
-          ))}
           <Button
             variant="primary"
             className="w-full justify-center"

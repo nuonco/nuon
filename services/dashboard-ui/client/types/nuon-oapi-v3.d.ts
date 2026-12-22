@@ -4026,12 +4026,6 @@ export interface components {
       org_id?: string;
       org_logo_url?: string;
       org_name?: string;
-      roles?: components["schemas"]["account.SignupOfferRole"][];
-    };
-    "account.SignupOfferRole": {
-      description?: string;
-      key?: components["schemas"]["roles.Key"];
-      title?: string;
     };
     "app.AWSAccount": {
       created_at?: string;

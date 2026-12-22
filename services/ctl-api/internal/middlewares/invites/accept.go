@@ -14,6 +14,7 @@ func (m *middleware) handleInvites(ctx context.Context, acct *app.Account) error
 		WithContext(ctx).
 		Scopes(app.InviteEmail(acct.Email)).
 		Where(app.OrgInvite{Status: app.OrgInviteStatusPending}).
+		Select("DISTINCT ON (org_id) *").Order("org_id, created_at DESC, id DESC").
 		Find(&invites)
 	if res.Error != nil {
 		return res.Error

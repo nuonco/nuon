@@ -14,22 +14,14 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
-	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
 
 type SignupOffer struct {
-	ID         string            `json:"id"`
-	OrgID      string            `json:"org_id"`
-	OrgName    string            `json:"org_name"`
-	OrgLogoURL string            `json:"org_logo_url"`
-	Roles      []SignupOfferRole `json:"roles"`
-}
-
-type SignupOfferRole struct {
-	Key         roles.Key `json:"key"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
+	ID         string `json:"id"`
+	OrgID      string `json:"org_id"`
+	OrgName    string `json:"org_name"`
+	OrgLogoURL string `json:"org_logo_url"`
 }
 
 func (c *Client) createSignupOffer(orgID string, acct *app.Account, identityProviderID string) error {
@@ -62,13 +54,8 @@ func (c *Client) ListSignupOffers(ctx context.Context, acct *app.Account) ([]Sig
 		if !c.signupOfferValid(policy, &offer, acct.Email) {
 			continue
 		}
-		role, err := c.authzClient.StandardRole(ctx, offer.OrgID, policy.Role)
-		if err != nil {
-			return nil, fmt.Errorf("resolve self-signup role: %w", err)
-		}
 		result = append(result, SignupOffer{
 			ID: offer.ID, OrgID: offer.OrgID, OrgName: offer.Org.Name, OrgLogoURL: offer.Org.LogoURL,
-			Roles: []SignupOfferRole{{Key: policy.Role, Title: role.Title, Description: role.Description}},
 		})
 	}
 	return result, nil

@@ -56,8 +56,11 @@ it at `/join`, and the user receives the configured role when they accept.
 - Offers are created only with the account. Someone who already has an account needs an invite.
 - An invite to the same org replaces the offer. Any change to the user's access in that org also closes it, so a removed
   member cannot rejoin.
-- Accepting checks the current settings. After a role change, pending offers grant the new role. After an org or domain
-  change, offers that no longer match stop working.
+- If historical invites differ only in email casing, only the newest invite for that org applies. Accepting or revoking
+  it clears older pending duplicates.
+- Acceptance uses the Nuon account and checks the current target org, email domain and provider type. It grants the role
+  configured at acceptance. Email verification and Google's Workspace domain are checked at signup only. Changing the
+  OIDC issuer without changing provider type does not invalidate pending offers.
 
 ## Identity Providers
 

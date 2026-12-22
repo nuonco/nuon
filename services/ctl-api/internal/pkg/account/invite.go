@@ -68,6 +68,7 @@ func (c *Client) CreateOrgInvite(ctx context.Context, invite *app.OrgInvite) err
 
 func (h *Client) AcceptInvite(ctx context.Context, invite *app.OrgInvite, acct *app.Account) error {
 	ctx = cctx.Snapshot(ctx)
+	accepted := false
 	if err := h.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockOrgMembership(tx, invite.OrgID); err != nil {
 			return err
@@ -76,17 +77,27 @@ func (h *Client) AcceptInvite(ctx context.Context, invite *app.OrgInvite, acct *
 		if err != nil {
 			return err
 		}
-		var current app.OrgInvite
+		var matches []app.OrgInvite
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Scopes(app.InviteEmail(member.Email)).
-			Where(app.OrgInvite{ID: invite.ID, OrgID: invite.OrgID}).Take(&current).Error; err != nil {
+			Where(app.OrgInvite{OrgID: invite.OrgID}).
+			Order("created_at DESC, id DESC").Find(&matches).Error; err != nil {
 			return err
+		}
+		if len(matches) == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		current := matches[0]
+		if len(matches) > 1 {
+			if err := tx.Where(app.OrgInvite{Status: app.OrgInviteStatusPending}).Delete(matches[1:]).Error; err != nil {
+				return err
+			}
 		}
 		if current.Status == app.OrgInviteStatusAccepted {
 			return nil
 		}
-		if current.Status != app.OrgInviteStatusPending {
-			return fmt.Errorf("invite is not pending")
+		if current.ID != invite.ID || current.Status != app.OrgInviteStatusPending {
+			return fmt.Errorf("invite is not the latest pending invite")
 		}
 		if err := h.withDB(tx).auditAccess(ctx, current.OrgID, member.ID, "invite_accept", func(ctx context.Context, client *Client) error {
 			return client.applyInvite(ctx, &current, member.ID)
@@ -100,9 +111,13 @@ func (h *Client) AcceptInvite(ctx context.Context, invite *app.OrgInvite, acct *
 		if res.RowsAffected < 1 {
 			return fmt.Errorf("invite not found %w", gorm.ErrRecordNotFound)
 		}
+		accepted = true
 		return nil
 	}); err != nil {
 		return err
+	}
+	if !accepted {
+		return nil
 	}
 
 	// send a notification to the correct org event flow that it was accepted
@@ -152,6 +167,12 @@ func (c *Client) RevokeOrgInvite(ctx context.Context, orgID, inviteID string) (*
 		}
 		invite.Status = app.OrgInviteStatusRevoked
 		if err := tx.Model(&invite).Updates(app.OrgInvite{Status: app.OrgInviteStatusRevoked}).Error; err != nil {
+			return err
+		}
+		if err := tx.Scopes(app.InviteEmail(invite.Email)).
+			Where(app.OrgInvite{OrgID: orgID, Status: app.OrgInviteStatusPending}).
+			Where("created_at <= ?", invite.CreatedAt).
+			Delete(&app.OrgInvite{}).Error; err != nil {
 			return err
 		}
 		return tx.Delete(&invite).Error

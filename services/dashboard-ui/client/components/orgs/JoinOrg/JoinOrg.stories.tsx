@@ -14,14 +14,6 @@ const base: ComponentProps<typeof JoinOrg> = {
       id: 'offer-acme',
       org_id: 'org-acme',
       org_name: 'Acme',
-      roles: [
-        {
-          key: 'org_reader',
-          title: 'Org Reader',
-          description:
-            'Read the org and its resources, with the existing Slack connection capability.',
-        },
-      ],
     },
   ],
   onJoin: () => {},
