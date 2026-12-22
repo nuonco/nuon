@@ -5,6 +5,8 @@ description: 'How application telemetry travels from customer installs to your o
 keywords: ['install telemetry', 'telemetry relay', 'OpenTelemetry', 'OTLP', 'observability', 'logs', 'metrics', 'traces', 'OTel', 'OTEL', 'OpenTelemetry Collector']
 ---
 
+import { TelemetryPathDiagram } from "/snippets/telemetry-path-diagram.jsx";
+
 Install telemetry lets software vendors collect application logs, metrics, and traces from customer environments
 in their own observability backend. A private endpoint in each install receives the data, and a relay in the
 vendor's **Nuon BYOC deployment** forwards it to the backend.
@@ -27,17 +29,7 @@ This is separate from two other kinds of telemetry:
 
 ## How data reaches your backend
 
-```mermaid
-flowchart TD
-    subgraph install["Customer environment"]
-        app["Application"] -->|Private OTLP/HTTP| collector["Runner Collector"]
-    end
-    subgraph byoc["Your Nuon BYOC deployment"]
-        relay["Telemetry relay<br/>Verifies install identity<br/>Uses backend credentials if required"]
-    end
-    collector -->|"HTTPS<br/>Nuon-issued credentials"| byoc
-    relay -->|"OTLP/HTTP(S)"| backend["Your observability backend<br/>Logs, metrics, traces"]
-```
+<TelemetryPathDiagram />
 
 1. The application sends data to the install's private OTLP/HTTP endpoint.
 2. A Collector managed by the install runner queues the data and forwards it to the relay over HTTPS. The runner
@@ -116,11 +108,11 @@ Runner audit export uses a separate Collector process and queue, but shares the 
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Set up telemetry" icon="rocket" href="/guides/byoc/telemetry">
     Connect your BYOC relay to a backend and send data from your first install.
   </Card>
   <Card title="Manage install telemetry" icon="sliders" href="/guides/manage-install-telemetry">
     Change the org default, enable or disable installs, and troubleshoot collection.
   </Card>
-</CardGroup>
+</Columns>
