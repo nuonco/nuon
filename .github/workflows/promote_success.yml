@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - name: Mint installation token via OIDC
         id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.NUON_ACTIONS_OIDC_CLIENT_ID }}
           owner: nuonco
@@ -50,7 +50,7 @@ jobs:
     steps:
       - name: Mint installation token via OIDC
         id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.NUON_ACTIONS_OIDC_CLIENT_ID }}
           owner: nuonco
@@ -71,7 +71,7 @@ jobs:
     steps:
       - name: Mint installation token via OIDC
         id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.NUON_ACTIONS_OIDC_CLIENT_ID }}
           owner: nuonco
