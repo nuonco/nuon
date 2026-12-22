@@ -1,14 +1,17 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"go.uber.org/zap"
 
+	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	orgshelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/helpers"
 	orgcreated "github.com/nuonco/nuon/services/ctl-api/internal/app/orgs/signals/created"
@@ -18,6 +21,8 @@ import (
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/useragent"
 	validatorPkg "github.com/nuonco/nuon/services/ctl-api/internal/pkg/validator"
 )
+
+const trialOrgTag = "Trial"
 
 type CreateOrgRequest struct {
 	Name           string   `json:"name" validate:"required"`
@@ -30,6 +35,31 @@ func (c *CreateOrgRequest) Validate(v *validator.Validate) error {
 		return validatorPkg.FormatValidationError(err)
 	}
 	return nil
+}
+
+func (s *service) orgTags(ctx context.Context, acct *app.Account, tags []string) ([]string, error) {
+	if !isCustomerAccount(acct) || slices.Contains(tags, trialOrgTag) {
+		return tags, nil
+	}
+
+	member := *acct
+	if err := s.acctClient.LoadMemberships(ctx, &member); err != nil {
+		return nil, err
+	}
+	if len(member.OrgIDs) > 0 {
+		return tags, nil
+	}
+
+	return append(slices.Clone(tags), trialOrgTag), nil
+}
+
+func isCustomerAccount(acct *app.Account) bool {
+	switch acct.AccountType {
+	case app.AccountTypeAuth0, app.AccountTypeAuth:
+		return !internal.IsNuonEmail(acct.Email)
+	default:
+		return false
+	}
 }
 
 // @ID						CreateOrg
@@ -80,10 +110,16 @@ func (s *service) CreateOrg(ctx *gin.Context) {
 		zap.Bool("disable_org_creation", s.cfg.DisableOrgCreation),
 	)
 
+	tags, err := s.orgTags(cctx.Snapshot(ctx), acct, req.Tags)
+	if err != nil {
+		ctx.Error(fmt.Errorf("unable to check existing orgs: %w", err))
+		return
+	}
+
 	newOrg, err := s.helpers.CreateOrg(cctx.Snapshot(ctx), acct, &orgshelpers.CreateOrgParams{
 		Name:           req.Name,
 		UseSandboxMode: req.UseSandboxMode,
-		Tags:           req.Tags,
+		Tags:           tags,
 	})
 	if err != nil {
 		if errors.Is(err, orgshelpers.ErrOrgCreationDisabled) {
