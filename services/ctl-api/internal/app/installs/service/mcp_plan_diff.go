@@ -393,7 +393,7 @@ func resourceAction(item resourcePlanItem) string {
 	case diff.EntryModified:
 		return "update"
 	case diff.EntryUnchanged:
-		return "no-op"
+		return resourceActionFromContent(item)
 	case diff.EntryError:
 		return "error"
 	default:
@@ -403,6 +403,37 @@ func resourceAction(item resourcePlanItem) string {
 			}
 		}
 		return "update"
+	}
+}
+
+func resourceActionFromContent(item resourcePlanItem) string {
+	added := item.After != "" && item.After != item.Before
+	removed := item.Before != "" && item.After != item.Before
+	unchanged := false
+	for _, entry := range item.Entries {
+		switch entry.Type {
+		case diff.EntryAdded:
+			added = true
+		case diff.EntryRemoved:
+			removed = true
+		case diff.EntryModified:
+			added, removed = true, true
+		case diff.EntryUnchanged:
+			if entry.Path != "" || strings.TrimSpace(entry.Payload) != "" {
+				unchanged = true
+			}
+		}
+	}
+
+	switch {
+	case !added && !removed:
+		return "no-op"
+	case unchanged || (added && removed):
+		return "update"
+	case added:
+		return "create"
+	default:
+		return "delete"
 	}
 }
 
