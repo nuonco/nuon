@@ -108,7 +108,7 @@ export const posthogRegistrationProps = ({
 }): Record<string, string> => ({
   deployment: isByoc ? 'byoc' : 'cloud',
   ...(byocName ? { byoc_name: byocName } : {}),
-  ...(version ? { nuon_version: version } : {}),
+  ...(version ? { nuon_version: version, dashboard_version: version } : {}),
   ...(apiVersion ? { api_version: apiVersion } : {}),
 })
 
