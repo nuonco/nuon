@@ -20,6 +20,7 @@ type fakeCtlAPI struct {
 	orgs     func(w http.ResponseWriter, r *http.Request)
 	org      func(w http.ResponseWriter, r *http.Request)
 	account  func(w http.ResponseWriter, r *http.Request)
+	offers   func(w http.ResponseWriter, r *http.Request)
 	validate func(w http.ResponseWriter, r *http.Request)
 }
 
@@ -36,6 +37,8 @@ func (f *fakeCtlAPI) start(t *testing.T) *httptest.Server {
 			h = f.org
 		case "/v1/general/current-user":
 			h = f.account
+		case "/v1/account/signup-offers":
+			h = f.offers
 		case "/v1/auth/validate":
 			h = f.validate
 		}

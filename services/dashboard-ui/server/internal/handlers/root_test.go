@@ -13,6 +13,7 @@ const (
 	accountNoJourney    = `{"id":"acc1","user_journeys":[{"name":"evaluation","steps":[{"name":"a","complete":false}]}]}`
 	accountFirstRunOpen = `{"id":"acc1","user_journeys":[{"name":"first_run","steps":[{"name":"start","complete":true},{"name":"connect","complete":false}]}]}`
 	accountFirstRunDone = `{"id":"acc1","user_journeys":[{"name":"first_run","steps":[{"name":"start","complete":true},{"name":"connect","complete":true}]}]}`
+	oneOffer            = `[{"id":"oso1","org_id":"orgabc123","org_name":"acme"}]`
 	oneOrg              = `[{"id":"orgabc123","name":"acme"}]`
 )
 
@@ -23,10 +24,15 @@ func TestRootHandle(t *testing.T) {
 		orgCookie string
 		orgs      string
 		orgsSeq   []string
+		offers    string
+		byoc      bool
 		account   func(http.ResponseWriter, *http.Request)
 		want      string
 	}{
-		{name: "new sign-up with no org", orgs: `[]`, want: "/onboarding"},
+		{name: "new sign-up with no org", orgs: `[]`, offers: `[]`, want: "/onboarding"},
+		{name: "new BYOC sign-up with no org", byoc: true, orgs: `[]`, offers: `[]`, want: "/byoc-setup"},
+		{name: "signup offer comes before onboarding", orgs: `[]`, offers: oneOffer, want: "/join"},
+		{name: "signup offer comes before BYOC setup", byoc: true, orgs: `[]`, offers: oneOffer, want: "/join"},
 		{name: "invite accepted on the first read", orgsSeq: []string{`[]`, oneOrg}, want: "/orgabc123"},
 		{name: "flag off ignores an open first_run", orgs: oneOrg, account: jsonResponse(http.StatusOK, accountFirstRunOpen), want: "/orgabc123"},
 		{name: "flag off trusts the org cookie", orgCookie: "orgabc123", want: "/orgabc123"},
@@ -53,8 +59,11 @@ func TestRootHandle(t *testing.T) {
 			} else if tt.orgs != "" {
 				fake.orgs = jsonResponse(http.StatusOK, tt.orgs)
 			}
+			if tt.offers != "" {
+				fake.offers = jsonResponse(http.StatusOK, tt.offers)
+			}
 			api := fake.start(t)
-			h := NewRootHandler(&internal.Config{APIUrl: api.URL, OnboardingFirstRun: tt.firstRun}, zap.NewNop())
+			h := NewRootHandler(&internal.Config{APIUrl: api.URL, OnboardingFirstRun: tt.firstRun, IsBYOC: tt.byoc}, zap.NewNop())
 
 			cookies := []*http.Cookie{authed()}
 			if tt.orgCookie != "" {

@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/auth/providers"
@@ -210,6 +211,32 @@ func TestSelfSignupConfig(t *testing.T) {
 				Role:    roles.OrgReader,
 			},
 		},
+		"accepts domains inside the login allowlist": {
+			cfg: internal.Config{
+				NuonAuthAllowedDomains:    []string{" ACME.com ", "nuon.co"},
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme.com"},
+			},
+			wantEnabled: true,
+			want:        internal.SelfSignupConfig{OrgID: "org123", Domains: []string{"acme.com"}, Role: roles.OrgReader},
+		},
+		"treats a blank login allowlist as open": {
+			cfg: internal.Config{
+				NuonAuthAllowedDomains:    []string{""},
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme.com"},
+			},
+			wantEnabled: true,
+			want:        internal.SelfSignupConfig{OrgID: "org123", Domains: []string{"acme.com"}, Role: roles.OrgReader},
+		},
+		"rejects any domain the login allowlist blocks": {
+			cfg: internal.Config{
+				NuonAuthAllowedDomains:    []string{"acme.com", "nuon.co"},
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme.com", "acme.io"},
+			},
+			wantErr: true,
+		},
 		"accepts explicit configurable standard role": {
 			cfg: internal.Config{
 				NuonAuthSelfSignupOrgID:   "org123",
@@ -238,18 +265,17 @@ func TestSelfSignupConfig(t *testing.T) {
 }
 
 func TestSelfSignupEligibility(t *testing.T) {
-	inviteOnly := false
 	for name, tc := range map[string]struct {
 		provider           app.ProviderType
 		email, hd          string
 		verified, disabled bool
-		allowAll           *bool
+		synced             bool
 		want               bool
 	}{
 		"disabled":           {provider: app.ProviderTypeOIDC, email: "a@acme.com", verified: true, disabled: true},
 		"verified OIDC":      {provider: app.ProviderTypeOIDC, email: "a@acme.com", verified: true, want: true},
 		"unverified OIDC":    {provider: app.ProviderTypeOIDC, email: "a@acme.com"},
-		"invite only":        {provider: app.ProviderTypeOIDC, email: "a@acme.com", verified: true, allowAll: &inviteOnly},
+		"synced provider":    {provider: app.ProviderTypeOIDC, email: "a@acme.com", verified: true, synced: true},
 		"workspace alias":    {provider: app.ProviderTypeGoogle, email: "a@ACME.IO", hd: "acme.com", verified: true, want: true},
 		"unverified Google":  {provider: app.ProviderTypeGoogle, email: "a@acme.com", hd: "acme.com"},
 		"personal Google":    {provider: app.ProviderTypeGoogle, email: "a@acme.com", verified: true},
@@ -262,7 +288,10 @@ func TestSelfSignupEligibility(t *testing.T) {
 			if !tc.disabled {
 				s.selfSignup = internal.SelfSignupConfig{OrgID: "org_one", Domains: []string{"acme.com", "acme.io"}, Role: roles.OrgReader}
 			}
-			ip := &app.IdentityProvider{ProviderType: tc.provider, AllowAllUsers: tc.allowAll}
+			ip := &app.IdentityProvider{ID: app.EnvIdentityProviderID(tc.provider), ProviderType: tc.provider}
+			if tc.synced {
+				ip.ID = domains.NewIdentityProviderID()
+			}
 			user := &providers.UserInfo{Email: tc.email, EmailVerified: tc.verified, RawClaims: map[string]any{"hd": tc.hd}}
 			require.Equal(t, tc.want, s.isSelfSignupEligible(ip, user))
 		})
