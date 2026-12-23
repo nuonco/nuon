@@ -19,7 +19,11 @@ type dogstatsdClient interface {
 // getClient returns a new dogstatsd client
 func (w *writer) getClient() (dogstatsdClient, error) {
 	w.clientonce.Do(func() {
-		client, err := statsd.New(w.Address, statsd.WithMaxBytesPerPayload(maxBytesPerPayload))
+		client, err := statsd.New(
+			w.Address,
+			statsd.WithMaxBytesPerPayload(maxBytesPerPayload),
+			statsd.WithoutOriginDetection(),
+		)
 		if err != nil {
 			w.clienterr = fmt.Errorf("unable to get datadog client: %w", err)
 			return
