@@ -66,6 +66,25 @@ func TestLegacyImageAuthorizationDisabled(t *testing.T) {
 	}
 }
 
+func TestLegacyGARIdentityRefused(t *testing.T) {
+	for name, gar := range map[string]app.GCPGARImageConfig{
+		"impersonation": {ID: "saved", GCPRegion: "us-central1", GCPProjectID: "acme", ServiceAccountEmail: "acme@example.com"},
+		"federation":    {ID: "saved", GCPRegion: "us-central1", GCPProjectID: "acme", WorkloadIdentityProvider: "provider"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &Helpers{cfg: &internal.Config{LegacyImageAuthEnabled: true}, imageAuth: &sharedactivities.Activities{}}
+			image := "us-central1-docker.pkg.dev/acme/repo/image"
+			cfg := gar
+			_, err := h.GARAuthorization(context.Background(), "org_acme", &cfg, image)
+			require.ErrorIs(t, err, cloudconnections.ErrLegacyImageAuthDisabled)
+
+			cfg = gar
+			_, err = h.ExternalImageSourceRepository(&app.ExternalImageComponentConfig{ImageURL: image, GCPGARImageConfig: &cfg})
+			require.ErrorIs(t, err, cloudconnections.ErrLegacyImageAuthDisabled)
+		})
+	}
+}
+
 func TestConnectionAuthorizationNeverFallsBack(t *testing.T) {
 	for name, tc := range map[string]struct {
 		queryError error

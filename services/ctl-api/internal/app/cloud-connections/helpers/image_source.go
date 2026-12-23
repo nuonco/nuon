@@ -25,13 +25,14 @@ func (h *Helpers) ExternalImageSourceRepository(cfg *app.ExternalImageComponentC
 			Region:       cfg.AWSECRImageConfig.AWSRegion,
 		}, nil
 	case cfg.GCPGARImageConfig != nil:
+		if cfg.GCPGARImageConfig.ServiceAccountEmail != "" || cfg.GCPGARImageConfig.WorkloadIdentityProvider != "" {
+			return nil, cloudconnections.ErrLegacyImageAuthDisabled
+		}
 		return &configs.OCIRegistryRepository{
-			RegistryType:             configs.OCIRegistryTypeGAR,
-			Repository:               cfg.ImageURL,
-			Region:                   cfg.GCPGARImageConfig.GCPRegion,
-			LoginServer:              fmt.Sprintf("%s-docker.pkg.dev", cfg.GCPGARImageConfig.GCPRegion),
-			ServiceAccountEmail:      cfg.GCPGARImageConfig.ServiceAccountEmail,
-			WorkloadIdentityProvider: cfg.GCPGARImageConfig.WorkloadIdentityProvider,
+			RegistryType: configs.OCIRegistryTypeGAR,
+			Repository:   cfg.ImageURL,
+			Region:       cfg.GCPGARImageConfig.GCPRegion,
+			LoginServer:  fmt.Sprintf("%s-docker.pkg.dev", cfg.GCPGARImageConfig.GCPRegion),
 		}, nil
 	case cfg.AzureACRImageConfig != nil:
 		if err := acr.ValidateLoginServer(cfg.AzureACRImageConfig.RegistryURL, h.cfg.ManagementACRRegistryURL); err != nil {

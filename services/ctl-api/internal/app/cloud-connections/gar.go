@@ -32,7 +32,7 @@ func GARConnection(ctx context.Context, db *gorm.DB, orgID string, cfg *app.GCPG
 		if cfg.CloudConnectionID != "" {
 			return nil, stderr.NewInvalidRequest(errors.New("GAR cloud connection access cannot be combined with service_account_email or workload_identity_provider"))
 		}
-		return legacyImageAuth(legacy, ErrLegacyImageAuthDisabled)
+		return nil, ErrLegacyImageAuthDisabled
 	}
 	if cfg.ID != "" && cfg.CloudConnectionID == "" {
 		return legacyImageAuth(legacy, ErrLegacyImageAuthDisabled)
