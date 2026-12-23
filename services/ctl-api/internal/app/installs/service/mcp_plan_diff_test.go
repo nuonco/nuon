@@ -97,6 +97,42 @@ func TestBuildApprovalPlanDiffPagesHelmChanges(t *testing.T) {
 	require.Contains(t, built.Changes[1].Diff, "+ spec.replicas:")
 }
 
+func TestBuildApprovalPlanDiffHelmUntypedResources(t *testing.T) {
+	tests := map[string]struct {
+		resource string
+		expected []mcpPlanDiffChange
+	}{
+		"changed line is an update": {
+			resource: `{"kind":"Deployment","name":"app","namespace":"ns","type":0,"entries":[{"type":0,"payload":"spec:"},{"type":1,"payload":"replicas: 1"},{"type":2,"payload":"replicas: 2"}]}`,
+			expected: []mcpPlanDiffChange{{Action: "update", Kind: "Deployment", Address: "ns/Deployment/app", Diff: "- replicas: 1\n+ replicas: 2"}},
+		},
+		"added line in an existing resource is an update": {
+			resource: `{"kind":"Deployment","name":"app","namespace":"ns","type":0,"entries":[{"type":0,"payload":"spec:"},{"type":2,"payload":"paused: true"}]}`,
+			expected: []mcpPlanDiffChange{{Action: "update", Kind: "Deployment", Address: "ns/Deployment/app", Diff: "+ paused: true"}},
+		},
+		"only added lines is a create": {
+			resource: `{"kind":"Service","name":"app","namespace":"ns","type":0,"entries":[{"type":2,"payload":"kind: Service"},{"type":0,"payload":""}]}`,
+			expected: []mcpPlanDiffChange{{Action: "create", Kind: "Service", Address: "ns/Service/app", Diff: "+ kind: Service"}},
+		},
+		"only removed lines is a delete": {
+			resource: `{"kind":"Service","name":"app","namespace":"ns","type":0,"entries":[{"type":1,"payload":"kind: Service"},{"type":0,"payload":""}]}`,
+			expected: []mcpPlanDiffChange{{Action: "delete", Kind: "Service", Address: "ns/Service/app", Diff: "- kind: Service"}},
+		},
+		"no changed lines is omitted": {
+			resource: `{"kind":"Service","name":"app","namespace":"ns","type":0,"entries":[{"type":0,"payload":"kind: Service"}]}`,
+			expected: []mcpPlanDiffChange{},
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			built, err := buildApprovalPlanDiff(app.HelmApprovalApprovalType, `{"helm_content_diff":[`+test.resource+`]}`, "", "")
+			require.NoError(t, err)
+			require.Equal(t, test.expected, built.Changes)
+		})
+	}
+}
+
 func TestBuildApprovalPlanDiffKubernetesActions(t *testing.T) {
 	contents := `{
 		"k8s_content_diff": [
