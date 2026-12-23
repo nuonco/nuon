@@ -18,6 +18,35 @@ type createInstallPin struct {
 	BranchID  string
 }
 
+func InstallTrackingRuns(db *gorm.DB, orgID, branchID string) *gorm.DB {
+	return db.Model(&app.AppBranchRun{}).
+		Where(app.AppBranchRun{OrgID: orgID, AppBranchID: branchID}).
+		Where("app_branch_runs.no_config_changes = ?", false).
+		Where("app_branch_runs.plan_only = ?", false).
+		Where("app_branch_runs.run_type IS DISTINCT FROM ?", app.AppBranchRunTypeGitPreview).
+		Where("NOT EXISTS (SELECT 1 FROM app_branch_run_previews p WHERE p.app_branch_run_id = app_branch_runs.id AND p.deleted_at = 0)")
+}
+
+func recordInitialDesiredConfig(ctx context.Context, tx *gorm.DB, install *app.Install, branchID string) error {
+	var runID string
+	if err := InstallTrackingRuns(tx, install.OrgID, branchID).
+		Where(app.AppBranchRun{AppConfigID: install.AppConfigID}).
+		Order("created_at DESC, id DESC").Limit(1).Pluck("id", &runID).Error; err != nil {
+		return err
+	}
+	version := app.InstallAppConfigVersion{
+		OrgID:          install.OrgID,
+		InstallID:      install.ID,
+		NewAppConfigID: install.AppConfigID,
+		Status:         app.NewCompositeStatus(ctx, app.StatusSuccess),
+		Metadata:       map[string]string{"source": "install-create", "rollout": "desired-only"},
+	}
+	if runID != "" {
+		version.AppBranchRunID = &runID
+	}
+	return CreateInstallAppConfigVersionRow(ctx, tx, &version)
+}
+
 // resolveCreateInstallPin decides which app config a new install starts on.
 // Omitting a branch uses the latest unbranched config from apps sync, even
 // when the app also has branches, unless the org has disable-app-sync.

@@ -5,19 +5,9 @@ import (
 	"maps"
 	"slices"
 
-	"gorm.io/gorm"
-
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	installhelpers "github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 )
-
-func InstallTrackingRuns(db *gorm.DB, orgID, branchID string) *gorm.DB {
-	return db.Model(&app.AppBranchRun{}).
-		Where(app.AppBranchRun{OrgID: orgID, AppBranchID: branchID}).
-		Where("app_branch_runs.no_config_changes = ?", false).
-		Where("app_branch_runs.plan_only = ?", false).
-		Where("app_branch_runs.run_type IS DISTINCT FROM ?", app.AppBranchRunTypeGitPreview).
-		Where("NOT EXISTS (SELECT 1 FROM app_branch_run_previews p WHERE p.app_branch_run_id = app_branch_runs.id AND p.deleted_at = 0)")
-}
 
 func (s *Helpers) populatePendingRuns(ctx context.Context, install *app.Install, out *InstallReconcile) error {
 	if !install.AppBranchID.Valid || install.AppConfigID == "" {
@@ -67,7 +57,7 @@ func (s *Helpers) populatePendingRuns(ctx context.Context, install *app.Install,
 		return nil
 	}
 	var runs []app.AppBranchRun
-	err = InstallTrackingRuns(s.db.WithContext(ctx), install.OrgID, install.AppBranchID.String).
+	err = installhelpers.InstallTrackingRuns(s.db.WithContext(ctx), install.OrgID, install.AppBranchID.String).
 		Select("id", "created_at", "app_branch_id", "app_config_id", "workflow_id", "status", "metadata",
 			"event_type", "head_sha", "base_branch", "pr_number", "vcs_connection_commit_id").
 		Where(app.AppBranchRun{Status: "success"}).Where("id IN ?", slices.Collect(maps.Keys(ids))).
