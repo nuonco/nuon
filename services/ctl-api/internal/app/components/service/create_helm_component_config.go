@@ -30,6 +30,7 @@ type CreateHelmComponentConfigRequest struct {
 	StorageDriver                string             `json:"storage_driver,omitempty"`
 	TakeOwnership                bool               `json:"take_ownership,omitempty"`
 	SkipCRDs                     bool               `json:"skip_crds,omitempty"`
+	CreateNamespace              *bool              `json:"create_namespace,omitempty" swaggertype:"boolean" extensions:"x-nullable"`
 	BuildTimeout                 string             `json:"build_timeout,omitempty"`  // Duration string for build operations (e.g., "10m", "30m")
 	DeployTimeout                string             `json:"deploy_timeout,omitempty"` // Duration string for deploy operations (e.g., "30m", "1h")
 	MaxAutoRetries               *int               `json:"max_auto_retries,omitempty"`
@@ -67,13 +68,14 @@ func (c *CreateHelmComponentConfigRequest) toConfig() *config.HelmChartComponent
 	}
 
 	obj := &config.HelmChartComponentConfig{
-		ChartName:     c.ChartName,
-		Namespace:     c.Namespace,
-		StorageDriver: c.StorageDriver,
-		TakeOwnership: c.TakeOwnership,
-		SkipCRDs:      c.SkipCRDs,
-		ValuesMap:     build.DerefMap(c.Values),
-		ValuesFiles:   valuesFiles,
+		ChartName:       c.ChartName,
+		Namespace:       c.Namespace,
+		StorageDriver:   c.StorageDriver,
+		TakeOwnership:   c.TakeOwnership,
+		SkipCRDs:        c.SkipCRDs,
+		CreateNamespace: c.CreateNamespace,
+		ValuesMap:       build.DerefMap(c.Values),
+		ValuesFiles:     valuesFiles,
 	}
 	if c.HelmRepoConfig != nil {
 		obj.HelmRepo = &config.HelmRepoConfig{

@@ -45,6 +45,8 @@ type HelmComponentConfig struct {
 	TakeOwnership bool `json:"take_ownership,omitzero" gorm:"-" temporaljson:"take_ownership,omitzero,omitempty"`
 	SkipCRDs      bool `json:"skip_crds,omitzero" gorm:"-" temporaljson:"skip_crds,omitzero,omitempty"`
 
+	CreateNamespace *bool `json:"create_namespace,omitzero" gorm:"-" swaggertype:"boolean" extensions:"x-nullable" temporaljson:"create_namespace,omitzero,omitempty"`
+
 	PublicGitVCSConfig       *PublicGitVCSConfig       `gorm:"polymorphic:ComponentConfig;constraint:OnDelete:CASCADE;" json:"public_git_vcs_config,omitzero,omitempty" temporaljson:"public_git_vcs_config,omitzero,omitempty"`
 	ConnectedGithubVCSConfig *ConnectedGithubVCSConfig `gorm:"polymorphic:ComponentConfig;constraint:OnDelete:CASCADE;" json:"connected_github_vcs_config,omitzero,omitempty" temporaljson:"connected_github_vcs_config,omitzero,omitempty"`
 }
@@ -76,6 +78,7 @@ func (c *HelmComponentConfig) AfterQuery(tx *gorm.DB) error {
 		c.StorageDriver = generics.NewNullString(c.HelmConfig.StorageDriver)
 		c.TakeOwnership = c.HelmConfig.TakeOwnership
 		c.SkipCRDs = c.HelmConfig.SkipCRDs
+		c.CreateNamespace = c.HelmConfig.CreateNamespace
 	}
 	return nil
 }
@@ -91,6 +94,8 @@ type HelmConfig struct {
 	// Newer fields that we don't need to store as columns in the database
 	TakeOwnership bool `json:"take_ownership,omitempty"`
 	SkipCRDs      bool `json:"skip_crds,omitempty"`
+
+	CreateNamespace *bool `json:"create_namespace,omitempty" swaggertype:"boolean" extensions:"x-nullable"`
 }
 
 type HelmRepoConfig struct {

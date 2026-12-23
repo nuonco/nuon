@@ -22,6 +22,9 @@ type AppHelmConfig struct {
 	// chart name
 	ChartName string `json:"chart_name,omitempty"`
 
+	// create namespace
+	CreateNamespace *bool `json:"create_namespace,omitempty"`
+
 	// helm repo config
 	HelmRepoConfig *AppHelmRepoConfig `json:"helm_repo_config,omitempty"`
 
