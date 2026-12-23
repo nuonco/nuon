@@ -31,7 +31,7 @@ type nestedFieldContract struct {
 
 var nestedFieldContracts = []nestedFieldContract{
 	{reflect.TypeFor[Component](), "Source:ingress Type:constrained-type Name:identity SourceFile:provenance VarName:var_name Labels:labels Dependencies:dependencies OperationRoles:nested Toggleable:toggleable DefaultEnabled:default_enabled RegistryRetention:nested KubernetesContext:kubernetes_context HelmChart:nested TerraformModule:nested Job:nested ExternalImage:nested KubernetesManifest:nested Pulumi:nested References:derived Checksum:derived"},
-	{reflect.TypeFor[HelmChartComponentConfig](), "ChartName:chart_name ValuesMap:values ValuesFiles:nested PublicRepo:nested ConnectedRepo:nested HelmRepo:nested Namespace:namespace StorageDriver:storage_driver TakeOwnership:take_ownership SkipCRDs:skip_crds DriftSchedule:drift_schedule Health:nested BuildTimeout:build_timeout DeployTimeout:deploy_timeout MaxAutoRetries:max_auto_retries SkipNoops:skip_noops AutoApproveOnPoliciesPassing:auto_approve_on_policies_passing Values:legacy-rejected"},
+	{reflect.TypeFor[HelmChartComponentConfig](), "ChartName:chart_name ValuesMap:values ValuesFiles:nested PublicRepo:nested ConnectedRepo:nested HelmRepo:nested Namespace:namespace StorageDriver:storage_driver TakeOwnership:take_ownership SkipCRDs:skip_crds CreateNamespace:create_namespace DriftSchedule:drift_schedule Health:nested BuildTimeout:build_timeout DeployTimeout:deploy_timeout MaxAutoRetries:max_auto_retries SkipNoops:skip_noops AutoApproveOnPoliciesPassing:auto_approve_on_policies_passing Values:legacy-rejected"},
 	{reflect.TypeFor[TerraformModuleComponentConfig](), "TerraformVersion:terraform_version EnvVarMap:env_vars VarsMap:vars VariablesFiles:nested PublicRepo:nested ConnectedRepo:nested DriftSchedule:drift_schedule BuildTimeout:build_timeout DeployTimeout:deploy_timeout MaxAutoRetries:max_auto_retries SkipNoops:skip_noops AutoApproveOnPoliciesPassing:auto_approve_on_policies_passing Teardown:nested Variables:legacy-rejected EnvVars:legacy-rejected"},
 	{reflect.TypeFor[ExternalImageComponentConfig](), "AWSECRImageConfig:nested GCPGARImageConfig:nested AzureACRImageConfig:nested PublicImageConfig:nested Verification:nested BuildTimeout:build_timeout DeployTimeout:deploy_timeout"},
 	{reflect.TypeFor[KubernetesManifestComponentConfig](), "Manifest:manifest Kustomize:nested PublicRepo:nested ConnectedRepo:nested Namespace:namespace DriftSchedule:drift_schedule Health:nested BuildTimeout:build_timeout DeployTimeout:deploy_timeout MaxAutoRetries:max_auto_retries SkipNoops:skip_noops AutoApproveOnPoliciesPassing:auto_approve_on_policies_passing"},
@@ -371,7 +371,7 @@ func nestedEditValue(v reflect.Value, typ reflect.Type, field, word string, numb
 	if v.Kind() == reflect.Pointer {
 		v.Set(reflect.New(v.Type().Elem()))
 		nestedEditValue(v.Elem(), typ, field, word, number)
-		if field == "Enabled" || field == "ApplyOnTeardown" || field == "EnableKubeConfig" || field == "SetStatuses" || field == "Comment" || field == "IgnoreDrafts" || field == "React" {
+		if field == "Enabled" || field == "ApplyOnTeardown" || field == "EnableKubeConfig" || field == "CreateNamespace" || field == "SetStatuses" || field == "Comment" || field == "IgnoreDrafts" || field == "React" {
 			v.Elem().SetBool(false)
 		}
 		return
