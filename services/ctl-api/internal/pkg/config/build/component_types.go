@@ -51,14 +51,15 @@ func HelmComponentConfig(obj *config.HelmChartComponentConfig, vcs VCS) (*app.He
 		PublicGitVCSConfig:       vcs.Public,
 		ConnectedGithubVCSConfig: vcs.Github,
 		HelmConfig: &app.HelmConfig{
-			ChartName:      obj.ChartName,
-			Namespace:      obj.Namespace,
-			Values:         Hstore(obj.ValuesMap),
-			ValuesFiles:    valuesFiles,
-			StorageDriver:  obj.StorageDriver,
-			TakeOwnership:  obj.TakeOwnership,
-			SkipCRDs:       obj.SkipCRDs,
-			HelmRepoConfig: helmRepoConfig,
+			ChartName:       obj.ChartName,
+			Namespace:       obj.Namespace,
+			Values:          Hstore(obj.ValuesMap),
+			ValuesFiles:     valuesFiles,
+			StorageDriver:   obj.StorageDriver,
+			TakeOwnership:   obj.TakeOwnership,
+			SkipCRDs:        obj.SkipCRDs,
+			CreateNamespace: obj.CreateNamespace,
+			HelmRepoConfig:  helmRepoConfig,
 		},
 	}, nil
 }

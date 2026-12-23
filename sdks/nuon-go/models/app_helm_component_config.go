@@ -28,6 +28,9 @@ type AppHelmComponentConfig struct {
 	// connected github vcs config
 	ConnectedGithubVcsConfig *AppConnectedGithubVCSConfig `json:"connected_github_vcs_config,omitempty"`
 
+	// create namespace
+	CreateNamespace *bool `json:"create_namespace,omitempty"`
+
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 

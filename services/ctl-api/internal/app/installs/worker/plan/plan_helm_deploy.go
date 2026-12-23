@@ -182,7 +182,7 @@ func (p *Planner) RenderHelmDeployPlan(
 	return &plantypes.HelmDeployPlan{
 		Name:            cfg.ChartName,
 		Namespace:       renderedNamespace,
-		CreateNamespace: true,
+		CreateNamespace: cfg.CreateNamespace == nil || *cfg.CreateNamespace,
 		StorageDriver:   renderedDriver,
 		HelmChartID:     helmChartID,
 		ValuesFiles:     valuesFiles,

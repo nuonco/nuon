@@ -47,6 +47,8 @@ type HelmChartComponentConfig struct {
 	TakeOwnership bool `mapstructure:"take_ownership" toml:"take_ownership" features:"template"`
 	SkipCRDs      bool `mapstructure:"skip_crds,omitempty" toml:"skip_crds,omitempty" nuonhash:"omitempty"`
 
+	CreateNamespace *bool `mapstructure:"create_namespace,omitempty" toml:"create_namespace,omitempty" nuonhash:"omitempty"`
+
 	DriftSchedule *string `mapstructure:"drift_schedule,omitempty" toml:"drift_schedule,omitempty" features:"template" nuonhash:"omitempty"`
 
 	Health *ComponentHealthConfig `mapstructure:"health,omitempty" toml:"health,omitempty" nuonhash:"omitempty"`
@@ -97,6 +99,10 @@ func (a HelmChartComponentConfig) JSONSchemaExtend(schema *jsonschema.Schema) {
 		Long("If true, Helm will not install CRDs from the chart's crds directory. CRDs rendered from templates are not skipped").
 		Default("false").
 		Example("true").
+		Field("create_namespace").Short("create the release namespace").
+		Long("If false, Helm will not create or patch the namespace on install, so it must already exist. Use this when the deploy role only has permissions inside the namespace").
+		Default("true").
+		Example("false").
 		Field("value").Short("deprecated: use values map instead").
 		Long("Deprecated: Array of name/value pairs for Helm values. Use the values map instead").
 		Field("drift_schedule").Short("drift detection schedule").

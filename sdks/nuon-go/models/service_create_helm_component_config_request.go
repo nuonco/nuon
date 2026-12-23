@@ -42,6 +42,9 @@ type ServiceCreateHelmComponentConfigRequest struct {
 	// connected github vcs config
 	ConnectedGithubVcsConfig *ServiceConnectedGithubVCSConfigRequest `json:"connected_github_vcs_config,omitempty"`
 
+	// create namespace
+	CreateNamespace *bool `json:"create_namespace,omitempty"`
+
 	// default enabled
 	DefaultEnabled bool `json:"default_enabled,omitempty"`
 
