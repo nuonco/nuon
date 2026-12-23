@@ -54,6 +54,23 @@ release namespace. Installs with cluster-wide roles already have this. If your m
 to namespaces, grant access to `secrets` in every namespace where a component uses `storage_driver = "secret"`.
 Without it, the deploy fails at plan time when Helm tries to list the release history.
 
+## Using an existing namespace
+
+On the first install of a release, Helm creates the release namespace, or patches it if it already exists. Both need
+permissions on the namespace object itself. If your deploy role only has permissions inside the namespace, set
+`create_namespace = false`:
+
+```toml components/api.toml
+name             = "api"
+type             = "helm_chart"
+chart_name       = "api-server"
+namespace        = "api"
+create_namespace = false
+```
+
+The namespace must exist before the first deploy, otherwise the deploy fails. With this setting, Helm deploys need no
+permissions on the namespace object. The default is `true`.
+
 ## Multiple ways to use Helm with components
 
 You can configure Helm components to use either a Helm repository (using a `helm_repo` block), a public repo (using a `public_repo` block), or a private GitHub repo (using a `connected_repo` block). Read more about VCS configuration [here](/guides/vcs).

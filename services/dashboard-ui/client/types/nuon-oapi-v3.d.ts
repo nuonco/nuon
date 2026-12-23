@@ -5532,6 +5532,7 @@ export interface components {
       /** @description parent reference */
       component_config_connection_id?: string;
       connected_github_vcs_config?: components["schemas"]["app.ConnectedGithubVCSConfig"];
+      create_namespace?: boolean | null;
       created_at?: string;
       created_by_id?: string;
       helm_config_json?: components["schemas"]["app.HelmConfig"];
@@ -5550,6 +5551,7 @@ export interface components {
     };
     "app.HelmConfig": {
       chart_name?: string;
+      create_namespace?: boolean | null;
       helm_repo_config?: components["schemas"]["app.HelmRepoConfig"];
       namespace?: string;
       skip_crds?: boolean;
@@ -10130,6 +10132,7 @@ export interface components {
       chart_name: string;
       checksum?: string;
       connected_github_vcs_config?: components["schemas"]["service.ConnectedGithubVCSConfigRequest"];
+      create_namespace?: boolean | null;
       default_enabled?: boolean;
       dependencies?: string[];
       /** @description Duration string for deploy operations (e.g., "30m", "1h") */
