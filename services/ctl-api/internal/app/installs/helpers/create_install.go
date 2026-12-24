@@ -174,6 +174,7 @@ func (s *Helpers) CreateInstall(ctx context.Context, appID string, req *CreateIn
 		AppSandboxConfigID: sandboxConfigID,
 		AppRunnerConfigID:  runnerConfigID,
 		AppConfigID:        pin.AppConfig.ID,
+		AppConfigRef:       app.AppConfigRef{ExpectedConfigID: pin.AppConfig.ID},
 		InstallSandbox: app.InstallSandbox{
 			Status: app.InstallSandboxStatusQueued,
 			TerraformWorkspace: app.TerraformWorkspace{
@@ -441,6 +442,9 @@ func (s *Helpers) CreateInstall(ctx context.Context, appID string, req *CreateIn
 		if pin.BranchID != "" {
 			if err := appshelpers.SetInstallAppBranchGroupAssignmentWithDB(ctx, tx, install.ID, pin.BranchID, install.AppBranchGroup, appBranchGroupSource); err != nil {
 				return fmt.Errorf("unable to add install to app branch: %w", err)
+			}
+			if err := recordInitialDesiredConfig(ctx, tx, &install, pin.BranchID); err != nil {
+				return fmt.Errorf("unable to record initial desired config: %w", err)
 			}
 		}
 		if req.AfterCreate != nil {
