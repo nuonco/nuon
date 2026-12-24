@@ -2,6 +2,7 @@ package spa
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -84,9 +87,10 @@ type clientConfig struct {
 	PostHogKey             string `json:"posthogKey,omitempty"`
 	PostHogHost            string `json:"posthogHost,omitempty"`
 	PostHogReplayEnabled   bool   `json:"posthogReplayEnabled,omitempty"`
+	APIVersion             string `json:"apiVersion,omitempty"`
 }
 
-func buildClientConfig(cfg *internal.Config) clientConfig {
+func buildClientConfig(cfg *internal.Config, apiVersion string) clientConfig {
 	cc := clientConfig{
 		APIUrl:                 cfg.APIUrl,
 		RunnerAPIUrl:           cfg.RunnerAPIUrl,
@@ -109,6 +113,7 @@ func buildClientConfig(cfg *internal.Config) clientConfig {
 		StatusBarAutoEnabled:   cfg.StatusBarAutoEnabled,
 		InstallsTabAutoEnabled: cfg.InstallsTabAutoEnabled,
 		AdminDashboardUrl:      cfg.AdminDashboardUrl,
+		APIVersion:             apiVersion,
 	}
 
 	if cfg.PostHogKey != "" {
@@ -137,13 +142,69 @@ func buildHeadReplacement(cc clientConfig, lite bool) []byte {
 	))
 }
 
+const (
+	apiVersionTTL     = 60 * time.Second
+	apiVersionTimeout = 2 * time.Second
+)
+
+// resolveAPIVersion returns the ctl-api version reported by versionURL, or an
+// empty string when the version cannot be determined.
+func resolveAPIVersion(ctx context.Context, client *http.Client, versionURL string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, versionURL, nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+
+	var body struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(body.Version)
+}
+
 type Handler struct {
 	cfg *internal.Config
 	l   *zap.Logger
+
+	apiVersionMu     sync.Mutex
+	apiVersion       string
+	apiVersionExpiry time.Time
+	apiVersionClient *http.Client
 }
 
 func NewHandler(cfg *internal.Config, l *zap.Logger) *Handler {
-	return &Handler{cfg: cfg, l: l}
+	return &Handler{
+		cfg:              cfg,
+		l:                l,
+		apiVersionClient: &http.Client{Timeout: apiVersionTimeout},
+	}
+}
+
+// cachedAPIVersion returns the ctl-api version, refreshing it at most once per
+// apiVersionTTL. A failed lookup yields an empty version until the next refresh.
+func (h *Handler) cachedAPIVersion() string {
+	h.apiVersionMu.Lock()
+	defer h.apiVersionMu.Unlock()
+
+	if time.Now().Before(h.apiVersionExpiry) {
+		return h.apiVersion
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), apiVersionTimeout)
+	defer cancel()
+	h.apiVersion = resolveAPIVersion(ctx, h.apiVersionClient, h.cfg.ServerAPIURL()+"/version")
+	h.apiVersionExpiry = time.Now().Add(apiVersionTTL)
+	return h.apiVersion
 }
 
 func (h *Handler) publicFS() fs.FS {
@@ -175,13 +236,7 @@ func (h *Handler) RegisterRoutes(e *gin.Engine) error {
 		hasDistDir = false
 	}
 
-	cc := buildClientConfig(h.cfg)
-	h.l.Info("prepared client config", zap.String("apiUrl", cc.APIUrl), zap.String("appUrl", cc.AppUrl))
-
-	headForShell := map[string][]byte{
-		shellDefault: buildHeadReplacement(cc, false),
-		shellLite:    buildHeadReplacement(cc, true),
-	}
+	h.l.Info("prepared client config", zap.String("apiUrl", h.cfg.APIUrl), zap.String("appUrl", h.cfg.AppUrl))
 
 	defaultShell := shellDefault
 	if h.cfg.DashboardLite {
@@ -207,7 +262,9 @@ func (h *Handler) RegisterRoutes(e *gin.Engine) error {
 		}
 		shell := resolveShell(c)
 		html := selectShellLinks(raw, shell)
-		html = bytes.Replace(html, []byte("</head>"), headForShell[shell], 1)
+		cc := buildClientConfig(h.cfg, h.cachedAPIVersion())
+		head := buildHeadReplacement(cc, shell == shellLite)
+		html = bytes.Replace(html, []byte("</head>"), head, 1)
 		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", html)
 	}

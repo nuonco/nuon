@@ -32,6 +32,7 @@ export type TRuntimeConfig = {
   posthogKey?: string
   posthogHost?: string
   posthogReplayEnabled?: boolean
+  apiVersion?: string
   isDev?: boolean
 }
 

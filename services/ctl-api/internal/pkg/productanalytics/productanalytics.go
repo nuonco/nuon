@@ -34,7 +34,7 @@ func New(lc fx.Lifecycle, cfg *internal.Config, l *zap.Logger) *Client {
 	)
 	ph, err := posthog.NewWithConfig(cfg.PostHogKey, posthog.Config{
 		Endpoint:   cfg.PostHogHost,
-		BeforeSend: stampDeployment(c.l, env, host, byocName),
+		BeforeSend: stampDeployment(c.l, env, host, byocName, cfg.Version),
 	})
 	if err != nil {
 		c.l.Error("unable to create posthog client, product analytics disabled", zap.Error(err))
@@ -78,7 +78,7 @@ func (c *Client) Capture(distinctID, event, orgID string, props posthog.Properti
 	}
 }
 
-func stampDeployment(l *zap.Logger, env, host, byocName string) func(posthog.Message) posthog.Message {
+func stampDeployment(l *zap.Logger, env, host, byocName, apiVersion string) func(posthog.Message) posthog.Message {
 	return func(msg posthog.Message) posthog.Message {
 		capture, ok := msg.(posthog.Capture)
 		if !ok {
@@ -99,6 +99,9 @@ func stampDeployment(l *zap.Logger, env, host, byocName string) func(posthog.Mes
 		if byocName != "" {
 			capture.Properties.Set("byoc_name", byocName)
 		}
+		if apiVersion != "" {
+			capture.Properties.Set("api_version", apiVersion)
+		}
 		if l != nil {
 			l.Debug("posthog capture",
 				zap.String("event", capture.Event),
@@ -108,6 +111,7 @@ func stampDeployment(l *zap.Logger, env, host, byocName string) func(posthog.Mes
 				zap.String("env", propString(capture.Properties, "env")),
 				zap.String("api_host", propString(capture.Properties, "api_host")),
 				zap.String("byoc_name", propString(capture.Properties, "byoc_name")),
+				zap.String("api_version", propString(capture.Properties, "api_version")),
 			)
 		}
 		return capture
