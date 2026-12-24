@@ -6,9 +6,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/auth/providers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
 )
 
 func testService(cfg *internal.Config) *service {
@@ -144,6 +146,154 @@ func TestAllowAllUsers(t *testing.T) {
 
 			allowed := testService(cfg).allowAllUsers(&app.IdentityProvider{AllowAllUsers: tc.provider})
 			require.Equal(t, tc.expected, allowed)
+		})
+	}
+}
+
+func TestSelfSignupConfig(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cfg         internal.Config
+		wantEnabled bool
+		want        internal.SelfSignupConfig
+		wantErr     bool
+	}{
+		"disabled when unset": {
+			cfg:         internal.Config{},
+			wantEnabled: false,
+		},
+		"disabled when only default role is set": {
+			cfg:         internal.Config{NuonAuthSelfSignupRole: "org_reader"},
+			wantEnabled: false,
+		},
+		"rejects disallowed role even when disabled": {
+			cfg:     internal.Config{NuonAuthSelfSignupRole: "org_admin"},
+			wantErr: true,
+		},
+		"rejects org without domains": {
+			cfg:     internal.Config{NuonAuthSelfSignupOrgID: "org123"},
+			wantErr: true,
+		},
+		"rejects domains without org": {
+			cfg:     internal.Config{NuonAuthSelfSignupDomains: []string{"acme.com"}},
+			wantErr: true,
+		},
+		"rejects malformed domain with at sign": {
+			cfg: internal.Config{
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"@acme.com"},
+			},
+			wantErr: true,
+		},
+		"rejects domain without dot": {
+			cfg: internal.Config{
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme"},
+			},
+			wantErr: true,
+		},
+		"rejects workload role": {
+			cfg: internal.Config{
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme.com"},
+				NuonAuthSelfSignupRole:    "runner",
+			},
+			wantErr: true,
+		},
+		"defaults role to org_reader and normalizes domains": {
+			cfg: internal.Config{
+				NuonAuthSelfSignupOrgID:   " org123 ",
+				NuonAuthSelfSignupDomains: []string{"", " ACME.COM ", "acme.io", "acme.com"},
+			},
+			wantEnabled: true,
+			want: internal.SelfSignupConfig{
+				OrgID:   "org123",
+				Domains: []string{"acme.com", "acme.io"},
+				Role:    roles.OrgReader,
+			},
+		},
+		"accepts domains inside the login allowlist": {
+			cfg: internal.Config{
+				NuonAuthAllowedDomains:    []string{" ACME.com ", "nuon.co"},
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme.com"},
+			},
+			wantEnabled: true,
+			want:        internal.SelfSignupConfig{OrgID: "org123", Domains: []string{"acme.com"}, Role: roles.OrgReader},
+		},
+		"treats a blank login allowlist as open": {
+			cfg: internal.Config{
+				NuonAuthAllowedDomains:    []string{""},
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme.com"},
+			},
+			wantEnabled: true,
+			want:        internal.SelfSignupConfig{OrgID: "org123", Domains: []string{"acme.com"}, Role: roles.OrgReader},
+		},
+		"rejects any domain the login allowlist blocks": {
+			cfg: internal.Config{
+				NuonAuthAllowedDomains:    []string{"acme.com", "nuon.co"},
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme.com", "acme.io"},
+			},
+			wantErr: true,
+		},
+		"accepts explicit configurable standard role": {
+			cfg: internal.Config{
+				NuonAuthSelfSignupOrgID:   "org123",
+				NuonAuthSelfSignupDomains: []string{"acme.com"},
+				NuonAuthSelfSignupRole:    "org_editor",
+			},
+			wantEnabled: true,
+			want: internal.SelfSignupConfig{
+				OrgID:   "org123",
+				Domains: []string{"acme.com"},
+				Role:    roles.OrgEditor,
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := tc.cfg.SelfSignupConfig()
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.wantEnabled, got.Enabled())
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestSelfSignupEligibility(t *testing.T) {
+	for name, tc := range map[string]struct {
+		provider           app.ProviderType
+		email, hd          string
+		verified, disabled bool
+		synced             bool
+		want               bool
+	}{
+		"disabled":           {provider: app.ProviderTypeOIDC, email: "a@acme.com", verified: true, disabled: true},
+		"verified OIDC":      {provider: app.ProviderTypeOIDC, email: "a@acme.com", verified: true, want: true},
+		"unverified OIDC":    {provider: app.ProviderTypeOIDC, email: "a@acme.com"},
+		"synced provider":    {provider: app.ProviderTypeOIDC, email: "a@acme.com", verified: true, synced: true},
+		"workspace alias":    {provider: app.ProviderTypeGoogle, email: "a@ACME.IO", hd: "acme.com", verified: true, want: true},
+		"unverified Google":  {provider: app.ProviderTypeGoogle, email: "a@acme.com", hd: "acme.com"},
+		"personal Google":    {provider: app.ProviderTypeGoogle, email: "a@acme.com", verified: true},
+		"foreign workspace":  {provider: app.ProviderTypeGoogle, email: "a@acme.com", hd: "example.com", verified: true},
+		"unlisted subdomain": {provider: app.ProviderTypeGoogle, email: "a@sub.acme.com", hd: "acme.com", verified: true},
+		"GitHub":             {provider: app.ProviderTypeGitHub, email: "a@acme.com", verified: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := testService(&internal.Config{})
+			if !tc.disabled {
+				s.selfSignup = internal.SelfSignupConfig{OrgID: "org_one", Domains: []string{"acme.com", "acme.io"}, Role: roles.OrgReader}
+			}
+			ip := &app.IdentityProvider{ID: app.EnvIdentityProviderID(tc.provider), ProviderType: tc.provider}
+			if tc.synced {
+				ip.ID = domains.NewIdentityProviderID()
+			}
+			user := &providers.UserInfo{Email: tc.email, EmailVerified: tc.verified, RawClaims: map[string]any{"hd": tc.hd}}
+			require.Equal(t, tc.want, s.isSelfSignupEligible(ip, user))
 		})
 	}
 }

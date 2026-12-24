@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
@@ -11,7 +12,53 @@ import (
 )
 
 func (m *Client) CreateAuthAccount(ctx context.Context, email, subject string, userJourneys app.UserJourneys) (*app.Account, error) {
-	return m.createAccount(ctx, email, subject, app.AccountTypeAuth, userJourneys)
+	acct, err := m.insertAuthAccount(ctx, email, subject, userJourneys)
+	if err != nil {
+		return nil, err
+	}
+	m.analyticsClient.Identify(cctx.SetAccountContext(ctx, acct))
+	return acct, nil
+}
+
+func (m *Client) CreateAuthAccountWithIdentity(
+	ctx context.Context,
+	email string,
+	userJourneys app.UserJourneys,
+	identity app.AccountIdentity,
+	signupOrgID string,
+) (*app.Account, *app.AccountIdentity, error) {
+	ctx = cctx.Snapshot(ctx)
+	var acct *app.Account
+	err := m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if signupOrgID != "" {
+			if err := lockOrgMembership(tx, signupOrgID); err != nil {
+				return err
+			}
+		}
+
+		client := m.withDB(tx)
+		var err error
+		acct, err = client.insertAuthAccount(ctx, email, identity.Sub, userJourneys)
+		if err != nil {
+			return err
+		}
+
+		identity.AccountID = acct.ID
+		if err := tx.Create(&identity).Error; err != nil {
+			return fmt.Errorf("failed to create account identity: %w", err)
+		}
+
+		if signupOrgID == "" {
+			return nil
+		}
+		return client.createSignupOffer(signupOrgID, acct, identity.IdentityProviderID)
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	m.analyticsClient.Identify(cctx.SetAccountContext(ctx, acct))
+	return acct, &identity, nil
 }
 
 // CreateTestAccount creates an integration or canary account for subject. Canary
@@ -37,11 +84,11 @@ func (m *Client) CreateTestAccount(ctx context.Context, subject string, accountT
 	return &acct, nil
 }
 
-func (m *Client) createAccount(ctx context.Context, email, subject string, accountType app.AccountType, userJourneys app.UserJourneys) (*app.Account, error) {
+func (m *Client) insertAuthAccount(ctx context.Context, email, subject string, userJourneys app.UserJourneys) (*app.Account, error) {
 	acct := app.Account{
 		Email:        email,
 		Subject:      subject,
-		AccountType:  accountType,
+		AccountType:  app.AccountTypeAuth,
 		UserJourneys: userJourneys,
 	}
 
@@ -50,8 +97,6 @@ func (m *Client) createAccount(ctx context.Context, email, subject string, accou
 		return nil, fmt.Errorf("unable to create account: %w", err)
 	}
 
-	ctx = cctx.SetAccountContext(ctx, &acct)
-	m.analyticsClient.Identify(ctx)
 	return &acct, nil
 }
 

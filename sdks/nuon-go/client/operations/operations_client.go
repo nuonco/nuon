@@ -123,6 +123,8 @@ func WithAcceptTextHTML(r *runtime.ClientOperation) {
 type ClientService interface {
 	AbandonOnboarding(params *AbandonOnboardingParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AbandonOnboardingOK, error)
 
+	AcceptSignupOffer(params *AcceptSignupOfferParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AcceptSignupOfferOK, error)
+
 	AddAppActionLabels(params *AddAppActionLabelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AddAppActionLabelsOK, error)
 
 	AddAppComponentLabels(params *AddAppComponentLabelsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AddAppComponentLabelsOK, error)
@@ -919,6 +921,8 @@ type ClientService interface {
 
 	GetServiceAccount(params *GetServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetServiceAccountOK, error)
 
+	GetSignupOffers(params *GetSignupOffersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSignupOffersOK, error)
+
 	GetSlackInstallURL(params *GetSlackInstallURLParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSlackInstallURLOK, error)
 
 	GetStackServiceAccount(params *GetStackServiceAccountParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetStackServiceAccountOK, error)
@@ -1261,6 +1265,52 @@ func (a *Client) AbandonOnboarding(params *AbandonOnboardingParams, authInfo run
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for AbandonOnboarding: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+AcceptSignupOffer joins an org by accepting a signup offer
+
+Grants the role configured by the deployment's self-signup policy. Accepting the same offer again changes nothing.
+*/
+func (a *Client) AcceptSignupOffer(params *AcceptSignupOfferParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*AcceptSignupOfferOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewAcceptSignupOfferParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "AcceptSignupOffer",
+		Method:             "POST",
+		PathPattern:        "/v1/account/signup-offers/{offer_id}/accept",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &AcceptSignupOfferReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*AcceptSignupOfferOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for AcceptSignupOffer: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -19773,6 +19823,52 @@ func (a *Client) GetServiceAccount(params *GetServiceAccountParams, authInfo run
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for GetServiceAccount: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+GetSignupOffers lists orgs the current account can join
+
+Offers created when the account signed up under the deployment's self-signup policy. An offer grants no access until it is accepted.
+*/
+func (a *Client) GetSignupOffers(params *GetSignupOffersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSignupOffersOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetSignupOffersParams()
+	}
+	op := &runtime.ClientOperation{
+		ID:                 "GetSignupOffers",
+		Method:             "GET",
+		PathPattern:        "/v1/account/signup-offers",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &GetSignupOffersReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Context:            params.Context,
+		Client:             params.HTTPClient,
+	}
+	for _, opt := range opts {
+		opt(op)
+	}
+	result, err := a.transport.Submit(op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetSignupOffersOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for GetSignupOffers: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

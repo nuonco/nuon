@@ -19,6 +19,9 @@ New env vars for auth.nuon.co
 | NUON_AUTH_ALLOWED_DOMAINS | Domains from which any user can register. Usually the org email.                            | Auth Service |
 | NUON_AUTH_ALLOW_ALL_USERS | Whether or not any user with an email from an allowed domain should be allowed to register. | Auth Service |
 | DISABLE_ACCOUNT_SIGNUP    | Kill switch. When true, login never creates a new account, including for pending invites and providers with `allow_all_users` set. Existing accounts can still sign in. An `@nuon.co` email bypasses this. | Auth Service |
+| NUON_AUTH_SELF_SIGNUP_ORG_ID  | Org that eligible new users are offered on the Join screen. Set together with `NUON_AUTH_SELF_SIGNUP_DOMAINS`; leave both empty to turn self-signup off. | Auth Service, Public API |
+| NUON_AUTH_SELF_SIGNUP_DOMAINS | Comma-separated email domains that qualify. When `NUON_AUTH_ALLOWED_DOMAINS` is set, every entry must also be in it, or the service does not start. | Auth Service, Public API |
+| NUON_AUTH_SELF_SIGNUP_ROLE    | Role granted on joining: `org_reader` (default) or `org_editor`. | Auth Service, Public API |
 | DISABLE_ORG_CREATION      | Kill switch. When true, `POST /v1/orgs` and onboarding org creation are rejected. Attaching an existing org still works. An `@nuon.co` account bypasses this. | ctl-api |
 
 We construct a domain from the root domain by prefixing `auth` to it. e.g. `app`.`byoc.org.co`. This becomes the service
@@ -35,9 +38,29 @@ domain which the service understands itself to be available at .
 > `DISABLE_ACCOUNT_SIGNUP` and `DISABLE_ORG_CREATION` default to false. Set either to `true` to turn that path off. `DISABLE_ACCOUNT_SIGNUP` overrides `NUON_AUTH_ALLOW_ALL_USERS` and a provider's `allow_all_users`. An `@nuon.co` email still gets through both switches.
 
 > [!NOTE]
-> `NUON_AUTH_ALLOWED_DOMAINS` cannot be empty.
+> An empty `NUON_AUTH_ALLOWED_DOMAINS` lets any email domain sign in.
 
 <!-- prettier-ignore-end -->
+
+## Self-signup
+
+The `NUON_AUTH_SELF_SIGNUP_*` settings form one policy for the whole deployment. When a new user signs in and qualifies,
+the service creates their account and a pending offer (`org_signup_offers`). The offer grants nothing. The dashboard shows
+it at `/join`, and the user receives the configured role when they accept.
+
+- Only the provider configured through env vars creates offers. A provider added to the database does not.
+- The provider must report the email as verified. Google must also return a Workspace domain (`hd`) that is in
+  `NUON_AUTH_SELF_SIGNUP_DOMAINS`, so list the Workspace primary domain as well as any alias domain. GitHub never qualifies.
+- A qualifying user can create an account when `NUON_AUTH_ALLOW_ALL_USERS` is false. `DISABLE_ACCOUNT_SIGNUP` still
+  blocks them.
+- Offers are created only with the account. Someone who already has an account needs an invite.
+- An invite to the same org replaces the offer. Any change to the user's access in that org also closes it, so a removed
+  member cannot rejoin.
+- If historical invites differ only in email casing, only the newest invite for that org applies. Accepting or revoking
+  it clears older pending duplicates.
+- Acceptance uses the Nuon account and checks the current target org, email domain and provider type. It grants the role
+  configured at acceptance. Email verification and Google's Workspace domain are checked at signup only. Changing the
+  OIDC issuer without changing provider type does not invalidate pending offers.
 
 ## Identity Providers
 

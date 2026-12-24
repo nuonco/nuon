@@ -239,3 +239,16 @@ func TestInstallCreatorsCanSignUpMarketplaceBuyers(t *testing.T) {
 		require.Contains(t, operations, permissions.MarketplaceSignup, role.Key)
 	}
 }
+
+func TestSelfSignupRoleAllowlist(t *testing.T) {
+	var allowed []Key
+	for _, role := range Definitions() {
+		if key, err := ParseSelfSignupKey(string(role.Key)); err == nil {
+			require.Equal(t, role.Key, key)
+			allowed = append(allowed, key)
+		}
+	}
+	require.ElementsMatch(t, []Key{OrgReader, OrgEditor}, allowed)
+	_, err := ParseSelfSignupKey("unknown")
+	require.Error(t, err)
+}

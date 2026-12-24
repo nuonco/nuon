@@ -480,7 +480,7 @@ func (s *GetOrgMembersTestSuite) TestGetOrgMembers() {
 			validateFunc: func(members []app.OrgMember, _ *httptest.ResponseRecorder) {
 				emails := []string{members[0].Email, members[1].Email}
 				assert.Contains(s.T(), emails, "findme-member@example.com")
-				assert.Contains(s.T(), emails, "FINDME-invite@example.com")
+				assert.Contains(s.T(), emails, "findme-invite@example.com")
 			},
 		},
 		{

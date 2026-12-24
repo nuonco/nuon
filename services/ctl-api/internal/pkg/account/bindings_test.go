@@ -505,11 +505,16 @@ func (s *DeleteServiceAccountTestSuite) TestNativeInviteReplayDoesNotRestoreAuth
 	member := s.deps.Seeder.CreateAccount(ctx, t)
 	orgScope := permissions.BindingScope{Kind: permissions.KindOrg, ID: org.ID}
 	adminAccess := []app.OrgInviteBinding{{RoleID: ids[roles.OrgAdmin], Scope: orgScope}}
+	older := app.OrgInvite{OrgID: org.ID, Email: member.Email, Status: app.OrgInviteStatusPending, Bindings: adminAccess, CreatedAt: time.Now().Add(-time.Hour)}
+	require.NoError(t, db.Create(&older).Error)
+	require.NoError(t, db.Model(&older).UpdateColumn("email", strings.ToUpper(member.Email)).Error)
 	invite := app.OrgInvite{OrgID: org.ID, Org: *org, Email: member.Email, Status: app.OrgInviteStatusPending, Bindings: adminAccess}
 	require.NoError(t, db.Create(&invite).Error)
 	require.NoError(t, db.Model(&invite).Updates(app.OrgInvite{Bindings: []app.OrgInviteBinding{{RoleID: ids[roles.OrgReader], Scope: orgScope}}}).Error)
 	invite.Bindings = adminAccess
+	require.Error(t, s.deps.Client.AcceptInvite(ctx, &older, member))
 	require.NoError(t, s.deps.Client.AcceptInvite(ctx, &invite, member))
+	require.ErrorIs(t, db.Take(&app.OrgInvite{ID: older.ID}).Error, gorm.ErrRecordNotFound)
 	var binding app.RoleBinding
 	require.NoError(t, db.Where(app.RoleBinding{OrgID: org.ID, PrincipalID: member.ID}).Take(&binding).Error)
 	require.Equal(t, ids[roles.OrgReader], binding.RoleID)

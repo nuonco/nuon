@@ -16,6 +16,7 @@ import { NotFound } from '@/views/NotFound'
 import { RouteError } from '@/views/RouteError'
 import { Onboarding } from '@/views/Onboarding'
 import { BYOCSetup } from '@/views/BYOCSetup'
+import { JoinOrg } from '@/views/JoinOrg'
 import { orgRoutes } from '@/views/org/routes'
 
 registerSyntax()
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
       { path: '/error', element: <Error /> },
       { path: '/onboarding', element: <Onboarding /> },
       { path: '/byoc-setup', element: <BYOCSetup /> },
+      { path: '/join', element: <JoinOrg /> },
       ...orgRoutes,
       { path: '*', element: <NotFound /> },
     ],

@@ -53,6 +53,9 @@ func (c *Client) auditAccess(ctx context.Context, orgID, accountID, source strin
 	if slices.Equal(before, after) {
 		return nil
 	}
+	if err := supersedeSignupOffers(c.db.WithContext(ctx), orgID, accountID); err != nil {
+		return fmt.Errorf("close signup offers: %w", err)
+	}
 	roleCatalog, err := c.authzClient.LoadRoleCatalog(ctx, orgID)
 	if err != nil {
 		return err

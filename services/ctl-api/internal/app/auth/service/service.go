@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -54,6 +53,7 @@ type service struct {
 
 	domain         string   // domain the service is served at
 	allowedDomains []string // email domains that are allowed to use this service for auth
+	selfSignup     internal.SelfSignupConfig
 
 	stopCleanup chan struct{}
 }
@@ -138,14 +138,13 @@ func New(params Params) (*service, error) {
 		return nil, fmt.Errorf("nuon_auth_session_key is required")
 	}
 
-	// NOTE(fd): an empty env var `""` produces [""] via StringToSliceHookFunc so we must
-	// filter out the empty strings
-	for _, domain := range s.cfg.NuonAuthAllowedDomains {
-		domain = strings.TrimSpace(domain)
-		if domain != "" {
-			s.allowedDomains = append(s.allowedDomains, strings.ToLower(domain))
-		}
+	s.allowedDomains = s.cfg.AllowedLoginDomains()
+
+	selfSignup, err := s.cfg.SelfSignupConfig()
+	if err != nil {
+		return nil, fmt.Errorf("invalid self-signup config: %w", err)
 	}
+	s.selfSignup = selfSignup
 
 	// configure domain name for the auth service.
 	if s.cfg.RootDomain != "localhost" {
@@ -167,6 +166,13 @@ func New(params Params) (*service, error) {
 
 	s.l.Info("allowed domains configured",
 		zap.Strings("domains", s.allowedDomains))
+
+	if s.selfSignup.Enabled() {
+		s.l.Info("self-signup offers configured",
+			zap.String("org_id", s.selfSignup.OrgID),
+			zap.Strings("domains", s.selfSignup.Domains),
+			zap.String("role", string(s.selfSignup.Role)))
+	}
 
 	s.l.Info("auth service initialized",
 		zap.String("provider_type", string(defaultIP.ProviderType)),

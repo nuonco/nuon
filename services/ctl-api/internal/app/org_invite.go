@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -56,9 +57,16 @@ func (o *OrgInvite) Indexes(db *gorm.DB) []migrations.Index {
 }
 
 func (o *OrgInvite) BeforeCreate(tx *gorm.DB) error {
+	o.Email = strings.ToLower(o.Email)
 	o.ID = domains.NewOrgID()
 	if o.CreatedByID == "" {
 		o.CreatedByID = createdByIDFromContext(tx.Statement.Context)
 	}
 	return nil
+}
+
+func InviteEmail(email string) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Where("LOWER(email) = ?", strings.ToLower(email))
+	}
 }

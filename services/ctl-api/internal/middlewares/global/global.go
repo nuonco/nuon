@@ -29,6 +29,8 @@ var globalEndpointList map[[2]string]struct{} = map[[2]string]struct{}{
 	{"PATCH", "/v1/account/user-journeys/:journey_name/steps/:step_name"}:      {},
 	{"POST", "/v1/account/user-journeys/:journey_name/reset"}:                  {},
 	{"POST", "/v1/account/user-journeys/:journey_name/complete"}:               {},
+	{"GET", "/v1/account/signup-offers"}:                                       {},
+	{"POST", "/v1/account/signup-offers/:offer_id/accept"}:                     {},
 	{"GET", "/v1/auth/me"}:                                                     {},
 	{"GET", "/v1/auth/validate"}:                                               {},
 	{"POST", "/v1/vcs/connection-callback"}:                                    {},

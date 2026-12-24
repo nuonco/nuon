@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -308,6 +309,29 @@ func (s *RevokeOrgInviteTestSuite) TestRevokeOrgInvite_NonAdminForbidden() {
 
 	require.Equal(s.T(), http.StatusForbidden, rr.Code)
 	assert.Contains(s.T(), rr.Body.String(), "organization access denied")
+}
+
+func (s *RevokeOrgInviteTestSuite) TestRevokeOrgInvite_ClosesOlderDuplicates() {
+	suffix := domains.NewAccountID()
+	inviteAt := func(email string, age time.Duration) string {
+		invite := s.createPendingInvite(email)
+		require.NoError(s.T(), s.service.DB.Model(invite).
+			UpdateColumns(map[string]any{"email": email, "created_at": time.Now().Add(-age)}).Error)
+		return invite.ID
+	}
+	inviteAt("DUPLICATE-"+suffix+"@test.nuon.co", 3*time.Hour)
+	revoked := inviteAt("Duplicate-"+suffix+"@test.nuon.co", 2*time.Hour)
+	newer := inviteAt("duplicate-"+suffix+"@test.nuon.co", time.Hour)
+	unrelated := inviteAt("other-"+suffix+"@test.nuon.co", 3*time.Hour)
+
+	rr := s.makeRequest(http.MethodPost, fmt.Sprintf("/v1/orgs/current/invites/%s/revoke", revoked), nil)
+	require.Equal(s.T(), http.StatusOK, rr.Code)
+
+	var pending []string
+	require.NoError(s.T(), s.service.DB.Model(&app.OrgInvite{}).
+		Where(app.OrgInvite{OrgID: s.testOrg.ID, Status: app.OrgInviteStatusPending}).
+		Where("email LIKE ?", "%"+suffix+"%").Pluck("id", &pending).Error)
+	require.ElementsMatch(s.T(), []string{newer, unrelated}, pending)
 }
 
 func (s *RevokeOrgInviteTestSuite) TestRevokeOrgInvite_ReInviteAfterRevoke() {

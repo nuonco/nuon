@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/go-playground/validator/v10"
@@ -17,8 +19,14 @@ import (
 	"github.com/nuonco/nuon/pkg/shortid/domains"
 	"github.com/nuonco/nuon/services/ctl-api/internal"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/account"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/auth/providers"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/permissions"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/authz/roles"
+	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 	"github.com/nuonco/nuon/services/ctl-api/tests"
+	"github.com/nuonco/nuon/services/ctl-api/tests/testseed"
 )
 
 type AccountIdentityTestService struct {
@@ -29,6 +37,7 @@ type AccountIdentityTestService struct {
 	L           *zap.Logger
 	Cfg         *internal.Config
 	AuthService *service
+	Seeder      *testseed.Seeder
 }
 
 type AccountIdentityTestSuite struct {
@@ -167,7 +176,7 @@ func (s *AccountIdentityTestSuite) TestSameSubFromTwoProvidersResolvesToDifferen
 	})
 	require.NoError(s.T(), err)
 
-	resolved, err := s.service.AuthService.getOrCreateAccountByIdentityStrict(ctx, second, &providers.UserInfo{
+	resolved, err := s.service.AuthService.resolveAccount(ctx, second, &providers.UserInfo{
 		Subject: sharedSub,
 		Email:   secondEmail,
 	})
@@ -220,4 +229,182 @@ func (s *AccountIdentityTestSuite) TestOpenProviderAdmitsUnknownUsers() {
 	account, err := s.service.AuthService.resolveAccount(ctx, provider, stranger)
 	require.NoError(s.T(), err)
 	require.Equal(s.T(), stranger.Email, account.Email)
+}
+
+func (s *AccountIdentityTestSuite) signupService(orgID string) (*service, *app.IdentityProvider, *providers.UserInfo) {
+	t := s.T()
+	cfg := s.service.Cfg
+	original := *cfg
+	t.Cleanup(func() { *cfg = original })
+	cfg.NuonAuthProviderType = string(app.ProviderTypeOIDC)
+	cfg.NuonAuthIssuerURL = "https://signup.example.com"
+	cfg.NuonAuthAllowAllUsers = false
+	cfg.DisableAccountSignup = false
+	cfg.AppURL = "https://app.example.com"
+	cfg.NuonAuthAllowedDomains = []string{"acme.com"}
+	cfg.NuonAuthSelfSignupOrgID = orgID
+	cfg.NuonAuthSelfSignupDomains = []string{"acme.com"}
+	cfg.NuonAuthSelfSignupRole = string(roles.OrgEditor)
+
+	svc := *s.service.AuthService
+	svc.allowedDomains = cfg.AllowedLoginDomains()
+	var err error
+	svc.selfSignup, err = cfg.SelfSignupConfig()
+	require.NoError(t, err)
+	ip, err := svc.getDefaultIdentityProvider()
+	require.NoError(t, err)
+	id := domains.NewAccountID()
+	return &svc, ip, &providers.UserInfo{Subject: id, Email: id + "@acme.com", EmailVerified: true}
+}
+
+func (s *AccountIdentityTestSuite) signupOrg() (context.Context, *app.Account, *app.Org) {
+	t := s.T()
+	ctx, admin := s.service.Seeder.EnsureAccount(context.Background(), t)
+	ctx, org := s.service.Seeder.EnsureOrg(ctx, t)
+	require.NoError(t, authz.New(authz.Params{DB: s.service.DB}).EnsureStandardRoles(ctx, org.ID))
+	require.NoError(t, s.service.AuthService.acctClient.AddOrgRole(ctx, org.ID, admin.ID, app.RoleTypeOrgAdmin))
+	return ctx, admin, org
+}
+
+func (s *AccountIdentityTestSuite) bindingsFor(accountID string) []app.RoleBinding {
+	var bindings []app.RoleBinding
+	require.NoError(s.T(), s.service.DB.Where(app.RoleBinding{PrincipalID: accountID}).Find(&bindings).Error)
+	return bindings
+}
+
+func (s *AccountIdentityTestSuite) TestSignupOfferGrantsRoleOnlyWhenAccepted() {
+	t := s.T()
+	ctx, _, org := s.signupOrg()
+	svc, ip, user := s.signupService(org.ID)
+	editor, err := authz.New(authz.Params{DB: svc.db}).StandardRole(ctx, org.ID, roles.OrgEditor)
+	require.NoError(t, err)
+
+	acct, err := svc.resolveAccount(context.Background(), ip, user)
+	require.NoError(t, err)
+	require.Empty(t, s.bindingsFor(acct.ID))
+	offers, err := svc.acctClient.ListSignupOffers(ctx, acct)
+	require.NoError(t, err)
+	require.Len(t, offers, 1)
+	require.Equal(t, org.ID, offers[0].OrgID)
+	require.Equal(t, org.Name, offers[0].OrgName)
+	joinURL, err := svc.signupJoinURL(ctx, acct, "https://auth.example.com/oauth/finish?rid=1")
+	require.NoError(t, err)
+	require.Equal(t, "https://app.example.com/join?url=https%3A%2F%2Fauth.example.com%2Foauth%2Ffinish%3Frid%3D1", joinURL)
+
+	stranger := s.seedAccount(ctx, domains.NewAccountID()+"@acme.com")
+	_, err = svc.acctClient.AcceptSignupOffer(ctx, offers[0].ID, stranger)
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	require.Empty(t, s.bindingsFor(stranger.ID))
+
+	self := cctx.SetAccountContext(context.Background(), acct)
+	for range 2 {
+		_, err = svc.acctClient.AcceptSignupOffer(self, offers[0].ID, acct)
+		require.NoError(t, err)
+		bindings := s.bindingsFor(acct.ID)
+		require.Len(t, bindings, 1)
+		require.Equal(t, editor.ID, bindings[0].RoleID)
+		require.Equal(t, permissions.KindOrg, bindings[0].ScopeKind)
+		require.Equal(t, org.ID, bindings[0].ScopeID)
+	}
+	var event app.AccessAuditEvent
+	require.NoError(t, svc.db.Where(app.AccessAuditEvent{OrgID: org.ID, AccountID: acct.ID, Source: "self_signup"}).Take(&event).Error)
+	require.Equal(t, acct.ID, event.ActorAccountID)
+
+	require.NoError(t, svc.acctClient.RemoveOrgAccess(ctx, org.ID, acct.ID, false))
+	again, err := svc.resolveAccount(context.Background(), ip, user)
+	require.NoError(t, err)
+	require.Equal(t, acct.ID, again.ID)
+	offers, err = svc.acctClient.ListSignupOffers(ctx, again)
+	require.NoError(t, err)
+	require.Empty(t, offers)
+	var accepted app.OrgSignupOffer
+	require.NoError(t, svc.db.Where(app.OrgSignupOffer{AccountID: acct.ID}).Take(&accepted).Error)
+	_, err = svc.acctClient.AcceptSignupOffer(self, accepted.ID, acct)
+	require.NoError(t, err)
+	require.Empty(t, s.bindingsFor(acct.ID), "a removed member must not rejoin through a used offer")
+}
+
+func (s *AccountIdentityTestSuite) TestSignupOfferCloses() {
+	for name, tc := range map[string]struct {
+		change func(context.Context, *service, *app.Org, *app.Account)
+	}{
+		"invite created then revoked": {func(ctx context.Context, svc *service, org *app.Org, acct *app.Account) {
+			invite := &app.OrgInvite{OrgID: org.ID, Email: strings.ToUpper(acct.Email), Status: app.OrgInviteStatusPending, RoleType: app.RoleTypeOrgReadOnly}
+			require.NoError(s.T(), svc.acctClient.CreateOrgInvite(cctx.SetOrgIDContext(ctx, org.ID), invite))
+			_, err := svc.acctClient.RevokeOrgInvite(ctx, org.ID, invite.ID)
+			require.NoError(s.T(), err)
+		}},
+		"access added then removed": {func(ctx context.Context, svc *service, org *app.Org, acct *app.Account) {
+			require.NoError(s.T(), svc.acctClient.AddOrgRole(ctx, org.ID, acct.ID, app.RoleTypeOrgReadOnly))
+			require.NoError(s.T(), svc.acctClient.RemoveOrgAccess(ctx, org.ID, acct.ID, false))
+		}},
+		"self-signup turned off": {func(_ context.Context, svc *service, _ *app.Org, _ *app.Account) {
+			svc.cfg.NuonAuthSelfSignupOrgID, svc.cfg.NuonAuthSelfSignupDomains = "", nil
+		}},
+		"domain dropped": {func(_ context.Context, svc *service, _ *app.Org, _ *app.Account) {
+			svc.cfg.NuonAuthAllowedDomains = nil
+			svc.cfg.NuonAuthSelfSignupDomains = []string{"example.com"}
+		}},
+		"provider replaced": {func(_ context.Context, svc *service, _ *app.Org, _ *app.Account) {
+			svc.cfg.NuonAuthProviderType = string(app.ProviderTypeGoogle)
+		}},
+	} {
+		s.Run(name, func() {
+			t := s.T()
+			ctx, _, org := s.signupOrg()
+			svc, ip, user := s.signupService(org.ID)
+			acct, err := svc.resolveAccount(context.Background(), ip, user)
+			require.NoError(t, err)
+			offers, err := svc.acctClient.ListSignupOffers(ctx, acct)
+			require.NoError(t, err)
+			require.Len(t, offers, 1)
+
+			tc.change(ctx, svc, org, acct)
+
+			left, err := svc.acctClient.ListSignupOffers(ctx, acct)
+			require.NoError(t, err)
+			require.Empty(t, left)
+			_, err = svc.acctClient.AcceptSignupOffer(cctx.SetAccountContext(context.Background(), acct), offers[0].ID, acct)
+			var accessErr account.AccessError
+			require.ErrorAs(t, err, &accessErr)
+			require.Equal(t, http.StatusConflict, accessErr.Status)
+			require.Empty(t, s.bindingsFor(acct.ID))
+		})
+	}
+}
+
+func (s *AccountIdentityTestSuite) TestPendingInviteReplacesSignupOffer() {
+	for name, sameOrg := range map[string]bool{"same org": true, "different org": false} {
+		s.Run(name, func() {
+			t := s.T()
+			ctx, admin, org := s.signupOrg()
+			svc, ip, user := s.signupService(org.ID)
+			invitingOrg := org
+			if !sameOrg {
+				invitingOrg = s.service.Seeder.CreateOrg(ctx, t)
+			}
+			invite := &app.OrgInvite{OrgID: invitingOrg.ID, CreatedByID: admin.ID, Email: user.Email, Status: app.OrgInviteStatusPending}
+			require.NoError(t, svc.db.Create(invite).Error)
+			require.NoError(t, svc.db.Model(invite).UpdateColumn("email", strings.ToUpper(user.Email)).Error)
+
+			acct, err := svc.resolveAccount(context.Background(), ip, user)
+			require.NoError(t, err)
+			offers, err := svc.acctClient.ListSignupOffers(ctx, acct)
+			require.NoError(t, err)
+			require.Equal(t, sameOrg, len(offers) == 0)
+			joinURL, err := svc.signupJoinURL(ctx, acct, "")
+			require.NoError(t, err)
+			require.Empty(t, joinURL, "an invited user is not sent to the join screen")
+		})
+	}
+}
+
+func (s *AccountIdentityTestSuite) TestSignupDisabledCreatesNothing() {
+	t := s.T()
+	_, _, org := s.signupOrg()
+	svc, ip, user := s.signupService(org.ID)
+	svc.cfg.DisableAccountSignup = true
+	_, err := svc.resolveAccount(context.Background(), ip, user)
+	require.ErrorIs(t, err, ErrAccountSignupDisabled)
+	require.ErrorIs(t, svc.db.Unscoped().Where(app.Account{Email: user.Email}).Take(&app.Account{}).Error, gorm.ErrRecordNotFound)
 }
