@@ -1,6 +1,7 @@
 package spa
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -110,7 +111,7 @@ func TestBuildClientConfigIncludesDashboardDefaults(t *testing.T) {
 	got := buildClientConfig(&internal.Config{
 		StatusBarAutoEnabled:   true,
 		InstallsTabAutoEnabled: true,
-	})
+	}, "")
 
 	if !got.StatusBarAutoEnabled {
 		t.Error("expected status bar auto-enabled setting in client config")
@@ -124,7 +125,7 @@ func TestBuildClientConfigPostHog(t *testing.T) {
 	withKey := buildClientConfig(&internal.Config{
 		PostHogKey:  "phc_test",
 		PostHogHost: "https://us.i.posthog.com",
-	})
+	}, "")
 	if withKey.PostHogKey != "phc_test" || withKey.PostHogHost != "https://us.i.posthog.com" {
 		t.Errorf("expected posthog key and host in client config when configured, got %+v", withKey)
 	}
@@ -132,7 +133,7 @@ func TestBuildClientConfigPostHog(t *testing.T) {
 	byocWithKey := buildClientConfig(&internal.Config{
 		IsBYOC:     true,
 		PostHogKey: "phc_test",
-	})
+	}, "")
 	if byocWithKey.PostHogKey != "phc_test" {
 		t.Errorf("expected posthog enabled on BYOC when key is configured, got %+v", byocWithKey)
 	}
@@ -141,9 +142,113 @@ func TestBuildClientConfigPostHog(t *testing.T) {
 		{},
 		{IsBYOC: true},
 	} {
-		got := buildClientConfig(cfg)
+		got := buildClientConfig(cfg, "")
 		if got.PostHogKey != "" || got.PostHogHost != "" {
 			t.Errorf("expected posthog omitted from client config when no key is configured, got %+v", got)
 		}
 	}
+}
+
+func TestBuildClientConfigAPIVersion(t *testing.T) {
+	t.Run("includes_api_version_when_provided", func(t *testing.T) {
+		got := buildClientConfig(&internal.Config{}, "0.19.1109")
+		if got.APIVersion != "0.19.1109" {
+			t.Errorf("expected api version in client config, got %+v", got)
+		}
+	})
+
+	t.Run("omits_api_version_when_empty", func(t *testing.T) {
+		got := buildClientConfig(&internal.Config{}, "")
+		if got.APIVersion != "" {
+			t.Errorf("expected api version omitted from client config, got %+v", got)
+		}
+	})
+}
+
+func TestResolveAPIVersion(t *testing.T) {
+	t.Run("returns_version_from_ctl_api_response", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				t.Errorf("expected GET, got %s", r.Method)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"version":"0.19.1109","git_ref":"abc123"}`))
+		}))
+		defer srv.Close()
+
+		got := resolveAPIVersion(context.Background(), srv.Client(), srv.URL+"/version")
+		if got != "0.19.1109" {
+			t.Errorf("expected 0.19.1109, got %q", got)
+		}
+	})
+
+	t.Run("returns_empty_on_non_200", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"version":"0.19.1109"}`))
+		}))
+		defer srv.Close()
+
+		if got := resolveAPIVersion(context.Background(), srv.Client(), srv.URL+"/version"); got != "" {
+			t.Errorf("expected empty version on non-200, got %q", got)
+		}
+	})
+
+	t.Run("returns_empty_on_invalid_json", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`not json`))
+		}))
+		defer srv.Close()
+
+		if got := resolveAPIVersion(context.Background(), srv.Client(), srv.URL+"/version"); got != "" {
+			t.Errorf("expected empty version on invalid json, got %q", got)
+		}
+	})
+
+	t.Run("returns_empty_on_request_error", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		srv.Close()
+
+		if got := resolveAPIVersion(context.Background(), srv.Client(), srv.URL+"/version"); got != "" {
+			t.Errorf("expected empty version on request error, got %q", got)
+		}
+	})
+
+	t.Run("returns_empty_when_version_field_empty", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"version":""}`))
+		}))
+		defer srv.Close()
+
+		if got := resolveAPIVersion(context.Background(), srv.Client(), srv.URL+"/version"); got != "" {
+			t.Errorf("expected empty version when version field is empty, got %q", got)
+		}
+	})
+
+	t.Run("returns_empty_when_version_field_missing", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{}`))
+		}))
+		defer srv.Close()
+
+		if got := resolveAPIVersion(context.Background(), srv.Client(), srv.URL+"/version"); got != "" {
+			t.Errorf("expected empty version when version field is missing, got %q", got)
+		}
+	})
+}
+
+func TestBuildHeadReplacementAPIVersion(t *testing.T) {
+	t.Run("includes_api_version_when_set", func(t *testing.T) {
+		got := string(buildHeadReplacement(clientConfig{APIVersion: "0.19.1107"}, false))
+		if !strings.Contains(got, `"apiVersion":"0.19.1107"`) {
+			t.Errorf("expected apiVersion in head replacement config, got %s", got)
+		}
+	})
+
+	t.Run("omits_api_version_when_empty", func(t *testing.T) {
+		got := string(buildHeadReplacement(clientConfig{}, false))
+		if strings.Contains(got, `"apiVersion"`) {
+			t.Errorf("expected apiVersion omitted from head replacement config, got %s", got)
+		}
+	})
 }
