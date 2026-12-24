@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
 	"github.com/nuonco/nuon/services/ctl-api/internal/middlewares/stderr"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
@@ -175,7 +176,7 @@ WHERE ic.component_id IS NOT NULL OR EXISTS (
 func (f fleetFilters) matchResource(tx *gorm.DB, orgID, scoped string, args []any) (string, []any) {
 	sql, args := f.resourceSQL(scoped, args)
 	sql += `SELECT r.* FROM resources r WHERE `
-	runs := syncstatus.InstallTrackingRuns(tx, orgID, *f.branchID).Select("app_config_id")
+	runs := helpers.InstallTrackingRuns(tx, orgID, *f.branchID).Select("app_config_id")
 	switch f.appliedRunID {
 	case "__unknown__":
 		return sql + `r.config_id IS NULL`, args
@@ -190,7 +191,7 @@ func (f fleetFilters) matchResource(tx *gorm.DB, orgID, scoped string, args []an
 
 func (out *AppFleetResourceDistribution) load(tx *gorm.DB, orgID string, f fleetFilters, scoped string, args []any) error {
 	sql, args := f.resourceSQL(`SELECT id, app_id, app_config_id FROM (`+scoped+`) fleet`, args)
-	tracked := syncstatus.InstallTrackingRuns(tx, orgID, *f.branchID).
+	tracked := helpers.InstallTrackingRuns(tx, orgID, *f.branchID).
 		Select("DISTINCT ON (app_config_id) app_config_id, id").
 		Where("app_config_id IN (SELECT DISTINCT config_id FROM buckets)").
 		Order("app_config_id, created_at DESC, id DESC")

@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/helpers/syncstatus"
 	"github.com/nuonco/nuon/services/ctl-api/internal/pkg/cctx"
 )
@@ -262,7 +263,7 @@ func (s *service) installSuccessfulBranchRuns(ctx context.Context, install *app.
 		return nil
 	}
 	var selectedRun app.AppBranchRun
-	err := syncstatus.InstallTrackingRuns(s.db.WithContext(ctx), install.OrgID, tracking.BranchID).
+	err := helpers.InstallTrackingRuns(s.db.WithContext(ctx), install.OrgID, tracking.BranchID).
 		Where(app.AppBranchRun{AppConfigID: install.AppConfigID}).
 		Preload("VCSConnectionCommit").
 		Order("created_at DESC, id DESC").
@@ -275,7 +276,7 @@ func (s *service) installSuccessfulBranchRuns(ctx context.Context, install *app.
 	}
 	tracking.DesiredRun = commitFromRun(&selectedRun)
 
-	behind := syncstatus.InstallTrackingRuns(s.db.WithContext(ctx), install.OrgID, tracking.BranchID).
+	behind := helpers.InstallTrackingRuns(s.db.WithContext(ctx), install.OrgID, tracking.BranchID).
 		Where(app.AppBranchRun{Status: "success"}).
 		Where("app_branch_runs.created_at < ? OR (app_branch_runs.created_at = ? AND app_branch_runs.id <= ?)",
 			selectedRun.CreatedAt, selectedRun.CreatedAt, selectedRun.ID)
