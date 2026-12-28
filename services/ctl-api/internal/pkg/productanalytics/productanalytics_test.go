@@ -102,4 +102,68 @@ func TestStampDeployment(t *testing.T) {
 		assert.Equal(t, "4.5.6", capture.Properties["$mcp_client_version"])
 		assert.Equal(t, "0.19.1107", capture.Properties["api_version"])
 	})
+
+	t.Run("promotes_mcp_client_version_fallback", func(t *testing.T) {
+		t.Parallel()
+		stamp := stampDeployment(nil, "prod", "api.example.com", "", "")
+		msg := stamp(posthog.Capture{
+			DistinctId: "user@example.com",
+			Event:      "$mcp_tool_call",
+			Properties: posthog.NewProperties().
+				Set("mcp_client_version", "2.1.0").
+				Set("mcp_client_name", "claude-code"),
+		})
+		capture, ok := msg.(posthog.Capture)
+		require.True(t, ok)
+		assert.Equal(t, "2.1.0", capture.Properties["$mcp_client_version"])
+		assert.Equal(t, "claude-code", capture.Properties["$mcp_client_name"])
+		_, present := capture.Properties["mcp_client_version"]
+		assert.False(t, present)
+		_, present = capture.Properties["mcp_client_name"]
+		assert.False(t, present)
+	})
+
+	t.Run("preserves_mcp_client_version", func(t *testing.T) {
+		t.Parallel()
+		stamp := stampDeployment(nil, "prod", "api.example.com", "", "")
+		msg := stamp(posthog.Capture{
+			DistinctId: "user@example.com",
+			Event:      "$mcp_tool_call",
+			Properties: posthog.NewProperties().
+				Set("$mcp_client_version", "3.0.0").
+				Set("$mcp_client_name", "existing").
+				Set("mcp_client_version", "2.1.0").
+				Set("mcp_client_name", "claude-code"),
+		})
+		capture, ok := msg.(posthog.Capture)
+		require.True(t, ok)
+		assert.Equal(t, "3.0.0", capture.Properties["$mcp_client_version"])
+		assert.Equal(t, "existing", capture.Properties["$mcp_client_name"])
+		_, present := capture.Properties["mcp_client_version"]
+		assert.False(t, present)
+		_, present = capture.Properties["mcp_client_name"]
+		assert.False(t, present)
+	})
+
+	t.Run("removes_mcp_client_fallback_properties", func(t *testing.T) {
+		t.Parallel()
+		stamp := stampDeployment(nil, "prod", "api.example.com", "", "")
+		msg := stamp(posthog.Capture{
+			DistinctId: "user@example.com",
+			Event:      "$mcp_tool_call",
+			Properties: posthog.NewProperties().
+				Set("mcp_client_version", "").
+				Set("mcp_client_name", ""),
+		})
+		capture, ok := msg.(posthog.Capture)
+		require.True(t, ok)
+		_, present := capture.Properties["$mcp_client_version"]
+		assert.False(t, present)
+		_, present = capture.Properties["$mcp_client_name"]
+		assert.False(t, present)
+		_, present = capture.Properties["mcp_client_version"]
+		assert.False(t, present)
+		_, present = capture.Properties["mcp_client_name"]
+		assert.False(t, present)
+	})
 }

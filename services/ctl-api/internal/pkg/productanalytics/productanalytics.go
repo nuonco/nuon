@@ -90,6 +90,17 @@ func stampDeployment(l *zap.Logger, env, host, byocName, apiVersion string) func
 		for _, key := range []string{"$mcp_error_message", "$mcp_client_user_agent"} {
 			delete(capture.Properties, key)
 		}
+		for helper, canonical := range map[string]string{
+			"mcp_client_version": "$mcp_client_version",
+			"mcp_client_name":    "$mcp_client_name",
+		} {
+			if propString(capture.Properties, canonical) == "" {
+				if value := propString(capture.Properties, helper); value != "" {
+					capture.Properties.Set(canonical, value)
+				}
+			}
+			delete(capture.Properties, helper)
+		}
 		if env != "" {
 			capture.Properties.Set("env", env)
 		}

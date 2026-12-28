@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
 	"github.com/nuonco/nuon/pkg/agentclient"
@@ -132,4 +133,76 @@ func TestAuthRoundTripperOmitsEmptyAgent(t *testing.T) {
 	_, err = transport.RoundTrip(req)
 	require.NoError(t, err)
 	require.False(t, present)
+}
+
+// mcpClientHeaders sends one request through a Service whose noteClient has
+// been called with info, and returns the MCP client headers upstream received.
+func mcpClientHeaders(t *testing.T, infos ...*mcp.Implementation) (name, version string) {
+	t.Helper()
+	t.Setenv(agentclient.EnvVar, "")
+
+	svc := &Service{auth: &authRoundTripper{
+		base: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			name = req.Header.Get(agentclient.MCPClientNameHeader)
+			version = req.Header.Get(agentclient.MCPClientVersionHeader)
+			return &http.Response{
+				StatusCode: http.StatusNoContent,
+				Body:       io.NopCloser(strings.NewReader("")),
+				Header:     make(http.Header),
+			}, nil
+		}),
+	}}
+	for _, info := range infos {
+		svc.noteClient(info)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, "https://mcp.example.com/mcp", nil)
+	require.NoError(t, err)
+	_, err = svc.auth.RoundTrip(req)
+	require.NoError(t, err)
+	return name, version
+}
+
+func TestAuthRoundTripperSetsMCPClientVersionHeader(t *testing.T) {
+	_, version := mcpClientHeaders(t, &mcp.Implementation{Name: "claude-code", Version: "2.1.0"})
+	require.Equal(t, "2.1.0", version)
+}
+
+func TestAuthRoundTripperSetsMCPClientNameHeader(t *testing.T) {
+	name, _ := mcpClientHeaders(t, &mcp.Implementation{Name: "claude-code", Version: "2.1.0"})
+	require.Equal(t, "claude-code", name)
+}
+
+func TestAuthRoundTripperOmitsInvalidMCPClientInfo(t *testing.T) {
+	t.Run("whitespace_only_version", func(t *testing.T) {
+		name, version := mcpClientHeaders(t, &mcp.Implementation{Name: "claude-code", Version: "   "})
+		require.Equal(t, "claude-code", name)
+		require.Empty(t, version)
+	})
+
+	t.Run("version_with_crlf", func(t *testing.T) {
+		name, version := mcpClientHeaders(t, &mcp.Implementation{Name: "claude-code", Version: "2.1.0\r\nX-Injected: yes"})
+		require.Equal(t, "claude-code", name)
+		require.Empty(t, version)
+	})
+
+	t.Run("empty_name", func(t *testing.T) {
+		name, _ := mcpClientHeaders(t, &mcp.Implementation{Name: "", Version: "2.1.0"})
+		require.Empty(t, name)
+	})
+
+	t.Run("name_without_version", func(t *testing.T) {
+		name, version := mcpClientHeaders(t, &mcp.Implementation{Name: "claude-code"})
+		require.Equal(t, "claude-code", name)
+		require.Empty(t, version)
+	})
+}
+
+func TestAuthRoundTripperKeepsFirstMCPClientInfo(t *testing.T) {
+	name, version := mcpClientHeaders(t,
+		&mcp.Implementation{Name: "claude-code", Version: "2.1.0"},
+		&mcp.Implementation{Name: "cursor", Version: "9.9.9"},
+	)
+	require.Equal(t, "claude-code", name)
+	require.Equal(t, "2.1.0", version)
 }
