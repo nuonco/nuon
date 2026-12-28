@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { CheckboxInput } from '@/components/common/form/CheckboxInput'
-import { RadioFilterDropdown } from '@/components/common/RadioFilterDropdown'
+import { CheckboxFilterDropdown } from '@/components/common/CheckboxFilterDropdown'
 import { SearchInput } from '@/components/common/SearchInput'
 import { Text } from '@/components/common/Text'
 import type { TInstallReconcileResource } from '@/types'
@@ -18,57 +17,51 @@ type TResourceTypeFilter =
   | 'image'
   | 'action'
 
+const resourceType = (
+  resource: TInstallReconcileResource
+): TResourceTypeFilter => {
+  if (isActionResource(resource)) return 'action'
+  if (isImageResource(resource)) return 'image'
+  if (resource.kind === 'stack') return 'stack'
+  if (resource.kind === 'sandbox') return 'sandbox'
+  return 'component'
+}
+
 export const useResourceFilters = (resources: TInstallReconcileResource[]) => {
   const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState<TResourceTypeFilter>()
-  const [driftFilter, setDriftFilter] = useState<TDriftTypeKey>()
-  const [showActions, setShowActions] = useState(false)
-  const [showImages, setShowImages] = useState(false)
+  const [typeFilter, setTypeFilter] = useState<Set<string>>(new Set())
+  const [driftFilter, setDriftFilter] = useState<Set<string>>(new Set())
   const actionsCount = resources.filter(isActionResource).length
   const imagesCount = resources.filter(isImageResource).length
 
-  const isShownByTypeToggle = (resource: TInstallReconcileResource) =>
-    isActionResource(resource)
-      ? showActions
-      : isImageResource(resource)
-        ? showImages
-        : true
+  const matchesType = (resource: TInstallReconcileResource) =>
+    !typeFilter.size || typeFilter.has(resourceType(resource))
 
-  const matchesSearchAndDropdowns = (resource: TInstallReconcileResource) => {
-    if (
-      (typeFilter === 'sandbox' || typeFilter === 'stack') &&
-      resource.kind !== typeFilter
+  const matchesDrift = (resource: TInstallReconcileResource) => {
+    if (!driftFilter.size) return true
+    if (resource.kind === 'stack') return false
+    return [...driftFilter].some((key) =>
+      resource.drift_causes?.includes(key as TDriftTypeKey)
     )
-      return false
-    if (
-      typeFilter === 'component' &&
-      (resource.kind !== 'component' || isActionResource(resource))
-    ) {
-      return false
-    }
-    if (typeFilter === 'image' && !isImageResource(resource)) return false
-    if (typeFilter === 'action' && !isActionResource(resource)) return false
-    if (
-      driftFilter &&
-      (resource.kind === 'stack' ||
-        !resource.drift_causes?.includes(driftFilter))
-    ) {
-      return false
-    }
-    if (
-      search &&
-      !(resource.name ?? '').toLowerCase().includes(search.toLowerCase())
-    ) {
-      return false
-    }
-    return true
   }
 
+  const matchesSearch = (resource: TInstallReconcileResource) =>
+    !search ||
+    (resource.name ?? '').toLowerCase().includes(search.toLowerCase())
+
+  const matchesSearchAndDropdowns = (resource: TInstallReconcileResource) =>
+    matchesSearch(resource) && matchesDrift(resource)
+
+  const isShownByTypeToggle = (resource: TInstallReconcileResource) =>
+    matchesType(resource)
+
   const isVisible = (resource: TInstallReconcileResource) =>
-    isShownByTypeToggle(resource) && matchesSearchAndDropdowns(resource)
+    matchesType(resource) && matchesSearchAndDropdowns(resource)
 
   const visibleCount = resources.filter(isVisible).length
-  const hasActiveSearchOrDropdown = Boolean(search || typeFilter || driftFilter)
+  const hasActiveSearchOrDropdown = Boolean(
+    search || typeFilter.size || driftFilter.size
+  )
 
   const typeOptions = [
     ...(resources.some((r) => r.kind === 'stack')
@@ -76,8 +69,12 @@ export const useResourceFilters = (resources: TInstallReconcileResource[]) => {
       : []),
     { value: 'sandbox', label: 'Sandbox' },
     { value: 'component', label: 'Component' },
-    ...(showImages ? [{ value: 'image', label: 'Image' }] : []),
-    ...(showActions ? [{ value: 'action', label: 'Action' }] : []),
+    ...(imagesCount
+      ? [{ value: 'image', label: `Image (${imagesCount})` }]
+      : []),
+    ...(actionsCount
+      ? [{ value: 'action', label: `Action (${actionsCount})` }]
+      : []),
   ]
 
   const filters = resources.length ? (
@@ -91,59 +88,23 @@ export const useResourceFilters = (resources: TInstallReconcileResource[]) => {
         value={search}
         onChange={setSearch}
       />
-      <RadioFilterDropdown
+      <CheckboxFilterDropdown
         id="reconcile-resource-type"
         label="Type"
         selected={typeFilter}
-        onChange={(value) =>
-          setTypeFilter(value as TResourceTypeFilter | undefined)
-        }
+        onChange={setTypeFilter}
         options={typeOptions}
       />
-      <RadioFilterDropdown
+      <CheckboxFilterDropdown
         id="reconcile-drift-type"
         label="Drift type"
         selected={driftFilter}
-        onChange={(value) => setDriftFilter(value as TDriftTypeKey | undefined)}
+        onChange={setDriftFilter}
         options={DRIFT_TYPES.map(({ key, label }) => ({
           value: key,
           label,
         }))}
       />
-      {imagesCount ? (
-        <CheckboxInput
-          name="reconcile-show-images"
-          labelProps={{
-            labelText: `Images (${imagesCount})`,
-            labelTextProps: { variant: 'subtext' },
-          }}
-          checked={showImages}
-          onChange={(event) => {
-            const checked = event.target.checked
-            setShowImages(checked)
-            if (!checked && typeFilter === 'image') {
-              setTypeFilter(undefined)
-            }
-          }}
-        />
-      ) : null}
-      {actionsCount ? (
-        <CheckboxInput
-          name="reconcile-show-actions"
-          labelProps={{
-            labelText: `Actions (${actionsCount})`,
-            labelTextProps: { variant: 'subtext' },
-          }}
-          checked={showActions}
-          onChange={(event) => {
-            const checked = event.target.checked
-            setShowActions(checked)
-            if (!checked && typeFilter === 'action') {
-              setTypeFilter(undefined)
-            }
-          }}
-        />
-      ) : null}
       <Text variant="subtext" theme="neutral">
         {visibleCount} of {resources.length} resources · Filters only change
         visibility

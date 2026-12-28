@@ -61,18 +61,18 @@ export const TimelineEvent = ({
           className="relative z-1"
         />
       </Tooltip>
-      <div className="w-full">
-        <hgroup className="w-full flex items-center justify-between">
-          <Text variant="body" weight="strong">
+      <div className="min-w-0 flex-1">
+        <hgroup className="w-full flex items-center justify-between gap-3">
+          <Text variant="body" weight="strong" className="min-w-0 truncate">
             {title}
           </Text>
 
-          <span className="flex items-center gap-2">           
+          <span className="flex shrink-0 items-center gap-2">
             <Text variant="subtext" theme="neutral">
               <Time time={createdAt} format="relative" variant="subtext" />{' '}
               {createdBy ? <>by {createdBy}</> : null}
             </Text>
-             {actions ? <span>{actions}</span> : null}
+            {actions ? <span className="shrink-0">{actions}</span> : null}
           </span>
         </hgroup>
         <span className="flex items-center gap-2">
@@ -88,11 +88,7 @@ export const TimelineEvent = ({
           ) : null}
           {badge?.children ? <Badge size="sm" {...badge} /> : null}
         </span>
-        {underline ? (
-          <Text variant="label" theme="neutral">
-            {underline}
-          </Text>
-        ) : null}
+        {underline ? <div className="min-w-0">{underline}</div> : null}
       </div>
     </div>
   )
