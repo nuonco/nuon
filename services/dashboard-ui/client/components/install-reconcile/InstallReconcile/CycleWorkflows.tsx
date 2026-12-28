@@ -1,8 +1,8 @@
 import { Button } from '@/components/common/Button'
 import { Link } from '@/components/common/Link'
+import { ShowMore } from '@/components/common/ShowMore'
 import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
-import { Disclosure } from '@/components/diffs/Disclosure'
 import { useInstallPage } from '@/hooks/use-install-path'
 import type { TInstallReconcileRun } from '@/types'
 import { cycleStatus, workflowName } from './history-changes'
@@ -10,23 +10,17 @@ import { useReconcileStep } from './use-reconcile-step'
 
 type Props = { run: TInstallReconcileRun }
 
-export const AttemptFailure = ({ message }: { message: string }) => {
-  const text = (
+export const AttemptFailure = ({ message }: { message: string }) => (
+  <ShowMore lines={3} className="min-w-0 max-w-full">
     <Text
       variant="subtext"
       theme="neutral"
-      className="whitespace-pre-wrap break-words"
+      className="min-w-0 whitespace-pre-wrap break-all"
     >
       {message}
     </Text>
-  )
-  return message.startsWith('job did not finish successfully') ||
-    message.length > 180 ? (
-    <Disclosure title="Execution details">{text}</Disclosure>
-  ) : (
-    text
-  )
-}
+  </ShowMore>
+)
 
 export const CycleWorkflows = ({ run }: Props) => {
   const { href } = useInstallPage()
@@ -80,7 +74,6 @@ export const CycleWorkflows = ({ run }: Props) => {
                   ) : null}
                 </div>
                 <Button
-                  size="sm"
                   onClick={() =>
                     void openStep(latest.workflow_id!, latest.step_id!, true)
                   }

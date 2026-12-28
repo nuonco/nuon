@@ -1,39 +1,38 @@
-import { type UseInfiniteQueryResult } from '@tanstack/react-query'
 import { Button } from '@/components/common/Button'
 import { EmptyState } from '@/components/common/EmptyState'
 
-export const HistoryFooter = ({
-  history,
-  label = 'Load older cycles',
-}: {
-  history: UseInfiniteQueryResult
+export interface IHistoryFooter {
+  isError?: boolean
+  hasNextPage?: boolean
+  isFetchingNextPage?: boolean
   label?: string
-}) => {
-  if (history.isError)
+  onLoadMore?: () => void
+  onRetry?: () => void
+}
+
+export const HistoryFooter = ({
+  isError,
+  hasNextPage,
+  isFetchingNextPage,
+  label = 'Load older cycles',
+  onLoadMore,
+  onRetry,
+}: IHistoryFooter) => {
+  if (isError)
     return (
       <EmptyState
         variant="diagram"
         size="sm"
         emptyTitle="History failed to load"
         emptyMessage="This is usually temporary. Try again."
-        action={
-          <Button
-            onClick={() =>
-              void (history.isFetchNextPageError
-                ? history.fetchNextPage()
-                : history.refetch())
-            }
-          >
-            Try again
-          </Button>
-        }
+        action={onRetry ? <Button onClick={onRetry}>Try again</Button> : null}
       />
     )
-  return history.hasNextPage ? (
+  return hasNextPage ? (
     <Button
       className="self-center"
-      disabled={history.isFetchingNextPage}
-      onClick={() => void history.fetchNextPage()}
+      disabled={isFetchingNextPage}
+      onClick={onLoadMore}
     >
       {label}
     </Button>

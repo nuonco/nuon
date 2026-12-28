@@ -44,7 +44,18 @@ export const ReconcileFreezes = (props: IFreezes) => {
         history.isLoading ? (
           <Text loading>Loading released freezes</Text>
         ) : (
-          <HistoryFooter history={history} label="Load older freezes" />
+          <HistoryFooter
+            label="Load older freezes"
+            isError={history.isError}
+            hasNextPage={history.hasNextPage}
+            isFetchingNextPage={history.isFetchingNextPage}
+            onLoadMore={() => void history.fetchNextPage()}
+            onRetry={() =>
+              void (history.isFetchNextPageError
+                ? history.fetchNextPage()
+                : history.refetch())
+            }
+          />
         )
       }
     />

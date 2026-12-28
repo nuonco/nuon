@@ -20,8 +20,8 @@ import { useToast } from '@/hooks/use-toast'
 import { getWorkflow, setInstallReconcileFreeze } from '@/lib'
 import { useReconcileStep } from './use-reconcile-step'
 import { InstallReconcile } from './InstallReconcile'
-import { ResourceAttempts } from './ResourceAttempts'
-import { StackChangesPanel } from './StackChangesPanel'
+import { ResourceAttemptsContainer } from './ResourceAttemptsContainer'
+import { StackChangesPanelContainer } from './StackChangesPanelContainer'
 import { ExitModeModalHost } from './DeploymentModeAction'
 import { ReconcileLiveContainer } from './ReconcileLiveContainer'
 import { ReconcileFreezes } from './ReconcileFreezes'
@@ -93,7 +93,7 @@ export const InstallReconcileContainer = ({
       onFreeze={onFreeze}
       onHistory={(resource) =>
         addPanel(
-          <ResourceAttempts
+          <ResourceAttemptsContainer
             orgId={org.id}
             installId={install.id}
             resource={resource}
@@ -220,7 +220,10 @@ export const InstallReconcileContainer = ({
         resource.id &&
         addPanel(
           resource.kind === 'stack' ? (
-            <StackChangesPanel stack={resource} desiredRun={data?.branch_run} />
+            <StackChangesPanelContainer
+              stack={resource}
+              desiredRun={data?.branch_run}
+            />
           ) : (
             <DriftChangesPanel
               resourceId={resource.id}
