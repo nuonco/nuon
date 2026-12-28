@@ -22,7 +22,7 @@ FROM code AS build
 RUN --mount=type=cache,target=/go/pkg/mod,id=gomod-telemetry-agent \
     --mount=type=cache,target=/root/.cache/go-build,id=gobuild-telemetry-agent \
     CGO_ENABLED=0 go build -o /bin/nuon-telemetry-agent ./bins/telemetry-agent && \
-    go -C bins/telemetry-agent run go.opentelemetry.io/collector/cmd/builder@v0.150.0 --config build-config.yaml --skip-compilation && \
+    go -C bins/telemetry-agent run go.opentelemetry.io/collector/cmd/builder@v0.165.0 --config build-config.yaml --skip-compilation && \
     CGO_ENABLED=0 go build -C bins/telemetry-agent/otelcol-build -o /bin/nuon-otelcol
 
 FROM code AS lint
