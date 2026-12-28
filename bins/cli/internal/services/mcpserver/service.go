@@ -552,12 +552,21 @@ func (s *Service) noteClient(info *mcp.Implementation) {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv(agentclient.EnvVar)), "off") {
 		return
 	}
-	// A newline would make the upstream HTTP request invalid.
-	name := strings.TrimSpace(info.Name)
-	if name == "" || strings.ContainsAny(name, "\r\n") {
-		return
+	name := sanitizeClientField(info.Name)
+	if name != "" {
+		s.auth.setAgent(name, agentclient.UserAgent(version.Version, name), proxyCommand)
 	}
-	s.auth.setAgent(name, agentclient.UserAgent(version.Version, name), proxyCommand)
+	s.auth.setMCPClient(name, sanitizeClientField(info.Version))
+}
+
+// sanitizeClientField trims v and returns "" when it is empty or contains a
+// CR or LF, since those would make the upstream HTTP request invalid.
+func sanitizeClientField(v string) string {
+	v = strings.TrimSpace(v)
+	if strings.ContainsAny(v, "\r\n") {
+		return ""
+	}
+	return v
 }
 
 type authRoundTripper struct {
@@ -565,10 +574,28 @@ type authRoundTripper struct {
 	orgID string
 	base  http.RoundTripper
 
-	mu        sync.Mutex
-	agent     string
-	userAgent string
-	command   string
+	mu               sync.Mutex
+	agent            string
+	userAgent        string
+	command          string
+	mcpClientName    string
+	mcpClientVersion string
+}
+
+// setMCPClient records the MCP client name and version. Each field keeps the
+// first non-empty value it receives.
+func (a *authRoundTripper) setMCPClient(name, version string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.mcpClientName == "" {
+		a.mcpClientName = name
+	}
+	if a.mcpClientVersion == "" {
+		a.mcpClientVersion = version
+	}
 }
 
 func (a *authRoundTripper) setAgent(agent, userAgent, command string) {
@@ -614,7 +641,14 @@ func (a *authRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	a.mu.Lock()
 	agent, userAgent, command := a.agent, a.userAgent, a.command
+	mcpName, mcpVersion := a.mcpClientName, a.mcpClientVersion
 	a.mu.Unlock()
+	if mcpName != "" {
+		req.Header.Set(agentclient.MCPClientNameHeader, mcpName)
+	}
+	if mcpVersion != "" {
+		req.Header.Set(agentclient.MCPClientVersionHeader, mcpVersion)
+	}
 	if agent != "" {
 		req.Header.Set(agentclient.Header, agent)
 	}

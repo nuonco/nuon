@@ -12,6 +12,10 @@ const (
 	Header = "X-Nuon-Agent"
 	// CommandHeader is the request header carrying the CLI command path, without arguments.
 	CommandHeader = "X-Nuon-Command"
+	// MCPClientNameHeader is the MCP stdio client's clientInfo.name.
+	MCPClientNameHeader = "X-Nuon-MCP-Client-Name"
+	// MCPClientVersionHeader is the MCP stdio client's clientInfo.version.
+	MCPClientVersionHeader = "X-Nuon-MCP-Client-Version"
 	// EnvVar overrides detection. "off" disables it. "cursor" and "claude" force a name.
 	EnvVar = "NUON_AGENT_CLIENT"
 	// AIAgentEnvVar is the general agent name. The value is a slug, optionally
