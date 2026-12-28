@@ -673,8 +673,8 @@ test('stage buttons disable when nothing is left to reconcile from that stage on
   ).toHaveAttribute('aria-disabled', 'true')
 })
 
-test('images and actions hide behind the show filters but still count', () => {
-  const hidden = [
+test('images and actions filter through the type checkbox dropdown', () => {
+  const withExtras = [
     ...resources,
     resource({
       id: 'img',
@@ -693,16 +693,10 @@ test('images and actions hide behind the show filters but still count', () => {
       needs_reconcile: true,
     }),
   ]
-  renderPage({ resources: hidden })
+  renderPage({ resources: withExtras })
 
-  expect(document.querySelector('[data-resource-id="img"]')).toBeNull()
-  expect(document.querySelector('[data-resource-id="act"]')).toBeNull()
-
-  expect(
-    screen.getAllByText(
-      '1 more hidden by the filters above. They still reconcile.'
-    )
-  ).toHaveLength(2)
+  expect(within(row('img')).getByText('In sync')).toBeTruthy()
+  expect(within(row('act')).getByText('Changes not applied')).toBeTruthy()
 
   fireEvent.click(
     within(stage('Stage 2')).getByRole('button', { name: 'Reconcile stage 2' })
@@ -716,17 +710,36 @@ test('images and actions hide behind the show filters but still count', () => {
     screen.getByRole('button', { name: 'Close reconciliation review' })
   )
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Images (1)' }))
+  fireEvent.click(
+    document.getElementById('dropdown-button-reconcile-resource-type')!
+  )
+  fireEvent.click(
+    document.querySelector(
+      'input[name="reconcile-resource-type-image"]'
+    ) as HTMLInputElement
+  )
   expect(within(row('img')).getByText('In sync')).toBeTruthy()
+  expect(document.querySelector('[data-resource-id="act"]')).toBeNull()
+  expect(document.querySelector('[data-resource-id="api"]')).toBeNull()
   expect(
-    screen.getAllByText(
+    within(stage('Stage 3')).getByText(
       '1 more hidden by the filters above. They still reconcile.'
     )
-  ).toHaveLength(1)
+  ).toBeTruthy()
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Actions (1)' }))
+  fireEvent.click(
+    document.querySelector(
+      'input[name="reconcile-resource-type-action"]'
+    ) as HTMLInputElement
+  )
+  expect(within(row('img')).getByText('In sync')).toBeTruthy()
   expect(within(row('act')).getByText('Changes not applied')).toBeTruthy()
-  expect(screen.queryByText(/hidden by the filters/)).toBeNull()
+  expect(document.querySelector('[data-resource-id="api"]')).toBeNull()
+  expect(
+    within(stage('Stage 3')).getByText(
+      '1 more hidden by the filters above. They still reconcile.'
+    )
+  ).toBeTruthy()
 })
 
 test('disabled components are hidden from the reconcile view and omit empty stages', () => {

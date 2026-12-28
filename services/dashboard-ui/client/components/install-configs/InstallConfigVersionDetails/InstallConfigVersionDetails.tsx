@@ -7,28 +7,11 @@ import { Loading } from '@/components/common/Loading'
 import { Status } from '@/components/common/Status'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
+import { DiffSection } from '@/components/diffs/DiffSection'
+import { DiffSections } from '@/components/diffs/DiffSections'
 import { Panel, type IPanel } from '@/components/surfaces/Panel'
 import type { TConfigDiffNode, TInstallConfigVersion } from '@/types'
-import {
-  collectChangedLeaves,
-  type IConfigDiffChange,
-} from '../config-diff-utils'
-
-const OP_THEME = {
-  add: 'success',
-  remove: 'error',
-  change: 'warn',
-  noop: 'neutral',
-  '': 'neutral',
-} as const
-
-const OP_PREFIX = {
-  add: '+',
-  remove: '-',
-  change: '~',
-  noop: ' ',
-  '': ' ',
-} as const
+import { configDiffToSections } from '../config-diff-utils'
 
 export interface IInstallConfigVersionDetails extends IPanel {
   version: TInstallConfigVersion
@@ -112,7 +95,7 @@ export const InstallConfigVersionDetails = ({
       {isDiffLoading && !diff ? (
         <Loading variant="large" />
       ) : diff ? (
-        <ConfigDiffList node={diff} />
+        <ConfigDiffSections node={diff} />
       ) : (
         <Text variant="subtext" theme="neutral">
           No diff available for this version.
@@ -122,10 +105,10 @@ export const InstallConfigVersionDetails = ({
   )
 }
 
-const ConfigDiffList = ({ node }: { node: TConfigDiffNode }) => {
-  const changes = collectChangedLeaves(node)
+const ConfigDiffSections = ({ node }: { node: TConfigDiffNode }) => {
+  const sections = configDiffToSections(node)
 
-  if (changes.length === 0) {
+  if (sections.length === 0) {
     return (
       <Text variant="subtext" theme="neutral">
         No changes detected
@@ -134,39 +117,21 @@ const ConfigDiffList = ({ node }: { node: TConfigDiffNode }) => {
   }
 
   return (
-    <div className="flex flex-col border rounded-md divide-y overflow-hidden">
-      {changes.map((change) => (
-        <ConfigDiffRow key={change.path} change={change} />
+    <DiffSections defaultOpen>
+      {sections.map((section) => (
+        <DiffSection
+          key={section.id}
+          title={section.title}
+          description={section.description}
+          operation={section.operation}
+          before={section.before}
+          after={section.after}
+          language="toml"
+          lineNumbers={false}
+          search={false}
+          defaultWrap
+        />
       ))}
-    </div>
-  )
-}
-
-const ConfigDiffRow = ({ change }: { change: IConfigDiffChange }) => {
-  const op = change.op || ''
-
-  return (
-    <div className="flex items-center gap-3 px-4 py-2.5">
-      <Text
-        variant="subtext"
-        theme={OP_THEME[op]}
-        weight="strong"
-        family="mono"
-        className="shrink-0 w-4 text-center"
-      >
-        {OP_PREFIX[op]}
-      </Text>
-      <Text variant="subtext" weight="strong" family="mono">
-        {change.path}
-      </Text>
-      <Text
-        variant="subtext"
-        theme="neutral"
-        family="mono"
-        className="ml-auto truncate max-w-[50%]"
-      >
-        {change.diff}
-      </Text>
-    </div>
+    </DiffSections>
   )
 }

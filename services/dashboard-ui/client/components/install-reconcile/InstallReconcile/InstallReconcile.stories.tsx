@@ -4,16 +4,21 @@ export default {
 
 import { useState } from 'react'
 import { ModalStory } from '@/components/__stories__/helpers'
+import { Button } from '@/components/common/Button'
+import { Timeline } from '@/components/common/Timeline'
 import { LiveView } from '@/components/installs/DeploymentLiveView/LiveView'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
 import { CycleChanges } from './CyclePanel'
+import { CycleEvent } from './CycleEvent'
 import type {
   TInstallReconcile,
   TInstallReconcileResource,
+  TInstallReconcileRun,
   TSetFreezeBody,
 } from '@/types'
 import { FreezeList } from './ReconcileFreezes'
 import { EnterReconcileModeModal } from './EnterReconcileModeModal'
+import { FreezeModal } from './FreezeAction'
 import { InstallReconcile } from './InstallReconcile'
 import { ReconcileReview } from './ReconcileReview'
 import { reconcileScope } from './reconcile-utils'
@@ -708,4 +713,652 @@ export const ExitModeForm = () => (
   <ModalStory label="Exit reconcile mode">
     <ExitReconcileModeModal onConfirm={() => {}} />
   </ModalStory>
+)
+
+export const EnterModeQuiet = () => (
+  <ModalStory label="Enter reconcile mode">
+    <EnterReconcileModeModal
+      exemptRunbooks={[
+        {
+          workflow_id: 'wf-action',
+          type: 'runbook_run',
+          name: 'Nightly backup',
+          status: 'in-progress',
+        },
+      ]}
+      onConfirm={() => {}}
+    />
+  </ModalStory>
+)
+
+export const EnterModeError = () => (
+  <ModalStory label="Enter reconcile mode (error)">
+    <EnterReconcileModeModal
+      activeDeployments={[
+        {
+          workflow_id: 'wf-1',
+          type: 'deploy_components',
+          name: 'Deploy api',
+          status: 'in-progress',
+        },
+      ]}
+      error={{
+        status: 409,
+        error: 'active deployments still running',
+        description:
+          'Unable to cancel Deploy api. Force cancel or wait for the current step group to finish.',
+        user_error: true,
+      }}
+      onConfirm={() => {}}
+    />
+  </ModalStory>
+)
+
+export const Draining = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        ...idle,
+        mode: 'manual',
+        draining: true,
+        active_deployments: [
+          {
+            workflow_id: 'wf-1',
+            type: 'deploy_components',
+            name: 'Deploy api',
+            status: 'in-progress',
+          },
+        ],
+      }}
+      onSwitchMode={() => {}}
+      onExitMode={() => {}}
+      onForceCancelDrain={() => {}}
+      onReconcile={() => {}}
+      onViewChanges={() => {}}
+      onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+export const RestartRequested = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        ...running,
+        mode: 'manual',
+        latest_run: {
+          ...running.latest_run,
+          restart_stage: 3,
+          status: 'in-progress',
+        },
+      }}
+      onSwitchMode={() => {}}
+      onExitMode={() => {}}
+      onReconcile={() => {}}
+      onOpenStep={() => {}}
+      onViewChanges={() => {}}
+      onViewInputs={() => {}}
+      cancelAction={<Button>Cancel</Button>}
+    />
+  </Frame>
+)
+
+export const RetryBlockedByFreeze = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        ...failed,
+        mode: 'manual',
+        retry_blocked_by_freeze: true,
+        freezes: [
+          {
+            id: 'hold',
+            resource_id: 'api',
+            resource_name: 'api',
+            created_at: checkedAt,
+            created_by_id: 'operator',
+            scope: 'resource',
+            reason: 'Waiting on customer change window.',
+          },
+        ],
+        resources: failed.resources?.map((r) =>
+          r.id === 'api'
+            ? { ...r, frozen_by: ['api'], phase: 'failed', failure_count: 1 }
+            : r
+        ),
+      }}
+      onFreeze={async () => {}}
+      onSwitchMode={() => {}}
+      onExitMode={() => {}}
+      onReconcile={() => {}}
+      onOpenStep={() => {}}
+      onViewChanges={() => {}}
+      onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+export const RefreshError = () => (
+  <Frame>
+    <InstallReconcile
+      data={idle}
+      error={{
+        error: 'timeout',
+        description: 'Reconcile refresh timed out.',
+        user_error: false,
+      }}
+      onReconcile={() => {}}
+      onViewChanges={() => {}}
+      onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+export const EmptyResources = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        mode: 'manual',
+        app_config_id: 'acv1',
+        inputs_id: 'inp01j9exampleinputs00001',
+        branch_run: branchRun,
+        resources: [],
+        stack: {
+          id: 'stack',
+          name: 'stack',
+          kind: 'stack',
+          category: 'in-sync',
+        },
+      }}
+      onSwitchMode={() => {}}
+      onExitMode={() => {}}
+      onReconcile={() => {}}
+      onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+export const ModeOff = () => (
+  <Frame>
+    <InstallReconcile
+      data={{
+        ...idle,
+        mode: 'off',
+      }}
+      onReconcile={() => {}}
+      onViewChanges={() => {}}
+      onViewInputs={() => {}}
+    />
+  </Frame>
+)
+
+const liveWorkflow = () => (
+  <LiveView
+    generating
+    steps={[
+      {
+        id: 'plan',
+        name: 'Plan api',
+        status: { status: 'approval-awaiting' },
+      },
+    ]}
+    logs={{ plan: [] }}
+  />
+)
+
+export const LiveLoading = () => (
+  <Frame>
+    <InstallReconcile live loading />
+  </Frame>
+)
+
+export const LiveError = () => (
+  <Frame>
+    <InstallReconcile
+      live
+      error={{
+        error: 'internal error',
+        description: 'Unable to load the active reconcile cycle.',
+        user_error: false,
+      }}
+      onRetry={() => {}}
+    />
+  </Frame>
+)
+
+export const LiveIdle = () => (
+  <Frame>
+    <InstallReconcile
+      live
+      data={{
+        ...idle,
+        mode: 'manual',
+        latest_run: {
+          active: false,
+          status: 'success',
+          workflow_id: 'wfl789',
+          created_at: checkedAt,
+          finished_at: checkedAt,
+          stage: 1,
+          branch_run: branchRun,
+        },
+      }}
+      deploymentHref="#deployment"
+    />
+  </Frame>
+)
+
+export const LiveHandoffFailed = () => (
+  <Frame>
+    <InstallReconcile
+      live
+      data={{
+        ...idle,
+        mode: 'continuous',
+        latest_run: {
+          active: false,
+          status: 'error',
+          handoff_failed: true,
+          workflow_id: 'wfl789',
+          created_at: checkedAt,
+          finished_at: checkedAt,
+          stage: 2,
+          branch_run: branchRun,
+        },
+      }}
+      deploymentHref="#deployment"
+    />
+  </Frame>
+)
+
+export const LiveRestarting = () => (
+  <Frame>
+    <InstallReconcile
+      live
+      data={{
+        ...running,
+        mode: 'continuous',
+        latest_run: {
+          ...running.latest_run,
+          restart_stage: 2,
+        },
+        pending_changes: true,
+        branch_run: {
+          run_id: 'abr999',
+          sha: 'aa11bb22cc',
+          message: 'Pin worker image',
+        },
+      }}
+      renderWorkflow={liveWorkflow}
+      branchRunHref="#run"
+      desiredHref="#desired"
+      onViewInputs={() => {}}
+      onCycleChanges={() => {}}
+      onOpenStep={() => {}}
+    />
+  </Frame>
+)
+
+export const LiveAwaitingApproval = () => (
+  <Frame>
+    <InstallReconcile
+      live
+      data={{
+        ...running,
+        mode: 'manual',
+        latest_run: {
+          ...running.latest_run,
+          status: 'pending_approval',
+          workflows: [
+            {
+              workflow_id: 'wfl789',
+              status: 'pending_approval',
+              sequence: 1,
+              name: 'Reconcile api',
+            },
+          ],
+        },
+        resources: running.resources?.map((r) =>
+          r.id === 'api'
+            ? {
+                ...r,
+                phase: 'awaiting-approval',
+                phase_step_id: 'stp-approve',
+              }
+            : r
+        ),
+      }}
+      renderWorkflow={liveWorkflow}
+      branchRunHref="#run"
+      onOpenStep={() => {}}
+      onViewInputs={() => {}}
+      onCycleChanges={() => {}}
+      onReconcile={() => {}}
+      cancelAction={<Button>Cancel reconcile</Button>}
+    />
+  </Frame>
+)
+
+export const LivePendingChanges = () => (
+  <Frame>
+    <InstallReconcile
+      live
+      data={{
+        ...running,
+        mode: 'manual',
+        pending_changes: true,
+        inputs_id: 'inp-newer',
+        branch_run: {
+          run_id: 'abr999',
+          sha: 'aa11bb22cc',
+          message: 'Raise worker count',
+        },
+        latest_run: {
+          ...running.latest_run,
+          app_config_id: 'acv122',
+          inputs_id: 'inp456',
+          follow_up: false,
+          workflows: [
+            {
+              workflow_id: 'wfl789',
+              status: 'in-progress',
+              sequence: 1,
+              name: 'Reconcile sandbox',
+            },
+          ],
+        },
+      }}
+      renderWorkflow={liveWorkflow}
+      branchRunHref="#run"
+      desiredHref="#desired"
+      onViewInputs={() => {}}
+      onCycleChanges={() => {}}
+      onReconcile={() => {}}
+    />
+  </Frame>
+)
+
+export const LiveDraining = () => (
+  <Frame>
+    <InstallReconcile
+      live
+      data={{
+        ...idle,
+        mode: 'manual',
+        draining: true,
+        latest_run: undefined,
+      }}
+    />
+  </Frame>
+)
+
+export const ReviewWithFrozen = () => (
+  <div className="p-6 max-w-lg">
+    <ReconcileReview
+      stage={2}
+      firstStage={false}
+      lastStage={4}
+      resources={reconcileScope(resources, 2).map((r) =>
+        r.id === 'api'
+          ? { ...r, frozen_upstreams: ['certificate'] }
+          : r.id === 'cert'
+            ? { ...r, frozen_by: ['cert'] }
+            : r
+      )}
+      frozen={[resources.find((r) => r.id === 'cert')!]}
+      skipped={1}
+      isPending={false}
+      onClose={() => {}}
+      onSubmit={() => {}}
+    />
+  </div>
+)
+
+export const ReviewRestart = () => (
+  <div className="p-6 max-w-lg">
+    <ReconcileReview
+      stage={3}
+      firstStage={false}
+      lastStage={4}
+      restart
+      resources={reconcileScope(resources, 3)}
+      skipped={0}
+      isPending={false}
+      onClose={() => {}}
+      onSubmit={() => {}}
+    />
+  </div>
+)
+
+export const ReviewStarting = () => (
+  <div className="p-6 max-w-lg">
+    <ReconcileReview
+      stage={1}
+      firstStage
+      lastStage={4}
+      resources={reconcileScope(resources, 1)}
+      skipped={2}
+      isPending
+      onClose={() => {}}
+      onSubmit={() => {}}
+    />
+  </div>
+)
+
+const freezeResource = resources.find((r) => r.id === 'api')!
+const freezeDependents: Record<string, string[]> = {
+  api: ['web'],
+  cert: ['api', 'web'],
+  db: ['api', 'web'],
+}
+const freezeData: TInstallReconcile = {
+  ...idle,
+  mode: 'continuous',
+  resources: resources.map((r) => ({
+    ...r,
+    dependent_ids: freezeDependents[r.id!] ?? [],
+  })),
+}
+
+export const FreezeNew = () => (
+  <ModalStory label="Freeze resource">
+    <FreezeModal
+      data={freezeData}
+      resource={{ ...freezeResource, dependent_ids: ['web'] }}
+      onFreeze={async () => {}}
+    />
+  </ModalStory>
+)
+
+export const FreezeManage = () => (
+  <ModalStory label="Manage freeze">
+    <FreezeModal
+      data={{
+        ...freezeData,
+        freezes: [
+          {
+            id: 'api',
+            resource_id: 'api',
+            resource_name: 'api',
+            created_at: checkedAt,
+            created_by_id: 'operator',
+            scope: 'both',
+            reason: 'Waiting for the customer maintenance window.',
+            reminder: '2026-12-20',
+            revisions: [
+              {
+                scope: 'both',
+                actor_id: 'operator',
+                at: checkedAt,
+                reason: 'Waiting for the customer maintenance window.',
+                reminder: '2026-12-20',
+              },
+            ],
+          },
+        ],
+        resources: freezeData.resources?.map((r) =>
+          r.id === 'api' || r.id === 'web'
+            ? { ...r, frozen_by: ['api'], dependent_ids: r.dependent_ids }
+            : r
+        ),
+        latest_run: running.latest_run,
+      }}
+      resource={{ ...freezeResource, dependent_ids: ['web'] }}
+      onFreeze={async () => {}}
+    />
+  </ModalStory>
+)
+
+export const FreezeStackDependents = () => (
+  <ModalStory label="Freeze stack dependents">
+    <FreezeModal
+      data={freezeData}
+      resource={{
+        id: 'stack',
+        name: 'stack',
+        kind: 'stack',
+        category: 'changes-not-applied',
+        dependent_ids: resources.map((r) => r.id!),
+      }}
+      onFreeze={async () => {}}
+    />
+  </ModalStory>
+)
+
+const cycleRun = (
+  overrides: TInstallReconcileRun = {}
+): TInstallReconcileRun => ({
+  id: 'cycle-1',
+  active: false,
+  status: 'success',
+  created_at: checkedAt,
+  finished_at: checkedAt,
+  stage: 1,
+  trigger: 'manual',
+  actor_id: 'operator',
+  branch_run: branchRun,
+  app_config_id: 'acv123',
+  inputs_id: 'inp456',
+  ...overrides,
+})
+
+export const CycleChangesEmpty = () => (
+  <SurfacesProvider>
+    <div className="flex flex-col gap-6 p-6 max-w-3xl">
+      <CycleChanges
+        run={cycleRun({
+          evidence: { resources: [], freezes: [], sources: [] },
+          change_summary: { causes: [] },
+        })}
+      />
+      <CycleChanges run={cycleRun({ evidence: undefined })} />
+    </div>
+  </SurfacesProvider>
+)
+
+export const CycleChangesStateDrift = () => (
+  <SurfacesProvider>
+    <div className="p-6 max-w-3xl">
+      <CycleChanges
+        run={cycleRun({
+          change_summary: { causes: ['state-drift'] },
+          evidence: {
+            sources: [{ kind: 'drift-step', id: 'drift-scan-1' }],
+            resources: [
+              {
+                resource_name: 'api',
+                resource_id: 'api',
+                stage: 3,
+                causes: ['state-drift'],
+                drift_check_id: 'drift-check-api',
+              },
+            ],
+          },
+        })}
+      />
+    </div>
+  </SurfacesProvider>
+)
+
+export const CycleHistoryEvents = () => (
+  <SurfacesProvider>
+    <div className="p-6 max-w-3xl">
+      <Timeline
+        events={[
+          cycleRun({
+            id: 'cycle-success',
+            status: 'success',
+            trigger: 'manual',
+            change_summary: {
+              causes: ['inputs-change', 'template-change'],
+            },
+            workflows: [
+              {
+                workflow_id: 'wfl-1',
+                status: 'success',
+                sequence: 1,
+                name: 'Reconcile install',
+              },
+            ],
+          }),
+          cycleRun({
+            id: 'cycle-failed',
+            status: 'error',
+            trigger: 'continuous',
+            stage: 3,
+            created_at: new Date(Date.now() - 2 * 3600_000).toISOString(),
+            change_summary: { causes: ['state-drift'] },
+            attempts: [
+              {
+                workflow_id: 'wfl-2',
+                step_id: 'stp-plan',
+                name: 'Plan api',
+                failed: true,
+                failure_count: 2,
+                failure: 'Plan generation timed out after 15 minutes.',
+                created_at: checkedAt,
+                status: 'error',
+              },
+            ],
+            workflows: [
+              {
+                workflow_id: 'wfl-2',
+                status: 'error',
+                sequence: 1,
+                name: 'Reconcile api',
+              },
+            ],
+          }),
+          cycleRun({
+            id: 'cycle-active',
+            active: true,
+            status: 'in-progress',
+            trigger: 'inputs',
+            stage: 2,
+            created_at: new Date(Date.now() - 10 * 60_000).toISOString(),
+            finished_at: undefined,
+            change_summary: { causes: ['inputs-change'] },
+            workflows: [
+              {
+                workflow_id: 'wfl-3',
+                status: 'in-progress',
+                sequence: 1,
+                name: 'Reconcile sandbox',
+              },
+              {
+                workflow_id: 'wfl-4',
+                status: 'pending',
+                sequence: 2,
+                name: 'Reconcile api',
+              },
+            ],
+          }),
+        ]}
+        isLoading={false}
+        pagination={{ offset: 0, limit: 10, hasNext: false }}
+        getEventKey={(run) => run.id!}
+        renderEvent={(run) => <CycleEvent run={run} />}
+      />
+    </div>
+  </SurfacesProvider>
 )
