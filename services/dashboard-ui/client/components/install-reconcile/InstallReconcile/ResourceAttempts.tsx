@@ -1,102 +1,70 @@
-import { useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { Disclosure } from '@/components/diffs/Disclosure'
 import { cycleStatus } from './history-changes'
 import { Button } from '@/components/common/Button'
+import { CheckboxFilterDropdown } from '@/components/common/CheckboxFilterDropdown'
 import { EmptyState } from '@/components/common/EmptyState'
+import { Expand } from '@/components/common/Expand'
 import { LabeledValue } from '@/components/common/LabeledValue'
 import { Link } from '@/components/common/Link'
-import { RadioFilterDropdown } from '@/components/common/RadioFilterDropdown'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
 import { Timeline } from '@/components/common/Timeline'
 import { TimelineEvent } from '@/components/common/TimelineEvent'
 import { Panel, type IPanel } from '@/components/surfaces/Panel'
 import { useSurfaces } from '@/hooks/use-surfaces'
-import { getReconcileResourceAttempts } from '@/lib/ctl-api/installs/install-reconcile'
-import { HistoryFooter } from './HistoryFooter'
-import { getStepKind, retryStepName } from '@/utils/workflow-utils'
+import { HistoryFooter, type IHistoryFooter } from './HistoryFooter'
 import { humanize } from '@/utils/string-utils'
 import type { TInstallReconcileResource, TInstallReconcileRun } from '@/types'
 import { AttemptFailure } from './CycleWorkflows'
 
-interface IAttempts extends Omit<IPanel, 'resource'> {
-  resource: TInstallReconcileResource
-  orgId: string
-  installId: string
-  sourceHref: (run: TInstallReconcileRun) => string | undefined
+export type TResourceAttempt = NonNullable<
+  TInstallReconcileRun['attempts']
+>[number] & {
+  run: TInstallReconcileRun
+}
+
+export type TResourceAttemptEvent = TResourceAttempt & {
+  retries: TResourceAttempt[]
+}
+
+export const ATTEMPT_STATUS_OPTIONS = [
+  { value: 'failed', label: 'Failed' },
+  { value: 'succeeded', label: 'Succeeded' },
+] as const
+
+export interface IResourceAttempts extends Omit<IPanel, 'resource'> {
+  events: TResourceAttemptEvent[]
+  historyFooter: IHistoryFooter
+  isLoading?: boolean
+  isSuccess?: boolean
+  onStatusFilterChange: (selected: Set<string>) => void
   openAttempt: (workflow: string, step: string) => void
+  resource: TInstallReconcileResource
+  sourceHref: (run: TInstallReconcileRun) => string | undefined
+  statusFilter: Set<string>
 }
 
 export const ResourceAttempts = ({
-  resource,
-  orgId,
-  installId,
-  sourceHref,
+  events,
+  historyFooter,
+  isLoading,
+  isSuccess,
+  onStatusFilterChange,
   openAttempt,
+  resource,
+  sourceHref,
+  statusFilter,
   ...panel
-}: IAttempts) => {
+}: IResourceAttempts) => {
   const { removePanel } = useSurfaces()
-  const [failures, setFailures] = useState(!!resource.failure_count)
-  const history = useInfiniteQuery({
-    queryKey: [
-      'reconcile-history',
-      orgId,
-      installId,
-      'attempts',
-      resource.id,
-      failures,
-    ],
-    enabled: !!resource.id,
-    initialPageParam: '',
-    queryFn: ({ pageParam }) =>
-      getReconcileResourceAttempts(
-        orgId,
-        installId,
-        resource.id!,
-        failures,
-        pageParam
-      ),
-    getNextPageParam: (page) => page.next,
-    refetchInterval: (query) =>
-      query.state.data?.pages[0]?.runs?.[0]?.active ? 15000 : false,
+  const filtered = events.filter((event) => {
+    if (!statusFilter.size) return true
+    if (event.failed && statusFilter.has('failed')) return true
+    if (!event.failed && statusFilter.has('succeeded')) return true
+    return false
   })
-  const attempts =
-    history.data?.pages
-      .flatMap(
-        (page) =>
-          page.runs?.flatMap(
-            (run) =>
-              run.attempts?.map((attempt) => ({
-                ...attempt,
-                run,
-              })) ?? []
-          ) ?? []
-      )
-      .sort((a, b) => Date.parse(b.created_at!) - Date.parse(a.created_at!)) ??
-    []
-  const groups = Object.groupBy(attempts, (a) =>
-    JSON.stringify([
-      a.workflow_id,
-      a.group_retry_idx,
-      getStepKind({ group_idx: a.group_idx, name: retryStepName(a.name) }),
-    ])
-  )
-  const events = Object.values(groups)
-    .flatMap((group) => {
-      const rows = group ?? []
-      const results: ((typeof rows)[number] & { retries: typeof rows })[] = []
-      for (const row of rows) {
-        const latest = results.at(-1)
-        if (row.automatic && latest) latest.retries.push(row)
-        else results.push({ ...row, retries: [] })
-      }
-      return results
-    })
-    .sort((a, b) => Date.parse(b.created_at!) - Date.parse(a.created_at!))
-  const viewStep = (a: (typeof attempts)[number]) => (
+  const viewStep = (a: TResourceAttempt, compact = false) => (
     <Button
-      size="sm"
+      size={compact ? 'sm' : undefined}
       onClick={() => {
         removePanel(panel.panelId, panel.panelKey)
         openAttempt(a.workflow_id!, a.step_id!)
@@ -126,39 +94,42 @@ export const ResourceAttempts = ({
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Text weight="strong">
-            {failures
-              ? `${resource.failure_count} failed ${resource.failure_count === 1 ? 'attempt' : 'attempts'}`
-              : 'Attempts'}
+            {filtered.length}{' '}
+            {filtered.length === 1 ? 'attempt' : 'attempts'}
+            {statusFilter.size ? ' matching' : ''}
           </Text>
-          {resource.failure_count ? (
-            <RadioFilterDropdown
-              id={`attempts-${resource.id}`}
-              label="Show"
-              selected={failures ? 'failed' : undefined}
-              onChange={(value) => setFailures(value === 'failed')}
-              options={[{ value: 'failed', label: 'Failed only' }]}
-            />
-          ) : null}
+          <CheckboxFilterDropdown
+            id={`attempts-status-${resource.id}`}
+            label="Status"
+            options={[...ATTEMPT_STATUS_OPTIONS]}
+            selected={statusFilter}
+            onChange={onStatusFilterChange}
+          />
         </div>
-        {history.isSuccess && !events.length ? (
+        {isSuccess && !filtered.length ? (
           <EmptyState
             variant="table"
             size="sm"
-            emptyTitle={failures ? 'No failed attempts' : 'No attempts yet'}
+            emptyTitle={
+              statusFilter.size || events.length
+                ? 'No matching attempts'
+                : 'No attempts yet'
+            }
             emptyMessage={
-              failures
-                ? 'Show all attempts to see successful steps.'
+              statusFilter.size || events.length
+                ? 'Clear the status filter to see all attempts.'
                 : 'Attempts appear here once a reconcile reaches this resource.'
             }
           />
         ) : null}
         <Timeline
-          events={events}
-          isLoading={history.isLoading}
+          events={filtered}
+          isLoading={isLoading}
           pagination={{ offset: 0, limit: 10, hasNext: false }}
           getEventKey={(a) => a.step_id!}
           renderEvent={(a) => {
             const source = sourceHref(a.run)
+            const subject = a.run.branch_run?.message?.split('\n')[0]?.trim()
             return (
               <TimelineEvent
                 createdAt={a.created_at!}
@@ -167,61 +138,72 @@ export const ResourceAttempts = ({
                 actions={viewStep(a)}
                 caption={`${a.failed ? 'Failed' : cycleStatus(a.status)} · Cycle: ${cycleStatus(a.run.status)}`}
                 underline={
-                  <div className="flex min-w-0 flex-col items-start gap-1">
-                    {a.failure && <AttemptFailure message={a.failure} />}
-                    {source ? (() => {
-                      const subject = a.run.branch_run?.message
-                        ?.split('\n')[0]
-                        ?.trim()
-                      return (
-                        <Link
-                          href={source}
-                          variant="inline"
-                          onClick={() =>
-                            removePanel(panel.panelId, panel.panelKey)
-                          }
-                        >
-                          <Text
-                            as="span"
-                            variant="subtext"
-                            family={subject ? undefined : 'mono'}
-                          >
-                            {subject ||
-                              a.run.branch_run?.sha?.slice(0, 8) ||
-                              'Branch run'}
-                          </Text>
-                        </Link>
-                      )
-                    })() : null}
-                    {a.retries.length > 0 && (
-                      <Disclosure
-                        title={`${a.retries.length} automatic ${a.retries.length === 1 ? 'retry' : 'retries'}`}
+                  <div className="flex flex-col gap-1">
+                    {a.failure ? <AttemptFailure message={a.failure} /> : null}
+                    {source ? (
+                      <Link
+                        href={source}
+                        variant="inline"
+                        onClick={() =>
+                          removePanel(panel.panelId, panel.panelKey)
+                        }
                       >
-                        {a.retries.map((r) => (
-                          <div
-                            key={r.step_id}
-                            className="flex flex-wrap items-center gap-2"
-                          >
-                            <Time time={r.created_at} variant="subtext" />
-                            {r.failure ? (
-                              <AttemptFailure message={r.failure} />
-                            ) : (
-                              <Text variant="subtext">
-                                {cycleStatus(r.status)}
-                              </Text>
-                            )}
-                            {viewStep(r)}
-                          </div>
-                        ))}
-                      </Disclosure>
-                    )}
+                        <Text
+                          as="span"
+                          variant="subtext"
+                          family={subject ? undefined : 'mono'}
+                        >
+                          {subject ||
+                            a.run.branch_run?.sha?.slice(0, 8) ||
+                            'Branch run'}
+                        </Text>
+                      </Link>
+                    ) : null}
+                    {a.retries.length > 0 ? (
+                      <Expand
+                        id={`attempt-retries-${a.step_id}`}
+                        isIconBeforeHeading
+                        headerClassName="!px-0 !py-1 !justify-start"
+                        heading={
+                          <Text variant="subtext" theme="neutral">
+                            {a.retries.length} automatic{' '}
+                            {a.retries.length === 1 ? 'retry' : 'retries'}
+                          </Text>
+                        }
+                      >
+                        <div className="flex flex-col gap-3 pb-2 pl-6 pt-2">
+                          {a.retries.map((r) => (
+                            <div
+                              key={r.step_id}
+                              className="flex flex-wrap items-start justify-between gap-3"
+                            >
+                              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                <Time
+                                  time={r.created_at}
+                                  variant="subtext"
+                                  format="relative"
+                                />
+                                {r.failure ? (
+                                  <AttemptFailure message={r.failure} />
+                                ) : (
+                                  <Text variant="subtext" theme="neutral">
+                                    {cycleStatus(r.status)}
+                                  </Text>
+                                )}
+                              </div>
+                              {viewStep(r, true)}
+                            </div>
+                          ))}
+                        </div>
+                      </Expand>
+                    ) : null}
                   </div>
                 }
               />
             )
           }}
         />
-        <HistoryFooter history={history} />
+        <HistoryFooter {...historyFooter} />
       </div>
     </Panel>
   )
