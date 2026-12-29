@@ -3,8 +3,6 @@ export default {
 }
 
 import { DeploymentsPreview } from './DeploymentDetail.preview'
-import { useWorkflowMetrics } from '@/hooks/use-workflow-metrics'
-import { WorkflowContext } from '@/providers/workflow-provider'
 import type { TWorkflow } from '@/types'
 import { DeploymentAlerts } from './DeploymentDetailContent'
 import { ResourceScopeSummary } from './DeploymentProgress'
@@ -58,19 +56,20 @@ const PolicySkipAlerts = ({ withWarnings = false }) => {
       },
     ],
   } as TWorkflow
-  const metrics = useWorkflowMetrics(workflow)
   return (
-    <WorkflowContext.Provider
-      value={{ workflow, ...metrics, stopPolling: () => {} }}
-    >
+    <>
       <ResourceScopeSummary
         run={{
           status: 'success',
           outcomes: deploymentOutcomes(undefined, workflow),
         }}
       />
-      <DeploymentAlerts />
-    </WorkflowContext.Provider>
+      <DeploymentAlerts
+        workflow={workflow}
+        failedSteps={[]}
+        hasResponded={() => false}
+      />
+    </>
   )
 }
 
@@ -132,22 +131,15 @@ const policyReportsWorkflow = {
   ],
 } as TWorkflow
 
-export const PolicyReports = () => {
-  const metrics = useWorkflowMetrics(policyReportsWorkflow)
-  return (
-    <WorkflowContext.Provider
-      value={{
-        workflow: policyReportsWorkflow,
-        ...metrics,
-        stopPolling: () => {},
-      }}
-    >
-      <div className="flex max-w-5xl flex-col gap-4 p-4">
-        <DeploymentAlerts />
-      </div>
-    </WorkflowContext.Provider>
-  )
-}
+export const PolicyReports = () => (
+  <div className="flex max-w-5xl flex-col gap-4 p-4">
+    <DeploymentAlerts
+      workflow={policyReportsWorkflow}
+      failedSteps={[]}
+      hasResponded={() => false}
+    />
+  </div>
+)
 
 export const SkippedByPolicy = () => <PolicySkipAlerts />
 

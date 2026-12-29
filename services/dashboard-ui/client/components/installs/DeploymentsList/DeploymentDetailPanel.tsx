@@ -10,13 +10,11 @@ import { DeploymentDetailLoading } from './DeploymentDetailLoading'
 import {
   DeploymentAlerts,
   DeploymentChangesContent,
+  DeploymentMeta,
   DeploymentTemplateContent,
   DeploymentWorkflowContent,
-} from '@/components/installs/DeploymentDetail/DeploymentDetailContent'
-import {
   useDeploymentRunBranch,
-  DeploymentMeta,
-} from '@/components/installs/DeploymentDetail/DeploymentMeta'
+} from '@/components/installs/DeploymentDetail'
 import {
   DeploymentRunStatus,
   ResourceScopeSummary,

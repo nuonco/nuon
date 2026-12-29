@@ -1,6 +1,6 @@
 import { useOutletContext } from 'react-router'
 import { PageTitle } from '@/components/navigation/PageTitle'
-import { DeploymentChangesContent } from '@/components/installs/DeploymentDetail/DeploymentDetailContent'
+import { DeploymentChangesContent } from '@/components/installs/DeploymentDetail'
 import { useInstallPage } from '@/hooks/use-install-path'
 import { useWorkflow } from '@/hooks/use-workflow'
 import type { TInstallDeploymentRecord } from '@/types'

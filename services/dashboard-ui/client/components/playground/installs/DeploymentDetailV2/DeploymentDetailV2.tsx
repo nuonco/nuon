@@ -6,8 +6,8 @@ import {
   DeploymentAlerts,
   DeploymentChangesContent,
   DeploymentWorkflowContent,
-} from '@/components/installs/DeploymentDetail/DeploymentDetailContent'
-import type { TDeploymentBranchMeta } from '@/components/installs/DeploymentDetail/DeploymentMeta'
+  type TDeploymentBranchMeta,
+} from '@/components/installs/DeploymentDetail'
 import { DetailHeader } from '@/components/layout/DetailHeader'
 import { DetailPage } from '@/components/layout/DetailPage'
 import { SectionHeader } from '@/components/layout/SectionHeader'

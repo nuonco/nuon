@@ -6,7 +6,7 @@ import { AppContext } from '@/providers/app-provider'
 import { OrgContext } from '@/providers/org-provider'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
 import { ToastProvider } from '@/providers/toast-provider'
-import { BuildPanel } from './BuildPanel'
+import { BuildPanelContainer as BuildPanel } from './BuildPanelContainer'
 
 afterEach(cleanup)
 

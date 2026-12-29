@@ -1,4 +1,3 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Banner } from '@/components/common/Banner'
 import { Card } from '@/components/common/Card'
 import { CompositeError } from '@/components/common/CompositeError'
@@ -21,7 +20,6 @@ import { useApp } from '@/hooks/use-app'
 import { useBuild } from '@/hooks/use-build'
 import { useOrg } from '@/hooks/use-org'
 import { useSearchParamState } from '@/hooks/use-search-param-state'
-import { getComponent } from '@/lib'
 import { BuildProvider } from '@/providers/build-provider'
 import type { TComponent } from '@/types'
 import { isImageBuild } from '@/utils/image-ref'
@@ -29,6 +27,7 @@ import { isImageBuild } from '@/utils/image-ref'
 export interface IBuildPanel extends Omit<IPanel, 'heading'> {
   buildId: string
   componentId: string
+  component?: TComponent
   title?: string
 }
 
@@ -166,61 +165,36 @@ const BuildPanelContent = ({
   )
 }
 
-const BuildPanelBody = ({
+export const BuildPanel = ({
   buildId,
   componentId,
   component,
   title,
-}: Pick<IBuildPanel, 'buildId' | 'componentId' | 'title'> & {
-  component: TComponent | undefined
-}) => (
-  <BuildProvider
-    buildId={buildId}
-    componentId={componentId}
-    componentName={component?.name ?? title}
-    shouldPoll
-  >
-    <BuildPanelContent component={component} />
-  </BuildProvider>
-)
-
-export const BuildPanel = ({
-  buildId,
-  componentId,
-  title,
   ...panelProps
-}: IBuildPanel) => {
-  const { org } = useOrg()
-  const { data: component } = useQuery({
-    placeholderData: keepPreviousData,
-    queryKey: ['component', org?.id, componentId],
-    queryFn: () => getComponent({ orgId: org.id, componentId }),
-    enabled: !!org?.id && !!componentId,
-  })
-
-  return (
-    <Panel
-      heading={
-        <span className="flex items-center gap-2 min-w-0">
-          {component?.type ? (
-            <ComponentType type={component.type} displayVariant="icon-only" />
-          ) : null}
-          <Text variant="base" weight="strong" className="truncate">
-            {title || component?.name}
-          </Text>
-        </span>
-      }
-      size="3/4"
-      aria-label="Build details"
-      panelKey={buildPanelKey(componentId, buildId)}
-      {...panelProps}
+}: IBuildPanel) => (
+  <Panel
+    heading={
+      <span className="flex items-center gap-2 min-w-0">
+        {component?.type ? (
+          <ComponentType type={component.type} displayVariant="icon-only" />
+        ) : null}
+        <Text variant="base" weight="strong" className="truncate">
+          {title || component?.name}
+        </Text>
+      </span>
+    }
+    size="3/4"
+    aria-label="Build details"
+    panelKey={buildPanelKey(componentId, buildId)}
+    {...panelProps}
+  >
+    <BuildProvider
+      buildId={buildId}
+      componentId={componentId}
+      componentName={component?.name ?? title}
+      shouldPoll
     >
-      <BuildPanelBody
-        buildId={buildId}
-        componentId={componentId}
-        component={component}
-        title={title}
-      />
-    </Panel>
-  )
-}
+      <BuildPanelContent component={component} />
+    </BuildProvider>
+  </Panel>
+)
