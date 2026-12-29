@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon'
-import type { TDeploymentBranchMeta } from '@/components/installs/DeploymentDetail/DeploymentMeta'
+import type { TDeploymentBranchMeta } from '@/components/installs/DeploymentDetail'
 import type {
   TInstallDeploymentRecord,
   TWorkflow,

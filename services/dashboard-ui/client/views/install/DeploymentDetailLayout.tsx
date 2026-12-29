@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
 import { Outlet, useLocation, useParams } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { DeploymentDetail } from '@/components/installs/DeploymentDetail'
-import { DeploymentAlerts } from '@/components/installs/DeploymentDetail/DeploymentDetailContent'
-import { useDeploymentRunBranch } from '@/components/installs/DeploymentDetail/DeploymentMeta'
+import {
+  DeploymentAlerts,
+  DeploymentDetail,
+  useDeploymentRunBranch,
+} from '@/components/installs/DeploymentDetail'
 import {
   deploymentTabLink,
   deploymentTabOrderWithLive,

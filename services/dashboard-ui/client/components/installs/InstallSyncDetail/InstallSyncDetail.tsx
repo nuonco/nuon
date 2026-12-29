@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AdminDashboardLink } from '@/components/admin/AdminDashboardLink'
 import { Badge } from '@/components/common/Badge'
 import { Banner } from '@/components/common/Banner'
@@ -10,10 +9,7 @@ import { LabeledValue } from '@/components/common/LabeledValue'
 import { DetailHeader } from '@/components/layout/DetailHeader'
 import { Text } from '@/components/common/Text'
 import { Time } from '@/components/common/Time'
-import { Toast } from '@/components/surfaces/Toast'
-import { useToast } from '@/hooks/use-toast'
-import { approveWorkflowStep } from '@/lib'
-import type { TAPIError, TAppInstallConfigSync, TWorkflowStep } from '@/types'
+import type { TAppInstallConfigSync, TWorkflowStep } from '@/types'
 import { getStatusTheme } from '@/utils/status-utils'
 
 export interface IInstallSyncDetail {
@@ -21,13 +17,18 @@ export interface IInstallSyncDetail {
   orgId: string
   appId: string
   syncId: string
+  approvalPending?: boolean
+  onApprove?: () => void
+  onDeny?: () => void
 }
 
 export const InstallSyncDetail = ({
   sync,
   orgId,
-  appId,
   syncId,
+  approvalPending = false,
+  onApprove,
+  onDeny,
 }: IInstallSyncDetail) => {
   const status = sync.status?.status || 'unknown'
   const statusDescription = sync.status?.status_human_description || ''
@@ -61,12 +62,12 @@ export const InstallSyncDetail = ({
         }
       />
 
-      {approvalStep && workflowId && (
+      {approvalStep && workflowId && onApprove && onDeny && (
         <ApprovalBanner
           step={approvalStep}
-          workflowId={workflowId}
-          orgId={orgId}
-          syncQueryKey={['app-install-sync', orgId, appId, syncId]}
+          isPending={approvalPending}
+          onApprove={onApprove}
+          onDeny={onDeny}
         />
       )}
 
@@ -320,55 +321,15 @@ const ApprovalPlanView = ({
 
 const ApprovalBanner = ({
   step,
-  workflowId,
-  orgId,
-  syncQueryKey,
+  isPending,
+  onApprove,
+  onDeny,
 }: {
   step: TWorkflowStep
-  workflowId: string
-  orgId: string
-  syncQueryKey: unknown[]
+  isPending: boolean
+  onApprove: () => void
+  onDeny: () => void
 }) => {
-  const { addToast } = useToast()
-  const queryClient = useQueryClient()
-
-  const { mutate: respond, isPending } = useMutation({
-    mutationFn: (responseType: 'approve' | 'deny-skip-current') =>
-      approveWorkflowStep({
-        orgId,
-        workflowId,
-        workflowStepId: step.id ?? '',
-        approvalId: step.approval!.id!,
-        body: { response_type: responseType, note: '' },
-      }),
-    onSuccess: (_, responseType) => {
-      queryClient.invalidateQueries({ queryKey: syncQueryKey })
-      addToast(
-        <Toast
-          heading={
-            responseType === 'approve'
-              ? 'Install creation approved'
-              : 'Install creation denied'
-          }
-          theme={responseType === 'approve' ? 'success' : 'info'}
-        >
-          <Text>
-            {responseType === 'approve'
-              ? 'Creating installs and continuing sync.'
-              : 'Skipped install creation.'}
-          </Text>
-        </Toast>
-      )
-    },
-    onError: (err: TAPIError) => {
-      addToast(
-        <Toast heading="Response failed" theme="error">
-          <Text>{err?.error || 'Unable to respond to approval.'}</Text>
-        </Toast>
-      )
-    },
-  })
-
   const meta = step.status?.metadata as Record<string, unknown> | undefined
   const missingCount = (meta?.missing_installs as number) ?? 0
 
@@ -388,14 +349,14 @@ const ApprovalBanner = ({
         <div className="flex items-center justify-end gap-2">
           <Button
             variant="danger"
-            onClick={() => respond('deny-skip-current')}
+            onClick={onDeny}
             disabled={isPending}
           >
             Deny
           </Button>
           <Button
             variant="primary"
-            onClick={() => respond('approve')}
+            onClick={onApprove}
             disabled={isPending}
           >
             {isPending ? 'Responding...' : 'Approve'}

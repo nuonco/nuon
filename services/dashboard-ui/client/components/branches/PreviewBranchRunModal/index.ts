@@ -1,4 +1,5 @@
+export { PreviewBranchRunModalContainer as PreviewBranchRunModal } from './PreviewBranchRunModalContainer'
 export {
-  PreviewBranchRunModal,
-  PreviewBranchRunModalContainer,
+  PreviewBranchRunModal as PreviewBranchRunModalComponent,
+  type IPreviewBranchRunModal,
 } from './PreviewBranchRunModal'

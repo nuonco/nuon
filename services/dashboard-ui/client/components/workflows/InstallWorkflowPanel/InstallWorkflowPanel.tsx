@@ -10,7 +10,7 @@ import { Time } from '@/components/common/Time'
 import {
   DeploymentAlerts,
   DeploymentWorkflowContent,
-} from '@/components/installs/DeploymentDetail/DeploymentDetailContent'
+} from '@/components/installs/DeploymentDetail'
 import { SectionHeader } from '@/components/layout/SectionHeader'
 import { RunRunbookButton } from '@/components/runbooks/RunRunbook'
 import { Panel, type IPanel } from '@/components/surfaces/Panel'

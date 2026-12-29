@@ -1,0 +1,1 @@
+export { AppRoleDetail } from './AppRoleDetail'

@@ -1,5 +1,5 @@
 import type { TOTELLog, TWorkflowStep } from '@/types'
-import { LiveView } from './LiveView'
+import { DeploymentLiveView } from './DeploymentLiveView'
 
 export default { title: 'Features / Installs / Live view' }
 
@@ -41,7 +41,7 @@ const withDescription = (base: TWorkflowStep, description: string) =>
   }) as TWorkflowStep
 
 export const StepsWithoutLogs = () => (
-  <LiveView
+  <DeploymentLiveView
     steps={[
       withDescription(
         step('step-state', 'Generate install state', 'success', true),
@@ -58,10 +58,12 @@ export const StepsWithoutLogs = () => (
   />
 )
 
-export const GeneratingSteps = () => <LiveView steps={[]} generating />
+export const GeneratingSteps = () => (
+  <DeploymentLiveView steps={[]} generating />
+)
 
 export const GeneratingMoreSteps = () => (
-  <LiveView
+  <DeploymentLiveView
     steps={[
       step(
         'step-account',
@@ -75,10 +77,10 @@ export const GeneratingMoreSteps = () => (
   />
 )
 
-export const NoSteps = () => <LiveView steps={[]} />
+export const NoSteps = () => <DeploymentLiveView steps={[]} />
 
 export const HistoricalAttempts = () => (
-  <LiveView
+  <DeploymentLiveView
     readOnly
     steps={[
       {
@@ -102,7 +104,7 @@ export const HistoricalAttempts = () => (
 )
 
 export const Running = () => (
-  <LiveView
+  <DeploymentLiveView
     steps={steps}
     logs={{
       'step-sync': [line('log-1', 'Synced acme-api config')],
@@ -134,7 +136,7 @@ const approvalStep = (
   }) as TWorkflowStep
 
 export const AutoApprovedSteps = () => (
-  <LiveView
+  <DeploymentLiveView
     steps={[
       step('step-plan', 'Plan stack', 'success', true),
       approvalStep('step-approve', 'Approve stack plan', 'auto-approve'),
@@ -144,7 +146,7 @@ export const AutoApprovedSteps = () => (
 )
 
 export const ApprovalOutcomes = () => (
-  <LiveView
+  <DeploymentLiveView
     steps={[
       approvalStep('step-auto', 'Approve api plan', 'auto-approve'),
       approvalStep('step-policy', 'Approve worker plan', 'auto-approve', {
