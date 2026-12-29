@@ -5,7 +5,7 @@ import { useSurfaces } from '@/hooks/use-surfaces'
 import { InstallReconcile, type IInstallReconcile } from './InstallReconcile'
 import { CyclePanel } from './CyclePanel'
 import { WorkflowProvider } from '@/providers/workflow-provider'
-import { DeploymentLiveView } from '@/components/installs/DeploymentLiveView/DeploymentLiveView'
+import { DeploymentLiveView } from '@/components/installs/DeploymentLiveView'
 import { Link } from '@/components/common/Link'
 import { Loading } from '@/components/common/Loading'
 

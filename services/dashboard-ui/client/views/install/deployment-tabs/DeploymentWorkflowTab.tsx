@@ -1,4 +1,4 @@
-import { DeploymentWorkflowContent } from '@/components/installs/DeploymentDetail/DeploymentDetailContent'
+import { DeploymentWorkflowContent } from '@/components/installs/DeploymentDetail'
 import { PageTitle } from '@/components/navigation/PageTitle'
 import { useInstallPage } from '@/hooks/use-install-path'
 import { useWorkflow } from '@/hooks/use-workflow'

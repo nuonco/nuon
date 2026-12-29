@@ -11,7 +11,7 @@ import type { IModal } from '@/components/surfaces/Modal'
 import type { TAPIError, TAppBranch, TAppBranchConfig } from '@/types'
 import { deleteAppBranch } from '@/lib'
 import { TriggerBranchRunModal } from '@/components/branches/TriggerBranchRunModal'
-import { PreviewBranchRunModalContainer } from '@/components/branches/PreviewBranchRunModal'
+import { PreviewBranchRunModal } from '@/components/branches/PreviewBranchRunModal'
 import { BranchDetailActions } from './BranchDetailActions'
 
 interface IBranchDetailActionsContainer {
@@ -103,7 +103,7 @@ export const BranchDetailActionsContainer = ({
 
   const openPreviewModal = () => {
     addModal(
-      <PreviewBranchRunModalContainer
+      <PreviewBranchRunModal
         branch={branch}
         currentConfig={currentConfig}
         appId={appId}

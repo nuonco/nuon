@@ -1,20 +1,7 @@
 import { expect, test } from 'bun:test'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { useWorkflowMetrics } from '@/hooks/use-workflow-metrics'
-import { WorkflowContext } from '@/providers/workflow-provider'
 import type { TWorkflow } from '@/types'
 import { DeploymentAlerts } from './DeploymentDetailContent'
-
-const Alerts = ({ workflow }: { workflow: TWorkflow }) => {
-  const metrics = useWorkflowMetrics(workflow)
-  return (
-    <WorkflowContext.Provider
-      value={{ workflow, ...metrics, stopPolling: () => {} }}
-    >
-      <DeploymentAlerts />
-    </WorkflowContext.Provider>
-  )
-}
 
 test.each([false, true])(
   'shows the policy skip decision with warnings present: %s',
@@ -52,7 +39,13 @@ test.each([false, true])(
       ],
     } as TWorkflow
 
-    render(<Alerts workflow={workflow} />)
+    render(
+      <DeploymentAlerts
+        workflow={workflow}
+        failedSteps={[]}
+        hasResponded={() => false}
+      />
+    )
 
     expect(screen.getAllByText('Sandbox policy report')).toHaveLength(1)
     expect(screen.getByText('Apply skipped by policy')).toBeDefined()

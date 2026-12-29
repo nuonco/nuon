@@ -1,5 +1,5 @@
 import { useOutletContext } from 'react-router'
-import { DeploymentTemplateContent } from '@/components/installs/DeploymentDetail/DeploymentDetailContent'
+import { DeploymentTemplateContent } from '@/components/installs/DeploymentDetail'
 import { PageTitle } from '@/components/navigation/PageTitle'
 import { useInstallPage } from '@/hooks/use-install-path'
 import { useWorkflow } from '@/hooks/use-workflow'

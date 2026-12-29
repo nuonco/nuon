@@ -2,37 +2,28 @@ export default {
   title: 'Features / Installs / Runbooks / Row actions',
 }
 
-import type { TInstallRunbook } from '@/lib/ctl-api/installs/runbooks'
 import { InstallRunbookRowActions } from './InstallRunbookRowActions'
 
-const installRunbook = {
-  id: 'irb-1',
-  runbook_id: 'rb-1',
-  runbook: {
-    id: 'rb-1',
-    name: 'rotate-secrets',
-    configs: [
-      {
-        id: 'rbc-1',
-        runbook_id: 'rb-1',
-        readme: 'Drain one node at a time.',
-      },
-    ],
-  },
-} as TInstallRunbook
+const noop = () => undefined
 
 export const WithReadme = () => (
-  <InstallRunbookRowActions installRunbook={installRunbook} />
+  <InstallRunbookRowActions
+    hasReadme
+    onRun={noop}
+    onViewConfig={noop}
+    onViewHistory={noop}
+    onViewReadme={noop}
+    runbookId="rb-1"
+  />
 )
 
 export const WithoutReadme = () => (
   <InstallRunbookRowActions
-    installRunbook={{
-      ...installRunbook,
-      runbook: {
-        ...installRunbook.runbook,
-        configs: [{ id: 'rbc-1', runbook_id: 'rb-1' }],
-      },
-    }}
+    hasReadme={false}
+    onRun={noop}
+    onViewConfig={noop}
+    onViewHistory={noop}
+    onViewReadme={noop}
+    runbookId="rb-1"
   />
 )

@@ -13,7 +13,7 @@ import { OrgContext } from '@/providers/org-provider'
 import { SurfacesProvider } from '@/providers/surfaces-provider'
 import type { TInstall, TInstallResourceDrift, TOrg } from '@/types'
 import { DriftResourceCard } from '../DriftResourceCard'
-import { DriftChangesPanel } from './DriftChangesPanel'
+import { DriftChangesPanelContainer as DriftChangesPanel } from './DriftChangesPanelContainer'
 
 test('change details are fetched only on demand, paginate independently, and mask values', async () => {
   const requests: string[] = []
