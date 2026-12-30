@@ -12,6 +12,7 @@ import type {
   TDiffView,
   TDiffViewer,
   TDiffWrap,
+  TLogSort,
   TPlanSections,
   TTableVersion,
 } from '@/providers/dashboard-preferences-provider'
@@ -89,6 +90,7 @@ const preferencesSchema = z.object({
   diffView: z.enum(['unified', 'split']),
   wrapLines: z.boolean(),
   planSections: z.enum(['collapsed', 'expanded']),
+  logSort: z.enum(['asc', 'desc']),
 })
 
 const SegmentedSetting = ({
@@ -128,6 +130,8 @@ export interface IUserPreferencesPanel extends IPanel {
   onDiffWrapChange: (wrap: TDiffWrap) => void
   planSections: TPlanSections
   onPlanSectionsChange: (sections: TPlanSections) => void
+  logSort: TLogSort
+  onLogSortChange: (sort: TLogSort) => void
   onResetPreferences: () => void
 }
 
@@ -150,6 +154,8 @@ export const UserPreferencesPanel = ({
   onDiffWrapChange,
   planSections,
   onPlanSectionsChange,
+  logSort,
+  onLogSortChange,
   onResetPreferences,
   ...props
 }: IUserPreferencesPanel) => {
@@ -163,6 +169,7 @@ export const UserPreferencesPanel = ({
     diffView,
     wrapLines: diffWrap === 'wrap',
     planSections,
+    logSort,
   }
 
   const form = useForm({
@@ -259,6 +266,29 @@ export const UserPreferencesPanel = ({
             label="Status bar"
             description="Show the status bar along the bottom of the dashboard."
           />
+        )}
+      </form.Field>
+      <form.Field
+        name="logSort"
+        listeners={{
+          onChange: ({ value }) => onLogSortChange(value as TLogSort),
+        }}
+      >
+        {(field) => (
+          <SegmentedSetting
+            label="Log order"
+            description="Default order for log panels. You can still flip it on any panel."
+          >
+            <ToggleButton
+              label="Log order"
+              value={field.state.value as TLogSort}
+              onChange={(value) => field.handleChange(value)}
+              options={[
+                { value: 'desc', label: 'Latest first' },
+                { value: 'asc', label: 'Oldest first' },
+              ]}
+            />
+          </SegmentedSetting>
         )}
       </form.Field>
     </div>

@@ -22,6 +22,8 @@ export const UserPreferencesPanelContainer = (props: IPanel) => {
     setDiffWrap,
     planSections,
     setPlanSections,
+    logSort,
+    setLogSort,
     resetPreferences,
   } = useDashboardPreferences()
 
@@ -45,6 +47,8 @@ export const UserPreferencesPanelContainer = (props: IPanel) => {
       onDiffWrapChange={setDiffWrap}
       planSections={planSections}
       onPlanSectionsChange={setPlanSections}
+      logSort={logSort}
+      onLogSortChange={setLogSort}
       onResetPreferences={() => {
         setPreference('system')
         resetPreferences()
