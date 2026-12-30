@@ -28,6 +28,7 @@ export const TABLE_VERSIONS: readonly TTableVersion[] = ['legacy', 'v2']
 export const LOG_SORTS: readonly TLogSort[] = ['asc', 'desc']
 
 export const SHOW_IDS_STORAGE_KEY = 'nuon-show-ids'
+export const FAVORITE_ORGS_STORAGE_KEY = 'nuon-favorite-orgs'
 
 export const DEFAULT_DIFF_VIEWER: TDiffViewer = 'legacy'
 export const DEFAULT_DIFF_WRAP: TDiffWrap = 'scroll'
@@ -52,6 +53,26 @@ function writeStoredShowIds(showIds: boolean | undefined) {
   } catch {}
 }
 
+function readStoredFavoriteOrgIds(): string[] {
+  try {
+    const stored = localStorage.getItem(FAVORITE_ORGS_STORAGE_KEY)
+    if (!stored) return []
+    const parsed: unknown = JSON.parse(stored)
+    if (!Array.isArray(parsed)) return []
+    return Array.from(
+      new Set(parsed.filter((id): id is string => typeof id === 'string' && id.length > 0))
+    )
+  } catch {}
+  return []
+}
+
+function writeStoredFavoriteOrgIds(ids: string[]) {
+  try {
+    if (ids.length === 0) localStorage.removeItem(FAVORITE_ORGS_STORAGE_KEY)
+    else localStorage.setItem(FAVORITE_ORGS_STORAGE_KEY, JSON.stringify(ids))
+  } catch {}
+}
+
 export interface IDashboardPreferencesContext {
   showIds: boolean
   setShowIds: (showIds: boolean) => void
@@ -71,6 +92,8 @@ export interface IDashboardPreferencesContext {
   setTableVersion: (version: TTableVersion) => void
   logSort: TLogSort
   setLogSort: (sort: TLogSort) => void
+  favoriteOrgIds: string[]
+  toggleFavoriteOrg: (orgId: string) => void
   resetPreferences: () => void
 }
 
@@ -123,6 +146,9 @@ export const DashboardPreferencesProvider = ({
     LOG_SORTS,
     DEFAULT_LOG_SORT
   )
+  const [favoriteOrgIds, setFavoriteOrgIds] = useState<string[]>(
+    readStoredFavoriteOrgIds
+  )
 
   const value = useMemo(
     () => ({
@@ -153,9 +179,21 @@ export const DashboardPreferencesProvider = ({
       setTableVersion,
       logSort,
       setLogSort,
+      favoriteOrgIds,
+      toggleFavoriteOrg: (orgId: string) => {
+        setFavoriteOrgIds((prev) => {
+          const next = prev.includes(orgId)
+            ? prev.filter((id) => id !== orgId)
+            : [...prev, orgId]
+          writeStoredFavoriteOrgIds(next)
+          return next
+        })
+      },
       resetPreferences: () => {
         writeStoredShowIds(undefined)
         setStoredShowIds(undefined)
+        writeStoredFavoriteOrgIds([])
+        setFavoriteOrgIds([])
         const statusBarDefault = statusBarAutoEnabled ?? true
         const installsTabDefault = installsTabAutoEnabled ?? false
         setStatusBarEnabled(statusBarDefault)
@@ -188,6 +226,7 @@ export const DashboardPreferencesProvider = ({
       setTableVersion,
       logSort,
       setLogSort,
+      favoriteOrgIds,
     ]
   )
 

@@ -1,11 +1,13 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useMemo, useRef, type KeyboardEvent } from 'react'
 import { Avatar } from '@/components/common/Avatar'
 import { Button } from '@/components/common/Button'
+import { Icon } from '@/components/common/Icon'
 import { Link } from '@/components/common/Link'
 import { SearchInput } from '@/components/common/SearchInput'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Text } from '@/components/common/Text'
 import type { TOrg } from '@/types'
+import { cn } from '@/utils/classnames'
 import { OrgSummary } from './OrgSummary'
 
 const LoadingOrgSummary = () => {
@@ -22,6 +24,8 @@ const LoadingOrgSummary = () => {
 
 interface IOrgsNav {
   orgs?: TOrg[]
+  favoriteOrgIds?: string[]
+  onToggleFavorite?: (orgId: string) => void
   isLoading: boolean
   searchTerm: string
   onSearchChange: (value: string) => void
@@ -32,6 +36,8 @@ interface IOrgsNav {
 
 export const OrgsNav = ({
   orgs,
+  favoriteOrgIds = [],
+  onToggleFavorite,
   isLoading,
   searchTerm,
   onSearchChange,
@@ -41,6 +47,18 @@ export const OrgsNav = ({
 }: IOrgsNav) => {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+
+  const favoriteSet = useMemo(() => new Set(favoriteOrgIds), [favoriteOrgIds])
+  const sortedOrgs = useMemo(() => {
+    if (!orgs?.length || favoriteSet.size === 0) return orgs
+    const favorites: TOrg[] = []
+    const others: TOrg[] = []
+    for (const o of orgs) {
+      if (o?.id && favoriteSet.has(o.id)) favorites.push(o)
+      else others.push(o)
+    }
+    return [...favorites, ...others]
+  }, [orgs, favoriteSet])
 
   const focusLinkAt = (index: number) => {
     const links = listRef.current?.querySelectorAll<HTMLAnchorElement>('a')
@@ -93,19 +111,59 @@ export const OrgsNav = ({
       ) : null}
       {isLoading ? (
         Array.from({ length: 5 }).map((_, i) => <LoadingOrgSummary key={i} />)
-      ) : orgs?.length ? (
+      ) : sortedOrgs?.length ? (
         <div ref={listRef}>
-          {orgs?.map((o, idx) => (
-            <Link
-              key={o?.id}
-              className="!h-fit !block w-full"
-              href={`/${o?.id}`}
-              variant="ghost"
-              onKeyDown={(e) => handleLinkKeyDown(e, idx)}
-            >
-              <OrgSummary org={o} />
-            </Link>
-          ))}
+          {sortedOrgs.map((o, idx) => {
+            const isFavorite = !!o?.id && favoriteSet.has(o.id)
+            return (
+              <div
+                key={o?.id}
+                className="group flex items-center gap-1 w-full"
+              >
+                <Link
+                  className="!h-fit !block flex-1 min-w-0"
+                  href={`/${o?.id}`}
+                  variant="ghost"
+                  onKeyDown={(e) => handleLinkKeyDown(e, idx)}
+                >
+                  <OrgSummary org={o} />
+                </Link>
+                {onToggleFavorite && o?.id ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className={cn(
+                      '!px-1.5 !py-1.5 shrink-0 transition-opacity',
+                      isFavorite
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                    )}
+                    aria-label={
+                      isFavorite
+                        ? `Remove ${o.name} from favorites`
+                        : `Add ${o.name} to favorites`
+                    }
+                    aria-pressed={isFavorite}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      onToggleFavorite(o.id)
+                    }}
+                  >
+                    <Icon
+                      variant="StarIcon"
+                      weight={isFavorite ? 'fill' : 'regular'}
+                      className={cn(
+                        isFavorite
+                          ? 'text-amber-500 dark:text-amber-400'
+                          : 'text-neutral-400 dark:text-neutral-500'
+                      )}
+                    />
+                  </Button>
+                ) : null}
+              </div>
+            )
+          })}
         </div>
       ) : (
         <div className="flex flex-col items-center text-center w-full px-2 py-4">

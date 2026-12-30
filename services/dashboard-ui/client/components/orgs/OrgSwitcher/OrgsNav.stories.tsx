@@ -44,3 +44,17 @@ export const Empty = () => (
     showLoadMore={false}
   />
 )
+
+export const WithFavorites = () => (
+  <OrgsNav
+    orgs={mockOrgs}
+    favoriteOrgIds={['org-3']}
+    onToggleFavorite={() => {}}
+    isLoading={false}
+    searchTerm=""
+    onSearchChange={() => {}}
+    onLoadMore={() => {}}
+    showSearch={false}
+    showLoadMore={false}
+  />
+)
