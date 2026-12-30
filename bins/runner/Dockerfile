@@ -151,7 +151,7 @@ FROM code AS build-otelcol
 
 RUN --mount=type=cache,target=/go/pkg/build-cache,id=${GOBUILD_CACHE_ID},sharing=shared \
     --mount=type=cache,target=/go/pkg/mod,id=${GOMOD_CACHE_ID},sharing=shared \
-    go run go.opentelemetry.io/collector/cmd/builder@v0.163.0 --config build-config.yaml --skip-compilation && \
+    go run go.opentelemetry.io/collector/cmd/builder@v0.165.0 --config build-config.yaml --skip-compilation && \
     CGO_ENABLED=0 GOOS=linux go build -C ./otelcol-build -o /bin/nuon-runner-otelcol && \
     touch /go/pkg/build-cache/.nuon-dirty
 
