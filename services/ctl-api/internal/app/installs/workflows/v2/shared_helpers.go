@@ -49,6 +49,12 @@ type genCtx struct {
 	// (see config.EnabledOverrideInputName). May be nil if no inputs exist.
 	enabledInputs map[string]*string
 
+	// deployedBuildIDs holds the build each component is currently running,
+	// keyed by component ID. Set only by the input update workflow, which
+	// redeploys affected components with the build they already run instead
+	// of the latest build for the pinned config.
+	deployedBuildIDs map[string]string
+
 	// Derived once from appCfg.ComponentConfigConnections for dep-aware
 	// deploys.
 	components   map[string]app.Component
@@ -98,6 +104,12 @@ func WithInstallInputs(ii *app.InstallInputs) genCtxOption {
 	}
 }
 
+func WithDeployedBuildIDs(ids map[string]string) genCtxOption {
+	return func(dg *genCtx) {
+		dg.deployedBuildIDs = ids
+	}
+}
+
 // componentEnabledFromInputs resolves whether a toggleable component is enabled
 // from a set of install input values. The synthetic enabled input
 // (config.EnabledOverrideInputName) is the source of truth; when unset it falls
@@ -139,6 +151,9 @@ func resolvePinnedComponentBuild(ctx workflow.Context, dg *genCtx, compID string
 	}
 	if dg.flw.Request != nil && dg.flw.Request.DriftResolution != nil && dg.flw.Request.DriftResolution.ComponentID == compID {
 		return activities.AwaitGetComponentBuildByComponentBuildID(ctx, dg.flw.Request.DriftResolution.BuildID)
+	}
+	if buildID := dg.deployedBuildIDs[compID]; buildID != "" {
+		return activities.AwaitGetComponentBuildByComponentBuildID(ctx, buildID)
 	}
 	ccc, ok := dg.cccByComp[compID]
 	if !ok || ccc == nil {
