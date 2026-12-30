@@ -16,6 +16,7 @@ func (h *Monitor) loop(ctx context.Context) {
 		}
 		h.settings.Refresh(ctx)
 		h.checkRunnerService(ctx)
+		h.pruneRunnerImages(ctx)
 		h.checkVMResources(ctx)
 	}
 }
