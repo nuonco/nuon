@@ -85,6 +85,8 @@ test('change details are fetched only on demand, paginate independently, and mas
     setPlanSections: () => {},
     tableVersion: 'legacy',
     setTableVersion: () => {},
+    logSort: 'desc',
+    setLogSort: () => {},
     resetPreferences: () => {},
   }
 

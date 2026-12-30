@@ -8,6 +8,7 @@ import type {
   TDiffView,
   TDiffViewer,
   TDiffWrap,
+  TLogSort,
   TPlanSections,
   TTableVersion,
 } from '@/providers/dashboard-preferences-provider'
@@ -30,6 +31,7 @@ const Demo = ({
   const [diffView, setDiffView] = useState<TDiffView>('unified')
   const [diffWrap, setDiffWrap] = useState<TDiffWrap>('scroll')
   const [planSections, setPlanSections] = useState<TPlanSections>('collapsed')
+  const [logSort, setLogSort] = useState<TLogSort>('desc')
 
   return (
     <UserPreferencesPanel
@@ -53,6 +55,8 @@ const Demo = ({
       onDiffWrapChange={setDiffWrap}
       planSections={planSections}
       onPlanSectionsChange={setPlanSections}
+      logSort={logSort}
+      onLogSortChange={setLogSort}
       onResetPreferences={() => {
         setTheme('system')
         setShowIds(false)
@@ -63,6 +67,7 @@ const Demo = ({
         setDiffView('unified')
         setDiffWrap('scroll')
         setPlanSections('collapsed')
+        setLogSort('desc')
       }}
     />
   )

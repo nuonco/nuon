@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useClearSearchParamsOnUnmount } from '@/hooks/use-clear-search-params-on-unmount'
 import { useReplaceSearchParams } from '@/hooks/use-replace-search-params'
 import type { TLogStreamFilters } from '@/lib/ctl-api/log-streams/get-log-stream-logs'
+import { resolveLogSortDirection } from '@/lib/log-sort'
+import {
+  DashboardPreferencesContext,
+  DEFAULT_LOG_SORT,
+  type TLogSort,
+} from '@/providers/dashboard-preferences-provider'
 import type { TOTELLog, TSpan } from '@/types'
 import { collectDescendantIds } from '@/utils/span-tree'
 
-type SortDirection = 'asc' | 'desc'
+type SortDirection = TLogSort
 export type ViewMode = 'structured' | 'raw'
 
 // URL-backed filter state. Multi-value params (severity) are repeated in
@@ -146,8 +152,11 @@ export const useLogFilters = <T extends TOTELLog>(
   const searchQuery = searchParams.get(PARAM_BODY) || ''
   const spanId = searchParams.get(PARAM_SPAN_ID) || ''
   const traceId = searchParams.get(PARAM_TRACE_ID) || ''
-  const sortDirection: SortDirection =
-    searchParams.get(PARAM_SORT) === 'asc' ? 'asc' : 'desc'
+  const preferences = useContext(DashboardPreferencesContext)
+  const sortDirection = resolveLogSortDirection(
+    searchParams,
+    preferences?.logSort ?? DEFAULT_LOG_SORT
+  )
   const viewMode: ViewMode =
     searchParams.get(PARAM_VIEW) === 'raw' ? 'raw' : 'structured'
 

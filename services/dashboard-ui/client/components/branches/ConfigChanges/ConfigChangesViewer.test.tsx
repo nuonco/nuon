@@ -29,6 +29,8 @@ const preferences: IDashboardPreferencesContext = {
   setPlanSections: () => {},
   tableVersion: 'legacy',
   setTableVersion: () => {},
+  logSort: 'desc',
+  setLogSort: () => {},
   resetPreferences: () => {},
 }
 
