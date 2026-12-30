@@ -24,6 +24,12 @@ export const UserPreferencesPanelContainer = (props: IPanel) => {
     setPlanSections,
     logSort,
     setLogSort,
+    logView,
+    setLogView,
+    logSystemLogs,
+    setLogSystemLogs,
+    logSeverities,
+    setLogSeverities,
     resetPreferences,
   } = useDashboardPreferences()
 
@@ -49,6 +55,12 @@ export const UserPreferencesPanelContainer = (props: IPanel) => {
       onPlanSectionsChange={setPlanSections}
       logSort={logSort}
       onLogSortChange={setLogSort}
+      logView={logView}
+      onLogViewChange={setLogView}
+      logSystemLogs={logSystemLogs}
+      onLogSystemLogsChange={setLogSystemLogs}
+      logSeverities={logSeverities}
+      onLogSeveritiesChange={setLogSeverities}
       onResetPreferences={() => {
         setPreference('system')
         resetPreferences()

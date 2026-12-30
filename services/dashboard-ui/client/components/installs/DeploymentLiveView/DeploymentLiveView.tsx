@@ -38,7 +38,7 @@ import {
 } from '@/providers/log-stream-provider'
 import { LogViewerProvider } from '@/providers/log-viewer-provider'
 import { useLogStreamData } from '@/hooks/use-logs'
-import { resolveLogSortDirection } from '@/lib/log-sort'
+import { resolveLogSortDirection } from '@/lib/log-preferences'
 import {
   DashboardPreferencesContext,
   DEFAULT_LOG_SORT,

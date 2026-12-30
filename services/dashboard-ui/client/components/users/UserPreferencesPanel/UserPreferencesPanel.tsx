@@ -7,14 +7,18 @@ import { FormToggle } from '@/components/common/form/FormToggle'
 import { Tabs } from '@/components/common/Tabs'
 import { Text } from '@/components/common/Text'
 import { ToggleButton } from '@/components/common/ToggleButton'
+import { LogSeverityFilterList } from '@/components/log-stream/log-filters/LogSeverityFilterList'
 import { Panel, type IPanel } from '@/components/surfaces/Panel'
-import type {
-  TDiffView,
-  TDiffViewer,
-  TDiffWrap,
-  TLogSort,
-  TPlanSections,
-  TTableVersion,
+import {
+  DEFAULT_LOG_SEVERITIES,
+  type TDiffView,
+  type TDiffViewer,
+  type TDiffWrap,
+  type TLogSeverity,
+  type TLogSort,
+  type TLogView,
+  type TPlanSections,
+  type TTableVersion,
 } from '@/providers/dashboard-preferences-provider'
 import type { TThemePreference } from '@/providers/theme-provider'
 
@@ -61,6 +65,15 @@ const TABS = {
   beta: 'Beta features',
 }
 
+const LOG_SEVERITY_ENUM = z.enum([
+  'Trace',
+  'Debug',
+  'Info',
+  'Warn',
+  'Error',
+  'Fatal',
+])
+
 const sectionLabel = (label: string) => (
   <Text variant="body" weight="strong">
     {label}
@@ -91,6 +104,9 @@ const preferencesSchema = z.object({
   wrapLines: z.boolean(),
   planSections: z.enum(['collapsed', 'expanded']),
   logSort: z.enum(['asc', 'desc']),
+  logView: z.enum(['structured', 'raw']),
+  logSystemLogs: z.boolean(),
+  logSeverities: z.array(LOG_SEVERITY_ENUM).min(1),
 })
 
 const SegmentedSetting = ({
@@ -132,6 +148,12 @@ export interface IUserPreferencesPanel extends IPanel {
   onPlanSectionsChange: (sections: TPlanSections) => void
   logSort: TLogSort
   onLogSortChange: (sort: TLogSort) => void
+  logView: TLogView
+  onLogViewChange: (view: TLogView) => void
+  logSystemLogs: boolean
+  onLogSystemLogsChange: (include: boolean) => void
+  logSeverities: TLogSeverity[]
+  onLogSeveritiesChange: (severities: TLogSeverity[]) => void
   onResetPreferences: () => void
 }
 
@@ -156,6 +178,12 @@ export const UserPreferencesPanel = ({
   onPlanSectionsChange,
   logSort,
   onLogSortChange,
+  logView,
+  onLogViewChange,
+  logSystemLogs,
+  onLogSystemLogsChange,
+  logSeverities,
+  onLogSeveritiesChange,
   onResetPreferences,
   ...props
 }: IUserPreferencesPanel) => {
@@ -170,6 +198,9 @@ export const UserPreferencesPanel = ({
     wrapLines: diffWrap === 'wrap',
     planSections,
     logSort,
+    logView,
+    logSystemLogs,
+    logSeverities,
   }
 
   const form = useForm({
@@ -268,29 +299,114 @@ export const UserPreferencesPanel = ({
           />
         )}
       </form.Field>
-      <form.Field
-        name="logSort"
-        listeners={{
-          onChange: ({ value }) => onLogSortChange(value as TLogSort),
-        }}
-      >
-        {(field) => (
-          <SegmentedSetting
-            label="Log order"
-            description="Default order for log panels. You can still flip it on any panel."
-          >
-            <ToggleButton
-              label="Log order"
-              value={field.state.value as TLogSort}
-              onChange={(value) => field.handleChange(value)}
-              options={[
-                { value: 'desc', label: 'Latest first' },
-                { value: 'asc', label: 'Oldest first' },
-              ]}
-            />
-          </SegmentedSetting>
+      <div className="flex flex-col gap-2">
+        {sectionLabel('Logs')}
+        {sectionDescription(
+          'Defaults for logs. You can still change them wherever logs appear.'
         )}
-      </form.Field>
+      </div>
+      <div className="flex flex-col gap-6 border-l pl-4 ml-3">
+        <form.Field
+          name="logSort"
+          listeners={{
+            onChange: ({ value }) => onLogSortChange(value as TLogSort),
+          }}
+        >
+          {(field) => (
+            <SegmentedSetting
+              label="Order"
+              description="Newest lines first, or oldest first."
+            >
+              <ToggleButton
+                label="Log order"
+                value={field.state.value as TLogSort}
+                onChange={(value) => field.handleChange(value)}
+                options={[
+                  { value: 'desc', label: 'Latest first' },
+                  { value: 'asc', label: 'Oldest first' },
+                ]}
+              />
+            </SegmentedSetting>
+          )}
+        </form.Field>
+        <form.Field
+          name="logView"
+          listeners={{
+            onChange: ({ value }) => onLogViewChange(value as TLogView),
+          }}
+        >
+          {(field) => (
+            <SegmentedSetting
+              label="View"
+              description="Parsed log lines, or the raw stream."
+            >
+              <ToggleButton
+                label="Log view"
+                value={field.state.value as TLogView}
+                onChange={(value) => field.handleChange(value)}
+                options={[
+                  { value: 'structured', label: 'Structured' },
+                  { value: 'raw', label: 'Raw' },
+                ]}
+              />
+            </SegmentedSetting>
+          )}
+        </form.Field>
+        <form.Field
+          name="logSystemLogs"
+          listeners={{
+            onChange: ({ value }) => onLogSystemLogsChange(!!value),
+          }}
+        >
+          {(field) => (
+            <FormToggle
+              field={field}
+              label="System logs"
+              description="Include runner system logs with job output."
+            />
+          )}
+        </form.Field>
+        <form.Field
+          name="logSeverities"
+          listeners={{
+            onChange: ({ value }) =>
+              onLogSeveritiesChange(value as TLogSeverity[]),
+          }}
+        >
+          {(field) => {
+            const current = field.state.value as TLogSeverity[]
+            const selected = new Set(current)
+
+            return (
+              <SegmentedSetting
+                label="Levels"
+                description="Which severities are selected by default. Trace and Debug are noisy."
+              >
+                <LogSeverityFilterList
+                  selectedSeverities={selected}
+                  onToggle={(severity) => {
+                    if (selected.has(severity)) {
+                      if (current.length <= 1) return
+                      field.handleChange(
+                        current.filter((item) => item !== severity)
+                      )
+                      return
+                    }
+                    field.handleChange([...current, severity])
+                  }}
+                  onOnly={(severity) => {
+                    if (selected.size === 1 && selected.has(severity)) {
+                      field.handleChange([...DEFAULT_LOG_SEVERITIES])
+                      return
+                    }
+                    field.handleChange([severity])
+                  }}
+                />
+              </SegmentedSetting>
+            )
+          }}
+        </form.Field>
+      </div>
     </div>
   )
 
@@ -355,7 +471,8 @@ export const UserPreferencesPanel = ({
           <form.Field
             name="wrapLines"
             listeners={{
-              onChange: ({ value }) => onDiffWrapChange(value ? 'wrap' : 'scroll'),
+              onChange: ({ value }) =>
+                onDiffWrapChange(value ? 'wrap' : 'scroll'),
             }}
           >
             {(field) => (
