@@ -50,9 +50,9 @@ type genCtx struct {
 	enabledInputs map[string]*string
 
 	// deployedBuildIDs holds the build each component is currently running,
-	// keyed by component ID. Set only by the input update workflow, which
-	// redeploys affected components with the build they already run instead
-	// of the latest build for the pinned config.
+	// keyed by component ID, plus the sandbox build under "sandbox". Set only
+	// by the input update workflow, which redeploys what is already running.
+	// Missing entries use the latest build for the pinned config.
 	deployedBuildIDs map[string]string
 
 	// Derived once from appCfg.ComponentConfigConnections for dep-aware

@@ -83,9 +83,10 @@ func getSandboxReprovisionSteps(ctx workflow.Context, dg *genCtx, install *app.I
 
 	dg.sg.nextGroup() // sandbox plan + apply
 	step, err := dg.sg.installSignalStep(ctx, dg.installID, "reprovision sandbox plan", pgtype.Hstore{}, &reprovisionsandboxplan.Signal{
-		InstallSandboxID: sandbox.ID,
-		InstallID:        dg.installID,
-		Role:             dg.flw.Role,
+		InstallSandboxID:  sandbox.ID,
+		InstallID:         dg.installID,
+		Role:              dg.flw.Role,
+		AppSandboxBuildID: dg.deployedBuildIDs["sandbox"],
 	}, dg.flw.PlanOnly, WithSkippable(false))
 	if err != nil {
 		return nil, err
@@ -97,8 +98,9 @@ func getSandboxReprovisionSteps(ctx workflow.Context, dg *genCtx, install *app.I
 	}
 
 	step, err = dg.sg.installSignalStep(ctx, dg.installID, "reprovision sandbox apply", pgtype.Hstore{}, &reprovisionsandboxapplyplan.Signal{
-		InstallSandboxID: sandbox.ID,
-		InstallID:        dg.installID,
+		InstallSandboxID:  sandbox.ID,
+		InstallID:         dg.installID,
+		AppSandboxBuildID: dg.deployedBuildIDs["sandbox"],
 	}, dg.flw.PlanOnly, WithMaxAutoRetries(install.AppSandboxConfig.GetMaxAutoRetries()))
 	if err != nil {
 		return nil, err

@@ -30,13 +30,14 @@ const SignalType signal.SignalType = "reprovision-sandbox-plan"
 type Signal struct {
 	signal.LifecycleBase
 
-	InstallSandboxID string
-	InstallID        string
-	WorkflowStepID   string
-	FlowStepID       string
-	FlowID           string
-	SandboxMode      bool
-	Role             string
+	InstallSandboxID  string
+	InstallID         string
+	WorkflowStepID    string
+	FlowStepID        string
+	FlowID            string
+	SandboxMode       bool
+	Role              string
+	AppSandboxBuildID string
 
 	cfg         *internal.Config
 	runnerJobID string
@@ -227,10 +228,11 @@ func (s *Signal) Execute(ctx workflow.Context) error {
 	}
 
 	installRun, err := activities.AwaitCreateSandboxRun(ctx, activities.CreateSandboxRunRequest{
-		InstallID:  install.ID,
-		RunType:    app.SandboxRunTypeReprovision,
-		WorkflowID: s.FlowID,
-		Role:       s.Role,
+		InstallID:         install.ID,
+		RunType:           app.SandboxRunTypeReprovision,
+		WorkflowID:        s.FlowID,
+		Role:              s.Role,
+		AppSandboxBuildID: s.AppSandboxBuildID,
 	})
 	if err != nil {
 		return fmt.Errorf("unable to create install: %w", err)

@@ -19,6 +19,8 @@ import (
 	dataconverter "github.com/nuonco/nuon/pkg/temporal/dataconverter"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/componentdeploysyncandplan"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/reprovisionsandboxapplyplan"
+	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/signals/reprovisionsandboxplan"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app/installs/worker/activities"
 )
 
@@ -28,6 +30,7 @@ type inputUpdateSuite struct {
 	env *testsuite.TestWorkflowEnvironment
 
 	appliedBuildIDs map[string]string
+	appCfg          *app.AppConfig
 }
 
 func TestInputUpdateSuite(t *testing.T) {
@@ -51,15 +54,16 @@ func (s *inputUpdateSuite) SetupTest() {
 		"Get":                                  a.Get,
 		"GetAppConfig":                         a.GetAppConfig,
 		"GetActionWorkflows":                   a.GetActionWorkflows,
-		"GetAppliedBuildIDs":                   a.GetAppliedBuildIDs,
+		"GetRedeployableBuildIDs":              a.GetRedeployableBuildIDs,
 		"GetInstallComponentsBatch":            a.GetInstallComponentsBatch,
+		"GetInstallSandbox":                    a.GetInstallSandbox,
 		"GetComponentBuild":                    a.GetComponentBuild,
 		"GetComponentBuildForConfigConnection": a.GetComponentBuildForConfigConnection,
 	} {
 		s.env.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}
 
-	appCfg := &app.AppConfig{
+	s.appCfg = &app.AppConfig{
 		ID: "cfg-1",
 		ComponentConfigConnections: []app.ComponentConfigConnection{
 			{
@@ -74,19 +78,21 @@ func (s *inputUpdateSuite) SetupTest() {
 
 	s.env.OnActivity("Get", mock.Anything, mock.Anything).Return(
 		&app.Install{ID: "install-1", AppConfigID: "cfg-1"}, nil)
-	s.env.OnActivity("GetAppConfig", mock.Anything, mock.Anything).Return(appCfg, nil)
+	s.env.OnActivity("GetAppConfig", mock.Anything, mock.Anything).Return(s.appCfg, nil)
 	s.env.OnActivity("GetActionWorkflows", mock.Anything, mock.Anything).Return(
 		func(context.Context, *activities.GetActionWorkflows) ([]*app.InstallActionWorkflow, error) {
 			return nil, nil
 		})
-	s.env.OnActivity("GetAppliedBuildIDs", mock.Anything, mock.Anything).Return(
-		func(context.Context, activities.GetAppliedBuildIDsRequest) (map[string]string, error) {
+	s.env.OnActivity("GetRedeployableBuildIDs", mock.Anything, mock.Anything).Return(
+		func(context.Context, activities.GetRedeployableBuildIDsRequest) (map[string]string, error) {
 			return s.appliedBuildIDs, nil
 		})
 	s.env.OnActivity("GetInstallComponentsBatch", mock.Anything, mock.Anything).Return(
 		map[string]*app.InstallComponent{
 			"comp-1": {ID: "ic-1", InstallID: "install-1", ComponentID: "comp-1"},
 		}, nil)
+	s.env.OnActivity("GetInstallSandbox", mock.Anything, mock.Anything).Return(
+		&app.InstallSandbox{ID: "sandbox-1", InstallID: "install-1"}, nil)
 	s.env.OnActivity("GetComponentBuild", mock.Anything, mock.Anything).Return(
 		func(_ context.Context, req activities.GetComponentBuildRequest) (*app.ComponentBuild, error) {
 			return &app.ComponentBuild{ID: req.ComponentBuildID}, nil
@@ -96,7 +102,7 @@ func (s *inputUpdateSuite) SetupTest() {
 }
 
 func (s *inputUpdateSuite) run() *app.GenerateStepsResult {
-	flw := &app.Workflow{
+	return s.runWorkflow(&app.Workflow{
 		ID:        "flw-1",
 		Type:      app.WorkflowTypeInputUpdate,
 		PlanOnly:  true,
@@ -107,7 +113,10 @@ func (s *inputUpdateSuite) run() *app.GenerateStepsResult {
 			"inputs":            generics.ToPtr("replicas"),
 			"deploy_dependents": generics.ToPtr("false"),
 		},
-	}
+	})
+}
+
+func (s *inputUpdateSuite) runWorkflow(flw *app.Workflow) *app.GenerateStepsResult {
 	s.env.ExecuteWorkflow(InputUpdate, flw)
 
 	s.Require().True(s.env.IsWorkflowCompleted())
@@ -142,4 +151,49 @@ func (s *inputUpdateSuite) TestFallsBackToLatestBuildWhenNothingApplied() {
 	s.appliedBuildIDs = map[string]string{}
 	result := s.run()
 	s.Require().Equal("bld-latest", planBuildID(s.T(), result.Steps))
+}
+
+func (s *inputUpdateSuite) runSandboxReprovision() (planBuildID, applyBuildID string) {
+	s.appCfg.SandboxConfig.Refs = []refs.Ref{{Name: "replicas", Type: refs.RefTypeInputs}}
+	result := s.runWorkflow(&app.Workflow{
+		ID:        "flw-1",
+		Type:      app.WorkflowTypeInputUpdate,
+		OwnerID:   "install-1",
+		OwnerType: "installs",
+		Metadata: pgtype.Hstore{
+			"install_id":      generics.ToPtr("install-1"),
+			"inputs":          generics.ToPtr("replicas"),
+			"skip_components": generics.ToPtr("true"),
+		},
+	})
+
+	var planned, applied bool
+	for _, step := range result.Steps {
+		if step.QueueSignal == nil {
+			continue
+		}
+		switch sig := step.QueueSignal.Signal.(type) {
+		case *reprovisionsandboxplan.Signal:
+			planned, planBuildID = true, sig.AppSandboxBuildID
+		case *reprovisionsandboxapplyplan.Signal:
+			applied, applyBuildID = true, sig.AppSandboxBuildID
+		}
+	}
+	s.Require().True(planned)
+	s.Require().True(applied)
+	return planBuildID, applyBuildID
+}
+
+func (s *inputUpdateSuite) TestReprovisionsAppliedSandboxBuild() {
+	s.appliedBuildIDs = map[string]string{"sandbox": "bld-sandbox-applied"}
+	planBuildID, applyBuildID := s.runSandboxReprovision()
+	s.Require().Equal("bld-sandbox-applied", planBuildID)
+	s.Require().Equal("bld-sandbox-applied", applyBuildID)
+}
+
+func (s *inputUpdateSuite) TestSandboxFallsBackToLatestBuild() {
+	s.appliedBuildIDs = map[string]string{}
+	planBuildID, applyBuildID := s.runSandboxReprovision()
+	s.Require().Empty(planBuildID)
+	s.Require().Empty(applyBuildID)
 }
