@@ -1,27 +1,11 @@
 'use client'
 
 import { Badge } from '@/components/common/Badge'
-import { Button } from '@/components/common/Button'
 import { Dropdown } from '@/components/common/Dropdown'
 import { Icon } from '@/components/common/Icon'
 import { Menu } from '@/components/common/Menu'
-import { Text } from '@/components/common/Text'
-import { CheckboxInputWithButton } from '@/components/common/form/CheckboxInput'
 import type { TLogFiltersProps } from '@/hooks/use-log-filters'
-import { cn } from '@/utils/classnames'
-import { getSeverityBorderClasses } from '@/utils/log-stream-utils'
-
-const LOG_SEVERITIES: {
-  label: 'Trace' | 'Debug' | 'Info' | 'Warn' | 'Error' | 'Fatal'
-  value: number
-}[] = [
-  { label: 'Trace', value: 4 },
-  { label: 'Debug', value: 8 },
-  { label: 'Info', value: 12 },
-  { label: 'Warn', value: 16 },
-  { label: 'Error', value: 20 },
-  { label: 'Fatal', value: 24 },
-]
+import { LogSeverityFilterList } from './LogSeverityFilterList'
 
 interface ILogSeverityDropdown {
   filters: TLogFiltersProps
@@ -57,52 +41,13 @@ export const LogSeverityDropdown = ({ filters }: ILogSeverityDropdown) => {
       closeOnBlur={false}
     >
       <Menu className="min-w-56">
-        {LOG_SEVERITIES.map((s) => {
-          const checked = selectedSeverities.has(s.label)
-          const isOnlySelected = selectedSeverities.size === 1 && checked
-          return (
-            <CheckboxInputWithButton
-              key={s.label}
-              className={cn(
-                'w-full border-l-4 pl-2 pr-0',
-                getSeverityBorderClasses(s.value, 'l')
-              )}
-              name={s.label}
-              value={s.label}
-              checked={checked}
-              onChange={() => handleSeverityInputToggle(s.label)}
-              buttonProps={{
-                className:
-                  '!p-1 flex items-center justify-between group w-full !rounded-sm',
-                variant: 'ghost',
-                type: 'button',
-                value: s.label,
-                onClick: () => handleSeverityButtonClick(s.label),
-                children: (
-                  <>
-                    <Text variant="body" weight="strong">
-                      {s.label}
-                    </Text>
-                    <Text
-                      variant="subtext"
-                      theme="neutral"
-                      className="ml-2 opacity-0 group-hover:opacity-100"
-                    >
-                      {isOnlySelected ? 'Reset' : 'Only'}
-                    </Text>
-                  </>
-                ),
-              }}
-            />
-          )
-        })}
-
-        {showCount && <hr />}
-        {showCount && (
-          <Button variant="ghost" onClick={handleSeverityReset}>
-            Reset
-          </Button>
-        )}
+        <LogSeverityFilterList
+          selectedSeverities={selectedSeverities}
+          onToggle={(severity) => handleSeverityInputToggle(severity)}
+          onOnly={(severity) => handleSeverityButtonClick(severity)}
+          onReset={handleSeverityReset}
+          showReset={showCount}
+        />
       </Menu>
     </Dropdown>
   )

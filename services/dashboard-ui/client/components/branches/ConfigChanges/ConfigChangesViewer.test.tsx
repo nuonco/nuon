@@ -31,6 +31,12 @@ const preferences: IDashboardPreferencesContext = {
   setTableVersion: () => {},
   logSort: 'desc',
   setLogSort: () => {},
+  logView: 'structured',
+  setLogView: () => {},
+  logSystemLogs: true,
+  setLogSystemLogs: () => {},
+  logSeverities: ['Info', 'Warn', 'Error', 'Fatal'],
+  setLogSeverities: () => {},
   resetPreferences: () => {},
 }
 
