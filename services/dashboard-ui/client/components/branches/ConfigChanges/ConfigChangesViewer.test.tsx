@@ -31,6 +31,8 @@ const preferences: IDashboardPreferencesContext = {
   setTableVersion: () => {},
   logSort: 'desc',
   setLogSort: () => {},
+  favoriteOrgIds: [],
+  toggleFavoriteOrg: () => {},
   logView: 'structured',
   setLogView: () => {},
   logSystemLogs: true,

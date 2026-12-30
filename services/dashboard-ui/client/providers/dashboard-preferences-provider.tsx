@@ -45,6 +45,7 @@ export const LOG_SEVERITIES: readonly TLogSeverity[] = [
 ]
 
 export const SHOW_IDS_STORAGE_KEY = 'nuon-show-ids'
+export const FAVORITE_ORGS_STORAGE_KEY = 'nuon-favorite-orgs'
 const LOG_VIEW_STORAGE_KEY = 'nuon-log-view'
 const LEGACY_LOG_VIEW_STORAGE_KEY = 'nuon:log-view-mode'
 const LOG_SYSTEM_LOGS_STORAGE_KEY = 'nuon-log-system-logs'
@@ -78,6 +79,26 @@ function writeStoredShowIds(showIds: boolean | undefined) {
   try {
     if (showIds === undefined) localStorage.removeItem(SHOW_IDS_STORAGE_KEY)
     else localStorage.setItem(SHOW_IDS_STORAGE_KEY, showIds ? 'shown' : 'hidden')
+  } catch {}
+}
+
+function readStoredFavoriteOrgIds(): string[] {
+  try {
+    const stored = localStorage.getItem(FAVORITE_ORGS_STORAGE_KEY)
+    if (!stored) return []
+    const parsed: unknown = JSON.parse(stored)
+    if (!Array.isArray(parsed)) return []
+    return Array.from(
+      new Set(parsed.filter((id): id is string => typeof id === 'string' && id.length > 0))
+    )
+  } catch {}
+  return []
+}
+
+function writeStoredFavoriteOrgIds(ids: string[]) {
+  try {
+    if (ids.length === 0) localStorage.removeItem(FAVORITE_ORGS_STORAGE_KEY)
+    else localStorage.setItem(FAVORITE_ORGS_STORAGE_KEY, JSON.stringify(ids))
   } catch {}
 }
 
@@ -156,6 +177,8 @@ export interface IDashboardPreferencesContext {
   setTableVersion: (version: TTableVersion) => void
   logSort: TLogSort
   setLogSort: (sort: TLogSort) => void
+  favoriteOrgIds: string[]
+  toggleFavoriteOrg: (orgId: string) => void
   logView: TLogView
   setLogView: (view: TLogView) => void
   logSystemLogs: boolean
@@ -214,6 +237,9 @@ export const DashboardPreferencesProvider = ({
     LOG_SORTS,
     DEFAULT_LOG_SORT
   )
+  const [favoriteOrgIds, setFavoriteOrgIds] = useState<string[]>(
+    readStoredFavoriteOrgIds
+  )
   const [logView, setLogViewState] = useState<TLogView>(readInitialLogView)
   const setLogView = (view: TLogView) => {
     setLogViewState(view)
@@ -265,6 +291,16 @@ export const DashboardPreferencesProvider = ({
       setTableVersion,
       logSort,
       setLogSort,
+      favoriteOrgIds,
+      toggleFavoriteOrg: (orgId: string) => {
+        setFavoriteOrgIds((prev) => {
+          const next = prev.includes(orgId)
+            ? prev.filter((id) => id !== orgId)
+            : [...prev, orgId]
+          writeStoredFavoriteOrgIds(next)
+          return next
+        })
+      },
       logView,
       setLogView,
       logSystemLogs,
@@ -274,6 +310,8 @@ export const DashboardPreferencesProvider = ({
       resetPreferences: () => {
         writeStoredShowIds(undefined)
         setStoredShowIds(undefined)
+        writeStoredFavoriteOrgIds([])
+        setFavoriteOrgIds([])
         const statusBarDefault = statusBarAutoEnabled ?? true
         const installsTabDefault = installsTabAutoEnabled ?? false
         setStatusBarEnabled(statusBarDefault)
@@ -309,6 +347,7 @@ export const DashboardPreferencesProvider = ({
       setTableVersion,
       logSort,
       setLogSort,
+      favoriteOrgIds,
       logView,
       logSystemLogs,
       logSeverities,
