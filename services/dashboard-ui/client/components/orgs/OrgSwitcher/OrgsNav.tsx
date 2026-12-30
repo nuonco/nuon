@@ -116,12 +116,12 @@ export const OrgsNav = ({
           {sortedOrgs.map((o, idx) => {
             const isFavorite = !!o?.id && favoriteSet.has(o.id)
             return (
-              <div
-                key={o?.id}
-                className="group flex items-center gap-1 w-full"
-              >
+              <div key={o?.id} className="group relative w-full">
                 <Link
-                  className="!h-fit !block flex-1 min-w-0"
+                  className={cn(
+                    '!h-fit !block w-full',
+                    onToggleFavorite && o?.id && '!pr-9'
+                  )}
                   href={`/${o?.id}`}
                   variant="ghost"
                   onKeyDown={(e) => handleLinkKeyDown(e, idx)}
@@ -133,7 +133,7 @@ export const OrgsNav = ({
                     type="button"
                     variant="ghost"
                     className={cn(
-                      '!px-1.5 !py-1.5 shrink-0 transition-opacity',
+                      'absolute right-1.5 top-1/2 -translate-y-1/2 !px-1.5 !py-1.5 transition-opacity focus:!shadow-none focus-visible:!shadow-[0_0_0_1px_var(--background),0_0_0_3px_var(--focus-ring)]',
                       isFavorite
                         ? 'opacity-100'
                         : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
