@@ -2,6 +2,7 @@ package buildselection
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"gorm.io/gorm"
@@ -9,6 +10,8 @@ import (
 	"github.com/nuonco/nuon/pkg/generics"
 	"github.com/nuonco/nuon/services/ctl-api/internal/app"
 )
+
+var ErrBuildNotAllowed = errors.New("build is not allowed by the app config")
 
 func Component(ctx context.Context, db *gorm.DB, cccID string) (*app.ComponentBuild, error) {
 	if cccID == "" {
@@ -28,7 +31,7 @@ func Component(ctx context.Context, db *gorm.DB, cccID string) (*app.ComponentBu
 	}
 	build := builds[ccc.ID]
 	if build == nil && ccc.AppConfig.BuildsPinned {
-		return nil, fmt.Errorf("app config %s has no successful selected build for component %s", ccc.AppConfigID, ccc.ComponentID)
+		return nil, fmt.Errorf("%w: app config %s has no successful selected build for component %s", ErrBuildNotAllowed, ccc.AppConfigID, ccc.ComponentID)
 	}
 	if build != nil {
 		var pinned app.ComponentBuild
@@ -81,7 +84,7 @@ func ValidateComponent(ctx context.Context, db *gorm.DB, appConfigID, componentI
 		return nil
 	}
 	if !cfg.BuildsLocked {
-		return fmt.Errorf("app config %s has not completed its builds", appConfigID)
+		return fmt.Errorf("%w: app config %s has not completed its builds", ErrBuildNotAllowed, appConfigID)
 	}
 	if componentID == "" || buildID == "" {
 		return fmt.Errorf("component ID and build ID are required")
@@ -109,7 +112,7 @@ func ValidateComponent(ctx context.Context, db *gorm.DB, appConfigID, componentI
 		return err
 	}
 	if selected == nil || selected.ID != buildID {
-		return fmt.Errorf("build %s is not selected by app config %s for component %s", buildID, appConfigID, componentID)
+		return fmt.Errorf("%w: build %s is not selected by app config %s for component %s", ErrBuildNotAllowed, buildID, appConfigID, componentID)
 	}
 	return nil
 }

@@ -29,11 +29,12 @@ const SignalType signal.SignalType = "reprovision-sandbox-apply-plan"
 type Signal struct {
 	signal.LifecycleBase
 
-	InstallSandboxID string
-	InstallID        string
-	FlowID           string
-	FlowStepID       string
-	SandboxMode      bool
+	InstallSandboxID  string
+	InstallID         string
+	FlowID            string
+	FlowStepID        string
+	SandboxMode       bool
+	AppSandboxBuildID string
 
 	cfg         *internal.Config
 	runnerJobID string
@@ -132,22 +133,24 @@ func (s *Signal) Clone(_ workflow.Context, originalStepName string) ([]signal.Cl
 	return []signal.CloneStepDef{
 		{
 			Signal: &reprovisionsandboxplan.Signal{
-				LifecycleBase:    lifecycle,
-				InstallSandboxID: s.InstallSandboxID,
-				InstallID:        s.InstallID,
-				FlowID:           s.FlowID,
-				SandboxMode:      s.SandboxMode,
+				LifecycleBase:     lifecycle,
+				InstallSandboxID:  s.InstallSandboxID,
+				InstallID:         s.InstallID,
+				FlowID:            s.FlowID,
+				SandboxMode:       s.SandboxMode,
+				AppSandboxBuildID: s.AppSandboxBuildID,
 			},
 			Name:          originalStepName + " (plan)",
 			ExecutionType: "approval",
 		},
 		{
 			Signal: &Signal{
-				LifecycleBase:    lifecycle,
-				InstallSandboxID: s.InstallSandboxID,
-				InstallID:        s.InstallID,
-				FlowID:           s.FlowID,
-				SandboxMode:      s.SandboxMode,
+				LifecycleBase:     lifecycle,
+				InstallSandboxID:  s.InstallSandboxID,
+				InstallID:         s.InstallID,
+				FlowID:            s.FlowID,
+				SandboxMode:       s.SandboxMode,
+				AppSandboxBuildID: s.AppSandboxBuildID,
 			},
 			Name:          originalStepName,
 			ExecutionType: "system",

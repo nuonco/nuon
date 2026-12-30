@@ -13,10 +13,11 @@ import (
 )
 
 type CreateSandboxRunRequest struct {
-	InstallID  string             `validate:"required"`
-	RunType    app.SandboxRunType `validate:"required"`
-	WorkflowID string             `validate:"required"`
-	Role       string
+	InstallID         string             `validate:"required"`
+	RunType           app.SandboxRunType `validate:"required"`
+	WorkflowID        string             `validate:"required"`
+	Role              string
+	AppSandboxBuildID string
 }
 
 // @temporal-gen-v2 activity
@@ -55,6 +56,7 @@ func (a *Activities) CreateSandboxRun(ctx context.Context, req CreateSandboxRunR
 		Status:             status,
 		InstallWorkflowID:  generics.ToPtr(req.WorkflowID),
 		Role:               req.Role,
+		AppSandboxBuildID:  req.AppSandboxBuildID,
 	}
 
 	resCreateRun := a.db.WithContext(ctx).Create(&run)

@@ -63,7 +63,15 @@ func InputUpdate(ctx workflow.Context, flw *app.Workflow) (*app.GenerateStepsRes
 		return nil, errors.Wrap(err, "unable to get action workflows")
 	}
 
-	dg := newGenCtx(sg, flw, installID, appConfig, awData, WithInstallInputs(install.CurrentInstallInputs))
+	deployedBuildIDs, err := activities.AwaitGetRedeployableBuildIDs(ctx, activities.GetRedeployableBuildIDsRequest{
+		InstallID:   installID,
+		AppConfigID: appConfig.ID,
+	})
+	if err != nil {
+		return nil, errors.Wrap(err, "unable to get applied builds")
+	}
+
+	dg := newGenCtx(sg, flw, installID, appConfig, awData, WithInstallInputs(install.CurrentInstallInputs), WithDeployedBuildIDs(deployedBuildIDs))
 
 	var changedRefs []refs.Ref
 	for _, input := range changedInputs {
