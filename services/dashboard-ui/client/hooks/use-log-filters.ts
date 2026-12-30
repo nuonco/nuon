@@ -3,23 +3,28 @@ import { useSearchParams } from 'react-router'
 import { useClearSearchParamsOnUnmount } from '@/hooks/use-clear-search-params-on-unmount'
 import { useReplaceSearchParams } from '@/hooks/use-replace-search-params'
 import type { TLogStreamFilters } from '@/lib/ctl-api/log-streams/get-log-stream-logs'
-import { resolveLogSortDirection } from '@/lib/log-sort'
+import {
+  resolveLogSeverities,
+  resolveLogSortDirection,
+  resolveLogSystemLogs,
+  resolveLogViewMode,
+} from '@/lib/log-preferences'
 import {
   DashboardPreferencesContext,
+  DEFAULT_LOG_SEVERITIES,
   DEFAULT_LOG_SORT,
+  DEFAULT_LOG_SYSTEM_LOGS,
+  DEFAULT_LOG_VIEW,
+  LOG_SEVERITIES,
   type TLogSort,
+  type TLogView,
 } from '@/providers/dashboard-preferences-provider'
 import type { TOTELLog, TSpan } from '@/types'
 import { collectDescendantIds } from '@/utils/span-tree'
 
 type SortDirection = TLogSort
-export type ViewMode = 'structured' | 'raw'
+export type ViewMode = TLogView
 
-// URL-backed filter state. Multi-value params (severity) are repeated in
-// the URL, e.g. ?severity=Info&severity=Warn. Single-value params
-// (tool, helm.release_name, k8s.kind, system_logs, etc.) appear once.
-// System logs (scope=system) are shown by default; the user opts out
-// via the "Include system logs" toggle (?system_logs=false).
 const PARAM_SEVERITY = 'severity'
 const PARAM_TOOL = 'tool'
 const PARAM_HELM_RELEASE = 'helm_release_name'
@@ -33,37 +38,36 @@ const PARAM_BODY = 'q'
 const PARAM_SYSTEM_LOGS = 'system_logs'
 const PARAM_SORT = 'sort'
 const PARAM_VIEW = 'view'
-const VIEW_MODE_STORAGE_KEY = 'nuon:log-view-mode'
-// Span / trace cross-link from the trace tab. trace_id is an exact server-side
-// match; span_id stays client-side because the UI expands a parent span into
-// its descendants before filtering, which the server can't do.
 const PARAM_SPAN_ID = 'span_id'
 const PARAM_TRACE_ID = 'trace_id'
 
-// URL filter state mapped onto the ctl-api log read/tail query params, so
-// filtering happens server-side instead of only in the browser. span_id is
-// deliberately excluded — the server can only exact-match it, while the UI
-// expands a parent span into its descendants before filtering.
 export interface ILogFilterOptions {
   lockSystemLogs?: boolean
+  preferredSeverities?: readonly string[]
+  preferredSystemLogs?: boolean
 }
 
 export const buildServerFilters = (
   searchParams: URLSearchParams,
-  { lockSystemLogs = false }: ILogFilterOptions = {}
+  {
+    lockSystemLogs = false,
+    preferredSeverities = DEFAULT_LOG_SEVERITIES,
+    preferredSystemLogs = DEFAULT_LOG_SYSTEM_LOGS,
+  }: ILogFilterOptions = {}
 ): TLogStreamFilters => {
   const filters: TLogStreamFilters = {}
 
-  // Empty selection == show everything; otherwise the user's set, or the
-  // default set when they haven't touched severity at all.
-  const severities = searchParams.getAll(PARAM_SEVERITY)
-  if (severities.length === 0 && DEFAULT_SEVERITIES.length > 0) {
-    filters.severity_text = [...DEFAULT_SEVERITIES]
-  } else if (severities.length > 0) {
+  const severities = resolveLogSeverities(
+    searchParams,
+    preferredSeverities as typeof DEFAULT_LOG_SEVERITIES
+  )
+  if (severities.length > 0) {
     filters.severity_text = severities
   }
 
-  if (!lockSystemLogs && searchParams.get(PARAM_SYSTEM_LOGS) === 'false') {
+  const includeSystemLogs =
+    lockSystemLogs || resolveLogSystemLogs(searchParams, preferredSystemLogs)
+  if (!includeSystemLogs) {
     filters.scope_name = ['oteljob']
   }
 
@@ -103,14 +107,7 @@ const ALL_FILTER_PARAMS = [
 
 const OWNED_PARAMS = [...ALL_FILTER_PARAMS, PARAM_SORT, PARAM_VIEW]
 
-const KNOWN_SEVERITIES = ['Trace', 'Debug', 'Info', 'Warn', 'Error', 'Fatal']
-
-// Severity has a sensible default — Trace/Debug are very noisy and almost
-// always want hiding out of the box. When no `severity` param is present in
-// the URL we apply this set; once the user toggles anything we honor exactly
-// what they asked for. handleSeverityReset clears the URL param to return
-// to defaults.
-const DEFAULT_SEVERITIES = ['Info', 'Warn', 'Error', 'Fatal']
+const KNOWN_SEVERITIES = [...LOG_SEVERITIES]
 
 export const useLogFilters = <T extends TOTELLog>(
   logs: T[] | null,
@@ -133,14 +130,21 @@ export const useLogFilters = <T extends TOTELLog>(
   const replaceSearch = useReplaceSearchParams()
   useClearSearchParamsOnUnmount(OWNED_PARAMS)
 
-  const selectedSeverities = useMemo(() => {
-    const fromURL = searchParams.getAll(PARAM_SEVERITY)
-    if (fromURL.length === 0) return new Set(DEFAULT_SEVERITIES)
-    return new Set(fromURL)
-  }, [searchParams])
+  const preferences = useContext(DashboardPreferencesContext)
+  const preferredSeverities =
+    preferences?.logSeverities ?? DEFAULT_LOG_SEVERITIES
+  const preferredSystemLogs =
+    preferences?.logSystemLogs ?? DEFAULT_LOG_SYSTEM_LOGS
+  const preferredLogView = preferences?.logView ?? DEFAULT_LOG_VIEW
+  const preferredLogSort = preferences?.logSort ?? DEFAULT_LOG_SORT
+
+  const selectedSeverities = useMemo(
+    () => new Set(resolveLogSeverities(searchParams, preferredSeverities)),
+    [searchParams, preferredSeverities]
+  )
   const severityIsDefault = searchParams.getAll(PARAM_SEVERITY).length === 0
   const includeSystemLogs =
-    lockSystemLogs || searchParams.get(PARAM_SYSTEM_LOGS) !== 'false'
+    lockSystemLogs || resolveLogSystemLogs(searchParams, preferredSystemLogs)
   const tool = searchParams.get(PARAM_TOOL) || ''
   const helmReleaseName = searchParams.get(PARAM_HELM_RELEASE) || ''
   const helmOperation = searchParams.get(PARAM_HELM_OPERATION) || ''
@@ -152,13 +156,8 @@ export const useLogFilters = <T extends TOTELLog>(
   const searchQuery = searchParams.get(PARAM_BODY) || ''
   const spanId = searchParams.get(PARAM_SPAN_ID) || ''
   const traceId = searchParams.get(PARAM_TRACE_ID) || ''
-  const preferences = useContext(DashboardPreferencesContext)
-  const sortDirection = resolveLogSortDirection(
-    searchParams,
-    preferences?.logSort ?? DEFAULT_LOG_SORT
-  )
-  const viewMode: ViewMode =
-    searchParams.get(PARAM_VIEW) === 'raw' ? 'raw' : 'structured'
+  const sortDirection = resolveLogSortDirection(searchParams, preferredLogSort)
+  const viewMode: ViewMode = resolveLogViewMode(searchParams, preferredLogView)
 
   const updateParams = useCallback(
     (mutate: (sp: URLSearchParams) => void) => {
@@ -420,54 +419,62 @@ export const useLogFilters = <T extends TOTELLog>(
     (query: string) => setSingleValue(PARAM_BODY, query),
     [setSingleValue]
   )
-  const handleSortToggle = useCallback(() => {
-    setSingleValue(PARAM_SORT, sortDirection === 'desc' ? 'asc' : 'desc')
-  }, [sortDirection, setSingleValue])
   const handleSortChange = useCallback(
-    (direction: SortDirection) => setSingleValue(PARAM_SORT, direction),
-    [setSingleValue]
+    (direction: SortDirection) => {
+      updateParams((next) => {
+        if (direction === preferredLogSort) next.delete(PARAM_SORT)
+        else next.set(PARAM_SORT, direction)
+      })
+    },
+    [preferredLogSort, updateParams]
   )
+  const handleSortToggle = useCallback(() => {
+    handleSortChange(sortDirection === 'desc' ? 'asc' : 'desc')
+  }, [handleSortChange, sortDirection])
   const handleViewModeChange = useCallback(
     (mode: ViewMode) => {
-      try {
-        localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode)
-      } catch {}
       updateParams((next) => {
+        if (mode === preferredLogView) next.delete(PARAM_VIEW)
+        else next.set(PARAM_VIEW, mode)
+
         if (mode === 'raw') {
-          next.set(PARAM_VIEW, 'raw')
-          next.set(PARAM_SORT, 'asc')
+          if (preferredLogSort === 'asc') next.delete(PARAM_SORT)
+          else next.set(PARAM_SORT, 'asc')
           if (lockSystemLogs) next.delete(PARAM_SYSTEM_LOGS)
+          else if (!preferredSystemLogs) next.delete(PARAM_SYSTEM_LOGS)
           else next.set(PARAM_SYSTEM_LOGS, 'false')
         } else {
-          next.delete(PARAM_VIEW)
           next.delete(PARAM_SORT)
           next.delete(PARAM_SYSTEM_LOGS)
         }
       })
     },
-    [lockSystemLogs, updateParams]
+    [
+      lockSystemLogs,
+      preferredLogSort,
+      preferredLogView,
+      preferredSystemLogs,
+      updateParams,
+    ]
   )
-
-  useEffect(() => {
-    if (searchParams.has(PARAM_VIEW)) return
-    let stored: string | null = null
-    try {
-      stored = localStorage.getItem(VIEW_MODE_STORAGE_KEY)
-    } catch {}
-    if (stored === 'raw') handleViewModeChange('raw')
-  }, [])
 
   const handleSystemLogsToggle = useCallback(() => {
     if (lockSystemLogs) return
     updateParams((next) => {
-      if (includeSystemLogs) next.set(PARAM_SYSTEM_LOGS, 'false')
-      else next.delete(PARAM_SYSTEM_LOGS)
+      const nextValue = !includeSystemLogs
+      if (nextValue === preferredSystemLogs) next.delete(PARAM_SYSTEM_LOGS)
+      else next.set(PARAM_SYSTEM_LOGS, nextValue ? 'true' : 'false')
     })
-  }, [includeSystemLogs, lockSystemLogs, updateParams])
+  }, [
+    includeSystemLogs,
+    lockSystemLogs,
+    preferredSystemLogs,
+    updateParams,
+  ])
 
   const isFiltered =
     !severityIsDefault ||
-    !includeSystemLogs ||
+    (!lockSystemLogs && searchParams.has(PARAM_SYSTEM_LOGS)) ||
     !!tool ||
     !!helmReleaseName ||
     !!helmOperation ||
@@ -485,8 +492,13 @@ export const useLogFilters = <T extends TOTELLog>(
   }, [updateParams])
 
   const serverFilters: TLogStreamFilters = useMemo(
-    () => buildServerFilters(searchParams, { lockSystemLogs }),
-    [searchParams, lockSystemLogs]
+    () =>
+      buildServerFilters(searchParams, {
+        lockSystemLogs,
+        preferredSeverities,
+        preferredSystemLogs,
+      }),
+    [searchParams, lockSystemLogs, preferredSeverities, preferredSystemLogs]
   )
 
   return {
