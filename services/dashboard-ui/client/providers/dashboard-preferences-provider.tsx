@@ -15,6 +15,14 @@ export type TDiffView = 'unified' | 'split'
 export type TPlanSections = 'collapsed' | 'expanded'
 export type TTableVersion = 'legacy' | 'v2'
 export type TLogSort = 'asc' | 'desc'
+export type TLogView = 'structured' | 'raw'
+export type TLogSeverity =
+  | 'Trace'
+  | 'Debug'
+  | 'Info'
+  | 'Warn'
+  | 'Error'
+  | 'Fatal'
 
 export const DIFF_VIEWERS: readonly TDiffViewer[] = ['legacy', 'v2']
 export const DIFF_WRAPS: readonly TDiffWrap[] = ['scroll', 'wrap']
@@ -26,9 +34,22 @@ export const PLAN_SECTIONS: readonly TPlanSections[] = [
 
 export const TABLE_VERSIONS: readonly TTableVersion[] = ['legacy', 'v2']
 export const LOG_SORTS: readonly TLogSort[] = ['asc', 'desc']
+export const LOG_VIEWS: readonly TLogView[] = ['structured', 'raw']
+export const LOG_SEVERITIES: readonly TLogSeverity[] = [
+  'Trace',
+  'Debug',
+  'Info',
+  'Warn',
+  'Error',
+  'Fatal',
+]
 
 export const SHOW_IDS_STORAGE_KEY = 'nuon-show-ids'
 export const FAVORITE_ORGS_STORAGE_KEY = 'nuon-favorite-orgs'
+const LOG_VIEW_STORAGE_KEY = 'nuon-log-view'
+const LEGACY_LOG_VIEW_STORAGE_KEY = 'nuon:log-view-mode'
+const LOG_SYSTEM_LOGS_STORAGE_KEY = 'nuon-log-system-logs'
+const LOG_SEVERITIES_STORAGE_KEY = 'nuon-log-severities'
 
 export const DEFAULT_DIFF_VIEWER: TDiffViewer = 'legacy'
 export const DEFAULT_DIFF_WRAP: TDiffWrap = 'scroll'
@@ -36,6 +57,14 @@ export const DEFAULT_DIFF_VIEW: TDiffView = 'unified'
 export const DEFAULT_PLAN_SECTIONS: TPlanSections = 'collapsed'
 export const DEFAULT_TABLE_VERSION: TTableVersion = 'legacy'
 export const DEFAULT_LOG_SORT: TLogSort = 'desc'
+export const DEFAULT_LOG_VIEW: TLogView = 'structured'
+export const DEFAULT_LOG_SYSTEM_LOGS = true
+export const DEFAULT_LOG_SEVERITIES: readonly TLogSeverity[] = [
+  'Info',
+  'Warn',
+  'Error',
+  'Fatal',
+]
 
 function readStoredShowIds(): boolean | undefined {
   try {
@@ -73,6 +102,62 @@ function writeStoredFavoriteOrgIds(ids: string[]) {
   } catch {}
 }
 
+function readStoredFlag(key: string, fallback: boolean): boolean {
+  try {
+    const stored = localStorage.getItem(key)
+    if (stored === 'true') return true
+    if (stored === 'false') return false
+  } catch {}
+  return fallback
+}
+
+function writeStoredFlag(key: string, value: boolean) {
+  try {
+    localStorage.setItem(key, value ? 'true' : 'false')
+  } catch {}
+}
+
+function readInitialLogView(): TLogView {
+  try {
+    const stored = localStorage.getItem(LOG_VIEW_STORAGE_KEY)
+    if (stored === 'raw' || stored === 'structured') return stored
+    const legacy = localStorage.getItem(LEGACY_LOG_VIEW_STORAGE_KEY)
+    if (legacy === 'raw' || legacy === 'structured') {
+      localStorage.setItem(LOG_VIEW_STORAGE_KEY, legacy)
+      localStorage.removeItem(LEGACY_LOG_VIEW_STORAGE_KEY)
+      return legacy
+    }
+  } catch {}
+  return DEFAULT_LOG_VIEW
+}
+
+function sanitizeLogSeverities(value: unknown): TLogSeverity[] {
+  if (!Array.isArray(value)) return [...DEFAULT_LOG_SEVERITIES]
+  const next = value.filter((item): item is TLogSeverity =>
+    (LOG_SEVERITIES as readonly string[]).includes(item as string)
+  )
+  return next.length > 0 ? next : [...DEFAULT_LOG_SEVERITIES]
+}
+
+function readStoredLogSeverities(): TLogSeverity[] {
+  try {
+    const stored = localStorage.getItem(LOG_SEVERITIES_STORAGE_KEY)
+    if (!stored) return [...DEFAULT_LOG_SEVERITIES]
+    return sanitizeLogSeverities(JSON.parse(stored))
+  } catch {
+    return [...DEFAULT_LOG_SEVERITIES]
+  }
+}
+
+function writeStoredLogSeverities(severities: readonly TLogSeverity[]) {
+  try {
+    localStorage.setItem(
+      LOG_SEVERITIES_STORAGE_KEY,
+      JSON.stringify(sanitizeLogSeverities(severities))
+    )
+  } catch {}
+}
+
 export interface IDashboardPreferencesContext {
   showIds: boolean
   setShowIds: (showIds: boolean) => void
@@ -94,6 +179,12 @@ export interface IDashboardPreferencesContext {
   setLogSort: (sort: TLogSort) => void
   favoriteOrgIds: string[]
   toggleFavoriteOrg: (orgId: string) => void
+  logView: TLogView
+  setLogView: (view: TLogView) => void
+  logSystemLogs: boolean
+  setLogSystemLogs: (include: boolean) => void
+  logSeverities: TLogSeverity[]
+  setLogSeverities: (severities: TLogSeverity[]) => void
   resetPreferences: () => void
 }
 
@@ -149,6 +240,27 @@ export const DashboardPreferencesProvider = ({
   const [favoriteOrgIds, setFavoriteOrgIds] = useState<string[]>(
     readStoredFavoriteOrgIds
   )
+  const [logView, setLogViewState] = useState<TLogView>(readInitialLogView)
+  const setLogView = (view: TLogView) => {
+    setLogViewState(view)
+    try {
+      localStorage.setItem(LOG_VIEW_STORAGE_KEY, view)
+      localStorage.removeItem(LEGACY_LOG_VIEW_STORAGE_KEY)
+    } catch {}
+  }
+  const [logSystemLogs, setLogSystemLogsState] = useState(() =>
+    readStoredFlag(LOG_SYSTEM_LOGS_STORAGE_KEY, DEFAULT_LOG_SYSTEM_LOGS)
+  )
+  const setLogSystemLogs = (include: boolean) => {
+    setLogSystemLogsState(include)
+    writeStoredFlag(LOG_SYSTEM_LOGS_STORAGE_KEY, include)
+  }
+  const [logSeverities, setLogSeveritiesState] = useState(readStoredLogSeverities)
+  const setLogSeverities = (severities: TLogSeverity[]) => {
+    const next = sanitizeLogSeverities(severities)
+    setLogSeveritiesState(next)
+    writeStoredLogSeverities(next)
+  }
 
   const value = useMemo(
     () => ({
@@ -189,6 +301,12 @@ export const DashboardPreferencesProvider = ({
           return next
         })
       },
+      logView,
+      setLogView,
+      logSystemLogs,
+      setLogSystemLogs,
+      logSeverities,
+      setLogSeverities,
       resetPreferences: () => {
         writeStoredShowIds(undefined)
         setStoredShowIds(undefined)
@@ -206,6 +324,9 @@ export const DashboardPreferencesProvider = ({
         setPlanSections(DEFAULT_PLAN_SECTIONS)
         setTableVersion(DEFAULT_TABLE_VERSION)
         setLogSort(DEFAULT_LOG_SORT)
+        setLogView(DEFAULT_LOG_VIEW)
+        setLogSystemLogs(DEFAULT_LOG_SYSTEM_LOGS)
+        setLogSeverities([...DEFAULT_LOG_SEVERITIES])
       },
     }),
     [
@@ -227,6 +348,9 @@ export const DashboardPreferencesProvider = ({
       logSort,
       setLogSort,
       favoriteOrgIds,
+      logView,
+      logSystemLogs,
+      logSeverities,
     ]
   )
 

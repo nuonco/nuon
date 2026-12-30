@@ -89,6 +89,12 @@ test('change details are fetched only on demand, paginate independently, and mas
     setLogSort: () => {},
     favoriteOrgIds: [],
     toggleFavoriteOrg: () => {},
+    logView: 'structured',
+    setLogView: () => {},
+    logSystemLogs: true,
+    setLogSystemLogs: () => {},
+    logSeverities: ['Info', 'Warn', 'Error', 'Fatal'],
+    setLogSeverities: () => {},
     resetPreferences: () => {},
   }
 

@@ -15,10 +15,12 @@ import { buildServerFilters } from '@/hooks/use-log-filters'
 import { LogsPageSkeleton } from '@/components/log-stream/SSELogs'
 import { getLogStreamLogs, logFiltersToQuery } from '@/lib'
 import type { TLogStreamFilters } from '@/lib/ctl-api/log-streams/get-log-stream-logs'
-import { resolveLogSortDirection } from '@/lib/log-sort'
+import { resolveLogSortDirection } from '@/lib/log-preferences'
 import {
   DashboardPreferencesContext,
+  DEFAULT_LOG_SEVERITIES,
   DEFAULT_LOG_SORT,
+  DEFAULT_LOG_SYSTEM_LOGS,
 } from '@/providers/dashboard-preferences-provider'
 import type { TOTELLog, TAPIError } from '@/types'
 
@@ -60,6 +62,10 @@ export function LogStreamProvider({
   const isPanelTop = usePanelVisibility()
   const [searchParams] = useSearchParams()
   const preferences = useContext(DashboardPreferencesContext)
+  const preferredSeverities =
+    preferences?.logSeverities ?? DEFAULT_LOG_SEVERITIES
+  const preferredSystemLogs =
+    preferences?.logSystemLogs ?? DEFAULT_LOG_SYSTEM_LOGS
   const isNewestFirst =
     resolveLogSortDirection(
       searchParams,
@@ -71,7 +77,11 @@ export function LogStreamProvider({
   // changes don't reconnect the stream.
   const serverFiltersRef = useRef<TLogStreamFilters>({})
   const sseQuery = useMemo(() => {
-    const filters = buildServerFilters(searchParams, { lockSystemLogs })
+    const filters = buildServerFilters(searchParams, {
+      lockSystemLogs,
+      preferredSeverities,
+      preferredSystemLogs,
+    })
     if (runnerJobId) filters.runner_job_id = runnerJobId
     serverFiltersRef.current = filters
     // q stays client-side for the live stream — sending it here would
@@ -80,7 +90,13 @@ export function LogStreamProvider({
     const sseFilters = { ...filters }
     delete sseFilters.q
     return logFiltersToQuery(sseFilters)
-  }, [searchParams, runnerJobId, lockSystemLogs])
+  }, [
+    searchParams,
+    runnerJobId,
+    lockSystemLogs,
+    preferredSeverities,
+    preferredSystemLogs,
+  ])
 
   const [logs, setLogs] = useState<TOTELLog[]>([])
   const [connectionState, setConnectionState] =
