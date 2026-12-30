@@ -14,6 +14,7 @@ export type TDiffWrap = 'scroll' | 'wrap'
 export type TDiffView = 'unified' | 'split'
 export type TPlanSections = 'collapsed' | 'expanded'
 export type TTableVersion = 'legacy' | 'v2'
+export type TLogSort = 'asc' | 'desc'
 
 export const DIFF_VIEWERS: readonly TDiffViewer[] = ['legacy', 'v2']
 export const DIFF_WRAPS: readonly TDiffWrap[] = ['scroll', 'wrap']
@@ -24,6 +25,7 @@ export const PLAN_SECTIONS: readonly TPlanSections[] = [
 ]
 
 export const TABLE_VERSIONS: readonly TTableVersion[] = ['legacy', 'v2']
+export const LOG_SORTS: readonly TLogSort[] = ['asc', 'desc']
 
 export const SHOW_IDS_STORAGE_KEY = 'nuon-show-ids'
 
@@ -32,6 +34,7 @@ export const DEFAULT_DIFF_WRAP: TDiffWrap = 'scroll'
 export const DEFAULT_DIFF_VIEW: TDiffView = 'unified'
 export const DEFAULT_PLAN_SECTIONS: TPlanSections = 'collapsed'
 export const DEFAULT_TABLE_VERSION: TTableVersion = 'legacy'
+export const DEFAULT_LOG_SORT: TLogSort = 'desc'
 
 function readStoredShowIds(): boolean | undefined {
   try {
@@ -66,6 +69,8 @@ export interface IDashboardPreferencesContext {
   setPlanSections: (sections: TPlanSections) => void
   tableVersion: TTableVersion
   setTableVersion: (version: TTableVersion) => void
+  logSort: TLogSort
+  setLogSort: (sort: TLogSort) => void
   resetPreferences: () => void
 }
 
@@ -113,6 +118,11 @@ export const DashboardPreferencesProvider = ({
     TABLE_VERSIONS,
     DEFAULT_TABLE_VERSION
   )
+  const [logSort, setLogSort] = useStoredViewMode<TLogSort>(
+    'nuon-log-sort',
+    LOG_SORTS,
+    DEFAULT_LOG_SORT
+  )
 
   const value = useMemo(
     () => ({
@@ -141,6 +151,8 @@ export const DashboardPreferencesProvider = ({
       setPlanSections,
       tableVersion,
       setTableVersion,
+      logSort,
+      setLogSort,
       resetPreferences: () => {
         writeStoredShowIds(undefined)
         setStoredShowIds(undefined)
@@ -155,6 +167,7 @@ export const DashboardPreferencesProvider = ({
         setDiffView(DEFAULT_DIFF_VIEW)
         setPlanSections(DEFAULT_PLAN_SECTIONS)
         setTableVersion(DEFAULT_TABLE_VERSION)
+        setLogSort(DEFAULT_LOG_SORT)
       },
     }),
     [
@@ -173,6 +186,8 @@ export const DashboardPreferencesProvider = ({
       setPlanSections,
       tableVersion,
       setTableVersion,
+      logSort,
+      setLogSort,
     ]
   )
 

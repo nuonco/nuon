@@ -38,6 +38,11 @@ import {
 } from '@/providers/log-stream-provider'
 import { LogViewerProvider } from '@/providers/log-viewer-provider'
 import { useLogStreamData } from '@/hooks/use-logs'
+import { resolveLogSortDirection } from '@/lib/log-sort'
+import {
+  DashboardPreferencesContext,
+  DEFAULT_LOG_SORT,
+} from '@/providers/dashboard-preferences-provider'
 import type { TOTELLog, TWorkflowStep } from '@/types'
 import { cn } from '@/utils/classnames'
 import type { ILiveAttempt } from './live-attempt'
@@ -557,7 +562,12 @@ const StepLogsView = ({
   const programmatic = useRef(false)
   const jumpCleanup = useRef<(() => void) | undefined>(undefined)
   const [searchParams] = useSearchParams()
-  const oldestFirst = searchParams.get('sort') === 'asc'
+  const preferences = useContext(DashboardPreferencesContext)
+  const oldestFirst =
+    resolveLogSortDirection(
+      searchParams,
+      preferences?.logSort ?? DEFAULT_LOG_SORT
+    ) === 'asc'
   const status = step.status?.status ?? ''
   const deciding =
     status === 'approval-awaiting' ||

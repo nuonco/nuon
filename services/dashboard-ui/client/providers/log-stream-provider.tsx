@@ -1,6 +1,7 @@
 import {
   createContext,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -14,6 +15,11 @@ import { buildServerFilters } from '@/hooks/use-log-filters'
 import { LogsPageSkeleton } from '@/components/log-stream/SSELogs'
 import { getLogStreamLogs, logFiltersToQuery } from '@/lib'
 import type { TLogStreamFilters } from '@/lib/ctl-api/log-streams/get-log-stream-logs'
+import { resolveLogSortDirection } from '@/lib/log-sort'
+import {
+  DashboardPreferencesContext,
+  DEFAULT_LOG_SORT,
+} from '@/providers/dashboard-preferences-provider'
 import type { TOTELLog, TAPIError } from '@/types'
 
 type ConnectionState =
@@ -53,7 +59,12 @@ export function LogStreamProvider({
   const { org } = useOrg()
   const isPanelTop = usePanelVisibility()
   const [searchParams] = useSearchParams()
-  const isNewestFirst = searchParams.get('sort') !== 'asc'
+  const preferences = useContext(DashboardPreferencesContext)
+  const isNewestFirst =
+    resolveLogSortDirection(
+      searchParams,
+      preferences?.logSort ?? DEFAULT_LOG_SORT
+    ) === 'desc'
 
   // Effective filter set from the URL, applied server-side by the ctl-api
   // read/tail endpoints. Compared via its serialized form so unrelated URL
