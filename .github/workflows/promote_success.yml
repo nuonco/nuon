@@ -33,13 +33,13 @@ jobs:
           permission-metadata: read
           permission-actions: write
       - name: Elixir
-        uses: peter-evans/repository-dispatch@v4.0.1
+        uses: peter-evans/repository-dispatch@v4.0.2
         with:
           token: ${{ steps.app-token.outputs.token }}
           repository: nuonco/nuon-elixir
           event-type: generate
       - name: Python
-        uses: peter-evans/repository-dispatch@v4.0.1
+        uses: peter-evans/repository-dispatch@v4.0.2
         with:
           token: ${{ steps.app-token.outputs.token }}
           repository: nuonco/nuon-python
@@ -59,7 +59,7 @@ jobs:
           permission-metadata: read
           permission-actions: write
       - name: Call nuonco/homebrew-tap generate workflow
-        uses: peter-evans/repository-dispatch@v4.0.1
+        uses: peter-evans/repository-dispatch@v4.0.2
         with:
           token: ${{ steps.app-token.outputs.token }}
           repository: nuonco/homebrew-tap
@@ -80,7 +80,7 @@ jobs:
           permission-metadata: read
           permission-actions: write
       - name: Call nuonco/byoc update_images workflow
-        uses: peter-evans/repository-dispatch@v4.0.1
+        uses: peter-evans/repository-dispatch@v4.0.2
         with:
           token: ${{ steps.app-token.outputs.token }}
           repository: nuonco/byoc
